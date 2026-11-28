@@ -1,0 +1,237 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters;
+using MarketplaceHub.Infrastructure.Jobs;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Queue phase 4 (28 Nov 2026) against PostgreSQL: the shared circuit store's rules (one probe, quota opens kept, other
+// processes see an open circuit), the shutdown hand-over through the reaper, and the lease writes on their own pool.
+[Collection("postgres-integration")]
+public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    [PostgreSqlFact]
+    public async Task TheSharedStoreLetsOtherProcessesSeeAnOpenCircuitAndHandsTheProbeToOneOfThem()
+    {
+        await using var dataSource = NpgsqlDataSource.Create(ConnectionString());
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var worker = new PostgresSharedCircuitStore(dataSource, clock);
+        var api = new PostgresSharedCircuitStore(dataSource, clock);
+        var key = $"phase4.test/packages/{Guid.NewGuid():N}";
+        var stored = PostgresSharedCircuitStore.StoredKey(key);
+        try
+        {
+            Assert.Null(await api.GetAsync(key, CancellationToken.None));
+            var openUntil = clock.GetUtcNow().AddSeconds(30);
+            await worker.OpenedAsync(key, "phase4.test/packages", openUntil, forQuota: false, probeOwner: null);
+
+            // The other process sees it at its next refresh (at most two seconds later).
+            clock.Advance(PostgresSharedCircuitStore.RefreshInterval);
+            var seen = await api.GetAsync(key, CancellationToken.None);
+            Assert.NotNull(seen);
+            Assert.Equal(openUntil.ToUnixTimeMilliseconds(), seen!.OpenUntil.ToUnixTimeMilliseconds());
+            Assert.False(seen.ForQuota);
+
+            // Before the break no probe; after it exactly one owner gets it, until it releases or its lease runs out.
+            var first = Guid.NewGuid();
+            var second = Guid.NewGuid();
+            Assert.False(await api.TryClaimProbeAsync(key, "s", first, TimeSpan.FromSeconds(60)));
+            clock.Advance(TimeSpan.FromSeconds(31));
+            Assert.True(await api.TryClaimProbeAsync(key, "s", first, TimeSpan.FromSeconds(60)));
+            Assert.False(await worker.TryClaimProbeAsync(key, "s", second, TimeSpan.FromSeconds(60)));
+            await worker.ReleaseProbeAsync(key, second);
+            Assert.False(await worker.TryClaimProbeAsync(key, "s", second, TimeSpan.FromSeconds(60)));
+            await api.ReleaseProbeAsync(key, first);
+            Assert.True(await worker.TryClaimProbeAsync(key, "s", second, TimeSpan.FromSeconds(60)));
+
+            // The probe failed: open again, its claim cleared with it; then a later probe succeeds and closes the circuit.
+            await worker.OpenedAsync(key, "s", clock.GetUtcNow().AddSeconds(30), false, second);
+            Assert.Equal((2, 1, (Guid?)null), await RowAsync(stored));
+            clock.Advance(TimeSpan.FromSeconds(31));
+            Assert.True(await api.TryClaimProbeAsync(key, "s", first, TimeSpan.FromSeconds(60)));
+            await api.ClosedAsync(key, first);
+            clock.Advance(PostgresSharedCircuitStore.RefreshInterval);
+            Assert.Null(await worker.GetAsync(key, CancellationToken.None));
+            Assert.Equal((3, 1, (Guid?)null), await RowAsync(stored));
+            // A probe lease that ran out (its process died) no longer keeps the others out.
+            Assert.True(await worker.TryClaimProbeAsync(key, "s", second, TimeSpan.FromSeconds(60)));
+            clock.Advance(TimeSpan.FromSeconds(61));
+            Assert.True(await api.TryClaimProbeAsync(key, "s", first, TimeSpan.FromSeconds(60)));
+        }
+        finally
+        {
+            await DeleteAsync(stored);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task AQuotaOpenIsKeptUntilItsTimeWhateverSucceedsElsewhere()
+    {
+        await using var dataSource = NpgsqlDataSource.Create(ConnectionString());
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var store = new PostgresSharedCircuitStore(dataSource, clock);
+        var key = $"phase4.test/quota/{Guid.NewGuid():N}";
+        try
+        {
+            var until = clock.GetUtcNow().AddMinutes(10);
+            await store.OpenedAsync(key, "s", until, forQuota: true, probeOwner: null);
+            // A shorter fault open does not shorten it.
+            await store.OpenedAsync(key, "s", clock.GetUtcNow().AddSeconds(30), forQuota: false, probeOwner: null);
+            await store.ClosedAsync(key, null);
+            clock.Advance(PostgresSharedCircuitStore.RefreshInterval);
+            var seen = await new PostgresSharedCircuitStore(dataSource, clock).GetAsync(key, CancellationToken.None);
+            Assert.True(seen!.ForQuota);
+            Assert.Equal(until.ToUnixTimeMilliseconds(), seen.OpenUntil.ToUnixTimeMilliseconds());
+        }
+        finally
+        {
+            await DeleteAsync(PostgresSharedCircuitStore.StoredKey(key));
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task AnUnreachableStoreFallsBackToTheProcessesOwnCircuits()
+    {
+        await using var dataSource = NpgsqlDataSource.Create("Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=1");
+        var store = new PostgresSharedCircuitStore(dataSource, TimeProvider.System);
+        Assert.Null(await store.GetAsync("x", CancellationToken.None));
+        Assert.True(await store.TryClaimProbeAsync("x", "s", Guid.NewGuid(), TimeSpan.FromSeconds(60)));
+        await store.OpenedAsync("x", "s", DateTimeOffset.UtcNow.AddSeconds(30), false, null);
+    }
+
+    [PostgreSqlFact]
+    public async Task AHandedOverWriteWhoseProcessEndedIsRequeuedAtOnceWithoutSpendingAnAttempt()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, jobId) = await SeedAsync("phase4-handover");
+        try
+        {
+            var lease = await LeaseAsync(jobId, clock);
+            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            // A token that is not this run's cannot mark it.
+            Assert.False(await Leases(clock).MarkShutdownHandoverAsync(jobId, "not-the-token", ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            await using (var db = fixture.CreateContext())
+            {
+                var marked = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+                Assert.Equal(JobStatus.Leased, marked.Status);
+                Assert.True(marked.LeaseExpiresAt <= clock.GetUtcNow() + ShutdownHandover.LeaseAfterMark);
+            }
+
+            // The process is gone; the next worker's reaper re-queues it at once, its attempt not counted.
+            clock.Advance(ShutdownHandover.LeaseAfterMark + TimeSpan.FromSeconds(1));
+            Assert.True(await Leases(clock).ReapExpiredAsync(CancellationToken.None) >= 1);
+            await using (var db = fixture.CreateContext())
+            {
+                var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+                Assert.Equal(JobStatus.RetryScheduled, job.Status);
+                Assert.Equal(1, job.AttemptCount);
+                Assert.Equal(JobRetryPolicy.DefaultMaxAttempts + 1, job.MaxAttempts);
+                Assert.Equal(ShutdownHandover.Code, job.LastErrorCode);
+                Assert.True(job.AvailableAt <= clock.GetUtcNow());
+                var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == jobId);
+                Assert.Equal(ShutdownHandover.Code, attempt.ErrorCode);
+                Assert.NotNull(attempt.CompletedAt);
+            }
+
+            // The next run dies another way (a crash, no mark): a plain expired lease again, with its attempt spent.
+            await LeaseAsync(jobId, clock);
+            clock.Advance(JobRetryPolicy.DefaultLeaseDuration + TimeSpan.FromSeconds(1));
+            await Leases(clock).ReapExpiredAsync(CancellationToken.None);
+            await using (var db = fixture.CreateContext())
+            {
+                var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+                Assert.Equal("LEASE_EXPIRED", job.LastErrorCode);
+                Assert.Equal(2, job.AttemptCount);
+                Assert.Equal(JobRetryPolicy.DefaultMaxAttempts + 1, job.MaxAttempts);
+            }
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task AHandedOverWriteThatFinishesInTimeRecordsItsOwnOutcomeOverTheLeaseWritesOwnPool()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, jobId) = await SeedAsync("phase4-finish");
+        try
+        {
+            var lease = await LeaseAsync(jobId, clock);
+            var control = new LeaseControlDatabase(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(ConnectionString())).Options, fixture.TokenHasher, clock);
+            await using (var write = control.Open())
+            {
+                Assert.True(await write.Jobs.HeartbeatAsync(jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));
+                Assert.True(await write.Jobs.MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            }
+            clock.Advance(TimeSpan.FromSeconds(5));
+            await using (var write = control.Open())
+                Assert.True(await write.Jobs.CompleteAsync(jobId, lease.LeaseToken, JobExecutionResult.Success(), CancellationToken.None));
+            await using var db = fixture.CreateContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+            Assert.Equal(JobStatus.Succeeded, job.Status);
+            Assert.Equal(JobRetryPolicy.DefaultMaxAttempts, job.MaxAttempts);
+            var attempt = await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == jobId);
+            Assert.True(attempt.Succeeded);
+            Assert.Null(attempt.ErrorCode);
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+        }
+    }
+
+    private JobLeaseService Leases(TimeProvider clock) => new(fixture.CreateContext(clock), fixture.TokenHasher, clock);
+
+    private async Task<LeasedJob> LeaseAsync(Guid jobId, TimeProvider clock) =>
+        await Leases(clock).TryLeaseAsync(JobRetryPolicy.DefaultLeaseDuration, null, null, CancellationToken.None, onlyJobId: jobId)
+        ?? throw new InvalidOperationException("The seeded job was not leased.");
+
+    private async Task<(Guid TenantId, Guid JobId)> SeedAsync(string name)
+    {
+        var tenant = ScheduledPolicyIsolationTests.NewTenant(name);
+        var jobId = Guid.NewGuid();
+        await using var seed = fixture.CreateContext();
+        seed.Tenants.Add(tenant);
+        JobEnqueuer.Add(seed, new IntegrationJobRequest(tenant.Id, Guid.NewGuid(), MarketplaceJobTypes.PriceInventorySync, "{}", $"phase4:{jobId:N}", "test", DateTimeOffset.UtcNow.AddMinutes(-5)) { Id = jobId });
+        await seed.SaveChangesAsync();
+        return (tenant.Id, jobId);
+    }
+
+    private async Task CleanupAsync(Guid tenantId)
+    {
+        await using var db = fixture.CreateContext();
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.job_attempts WHERE \"TenantId\" = {tenantId}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.outbox_events WHERE \"TenantId\" = {tenantId}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.jobs WHERE \"TenantId\" = {tenantId}");
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM iam.tenants WHERE \"Id\" = {tenantId}");
+    }
+
+    private async Task<(int Probes, int Opens, Guid? ProbeOwner)> RowAsync(string storedKey)
+    {
+        await using var db = fixture.CreateContext();
+        var row = await db.Database.SqlQuery<CircuitRow>($"""SELECT "Probes", "Opens", "ProbeOwner" FROM integration.marketplace_circuits WHERE "CircuitKey" = {storedKey}""").SingleAsync();
+        return (row.Probes, row.Opens, row.ProbeOwner);
+    }
+
+    private sealed record CircuitRow(int Probes, int Opens, Guid? ProbeOwner);
+
+    private async Task DeleteAsync(string storedKey)
+    {
+        await using var db = fixture.CreateContext();
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.marketplace_circuits WHERE \"CircuitKey\" = {storedKey}");
+    }
+
+    private static string ConnectionString() => Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!;
+
+    private sealed class StepClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset now = start;
+        public void Advance(TimeSpan delta) => now = now.Add(delta);
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+}

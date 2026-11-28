@@ -105,6 +105,9 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         }
         var expiredBackoffCutoff = now - TimeSpan.FromDays(1);
         await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.connection_backoffs WHERE \"Until\" < {expiredBackoffCutoff}", cancellationToken);
+        // Queue phase 4: shared circuit rows untouched for a week (closed, or a break long over) are only history.
+        var idleCircuitCutoff = now - TimeSpan.FromDays(7);
+        await db.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM integration.marketplace_circuits WHERE \"UpdatedAt\" < {idleCircuitCutoff} AND (\"OpenUntil\" IS NULL OR \"OpenUntil\" < {idleCircuitCutoff})", cancellationToken);
         return deleted;
     }
 

@@ -596,6 +596,37 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         }
     }
 
+    // Queue phase 4 (ShutdownHandover): a write still running near the shutdown deadline is marked under its lease token; its
+    // lease is cut to what the process can still live. The job keeps running and may still complete with the same token.
+    public async Task<bool> MarkShutdownHandoverAsync(Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken)
+    {
+        if (remainingLease <= TimeSpan.Zero || remainingLease > JobRetryPolicy.DefaultLeaseDuration) return false;
+        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || job.LeaseExpiresAt <= now || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
+        // The mark is on this run's attempt row, never on the job: a later run of the same job that dies another way (a crash)
+        // is a plain expired lease again. A completion of this run overwrites the attempt's code with its own outcome.
+        var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken);
+        if (attempt is null || attempt.CompletedAt is not null) return false;
+        attempt.ErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
+        attempt.ErrorSummary = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary;
+        if (job.LeaseExpiresAt > now.Add(remainingLease)) job.LeaseExpiresAt = now.Add(remainingLease);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+
+    // A handed-over run whose process ended before it finished: re-queued at once, its attempt not counted (the limit is raised
+    // so the attempt row stays as the record of the interrupted run). Its effect records are left as they are.
+    internal static bool HandedOver(JobAttempt? attempt) =>
+        attempt is { CompletedAt: null } && attempt.ErrorCode == MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
+
     public async Task<int> ReapExpiredAsync(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -630,6 +661,18 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         foreach (var job in expired)
         {
             var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == job.Id && x.AttemptNumber == job.AttemptCount, cancellationToken);
+            if (HandedOver(attempt))
+            {
+                attempt!.CompletedAt = now; attempt.Succeeded = false;
+                job.LastErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;
+                job.LastErrorSummary = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Summary;
+                job.MaxAttempts++;
+                job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.Version++;
+                JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
+                job.AvailableAt = now;
+                changes.Add((job, AddOutboxEvent(job, now), attempt));
+                continue;
+            }
             if (attempt is not null && attempt.CompletedAt is null) { attempt.CompletedAt = now; attempt.Succeeded = false; attempt.ErrorCode = "LEASE_EXPIRED"; }
             job.LastErrorCode = "LEASE_EXPIRED"; job.LeaseTokenHash = null; job.LeaseExpiresAt = null; job.HeartbeatAt = null; job.Version++;
             if (job.AttemptCount >= job.MaxAttempts) { JobStateMachine.MoveTo(job, JobStatus.Dead); job.CompletedAt = now; }

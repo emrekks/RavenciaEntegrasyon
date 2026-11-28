@@ -242,3 +242,53 @@ Kullanıcı'nın ikinci ayrılmış slotu kullanıcının olmadığı bir dalgad
   iş (ölçülen: 30 iş/dk), açılışta biriken 300 iş p95 gecikmeyle ~2 sn, 40 ms ile ~12 sn kiralanır (boş kiralar hariç).
 - Tablo ayarı `ReplayStreams.Seeds` ile yapıldı; kabul bir kez de hiç kullanılmamış 5 tohumla (`FreshSeeds`) koşuldu, sonrasında
   ayar değiştirilmedi.
+
+## 6. Kuyruk Faz 4 anahtarları (dayanıklılık, 28 Kas 2026)
+
+Dört anahtar, hepsi açık gönderilir; kapalı = Faz 4 öncesi davranış. Production `compose` bunları geçirmez: kapatmak bir
+yayındır (ilgili `appsettings.json` dosyasında değeri `false` yap, commit, `ship`). API'nin de okuduğu iki anahtar iki dosyada
+birlikte değiştirilir. Kod: `QueueResilienceSettings`; gönderilen konumlar: `QueuePhase4ResilienceTests`.
+
+| Anahtar | Dosya | Açıkken | Kapalıyken |
+|---|---|---|---|
+| `Worker:Resilience:WideRetryJitter` | worker + api | 1. tekrar 5 sn'nin %60-120'si (3-6 sn; eski üst sınır 6 sn), sonrakiler adımın %100-200'ü, en çok +3 dk (15-30 sn, 1-2 dk, 2-4 dk, 5-8 dk); deneme sayısı (6) aynı | %0-20 (5-6 sn, 15-18 sn, 1-1,2 dk, 2-2,4 dk, 5-6 dk) |
+| `Worker:Resilience:SharedCircuits` | worker + api | Devre kesicinin açık durumu ve yarı açık tek deneme isteği `integration.marketplace_circuits` üzerinden tüm süreçlerde ortak | Her süreç kendi belleğinde |
+| `Worker:Resilience:LeaseControlPool` | worker | Kira yenileme, tamamlama, geri verme ve devir işareti 5 bağlantılık ayrı havuzda (`Application Name` sonu `-lease`) | Ana havuzdan |
+| `Worker:Resilience:ShutdownHandover` (+ `ShutdownHandoverAfterSeconds`, 25) | worker | Kapanışın 25. sn'sinde hâlâ yazan pazaryeri işi devredilir: kira yenilemesi durur, kira 25 sn'ye kısalır; iş biterse sonucu normal yazılır, süreç önce biterse sonraki worker işi deneme harcamadan hemen sıraya alır | İş kapanış penceresinde öldürülür, kira dolunca `LEASE_EXPIRED` ve bir deneme harcanır |
+
+Ayrıntılar:
+- **Ortak devre:** satır anahtarı, devre kesicinin kendi anahtarının SHA-256'sı (platform host'u + API ailesi + karma
+  hesap/satıcı). Açılış ve kapanış yalnız durum değişince yazılır; okuma süreç başına 2 sn'de bir küçük sorgu. Ardışık hata
+  sayısı süreç başına kalır, yalnız karar (açık, deneme) ortaktır. Yarı açık deneme satırda 60 sn kiralık talep edilir, deneme
+  biter bitmez bırakılır. Veritabanına ulaşılamazsa her süreç kendi belleğiyle devam eder (bugünkü gibi). Kota için açılmış bir
+  devre (429 + Retry-After) başka süreçteki bir başarıyla süresinden önce kapanmaz.
+- **`connection_backoffs` neden kullanılmadı:** o tablo (bağlantı, kilit grubu) başına kiralamayı durdurur ve yalnız iş
+  sonucuyla yazılır; devre ise API ailesi + hesap başınadır ve HTTP katmanında bağlantı kimliği yoktur. Bir ailenin arızası
+  (ör. finans) bütün "orders" kilit grubunu durdururdu. Açık devreye takılan iş zaten yerel 503 ile denemesini harcamadan
+  kalan açık süre kadar ertelenir; Faz 1A'nın zamanlanmış okuma tutması ve (bağlantı, kilit grubu) başına tek kuyruk kuralı
+  aynen çalışır, ayrı bir yığılma oluşmaz.
+- **Toparlanma:** arıza bitince ilk deneme isteği en geç kırılma süresi (30 sn) sonra gider, başarıyla devre her süreçte kapanır;
+  ertelenmiş işler kalan süre + en çok %30 (en az 3 sn) sonra yeniden çalışır: hedef 2 dk içinde. Devre açılmadan önce gerçek
+  5xx almış ilk birkaç iş (devre başına eşik kadar, artı her başarısız deneme isteği) normal geri çekilme zincirinde kalır.
+- **Bağlantı hesabı (worker, 20 slot):** önce en kötü durumda ana havuzdan 20 (her koşan işin kilit/çalışma bağlantısı, kota
+  beklerken de tutulur) + 20 (eşzamanlı kira yenileme/tamamlama) + 10 (döngüler) = 50 / 55. Şimdi ana havuzdan 20 + 10 = 30 / 55
+  (25 boş pay); kira yazmaları ayrı 5'lik havuzda, işlerin bağlantıları onu aç bırakamaz. Toplam üst sınır: API 25 + 5 kota + 3
+  devre, worker 55 + 5 kota + 5 kira + 3 devre, LISTEN ve bakım ~10 = 111 / 150.
+- **Devir kapsamı:** gönderi/iade aksiyonu, ortak etiket, ürün oluşturma/güncelleme/arşiv, fiyat-stok ve stok projeksiyonu.
+  Devredilen işin `ExternalEffect` kayıtları öldürülen koşunun bıraktığı gibi kalır: açık kayıt bir sonraki koşuda körlemesine
+  yeniden gönderilmez, okunarak doğrulanır ya da incelemeye düşer. İşaret denemenin satırındadır; aynı işin sonraki bir koşusu
+  başka yoldan (çökme) ölürse normal `LEASE_EXPIRED` olur. **Bugünkü gibi kalanlar:** fatura işleri (gönderim, iptal,
+  teslimler) ile yetenek/sahne denemeleri; 40 sn'yi aşarlarsa öldürülür ve kira dolunca kurtarılır. Kota bekleyen bir yazma
+  isteği kapanışta zaten gönderilmeden durur (KUYRUK-1, değişmedi).
+
+Canlı doğrulama (salt okunur, `/prod-sql`): ana çalışma kopyasında git dışı `.local-docs/kuyruk-faz4-verify.sql`; dört bölüm:
+tekrarların yayılımı, devre satırları, kira dolmaları, kapanışta devredilen denemeler.
+
+Geri dönüş eşikleri (biri aşılırsa ilgili anahtarı kapat):
+
+| Eşik | Anahtar | Kaynak |
+|---|---|---|
+| Aynı dakikada aynı hatayla düşen ≥ 20 işin tekrarları hâlâ tek 15 sn'lik dilime yığılıyor, ya da bir işin 1. tekrarı 6 sn'den geç | `WideRetryJitter` | SQL bölüm 1 |
+| Bir devre satırı arıza yokken 5 dk'dan uzun açık kalıyor, `Probes` bir açılışta 20'den fazla artıyor, ya da API'de pazaryeri işlemleri gerçek hata olmadan `LOCAL_CIRCUIT_OPEN` ile reddediliyor | `SharedCircuits` | SQL bölüm 2, `prod-logs logs api --grep LOCAL_CIRCUIT_OPEN` |
+| Worker açılışından 10 dk sonra `LEASE_EXPIRED` > 0, ya da `-lease` uygulama adlı oturum sayısı > 5 | `LeaseControlPool` | SQL bölüm 3 |
+| `WORKER_SHUTDOWN_HANDOVER` ile sıraya dönen bir işin sonraki koşusu aynı isteği yeniden gönderdi (aynı iş için ikinci bir gönderim kaydı), ya da aynı iş art arda 3 kez devredildi | `ShutdownHandover` | SQL bölüm 4 |

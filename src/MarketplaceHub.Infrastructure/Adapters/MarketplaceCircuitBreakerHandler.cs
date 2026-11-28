@@ -32,11 +32,65 @@ public sealed class MarketplaceCircuitBreakerHandler(MarketplaceCircuitBreakerSt
     // Every quota-paced marketplace (Hepsiburada, n11, Pazarama, PTT AVM) names the shared quota option on its requests.
     private static bool WaitsForQuota(HttpRequestMessage request) => request.Options.TryGetValue(Http.MarketplaceQuota.AcquiredKey, out _);
 
+    // Queue phase 4: how long a probe claimed in the shared store keeps the others out (released as soon as it ends).
+    internal static readonly TimeSpan SharedProbeLease = TimeSpan.FromSeconds(60);
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var circuit = state.For(CircuitKeyFor(request));
+        var circuitKey = CircuitKeyFor(request);
+        var circuit = state.For(circuitKey);
+        var shared = state.Shared;
+        // Queue phase 4: an open circuit of another process (the API, the worker before a restart) is adopted first.
+        if (shared is not null && await shared.GetAsync(circuitKey, cancellationToken) is { } sharedOpen) circuit.Adopt(sharedOpen.OpenUntil, sharedOpen.ForQuota);
         var deferProbe = WaitsForQuota(request);
         if (!circuit.TryEnter(timeProvider.GetUtcNow(), deferProbe, out var probe, out var openResponse)) return openResponse!;
+        // Past the break the probe is one request in all processes: one that loses the shared claim is answered locally.
+        Guid? sharedProbe = null;
+        if (shared is not null && circuit.IsPastBreak(timeProvider.GetUtcNow()))
+        {
+            var owner = Guid.NewGuid();
+            if (!await shared.TryClaimProbeAsync(circuitKey, ScopeFor(request), owner, SharedProbeLease))
+            {
+                if (probe) circuit.ReleaseProbe();
+                return circuit.RefusedWhileProbing();
+            }
+            sharedProbe = owner;
+        }
+        try
+        {
+            var response = await SendThroughCircuitAsync(request, circuit, deferProbe, probe, cancellationToken);
+            await ShareAsync(shared, circuitKey, request, circuit, sharedProbe);
+            return response;
+        }
+        catch
+        {
+            await ShareAsync(shared, circuitKey, request, circuit, sharedProbe);
+            throw;
+        }
+    }
+
+    // Writes this request's change of the circuit (opened, closed) to the shared store; a probe claim that taught nothing
+    // (cancelled, refused at the quota gate) is handed back.
+    private static async Task ShareAsync(ISharedCircuitStore? shared, string circuitKey, HttpRequestMessage request, MarketplaceCircuit circuit, Guid? sharedProbe)
+    {
+        if (shared is null) return;
+        switch (circuit.TakeChange(out var openUntil, out var forQuota))
+        {
+            case CircuitChange.Opened:
+                await shared.OpenedAsync(circuitKey, ScopeFor(request), openUntil, forQuota, sharedProbe);
+                return;
+            case CircuitChange.Closed:
+                await shared.ClosedAsync(circuitKey, sharedProbe);
+                return;
+        }
+        if (sharedProbe is { } owner) await shared.ReleaseProbeAsync(circuitKey, owner);
+    }
+
+    // What the shared row names, without ids or accounts: the platform host and API family.
+    internal static string ScopeFor(HttpRequestMessage request) => CircuitKeyFor(request.RequestUri);
+
+    private async Task<HttpResponseMessage> SendThroughCircuitAsync(HttpRequestMessage request, MarketplaceCircuit circuit, bool deferProbe, bool probe, CancellationToken cancellationToken)
+    {
         var refusedAtGate = false;
         // A request that waits for a quota token is sent only once its rate-limit handler passes the gate; a
         // timeout before that (the quota stayed full) says nothing about the marketplace.
@@ -134,12 +188,17 @@ public sealed class MarketplaceCircuitBreakerHandler(MarketplaceCircuitBreakerSt
     private TimeSpan? RetryAfter(RetryConditionHeaderValue? header) => RetryAfterHeader.Delay(header, timeProvider.GetUtcNow());
 }
 
-public sealed class MarketplaceCircuitBreakerState
+// Shared (queue phase 4) when the store is registered (Worker:Resilience:SharedCircuits); otherwise this process's memory only.
+public sealed class MarketplaceCircuitBreakerState(ISharedCircuitStore? shared = null)
 {
     private readonly ConcurrentDictionary<string, MarketplaceCircuit> circuits = new(StringComparer.OrdinalIgnoreCase);
 
+    internal ISharedCircuitStore? Shared { get; } = shared;
+
     internal MarketplaceCircuit For(string host) => circuits.GetOrAdd(host, static _ => new MarketplaceCircuit());
 }
+
+internal enum CircuitChange { None, Opened, Closed }
 
 internal sealed class MarketplaceCircuit
 {
@@ -148,6 +207,42 @@ internal sealed class MarketplaceCircuit
     private DateTimeOffset? openUntil;
     private bool openedForQuota;
     private bool probeActive;
+    // Queue phase 4: the last change not yet written to the shared store.
+    private CircuitChange pendingChange;
+
+    // A shared open state (another process's) is taken over when it reaches further than this circuit's own.
+    public void Adopt(DateTimeOffset sharedOpenUntil, bool forQuota)
+    {
+        lock (sync)
+        {
+            if (openUntil is { } own && own >= sharedOpenUntil) return;
+            openUntil = sharedOpenUntil;
+            openedForQuota = forQuota;
+        }
+    }
+
+    public bool IsPastBreak(DateTimeOffset now)
+    {
+        lock (sync) return openUntil is { } until && now >= until;
+    }
+
+    // The local answer to a request that lost the shared probe claim: another process is probing right now.
+    public HttpResponseMessage RefusedWhileProbing()
+    {
+        lock (sync) return OpenResponse(openedForQuota, TimeSpan.FromSeconds(5));
+    }
+
+    public CircuitChange TakeChange(out DateTimeOffset until, out bool forQuota)
+    {
+        lock (sync)
+        {
+            var change = pendingChange;
+            pendingChange = CircuitChange.None;
+            until = openUntil ?? DateTimeOffset.MinValue;
+            forQuota = openedForQuota;
+            return change == CircuitChange.Opened && openUntil is null ? CircuitChange.None : change;
+        }
+    }
 
     // deferProbe: past the break the request is let on towards its quota wait without claiming the probe;
     // TryClaimDeferredProbe claims it once the token is held.
@@ -197,6 +292,7 @@ internal sealed class MarketplaceCircuit
             if (succeeded)
             {
                 consecutiveFailures = 0;
+                if (openUntil is not null) pendingChange = CircuitChange.Closed;
                 openUntil = null;
                 openedForQuota = false;
                 return;
@@ -206,6 +302,7 @@ internal sealed class MarketplaceCircuit
             {
                 openUntil = now.Add(MarketplaceCircuitBreakerHandler.BreakDuration);
                 openedForQuota = false;
+                pendingChange = CircuitChange.Opened;
             }
         }
     }
@@ -218,6 +315,7 @@ internal sealed class MarketplaceCircuit
             if (retryAfter is not { } wait || wait <= TimeSpan.Zero) return;
             openUntil = now.Add(wait > MarketplaceCircuitBreakerHandler.MaximumQuotaBreak ? MarketplaceCircuitBreakerHandler.MaximumQuotaBreak : wait);
             openedForQuota = true;
+            pendingChange = CircuitChange.Opened;
         }
     }
 

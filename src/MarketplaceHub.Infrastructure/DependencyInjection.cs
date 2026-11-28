@@ -61,6 +61,15 @@ public static class DependencyInjection
         services.AddSingleton(new TokenHasher(credentialKey));
         services.AddSingleton<TotpService>();
         services.AddScoped<IJobLeaseService, JobLeaseService>();
+        // Queue phase 4 (Worker:Resilience:*): the retry spread, the lease writes' own pool and the shared circuits.
+        var resilience = Jobs.QueueResilienceSettings.From(configuration);
+        MarketplaceHub.Domain.JobRetryPolicy.UseWideJitter(resilience.WideRetryJitter);
+        services.AddSingleton(provider => new LeaseControlDatabase(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(connection), npgsql => npgsql.CommandTimeout(30)).Options,
+            provider.GetRequiredService<TokenHasher>(), provider.GetRequiredService<TimeProvider>()));
+        if (resilience.SharedCircuits)
+            services.AddSingleton<ISharedCircuitStore>(provider => new PostgresSharedCircuitStore(Npgsql.NpgsqlDataSource.Create(PostgresSharedCircuitStore.ConnectionStringFor(connection)), provider.GetRequiredService<TimeProvider>(),
+                provider.GetService<Microsoft.Extensions.Logging.ILogger<PostgresSharedCircuitStore>>()));
         services.AddScoped<JobRetentionService>();
         services.AddScoped<OperationalIssueRetentionService>();
         services.AddScoped<IJobOperationsService, JobOperationsService>();

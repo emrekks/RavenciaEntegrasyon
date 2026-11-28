@@ -176,7 +176,9 @@ public sealed class MandatorySynchronizationScenariosTests
     {
         var error = TrendyolErrorMapper.FromStatus(HttpStatusCode.InternalServerError, null, "request-1");
         Assert.Equal(AdapterErrorClass.Remote5xx, error.Class);
-        Assert.InRange(JobRetryPolicy.DelayAfterAttempt(1, Guid.Empty), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(6));
+        // Queue phase 4: the first retry is spread over 3-6 s (never later than the old 6 s); off, 5-6 s as before.
+        Assert.InRange(JobRetryPolicy.DelayAfterAttempt(1, Guid.Empty, wideJitter: true), TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(6));
+        Assert.InRange(JobRetryPolicy.DelayAfterAttempt(1, Guid.Empty, wideJitter: false), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(6));
     }
 
     [Fact]

@@ -68,7 +68,9 @@ public static class WorkerLanes
     public static string LaneFor(string jobType, int priority, int hotPriorityCeiling = DefaultHotPriorityCeiling) =>
         All(hotPriorityCeiling).FirstOrDefault(lane => lane.Takes(jobType, priority))?.Name ?? "unassigned";
 
-    // Every running job can hold two pooled connections at once (its own context with the advisory lock,
-    // and a heartbeat or completion scope); the scheduler, reaper, retention and sweep loops need a few more.
-    public static int RequiredPoolSize(int totalSlots) => (2 * Math.Max(0, totalSlots)) + 10;
+    // Every running job holds one pooled connection for its whole run (its own context, which keeps the lock group's advisory
+    // lock), and its heartbeat, completion or release takes a second one; the scheduler, reaper, retention and sweep loops need
+    // a few more. Queue phase 4: with the lease writes on their own pool (LeaseControlDatabase, Worker:Resilience:LeaseControlPool)
+    // the main pool needs one per slot.
+    public static int RequiredPoolSize(int totalSlots, bool leaseControlPool = false) => ((leaseControlPool ? 1 : 2) * Math.Max(0, totalSlots)) + 10;
 }

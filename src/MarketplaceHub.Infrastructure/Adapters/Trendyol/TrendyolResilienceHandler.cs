@@ -27,7 +27,71 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         this.logger = logger;
     }
 
+    // Queue phase 4 (Worker:Resilience:SharedCircuits): the circuit's open state and probe shared with the other processes
+    // (ISharedCircuitStore). A probe that loses the shared claim is answered locally; changes are written after the request.
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        if (state.Shared is not { } shared) return await SendThroughCircuitAsync(request, cancellationToken);
+        var circuitKey = CircuitKeyFor(request);
+        if (await shared.GetAsync(circuitKey, cancellationToken) is { } sharedOpen) AdoptShared(circuitKey, sharedOpen);
+        var sharedProbe = Guid.NewGuid();
+        var claim = new SharedProbeClaim(async () => await shared.TryClaimProbeAsync(circuitKey, SharedScopeFor(request), sharedProbe, MarketplaceCircuitBreakerHandler.SharedProbeLease));
+        request.Options.Set(SharedProbeClaimKey, claim);
+        try
+        {
+            return await SendThroughCircuitAsync(request, cancellationToken);
+        }
+        finally
+        {
+            var owner = claim.Claimed ? sharedProbe : (Guid?)null;
+            switch (TakeChange(circuitKey, out var openUntil, out var forQuota))
+            {
+                case CircuitChange.Opened: await shared.OpenedAsync(circuitKey, SharedScopeFor(request), openUntil, forQuota, owner); break;
+                case CircuitChange.Closed: await shared.ClosedAsync(circuitKey, owner); break;
+                default: if (owner is { } held) await shared.ReleaseProbeAsync(circuitKey, held); break;
+            }
+        }
+    }
+
+    internal static readonly HttpRequestOptionsKey<SharedProbeClaim> SharedProbeClaimKey = new("MarketplaceHub.Trendyol.SharedProbeClaim");
+
+    internal sealed class SharedProbeClaim(Func<Task<bool>> claim)
+    {
+        public bool Claimed { get; private set; }
+
+        public async Task<bool> TryAsync() => Claimed = await claim();
+    }
+
+    // What the shared row names: the host and the endpoint family, without the seller id.
+    internal static string SharedScopeFor(HttpRequestMessage request) => $"{request.RequestUri?.Host ?? "unknown"}:{EndpointFamily(request)}";
+
+    private void AdoptShared(string circuitKey, SharedCircuitState shared)
+    {
+        lock (state.SyncRoot)
+        {
+            var circuit = state.CircuitFor(circuitKey);
+            circuit.LastTouchedAt = timeProvider.GetUtcNow();
+            if (circuit.OpenUntil is { } own && own >= shared.OpenUntil) return;
+            circuit.OpenUntil = shared.OpenUntil;
+            circuit.OpenedForQuota = shared.ForQuota;
+            circuit.ConsecutiveFailures = Math.Max(circuit.ConsecutiveFailures, Math.Clamp(options.CircuitFailureThreshold, 2, 50));
+        }
+    }
+
+    private CircuitChange TakeChange(string circuitKey, out DateTimeOffset openUntil, out bool forQuota)
+    {
+        lock (state.SyncRoot)
+        {
+            var circuit = state.CircuitFor(circuitKey);
+            var change = circuit.PendingChange;
+            circuit.PendingChange = CircuitChange.None;
+            openUntil = circuit.OpenUntil ?? DateTimeOffset.MinValue;
+            forQuota = circuit.OpenedForQuota;
+            return change == CircuitChange.Opened && circuit.OpenUntil is null ? CircuitChange.None : change;
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendThroughCircuitAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         // An open circuit answers before the quota is touched: a request that is refused locally must not
         // spend a token of the seller's quota (or wait for one).
@@ -36,6 +100,12 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         // others are refused locally. A probe still queueing for its token after ProbeQuotaWaitLimit no longer
         // keeps the family out (G11): the next request may take the probe over.
         if (!TryEnterCircuit(circuitKey, out var probe, out var circuitRetryAfter, out var openedForQuota)) return CircuitOpenResponse(circuitRetryAfter, openedForQuota);
+        // Queue phase 4: the probe is one request in all processes; another process probing now answers this one locally.
+        if (probe is not null && request.Options.TryGetValue(SharedProbeClaimKey, out var sharedClaim) && !await sharedClaim.TryAsync())
+        {
+            ReleaseHalfOpen(circuitKey, probe);
+            return CircuitOpenResponse(TimeSpan.FromSeconds(5), openedForQuota);
+        }
         var halfOpen = probe is not null;
         var resultRecorded = false;
         var concurrencyHeld = false;
@@ -154,6 +224,7 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
             if (succeeded)
             {
                 circuit.ConsecutiveFailures = 0;
+                if (circuit.OpenUntil is not null) circuit.PendingChange = CircuitChange.Closed;
                 circuit.OpenUntil = null;
                 circuit.OpenedForQuota = false;
                 circuit.HalfOpenRequestActive = false;
@@ -172,12 +243,14 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
                 circuit.ConsecutiveFailures = Math.Max(circuit.ConsecutiveFailures, Math.Clamp(options.CircuitFailureThreshold, 2, 50));
                 circuit.OpenUntil = now.Add(boundedRetryAfter);
                 circuit.OpenedForQuota = true;
+                circuit.PendingChange = CircuitChange.Opened;
                 return;
             }
             if (halfOpen || circuit.ConsecutiveFailures >= Math.Clamp(options.CircuitFailureThreshold, 2, 50))
             {
                 circuit.OpenUntil = circuit.LastTouchedAt.Add(options.CircuitBreakDuration <= TimeSpan.Zero ? TimeSpan.FromSeconds(30) : options.CircuitBreakDuration);
                 circuit.OpenedForQuota = false;
+                circuit.PendingChange = CircuitChange.Opened;
             }
         }
     }
@@ -520,8 +593,14 @@ public sealed class TrendyolResilienceState
 {
     internal const int MaxTrackedStateEntries = 4096;
 
-    public TrendyolResilienceState(IOptions<TrendyolOptions> options) =>
+    public TrendyolResilienceState(IOptions<TrendyolOptions> options, ISharedCircuitStore? shared = null)
+    {
         Concurrency = new SemaphoreSlim(Math.Clamp(options.Value.MaxConcurrency, 1, 64));
+        Shared = shared;
+    }
+
+    // Queue phase 4: the shared circuit store (Worker:Resilience:SharedCircuits); null = this process's memory only.
+    internal ISharedCircuitStore? Shared { get; }
 
     public SemaphoreSlim Concurrency { get; }
     public object SyncRoot { get; } = new();
@@ -597,4 +676,6 @@ public sealed class TrendyolCircuitState
     internal DateTimeOffset ProbeClaimedAt { get; set; }
     internal bool ProbeSent { get; set; }
     public DateTimeOffset LastTouchedAt { get; set; }
+    // Queue phase 4: the last change not yet written to the shared store (ISharedCircuitStore).
+    internal CircuitChange PendingChange { get; set; }
 }

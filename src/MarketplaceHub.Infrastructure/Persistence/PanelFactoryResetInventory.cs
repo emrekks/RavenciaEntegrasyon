@@ -161,6 +161,7 @@ public static class PanelFactoryResetInventory
         K("integration.connection_sync_policies", "bağlantının eşitleme kuralları (bağlantı ayarı)"),
         K("integration.webhook_subscriptions", "bağlantının bildirim kaydı (bağlantı ayarı)"),
         K("integration.rate_limit_buckets", "sistem geneli kota kovası; kiracı sütunu yok"),
+        K("integration.marketplace_circuits", "sistem geneli devre kesici durumu (API ailesi + hesap, anahtarı karma); kiracı sütunu yok, kendi saklama süresiyle silinir"),
         K("integration.rate_limit_usage", "sistem geneli dakikalık kota sayacı; kiracı sütunu yok, kendi saklama süresiyle silinir"),
         K("integration.rate_limit_bucket_connections", "hangi bağlantının hangi kota kovasını kullandığı (Pazaryeri Kotası kartı); kiracı sütunu yok, kendi saklama süresiyle silinir"),
 

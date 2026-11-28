@@ -51,6 +51,9 @@ public interface IJobLeaseService
     Task<int> ReapExpiredAsync(CancellationToken cancellationToken);
     /// <summary>Hands a leased job back to the queue (e.g. on worker shutdown) without consuming an attempt.</summary>
     Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken);
+    /// <summary>Queue phase 4: marks a still-running write for hand-over at a shutdown (its lease cut to remainingLease, the
+    /// reaper re-queues it without spending an attempt if the process ends first). False when the lease is no longer this run's.</summary>
+    Task<bool> MarkShutdownHandoverAsync(Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken) => Task.FromResult(false);
 }
 
 // Quota-aware leasing (worker lanes step 1, 19 Nov 2026): jobs of these connection + job type pairs are not leased while the

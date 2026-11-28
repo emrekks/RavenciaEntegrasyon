@@ -45,6 +45,12 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
     private readonly MarketplaceHub.Infrastructure.Jobs.JobWaitLedger waitLedger = new(TimeProvider.System);
     // Recording failures are logged once per kind, never raised.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> recordingFailures = new(StringComparer.Ordinal);
+    // Queue phase 4 (Worker:Resilience:*): the lease writes' own pool and the shutdown hand-over of long writes.
+    private readonly MarketplaceHub.Infrastructure.Jobs.QueueResilienceSettings resilience = MarketplaceHub.Infrastructure.Jobs.QueueResilienceSettings.From(configuration);
+    private LeaseControlDatabase? leaseControl;
+    private bool leaseControlResolved;
+    // The wait before the hand-over (a test steps it instead of the clock).
+    internal Func<TimeSpan, CancellationToken, Task> ShutdownHandoverDelay { get; set; } = (delay, token) => Task.Delay(delay, token);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -296,9 +302,10 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
     internal static int LaneSlots(IConfiguration configuration, string lane, int defaultSlots) =>
         Math.Clamp(configuration.GetValue($"Worker:LaneSlots:{lane}", defaultSlots), 1, 8);
 
-    // Every running job can hold two pooled connections at once (its context with the advisory lock and a
-    // heartbeat or completion scope). A pool smaller than that makes jobs wait for a connection, and a
-    // waiting heartbeat can lose its lease; the size is logged at startup with a warning when it is too small.
+    // Every running job holds a pooled connection for its run (its context with the advisory lock); its heartbeat, completion
+    // and release take another, from the lease writes' own pool when Worker:Resilience:LeaseControlPool is on (LeaseControlDatabase),
+    // else from the same pool. A pool smaller than that makes jobs wait for a connection, and a waiting heartbeat can lose its
+    // lease; the size is logged at startup with a warning when it is too small.
     private async Task WarnWhenPoolIsTooSmallAsync(int totalSlots, CancellationToken cancellationToken)
     {
         try
@@ -308,9 +315,11 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
                 connectionString = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.GetConnectionString();
             if (string.IsNullOrWhiteSpace(connectionString)) return;
             var builder = new NpgsqlConnectionStringBuilder(connectionString);
-            var required = MarketplaceHub.Infrastructure.Jobs.WorkerLanes.RequiredPoolSize(totalSlots);
+            var leasePool = LeaseControl() is not null;
+            var required = MarketplaceHub.Infrastructure.Jobs.WorkerLanes.RequiredPoolSize(totalSlots, leasePool);
             if (!builder.Pooling || builder.MaxPoolSize >= required)
-                logger.LogInformation("Worker runs {Slots} lane slot(s) with a database pool of {PoolSize} (needs at least {Required})", totalSlots, builder.MaxPoolSize, required);
+                logger.LogInformation("Worker runs {Slots} lane slot(s) with a database pool of {PoolSize} (needs at least {Required}); lease writes on {LeasePool}", totalSlots, builder.MaxPoolSize, required,
+                    leasePool ? "their own pool" : "the same pool");
             else
                 logger.LogWarning("Worker runs {Slots} lane slot(s) but the database pool allows only {PoolSize} connections; set Maximum Pool Size to at least {Required}", totalSlots, builder.MaxPoolSize, required);
         }
@@ -843,6 +852,11 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             : CancellationTokenSource.CreateLinkedTokenSource(shutdown);
         var heartbeat = MaintainLeaseAsync(job, execution, heartbeatStop.Token);
         JobExecutionResult? result = null;
+        // Queue phase 4: a write still running near the shutdown deadline is handed over (ShutdownHandover), never cancelled.
+        using var runEnded = new CancellationTokenSource();
+        var handover = finishesOnShutdown && resilience.ShutdownHandover && MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Applies(job.JobType)
+            ? HandOverOnShutdownAsync(job, heartbeatStop, heartbeat, stoppingToken, runEnded.Token)
+            : Task.CompletedTask;
 
         // The quota buckets this run takes tokens from, learned for quota-aware leasing (QuotaPressure).
         // Queue phase 0: the scope also names the job (an order it stores records it) and adds up its token waits.
@@ -866,6 +880,8 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             logger.LogError(exception, "Job {JobId} execution failed", job.Id);
             result = ExceptionResult(exception);
         }
+        runEnded.Cancel();
+        await handover;
         LearnQuotaBuckets(job, quotaScope.Keys);
         var run = RunFacts(quotaScope);
 
@@ -899,11 +915,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
 
             // A job that finished just as shutdown began still records its real outcome.
             var completed = await CompleteWithRetryAsync(
-                async token =>
-                {
-                    await using var completionScope = scopeFactory.CreateAsyncScope();
-                    return await completionScope.ServiceProvider.GetRequiredService<IJobLeaseService>().CompleteAsync(job.Id, job.LeaseToken, result, token, run);
-                },
+                token => LeaseWriteAsync(jobs => jobs.CompleteAsync(job.Id, job.LeaseToken, result, token, run)),
                 () => heartbeat.IsCompleted && !heartbeat.Result,
                 (exception, attempt) => logger.LogWarning(exception, "Job {JobId} completion attempt {Attempt} failed; retrying while the lease is held", job.Id, attempt),
                 delay => Task.Delay(delay, CancellationToken.None));
@@ -1036,9 +1048,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await using var scope = scopeFactory.CreateAsyncScope();
-            var jobs = scope.ServiceProvider.GetRequiredService<IJobLeaseService>();
-            if (await jobs.ReleaseAsync(job.Id, job.LeaseToken, timeout.Token))
+            if (await LeaseWriteAsync(jobs => jobs.ReleaseAsync(job.Id, job.LeaseToken, timeout.Token)))
                 logger.LogInformation("Job {JobId} ({JobType}) released back to the queue on shutdown", job.Id, job.JobType);
             else
                 logger.LogWarning("Job {JobId} could not be released on shutdown; lease expiry will recover it", job.Id);
@@ -1047,6 +1057,64 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         {
             logger.LogWarning(exception, "Job {JobId} release on shutdown failed; lease expiry will recover it", job.Id);
         }
+    }
+
+    // Queue phase 4 (ShutdownHandover): once the shutdown began, waits ShutdownHandoverAfter; a write still running then stops
+    // its heartbeat and is marked for hand-over under its lease token (its lease cut to ShutdownHandover.LeaseAfterMark). The
+    // run itself goes on and may still complete normally; ends at once when the run ends first.
+    internal async Task HandOverOnShutdownAsync(LeasedJob job, CancellationTokenSource heartbeatStop, Task<bool> heartbeat, CancellationToken stoppingToken, CancellationToken runEnded)
+    {
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using (stoppingToken.Register(() => stopped.TrySetResult()))
+        using (runEnded.Register(() => stopped.TrySetCanceled(runEnded)))
+        {
+            try { await stopped.Task; }
+            catch (OperationCanceledException) { return; }
+        }
+        try { await ShutdownHandoverDelay(resilience.ShutdownHandoverAfter, runEnded); }
+        catch (OperationCanceledException) { return; }
+        if (runEnded.IsCancellationRequested) return;
+        // The heartbeat would lengthen the lease again; a renewal in flight ends before the mark is written.
+        heartbeatStop.Cancel();
+        if (!await heartbeat) return;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            if (await LeaseWriteAsync(jobs => jobs.MarkShutdownHandoverAsync(job.Id, job.LeaseToken, MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.LeaseAfterMark, timeout.Token)))
+                logger.LogWarning("Job {JobId} ({JobType}) still writes {After} s into the shutdown; handed over: it completes normally if it finishes in time, otherwise the next worker re-queues it without spending an attempt and reads back what it sent",
+                    job.Id, job.JobType, resilience.ShutdownHandoverAfter.TotalSeconds);
+            else
+                logger.LogWarning("Job {JobId} ({JobType}) could not be marked for hand-over (its lease is no longer this run's); lease expiry recovers it as before", job.Id, job.JobType);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Job {JobId} hand-over mark failed; lease expiry recovers it as before", job.Id);
+        }
+    }
+
+    // A lease write (heartbeat, completion, release, hand-over mark): on the lease writes' own pool when
+    // Worker:Resilience:LeaseControlPool is on and the host registered it (LeaseControlDatabase), else in a scope of the main pool.
+    private async Task<T> LeaseWriteAsync<T>(Func<IJobLeaseService, Task<T>> write)
+    {
+        if (LeaseControl() is { } control)
+        {
+            await using var lease = control.Open();
+            return await write(lease.Jobs);
+        }
+        await using var scope = scopeFactory.CreateAsyncScope();
+        return await write(scope.ServiceProvider.GetRequiredService<IJobLeaseService>());
+    }
+
+    private LeaseControlDatabase? LeaseControl()
+    {
+        if (!resilience.LeaseControlPool) return null;
+        if (!leaseControlResolved)
+        {
+            using var scope = scopeFactory.CreateScope();
+            leaseControl = scope.ServiceProvider.GetService<LeaseControlDatabase>();
+            leaseControlResolved = true;
+        }
+        return leaseControl;
     }
 
     internal static bool IsOrderReadSyncJob(string jobType) => MarketplaceHub.Infrastructure.Jobs.JobTypeRegistry.IsOrderReadSync(jobType);
@@ -1068,9 +1136,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
                 bool renewed;
                 try
                 {
-                    await using var scope = scopeFactory.CreateAsyncScope();
-                    var jobs = scope.ServiceProvider.GetRequiredService<IJobLeaseService>();
-                    renewed = await jobs.HeartbeatAsync(job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken);
+                    renewed = await LeaseWriteAsync(jobs => jobs.HeartbeatAsync(job.Id, job.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, cancellationToken));
                 }
                 catch (Exception exception) when (!(exception is OperationCanceledException && cancellationToken.IsCancellationRequested)
                     && JobRetryPolicy.KeepRunningAfterHeartbeatFailure(DateTimeOffset.UtcNow - lastRenewal, JobRetryPolicy.DefaultLeaseDuration))
