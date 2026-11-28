@@ -623,8 +623,8 @@ alanın geri kazanılması (VACUUM FULL / pg_repack / REINDEX CONCURRENTLY, ~500
 
 Açıklama, KDV oranı, KDV dahil mi, kategori, garanti, teslimat süresi ve desi modelin alanlarıdır; bütün okuyucular modelden
 okur (B2a, `EffectiveCatalog`). Renk kartı ve varyantlardaki aynı adlı sütunlar yalnız geri alma güvencesi olan
-**kopyalardır**. Anahtar açıkken (bu sürümün değeri `true`) kayıtlar kopyaları modelle birlikte yazar; kapalıyken hiçbir
-kayıt onları yazmaz. Ad (her rengin kendi adı) ve marka (kartın modele bağı) iki konumda da yazılır. Kısıt gereği kalan
+**kopyalardır**. Anahtar açıkken (geri alma konumu) kayıtlar kopyaları modelle birlikte yazar; kapalıyken hiçbir
+kayıt onları yazmaz (gönderilen değer `false`, 28 Kas 2026 flip sürümünden beri). Ad (her rengin kendi adı) ve marka (kartın modele bağı) iki konumda da yazılır. Kısıt gereği kalan
 yazımlar: yeni kartın açıklaması (sütun NOT NULL) ve Marka Listesi / kategori sıfırlamasının `"BrandId"`/`"CategoryId"` = NULL
 adımları (RESTRICT bağları).
 
@@ -633,7 +633,7 @@ ulaşmaz. Flip bir sürümdür: `src/MarketplaceHub.Api/appsettings.json` **ve**
 içinde `"Catalog": { "MirrorModelFields": false }` yapıp gönderin (tam deploy; iki dosya aynı değeri taşımalı, bir test
 bunu denetler). Önce `.local-docs/model-b2b-verify.sql` (git dışı) ile modellerin kendi içinde tutarlı olduğunu görün.
 
-**Açık konum (bu sürüm):** davranış main ile aynıdır; kopya-model farkı uyarıları (`ModelMirror.ReportGapsAsync`, renkler
+**Açık konum (geri alma):** davranış main ile aynıdır; kopya-model farkı uyarıları (`ModelMirror.ReportGapsAsync`, renkler
 arası KDV uyarısı, `PRODUCT_MODEL_VALUES_DIFFER`) ve Worker'ın açılıştaki tek seferlik garanti onarımı eskisi gibi çalışır.
 Bu sürümün düzeltmeleri iki konumda da geçerlidir: yazıcılar "değişti mi" sorusunu kopyaya değil modele sorar, editörün
 kayıt sonrası model yazımı yalnız "editör kaydetti" işaretini (ve boşaltılan garantiyi) yazar, başarısız bir kayıt aynı
@@ -653,8 +653,8 @@ sıraya girer, `ModelFieldCopiesPostgreSqlTests`). Yazıcılar "değişti mi" so
 Kopya-model farkını ölçen denetimler (`ModelMirror.ReportGapsAsync`, renkler arası KDV uyarısı) yalnız kapalıyken fark aramaz
 (hiçbir okuyucu kopyayı okumadığı için fark yoktur); garanti onarımı yalnız kapalıyken hiçbir şey yazmaz, modele göre sayar. C (sütunları düşürmek) ayrı sahip onayı ister ve geri alınamaz.
 
-**Testleri iki konumda koşmak:** testler varsayılan olarak gönderilen konumda (açık) koşar;
-`MARKETPLACEHUB_TEST_MIRROR_MODEL_FIELDS=false` bütün koşuyu kapalı konumda çalıştırır. Koşunun konumu test çıktısında
+**Testleri iki konumda koşmak:** testler varsayılan olarak gönderilen konumda (API `appsettings.json`, şimdi kapalı) koşar
+ve koşu boyunca o konuma sabitlenir; `MARKETPLACEHUB_TEST_MIRROR_MODEL_FIELDS=true` (ya da `false`) bütün koşuyu o konumda çalıştırır. Koşunun konumu test çıktısında
 `[model-field-copies] Catalog:MirrorModelFields = … (asked: …)` satırıyla görünür (ayrıca `%TEMP%\marketplacehub-model-field-copies.log`);
 istenen konum tutmazsa fixture hata verir. Ham kopya sütununu denetleyen testler onu yalnız açık konumda denetler
 (`ModelFieldCopiesTestPosition.Cards`/`VariantRows`: açıkken ham satır, kapalıyken modelin değeri). Kopyalardan etkilenen
