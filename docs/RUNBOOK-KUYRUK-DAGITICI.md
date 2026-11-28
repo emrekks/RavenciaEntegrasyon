@@ -259,8 +259,9 @@ birlikte değiştirilir. Kod: `QueueResilienceSettings`; gönderilen konumlar: `
 Ayrıntılar:
 - **Ortak devre:** satır anahtarı, devre kesicinin kendi anahtarının SHA-256'sı (platform host'u + API ailesi + karma
   hesap/satıcı). Açılış ve kapanış yalnız durum değişince yazılır; okuma süreç başına 2 sn'de bir küçük sorgu. Ardışık hata
-  sayısı süreç başına kalır, yalnız karar (açık, deneme) ortaktır. Yarı açık deneme satırda 60 sn kiralık talep edilir, deneme
-  biter bitmez bırakılır. Veritabanına ulaşılamazsa her süreç kendi belleğiyle devam eder (bugünkü gibi). Kota için açılmış bir
+  sayısı süreç başına kalır, yalnız karar (açık, deneme) ortaktır. Yarı açık deneme satırda 60 sn kiralık talep edilir, ama
+  kota bekleyen istek (Hepsiburada, n11, Pazarama, PttAVM, Trendyol) bunu ancak kota jetonunu aldıktan sonra yapar (G11: kota
+  kuyruğundaki bir deneme kimseyi dışarıda tutmaz); deneme biter bitmez bırakılır. Veritabanına ulaşılamazsa her süreç kendi belleğiyle devam eder (bugünkü gibi). Kota için açılmış bir
   devre (429 + Retry-After) başka süreçteki bir başarıyla süresinden önce kapanmaz.
 - **`connection_backoffs` neden kullanılmadı:** o tablo (bağlantı, kilit grubu) başına kiralamayı durdurur ve yalnız iş
   sonucuyla yazılır; devre ise API ailesi + hesap başınadır ve HTTP katmanında bağlantı kimliği yoktur. Bir ailenin arızası
@@ -272,14 +273,17 @@ Ayrıntılar:
   5xx almış ilk birkaç iş (devre başına eşik kadar, artı her başarısız deneme isteği) normal geri çekilme zincirinde kalır.
 - **Bağlantı hesabı (worker, 20 slot):** önce en kötü durumda ana havuzdan 20 (her koşan işin kilit/çalışma bağlantısı, kota
   beklerken de tutulur) + 20 (eşzamanlı kira yenileme/tamamlama) + 10 (döngüler) = 50 / 55. Şimdi ana havuzdan 20 + 10 = 30 / 55
-  (25 boş pay); kira yazmaları ayrı 5'lik havuzda, işlerin bağlantıları onu aç bırakamaz. Toplam üst sınır: API 25 + 5 kota + 3
-  devre, worker 55 + 5 kota + 5 kira + 3 devre, LISTEN ve bakım ~10 = 111 / 150.
-- **Devir kapsamı:** gönderi/iade aksiyonu, ortak etiket, ürün oluşturma/güncelleme/arşiv, fiyat-stok ve stok projeksiyonu.
-  Devredilen işin `ExternalEffect` kayıtları öldürülen koşunun bıraktığı gibi kalır: açık kayıt bir sonraki koşuda körlemesine
-  yeniden gönderilmez, okunarak doğrulanır ya da incelemeye düşer. İşaret denemenin satırındadır; aynı işin sonraki bir koşusu
-  başka yoldan (çökme) ölürse normal `LEASE_EXPIRED` olur. **Bugünkü gibi kalanlar:** fatura işleri (gönderim, iptal,
-  teslimler) ile yetenek/sahne denemeleri; 40 sn'yi aşarlarsa öldürülür ve kira dolunca kurtarılır. Kota bekleyen bir yazma
-  isteği kapanışta zaten gönderilmeden durur (KUYRUK-1, değişmedi).
+  (25 boş pay); kira yazmaları ayrı 5'lik havuzda (yalnız worker'da kayıtlı), işlerin bağlantıları onu aç bırakamaz. Havuz üst
+  sınırları toplamı: API 25 + 5 kota + 3 devre = 33, worker 55 + 5 kota + 5 kira + 3 devre = 68, birlikte 101 / 150 (LISTEN ve
+  bakım oturumları ayrıca). `deploy/compose/compose.production.yaml` içindeki eski "About 92" notu güncel değil (dokunulmadı).
+- **Devir kapsamı (izin listesi):** gönderi aksiyonu, iade aksiyonu, ortak etiket, ürün güncelleme, ürün arşivi. Bunların
+  sonraki koşusu kaydı olan bir yazmayı yeniden göndermez: açık kayıt okunarak doğrulanır ya da incelemeye düşer. Bir iş en çok
+  3 kez deneme harcamadan devredilir, sonrakiler normal `LEASE_EXPIRED` gibi bir deneme harcar. İşaret denemenin satırındadır;
+  aynı işin sonraki bir koşusu başka yoldan (çökme) ölürse normal `LEASE_EXPIRED` olur. İşaretten sonra gelen kira yenilemesini
+  servis uygulamaz (kira kısa kalır). **Bugünkü gibi kalanlar:** fiyat-stok ve stok projeksiyonu (yeniden koşuda kaydı bilerek
+  açıp değerleri yeniden gönderir; otomatik fiyat/stok gönderimi genişletilmez), ürün oluşturma (Shopify yalnız-yayın devamı
+  açık kaydı sürdürür), fatura işleri (gönderim, iptal, teslimler) ile yetenek/sahne denemeleri; 40 sn'yi aşarlarsa öldürülür ve
+  kira dolunca bir deneme harcanarak kurtarılır. Kota bekleyen bir yazma isteği kapanışta zaten gönderilmeden durur (KUYRUK-1).
 
 Canlı doğrulama (salt okunur, `/prod-sql`): ana çalışma kopyasında git dışı `.local-docs/kuyruk-faz4-verify.sql`; dört bölüm:
 tekrarların yayılımı, devre satırları, kira dolmaları, kapanışta devredilen denemeler.

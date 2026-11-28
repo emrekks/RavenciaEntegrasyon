@@ -136,14 +136,16 @@ public sealed class MarketplaceCircuitBeforeQuotaTests
 
     // G11 kept: a probe still queueing for its token after ProbeQuotaWaitLimit no longer keeps the family out;
     // the next request takes the probe over, and the old one goes as an ordinary request once the circuit closed.
-    [Fact]
-    public async Task ATrendyolProbeQueueingTooLongIsTakenOverByTheNextRequest()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ATrendyolProbeQueueingTooLongIsTakenOverByTheNextRequest(bool sharedStore)
     {
         var clock = new ManualClock(new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero));
         var options = Options.Create(new TrendyolOptions { MaxConcurrency = 4, RequestsPerInterval = 100, RequestInterval = TimeSpan.FromMilliseconds(1), CircuitFailureThreshold = 1, CircuitBreakDuration = TimeSpan.FromMinutes(1) });
         var limiter = new HoldingLimiter();
         using var downstream = new FailFirst(2);
-        using var resilience = new TrendyolResilienceHandler(options, clock, new TrendyolResilienceState(options), limiter) { InnerHandler = downstream };
+        using var resilience = new TrendyolResilienceHandler(options, clock, new TrendyolResilienceState(options, sharedStore ? new QueuePhase4ResilienceTests.Phase4InMemorySharedCircuits(clock) : null), limiter) { InnerHandler = downstream };
         using var client = new HttpClient(resilience);
         (await client.GetAsync("https://unit.test/a")).Dispose();
         (await client.GetAsync("https://unit.test/a")).Dispose();
@@ -162,14 +164,16 @@ public sealed class MarketplaceCircuitBeforeQuotaTests
         Assert.Equal(4, downstream.Requests);
     }
 
-    [Fact]
-    public async Task ASharedCircuitProbeWaitingForItsQuotaDoesNotBlockTheOthers()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASharedCircuitProbeWaitingForItsQuotaDoesNotBlockTheOthers(bool sharedStore)
     {
         var clock = new ManualClock(new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero));
         var limiter = new HoldingLimiter();
         using var downstream = new FailFirst(MarketplaceCircuitBreakerHandler.FailureThreshold);
         using var quota = new HepsiburadaRateLimitHandler(clock, limiter) { InnerHandler = downstream };
-        using var circuit = new MarketplaceCircuitBreakerHandler(new MarketplaceCircuitBreakerState(), clock) { InnerHandler = quota };
+        using var circuit = new MarketplaceCircuitBreakerHandler(new MarketplaceCircuitBreakerState(sharedStore ? new QueuePhase4ResilienceTests.Phase4InMemorySharedCircuits(clock) : null), clock) { InnerHandler = quota };
         using var client = new HttpClient(circuit);
         for (var i = 0; i < MarketplaceCircuitBreakerHandler.FailureThreshold; i++)
             (await client.SendAsync(QuotaRequest())).Dispose();

@@ -22,6 +22,8 @@ builder.Services.AddSerilog(configuration => configuration
     .Enrich.FromLogContext()
     .WriteTo.Console(new RenderedCompactJsonFormatter()));
 builder.Services.AddMarketplaceInfrastructure(builder.Configuration);
+// Queue phase 4: heartbeats, completions and releases on a small pool of their own (Worker:Resilience:LeaseControlPool).
+builder.Services.AddLeaseControlDatabase(builder.Configuration);
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(40));
 builder.Services.AddHostedService<Worker>();
 // The dashboard snapshot is rebuilt here, debounced per tenant, instead of in the API's realtime dispatcher.

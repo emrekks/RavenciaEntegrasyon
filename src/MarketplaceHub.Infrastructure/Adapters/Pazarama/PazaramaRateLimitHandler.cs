@@ -38,7 +38,7 @@ public sealed class PazaramaRateLimitHandler(
             }
         }
         // The circuit's half-open probe is claimed only now that the token is held (G11).
-        if (MarketplaceCircuitBreakerHandler.PassProbeGate(request) is { } refused) return refused;
+        if (await MarketplaceCircuitBreakerHandler.PassProbeGateAsync(request) is { } refused) return refused;
         if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();
         return await base.SendAsync(request, cancellationToken);
     }

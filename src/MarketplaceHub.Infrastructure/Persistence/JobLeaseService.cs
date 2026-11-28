@@ -582,6 +582,10 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
         var now = timeProvider.GetUtcNow();
         if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || job.LeaseExpiresAt <= now || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
+        // Queue phase 4: a run marked for shutdown hand-over keeps its cut lease whatever the caller does: the renewal is not
+        // applied. It still answers true (the lease is this run's and still valid): false would make the worker cancel a write
+        // that may be in flight, which the hand-over exists to avoid.
+        if (HandedOver(await db.JobAttempts.AsNoTracking().SingleOrDefaultAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken))) return true;
         job.HeartbeatAt = now; job.LeaseExpiresAt = now.Add(extension);
         try
         {
@@ -661,7 +665,8 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         foreach (var job in expired)
         {
             var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == job.Id && x.AttemptNumber == job.AttemptCount, cancellationToken);
-            if (HandedOver(attempt))
+            // At most MaximumHandovers free hand-overs per job (this one included); beyond that a plain expired lease below.
+            if (HandedOver(attempt) && await db.JobAttempts.CountAsync(x => x.JobId == job.Id && x.ErrorCode == MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code, cancellationToken) <= MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.MaximumHandovers)
             {
                 attempt!.CompletedAt = now; attempt.Succeeded = false;
                 job.LastErrorCode = MarketplaceHub.Infrastructure.Jobs.ShutdownHandover.Code;

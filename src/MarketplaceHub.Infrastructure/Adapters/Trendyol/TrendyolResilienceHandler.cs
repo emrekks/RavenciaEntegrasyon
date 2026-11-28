@@ -100,12 +100,6 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         // others are refused locally. A probe still queueing for its token after ProbeQuotaWaitLimit no longer
         // keeps the family out (G11): the next request may take the probe over.
         if (!TryEnterCircuit(circuitKey, out var probe, out var circuitRetryAfter, out var openedForQuota)) return CircuitOpenResponse(circuitRetryAfter, openedForQuota);
-        // Queue phase 4: the probe is one request in all processes; another process probing now answers this one locally.
-        if (probe is not null && request.Options.TryGetValue(SharedProbeClaimKey, out var sharedClaim) && !await sharedClaim.TryAsync())
-        {
-            ReleaseHalfOpen(circuitKey, probe);
-            return CircuitOpenResponse(TimeSpan.FromSeconds(5), openedForQuota);
-        }
         var halfOpen = probe is not null;
         var resultRecorded = false;
         var concurrencyHeld = false;
@@ -116,6 +110,15 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
             await WaitForQuotaAsync(request, cancellationToken);
             if (probe is not null && !TryStartProbe(circuitKey, probe, out halfOpen, out circuitRetryAfter, out openedForQuota))
                 return CircuitOpenResponse(circuitRetryAfter, openedForQuota);
+            // Queue phase 4: the probe is one request in all processes. It claims the shared probe only now, holding its
+            // quota token, so a probe queued behind the quota keeps no other process out and the takeover above still works;
+            // another process probing now answers this one locally.
+            if (halfOpen && request.Options.TryGetValue(SharedProbeClaimKey, out var sharedClaim) && !await sharedClaim.TryAsync())
+            {
+                ReleaseHalfOpen(circuitKey, probe!);
+                halfOpen = false;
+                return CircuitOpenResponse(TimeSpan.FromSeconds(5), openedForQuota);
+            }
             await state.Concurrency.WaitAsync(cancellationToken);
             concurrencyHeld = true;
             if (request.Options.TryGetValue(QuotaAcquiredKey, out var onQuotaAcquired)) onQuotaAcquired();

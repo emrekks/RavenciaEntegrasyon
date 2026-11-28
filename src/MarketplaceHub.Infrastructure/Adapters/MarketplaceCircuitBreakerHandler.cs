@@ -22,12 +22,12 @@ public sealed class MarketplaceCircuitBreakerHandler(MarketplaceCircuitBreakerSt
     // G11: a request that will first wait for a quota token (its rate-limit handler calls PassProbeGate once the
     // token is taken) claims the half-open probe only then, so a probe queued for minutes behind the quota no
     // longer keeps every other request out with 503s.
-    internal static readonly HttpRequestOptionsKey<Func<HttpResponseMessage?>> ProbeGateKey = new("MarketplaceHub.Circuit.ProbeGate");
+    internal static readonly HttpRequestOptionsKey<Func<ValueTask<HttpResponseMessage?>>> ProbeGateKey = new("MarketplaceHub.Circuit.ProbeGate");
 
     // Called by a rate-limit handler right after the quota token: null lets the request go, otherwise the
     // local open-circuit answer is returned instead of sending it.
-    internal static HttpResponseMessage? PassProbeGate(HttpRequestMessage request) =>
-        request.Options.TryGetValue(ProbeGateKey, out var gate) ? gate() : null;
+    internal static ValueTask<HttpResponseMessage?> PassProbeGateAsync(HttpRequestMessage request) =>
+        request.Options.TryGetValue(ProbeGateKey, out var gate) ? gate() : ValueTask.FromResult<HttpResponseMessage?>(null);
 
     // Every quota-paced marketplace (Hepsiburada, n11, Pazarama, PTT AVM) names the shared quota option on its requests.
     private static bool WaitsForQuota(HttpRequestMessage request) => request.Options.TryGetValue(Http.MarketplaceQuota.AcquiredKey, out _);
@@ -45,27 +45,40 @@ public sealed class MarketplaceCircuitBreakerHandler(MarketplaceCircuitBreakerSt
         var deferProbe = WaitsForQuota(request);
         if (!circuit.TryEnter(timeProvider.GetUtcNow(), deferProbe, out var probe, out var openResponse)) return openResponse!;
         // Past the break the probe is one request in all processes: one that loses the shared claim is answered locally.
-        Guid? sharedProbe = null;
-        if (shared is not null && circuit.IsPastBreak(timeProvider.GetUtcNow()))
+        // The shared claim goes with the local probe: at once for a request that sends at once, and only at the quota gate
+        // (after the token, as the local probe) for a request that first waits for quota, so a probe queued behind the
+        // quota never keeps the others out (G11).
+        var sharedProbe = new SharedProbe(shared, circuitKey, ScopeFor(request));
+        if (probe && !await sharedProbe.TryClaimAsync())
         {
-            var owner = Guid.NewGuid();
-            if (!await shared.TryClaimProbeAsync(circuitKey, ScopeFor(request), owner, SharedProbeLease))
-            {
-                if (probe) circuit.ReleaseProbe();
-                return circuit.RefusedWhileProbing();
-            }
-            sharedProbe = owner;
+            circuit.ReleaseProbe();
+            return circuit.RefusedWhileProbing();
         }
         try
         {
-            var response = await SendThroughCircuitAsync(request, circuit, deferProbe, probe, cancellationToken);
-            await ShareAsync(shared, circuitKey, request, circuit, sharedProbe);
+            var response = await SendThroughCircuitAsync(request, circuit, deferProbe, probe, sharedProbe, cancellationToken);
+            await ShareAsync(shared, circuitKey, request, circuit, sharedProbe.Owner);
             return response;
         }
         catch
         {
-            await ShareAsync(shared, circuitKey, request, circuit, sharedProbe);
+            await ShareAsync(shared, circuitKey, request, circuit, sharedProbe.Owner);
             throw;
+        }
+    }
+
+    // This request's claim of the shared probe (none without the shared store: it always succeeds).
+    private sealed class SharedProbe(ISharedCircuitStore? shared, string circuitKey, string scope)
+    {
+        public Guid? Owner { get; private set; }
+
+        public async Task<bool> TryClaimAsync()
+        {
+            if (shared is null) return true;
+            var owner = Guid.NewGuid();
+            if (!await shared.TryClaimProbeAsync(circuitKey, scope, owner, SharedProbeLease)) return false;
+            Owner = owner;
+            return true;
         }
     }
 
@@ -89,20 +102,27 @@ public sealed class MarketplaceCircuitBreakerHandler(MarketplaceCircuitBreakerSt
     // What the shared row names, without ids or accounts: the platform host and API family.
     internal static string ScopeFor(HttpRequestMessage request) => CircuitKeyFor(request.RequestUri);
 
-    private async Task<HttpResponseMessage> SendThroughCircuitAsync(HttpRequestMessage request, MarketplaceCircuit circuit, bool deferProbe, bool probe, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendThroughCircuitAsync(HttpRequestMessage request, MarketplaceCircuit circuit, bool deferProbe, bool probe, SharedProbe sharedProbe, CancellationToken cancellationToken)
     {
         var refusedAtGate = false;
         // A request that waits for a quota token is sent only once its rate-limit handler passes the gate; a
         // timeout before that (the quota stayed full) says nothing about the marketplace.
         var quotaHeld = !deferProbe;
         if (deferProbe)
-            request.Options.Set(ProbeGateKey, () =>
+            request.Options.Set(ProbeGateKey, async () =>
             {
                 quotaHeld = true;
                 if (!circuit.TryClaimDeferredProbe(timeProvider.GetUtcNow(), out var claimed, out var refused))
                 {
                     refusedAtGate = true;
                     return refused;
+                }
+                // The local probe, now holding its quota token, claims the shared one (queue phase 4).
+                if (claimed && !await sharedProbe.TryClaimAsync())
+                {
+                    circuit.ReleaseProbe();
+                    refusedAtGate = true;
+                    return circuit.RefusedWhileProbing();
                 }
                 probe = claimed;
                 return null;
@@ -219,11 +239,6 @@ internal sealed class MarketplaceCircuit
             openUntil = sharedOpenUntil;
             openedForQuota = forQuota;
         }
-    }
-
-    public bool IsPastBreak(DateTimeOffset now)
-    {
-        lock (sync) return openUntil is { } until && now >= until;
     }
 
     // The local answer to a request that lost the shared probe claim: another process is probing right now.

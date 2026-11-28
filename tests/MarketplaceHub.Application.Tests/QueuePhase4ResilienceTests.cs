@@ -115,6 +115,19 @@ public sealed class QueuePhase4ResilienceTests
         Assert.NotNull(on.GetRequiredService<TrendyolResilienceState>().Shared);
         Assert.Null(off.GetRequiredService<MarketplaceCircuitBreakerState>().Shared);
         Assert.Null(off.GetRequiredService<TrendyolResilienceState>().Shared);
+        // The lease writes' own pool is the worker's: the shared registration (the API's too) has none.
+        Assert.Null(on.GetService<LeaseControlDatabase>());
+        var settings = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AppDb"] = "Host=localhost;Database=unused;Username=u;Password=p",
+            [QueueResilienceSettings.LeaseControlPoolKey] = "true"
+        }).Build();
+        Assert.Contains(new ServiceCollection().AddLeaseControlDatabase(settings), service => service.ServiceType == typeof(LeaseControlDatabase));
+        Assert.DoesNotContain(new ServiceCollection().AddLeaseControlDatabase(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:AppDb"] = "Host=localhost;Database=unused;Username=u;Password=p",
+            [QueueResilienceSettings.LeaseControlPoolKey] = "false"
+        }).Build()), service => service.ServiceType == typeof(LeaseControlDatabase));
     }
 
     // ---- 3. Pool headroom ----
@@ -134,9 +147,12 @@ public sealed class QueuePhase4ResilienceTests
         var circuits = new NpgsqlConnectionStringBuilder(PostgresSharedCircuitStore.ConnectionStringFor("Host=db;Maximum Pool Size=55"));
         Assert.Equal(PostgresSharedCircuitStore.MaxPoolSize, circuits.MaxPoolSize);
         Assert.Equal("marketplacehub-circuits", circuits.ApplicationName);
-        // API 25 + its rate limiter and circuit pools, the worker's 55 + its rate limiter, lease and circuit pools, LISTEN and
-        // maintenance sessions: still under max_connections=150.
-        Assert.True(25 + 5 + 3 + 55 + 5 + LeaseControlDatabase.MaxPoolSize + 3 + 10 <= 150);
+        // Pool ceilings: API 25 + rate limiter 5 + circuits 3 = 33; worker 55 + 5 + lease 5 + circuits 3 = 68; 101 of
+        // max_connections=150, LISTEN and maintenance sessions besides.
+        var api = 25 + DependencyInjection.SharedRateLimiterMaxPoolSize + PostgresSharedCircuitStore.MaxPoolSize;
+        var worker = 55 + DependencyInjection.SharedRateLimiterMaxPoolSize + LeaseControlDatabase.MaxPoolSize + PostgresSharedCircuitStore.MaxPoolSize;
+        Assert.Equal(101, api + worker);
+        Assert.True(api + worker + 10 <= 150);
     }
 
     // ---- 4. Shutdown hand-over ----
@@ -144,13 +160,16 @@ public sealed class QueuePhase4ResilienceTests
     [Fact]
     public void TheHandOverCoversTheMarketplaceWritesAndLeavesInvoicesAndProbesAsToday()
     {
-        var expected = JobTypeRegistry.WritingJobTypes
-            .Except([MarketplaceJobTypes.CapabilityProbe, MarketplaceJobTypes.StageTestOrder, InvoicingJobTypes.StageCapabilityProbe,
-                InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceCancellation, InvoicingJobTypes.MarketplaceDelivery, InvoicingJobTypes.ManualOrderInvoiceDelivery])
-            .OrderBy(type => type, StringComparer.Ordinal);
-        Assert.Equal(expected, ShutdownHandover.HandedOverJobTypes.OrderBy(type => type, StringComparer.Ordinal));
+        // An allow-list: only writes whose next run never re-sends a write that has a record. A new writing type stays as today.
+        string[] expected = [MarketplaceJobTypes.ShipmentAction, MarketplaceJobTypes.ReturnAction, MarketplaceJobTypes.CommonLabel, MarketplaceJobTypes.ProductUpdate, MarketplaceJobTypes.ProductArchive];
+        Assert.Equal(expected.Order(StringComparer.Ordinal), ShutdownHandover.HandedOverJobTypes.Order(StringComparer.Ordinal));
         Assert.All(ShutdownHandover.HandedOverJobTypes, type => Assert.True(JobTypeRegistry.IsShutdownProtected(type)));
+        // Owner rule: the automatic price/stock sending is never broadened; a price/stock send re-opens its record on a re-run.
+        Assert.False(ShutdownHandover.Applies(MarketplaceJobTypes.PriceInventorySync));
+        Assert.False(ShutdownHandover.Applies(MarketplaceJobTypes.StockProjectionDispatch));
+        Assert.False(ShutdownHandover.Applies(MarketplaceJobTypes.ProductCreate));
         Assert.False(ShutdownHandover.Applies(InvoicingJobTypes.InvoiceSubmit));
+        Assert.Equal(3, ShutdownHandover.MaximumHandovers);
         // The cut lease outlasts the process: marked at 25 s, it runs to 50 s; the host stops at 40 s and Docker kills at 45 s.
         Assert.True(TimeSpan.FromSeconds(QueueResilienceSettings.DefaultShutdownHandoverAfterSeconds) + ShutdownHandover.LeaseAfterMark > TimeSpan.FromSeconds(45));
     }
@@ -169,7 +188,7 @@ public sealed class QueuePhase4ResilienceTests
             await delayEnds.Task.WaitAsync(token);
         };
         using var stopping = new CancellationTokenSource();
-        var job = Job(MarketplaceJobTypes.PriceInventorySync);
+        var job = Job(MarketplaceJobTypes.ProductUpdate);
 
         var run = worker.ExecuteLeasedJobAsync(job, stopping.Token);
         await processor.Started.Task.WaitAsync(Patience);
@@ -191,7 +210,8 @@ public sealed class QueuePhase4ResilienceTests
     }
 
     [Theory]
-    [InlineData(false, MarketplaceJobTypes.PriceInventorySync)]
+    [InlineData(false, MarketplaceJobTypes.ProductUpdate)]
+    [InlineData(true, MarketplaceJobTypes.PriceInventorySync)]
     [InlineData(true, InvoicingJobTypes.InvoiceSubmit)]
     public async Task OffOrForAnInvoiceTheShutdownLeavesTheWriteAsToday(bool switchOn, string jobType)
     {
@@ -223,7 +243,7 @@ public sealed class QueuePhase4ResilienceTests
     public async Task AnotherProcessAndARestartedOneAnswerAnOpenCircuitLocallyAndOnlyOneProbeGoesOut()
     {
         var clock = new StepClock();
-        var store = new InMemorySharedCircuits(clock);
+        var store = new Phase4InMemorySharedCircuits(clock);
         using var worker = new Process(store, clock, HttpStatusCode.InternalServerError);
         using var api = new Process(store, clock, HttpStatusCode.InternalServerError);
         const string url = "https://hb.test/packages/merchantid/1";
@@ -277,7 +297,7 @@ public sealed class QueuePhase4ResilienceTests
     public async Task TrendyolsCircuitIsSharedTheSameWay()
     {
         var clock = new StepClock();
-        var store = new InMemorySharedCircuits(clock);
+        var store = new Phase4InMemorySharedCircuits(clock);
         var options = Options.Create(new TrendyolOptions { MaxConcurrency = 4, RequestsPerInterval = 1000, RequestInterval = TimeSpan.FromMinutes(1), CircuitFailureThreshold = 5, CircuitBreakDuration = TimeSpan.FromSeconds(30) });
         using var workerDownstream = new Downstream(HttpStatusCode.InternalServerError);
         using var apiDownstream = new Downstream(HttpStatusCode.InternalServerError);
@@ -417,7 +437,7 @@ public sealed class QueuePhase4ResilienceTests
     }
 
     // The store's rules (PostgresSharedCircuitStore, pinned against PostgreSQL in QueuePhase4ResiliencePostgreSqlTests) in memory.
-    private sealed class InMemorySharedCircuits(TimeProvider clock) : ISharedCircuitStore
+    internal sealed class Phase4InMemorySharedCircuits(TimeProvider clock) : ISharedCircuitStore
     {
         private sealed record Row(DateTimeOffset? OpenUntil, bool ForQuota, Guid? ProbeOwner, DateTimeOffset? ProbeUntil);
 

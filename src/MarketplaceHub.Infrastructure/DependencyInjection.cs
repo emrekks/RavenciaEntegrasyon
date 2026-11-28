@@ -61,12 +61,10 @@ public static class DependencyInjection
         services.AddSingleton(new TokenHasher(credentialKey));
         services.AddSingleton<TotpService>();
         services.AddScoped<IJobLeaseService, JobLeaseService>();
-        // Queue phase 4 (Worker:Resilience:*): the retry spread, the lease writes' own pool and the shared circuits.
+        // Queue phase 4 (Worker:Resilience:*): the retry spread and the shared circuits (the lease writes' own pool is the
+        // worker's only: AddLeaseControlDatabase).
         var resilience = Jobs.QueueResilienceSettings.From(configuration);
         MarketplaceHub.Domain.JobRetryPolicy.UseWideJitter(resilience.WideRetryJitter);
-        services.AddSingleton(provider => new LeaseControlDatabase(
-            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(connection), npgsql => npgsql.CommandTimeout(30)).Options,
-            provider.GetRequiredService<TokenHasher>(), provider.GetRequiredService<TimeProvider>()));
         if (resilience.SharedCircuits)
             services.AddSingleton<ISharedCircuitStore>(provider => new PostgresSharedCircuitStore(Npgsql.NpgsqlDataSource.Create(PostgresSharedCircuitStore.ConnectionStringFor(connection)), provider.GetRequiredService<TimeProvider>(),
                 provider.GetService<Microsoft.Extensions.Logging.ILogger<PostgresSharedCircuitStore>>()));
@@ -231,6 +229,18 @@ public static class DependencyInjection
         services.AddScoped<BootstrapService>();
         services.Configure<LocalDevelopmentSeedOptions>(configuration.GetSection("LocalDevelopmentSeed"));
         services.AddScoped<LocalDevelopmentSeedService>();
+        return services;
+    }
+
+    // Queue phase 4, item 3: the worker's lease writes on a pool of their own (LeaseControlDatabase), registered by the worker
+    // only and only with Worker:Resilience:LeaseControlPool on; the API never opens it.
+    public static IServiceCollection AddLeaseControlDatabase(this IServiceCollection services, IConfiguration configuration)
+    {
+        if (!Jobs.QueueResilienceSettings.From(configuration).LeaseControlPool) return services;
+        var connection = WithMaxPoolSize(WithoutJit(RequiredSecret(configuration, "ConnectionStrings:AppDb")), configuration["Database:MaxPoolSize"]);
+        services.AddSingleton(provider => new LeaseControlDatabase(
+            new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(LeaseControlDatabase.ConnectionStringFor(connection), npgsql => npgsql.CommandTimeout(30)).Options,
+            provider.GetRequiredService<TokenHasher>(), provider.GetRequiredService<TimeProvider>()));
         return services;
     }
 

@@ -185,6 +185,60 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    [PostgreSqlFact]
+    public async Task AJobIsHandedOverFreeAtMostThreeTimesThenSpendsAnAttemptAsBefore()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, jobId) = await SeedAsync("phase4-cap");
+        try
+        {
+            for (var handover = 1; handover <= ShutdownHandover.MaximumHandovers + 1; handover++)
+            {
+                var lease = await LeaseAsync(jobId, clock);
+                Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+                clock.Advance(ShutdownHandover.LeaseAfterMark + TimeSpan.FromSeconds(1));
+                await Leases(clock).ReapExpiredAsync(CancellationToken.None);
+                clock.Advance(TimeSpan.FromMinutes(10));
+            }
+            await using var db = fixture.CreateContext();
+            var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId);
+            // Three free hand-overs raised the limit by three; the fourth spent its attempt as a plain expired lease.
+            Assert.Equal(JobRetryPolicy.DefaultMaxAttempts + ShutdownHandover.MaximumHandovers, job.MaxAttempts);
+            Assert.Equal(ShutdownHandover.MaximumHandovers + 1, job.AttemptCount);
+            Assert.Equal("LEASE_EXPIRED", job.LastErrorCode);
+            var codes = await db.JobAttempts.AsNoTracking().Where(x => x.JobId == jobId).OrderBy(x => x.AttemptNumber).Select(x => x.ErrorCode).ToListAsync();
+            Assert.Equal(new string?[] { ShutdownHandover.Code, ShutdownHandover.Code, ShutdownHandover.Code, "LEASE_EXPIRED" }, codes);
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task AHeartbeatAfterTheHandOverMarkDoesNotLengthenTheCutLease()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, jobId) = await SeedAsync("phase4-heartbeat");
+        try
+        {
+            var lease = await LeaseAsync(jobId, clock);
+            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, lease.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            DateTimeOffset? cut;
+            await using (var db = fixture.CreateContext())
+                cut = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).LeaseExpiresAt;
+            clock.Advance(TimeSpan.FromSeconds(5));
+            // Still this run's valid lease (true: the worker must not cancel a write in flight), but not renewed.
+            Assert.True(await Leases(clock).HeartbeatAsync(jobId, lease.LeaseToken, JobRetryPolicy.DefaultLeaseDuration, CancellationToken.None));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(cut, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == jobId)).LeaseExpiresAt);
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+        }
+    }
+
     private JobLeaseService Leases(TimeProvider clock) => new(fixture.CreateContext(clock), fixture.TokenHasher, clock);
 
     private async Task<LeasedJob> LeaseAsync(Guid jobId, TimeProvider clock) =>
@@ -197,7 +251,7 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         var jobId = Guid.NewGuid();
         await using var seed = fixture.CreateContext();
         seed.Tenants.Add(tenant);
-        JobEnqueuer.Add(seed, new IntegrationJobRequest(tenant.Id, Guid.NewGuid(), MarketplaceJobTypes.PriceInventorySync, "{}", $"phase4:{jobId:N}", "test", DateTimeOffset.UtcNow.AddMinutes(-5)) { Id = jobId });
+        JobEnqueuer.Add(seed, new IntegrationJobRequest(tenant.Id, Guid.NewGuid(), MarketplaceJobTypes.ProductUpdate, "{}", $"phase4:{jobId:N}", "test", DateTimeOffset.UtcNow.AddMinutes(-5)) { Id = jobId });
         await seed.SaveChangesAsync();
         return (tenant.Id, jobId);
     }
