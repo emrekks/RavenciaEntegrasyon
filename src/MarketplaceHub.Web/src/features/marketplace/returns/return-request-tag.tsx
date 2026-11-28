@@ -1,3 +1,4 @@
+import { RowTip } from '../../../shared/components/RowTip'
 import '../orders/order-row-marks.css'
 import './return-request-tag.css'
 
@@ -44,5 +45,5 @@ export const EXCHANGE_APPROVED_LABEL = 'Değişim Onaylandı'
 
 export function ReturnRequestTag({ customerRequest }: { customerRequest: string | null | undefined }) {
   if (!isExchangeRequest(customerRequest)) return null
-  return <span className="rr-buyer-tag rr-return-exchange" title="Müşteri ürünün değişimini istedi">Değişim Talebi</span>
+  return <RowTip named className="rr-buyer-tag rr-return-exchange" tip="Müşteri ürünün değişimini istedi">Değişim Talebi</RowTip>
 }

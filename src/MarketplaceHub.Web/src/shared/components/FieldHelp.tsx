@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { UiIcon } from './UiIcon'
 import { isTouchOnly } from '../touch-tips'
@@ -14,7 +14,8 @@ export function FieldHelp({ id, label, children }: { id?: string; label: string;
 type HelpMarkProps = {
   id?: string
   idPrefix: string
-  ariaLabel: string
+  // Undefined: the trigger keeps its own text as its name (a tag or a status ring) and the card only describes it.
+  ariaLabel: string | undefined
   className: string
   tipClassName: string
   iconSize: number
@@ -25,16 +26,23 @@ type HelpMarkProps = {
   prefer: 'above' | 'below'
   // What the button shows instead of the round info mark (the variant table's status light).
   mark?: ReactNode
+  // 'span': the trigger is a focusable span instead of a button, so a tag, a mark or a status ring that already has its
+  // own box and classes keeps its look and its place in the row (RowTip); `role` is that element's own role.
+  as?: 'span'
+  role?: string
+  // With prefer "below": how far left of the mark the card starts (8 px for a round help mark, 0 for a tag or a mark that
+  // is the element itself, so the card's left edge is the element's left edge).
+  inset?: number
   // The glyph in the round mark: a question mark (help) or an "i" (a note about the data beside the label).
   children: ReactNode
 }
 
 // The question mark and its card, shared by FieldHelp and TitleHint. The card is drawn on the page body with a fixed
 // position, so a panel that clips its content cannot cut it, and it is kept inside the window on a phone.
-export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, iconSize, tipWidth, edge, prefer, mark, children }: HelpMarkProps) {
+export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, iconSize, tipWidth, edge, prefer, mark, as, role, inset = 8, children }: HelpMarkProps) {
   const generated = useId()
   const tipId = id ?? `${idPrefix}-${generated}`
-  const buttonRef = useRef<HTMLButtonElement>(null)
+  const buttonRef = useRef<HTMLElement>(null)
   const tipRef = useRef<HTMLSpanElement>(null)
   // Open while hovered or focused; a click or tap pins it open (so a link in it can be followed) until a second click,
   // Esc or a press elsewhere. A touch screen ((hover: none)) opens it on a tap only: a pointer that reports itself as a
@@ -50,11 +58,11 @@ export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, ico
     if (!open || !buttonRef.current) return
     const mark = buttonRef.current.getBoundingClientRect()
     const width = Math.min(tipWidth, window.innerWidth - edge * 2)
-    const start = prefer === 'above' ? mark.left + mark.width / 2 - width / 2 : mark.left - 8
+    const start = prefer === 'above' ? mark.left + mark.width / 2 - width / 2 : mark.left - inset
     const left = Math.max(edge, Math.min(start, window.innerWidth - width - edge))
     const above = prefer === 'above' ? mark.top > 140 : mark.bottom > window.innerHeight - 160 && mark.top > 160
     setPlace({ left, top: above ? mark.top - 8 : mark.bottom + 8, above })
-  }, [open, tipWidth, edge, prefer])
+  }, [open, tipWidth, edge, prefer, inset])
 
   useEffect(() => {
     if (!open) return undefined
@@ -73,15 +81,21 @@ export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, ico
     }
   }, [open])
 
+  const handlers = {
+    onPointerEnter: (event: ReactPointerEvent<HTMLElement>) => { if (event.pointerType === 'mouse' && !isTouchOnly()) setHovered(true) },
+    onPointerLeave: (event: ReactPointerEvent<HTMLElement>) => { if (event.pointerType === 'mouse') setHovered(false) },
+    onFocus: (event: ReactFocusEvent<HTMLElement>) => { if (event.currentTarget.matches(':focus-visible') && !isTouchOnly()) setFocused(true) },
+    onBlur: () => setFocused(false),
+    onClick: (event: ReactMouseEvent<HTMLElement>) => { event.preventDefault(); event.stopPropagation(); setPinned(value => !value) },
+  }
+  const triggerClass = `${className}${open ? ' is-open' : ''}`
   return <>
-    <button ref={buttonRef} type="button" className={`${className}${open ? ' is-open' : ''}`} aria-label={ariaLabel} aria-describedby={tipId} aria-expanded={open}
-      onPointerEnter={event => { if (event.pointerType === 'mouse' && !isTouchOnly()) setHovered(true) }}
-      onPointerLeave={event => { if (event.pointerType === 'mouse') setHovered(false) }}
-      onFocus={event => { if (event.currentTarget.matches(':focus-visible') && !isTouchOnly()) setFocused(true) }}
-      onBlur={() => setFocused(false)}
-      onClick={event => { event.preventDefault(); event.stopPropagation(); setPinned(value => !value) }}>
-      {mark ?? <UiIcon name="infoCircle" size={iconSize} />}
-    </button>
+    {as === 'span'
+      ? <span ref={buttonRef} tabIndex={0} role={role} className={triggerClass} aria-label={ariaLabel} aria-describedby={tipId} {...handlers}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setPinned(value => !value) } }}>{mark}</span>
+      : <button ref={buttonRef as RefObject<HTMLButtonElement>} type="button" className={triggerClass} aria-label={ariaLabel} aria-describedby={tipId} aria-expanded={open} {...handlers}>
+        {mark ?? <UiIcon name="infoCircle" size={iconSize} />}
+      </button>}
     {createPortal(<span ref={tipRef} id={tipId} role="tooltip" className={`${tipClassName}${place?.above ? ' is-above' : ''}`} hidden={!open || !place} style={place ? { left: place.left, top: place.top } : undefined}>{children}</span>, document.body)}
   </>
 }
