@@ -169,6 +169,25 @@ export function inferNotificationTarget(message: string): NotificationTarget | n
 const notificationStorageKey = 'ravencia.notification-history'
 const notificationChangeEvent = 'ravencia:notification-change'
 const historyLimit = 20
+
+// The server's shared notices the bell pulls (GET /notifications/new-orders): "Yeni Sipariş", "Sipariş İptal Edildi" and
+// the job alerts. Each kind keeps its own 20 entries beside the 20 of everything else (owner, 28 Nov 2026), so a burst of
+// job alerts never pushes the order notices out of the bell.
+export const newOrderNoticePrefix = 'new-orders:'
+export const cancelledOrderNoticePrefix = 'cancelled-orders:'
+export const jobAlertPrefix = 'job-alert:'
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix] as const
+
+/** The history newest first, each kind cut at its own 20. */
+export function capNotificationHistory(history: AppNotification[]) {
+  const counts = new Map<string, number>()
+  return history.filter(notification => {
+    const kind = serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? ''
+    const count = counts.get(kind) ?? 0
+    counts.set(kind, count + 1)
+    return count < historyLimit
+  })
+}
 // Identical notifications closer than this collapse into one (17 failed refreshes of one click burst are one notice).
 const burstWindowMs = 5 * 60_000
 
@@ -425,7 +444,7 @@ export function readNotificationHistory(): AppNotification[] {
         statusChange: readStatusChange(value.statusChange)
       } satisfies AppNotification]
     })
-    return collapseBursts(entries).slice(0, historyLimit)
+    return capNotificationHistory(collapseBursts(entries))
   } catch {
     return []
   }
@@ -497,7 +516,7 @@ export function appendNotification(input: string | NotificationInput, kind: AppN
   const next = latestSame >= 0
     ? [mergeBurst(notification, history[latestSame]), ...history.filter((_, index) => index !== latestSame)]
     : [notification, ...history]
-  writeHistory(next.slice(0, historyLimit))
+  writeHistory(capNotificationHistory(next))
   window.dispatchEvent(new CustomEvent(notificationChangeEvent))
   const saved = latestSame >= 0 ? next[0] : notification
   sinkCall(sink => sink.saved(saved))
@@ -658,9 +677,9 @@ export type NewOrderNoticeRow = {
   dismissedAt?: string | null
 }
 
-export const newOrderNoticePrefix = 'new-orders:'
-export const jobAlertPrefix = 'job-alert:'
-const isServerNoticeKey = (key: string) => key.startsWith(newOrderNoticePrefix) || key.startsWith(jobAlertPrefix)
+// "Sipariş İptal Edildi" (CancelledOrderNoticePolicy, key "cancelled-orders:") comes the same way: an order the owner
+// already had as work that the marketplace cancelled, whole or in part, read as a warning and leading to the İptal tab.
+const isServerNoticeKey = (key: string) => serverNoticePrefixes.some(prefix => key.startsWith(prefix))
 const newOrderSeenStorageKey = 'ravencia.new-order-notices'
 
 function readNewOrderSeen(): Record<string, string> {
@@ -690,18 +709,21 @@ function newOrderCard(payload: string | null | undefined): Record<string, unknow
 function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification): AppNotification {
   const card = newOrderCard(row.payload)
   const alert = row.clientKey.startsWith(jobAlertPrefix)
-  const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : alert ? '/jobs' : '/orders?status=NEW'
+  const cancelled = row.clientKey.startsWith(cancelledOrderNoticePrefix)
+  const fallbackHref = alert ? '/jobs' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
+  const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : fallbackHref
   // Read on the server (another device) is read here; a notice that grew since this browser read it is new again.
   const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false
   return {
     id: row.clientKey.slice(0, 120),
     message: row.message,
-    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : 'info',
+    // A cancellation reads as a warning (its own tone and edge), never as a "Yeni Sipariş" notice.
+    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : cancelled ? 'warning' : 'info',
     createdAt: row.createdAt,
     read,
     href,
-    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : 'Siparişlere Git'),
-    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : 'Yeni Sipariş'),
+    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
+    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
     operation: alert ? text(card.operation, 80) ?? 'İş Takibi' : 'Sipariş okuma',
     code: alert ? text(card.code, 80) : undefined,
     platformCode: text(row.platformCode, 40)?.toUpperCase(),
@@ -747,7 +769,7 @@ export function syncNewOrderNotices(rows: NewOrderNoticeRow[]) {
   }
   if (JSON.stringify(seen) !== JSON.stringify(nextSeen)) writeNewOrderSeen(nextSeen)
   if (!changed) return false
-  if (!writeHistory(next.slice(0, historyLimit))) return false
+  if (!writeHistory(capNotificationHistory(next))) return false
   window.dispatchEvent(new CustomEvent(notificationChangeEvent))
   return true
 }
@@ -780,7 +802,7 @@ export function syncAttentionNotices(notices: AttentionNotice[]) {
   }
   if (JSON.stringify(seen) !== JSON.stringify(nextSeen)) writeAttentionSeen(nextSeen)
   if (!changed) return false
-  if (!writeHistory(next.slice(0, historyLimit))) return false
+  if (!writeHistory(capNotificationHistory(next))) return false
   window.dispatchEvent(new CustomEvent(notificationChangeEvent))
   // A notice for the whole tenant: the server records it in the center (one shared row per notice and revision, GET
   // /jobs/attention); a browser may not write attention keys.

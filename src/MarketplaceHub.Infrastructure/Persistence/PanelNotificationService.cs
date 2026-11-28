@@ -113,7 +113,7 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
 
     public async Task<IReadOnlyList<PanelNotificationView>> NewOrdersAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken)
     {
-        // Shared rows only: a browser can never write a "new-orders:" or "job-alert:" key (PanelNotificationPolicy.IsServerKey).
+        // Shared rows only: a browser can never write a "new-orders:", "job-alert:" or "cancelled-orders:" key (PanelNotificationPolicy.IsServerKey).
         // The bell's job alerts (JobFailureAlertPolicy, queue phase 1A) ride on the same list: one poll brings both.
         var pattern = $"{CatalogService.EscapeLike(NewOrderNoticePolicy.KeyPrefix)}%";
         var alertPattern = $"{CatalogService.EscapeLike(JobFailureAlertPolicy.KeyPrefix)}%";
@@ -128,7 +128,14 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(NewOrderNoticePolicy.ListLimit)
             .ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
+        // "Sipariş İptal Edildi" (CancelledOrderNoticePolicy, "cancelled-orders:") with a limit of its own too.
+        var cancelledPattern = $"{CatalogService.EscapeLike(CancelledOrderNoticePolicy.KeyPrefix)}%";
+        var cancelled = await Visible(tenantId, userId).AsNoTracking()
+            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, cancelledPattern, LikeEscape))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(CancelledOrderNoticePolicy.ListLimit)
+            .ToListAsync(cancellationToken);
+        return [.. orders.Concat(alerts).Concat(cancelled).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
     }
 
     private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)

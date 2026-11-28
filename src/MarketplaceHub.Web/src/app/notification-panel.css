@@ -46,6 +46,7 @@
 .rv-notification-day-body > .rv-notification-history-item:first-child { border-top: 0; }
 .rv-notification-history-item.is-unread { background: color-mix(in srgb, var(--rv-color-primary) 6%, transparent); }
 .rv-notification-history-item.is-error { box-shadow: inset 3px 0 0 var(--rv-color-danger); }
+.rv-notification-history-item.is-warning { box-shadow: inset 3px 0 0 var(--rv-color-warning); }
 .rv-notification-icon { display: grid; width: 32px; height: 32px; place-items: center; overflow: hidden; color: var(--rv-tone); background: color-mix(in srgb, var(--rv-tone) 14%, var(--rv-color-surface)); border-radius: 7px; }
 .rv-notification-icon .rv-tone-icon, .rv-notification-icon .ui-icon { width: 18px; height: 18px; }
 /* The marketplace's logo fills its tile (the logo files carry their own background). */
@@ -59,6 +60,7 @@
 .rv-notification-history-item.is-read .rv-notification-meta { color: var(--rv-color-subtle); }
 .rv-notification-history-item.is-read .rv-notification-count { color: var(--rv-color-muted); background: color-mix(in srgb, var(--rv-color-muted) 12%, transparent); }
 .rv-notification-history-item.is-read.is-error { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--rv-color-danger) 35%, transparent); }
+.rv-notification-history-item.is-read.is-warning { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--rv-color-warning) 35%, transparent); }
 
 .rv-notification-card { min-width: 0; color: var(--rv-color-ink); }
 .rv-notification-history-top { display: flex; align-items: center; gap: 8px; min-height: 20px; }

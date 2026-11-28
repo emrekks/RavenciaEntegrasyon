@@ -80,6 +80,12 @@ const newOrderNotice = (id, connection, platformCode, storeName, message, minute
 const newOrderNotices = [
   newOrderNotice('no1', 'c-ty', 'TRENDYOL', 'Ravencia Moda Trendyol', 'Trendyol: 3 yeni paket', 4, '/orders?status=NEW', 'Siparişlere Git', { items: ['10400000011', '10400000012', '10400000013'].map(newOrderSubject) }),
   newOrderNotice('no2', 'c-pz', 'PAZARAMA', 'Ravencia Moda Pazarama', 'Pazarama: 1 yeni paket, sipariş PZR-200001', 26, '/orders?search=PZR-200001', 'Siparişe Git', { subject: newOrderSubject('PZR-200001') }),
+  // "Sipariş İptal Edildi" (CancelledOrderNoticePolicy): a warning row of the same list.
+  {
+    ...notification('co1', 'WARNING', 'ORDER', 'Sipariş İptal Edildi', 'Trendyol: 2 sipariş iptal edildi, 1 siparişte kısmi iptal. 1 siparişin kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.', 9,
+      { clientKey: 'cancelled-orders:c-ty:co1', platformCode: 'TRENDYOL', storeName: 'Ravencia Moda Trendyol', href: '/orders?status=CANCELLED', actionLabel: 'İptallere Git' }),
+    payload: JSON.stringify({ connectionId: 'c-ty', items: [newOrderSubject('10400000021'), newOrderSubject('10400000022'), { ...newOrderSubject('10400000023'), label: '10400000023 (Kısmi İptal)' }] }),
+  },
 ]
 
 const activity = (id, minutes, kind, type, extra) => ({

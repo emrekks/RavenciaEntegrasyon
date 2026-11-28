@@ -13,9 +13,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // transaction the write runs under a savepoint so a failed insert does not abort the transaction around it.
 internal static class NewOrderNotice
 {
-    private const int MaximumItems = 50;
+    internal const int MaximumItems = 50;
     private const string Savepoint = "new_order_notice";
-    private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    internal static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
     // Returns how many notifications were written (one per store at most).
     // The time is the database's (now()), not the job's clock: the run's own clock reads stay exactly what they were (the
@@ -55,13 +55,13 @@ internal static class NewOrderNotice
             string? payload = JsonSerializer.Serialize(new NoticeCard(key, message, "info", now, false, NewOrderNoticePolicy.Title, "Sipariş okuma", href, actionLabel,
                 platformCode, connectionId.ToString("D"), storeName, single is null ? null : items[0], single is null ? items : null, key, true, "Otomatik"), PayloadJson);
             if (payload.Length > PanelNotificationPolicy.MaximumPayloadLength) payload = null;
-            await UpsertAsync(db, tenantId, key, message, href, actionLabel, platformCode, storeName, payload, now, cancellationToken);
+            await UpsertAsync(db, tenantId, key, PanelNotificationSeverities.Info, NewOrderNoticePolicy.Title, message, href, actionLabel, platformCode, storeName, payload, now, cancellationToken);
             written++;
         }
         return written;
     }
 
-    private static async Task UpsertAsync(AppDbContext db, Guid tenantId, string key, string message, string href, string actionLabel, string platformCode, string? storeName, string? payload, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task UpsertAsync(AppDbContext db, Guid tenantId, string key, string severity, string title, string message, string href, string actionLabel, string platformCode, string? storeName, string? payload, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var transaction = db.Database.CurrentTransaction;
         if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, cancellationToken);
@@ -71,7 +71,7 @@ internal static class NewOrderNotice
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 INSERT INTO ops.panel_notifications AS existing ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
                     "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-                VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {PanelNotificationSeverities.Info}, {"ORDER"}, {NewOrderNoticePolicy.Title}, {message},
+                VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {severity}, {"ORDER"}, {title}, {message},
                     {href}, {actionLabel}, {platformCode}, {storeName}, 1, {payload}, {now}, {now}, NULL, NULL)
                 ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET
                     "Message" = EXCLUDED."Message", "Href" = EXCLUDED."Href", "ActionLabel" = EXCLUDED."ActionLabel",
@@ -87,14 +87,14 @@ internal static class NewOrderNotice
         }
     }
 
-    private static string? Clip(string? value, int maximum)
+    internal static string? Clip(string? value, int maximum)
     {
         var text = value?.Trim();
         return string.IsNullOrEmpty(text) ? null : text.Length > maximum ? text[..maximum] : text;
     }
 
-    private sealed record NoticeSubject(string Kind, string Id, string Label, string Href);
+    internal sealed record NoticeSubject(string Kind, string Id, string Label, string Href);
 
-    private sealed record NoticeCard(string Id, string Message, string Kind, DateTimeOffset CreatedAt, bool Read, string Title, string Operation, string Href, string ActionLabel,
+    internal sealed record NoticeCard(string Id, string Message, string Kind, DateTimeOffset CreatedAt, bool Read, string Title, string Operation, string Href, string ActionLabel,
         string PlatformCode, string ConnectionId, string? StoreName, NoticeSubject? Subject, IReadOnlyList<NoticeSubject>? Items, string GroupKey, bool Recorded, string Source);
 }

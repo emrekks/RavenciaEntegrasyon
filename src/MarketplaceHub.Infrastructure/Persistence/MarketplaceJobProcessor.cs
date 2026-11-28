@@ -191,6 +191,20 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         {
             run.NewOrderIdsByConnection.Clear();
         }
+        // The run's cancellations (CancelledOrderNoticePolicy), on their own: one failing never stops the other.
+        try
+        {
+            await CancelledOrderNotice.RecordAsync(db, tenantId, run, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning(exception, "Cancelled-order notifications of a run could not be recorded");
+        }
+        finally
+        {
+            run.CancelledOrderIdsByConnection.Clear();
+            run.PartlyCancelledOrderIdsByConnection.Clear();
+        }
     }
 
     // New-order reads, webhooks and user actions draw from the foreground share of the order

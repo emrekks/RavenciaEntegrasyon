@@ -129,3 +129,48 @@ describe('job alerts in the bell', () => {
     }
   })
 })
+
+describe('cancelled orders in the bell', () => {
+  afterEach(() => localStorage.clear())
+
+  const cancellation: NewOrderNoticeRow = {
+    clientKey: 'cancelled-orders:c1:r9', severity: 'WARNING', title: 'Sipariş İptal Edildi', message: 'Trendyol: 1 sipariş iptal edildi, sipariş TST-0200.',
+    href: '/orders?search=TST-0200', actionLabel: 'Siparişe Git', platformCode: 'TRENDYOL', storeName: 'Deneme Mağaza',
+    createdAt: '2026-11-28T09:00:00Z', updatedAt: '2026-11-28T09:00:00Z', readAt: null,
+    payload: JSON.stringify({ connectionId: 'c1', subject: { kind: 'order', id: 'o200', label: 'TST-0200', href: '/orders?search=TST-0200' } })
+  }
+  const byPrefix = (prefix: string) => readNotificationHistory().filter(item => item.id.startsWith(prefix))
+
+  it('adds a cancellation as a warning of its own, not as a new-order notice', () => {
+    expect(syncNewOrderNotices([many, cancellation])).toBe(true)
+    const [entry] = byPrefix('cancelled-orders:')
+    expect(entry).toMatchObject({ kind: 'warning', title: 'Sipariş İptal Edildi', href: '/orders?search=TST-0200', actionLabel: 'Siparişe Git', read: false, source: 'Otomatik' })
+    expect(entry.subject).toMatchObject({ kind: 'order', label: 'TST-0200' })
+    expect(byPrefix('new-orders:').map(item => item.title)).toEqual(['Yeni Sipariş'])
+    // Without its own link and labels it still leads to the İptal tab.
+    localStorage.clear()
+    syncNewOrderNotices([{ ...cancellation, href: null, actionLabel: null, title: '' }])
+    expect(byPrefix('cancelled-orders:')[0]).toMatchObject({ href: '/orders?status=CANCELLED', actionLabel: 'İptallere Git', title: 'Sipariş İptal Edildi' })
+  })
+
+  it('keeps a cancellation cleared in any bell away', () => {
+    expect(syncNewOrderNotices([{ ...cancellation, dismissedAt: '2026-11-28T09:05:00Z' }])).toBe(false)
+    expect(byPrefix('cancelled-orders:')).toHaveLength(0)
+  })
+
+  it('keeps 20 of each kind, so job alerts never push the order notices out', () => {
+    const row = (prefix: string, index: number, extra: Partial<NewOrderNoticeRow> = {}): NewOrderNoticeRow => ({
+      ...cancellation, clientKey: `${prefix}${index}`, message: `${prefix} ${index}`, createdAt: new Date(Date.parse('2026-11-28T08:00:00Z') + index * 60_000).toISOString(), ...extra
+    })
+    syncNewOrderNotices([
+      ...Array.from({ length: 25 }, (_, index) => row('new-orders:c1:', index, { title: 'Yeni Sipariş', severity: 'INFO' })),
+      ...Array.from({ length: 25 }, (_, index) => row('cancelled-orders:c1:', index)),
+      ...Array.from({ length: 30 }, (_, index) => row('job-alert:20261128:', index + 100, { title: 'Arka Plan İşi Durdu', severity: 'ERROR' }))
+    ])
+    expect(byPrefix('new-orders:')).toHaveLength(20)
+    expect(byPrefix('cancelled-orders:')).toHaveLength(20)
+    expect(byPrefix('job-alert:')).toHaveLength(20)
+    // The newest of each kind are the ones kept.
+    expect(byPrefix('new-orders:')[0].id).toBe('new-orders:c1:24')
+  })
+})

@@ -76,6 +76,19 @@ internal sealed class JobRunContext
         ids.Add(orderId);
     }
 
+    // The bell's "Sipariş İptal Edildi" (CancelledOrderNoticePolicy): the orders this run cancelled whole, and those it
+    // cancelled in part, by store, under the same run switch and catch-up rule. CancelledOrderNotice writes them at the end.
+    public readonly Dictionary<Guid, HashSet<Guid>> CancelledOrderIdsByConnection = [];
+    public readonly Dictionary<Guid, HashSet<Guid>> PartlyCancelledOrderIdsByConnection = [];
+
+    public void NoteCancelledOrder(Guid connectionId, Guid orderId, bool whole)
+    {
+        if (!NewOrderNotices) return;
+        var byConnection = whole ? CancelledOrderIdsByConnection : PartlyCancelledOrderIdsByConnection;
+        if (!byConnection.TryGetValue(connectionId, out var ids)) byConnection[connectionId] = ids = [];
+        ids.Add(orderId);
+    }
+
     // ISLEYICI-9 stage 3a: the run's request and record counts, kept here so a service working for the run (order,
     // return or catalog ingestion) counts into the same run as the processor.
     public void TrackRequest() => RequestCount++;

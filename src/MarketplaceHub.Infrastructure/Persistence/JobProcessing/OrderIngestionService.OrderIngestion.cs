@@ -332,6 +332,8 @@ internal sealed partial class OrderIngestionService
         var existingLines = batch is not null
             ? batch.LinesByOrder.GetValueOrDefault(order.Id) ?? []
             : await db.OrderLines.Where(x => x.TenantId == tenantId && x.OrderId == order.Id).ToListAsync(cancellationToken);
+        // The stored cancelled quantity before this read, for the bell's "Kısmi İptal" (CancelledOrderNoticePolicy).
+        var storedCancelledQuantity = isNewOrder ? 0m : existingLines.Sum(x => x.CancelledQuantity);
         if (!orderIsFresh && isHepsiburada)
             run.UpdatedCount += HepsiburadaStaleOrderEnrichmentPolicy.Apply(order, existingLines, remote, now);
         // The order's lines by external line id (ISLEYICI-12: one dictionary, kept up to date as lines are matched).
@@ -811,6 +813,13 @@ internal sealed partial class OrderIngestionService
             batch.ReservationSources.AddRange(lines.Values.Select(line => (line, remote.LastModifiedAt)));
         if (run.NewOrderNotices && NewOrderNoticePolicy.BecameActionable(isNewOrder ? null : statusBefore, order.DerivedStatus))
             await NoteNewlyActionableOrderAsync(tenantId, connectionId, order.Id, cancellationToken);
+        else if (run.NewOrderNotices && !isNewOrder)
+        {
+            if (CancelledOrderNoticePolicy.BecameCancelled(statusBefore, order.DerivedStatus))
+                await NoteCancelledOrderAsync(tenantId, connectionId, order.Id, whole: true, cancellationToken);
+            else if (CancelledOrderNoticePolicy.BecamePartlyCancelled(statusBefore, order.DerivedStatus, storedCancelledQuantity, existingLines.Sum(x => x.CancelledQuantity)))
+                await NoteCancelledOrderAsync(tenantId, connectionId, order.Id, whole: false, cancellationToken);
+        }
         // The same order read again (overlap window, status scan) rewrites nothing and sends no event (SyncNoOpWrites).
         SyncNoOpWrites.DropUnchangedOrder(db, order, existingLines.Concat(lines.Values), orderPackages);
         if (saveChanges) await db.SaveChangesAsync(cancellationToken);

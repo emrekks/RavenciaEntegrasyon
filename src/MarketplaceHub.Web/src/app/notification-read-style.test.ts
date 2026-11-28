@@ -18,6 +18,10 @@ describe('read notification records recede', () => {
     expect(rule('.rv-notification-history-item.is-read.is-error')).toMatch(/color-mix\(in srgb, var\(--rv-color-danger\) 35%/)
     expect(rule('.rv-notification-history-item.is-read .rv-notification-go')).toMatch(/color: var\(--rv-color-primary-text\)/)
   })
+  it('a warning (a cancelled order) has an edge in its tone, fainter once read', () => {
+    expect(rule('.rv-notification-history-item.is-warning')).toMatch(/inset 3px 0 0 var\(--rv-color-warning\)/)
+    expect(rule('.rv-notification-history-item.is-read.is-warning')).toMatch(/color-mix\(in srgb, var\(--rv-color-warning\) 35%/)
+  })
   it('never fades the whole row with opacity (only the logo tile)', () => {
     const rowRules = css.split('}').filter(part => /\.is-read[^{]*\{/.test(part) && !/rv-notification-icon/.test(part.split('{')[0]))
     for (const part of rowRules) expect(part).not.toMatch(/opacity/)

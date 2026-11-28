@@ -1,0 +1,305 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// "Sipariş İptal Edildi" (owner, 28 Nov 2026): an order the owner already had as work and that the marketplace cancels
+// leaves one shared bell notice per store and run (CancelledOrderNoticePolicy). Invented order numbers only.
+[Collection("postgres-integration")]
+public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    [PostgreSqlFact]
+    public async Task AnOrderCancelledAfterItWasWorkIsAnnouncedOnce()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-A-0001", now.AddHours(-3)));
+        Assert.Empty(await CancelNoticesAsync(tenant.Id));
+
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-A-0001", now.AddHours(-3), now.AddMinutes(-5), "Cancelled"));
+        var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
+        Assert.Null(row.UserId);
+        Assert.Equal(("ORDER", "WARNING", "Sipariş İptal Edildi", 1), (row.Category, row.Severity, row.Title, row.Count));
+        Assert.Equal(("Pazarama: 1 sipariş iptal edildi, sipariş CNC-A-0001.", "/orders?search=CNC-A-0001", "Siparişe Git"), (row.Message, row.Href, row.ActionLabel));
+
+        // The cancelled order read again in another run: nothing new.
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-A-0001", now.AddHours(-3), now.AddMinutes(-1), "Cancelled"));
+        Assert.Single(await CancelNoticesAsync(tenant.Id));
+    }
+
+    [PostgreSqlFact]
+    public async Task AwaitingPaymentFirstSightAndOldCancellationsAreSilent()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var now = DateTimeOffset.UtcNow;
+        // Cancelled while awaiting payment (never announced as new).
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-P-0001", now.AddHours(-2), status: "Awaiting"));
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-P-0001", now.AddHours(-2), now.AddMinutes(-5), "Cancelled"));
+        // First seen already cancelled.
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-P-0002", now.AddHours(-2), status: "Cancelled", quantityCancelled: false));
+        // Placed more than 30 days ago.
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-P-0003", now.AddDays(-40)));
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-P-0003", now.AddDays(-40), now.AddMinutes(-2), "Cancelled"));
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(3, await db.Orders.CountAsync(x => x.TenantId == tenant.Id && x.DerivedStatus == "CANCELLED"));
+        Assert.Empty(await CancelNoticesAsync(tenant.Id));
+    }
+
+    [PostgreSqlFact]
+    public async Task NothingIsAnnouncedWhileTheStoreCatchesUp()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: false);
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-C-0001", now.AddHours(-3)));
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-C-0001", now.AddHours(-3), now.AddMinutes(-5), "Cancelled"));
+        Assert.Empty(await CancelNoticesAsync(tenant.Id));
+    }
+
+    [PostgreSqlFact]
+    public async Task TwoStoresInOneRunLeaveTwoNotices()
+    {
+        var (tenant, first) = await SeedAsync();
+        var second = await AddConnectionAsync(tenant.Id, "İkinci Mağaza");
+        await SetHotCursorAsync(tenant.Id, first.Id, completed: true);
+        await SetHotCursorAsync(tenant.Id, second.Id, completed: true);
+        var now = DateTimeOffset.UtcNow;
+        await using (var db = fixture.CreateContext())
+        {
+            var processor = Processor(db);
+            processor.BeginNewOrderNotices(false, "{}");
+            await processor.UpsertOrders(tenant.Id, first.Id, [Remote("CNC-T-0001", now.AddHours(-4)), Remote("CNC-T-0002", now.AddHours(-4))], CancellationToken.None);
+            await processor.UpsertOrders(tenant.Id, second.Id, [Remote("CNC-T-0003", now.AddHours(-4))], CancellationToken.None);
+            await processor.RecordNewOrderNoticesAsync(tenant.Id);
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            var processor = Processor(db);
+            processor.BeginNewOrderNotices(false, "{}");
+            await processor.UpsertOrders(tenant.Id, first.Id, [Remote("CNC-T-0001", now.AddHours(-4), now.AddMinutes(-3), "Cancelled"), Remote("CNC-T-0002", now.AddHours(-4), now.AddMinutes(-3), "Cancelled")], CancellationToken.None);
+            await processor.UpsertOrders(tenant.Id, second.Id, [Remote("CNC-T-0003", now.AddHours(-4), now.AddMinutes(-3), "Cancelled")], CancellationToken.None);
+            await processor.RecordNewOrderNoticesAsync(tenant.Id);
+        }
+        var rows = await CancelNoticesAsync(tenant.Id);
+        Assert.Equal(2, rows.Count);
+        var many = rows.Single(x => x.ClientKey.Contains(first.Id.ToString("N"), StringComparison.Ordinal));
+        Assert.Equal(("Pazarama: 2 sipariş iptal edildi.", CancelledOrderNoticePolicy.CancelledTabHref), (many.Message, many.Href));
+        Assert.Equal("İkinci Mağaza", rows.Single(x => x != many).StoreName);
+    }
+
+    // Kısmi İptal as the İptal card counts it: not cancelled whole, a stored line with a cancelled quantity. Announced once,
+    // when the first line is cancelled; the rest cancelled later is announced as the order's cancellation.
+    [PostgreSqlFact]
+    public async Task APartialCancellationIsAnnouncedOnceAndTheLaterWholeCancellationAgain()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddHours(-5), "Created", cancelSecond: false));
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddMinutes(-20), "Created", cancelSecond: true));
+        await using (var db = fixture.CreateContext())
+        {
+            var order = await db.Orders.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ExternalOrderId == "CNC-K-0001");
+            Assert.NotEqual("CANCELLED", order.DerivedStatus);
+            Assert.True(await db.OrderLines.AnyAsync(x => x.OrderId == order.Id && x.CancelledQuantity > 0));
+        }
+        var partial = Assert.Single(await CancelNoticesAsync(tenant.Id));
+        Assert.Equal("Pazarama: 1 siparişte kısmi iptal var, sipariş CNC-K-0001.", partial.Message);
+
+        // Read again: nothing.
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddMinutes(-15), "Created", cancelSecond: true));
+        Assert.Single(await CancelNoticesAsync(tenant.Id));
+
+        // The rest is cancelled: the order's cancellation.
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddMinutes(-10), "Cancelled", cancelSecond: true, cancelFirst: true));
+        var rows = await CancelNoticesAsync(tenant.Id);
+        Assert.Equal(2, rows.Count);
+        Assert.Contains(rows, row => row.Message == "Pazarama: 1 sipariş iptal edildi, sipariş CNC-K-0001.");
+    }
+
+    [PostgreSqlFact]
+    public async Task ACancelledOrderWithAnIssuedInvoiceSaysTheInvoiceNeedsTheOwner()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-F-0001", now.AddHours(-6)));
+        await using (var db = fixture.CreateContext())
+        {
+            var order = await db.Orders.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ExternalOrderId == "CNC-F-0001");
+            var provider = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL_EFATURAM", Environment = "PRODUCTION", DisplayName = "E-Faturam", ExternalStoreId = $"efaturam-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+            var profile = new LegalEntityProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "cnc-profile", ProtectedTaxId = "protected", MaskedTaxId = "E-Faturam", AddressSnapshotJson = "{}", ContactSnapshotJson = "{}", Status = "ACTIVE", CreatedAt = now, UpdatedAt = now };
+            var policy = new InvoicePolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProviderConnectionId = provider.Id, TriggerState = "MANUAL_CONFIRMED", PackageScope = "SHIPMENT_PACKAGE", DueRule = "IMMEDIATE", RoundingRule = "LINE_HALF_AWAY_FROM_ZERO", AdjustmentRule = "REJECT_OVER_ONE_KURUS", CreatedAt = now, UpdatedAt = now };
+            db.PlatformConnections.Add(provider);
+            db.LegalEntityProfiles.Add(profile);
+            db.InvoicePolicies.Add(policy);
+            db.Invoices.Add(new Invoice
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenant.Id,
+                OrderId = order.Id,
+                ProviderConnectionId = provider.Id,
+                LegalEntityProfileId = profile.Id,
+                InvoicePolicyId = policy.Id,
+                InvoiceType = "EARSIVFATURA",
+                SequencePurpose = "SALE",
+                Status = InvoiceStatus.Completed,
+                Currency = "TRY",
+                TaxExclusiveTotal = 100m,
+                TaxTotal = 20m,
+                PayableTotal = 120m,
+                Note = "test",
+                IdempotencyKey = $"cnc-invoice:{Guid.NewGuid():N}",
+                InvoiceNumber = "TST2026000000001",
+                ExternalReference = "ext-cnc-1",
+                IssuedAt = now.AddHours(-2),
+                CreatedAt = now.AddHours(-2),
+                UpdatedAt = now.AddHours(-2)
+            });
+            await db.SaveChangesAsync();
+        }
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-F-0001", now.AddHours(-6), now.AddMinutes(-4), "Cancelled"));
+        var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
+        Assert.Equal("Pazarama: 1 sipariş iptal edildi, sipariş CNC-F-0001. Kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.", row.Message);
+        // The invoice itself is left to its own flow.
+        await using var check = fixture.CreateContext();
+        Assert.Equal(InvoiceStatus.Completed, (await check.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Status);
+    }
+
+    [PostgreSqlFact]
+    public async Task TheBellListsOnlyItsOwnTenantsCancellationsAndBrowsersCannotWriteThem()
+    {
+        var (tenantA, connectionA) = await SeedAsync();
+        var (tenantB, connectionB) = await SeedAsync();
+        foreach (var (tenantId, connectionId, number) in new[] { (tenantA.Id, connectionA.Id, "CNC-I-0001"), (tenantB.Id, connectionB.Id, "CNC-I-0002") })
+        {
+            await SetHotCursorAsync(tenantId, connectionId, completed: true);
+            var now = DateTimeOffset.UtcNow;
+            await RunAsync(tenantId, connectionId, Remote(number, now.AddHours(-2)));
+            await RunAsync(tenantId, connectionId, Remote(number, now.AddHours(-2), now.AddMinutes(-1), "Cancelled"));
+        }
+        var user = Guid.CreateVersion7();
+        Assert.True(PanelNotificationPolicy.IsServerKey($"{CancelledOrderNoticePolicy.KeyPrefix}x"));
+        await using var db = fixture.CreateContext();
+        var service = new PanelNotificationService(db, fixture.TimeProvider);
+        var listedA = (await service.NewOrdersAsync(tenantA.Id, user, CancellationToken.None)).Where(x => x.ClientKey.StartsWith(CancelledOrderNoticePolicy.KeyPrefix, StringComparison.Ordinal)).ToList();
+        Assert.Equal("Pazarama: 1 sipariş iptal edildi, sipariş CNC-I-0001.", Assert.Single(listedA).Message);
+        Assert.True(listedA[0].Shared);
+        Assert.DoesNotContain(await service.NewOrdersAsync(tenantB.Id, user, CancellationToken.None), x => x.Message.Contains("CNC-I-0001", StringComparison.Ordinal));
+    }
+
+    [PostgreSqlFact]
+    public async Task AFailedNoticeWriteNeverFailsTheCancellation()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var suffix = connection.Id.ToString("N");
+        await using (var db = fixture.CreateContext())
+        {
+            // The suffix is a Guid's hex digits, nothing a caller typed.
+            var create = $"""
+                CREATE FUNCTION ops.refuse_cancel_notice_{suffix}() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN IF NEW."ClientKey" LIKE 'cancelled-orders:{suffix}%' THEN RAISE EXCEPTION 'refused for the test'; END IF; RETURN NEW; END $$;
+                CREATE TRIGGER refuse_cancel_notice_{suffix} BEFORE INSERT ON ops.panel_notifications FOR EACH ROW EXECUTE FUNCTION ops.refuse_cancel_notice_{suffix}();
+                """;
+            await db.Database.ExecuteSqlRawAsync(create);
+        }
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            await RunAsync(tenant.Id, connection.Id, Remote("CNC-X-0001", now.AddHours(-2)));
+            await RunAsync(tenant.Id, connection.Id, Remote("CNC-X-0001", now.AddHours(-2), now.AddMinutes(-1), "Cancelled"));
+            await using var check = fixture.CreateContext();
+            Assert.Equal("CANCELLED", (await check.Orders.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).DerivedStatus);
+            Assert.Empty(await CancelNoticesAsync(tenant.Id));
+            // The new-order notice of the same store was written all the same.
+            Assert.True(await check.PanelNotifications.AnyAsync(x => x.TenantId == tenant.Id && x.ClientKey.StartsWith(NewOrderNoticePolicy.KeyPrefix)));
+        }
+        finally
+        {
+            await using var db = fixture.CreateContext();
+            var drop = $"DROP TRIGGER IF EXISTS refuse_cancel_notice_{suffix} ON ops.panel_notifications; DROP FUNCTION IF EXISTS ops.refuse_cancel_notice_{suffix}();";
+            await db.Database.ExecuteSqlRawAsync(drop);
+        }
+    }
+
+    [Fact]
+    public void TheWholeCancellationStatusesAreTheİptalCards() =>
+        Assert.Equal(DashboardRevenuePolicy.CancelledStatuses, CancelledOrderNoticePolicy.CancelledStatuses);
+
+    private async Task<List<PanelNotification>> CancelNoticesAsync(Guid tenantId)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey.StartsWith(CancelledOrderNoticePolicy.KeyPrefix)).ToListAsync();
+    }
+
+    private async Task RunAsync(Guid tenantId, Guid connectionId, params RemoteOrder[] orders)
+    {
+        await using var db = fixture.CreateContext();
+        var processor = Processor(db);
+        processor.BeginNewOrderNotices(false, "{}");
+        await processor.UpsertOrders(tenantId, connectionId, orders, CancellationToken.None);
+        await processor.RecordNewOrderNoticesAsync(tenantId);
+    }
+
+    private MarketplaceJobProcessor Processor(AppDbContext db) =>
+        new(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+
+    // An invented one-line, one-package order in the package statuses Pazarama's mapper uses.
+    private static RemoteOrder Remote(string number, DateTimeOffset orderedAt, DateTimeOffset? modifiedAt = null, string status = "Created", bool quantityCancelled = true)
+    {
+        var modified = modifiedAt ?? orderedAt;
+        var cancelled = status == "Cancelled" && quantityCancelled ? 1m : 0m;
+        return new RemoteOrder(number, number, orderedAt, modified, "TRY", 100m, 0m, 100m, "{}", "{}", "{}",
+            [new RemoteOrderLine($"{number}-1", "SKU-CANCEL", null, "Deneme Ürünü", 1m, 100m, 20m, status, CancelledQuantity: cancelled)],
+            [new RemotePackage($"pkg-{number}", null, status, modified, null, null, [new RemotePackageAllocation($"{number}-1", 1m, cancelled, 0m, 0m, 0m)], 100m, 0m, 100m)],
+            "{}");
+    }
+
+    // Two lines in one package; the second (and the first) can come back cancelled.
+    private static RemoteOrder TwoLines(string number, DateTimeOffset orderedAt, DateTimeOffset modifiedAt, string status, bool cancelSecond, bool cancelFirst = false)
+    {
+        var first = cancelFirst ? 1m : 0m;
+        var second = cancelSecond ? 1m : 0m;
+        return new RemoteOrder(number, number, orderedAt, modifiedAt, "TRY", 200m, 0m, 200m, "{}", "{}", "{}",
+            [new RemoteOrderLine($"{number}-1", "SKU-CANCEL-1", null, "Deneme Ürünü 1", 1m, 100m, 20m, cancelFirst ? "Cancelled" : "Created", CancelledQuantity: first),
+             new RemoteOrderLine($"{number}-2", "SKU-CANCEL-2", null, "Deneme Ürünü 2", 1m, 100m, 20m, cancelSecond ? "Cancelled" : "Created", CancelledQuantity: second)],
+            [new RemotePackage($"pkg-{number}", null, status, modifiedAt, null, null,
+                [new RemotePackageAllocation($"{number}-1", 1m, first, 0m, 0m, 0m), new RemotePackageAllocation($"{number}-2", 1m, second, 0m, 0m, 0m)], 200m, 0m, 200m)],
+            "{}");
+    }
+
+    private async Task SetHotCursorAsync(Guid tenantId, Guid connectionId, bool completed)
+    {
+        await using var db = fixture.CreateContext();
+        var now = DateTimeOffset.UtcNow;
+        db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = NewOrderNoticePolicy.CaughtUpCursor, LastAttemptAt = now, LastSliceAt = now, LastSuccessAt = completed ? now : null });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<(Tenant Tenant, PlatformConnection Connection)> SeedAsync()
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"cnc-{Guid.NewGuid():N}", DisplayName = "cancelled-order-notice", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        await using (var db = fixture.CreateContext())
+        {
+            db.Tenants.Add(tenant);
+            await db.SaveChangesAsync();
+        }
+        return (tenant, await AddConnectionAsync(tenant.Id, "PAZARAMA"));
+    }
+
+    private async Task<PlatformConnection> AddConnectionAsync(Guid tenantId, string displayName)
+    {
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "PAZARAMA", Environment = "PRODUCTION", DisplayName = displayName, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        await using var db = fixture.CreateContext();
+        db.PlatformConnections.Add(connection);
+        await db.SaveChangesAsync();
+        return connection;
+    }
+}
