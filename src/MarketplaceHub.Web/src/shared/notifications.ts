@@ -178,15 +178,26 @@ export const cancelledOrderNoticePrefix = 'cancelled-orders:'
 export const jobAlertPrefix = 'job-alert:'
 const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix] as const
 
-/** The history newest first, each kind cut at its own 20. */
+/**
+ * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
+ * only then its oldest unread ones, so an entry nobody has seen is not dropped while a read one stays.
+ */
 export function capNotificationHistory(history: AppNotification[]) {
-  const counts = new Map<string, number>()
-  return history.filter(notification => {
-    const kind = serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? ''
-    const count = counts.get(kind) ?? 0
-    counts.set(kind, count + 1)
-    return count < historyLimit
-  })
+  const kindOf = (notification: AppNotification) => serverNoticePrefixes.find(prefix => notification.id.startsWith(prefix)) ?? ''
+  const byKind = new Map<string, AppNotification[]>()
+  for (const notification of history) byKind.set(kindOf(notification), [...(byKind.get(kindOf(notification)) ?? []), notification])
+  const dropped = new Set<AppNotification>()
+  for (const entries of byKind.values()) {
+    let excess = entries.length - historyLimit
+    if (excess <= 0) continue
+    // Oldest first: read entries, then unread ones.
+    for (const read of [true, false]) {
+      for (let index = entries.length - 1; index >= 0 && excess > 0; index--) {
+        if (entries[index].read === read && !dropped.has(entries[index])) { dropped.add(entries[index]); excess-- }
+      }
+    }
+  }
+  return dropped.size === 0 ? history : history.filter(notification => !dropped.has(notification))
 }
 // Identical notifications closer than this collapse into one (17 failed refreshes of one click burst are one notice).
 const burstWindowMs = 5 * 60_000

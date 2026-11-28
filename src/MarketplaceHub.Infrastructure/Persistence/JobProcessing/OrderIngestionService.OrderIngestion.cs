@@ -812,13 +812,13 @@ internal sealed partial class OrderIngestionService
         else
             batch.ReservationSources.AddRange(lines.Values.Select(line => (line, remote.LastModifiedAt)));
         if (run.NewOrderNotices && NewOrderNoticePolicy.BecameActionable(isNewOrder ? null : statusBefore, order.DerivedStatus))
-            await NoteNewlyActionableOrderAsync(tenantId, connectionId, order.Id, cancellationToken);
+            await NoteNewlyActionableOrderAsync(tenantId, connectionId, order, cancellationToken);
         else if (run.NewOrderNotices && !isNewOrder)
         {
             if (CancelledOrderNoticePolicy.BecameCancelled(statusBefore, order.DerivedStatus))
-                await NoteCancelledOrderAsync(tenantId, connectionId, order.Id, whole: true, cancellationToken);
+                await NoteCancelledOrderAsync(tenantId, connectionId, order, existingLines, whole: true, cancellationToken);
             else if (CancelledOrderNoticePolicy.BecamePartlyCancelled(statusBefore, order.DerivedStatus, storedCancelledQuantity, existingLines.Sum(x => x.CancelledQuantity)))
-                await NoteCancelledOrderAsync(tenantId, connectionId, order.Id, whole: false, cancellationToken);
+                await NoteCancelledOrderAsync(tenantId, connectionId, order, existingLines, whole: false, cancellationToken);
         }
         // The same order read again (overlap window, status scan) rewrites nothing and sends no event (SyncNoOpWrites).
         SyncNoOpWrites.DropUnchangedOrder(db, order, existingLines.Concat(lines.Values), orderPackages);

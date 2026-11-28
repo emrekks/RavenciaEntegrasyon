@@ -204,6 +204,8 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         {
             run.CancelledOrderIdsByConnection.Clear();
             run.PartlyCancelledOrderIdsByConnection.Clear();
+            // Transitions whose save never succeeded are not announced.
+            run.PendingOrderNotices.Clear();
         }
     }
 

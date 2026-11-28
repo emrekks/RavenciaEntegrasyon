@@ -81,6 +81,12 @@ internal sealed class JobRunContext
     public readonly Dictionary<Guid, HashSet<Guid>> CancelledOrderIdsByConnection = [];
     public readonly Dictionary<Guid, HashSet<Guid>> PartlyCancelledOrderIdsByConnection = [];
 
+    // Transitions seen in this run that wait for this run's own save to store them (OrderIngestionService.NotePending):
+    // the rows that must be written, and what they announce once they are.
+    public enum OrderNoticeKind { New, Cancelled, PartlyCancelled }
+    public sealed record PendingOrderNotice(Guid ConnectionId, Guid OrderId, OrderNoticeKind Kind, IReadOnlyList<object> Entities);
+    public readonly List<PendingOrderNotice> PendingOrderNotices = [];
+
     public void NoteCancelledOrder(Guid connectionId, Guid orderId, bool whole)
     {
         if (!NewOrderNotices) return;

@@ -173,4 +173,17 @@ describe('cancelled orders in the bell', () => {
     // The newest of each kind are the ones kept.
     expect(byPrefix('new-orders:')[0].id).toBe('new-orders:c1:24')
   })
+
+  it('gives up read entries of a kind before an unread one', () => {
+    const row = (index: number, read: boolean): NewOrderNoticeRow => ({
+      ...cancellation, clientKey: `cancelled-orders:c1:${index}`, message: `iptal ${index}`, readAt: read ? '2026-11-28T10:00:00Z' : null,
+      createdAt: new Date(Date.parse('2026-11-28T08:00:00Z') + index * 60_000).toISOString()
+    })
+    // 22 cancellations: the two oldest unread, the rest read.
+    syncNewOrderNotices(Array.from({ length: 22 }, (_, index) => row(index, index >= 2)))
+    const kept = byPrefix('cancelled-orders:')
+    expect(kept).toHaveLength(20)
+    expect(kept.filter(item => !item.read).map(item => item.id).sort()).toEqual(['cancelled-orders:c1:0', 'cancelled-orders:c1:1'])
+    expect(kept.some(item => item.id === 'cancelled-orders:c1:2')).toBe(false)
+  })
 })

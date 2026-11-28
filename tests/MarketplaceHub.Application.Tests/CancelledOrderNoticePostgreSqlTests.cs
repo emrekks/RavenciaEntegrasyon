@@ -228,6 +228,69 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         }
     }
 
+    // Review of 28 Nov 2026: two runs read the same cancellation at once. Both see it; the save of one loses on the order's
+    // concurrency token. Only the run whose own save stored the change announces it. The two saves are held until both
+    // runs have reached them (a gate in front of SaveChanges), so the race is the same on every run, with no clock.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TwoRunsReadingTheSameCancellationAtOnceAnnounceItOnce(bool whole)
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var now = DateTimeOffset.UtcNow;
+        var number = whole ? "CNC-R-0001" : "CNC-R-0002";
+        await RunAsync(tenant.Id, connection.Id, TwoLines(number, now.AddHours(-3), now.AddHours(-3), "Created", cancelSecond: false));
+        var cancelled = whole
+            ? TwoLines(number, now.AddHours(-3), now.AddMinutes(-5), "Cancelled", cancelSecond: true, cancelFirst: true)
+            : TwoLines(number, now.AddHours(-3), now.AddMinutes(-5), "Created", cancelSecond: true);
+        var gate = new SaveGate(2);
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+        {
+            await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString).AddInterceptors(gate).Options);
+            var processor = Processor(db);
+            processor.BeginNewOrderNotices(false, "{}");
+            try
+            {
+                await processor.UpsertOrders(tenant.Id, connection.Id, [cancelled], CancellationToken.None);
+                return true;
+            }
+            catch (DbUpdateException)
+            {
+                return false;
+            }
+            finally
+            {
+                // As ProcessAsync does in its finally, also after a failed save.
+                await processor.RecordNewOrderNoticesAsync(tenant.Id);
+            }
+        })));
+        Assert.Equal([false, true], outcomes.Order());
+        Assert.Single(await CancelNoticesAsync(tenant.Id));
+    }
+
+    // Holds every context's first SaveChanges until `parties` of them have arrived.
+    private sealed class SaveGate(int parties) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private readonly TaskCompletionSource all = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly HashSet<DbContext> arrived = [];
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            bool first;
+            lock (arrived)
+            {
+                first = eventData.Context is not null && arrived.Add(eventData.Context);
+                if (arrived.Count >= parties) all.TrySetResult();
+            }
+            if (first) await all.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            return result;
+        }
+    }
+
+    private static string ConnectionString => Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")
+        ?? "Host=localhost;Port=5432;Database=marketplacehub;Username=marketplacehub;Password=development-only";
+
     [Fact]
     public void TheWholeCancellationStatusesAreTheİptalCards() =>
         Assert.Equal(DashboardRevenuePolicy.CancelledStatuses, CancelledOrderNoticePolicy.CancelledStatuses);
