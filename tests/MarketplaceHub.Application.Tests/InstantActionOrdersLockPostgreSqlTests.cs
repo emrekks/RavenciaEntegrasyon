@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -25,26 +24,27 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
             await holder.Database.OpenConnectionAsync();
             await AdvisoryAsync(holder, "pg_advisory_lock", key);
             var port = new TimedActionPort();
-            DateTimeOffset? releasedAt = null;
 
             await using var db = fixture.CreateContext();
-            var service = NewService(db, port);
-            var stopwatch = Stopwatch.StartNew();
+            // 28 Nov 2026 (no timing assertion outside the Load lane): the order of events is asserted, not the time it took.
+            // The clock stands still, so the projection's lock wait cannot run out however slow the machine is.
+            var clock = new StandingClock(DateTimeOffset.UtcNow, () => port.Called.Task.IsCompleted);
+            var service = NewService(db, port, clock);
             var call = service.ProcessShipmentInstantAsync(seed.TenantId, seed.PackageId, 1, "instant-lock:released", "instant-lock", CancellationToken.None);
-            // The order job keeps the lock for a second and writes the same package meanwhile.
-            await Task.Delay(TimeSpan.FromSeconds(1));
+            // The marketplace call is made while the order job still holds the lock (it is not blocked by it)...
+            await port.Called.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            // ...and the projection then found the lock taken and is polling for it (review of 28 Nov 2026: a signal, not a
+            // race against a projection that has not run yet). On a clock that stands still that wait cannot end before the
+            // release, so the package is not projected while the order job writes it.
+            await clock.Polling.Task.WaitAsync(TimeSpan.FromSeconds(30));
             await holder.ShipmentPackages.Where(x => x.Id == seed.PackageId)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CargoTrackingNumber, "from-order-job").SetProperty(x => x.Version, x => x.Version + 1));
-            releasedAt = DateTimeOffset.UtcNow;
+            Assert.False(call.IsCompleted);
+            Assert.Equal(ShipmentPackageStatus.New, (await holder.ShipmentPackages.AsNoTracking().SingleAsync(x => x.Id == seed.PackageId)).Status);
             await AdvisoryAsync(holder, "pg_advisory_unlock", key);
-            var result = await call;
-            stopwatch.Stop();
+            var result = await call.WaitAsync(TimeSpan.FromSeconds(30));
 
             Assert.Null(result.Error);
-            // The marketplace call was not blocked by the held lock.
-            Assert.NotNull(port.CalledAt);
-            Assert.True(port.CalledAt < releasedAt, $"{port.CalledAt:O} >= {releasedAt:O}");
-            Assert.True(stopwatch.Elapsed >= TimeSpan.FromMilliseconds(900), stopwatch.Elapsed.ToString());
             await using var verify = fixture.CreateContext();
             var package = await verify.ShipmentPackages.AsNoTracking().SingleAsync(x => x.Id == seed.PackageId);
             // Neither write is lost: the order job's field and the projected status are both kept.
@@ -72,13 +72,15 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
             await AdvisoryAsync(holder, "pg_advisory_lock", key);
 
             await using var db = fixture.CreateContext();
-            var service = NewService(db, new TimedActionPort());
-            var stopwatch = Stopwatch.StartNew();
-            var result = await service.ProcessShipmentInstantAsync(seed.TenantId, seed.PackageId, 1, "instant-lock:busy", "instant-lock", CancellationToken.None);
-            stopwatch.Stop();
+            // 28 Nov 2026 (no timing assertion outside the Load lane): every timer of this clock moves it by its due time and
+            // fires at once, so the lock wait is counted on the clock instead of measured.
+            var clock = new SteppingClock(DateTimeOffset.UtcNow);
+            var service = NewService(db, new TimedActionPort(), clock);
+            var result = await service.ProcessShipmentInstantAsync(seed.TenantId, seed.PackageId, 1, "instant-lock:busy", "instant-lock", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(60));
 
             Assert.Null(result.Error);
-            Assert.True(stopwatch.Elapsed >= ShipmentService.InstantProjectionLockWait - TimeSpan.FromMilliseconds(300), stopwatch.Elapsed.ToString());
+            // It waited the whole lock wait for the order job, then projected without the lock.
+            Assert.True(clock.Advanced >= ShipmentService.InstantProjectionLockWait, clock.Advanced.ToString());
             await using var verify = fixture.CreateContext();
             Assert.Equal(ShipmentPackageStatus.Processing, (await verify.ShipmentPackages.AsNoTracking().SingleAsync(x => x.Id == seed.PackageId)).Status);
             Assert.True(await verify.ExternalEffectRecords.AnyAsync(x => x.TenantId == seed.TenantId && x.CompletedAt != null));
@@ -119,8 +121,48 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
         }
     }
 
-    private MarketplaceSalesService NewService(AppDbContext db, IOrderPort port) =>
-        new(db, null!, new ConfigurationBuilder().Build(), null!, port, null!, null!, TimeProvider.System);
+    private static MarketplaceSalesService NewService(AppDbContext db, IOrderPort port, TimeProvider? clock = null) =>
+        new(db, null!, new ConfigurationBuilder().Build(), null!, port, null!, null!, clock ?? TimeProvider.System);
+
+    // A clock that stands still; its timers fire after a few real milliseconds, so a wait polls without ever running out.
+    // Polling: set when a timer is made once armed() holds, i.e. when a polling wait after that point (the projection's lock
+    // wait after the marketplace call) found the lock taken.
+    private sealed class StandingClock(DateTimeOffset now, Func<bool>? armed = null) : TimeProvider
+    {
+        public TaskCompletionSource Polling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (armed?.Invoke() != false) Polling.TrySetResult();
+            return TimeProvider.System.CreateTimer(callback, state, dueTime > TimeSpan.FromMilliseconds(20) ? TimeSpan.FromMilliseconds(20) : dueTime, Timeout.InfiniteTimeSpan);
+        }
+    }
+
+    // A clock that moves by each timer's due time and fires it at once: a wait runs out without waiting.
+    private sealed class SteppingClock(DateTimeOffset start) : TimeProvider
+    {
+        private long advancedTicks;
+
+        public TimeSpan Advanced => TimeSpan.FromTicks(Interlocked.Read(ref advancedTicks));
+
+        public override DateTimeOffset GetUtcNow() => start + Advanced;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime > TimeSpan.Zero) Interlocked.Add(ref advancedTicks, dueTime.Ticks);
+            ThreadPool.QueueUserWorkItem(_ => callback(state));
+            return new FiredTimer();
+        }
+
+        private sealed class FiredTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
 
     private static async Task AdvisoryAsync(AppDbContext db, string function, long key)
     {
@@ -209,10 +251,10 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
 
     private sealed class TimedActionPort : IOrderPort
     {
-        public DateTimeOffset? CalledAt { get; private set; }
+        public TaskCompletionSource Called { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task<AdapterResult<PackageActionResult>> ExecutePackageActionAsync(AdapterContext context, PackageActionCommand command, CancellationToken cancellationToken)
         {
-            CalledAt = DateTimeOffset.UtcNow;
+            Called.TrySetResult();
             return Task.FromResult(AdapterResult<PackageActionResult>.Success(new(command.ExternalPackageId, "Processing", null)));
         }
         public Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) => throw new NotSupportedException();

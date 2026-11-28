@@ -224,6 +224,21 @@ public static class PackageIngestionSafety
 
     public static string RejectedEventId(string eventId) => $"REJECTED:{eventId}";
 
+    // The history row a refused event leaves (CanonicalStatus) and the issue it raises: package-transition:{package}:{raw}.
+    // A later marketplace status the panel accepted, at least as new as the refused one, proves the warning is no longer
+    // true; the daily pass resolves it then (OrphanedOperationalIssues, rule "later-status-accepted"). Until that happens the
+    // panel may disagree with the marketplace, so the text says what the owner should check.
+    public const string TransitionRejectedCanonicalStatus = "TRANSITION_REJECTED";
+    public const string TransitionRejectedCode = "PACKAGE_TRANSITION_REJECTED";
+    public const string TerminalConflictCode = "PACKAGE_TERMINAL_STATUS_CONFLICT";
+    public const string TransitionIssueKeyPrefix = "package-transition:";
+
+    public static string TransitionIssueKey(Guid packageId, string rawStatus) => $"{TransitionIssueKeyPrefix}{packageId}:{rawStatus}";
+
+    public static string TransitionRejectedSummary(string externalPackageId, string currentRawStatus, string refusedRawStatus) =>
+        $"Pazaryeri {externalPackageId} numaralı paket için \"{refusedRawStatus}\" durumunu bildirdi; paneldeki \"{currentRawStatus}\" durumundan bu geçişe izin verilmediği için paket durumu değiştirilmedi. "
+        + "Pazaryeri panelinde paketin güncel durumunu kontrol edin; pazaryerinden daha yeni ve geçerli bir durum gelirse bu uyarı kendiliğinden kapanır.";
+
     // The history marker the panel's instant picking writes (MarketplaceSalesService).
     public const string InstantPickingRawStatus = "PICKING_REQUESTED";
 

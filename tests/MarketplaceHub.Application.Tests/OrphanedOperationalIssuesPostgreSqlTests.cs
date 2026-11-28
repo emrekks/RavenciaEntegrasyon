@@ -888,4 +888,191 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal(IssueStatus.Open, issues[newKey].Status);
         Assert.Equal(IssueStatus.Open, issues[newPttKey].Status);
     }
+
+    // PACKAGE_TRANSITION_REJECTED (28 Nov 2026, live row of 25 Nov): a refused marketplace status closes only when the stored
+    // history proves it is no longer the marketplace's latest: a marketplace status the panel accepted after the refusal, with
+    // an event time at least as new. Behind the marketplace, an older accepted event, a panel-written row or a package in
+    // manual review keep it open; a package that is gone closes the refusal and the end-state conflict as subject gone; the
+    // end-state conflict is never closed by a later status.
+    [PostgreSqlFact]
+    public async Task ARefusedPackageTransitionClosesOnlyOnceALaterMarketplaceStatusIsAccepted()
+    {
+        Seed seed;
+        var refusedAt = DateTimeOffset.UtcNow.AddDays(-6);
+        var keys = new Dictionary<string, string>();
+        await using (var setup = fixture.CreateContext())
+        {
+            seed = await SeedAsync(setup);
+            var order = new Order
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.Tenant.Id,
+                ConnectionId = seed.Trendyol.Id,
+                ExternalOrderId = "stale-order",
+                OrderNumber = "stale-order",
+                Currency = "TRY",
+                GrossAmount = 100m,
+                NetAmount = 100m,
+                OrderedAt = refusedAt.AddDays(-20),
+                LastRemoteModifiedAt = refusedAt,
+                CustomerSnapshotJson = "{}",
+                ShipmentAddressSnapshotJson = "{}",
+                InvoiceAddressSnapshotJson = "{}",
+                DerivedStatus = "DELIVERED",
+                CreatedAt = refusedAt.AddDays(-20),
+                UpdatedAt = refusedAt,
+                Version = 1
+            };
+            setup.Orders.Add(order);
+            ShipmentPackage Package(string name, ShipmentPackageStatus status = ShipmentPackageStatus.Delivered)
+            {
+                var package = new ShipmentPackage
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.Tenant.Id,
+                    ConnectionId = seed.Trendyol.Id,
+                    OrderId = order.Id,
+                    ExternalPackageId = $"P-{name}",
+                    GrossAmount = 100m,
+                    NetAmount = 100m,
+                    Status = status,
+                    RawStatus = status.ToString(),
+                    StatusOccurredAt = refusedAt.AddDays(-10),
+                    MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown,
+                    CreatedAt = refusedAt.AddDays(-20),
+                    UpdatedAt = refusedAt,
+                    Version = 1
+                };
+                setup.ShipmentPackages.Add(package);
+                return package;
+            }
+            OrderStatusHistory History(ShipmentPackage package, string canonical, string raw, string source, DateTimeOffset occurred, DateTimeOffset recorded) => new()
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = seed.Tenant.Id,
+                OrderId = order.Id,
+                PackageId = package.Id,
+                CanonicalStatus = canonical,
+                RawStatus = raw,
+                SourceEventId = source,
+                OccurredAt = occurred,
+                RecordedAt = recorded
+            };
+            // The refused Shipped event of each package, recorded with its issue (the issue's last sighting is refusedAt).
+            OrderStatusHistory Refused(ShipmentPackage package) => History(package, PackageIngestionSafety.TransitionRejectedCanonicalStatus, "Shipped", $"REJECTED:{package.ExternalPackageId}:shipped", refusedAt.AddSeconds(-30), refusedAt);
+            void Key(string name, ShipmentPackage package, string code = PackageIngestionSafety.TransitionRejectedCode, DateTimeOffset? lastSeen = null)
+            {
+                var key = PackageIngestionSafety.TransitionIssueKey(package.Id, "Shipped");
+                keys[name] = key;
+                setup.OperationalIssues.Add(new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.Tenant.Id,
+                    DedupeKey = key,
+                    Code = code,
+                    Summary = $"test {name}",
+                    Status = IssueStatus.Open,
+                    FirstSeenAt = refusedAt,
+                    LastSeenAt = lastSeen ?? refusedAt,
+                    OccurrenceCount = 1
+                });
+            }
+
+            // Closes: Returned accepted a day after the refusal (the live case).
+            var later = Package("later", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(Refused(later), History(later, "RETURNED", "Returned", "later:returned", refusedAt.AddDays(1), refusedAt.AddDays(1)));
+            Key("later", later);
+            // Closes: a refused status observation (no history row of its own) followed by a newer accepted status.
+            var observed = Package("observed", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.Add(History(observed, "RETURNED", "Returned", "observed:returned", refusedAt.AddDays(1), refusedAt.AddDays(1)));
+            Key("observed", observed);
+            // Stays: nothing after the refusal, the panel is behind the marketplace.
+            var behind = Package("behind");
+            setup.OrderStatusHistory.Add(Refused(behind));
+            Key("behind", behind);
+            // Stays: accepted after the refusal, but for an event older than the refused one.
+            var older = Package("older", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(Refused(older), History(older, "RETURNED", "Returned", "older:returned", refusedAt.AddDays(-1), refusedAt.AddDays(1)));
+            Key("older", older);
+            // Stays: the only later row is the panel's own (instant picking), not the marketplace's.
+            var panel = Package("panel", ShipmentPackageStatus.Processing);
+            setup.OrderStatusHistory.AddRange(Refused(panel), History(panel, "PROCESSING", PackageIngestionSafety.InstantPickingRawStatus, $"instant-picking:{Guid.NewGuid():N}", refusedAt.AddDays(1), refusedAt.AddDays(1)));
+            Key("panel", panel);
+            // Stays: a later status was accepted, but the package waits in manual review.
+            var review = Package("review", ShipmentPackageStatus.ManualReview);
+            setup.OrderStatusHistory.AddRange(Refused(review), History(review, "RETURNED", "Returned", "review:returned", refusedAt.AddDays(1), refusedAt.AddDays(1)));
+            Key("review", review);
+            // Stays: an end-state conflict is the owner's, whatever came after it.
+            var conflict = Package("conflict", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(Refused(conflict), History(conflict, "RETURNED", "Returned", "conflict:returned", refusedAt.AddDays(1), refusedAt.AddDays(1)));
+            Key("conflict", conflict, PackageIngestionSafety.TerminalConflictCode);
+            // Stays (review of 28 Nov 2026): an old refusal row, then a status observation re-opened the issue two days later
+            // (it writes no history row); the Returned accepted afterwards is an event from between the two, so the refusal
+            // seen last is still the marketplace's newest known state.
+            var reopened = Package("reopened", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(Refused(reopened), History(reopened, "RETURNED", "Returned", "reopened:returned", refusedAt.AddDays(1), refusedAt.AddDays(3)));
+            Key("reopened", reopened, lastSeen: refusedAt.AddDays(2));
+            // Stays: the accepted event has the same time as the refused one; which came first is unknown.
+            var sameTime = Package("same-time", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(
+                History(sameTime, PackageIngestionSafety.TransitionRejectedCanonicalStatus, "Shipped", "REJECTED:P-same-time:shipped", refusedAt, refusedAt),
+                History(sameTime, "RETURNED", "Returned", "same-time:returned", refusedAt, refusedAt.AddDays(1)));
+            Key("same-time", sameTime);
+            // Stays: the newer status was recorded in the same run as the refusal (not after it).
+            var sameRun = Package("same-run", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(Refused(sameRun), History(sameRun, "RETURNED", "Returned", "same-run:returned", refusedAt.AddDays(1), refusedAt));
+            Key("same-run", sameRun);
+            await setup.SaveChangesAsync();
+
+            // Closes as subject gone: packages no longer stored (an order delete or a reset), for both codes.
+            foreach (var (name, code) in new[] { ("gone", PackageIngestionSafety.TransitionRejectedCode), ("gone-conflict", PackageIngestionSafety.TerminalConflictCode) })
+            {
+                keys[name] = PackageIngestionSafety.TransitionIssueKey(Guid.CreateVersion7(), "Shipped");
+                setup.OperationalIssues.Add(new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.Tenant.Id,
+                    DedupeKey = keys[name],
+                    Code = code,
+                    Summary = $"test {name}",
+                    Status = IssueStatus.Open,
+                    FirstSeenAt = refusedAt,
+                    LastSeenAt = refusedAt,
+                    OccurrenceCount = 1
+                });
+            }
+            await setup.SaveChangesAsync();
+        }
+
+        // Another tenant's pass touches none of them.
+        await using (var db = fixture.CreateContext())
+            Assert.Empty(await PassAsync(db, Guid.CreateVersion7()));
+
+        await using (var db = fixture.CreateContext())
+        {
+            var predicted = await PredictAsync(db, seed.Tenant.Id);
+            var counts = await PassAsync(db, seed.Tenant.Id);
+            var expected = new Dictionary<(string Code, string Reason), int>
+            {
+                [(PackageIngestionSafety.TransitionRejectedCode, OrphanedOperationalIssues.ConditionCleared)] = 2,
+                [(PackageIngestionSafety.TransitionRejectedCode, OrphanedOperationalIssues.SubjectGone)] = 1,
+                [(PackageIngestionSafety.TerminalConflictCode, OrphanedOperationalIssues.SubjectGone)] = 1
+            };
+            Assert.Equal(expected.OrderBy(x => x.Key).ToList(), counts.OrderBy(x => x.Key).ToList());
+            Assert.Equal(expected.OrderBy(x => x.Key).ToList(), predicted.OrderBy(x => x.Key).ToList());
+            Assert.Empty(await PassAsync(db, seed.Tenant.Id));
+        }
+
+        await using var check = fixture.CreateContext();
+        var issues = await IssuesAsync(check, seed.Tenant.Id);
+        foreach (var name in new[] { "later", "observed" })
+        {
+            Assert.Equal(IssueStatus.Resolved, issues[keys[name]].Status);
+            Assert.EndsWith($"({OrphanedOperationalIssues.MaintenanceActor}): koşul artık geçerli değil — pazaryerinden sonra gelen daha yeni bir durum panelde kabul edildi.", issues[keys[name]].Summary, StringComparison.Ordinal);
+        }
+        foreach (var name in new[] { "gone", "gone-conflict" })
+            Assert.EndsWith("konu artık yok — kaydın paketi artık yok.", issues[keys[name]].Summary, StringComparison.Ordinal);
+        foreach (var name in new[] { "behind", "older", "panel", "review", "conflict", "reopened", "same-time", "same-run" })
+            Assert.True(issues[keys[name]].Status == IssueStatus.Open && issues[keys[name]].Summary == $"test {name}", name);
+    }
 }

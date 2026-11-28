@@ -64,17 +64,18 @@ public sealed class TrendyolResilienceHandlerTests
             OrderRequestMinimumInterval = TimeSpan.FromMilliseconds(80)
         });
         var state = new TrendyolResilienceState(options);
+        var clock = NewSteppingClock();
         using var downstream = new SequenceHandler(HttpStatusCode.OK, HttpStatusCode.OK);
-        using var resilience = new TrendyolResilienceHandler(options, TimeProvider.System, state) { InnerHandler = downstream };
+        using var resilience = new TrendyolResilienceHandler(options, clock, state) { InnerHandler = downstream };
         using var client = new HttpClient(resilience);
 
         using var first = await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/orders/stream?nextCursor=a");
-        var started = DateTimeOffset.UtcNow;
+        var started = clock.GetUtcNow();
         using var second = await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/orders/stream?nextCursor=b");
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromMilliseconds(55));
+        Assert.True(clock.GetUtcNow() - started >= TimeSpan.FromMilliseconds(80), (clock.GetUtcNow() - started).ToString());
     }
 
     // B-1: the first page of a stream query used only the short start spacing and the second page the page-spacing
@@ -94,16 +95,17 @@ public sealed class TrendyolResilienceHandlerTests
             OrderStreamStartMinimumInterval = TimeSpan.FromMilliseconds(1),
             OrderRequestMinimumInterval = TimeSpan.FromMilliseconds(150)
         });
+        var clock = NewSteppingClock();
         using var downstream = new SequenceHandler(HttpStatusCode.OK, HttpStatusCode.OK);
-        using var resilience = new TrendyolResilienceHandler(options, TimeProvider.System, new TrendyolResilienceState(options), shared ? new RecordingSharedLimiter() : null) { InnerHandler = downstream };
+        using var resilience = new TrendyolResilienceHandler(options, clock, new TrendyolResilienceState(options), shared ? new RecordingSharedLimiter() : null) { InnerHandler = downstream };
         using var client = new HttpClient(resilience);
 
         using var first = await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/orders/stream?size=200");
-        var started = DateTimeOffset.UtcNow;
+        var started = clock.GetUtcNow();
         using var second = await client.GetAsync("https://unit.test/integration/order/sellers/seller-42/orders/stream?size=200&nextCursor=b");
 
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
-        Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromMilliseconds(110));
+        Assert.True(clock.GetUtcNow() - started >= TimeSpan.FromMilliseconds(150), (clock.GetUtcNow() - started).ToString());
     }
 
     [Fact]
@@ -332,20 +334,23 @@ public sealed class TrendyolResilienceHandlerTests
     public async Task ClaimApprovals_WaitForTheirQuotaInsteadOfBeingSentOverIt()
     {
         var options = Options.Create(new TrendyolOptions { MaxConcurrency = 1, RequestsPerInterval = 100, RequestInterval = TimeSpan.FromMilliseconds(1), ClaimActionRequestsPerInterval = 2, GroupRequestInterval = TimeSpan.FromMilliseconds(200) });
+        var clock = NewSteppingClock();
         using var downstream = new SequenceHandler(HttpStatusCode.OK);
-        using var resilience = new TrendyolResilienceHandler(options, TimeProvider.System, new TrendyolResilienceState(options)) { InnerHandler = downstream };
+        using var resilience = new TrendyolResilienceHandler(options, clock, new TrendyolResilienceState(options)) { InnerHandler = downstream };
         using var client = new HttpClient(resilience);
 
-        var started = DateTimeOffset.UtcNow;
+        var started = clock.GetUtcNow();
         for (var i = 0; i < 2; i++)
             using (await client.PutAsync($"https://unit.test/integration/order/sellers/seller-1/claims/claim-{i}/items/approve", new StringContent("{}"))) { }
         using (await client.GetAsync("https://unit.test/integration/order/sellers/seller-1/claims")) { }
-        // No upper wall-clock bound on the first three (a cold start under a loaded test run took longer than 150 ms and
-        // failed the class, 27 Nov 2026); the over-quota rule is that the third approval is not sent before the window ends.
+        // The two approvals of the window and the read go out without waiting on the handler's clock (the read has its own
+        // quota); the over-quota rule is that the third approval is not sent before the window ends. Read on the handler's
+        // clock (28 Nov 2026: no timing assertion outside the Load lane).
+        Assert.Equal(TimeSpan.Zero, clock.GetUtcNow() - started);
         using var third = await client.PutAsync("https://unit.test/integration/order/sellers/seller-1/claims/claim-3/items/approve", new StringContent("{}"));
 
         Assert.Equal(HttpStatusCode.OK, third.StatusCode);
-        Assert.True(DateTimeOffset.UtcNow - started >= TimeSpan.FromMilliseconds(180));
+        Assert.True(clock.GetUtcNow() - started >= TimeSpan.FromMilliseconds(200), (clock.GetUtcNow() - started).ToString());
         Assert.Equal(4, downstream.RequestCount);
     }
 
@@ -599,4 +604,29 @@ public sealed class TrendyolResilienceHandlerTests
         public override DateTimeOffset GetUtcNow() => utcNow;
         public void Advance(TimeSpan duration) => utcNow = utcNow.Add(duration);
     }
+
+    // 28 Nov 2026 (no timing assertion outside the Load lane): a clock that moves only by the handler's own waits (each
+    // timer moves it by its due time and fires at once), so a spacing is read on the handler's clock instead of measured.
+    private sealed class SteppingClock(DateTimeOffset start) : TimeProvider
+    {
+        private long advancedTicks;
+
+        public override DateTimeOffset GetUtcNow() => start + TimeSpan.FromTicks(Interlocked.Read(ref advancedTicks));
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (dueTime > TimeSpan.Zero) Interlocked.Add(ref advancedTicks, dueTime.Ticks);
+            ThreadPool.QueueUserWorkItem(_ => callback(state));
+            return new FiredTimer();
+        }
+
+        private sealed class FiredTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
+    private static SteppingClock NewSteppingClock() => new(DateTimeOffset.Parse("2026-11-28T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
 }

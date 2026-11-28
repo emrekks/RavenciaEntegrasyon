@@ -745,9 +745,9 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         var focusedRun = await RunAsync(seed, new TrendyolCatalogPort(Read(Repriced(7, 610m, 890m))), FocusedBoth);
 
         Assert.Equal(0, focusedRun.AttributeReads);
-        Assert.True(focusedRun.Commands <= 30 + Colours.Length * Sizes.Length * 9, $"focused run sent {focusedRun.Commands} commands, full {fullRun.Commands}");
+        // 28 Nov 2026 (no timing assertion outside the Load lane): the budget is the commands sent; the time is only reported.
+        Assert.True(focusedRun.Commands <= 30 + Colours.Length * Sizes.Length * 9, $"focused run sent {focusedRun.Commands} commands in {focusedRun.Elapsed}, full {fullRun.Commands}");
         Assert.True(focusedRun.Commands * 3 < fullRun.Commands * 2, $"focused {focusedRun.Commands} commands, full {fullRun.Commands}");
-        Assert.True(focusedRun.Elapsed < TimeSpan.FromSeconds(30), $"focused run took {focusedRun.Elapsed}");
     }
 
     // "Ürün Eşleme" makes the variant links and nothing else: content, prices, stock, pictures, attributes, mappings and

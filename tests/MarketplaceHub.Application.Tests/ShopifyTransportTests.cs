@@ -18,15 +18,15 @@ public sealed class ShopifyTransportTests
     public async Task TheClientTimeoutEndsTheRequestAsATimeoutWithoutAQuotaWait()
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://shop.myshopify.com/admin/api/2025-07/graphql.json");
-        var started = DateTimeOffset.UtcNow;
 
+        // 28 Nov 2026 (no timing assertion outside the Load lane): the client's own timeout is what ends the request, shown
+        // by its SHOPIFY_TIMEOUT (a hanging handler never answers); WaitAsync only stops a hung test.
         using var exchange = await ShopifyHttpClient.Transport.SendAsync(new Factory(new Handler(async (_, token) =>
         {
             await Task.Delay(Timeout.Infinite, token);
             return new HttpResponseMessage(HttpStatusCode.OK);
         }), TimeSpan.FromMilliseconds(200)), request, Timeout.InfiniteTimeSpan, CancellationToken.None).WaitAsync(Patience);
 
-        Assert.True(DateTimeOffset.UtcNow - started < Patience);
         Assert.Equal("SHOPIFY_TIMEOUT", exchange.Error!.Code);
         Assert.Equal(AdapterErrorClass.TransientNetwork, exchange.Error.Class);
         Assert.Null(exchange.Error.RetryAfter);
