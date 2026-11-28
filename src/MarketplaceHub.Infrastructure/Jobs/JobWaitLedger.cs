@@ -32,6 +32,9 @@ public sealed class JobWaitLedger(TimeProvider clock)
     private readonly Dictionary<(Guid ConnectionId, string LockGroup), List<Span>> backoffs = [];
     private readonly Dictionary<Guid, DateTimeOffset> runEnded = [];
     private readonly Queue<(Guid JobId, DateTimeOffset At)> runEndOrder = new();
+    // Queue phase 3: the spans in which a job was handed back for its quota (from its lease to the end of its park).
+    private readonly Dictionary<Guid, List<Span>> parks = [];
+    internal const int MaximumParkedJobs = 20_000;
 
     public DateTimeOffset StartedAt { get; } = clock.GetUtcNow();
 
@@ -90,6 +93,38 @@ public sealed class JobWaitLedger(TimeProvider clock)
         get { lock (gate) return runEnded.Count; }
     }
 
+    // Queue phase 3: the job was handed back for its quota before its run (JobLeaseService.ParkForQuotaAsync), from its lease
+    // (from) until its park ends (until). Its next attempt counts that span as quota hold, ahead of every other cause: the job's
+    // own short lease is not a lock wait. Kept per job like the run ends: past HistoryKept, or past the cap down to 80 %.
+    public void Parked(Guid jobId, DateTimeOffset from, DateTimeOffset until)
+    {
+        if (until <= from) return;
+        lock (gate)
+        {
+            if (!parks.TryGetValue(jobId, out var spans))
+            {
+                if (parks.Count >= MaximumParkedJobs)
+                {
+                    var keepAfter = until - HistoryKept;
+                    foreach (var stale in parks.Where(item => item.Value.Count == 0 || item.Value[^1].To < keepAfter).Select(item => item.Key).ToList()) parks.Remove(stale);
+                    if (parks.Count >= MaximumParkedJobs)
+                        foreach (var oldest in parks.OrderBy(item => item.Value[^1].To).Take(parks.Count - (MaximumParkedJobs * 4 / 5)).Select(item => item.Key).ToList()) parks.Remove(oldest);
+                }
+                parks[jobId] = spans = [];
+            }
+            spans.Add(new Span(from, until));
+            var stalePrefix = 0;
+            while (stalePrefix < spans.Count && spans[stalePrefix].To < until - HistoryKept) stalePrefix++;
+            if (spans.Count - stalePrefix > MaximumSpellsPerKey) stalePrefix = spans.Count - (MaximumSpellsPerKey * 4 / 5);
+            if (stalePrefix > 0) spans.RemoveRange(0, stalePrefix);
+        }
+    }
+
+    internal int ParkedJobCount
+    {
+        get { lock (gate) return parks.Count; }
+    }
+
     // This process wrote a quota backoff for the connection and group (JobLeaseService.ConnectionBackoffWait).
     public void BackoffRecorded(Guid connectionId, string lockGroup, DateTimeOffset from, DateTimeOffset until)
     {
@@ -145,7 +180,9 @@ public sealed class JobWaitLedger(TimeProvider clock)
         if (from < StartedAt || from < to - HistoryKept) return new JobWaitBreakdown(notDue, null, null, null, null);
         if (to <= from) return new JobWaitBreakdown(notDue, 0, 0, 0, SlotSpells is null ? null : 0);
 
-        List<Span> lockSpans = [], backoffSpans = [];
+        List<Span> lockSpans = [], backoffSpans = [], parkSpans = [];
+        lock (gate)
+            if (parks.TryGetValue(query.JobId, out var parked)) parkSpans.AddRange(parked);
         if (query.ConnectionId is { } connection && !string.IsNullOrEmpty(query.LockGroup))
             lock (gate)
             {
@@ -175,17 +212,21 @@ public sealed class JobWaitLedger(TimeProvider clock)
             slotSpans = lanes.Count == 0 ? [] : slots(lanes, from, to);
         }
 
-        LastSpanCount = lockSpans.Count + backoffSpans.Count + holdSpans.Count + (slotSpans?.Count ?? 0);
+        LastSpanCount = lockSpans.Count + backoffSpans.Count + holdSpans.Count + parkSpans.Count + (slotSpans?.Count ?? 0);
+        // Queue phase 3: a park (the job handed back for its quota) is counted first, as quota hold; with no park every figure is
+        // what it was before (the lock first, then backoff, quota hold and slot).
+        var parkSet = Merge(parkSpans, from, to);
         var lockSet = Merge(lockSpans, from, to);
         var backoffSet = Merge(backoffSpans, from, to);
         var holdSet = Merge(holdSpans, from, to);
-        var counted = lockSet;
+        var lockWait = Except(lockSet, parkSet);
+        var counted = Union(parkSet, lockSet);
         var backoff = Except(backoffSet, counted);
         counted = Union(counted, backoffSet);
-        int? quotaHold = holdKnown ? Milliseconds(Except(holdSet, counted)) : null;
+        int? quotaHold = holdKnown ? Milliseconds(Length(parkSet) + Except(holdSet, counted)) : null;
         counted = Union(counted, holdSet);
         int? slot = slotSpans is null ? null : Milliseconds(Except(Merge(slotSpans, from, to), counted));
-        return new JobWaitBreakdown(notDue, Milliseconds(Length(lockSet)), Milliseconds(backoff), quotaHold, slot);
+        return new JobWaitBreakdown(notDue, Milliseconds(lockWait), Milliseconds(backoff), quotaHold, slot);
     }
 
     // How long the job was not due before EligibleAt: since its previous run ended (seen by this process), or since it was

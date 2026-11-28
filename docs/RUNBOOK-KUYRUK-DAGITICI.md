@@ -242,3 +242,48 @@ Kullanıcı'nın ikinci ayrılmış slotu kullanıcının olmadığı bir dalgad
   iş (ölçülen: 30 iş/dk), açılışta biriken 300 iş p95 gecikmeyle ~2 sn, 40 ms ile ~12 sn kiralanır (boş kiralar hariç).
 - Tablo ayarı `ReplayStreams.Seeds` ile yapıldı; kabul bir kez de hiç kullanılmamış 5 tohumla (`FreshSeeds`) koşuldu, sonrasında
   ayar değiştirilmedi.
+
+## 6. Kota Farkındalıklı Çalışma (Kuyruk Faz 3)
+
+Anahtar: `Worker:QuotaAwareWork:Enabled`, yalnız `src/MarketplaceHub.Worker/appsettings.json` içinde (API kuyruk işi
+çalıştırmaz, okumaz; `production.env` worker'a ulaşmaz, değişiklik bir yayındır). Kodda varsayılan kapalı, worker dosyasında
+açık; `QuotaAwareWorkTests.QuotaAwareWorkShipsOnInTheWorkerAndItsSwitchTurnsItOff` bu konumu sabitler. Kapalıyken üçü de
+eski davranıştır. Veritabanı değişikliği yoktur (park bellekte, kova kuyruğu bellekte; kiralama sorgusuna yalnız bir koşul
+eklendi). Kod: `Infrastructure/Jobs/QuotaAwareWork.cs`.
+
+| Ne | Nasıl | Ayar |
+|---|---|---|
+| Bırakma | Kiralanan işin bildiği kotası (son koşusunda kullandığı kovalar) onu slotta `ReleaseAfterSeconds` veya daha uzun bekletecekse, iş koşmadan önce kuyruğa geri verilir: deneme harcanmaz, geri çekilme yok, hata kaydı yok, `AvailableAt` (sırası) ve son hatası aynı kalır; jetonun beklendiği ana kadar parkta durur. Parktayken ne o iş ne de aynı mağazanın aynı kilit grubunda arkasında sıralanan iş kiralanır; önündeki iş (kullanıcı işlemi) gider. Park bitince iş ilk uygunluk sırasıyla alınır. | `ReleaseAfterSeconds` 10 (3..120), `MaximumParkSeconds` 300 (30..900) |
+| Jeton sırası | Bir kovayı bekleyen istekler sıraya girer: önce ön plan, sonra arka plan, her birinde ilk gelen önce; veritabanına yalnız sıranın başı sorar (eskiden her bekleyen her jetonda sorardı). | yok |
+| Arka plan payı | Pazarama `reads`, Hepsiburada `listing`, Trendyol `finance` kovalarında arka plan işleri kovanın en çok %80'ini kullanır; kalan pay yeni sipariş okuması, webhook ve kullanıcı işlemi içindir. Limit yükselmez: ortak PostgreSQL kovası tek sayaç kalır. | `BackgroundShare:PazaramaReads`, `HepsiburadaListing`, `TrendyolFinance` 0.8 (0.5..1; 1 = pay yok) |
+
+Hiç bırakılmayanlar (slotta bekler, eskisi gibi): pazaryerine yazan işler (`JobTypeRegistry.WritingJobTypes`; zamanlamaları
+ve yolları değişmez), kullanıcı işlemleri (öncelik -2 ve altı), 5 dakikadan uzun süredir koşulabilir olan iş (açlık yok),
+bağlantısız iş, ilk kez koşan (henüz kovası öğrenilmemiş) iş ve koşusu başladıktan sonra uzun bekleyen iş (örn. ikinci
+sayfada: koşu hiç kesilmez). Tahmin yalnız bu süreçteki bekleyen isteklerden yapılır; API'nin aldığı jetonlar görünmez.
+Shopify ortak kova almadı: limiti maliyet puanıyla ve plana göre (belge: "Calculated query cost, by plan"), istek sayısıyla
+değil; THROTTLED/429 yanıtına göre bekleme sürüyor.
+
+İz: bırakılan işin bir sonraki denemesinde `WaitQuotaHoldMs` park süresini (bırakıldığı kiradan parkın sonuna) taşır;
+öncelik 0..2 işlerde bu sütun Faz 3'ten önce hep 0 idi, yani orada > 0 olan her deneme bir bırakmadır. Worker günlüğü her
+bırakmada `handed back before its run` yazar (`prod-logs logs worker --grep "handed back"`). Slot içi kota beklemesi
+`QuotaWaitMs`'tedir. Doğrulama sorguları (F1-F6, salt okunur) yayın öncesi ve sonrası aynı pencerelerle çalıştırılır.
+
+İzlenecek eşikler (biri aşılırsa geri dön):
+
+| Eşik | Kaynak |
+|---|---|
+| Herhangi bir kovada 429 / `*_RATE_LIMITED` > 0, ya da `LOCAL_QUOTA_WAIT` öncekinin 2 katından fazla | F4 |
+| Bir kovanın dakikalık isteği kod limitini aştı (Trendyol sipariş fg/bg hariç: öğrenilen kademe tabanı aşabilir) | F3b |
+| Sipariş okuma veya webhook başlama p95 değeri öncekinden 30 sn'den fazla uzun, ya da 4. bölümdeki Faz 2 eşikleri | F2, Q1, Q2 |
+| Parkta 300 sn'den uzun duran iş (AttemptCount 0, RETRY_SCHEDULED, hata kodu boş) | F5 |
+| `LEASE_EXPIRED` > 0 (açılıştan sonraki 10 dk hariç) | Q4 |
+| `/health/queues` 503 (en eski koşulabilir iş > 10 dk) | `prod-logs status` |
+
+Beklenen ve eşik dışı: Pazarama günlük referans okuması (arka plan) en çok %80 hızla okur (518 sn yerine ~650 sn); TRENDYOL_ORDER_SYNC'in
+slot saati (F1 `slot_hours`) düşmeli, toplam başlama gecikmesi aynı kalmalı (bekleme slot dışına taşınır). Bir işin art
+arda park edilmesi F6'da görünür; aynı tipte çok sayıda 300 sn üstü değer, tahminin sürekli eşiğin üstünde kaldığı demektir
+(ince ayar: `ReleaseAfterSeconds` yükselt).
+
+Geri dönüş: `src/MarketplaceHub.Worker/appsettings.json` içinde `"QuotaAwareWork": { "Enabled": false }`, commit, `ship`
+(veritabanı değişikliği yok; parktaki işler worker yeniden açılınca hemen kiralanır).

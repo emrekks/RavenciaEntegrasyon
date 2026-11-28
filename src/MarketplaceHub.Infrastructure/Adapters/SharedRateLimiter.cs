@@ -46,11 +46,18 @@ public static class SharedRateLimits
 
     // Worker lanes step 1: the bucket is recorded for the running job (JobQuotaScope), and a wait is registered with the
     // worker's QuotaPressure while it lasts, so jobs of a full bucket are not leased meanwhile. The wait itself is unchanged.
+    // Queue phase 3: with quota-aware work on (the worker's QuotaLines.Shared), the wait goes through the bucket's line instead
+    // (first come first served, foreground first, background headroom); off, it is the loop below, unchanged.
     public static Task WaitAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) bucket, TimeProvider timeProvider, CancellationToken cancellationToken) =>
-        WaitAsync(limiter, key, bucket, timeProvider, Jobs.QuotaPressure.Shared, cancellationToken);
+        WaitAsync(limiter, key, bucket, timeProvider, Jobs.QuotaPressure.Shared, cancellationToken, Jobs.QuotaLines.Shared);
 
-    internal static async Task WaitAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) bucket, TimeProvider timeProvider, Jobs.QuotaPressure pressure, CancellationToken cancellationToken)
+    internal static async Task WaitAsync(ISharedRateLimiter limiter, string key, (double Capacity, double TokensPerSecond) bucket, TimeProvider timeProvider, Jobs.QuotaPressure pressure, CancellationToken cancellationToken, Jobs.QuotaLines? lines = null)
     {
+        if (lines is { Enabled: true })
+        {
+            await lines.WaitAsync(limiter, key, bucket, timeProvider, pressure, cancellationToken);
+            return;
+        }
         Jobs.JobQuotaScope.Current?.Record(key);
         Jobs.QuotaPressure.Waiter? waiter = null;
         // Queue phase 0: a request that had to wait adds its wait (until the token, or until it gave up) to the running job.

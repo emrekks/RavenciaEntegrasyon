@@ -46,7 +46,7 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
     {
         private bool leased;
 
-        public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null)
+        public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
         {
             if (leased || onlyJobId != job.Id) return Task.FromResult<LeasedJob?>(null);
             leased = true;
@@ -63,6 +63,7 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
         public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
         public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private sealed class PendingThenDone(List<string> events) : IInvoicingJobProcessor

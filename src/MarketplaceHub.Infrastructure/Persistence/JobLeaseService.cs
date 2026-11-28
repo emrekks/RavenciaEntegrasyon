@@ -12,8 +12,11 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
     private static readonly string[] LockGroupJobTypes = [.. MarketplaceJobTypes.ProcessorJobTypes];
     private static readonly string[] LockGroups = [.. MarketplaceJobTypes.ProcessorJobTypes.Select(MarketplaceSyncExecutionLock.GroupFor)];
 
-    public async Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null)
+    public async Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
     {
+        // Queue phase 3, quota-aware work (JobQuotaPark): off (null or empty) the park term is constant false.
+        var parkOn = quotaPark is { IsEmpty: false };
+        var parkedJobIds = quotaPark?.JobIds.ToArray() ?? [];
         // Queue phase 2, the dispatcher's per-store cap (JobConnectionCap): off (null) for the earlier lane models, so their
         // lease is the same query as before (every cap term is constant false).
         var capOn = connectionCap is { Cap: > 0 };
@@ -235,6 +238,21 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
                       AND EXISTS (
                           SELECT 1 FROM unnest({heldConnections}::uuid[], {heldJobTypes}::text[]) AS held(connection_id, job_type)
                           WHERE held.connection_id = candidate."ConnectionId" AND held.job_type = candidate."JobType"))
+                  -- Queue phase 3, quota-aware work: a job the worker parked for its quota is not leased until its moment, nor is
+                  -- a job queued behind it in its connection's lock group (the group's order), so the store's group keeps its order.
+                  AND NOT ({parkOn}
+                      AND EXISTS (
+                          SELECT 1
+                          FROM integration.jobs parked
+                          LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS parked_group(job_type, lock_group)
+                            ON parked_group.job_type = parked."JobType"
+                          WHERE parked."Id" = ANY({parkedJobIds}::uuid[])
+                            AND (parked."Id" = candidate."Id"
+                              OR (parked."ConnectionId" = candidate."ConnectionId"
+                                  AND parked."Status" IN ('PENDING', 'RETRY_SCHEDULED')
+                                  AND coalesce(parked."LockGroup", parked_group.lock_group) = coalesce(candidate."LockGroup", candidate_group.lock_group)
+                                  AND (parked."Priority", parked."AvailableAt", parked."CreatedAt")
+                                      <= (candidate."Priority", candidate."AvailableAt", candidate."CreatedAt")))))
                   -- Paneli Tamamen Sıfırla runs alone: from its request to its end nothing else of the tenant starts,
                   -- the scheduler's reads included (they would bring back the orders being deleted).
                   AND NOT EXISTS (
@@ -406,6 +424,32 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         job.LeaseTokenHash = null;
         job.LeaseExpiresAt = null;
         job.HeartbeatAt = null;
+        job.Version++;
+        AddOutboxEvent(job, now);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    // Queue phase 3: the worker hands the job back before its run started (nothing was sent, no lock was taken), because a quota
+    // bucket it uses would keep it waiting in its slot. The attempt is refunded like a shutdown release (its row dropped, the
+    // count given back, no retry backoff, nothing recorded as a failure), but unlike it the job keeps its AvailableAt (its place
+    // in the queue: the worker's park, JobQuotaPark, holds it until its token is expected) and its last error. A first lease's
+    // start is undone too, so the job's StartedAt and its "started" event come with the run that really starts it.
+    public async Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+    {
+        var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.Id == jobId, cancellationToken);
+        if (job is null || job.Status != JobStatus.Leased || job.LeaseTokenHash is null || !hasher.Verify(leaseToken, job.LeaseTokenHash)) return false;
+        var now = timeProvider.GetUtcNow();
+        if (job.LeaseExpiresAt <= now) return false;
+        var attempt = await db.JobAttempts.SingleOrDefaultAsync(x => x.JobId == jobId && x.AttemptNumber == job.AttemptCount, cancellationToken);
+        if (attempt is not null)
+        {
+            if (job.AttemptCount == 1 && job.StartedAt == attempt.StartedAt) job.StartedAt = null;
+            db.JobAttempts.Remove(attempt);
+        }
+        job.AttemptCount = Math.Max(0, job.AttemptCount - 1);
+        JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
+        JobStateMachine.ClearLease(job);
         job.Version++;
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);

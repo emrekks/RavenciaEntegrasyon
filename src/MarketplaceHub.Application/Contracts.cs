@@ -45,12 +45,27 @@ public sealed class CommittedPrivateFile(string relativePath) : IStagedPrivateFi
 
 public interface IJobLeaseService
 {
-    Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null);
+    Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null);
     Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken);
     Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null);
     Task<int> ReapExpiredAsync(CancellationToken cancellationToken);
     /// <summary>Hands a leased job back to the queue (e.g. on worker shutdown) without consuming an attempt.</summary>
     Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken);
+    /// <summary>Queue phase 3: hands a leased job back before its run started, because its marketplace quota would keep it
+    /// waiting (JobQuotaPark). No attempt is spent, its place (AvailableAt) and its last error stay as they were.</summary>
+    Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken);
+}
+
+// Queue phase 3 (28 Nov 2026), quota-aware work: jobs the worker handed back before their run (ParkForQuotaAsync) because a
+// quota bucket they use would have kept them waiting in their slot longer than the release threshold. Until the moment the
+// worker expects their token, the lease takes neither such a job nor any job queued behind it in its connection's lock
+// group (the group's order: priority, AvailableAt, CreatedAt), so a store's work of one group keeps its order; a job ahead of
+// it in the group (a user action) still goes. A parked job keeps its AvailableAt, so once its moment comes it is leased by
+// its original eligibility, not by the moment it was handed back. Null or empty: nothing is parked (the earlier lease).
+public sealed record JobQuotaPark(IReadOnlyList<Guid> JobIds)
+{
+    public static readonly JobQuotaPark None = new([]);
+    public bool IsEmpty => JobIds.Count == 0;
 }
 
 // Quota-aware leasing (worker lanes step 1, 19 Nov 2026): jobs of these connection + job type pairs are not leased while the
