@@ -1,3 +1,4 @@
+import { RowTip } from '../../../shared/components/RowTip'
 import './order-row-marks.css'
 import '../returns/return-request-tag.css'
 
@@ -55,5 +56,5 @@ export function exchangeResendStatus(resend: OrderExchangeResend) {
  */
 export function ExchangeResendTag({ resend, platformCode }: { resend: OrderExchangeResend | null | undefined; platformCode?: string | null }) {
   if (!resend) return null
-  return <span className="rr-buyer-tag rr-return-exchange" title={exchangeResendTitle(resend, platformCode)}>Değişim</span>
+  return <RowTip tip={exchangeResendTitle(resend, platformCode)} named className="rr-buyer-tag rr-return-exchange">Değişim</RowTip>
 }

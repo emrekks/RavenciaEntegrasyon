@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { HelpMark } from '../../../shared/components/FieldHelp'
+import { RowTip } from '../../../shared/components/RowTip'
 import './order-row-marks.css'
 
 // The small icons beside the order number, as the marketplace states them (OrderRowMarks on the API). Each mark
@@ -66,17 +67,17 @@ export function Flag({ code }: { code: string }) {
   return <svg className="rr-omark-flag" width="16" height="11" viewBox="0 0 16 11" aria-hidden="true">{drawing}</svg>
 }
 
+// Every mark's tip is the shared card (RowTip / HelpMark): the marks sit in the first column, where the table's scroll box
+// cut a tip drawn beside the mark (review, 27 Nov 2026). The card is drawn on the page body, opening under the mark with
+// its left edge at the mark (above it near the window's bottom), kept inside the window and wrapping at 260 px. Hover,
+// keyboard focus or a tap opens it. The fast delivery, delivery point and unreadable-line marks stay spans (RowTip); the
+// micro-export and Belirsiz marks are buttons (PortalMark).
 function Mark({ tip, kind, children }: { tip: string; kind: string; children: ReactNode }) {
-  // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- tooltip trigger: focusable so keyboards and taps can read the explanation
-  return <span className={`rr-omark rr-omark-${kind}`} tabIndex={0} aria-label={tip} data-tip={tip}>{children}</span>
+  return <RowTip tip={tip} className={`rr-omark rr-omark-${kind}`}>{children}</RowTip>
 }
 
-// The micro-export and Belirsiz marks sit in the first column, where the table's scroll box cut a tip drawn beside the
-// mark (review, 27 Nov 2026). Their tip is the shared HelpMark card: drawn on the page body, opening under the mark with
-// its left edge at the mark (above it near the window's bottom), kept inside the window and wrapping at 260 px. Hover,
-// keyboard focus or a tap opens it.
 function PortalMark({ tip, kind, children }: { tip: string; kind: string; children: ReactNode }) {
-  return <HelpMark idPrefix={`rr-omark-${kind}`} ariaLabel={tip} className={`rr-omark rr-omark-btn rr-omark-${kind}`} tipClassName="rr-omark-tip" iconSize={14} tipWidth={260} edge={12} prefer="below" mark={children}>{tip}</HelpMark>
+  return <HelpMark idPrefix={`rr-omark-${kind}`} ariaLabel={tip} className={`rr-omark rr-omark-btn rr-omark-${kind}`} tipClassName="rr-omark-tip" iconSize={14} tipWidth={260} edge={12} prefer="below" inset={0} mark={children}>{tip}</HelpMark>
 }
 
 // Product lines the marketplace listed but the panel could not read (every marketplace): the order is kept for

@@ -127,6 +127,12 @@
   .rv-notification-history-heading { min-height: 52px; }
   .rv-notification-go, .rv-notification-more, .rv-notification-mark-read { height: 44px; }
   .rv-notification-mark-read { width: 44px; opacity: 1; }
+  /* The footer stays one line: the action link takes the room that is left and cuts its text with an ellipsis only when
+     there is none; "Ayrıntı" and the 44 px mark-read control keep their size and the control stays at the right end. */
+  .rv-notification-foot { flex-wrap: nowrap; }
+  .rv-notification-foot > .rv-notification-go { flex: 0 1 auto; min-width: 0; }
+  .rv-notification-foot > .rv-notification-go > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .rv-notification-foot > .rv-notification-go > .ui-icon, .rv-notification-foot > .rv-notification-more, .rv-notification-foot > .rv-notification-mark-read { flex: none; }
   .rv-notification-detail dl > div { grid-template-columns: 84px minmax(0, 1fr); }
   .rv-notification-center-link > .rv-notification-go { height: 48px; }
 }

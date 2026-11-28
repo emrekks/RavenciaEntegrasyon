@@ -25,7 +25,6 @@
 @media (hover: none) {
   /* Attribute tips: the desktop ::after never shows; the bubble does. */
   .rr-pm[data-tip]::after,
-  .rr-omark[data-tip]::after,
   .qi-sync .rv-questions-sync-item[data-detail]::after { content: none !important; display: none !important; }
 
   /* Element tips: hidden until tapped, whatever hover or focus says. */

@@ -285,8 +285,64 @@ async function orderCardsStep() {
     await context.close()
   }
 }
+// The bell's cards on phones: the footer is one line (action link left, the mark-read control right on the same line), also when the
+// action label is long (the link's text then ends in an ellipsis; the control never drops to a second line), at 320, 375 and 430 px,
+// in both themes.
+async function bellFooterStep() {
+  for (const theme of ['light', 'dark']) for (const width of [320, 375, 430]) {
+    const context = await browser.newContext({ viewport: { width, height: 812 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', hasTouch: true, isMobile: true, colorScheme: theme })
+    await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
+    const page = await context.newPage()
+    await page.clock.setFixedTime(frozenNow)
+    await installApiMock(page, { unhandled: new Set() })
+    await page.addInitScript(value => { try { localStorage.setItem('theme', value) } catch { /* no storage */ } }, theme)
+    try {
+      await page.goto(server.origin + '/dashboard')
+      await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
+      await page.waitForTimeout(600)
+      if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme) { await page.locator('.rv-topbar-theme').click(); await page.locator(`html[data-theme="${theme}"]`).waitFor() }
+      await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
+      await page.locator('.rv-notification-foot').first().waitFor({ timeout: 10000 })
+      await page.waitForTimeout(500)
+      const measure = longLabel => page.evaluate(long => {
+        const problems = []
+        let cards = 0
+        for (const foot of document.querySelectorAll('.rv-notification-foot')) {
+          const go = foot.querySelector('.rv-notification-go')
+          if (long && go) go.querySelector('span').textContent = 'Siparişlere Git ve Tüm Ayrıntıları İncele'
+          const mark = foot.querySelector('.rv-notification-mark-read')
+          const more = foot.querySelector('.rv-notification-more')
+          const box = foot.getBoundingClientRect()
+          const items = [go, more, mark].filter(Boolean)
+          if (!items.length) continue
+          cards += 1
+          const tallest = Math.max(...items.map(item => item.getBoundingClientRect().height))
+          if (box.height > tallest + 1) problems.push(`footer wraps (${Math.round(box.height)} px for ${Math.round(tallest)} px controls)`)
+          for (const item of items) { const rect = item.getBoundingClientRect(); if (rect.right > box.right + 0.5 || rect.left < box.left - 0.5) problems.push(`${item.className.split(' ')[0]} leaves the footer`) }
+          if (mark) {
+            const rect = mark.getBoundingClientRect()
+            if (Math.abs(rect.right - box.right) > 1) problems.push('mark-read is not at the right end')
+            for (const item of [go, more].filter(Boolean)) if (Math.abs((item.getBoundingClientRect().top + item.getBoundingClientRect().height / 2) - (rect.top + rect.height / 2)) > 1) problems.push(`mark-read is not on the line of ${item.className.split(' ')[0]}`)
+            if (rect.width < 43.5) problems.push('mark-read is under 44 px')
+          }
+          if (go) { const label = go.querySelector('span'); if (long && label.scrollWidth <= label.clientWidth && width <= 375) problems.push('long label neither fits nor is cut') }
+          const card = foot.closest('.rv-notification-history-item')
+          if (card) { const cardBox = card.getBoundingClientRect(); const copyBottom = foot.getBoundingClientRect().bottom; if (cardBox.bottom - copyBottom > 16) problems.push(`gap under the footer (${Math.round(cardBox.bottom - copyBottom)} px)`) }
+        }
+        return { problems, cards }
+      }, longLabel)
+      for (const long of [false, true]) {
+        const { problems, cards } = await measure(long)
+        if (!cards) failures.push(`bell footer @${width} ${theme}: no card with a footer`)
+        for (const problem of [...new Set(problems)]) failures.push(`bell footer @${width} ${theme}${long ? ' (long label)' : ''}: ${problem}`)
+      }
+    } catch (error) { failures.push(`bell footer @${width} ${theme}: ${String(error.message).split(/\r?\n/)[0]}`) }
+    await context.close()
+  }
+}
 try {
   await Promise.all(Array.from({ length: 4 }, worker))
+  if (!only) await bellFooterStep()
   if (!only) await badgeStep()
   if (!only) await glideStep()
   if (!only) await questionDetailStep()

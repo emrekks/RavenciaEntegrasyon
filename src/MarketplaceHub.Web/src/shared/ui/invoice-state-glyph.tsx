@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { RowTip } from '../components/RowTip'
 import { invoiceStatusLabel } from '../status-labels'
 
 // Status glyphs of the invoices page (docs/tasarim-onerileri/faturalar.html): order states are the order's own objects
@@ -69,9 +70,12 @@ export function invoiceStatusProgress(status: string | null | undefined) {
 
 export function StatusRing({ kind, progress, label, detail, detailClassName, title }: { kind: InvoiceGlyphKind; progress: number; label: string; detail?: ReactNode; detailClassName?: string; title?: string }) {
   const value = Math.max(0, Math.min(1, progress)) * 100
-  return <span className={`status-ring is-${kind}`} role="status" title={title} aria-label={label}>
+  const inner = <>
     <svg viewBox="0 0 20 20" aria-hidden="true"><circle className="status-ring-track" cx="10" cy="10" r="7.5" />{value > 0 && <circle className="status-ring-value" cx="10" cy="10" r="7.5" pathLength={100} strokeDasharray={`${value} 100`} />}</svg>
     <span><strong>{label}</strong>{detail && <small className={detailClassName}>{detail}</small>}</span>
-  </span>
+  </>
+  // The explanation (a failed invoice's reason) is the shared row card, never the browser's title.
+  if (title) return <RowTip tip={title} label={label} role="status" className={`status-ring is-${kind}`}>{inner}</RowTip>
+  return <span className={`status-ring is-${kind}`} role="status" aria-label={label}>{inner}</span>
 }
 
