@@ -179,6 +179,29 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         }
     }
 
+    // A clock whose timers fire at once, after onPoll(n) for the n-th one: a polling wait runs without waiting and its polls
+    // are counted.
+    private sealed class PollCountingClock(Func<int, Task> onPoll) : TimeProvider
+    {
+        private int polls;
+
+        public int Polls => Volatile.Read(ref polls);
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var poll = Interlocked.Increment(ref polls);
+            _ = Task.Run(async () => { await onPoll(poll); callback(state); });
+            return new FiredTimer();
+        }
+
+        private sealed class FiredTimer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+
     [PostgreSqlFact]
     public async Task AWebhookWaitsAMomentForTheOrderLockWhileALongerJobTriesOnce()
     {
@@ -193,12 +216,14 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
             await using var waiterDb = fixture.CreateContext();
             Assert.Null(await MarketplaceSyncExecutionLock.AcquireForJobAsync(waiterDb, connectionId, MarketplaceJobTypes.OrderSync, "{}", fixture.TimeProvider, CancellationToken.None));
 
-            var release = Task.Run(async () => { await Task.Delay(TimeSpan.FromMilliseconds(600)); await holder.DisposeAsync(); });
-            var started = System.Diagnostics.Stopwatch.StartNew();
-            await using var waited = await MarketplaceSyncExecutionLock.AcquireForJobAsync(waiterDb, connectionId, MarketplaceJobTypes.WebhookIngest, "{}", fixture.TimeProvider, CancellationToken.None);
-            await release;
+            // 28 Nov 2026 (no timing assertion outside the Load lane): the wait is counted in polls on a clock whose every
+            // poll fires at once; the sibling lets go during the third poll, so the notice takes the lock on the try after it,
+            // well inside its poll budget, instead of being deferred.
+            var clock = new PollCountingClock(async poll => { if (poll == 3) await holder.DisposeAsync(); });
+            await using var waited = await MarketplaceSyncExecutionLock.AcquireForJobAsync(waiterDb, connectionId, MarketplaceJobTypes.WebhookIngest, "{}", clock, CancellationToken.None);
             Assert.NotNull(waited);
-            Assert.True(started.Elapsed < MarketplaceSyncExecutionLock.ShortJobLockWait, started.Elapsed.ToString());
+            Assert.Equal(3, clock.Polls);
+            Assert.True(clock.Polls < MarketplaceSyncExecutionLock.ShortJobLockWait / TimeSpan.FromMilliseconds(200));
         }
         finally
         {

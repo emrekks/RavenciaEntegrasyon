@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Adapters.N11;
@@ -314,9 +313,11 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
     }
 
     // The attribution runs inside the lease's transaction for every leased job: with a busy hour of history it must stay
-    // far below a database round trip (the number is printed for the report).
+    // far below a database round trip. 28 Nov 2026 (no timing assertion outside the Load lane): the call's work is linear in
+    // the spans it reads (LastSpanCount), so the test counts them: a call reads only the runs of its own connection and lock
+    // group, never the whole hour of history.
     [Fact]
-    public void AttributingAWaitCostsMicroseconds()
+    public void AttributingAWaitReadsOnlyTheSpansOfItsOwnGroup()
     {
         var clock = new ManualClock(T0.AddHours(1));
         var pressure = new QuotaPressure();
@@ -325,22 +326,31 @@ public sealed class QueueVisibilityPhase0Tests(ITestOutputHelper output)
         ledger.SlotSpells = (names, from, to) => [.. pool.NoRoomSpells(names, from, to).Select(spell => new JobWaitLedger.Span(spell.From, spell.To))];
         var connections = Enumerable.Range(0, 7).Select(_ => Guid.NewGuid()).ToArray();
         // An hour of live-like work: ~250 runs of 1-30 s over seven connections and four groups.
-        for (var index = 0; index < 250; index++)
+        const int runs = 250;
+        var runsPerPair = new Dictionary<(Guid, string), int>();
+        for (var index = 0; index < runs; index++)
         {
             var job = Guid.NewGuid();
             var start = T0.AddSeconds(index * 14);
-            ledger.RunStarted(job, connections[index % 7], $"group-{index % 4}", start);
+            var pair = (connections[index % 7], $"group-{index % 4}");
+            ledger.RunStarted(job, pair.Item1, pair.Item2, start);
             ledger.RunEnded(job, start.AddSeconds(1 + (index % 30)));
+            runsPerPair[pair] = runsPerPair.GetValueOrDefault(pair) + 1;
         }
         pressure.Learn(connections[0], "TEST_JOB", ["k"], now: T0);
-        var watch = Stopwatch.StartNew();
-        const int calls = 20_000;
+        const int calls = 2_000;
+        var mostRead = 0;
         for (var index = 0; index < calls; index++)
-            ledger.Attribute(Query(connections[index % 7], $"group-{index % 4}", T0.AddMinutes(30), T0.AddMinutes(30).AddSeconds(index % 60)));
-        watch.Stop();
-        var microseconds = watch.Elapsed.TotalMilliseconds * 1000 / calls;
-        output.WriteLine($"JobWaitLedger.Attribute: {microseconds:F1} µs per leased job ({calls} calls)");
-        Assert.True(microseconds < 500, $"{microseconds} µs");
+        {
+            var pair = (connections[index % 7], $"group-{index % 4}");
+            var waits = ledger.Attribute(Query(pair.Item1, pair.Item2, T0.AddMinutes(30), T0.AddMinutes(30).AddSeconds(1 + (index % 60))));
+            Assert.NotNull(waits.LockMs);
+            // Its own pair's finished runs and nothing else: no backoffs, quota waits or claimed slots were recorded.
+            Assert.Equal(runsPerPair[pair], ledger.LastSpanCount);
+            mostRead = Math.Max(mostRead, ledger.LastSpanCount);
+        }
+        output.WriteLine($"JobWaitLedger.Attribute: at most {mostRead} spans read per leased job of {runs} runs in the hour ({calls} calls)");
+        Assert.InRange(mostRead, 1, (runs / 28) + 1);
     }
 }
 

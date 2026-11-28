@@ -323,6 +323,30 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) { Check(command); return ValueTask.FromResult(result); }
     }
 
+    // The refresh's lock wait in order: its lock_timeout setting, its lock of a model row, and a lock wait that failed.
+    private sealed class LockWaitLog : DbCommandInterceptor
+    {
+        private readonly List<string> events = [];
+
+        public IReadOnlyList<string> Events { get { lock (events) return [.. events]; } }
+
+        private void Note(System.Data.Common.DbCommand command)
+        {
+            var text = command.CommandText.Trim();
+            if (text.StartsWith("SET LOCAL lock_timeout", StringComparison.Ordinal)) lock (events) events.Add(text);
+            else if (LocksAModel(text)) lock (events) events.Add("model lock");
+        }
+
+        public override ValueTask<InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default) { Note(command); return ValueTask.FromResult(result); }
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default) { Note(command); return ValueTask.FromResult(result); }
+
+        public override Task CommandFailedAsync(System.Data.Common.DbCommand command, CommandErrorEventData eventData, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Exception is Npgsql.PostgresException failure) lock (events) events.Add($"failed: {failure.SqlState}");
+            return Task.CompletedTask;
+        }
+    }
+
     private AppDbContext ContextWith(IInterceptor interceptor)
     {
         using var plain = fixture.CreateContext();
@@ -392,10 +416,14 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
 
         await using (await LockModelAsync(model.Id))
         {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            var outcome = await ProductModelValues.RefreshAsync(db, seed.Tenant.Id, [model.Id], DateTimeOffset.UtcNow, CancellationToken.None);
-            Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(2.5), TimeSpan.FromSeconds(20));
+            // 28 Nov 2026 (no timing assertion outside the Load lane): the wait itself is asserted, not its length. The
+            // refresh's transaction sets its lock wait, waits for the model row on it and gives up when it runs out (55P03; the
+            // lock statement has no NOWAIT), then skips the model.
+            var log = new LockWaitLog();
+            await using var watched = ContextWith(log);
+            var outcome = await ProductModelValues.RefreshAsync(watched, seed.Tenant.Id, [model.Id], DateTimeOffset.UtcNow, CancellationToken.None).WaitAsync(ConcurrencyTimeout);
             Assert.Equal((0, 0, 1), (outcome.Models, outcome.Written, outcome.Skipped));
+            Assert.Equal([$"SET LOCAL lock_timeout = '{ProductModelValues.LockTimeout}'", "model lock", $"failed: {Npgsql.PostgresErrorCodes.LockNotAvailable}"], log.Events);
         }
         Assert.Null((await ModelOfAsync(db, siyah.Id)).Desi);
         // KATALOG-14 D5 step B2b: with the copies off (Catalog:MirrorModelFields false) the variants' desi copies are empty, so the refresh has
@@ -1180,10 +1208,10 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         await using var saver = fixture.CreateContext();
         saver.ModelLockTimeout = "1s";
         (await saver.Products.SingleAsync(x => x.Id == siyah.Id)).VatRate = 20m;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
+        // 28 Nov 2026 (no timing assertion outside the Load lane): the save fails with 55P03, which only the bounded lock wait
+        // raises here (no statement of the save uses NOWAIT); WaitAsync only stops a hung test.
         var failure = await Assert.ThrowsAnyAsync<Exception>(() => saver.SaveChangesAsync().WaitAsync(ConcurrencyTimeout));
         Assert.True(SerializableWriteRetry.IsLockConflict(failure), failure.ToString());
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"waited {clock.Elapsed}");
 
         await held.RollbackAsync();
         await saver.SaveChangesAsync().WaitAsync(ConcurrencyTimeout);

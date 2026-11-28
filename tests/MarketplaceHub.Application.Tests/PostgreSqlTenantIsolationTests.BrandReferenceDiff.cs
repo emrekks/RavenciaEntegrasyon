@@ -508,6 +508,11 @@ public sealed partial class PostgreSqlTenantIsolationTests
             var reader = Task.Run(async () =>
             {
                 await using var db = fixture.CreateContext();
+                // 28 Nov 2026 (no timing assertion outside the Load lane): "not blocked" is asserted on the lock, not on the
+                // read's duration. A read that had to wait for a lock the apply holds fails with 55P03 and faults the reader
+                // (awaited below); a merely slow read on a busy machine does not. The durations are only reported.
+                await db.Database.OpenConnectionAsync();
+                await db.Database.ExecuteSqlRawAsync("SET lock_timeout = '500ms'");
                 while (!stop.IsCancellationRequested)
                 {
                     var watch = Stopwatch.StartNew();
@@ -525,13 +530,16 @@ public sealed partial class PostgreSqlTenantIsolationTests
             var applyWatch = Stopwatch.StartNew();
             await SyncBrandListOkAsync(tenant.Id, connection.Id, next, diff: true);
             applyWatch.Stop();
-            await Task.Delay(200);
+            // The reader goes on until it has seen the new list (or faulted); the guard only stops a hung test.
+            await Task.Run(async () =>
+            {
+                while (!reader.IsCompleted) { lock (observed) if (observed.Contains("0/1/20000/60000")) return; await Task.Delay(10); }
+            }).WaitAsync(TimeSpan.FromSeconds(60));
             await stop.CancelAsync();
             await reader;
             output.WriteLine($"apply (read+diff+write) {applyWatch.ElapsedMilliseconds} ms, states {string.Join(", ", observed)}, slowest read {slowest.TotalMilliseconds:F0} ms");
             Assert.Subset(new HashSet<string> { "1/0/0/60000", "0/1/20000/60000" }, observed);
             Assert.Contains("0/1/20000/60000", observed);
-            Assert.True(slowest < TimeSpan.FromSeconds(2), $"slowest read {slowest}");
             await AssertBrandListIsAsync(tenant.Id, connection.Id, next);
         }
         finally
