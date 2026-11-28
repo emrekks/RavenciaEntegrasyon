@@ -1,3 +1,4 @@
+import { act } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '../../../test/render'
 import { BuyerTypeTag, buyerTypeLabel, OrderRowMarkIcons, unreadableLinesLabel, type OrderRowMarks } from './order-row-marks'
@@ -36,6 +37,29 @@ describe('order row marks', () => {
     // A micro-export order never shows it.
     const micro = render(<OrderRowMarkIcons marks={{ ...none, microExport: true, microExportUnknownReason: 'x' }} />)
     expect(micro.host.querySelector('.rr-omark-unknown')).toBeNull()
+  })
+
+  // 28 Nov 2026: every mark (not only micro export and Belirsiz) shows its tip as the shared card on the page body.
+  it('draws every mark\'s tip as a body-level tooltip, never as a ::after of the row', () => {
+    const { host } = render(<OrderRowMarkIcons marks={{ microExport: true, microExportCountryCode: 'RO', deliveryPoint: true, deliveryPointType: null, fastDeliveryType: 'SameDayShipping' }} unreadableLines={1} />)
+    const marks = Array.from(host.querySelectorAll('.rr-omark'))
+    expect(marks.map(mark => mark.className.match(/rr-omark-(unreadable|micro|fast|point)/)?.[1])).toEqual(['unreadable', 'micro', 'fast', 'point'])
+    for (const mark of marks) {
+      expect(mark.hasAttribute('data-tip')).toBe(false)
+      const card = document.getElementById(mark.getAttribute('aria-describedby')!)!
+      expect(card.getAttribute('role')).toBe('tooltip')
+      expect(card.className).toContain('rr-omark-tip')
+      expect(card.parentElement).toBe(document.body)
+      expect(host.contains(card)).toBe(false)
+      expect(card.hidden).toBe(true)
+    }
+    // A tap opens the card of the mark that was tapped, under it and inside the window.
+    const fast = host.querySelector<HTMLElement>('.rr-omark-fast')!
+    act(() => fast.click())
+    const card = document.getElementById(fast.getAttribute('aria-describedby')!)!
+    expect(card.hidden).toBe(false)
+    expect(card.textContent).toBe('Aynı Gün Kargo')
+    expect(card.style.left).not.toBe('')
   })
 
   it.each([

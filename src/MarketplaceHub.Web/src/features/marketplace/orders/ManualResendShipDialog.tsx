@@ -3,6 +3,7 @@ import { hubApi } from '../../../shared/api'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { notificationError } from '../../../shared/notifications'
+import { RowTip } from '../../../shared/components/RowTip'
 import { RrModal } from '../../../shared/ui/rr-components'
 import './order-row-marks.css'
 import '../returns/return-request-tag.css'
@@ -35,5 +36,5 @@ export function ManualResendShipDialog({ record, marked, onClose, onDone }: { re
 /** "Elle Eklendi" beside an order the owner added to Yeniden Gönderimler by hand; no tag when it is no such order. */
 export function ManualResendTag({ resend }: { resend: { shipped: boolean } | null | undefined }) {
   if (!resend) return null
-  return <span className="rr-buyer-tag rr-return-exchange" title={resend.shipped ? 'Elle eklenen yeniden gönderim · kargoya verildi (elle işaretlendi)' : 'Elle eklenen yeniden gönderim · kargoya verilmesi bekleniyor'}>Elle Eklendi</span>
+  return <RowTip named className="rr-buyer-tag rr-return-exchange" tip={resend.shipped ? 'Elle eklenen yeniden gönderim · kargoya verildi (elle işaretlendi)' : 'Elle eklenen yeniden gönderim · kargoya verilmesi bekleniyor'}>Elle Eklendi</RowTip>
 }

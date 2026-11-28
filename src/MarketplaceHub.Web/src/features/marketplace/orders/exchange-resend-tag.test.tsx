@@ -12,7 +12,12 @@ describe('exchange resend tag', () => {
     const tags = host.querySelectorAll('.rr-return-exchange')
     expect(tags).toHaveLength(1)
     expect(tags[0].textContent).toBe('Değişim')
-    expect(tags[0].getAttribute('title')).toBe('Değişim paketi 28717254 · Aras Kargo · 7260')
+    // The tip is the shared card on the page body (a table's scroll box cannot cut it), not the browser's title.
+    expect(tags[0].hasAttribute('title')).toBe(false)
+    const card = document.getElementById(tags[0].getAttribute('aria-describedby')!)!
+    expect(card.textContent).toBe('Değişim paketi 28717254 · Aras Kargo · 7260')
+    expect(card.getAttribute('role')).toBe('tooltip')
+    expect(host.contains(card)).toBe(false)
   })
 
   it('says when only the owner\'s mark lists it, and when the package is with the carrier', () => {
