@@ -6585,7 +6585,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             await PassAsync(tenant.Id);
             Assert.Equal(IssueStatus.Open, (await IssueAsync()).Status);
 
-            await SyncAsync(Read("Returned", fixture.Now.AddDays(-1)), "stale-3");
+            // Returned comes later, with an event time after the refusal was recorded (live: 27 Nov against 25 Nov).
+            await SyncAsync(Read("Returned", DateTimeOffset.UtcNow.AddSeconds(1)), "stale-3");
             await using (var db = fixture.CreateContext())
                 Assert.Equal(ShipmentPackageStatus.Returned, (await db.ShipmentPackages.AsNoTracking().SingleAsync(row => row.TenantId == tenant.Id && row.ExternalPackageId == "P-STALE-1")).Status);
 

@@ -28,11 +28,15 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
             await using var db = fixture.CreateContext();
             // 28 Nov 2026 (no timing assertion outside the Load lane): the order of events is asserted, not the time it took.
             // The clock stands still, so the projection's lock wait cannot run out however slow the machine is.
-            var service = NewService(db, port, new StandingClock(DateTimeOffset.UtcNow));
+            var clock = new StandingClock(DateTimeOffset.UtcNow, () => port.Called.Task.IsCompleted);
+            var service = NewService(db, port, clock);
             var call = service.ProcessShipmentInstantAsync(seed.TenantId, seed.PackageId, 1, "instant-lock:released", "instant-lock", CancellationToken.None);
             // The marketplace call is made while the order job still holds the lock (it is not blocked by it)...
             await port.Called.Task.WaitAsync(TimeSpan.FromSeconds(30));
-            // ...and the projection waits for the lock: the package is not projected while the order job writes it.
+            // ...and the projection then found the lock taken and is polling for it (review of 28 Nov 2026: a signal, not a
+            // race against a projection that has not run yet). On a clock that stands still that wait cannot end before the
+            // release, so the package is not projected while the order job writes it.
+            await clock.Polling.Task.WaitAsync(TimeSpan.FromSeconds(30));
             await holder.ShipmentPackages.Where(x => x.Id == seed.PackageId)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CargoTrackingNumber, "from-order-job").SetProperty(x => x.Version, x => x.Version + 1));
             Assert.False(call.IsCompleted);
@@ -121,12 +125,19 @@ public sealed class InstantActionOrdersLockPostgreSqlTests(PostgreSqlTenantIsola
         new(db, null!, new ConfigurationBuilder().Build(), null!, port, null!, null!, clock ?? TimeProvider.System);
 
     // A clock that stands still; its timers fire after a few real milliseconds, so a wait polls without ever running out.
-    private sealed class StandingClock(DateTimeOffset now) : TimeProvider
+    // Polling: set when a timer is made once armed() holds, i.e. when a polling wait after that point (the projection's lock
+    // wait after the marketplace call) found the lock taken.
+    private sealed class StandingClock(DateTimeOffset now, Func<bool>? armed = null) : TimeProvider
     {
+        public TaskCompletionSource Polling { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public override DateTimeOffset GetUtcNow() => now;
 
-        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) =>
-            TimeProvider.System.CreateTimer(callback, state, dueTime > TimeSpan.FromMilliseconds(20) ? TimeSpan.FromMilliseconds(20) : dueTime, Timeout.InfiniteTimeSpan);
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            if (armed?.Invoke() != false) Polling.TrySetResult();
+            return TimeProvider.System.CreateTimer(callback, state, dueTime > TimeSpan.FromMilliseconds(20) ? TimeSpan.FromMilliseconds(20) : dueTime, Timeout.InfiniteTimeSpan);
+        }
     }
 
     // A clock that moves by each timer's due time and fires it at once: a wait runs out without waiting.

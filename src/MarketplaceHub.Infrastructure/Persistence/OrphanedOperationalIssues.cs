@@ -176,9 +176,10 @@ public static class OrphanedOperationalIssues
         new("package-gone", PackageIngestionSafety.TransitionRejectedCode, SubjectGone, "kaydın paketi artık yok.", PackageGone),
         new("package-gone", PackageIngestionSafety.TerminalConflictCode, SubjectGone, "kaydın paketi artık yok.", PackageGone),
         // A refused status stops being true once the panel accepted a later marketplace status of the same package, recorded
-        // after the refusal and with an event time at least as new as the refused event (its TRANSITION_REJECTED history
-        // row; a refused status observation writes none, so the issue's last sighting stands in). The panel then follows the
-        // marketplace again. Panel-written rows (instant picking, a local unpack) prove nothing about the marketplace, and a
+        // after the refusal and with an event time strictly newer than the latest refusal: its newest TRANSITION_REJECTED
+        // history row and the issue's last sighting, whichever is later (a refused status observation writes no history row
+        // and may re-open the issue after an old one; an equal time leaves the order unknown, so it stays open). The panel
+        // then follows the marketplace again. Panel-written rows (instant picking, a local unpack) prove nothing about the marketplace, and a
         // package in manual review still waits for the owner. The end-state conflict is never closed here: it put the
         // package in manual review, which the owner settles.
         new("later-status-accepted", PackageIngestionSafety.TransitionRejectedCode, ConditionCleared, "pazaryerinden sonra gelen daha yeni bir durum panelde kabul edildi.", $"""
@@ -189,11 +190,11 @@ public static class OrphanedOperationalIssues
                   AND h."CanonicalStatus" <> '{PackageIngestionSafety.TransitionRejectedCanonicalStatus}'
                   AND h."SourceEventId" NOT LIKE 'panel-%' AND h."SourceEventId" NOT LIKE 'instant-picking:%'
                   AND h."RecordedAt" > i."LastSeenAt"
-                  AND h."OccurredAt" >= COALESCE(
+                  AND h."OccurredAt" > GREATEST(COALESCE(
                       (SELECT max(r."OccurredAt") FROM sales.order_status_history r
                        WHERE r."TenantId" = i."TenantId" AND r."PackageId" = {TransitionPackage}
                          AND r."CanonicalStatus" = '{PackageIngestionSafety.TransitionRejectedCanonicalStatus}' AND r."RawStatus" = left({TransitionRaw}, 96)),
-                      i."LastSeenAt"))
+                      i."LastSeenAt"), i."LastSeenAt"))
             """),
         // stock-projection-offer-invalid:{connection:N}:{variant:N} whose variant and connection exist but the connection holds
         // no offer of the variant any more: the send it was left out of has no offer to carry (24 Nov 2026).

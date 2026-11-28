@@ -960,7 +960,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
             };
             // The refused Shipped event of each package, recorded with its issue (the issue's last sighting is refusedAt).
             OrderStatusHistory Refused(ShipmentPackage package) => History(package, PackageIngestionSafety.TransitionRejectedCanonicalStatus, "Shipped", $"REJECTED:{package.ExternalPackageId}:shipped", refusedAt.AddSeconds(-30), refusedAt);
-            void Key(string name, ShipmentPackage package, string code = PackageIngestionSafety.TransitionRejectedCode)
+            void Key(string name, ShipmentPackage package, string code = PackageIngestionSafety.TransitionRejectedCode, DateTimeOffset? lastSeen = null)
             {
                 var key = PackageIngestionSafety.TransitionIssueKey(package.Id, "Shipped");
                 keys[name] = key;
@@ -973,7 +973,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                     Summary = $"test {name}",
                     Status = IssueStatus.Open,
                     FirstSeenAt = refusedAt,
-                    LastSeenAt = refusedAt,
+                    LastSeenAt = lastSeen ?? refusedAt,
                     OccurrenceCount = 1
                 });
             }
@@ -1006,6 +1006,22 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
             var conflict = Package("conflict", ShipmentPackageStatus.Returned);
             setup.OrderStatusHistory.AddRange(Refused(conflict), History(conflict, "RETURNED", "Returned", "conflict:returned", refusedAt.AddDays(1), refusedAt.AddDays(1)));
             Key("conflict", conflict, PackageIngestionSafety.TerminalConflictCode);
+            // Stays (review of 28 Nov 2026): an old refusal row, then a status observation re-opened the issue two days later
+            // (it writes no history row); the Returned accepted afterwards is an event from between the two, so the refusal
+            // seen last is still the marketplace's newest known state.
+            var reopened = Package("reopened", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(Refused(reopened), History(reopened, "RETURNED", "Returned", "reopened:returned", refusedAt.AddDays(1), refusedAt.AddDays(3)));
+            Key("reopened", reopened, lastSeen: refusedAt.AddDays(2));
+            // Stays: the accepted event has the same time as the refused one; which came first is unknown.
+            var sameTime = Package("same-time", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(
+                History(sameTime, PackageIngestionSafety.TransitionRejectedCanonicalStatus, "Shipped", "REJECTED:P-same-time:shipped", refusedAt, refusedAt),
+                History(sameTime, "RETURNED", "Returned", "same-time:returned", refusedAt, refusedAt.AddDays(1)));
+            Key("same-time", sameTime);
+            // Stays: the newer status was recorded in the same run as the refusal (not after it).
+            var sameRun = Package("same-run", ShipmentPackageStatus.Returned);
+            setup.OrderStatusHistory.AddRange(Refused(sameRun), History(sameRun, "RETURNED", "Returned", "same-run:returned", refusedAt.AddDays(1), refusedAt));
+            Key("same-run", sameRun);
             await setup.SaveChangesAsync();
 
             // Closes as subject gone: packages no longer stored (an order delete or a reset), for both codes.
@@ -1056,7 +1072,7 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
         }
         foreach (var name in new[] { "gone", "gone-conflict" })
             Assert.EndsWith("konu artık yok — kaydın paketi artık yok.", issues[keys[name]].Summary, StringComparison.Ordinal);
-        foreach (var name in new[] { "behind", "older", "panel", "review", "conflict" })
+        foreach (var name in new[] { "behind", "older", "panel", "review", "conflict", "reopened", "same-time", "same-run" })
             Assert.True(issues[keys[name]].Status == IssueStatus.Open && issues[keys[name]].Summary == $"test {name}", name);
     }
 }

@@ -334,7 +334,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         {
             var text = command.CommandText.Trim();
             if (text.StartsWith("SET LOCAL lock_timeout", StringComparison.Ordinal)) lock (events) events.Add(text);
-            else if (LocksAModel(text)) lock (events) events.Add("model lock");
+            // NOWAIT raises 55P03 too: the lock statement must wait (on lock_timeout), so a NOWAIT is named in the log.
+            else if (LocksAModel(text)) lock (events) events.Add(text.Contains("NOWAIT", StringComparison.OrdinalIgnoreCase) ? "model lock NOWAIT" : "model lock");
         }
 
         public override ValueTask<InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command, CommandEventData eventData, InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default) { Note(command); return ValueTask.FromResult(result); }
