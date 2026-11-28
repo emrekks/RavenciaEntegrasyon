@@ -376,7 +376,7 @@ public sealed class QueuePhase4ResilienceTests
         public ConcurrentQueue<(Guid, string, TimeSpan)> Marked { get; } = new();
         public TaskCompletionSource MarkedOnce { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null) =>
+        public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null) =>
             Task.FromResult<LeasedJob?>(null);
         public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null)
@@ -385,6 +385,7 @@ public sealed class QueuePhase4ResilienceTests
             return Task.FromResult(true);
         }
         public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref released);

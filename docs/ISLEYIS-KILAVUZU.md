@@ -2159,6 +2159,11 @@ yenileme 30 sn (`MarketplaceSyncExecutionLock.cs:204-235`).
 - **Paylaşılan kova**: API ve Worker aynı jeton kovasını kullanır; kota satıcı başına bir kez sayılır (`SharedRateLimiter.cs:7`).
 - Dakika başına istek sayıları tutulur, 2 günden eskisi silinir.
 - 429 ya da kimlik reddi gelince bağlantı + grup süre dolana kadar kiralanmaz (**bağlantı geri çekilmesi**).
+- **Kota farkındalıklı çalışma** (Kuyruk Faz 3, `Worker:QuotaAwareWork:Enabled`, worker'da açık): kotası onu slotta 10 sn
+  ya da daha uzun bekletecek iş koşmadan önce kuyruğa geri verilir (deneme harcanmaz, sırası korunur) ve jetonu beklenene
+  kadar parkta durur; yazma işleri ve kullanıcı işlemleri hiç bırakılmaz. Aynı kovayı bekleyen istekler sıraya girer (ön
+  plan önce, sonra ilk gelen); Pazarama okuma, Hepsiburada listeleme ve Trendyol finans kovalarında arka plan işleri en çok
+  %80 kullanır. Ayrıntı, eşikler ve geri dönüş: `docs/RUNBOOK-KUYRUK-DAGITICI.md` 6. bölüm (`QuotaAwareWork.cs`).
 - Pazaryeri kota gerekçeleri politikada yazılı (ör. Trendyol sipariş servisleri dakikada 30; ön plan payı 12, arka plan 18)
   (`SynchronizationPolicies.cs:1492-1496`). Pazaryeri limitleri: `/marketplace-docs`.
 - Panel: İşlem Takibi › **API Sağlık** tablosu (Anahtar / Yetki, Geride Kalma, Hata Oranı (24 sa), Hız Sınırı (429), Kuyruk

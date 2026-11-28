@@ -45,7 +45,7 @@ public sealed class CommittedPrivateFile(string relativePath) : IStagedPrivateFi
 
 public interface IJobLeaseService
 {
-    Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null);
+    Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null);
     Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken);
     Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null);
     Task<int> ReapExpiredAsync(CancellationToken cancellationToken);
@@ -54,6 +54,21 @@ public interface IJobLeaseService
     /// <summary>Queue phase 4: marks a still-running write for hand-over at a shutdown (its lease cut to remainingLease, the
     /// reaper re-queues it without spending an attempt if the process ends first). False when the lease is no longer this run's.</summary>
     Task<bool> MarkShutdownHandoverAsync(Guid jobId, string leaseToken, TimeSpan remainingLease, CancellationToken cancellationToken) => Task.FromResult(false);
+    /// <summary>Queue phase 3: hands a leased job back before its run started, because its marketplace quota would keep it
+    /// waiting (JobQuotaPark). No attempt is spent, its place (AvailableAt) and its last error stay as they were.</summary>
+    Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken);
+}
+
+// Queue phase 3 (28 Nov 2026), quota-aware work: jobs the worker handed back before their run (ParkForQuotaAsync) because a
+// quota bucket they use would have kept them waiting in their slot longer than the release threshold. Until the moment the
+// worker expects their token, the lease takes neither such a job nor any job queued behind it in its connection's lock
+// group (the group's order: priority, AvailableAt, CreatedAt), so a store's work of one group keeps its order; a job ahead of
+// it in the group (a user action) still goes. A parked job keeps its AvailableAt, so once its moment comes it is leased by
+// its original eligibility, not by the moment it was handed back. Null or empty: nothing is parked (the earlier lease).
+public sealed record JobQuotaPark(IReadOnlyList<Guid> JobIds)
+{
+    public static readonly JobQuotaPark None = new([]);
+    public bool IsEmpty => JobIds.Count == 0;
 }
 
 // Quota-aware leasing (worker lanes step 1, 19 Nov 2026): jobs of these connection + job type pairs are not leased while the
@@ -120,9 +135,10 @@ public sealed record JobDeferral(IReadOnlyList<string> AheadJobTypes, int Minimu
 
 // QueueWait: how long the job waited between becoming runnable and this lease (slot, lock group or backoff wait).
 // Priority, LockGroup (the group the lease's busy check uses; null when the job has none) and EligibleAt (when it became
-// runnable for this attempt) let the worker record what held it (queue phase 0).
+// runnable for this attempt) let the worker record what held it (queue phase 0). TriggerType (the job's, "user" for work a
+// user started) keeps a user's work out of the quota park and the background share (queue phase 3).
 public sealed record LeasedJob(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string PayloadJson, string CorrelationId, string LeaseToken, TimeSpan? QueueWait = null,
-    int Priority = 0, string? LockGroup = null, DateTimeOffset? EligibleAt = null);
+    int Priority = 0, string? LockGroup = null, DateTimeOffset? EligibleAt = null, string? TriggerType = null);
 
 // Queue phase 0 (27 Nov 2026), measurement only. What the leasing worker knows about the attempt it starts: its lane, whether
 // the slot was borrowed, and (Waits) why the job waited, asked once the job is picked and written with the attempt row in the

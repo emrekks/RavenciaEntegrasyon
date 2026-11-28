@@ -239,6 +239,33 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    [PostgreSqlFact]
+    public async Task AParkAndAHandOverNeverMeetOnOneRun()
+    {
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var (tenant, jobId) = await SeedAsync("phase4-park");
+        try
+        {
+            // Marked for hand-over: the park (queue phase 3) refuses it, so the mark stays for the reaper.
+            var marked = await LeaseAsync(jobId, clock);
+            Assert.True(await Leases(clock).MarkShutdownHandoverAsync(jobId, marked.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+            Assert.False(await Leases(clock).ParkForQuotaAsync(jobId, marked.LeaseToken, CancellationToken.None));
+            clock.Advance(ShutdownHandover.LeaseAfterMark + TimeSpan.FromSeconds(1));
+            await Leases(clock).ReapExpiredAsync(CancellationToken.None);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(ShutdownHandover.Code, (await db.JobAttempts.AsNoTracking().SingleAsync(x => x.JobId == jobId)).ErrorCode);
+
+            // Parked: it has no lease left, so it can never be marked.
+            var parked = await LeaseAsync(jobId, clock);
+            Assert.True(await Leases(clock).ParkForQuotaAsync(jobId, parked.LeaseToken, CancellationToken.None));
+            Assert.False(await Leases(clock).MarkShutdownHandoverAsync(jobId, parked.LeaseToken, ShutdownHandover.LeaseAfterMark, CancellationToken.None));
+        }
+        finally
+        {
+            await CleanupAsync(tenant);
+        }
+    }
+
     private JobLeaseService Leases(TimeProvider clock) => new(fixture.CreateContext(clock), fixture.TokenHasher, clock);
 
     private async Task<LeasedJob> LeaseAsync(Guid jobId, TimeProvider clock) =>

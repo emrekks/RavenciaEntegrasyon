@@ -14,7 +14,8 @@ public enum JobEvent { Publish, None }
 // of the operations below, so a transition that is not in the table throws instead of leaving a job in a state nothing
 // expects. The table lists the transitions the code makes today:
 // - Pending / RetryScheduled -> Leased (lease), Dead (attempts used up), Cancelled, Pending (queued again at once).
-// - Leased -> the completion results, RetryScheduled (refunded deferral, shutdown release) and Cancelled.
+// - Leased -> the completion results, RetryScheduled (refunded deferral, shutdown release), Pending (a never-failed job
+//   handed back for its quota before its run, queue phase 3) and Cancelled.
 // - Blocked / ManualReview / Dead -> RetryScheduled (operator retry) and Cancelled (operator, closed as settled or
 //   superseded); Blocked -> Pending (a verification job blocked by its connection runs again).
 // - Succeeded and Cancelled are final.
@@ -24,7 +25,7 @@ public static class JobStateMachine
     {
         [JobStatus.Pending] = [JobStatus.Leased, JobStatus.Dead, JobStatus.Cancelled, JobStatus.Pending],
         [JobStatus.RetryScheduled] = [JobStatus.Leased, JobStatus.Dead, JobStatus.Cancelled, JobStatus.Pending],
-        [JobStatus.Leased] = [JobStatus.Succeeded, JobStatus.RetryScheduled, JobStatus.Blocked, JobStatus.ManualReview, JobStatus.Dead, JobStatus.Cancelled],
+        [JobStatus.Leased] = [JobStatus.Succeeded, JobStatus.RetryScheduled, JobStatus.Pending, JobStatus.Blocked, JobStatus.ManualReview, JobStatus.Dead, JobStatus.Cancelled],
         [JobStatus.Blocked] = [JobStatus.RetryScheduled, JobStatus.Pending, JobStatus.Cancelled],
         [JobStatus.ManualReview] = [JobStatus.RetryScheduled, JobStatus.Cancelled],
         [JobStatus.Dead] = [JobStatus.RetryScheduled, JobStatus.Cancelled],

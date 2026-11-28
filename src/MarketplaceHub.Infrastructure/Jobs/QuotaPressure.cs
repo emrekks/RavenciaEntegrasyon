@@ -218,9 +218,12 @@ public static class JobQuotaScope
     // The job whose run this is (null outside a worker job).
     public static Guid? CurrentJobId => current.Value?.JobId;
 
-    public static Scope Enter(Guid? jobId = null)
+    // Queue phase 3: background marks a run of background work (a job above the hot priority ceiling that writes nothing): with
+    // quota-aware work on, its requests queue behind foreground ones for a token and keep out of a bucket's reserved headroom
+    // (QuotaLines). Outside a job (the API) every request is foreground.
+    public static Scope Enter(Guid? jobId = null, bool background = false)
     {
-        var scope = new Scope(current.Value, jobId);
+        var scope = new Scope(current.Value, jobId) { Background = background };
         current.Value = scope;
         return scope;
     }
@@ -242,6 +245,8 @@ public static class JobQuotaScope
         }
 
         public Guid? JobId { get; }
+
+        public bool Background { get; init; }
 
         public IReadOnlyCollection<string> Keys
         {
