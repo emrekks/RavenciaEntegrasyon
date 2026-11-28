@@ -701,11 +701,11 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   `LockPendingModelsAsync`; `CatalogImportService.ProductImport.cs:576-583`). Model satırını bekleyen kayıt en çok 30 sn bekler
   (55P03); editör (Yeni Ürün dahil) ve diğer API yolları bunu `SAVE_CONFLICT_RETRY` 409 "Tekrar deneyin" diye yanıtlar, 500 değil
   (`CatalogService.SaveConflict`, `ApiExceptionHandler`).
-- Kart ve varyantlardaki eski sütunlar şimdilik modelin **kopyası** olarak yazılmaya devam eder (geri alma güvenliği);
-  hiçbir okuyucu onları okumaz. Yeni model açan yollar da (uzlaştırma, kodu silinen kartın kendi modeli, Marka Listesi
+- Kart ve varyantlardaki eski sütunlar modelin **kopyasıdır**; anahtar kapalı olduğu için artık yazılmaz (açık konum geri
+  alma güvencesidir); hiçbir okuyucu onları okumaz. Yeni model açan yollar da (uzlaştırma, kodu silinen kartın kendi modeli, Marka Listesi
   sıfırlaması) kartın kopyasını değil kartın bulunduğu modelin değerlerini alır; Worker garanti geçişi modele bakar.
-- **Kopyaları yazmak bir anahtardır** (D5 B2b, `Catalog:MirrorModelFields`, API ve Worker `appsettings.json`, şimdilik
-  `true`): kapalıyken hiçbir kayıt yedi alanın kart/varyant kopyasını yazmaz (yeni kartın açıklaması sütun NOT NULL olduğu
+- **Kopyaları yazmak bir anahtardır** (D5 B2b, `Catalog:MirrorModelFields`, API ve Worker `appsettings.json`, 28 Kas 2026'den
+  beri `false`): kapalıyken hiçbir kayıt yedi alanın kart/varyant kopyasını yazmaz (yeni kartın açıklaması sütun NOT NULL olduğu
   için yazılır); ad ve marka iki konumda da yazılır. Yazıcılar (düzenleyici, Excel, dosya ve pazaryeri içe aktarımı, Toplu
   Değer Ata) yükledikleri kartı ve varyantı modelin değerleriyle karşılaştırır (`EffectiveCatalog.RebaseAsync`): bayat bir
   kopyaya eşit ama modelden farklı değer de yazılır. Pazaryeri bağları iki konumda aynı işaretlenir, yani aynı gönderimler
