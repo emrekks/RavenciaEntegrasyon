@@ -17,6 +17,7 @@ public sealed class JobStateMachineTests
         { JobStatus.Pending, JobStatus.Leased, "JobLeaseService.TryLeaseAsync" },
         { JobStatus.RetryScheduled, JobStatus.Leased, "JobLeaseService.TryLeaseAsync" },
         { JobStatus.Leased, JobStatus.RetryScheduled, "JobLeaseService.ReleaseAsync / CompleteAsync / ReapExpiredAsync" },
+        { JobStatus.Leased, JobStatus.Pending, "JobLeaseService.ParkForQuotaAsync (a job with no error handed back before its run)" },
         { JobStatus.Leased, JobStatus.Succeeded, "JobLeaseService.CompleteAsync" },
         { JobStatus.Leased, JobStatus.Blocked, "JobLeaseService.CompleteAsync" },
         { JobStatus.Leased, JobStatus.ManualReview, "JobLeaseService.CompleteAsync" },

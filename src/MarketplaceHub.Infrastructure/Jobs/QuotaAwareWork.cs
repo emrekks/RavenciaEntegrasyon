@@ -55,7 +55,14 @@ public sealed record QuotaAwareWorkSettings(bool Enabled, TimeSpan ReleaseAfter,
         BackgroundShares.FirstOrDefault(share => share.Share < 1 && share.Matches(key)) is { } match ? match.Share : null;
 
     // Background work: above the hot priority ceiling and writing nothing (a write keeps its path and timing).
-    public bool IsBackground(string jobType, int priority) => priority > HotPriorityCeiling && !JobTypeRegistry.IsShutdownProtected(jobType);
+    // A user's work (TriggerType "user": a refresh or a read the user started, whatever its priority) is foreground too.
+    public bool IsBackground(string jobType, int priority, string? triggerType = null) =>
+        priority > HotPriorityCeiling && !JobTypeRegistry.IsShutdownProtected(jobType) && !IsUserTriggered(triggerType);
+
+    public static bool IsUserTriggered(string? triggerType) => string.Equals(triggerType, UserTrigger, StringComparison.OrdinalIgnoreCase);
+
+    // IntegrationJob.TriggerType of work a user started.
+    public const string UserTrigger = "user";
 }
 
 // A bucket key pattern; '*' stands for any run of characters (the account, host and seller parts of the key).
@@ -290,13 +297,37 @@ public sealed class QuotaParking(TimeProvider clock)
             if (until <= now || (parked.Count >= MaximumParked && !parked.ContainsKey(jobId))) return false;
             parked[jobId] = until;
             Schedule(now);
+            // How often each job was parked, kept a day (QuotaParkDecision.MaximumParksPerJob), at most MaximumParked jobs.
+            if (parks.Count >= MaximumParked && !parks.ContainsKey(jobId))
+                foreach (var old in parks.Where(item => item.Value.Last < now - TimeSpan.FromDays(1) || !parked.ContainsKey(item.Key)).OrderBy(item => item.Value.Last)
+                    .Take(Math.Max(1, parks.Count - (MaximumParked * 4 / 5))).Select(item => item.Key).ToList())
+                    parks.Remove(old);
+            parks[jobId] = (parks.TryGetValue(jobId, out var counted) ? counted.Count + 1 : 1, now);
             return true;
         }
     }
 
+    // How often this process parked the job (zero once a day has passed since its last park).
+    public int ParksOf(Guid jobId)
+    {
+        lock (gate)
+            return parks.TryGetValue(jobId, out var counted) && counted.Last >= clock.GetUtcNow() - TimeSpan.FromDays(1) ? counted.Count : 0;
+    }
+
+    private readonly Dictionary<Guid, (int Count, DateTimeOffset Last)> parks = [];
+
+    // A park whose hand-back was refused (the lease was no longer this worker's): it never happened.
     public void Unpark(Guid jobId)
     {
-        lock (gate) parked.Remove(jobId);
+        lock (gate)
+        {
+            parked.Remove(jobId);
+            if (parks.TryGetValue(jobId, out var counted))
+            {
+                if (counted.Count <= 1) parks.Remove(jobId);
+                else parks[jobId] = (counted.Count - 1, counted.Last);
+            }
+        }
     }
 
     public JobQuotaPark Now(DateTimeOffset now)
@@ -357,16 +388,22 @@ public sealed class QuotaParking(TimeProvider clock)
 // Whether a job just leased is parked before its run, and for how long (null: it runs now, in its slot).
 public static class QuotaParkDecision
 {
-    public static TimeSpan? For(QuotaAwareWorkSettings settings, QuotaLines lines, QuotaPressure pressure, LeasedJob job, DateTimeOffset now)
+    // A job parked this many times already waits in its slot (review of 28 Nov: no lease and hand-back churn).
+    public const int MaximumParksPerJob = 3;
+
+    // parksSoFar: how often this process parked the job already (QuotaParking.ParksOf).
+    public static TimeSpan? For(QuotaAwareWorkSettings settings, QuotaLines lines, QuotaPressure pressure, LeasedJob job, DateTimeOffset now, int parksSoFar = 0)
     {
-        if (!settings.Enabled || job.ConnectionId is not { } connection) return null;
-        // A write keeps its path and timing; a user's action keeps its slot (its lanes are reserved for it).
-        if (JobTypeRegistry.IsShutdownProtected(job.JobType) || job.Priority <= JobPriorityPolicy.BulkUserAction) return null;
+        if (!settings.Enabled || job.ConnectionId is not { } connection || parksSoFar >= MaximumParksPerJob) return null;
+        // A write keeps its path and timing; a user's action keeps its slot (its lanes are reserved for it), and so does any
+        // work a user started (TriggerType "user"), whatever priority its type gives it (a reference refresh gets 5).
+        if (JobTypeRegistry.IsShutdownProtected(job.JobType) || job.Priority <= JobPriorityPolicy.BulkUserAction
+            || QuotaAwareWorkSettings.IsUserTriggered(job.TriggerType)) return null;
         // No starvation: a job runnable for the maximum park already runs in its slot as before.
         if (job.EligibleAt is { } eligible && now - eligible >= settings.MaximumPark) return null;
         var keys = pressure.LearnedKeys(connection, job.JobType);
         if (keys.Count == 0) return null;
-        var wait = lines.PredictedWait(keys, settings.IsBackground(job.JobType, job.Priority), now);
+        var wait = lines.PredictedWait(keys, settings.IsBackground(job.JobType, job.Priority, job.TriggerType), now);
         if (wait < settings.ReleaseAfter) return null;
         return wait > settings.MaximumPark ? settings.MaximumPark : wait;
     }

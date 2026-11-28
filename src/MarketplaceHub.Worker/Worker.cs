@@ -39,6 +39,10 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
     private readonly MarketplaceHub.Infrastructure.Jobs.QuotaAwareWorkSettings quotaAwareWork =
         MarketplaceHub.Infrastructure.Jobs.QuotaAwareWorkSettings.From(configuration, Math.Clamp(configuration.GetValue("Worker:HotPriorityCeiling", 2), 0, 5));
     private readonly MarketplaceHub.Infrastructure.Jobs.QuotaParking quotaParking = new(TimeProvider.System);
+    // The lines and learned buckets the park decision reads (the process-wide ones; a test hands its own).
+    internal MarketplaceHub.Infrastructure.Jobs.QuotaLines QuotaLinesForPark { get; set; } = MarketplaceHub.Infrastructure.Jobs.QuotaLines.Shared;
+    internal MarketplaceHub.Infrastructure.Jobs.QuotaPressure QuotaPressureForPark { get; set; } = MarketplaceHub.Infrastructure.Jobs.QuotaPressure.Shared;
+    internal MarketplaceHub.Infrastructure.Jobs.QuotaParking QuotaParkingForTests => quotaParking;
     // Worker lanes step 2: connection fairness and per-marketplace bulkheads (Worker:Fairness:*, Worker:Bulkhead:*).
     private readonly FairnessSettings fairnessSettings = FairnessSettings.From(configuration);
     // Worker lanes step 3: legacy (own slots only) or flexible (LaneSlotPool) lanes (Worker:LaneModel). With flexible lanes the
@@ -191,8 +195,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             },
             async (job, lane) =>
             {
-                RecordQueueWait(job, lane);
-                await ExecuteLeasedJobAsync(job, stoppingToken);
+                await ExecuteLeasedJobAsync(job, stoppingToken, lane);
             },
             (what, exception) => DispatcherFailed(what, exception),
             new LaneDispatcher.Options(settings.SafetyTick, settings.LeaseTimeout, MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.ShortTickLanes, MarketplaceHub.Infrastructure.Jobs.DispatcherSettings.ShortSafetyTick));
@@ -451,7 +454,8 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var monitor = ActivatorUtilities.CreateInstance<LaneWaitMonitor>(scope.ServiceProvider);
-            var changed = await monitor.EvaluateAsync(alarm, settings.Window, token);
+            // A job parked for its quota (queue phase 3) waits for its token, not for a slot: never counted against a lane.
+            var changed = await monitor.EvaluateAsync(alarm, settings.Window, token, QuotaParkNow(DateTimeOffset.UtcNow));
             if (changed > 0) logger.LogInformation("Lane wait alerts: {Changed} lane alert(s) opened or closed", changed);
         }, exception => logger.LogError(exception, "Lane wait alert pass failed"), stoppingToken, "lane-wait-alerts");
     }
@@ -546,8 +550,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             return job;
         }, async job =>
         {
-            RecordQueueWait(job, lane);
-            await ExecuteLeasedJobAsync(job, stoppingToken);
+            await ExecuteLeasedJobAsync(job, stoppingToken, lane);
         }, leased), exception => logger.LogError(exception, "Worker {Lane} lease loop failed", lane), stoppingToken);
     }
 
@@ -838,7 +841,8 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             logger.LogInformation("Marketplace bulkheads are off");
     }
 
-    internal async Task ExecuteLeasedJobAsync(LeasedJob job, CancellationToken stoppingToken)
+    // lane: the lane that leased the job (its queue wait is recorded once the job really runs, never for a park).
+    internal async Task ExecuteLeasedJobAsync(LeasedJob job, CancellationToken stoppingToken, string? lane = null)
     {
         // Every line logged while the job runs (processor, adapters, lease service) carries its context.
         using var logScope = logger.BeginScope(new Dictionary<string, object?>
@@ -852,10 +856,11 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         // Queue phase 3: a job whose quota would keep it waiting in this slot goes back to the queue before anything of its run
         // happens (no lock, no request, no write), parked until its token is expected.
         if (!singleJobId.HasValue && !stoppingToken.IsCancellationRequested
-            && MarketplaceHub.Infrastructure.Jobs.QuotaParkDecision.For(quotaAwareWork, MarketplaceHub.Infrastructure.Jobs.QuotaLines.Shared,
-                MarketplaceHub.Infrastructure.Jobs.QuotaPressure.Shared, job, DateTimeOffset.UtcNow) is { } park
+            && MarketplaceHub.Infrastructure.Jobs.QuotaParkDecision.For(quotaAwareWork, QuotaLinesForPark,
+                QuotaPressureForPark, job, DateTimeOffset.UtcNow, quotaParking.ParksOf(job.Id)) is { } park
             && await ParkForQuotaAsync(job, park))
             return;
+        if (lane is not null) RecordQueueWait(job, lane);
         using var activity = MarketplaceHub.Infrastructure.Telemetry.MarketplaceHubTelemetry.Source.StartActivity($"job {job.JobType}");
         activity?.SetTag("job.id", job.Id).SetTag("job.type", job.JobType).SetTag("connection.id", job.ConnectionId).SetTag("correlation.id", job.CorrelationId);
         var executionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -883,7 +888,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
 
         // The quota buckets this run takes tokens from, learned for quota-aware leasing (QuotaPressure).
         // Queue phase 0: the scope also names the job (an order it stores records it) and adds up its token waits.
-        using var quotaScope = MarketplaceHub.Infrastructure.Jobs.JobQuotaScope.Enter(job.Id, quotaAwareWork.Enabled && quotaAwareWork.IsBackground(job.JobType, job.Priority));
+        using var quotaScope = MarketplaceHub.Infrastructure.Jobs.JobQuotaScope.Enter(job.Id, quotaAwareWork.Enabled && quotaAwareWork.IsBackground(job.JobType, job.Priority, job.TriggerType));
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
@@ -1089,8 +1094,9 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
 
     // Queue phase 3: hands the job back before its run and parks it until its token is expected. The park is registered first,
     // so the lease cannot take the job again between the save and the park. True: handed back (this slot is free). False: the
-    // job runs now in its slot as before (the park could not be kept, the lease was no longer ours, or the save failed; after a
-    // failed save the park stays, so a save that did land is not followed by a second lease of the job meanwhile).
+    // job runs now in its slot as before (the park could not be kept, or the save answered that the lease was no longer ours).
+    // A save that failed with an exception may still have landed (review of 28 Nov): the job is then not run here (two runs
+    // reading at once), its park stays, and when the save did not land its lease runs out and the reaper hands it back.
     private async Task<bool> ParkForQuotaAsync(LeasedJob job, TimeSpan park)
     {
         var now = DateTimeOffset.UtcNow;
@@ -1108,8 +1114,9 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         }
         catch (Exception exception)
         {
-            logger.LogWarning(exception, "Job {JobId} ({JobType}) could not be handed back for its quota; it runs in its slot", job.Id, job.JobType);
-            return false;
+            logger.LogWarning(exception, "Job {JobId} ({JobType}) hand-back for its quota failed; not run here, its lease expiry recovers it if the hand-back did not land", job.Id, job.JobType);
+            waitLedger.RunEnded(job.Id, now);
+            return true;
         }
         var leasedAt = job.EligibleAt is { } eligible && job.QueueWait is { } waited ? eligible + waited : now;
         waitLedger.Parked(job.Id, leasedAt < now ? leasedAt : now, until);

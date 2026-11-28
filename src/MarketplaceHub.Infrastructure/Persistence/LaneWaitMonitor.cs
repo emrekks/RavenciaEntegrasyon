@@ -28,7 +28,10 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
     // job waiting for its connection's busy lock group, a quota backoff or the tenant's Paneli Tamamen Sıfırla waits for that,
     // not for a slot, and does not count (the lease skips it the same way). In the user lane only UserAction jobs count
     // (LaneWaitTargets.CountsTowardTarget): bulk user work is queued on purpose.
-    public async Task<IReadOnlyList<LaneWait>> SnapshotAsync(Guid? tenantId, TimeSpan window, CancellationToken cancellationToken)
+    // Queue phase 3 (review of 28 Nov): parked (the worker's jobs handed back for their quota) wait for their token, not for a
+    // slot: neither they nor the jobs behind them in their connection's lock group count as waiting, and the park a hot job
+    // (priority 0..2, which the quota hold never holds) carried into its next attempt (WaitQuotaHoldMs) is not counted as its wait.
+    public async Task<IReadOnlyList<LaneWait>> SnapshotAsync(Guid? tenantId, TimeSpan window, CancellationToken cancellationToken, JobQuotaPark? parked = null)
     {
         var now = timeProvider.GetUtcNow();
         var lanes = WorkerLaneModel.Lanes(configuration, hotPriorityCeiling);
@@ -38,7 +41,8 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
             new Npgsql.NpgsqlParameter("since", now - window),
             new Npgsql.NpgsqlParameter("tenant", (object?)tenantId ?? DBNull.Value) { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Uuid },
             new Npgsql.NpgsqlParameter("userAction", JobPriorityPolicy.UserAction),
-            new Npgsql.NpgsqlParameter("firstNonUser", JobPriorityPolicy.InitialDataSync)
+            new Npgsql.NpgsqlParameter("firstNonUser", JobPriorityPolicy.InitialDataSync),
+            new Npgsql.NpgsqlParameter("hotCeiling", hotPriorityCeiling)
         };
         parameters.AddRange(laneParameters);
         // The same wait İşlem Takibi shows: first attempts of jobs that were never retried, from AvailableAt to the lease. Bulk
@@ -51,12 +55,13 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
             JOIN integration.jobs job ON job."Id" = attempt."JobId"
             CROSS JOIN LATERAL (SELECT CASE WHEN attempt."AttemptNumber" = 1 AND job."AttemptCount" <= 1 AND job."AvailableAt" <= attempt."StartedAt"
                 AND NOT (job."Priority" > @userAction AND job."Priority" < @firstNonUser)
-                THEN EXTRACT(EPOCH FROM attempt."StartedAt" - job."AvailableAt")::double precision END AS seconds) wait
+                THEN greatest(0, EXTRACT(EPOCH FROM attempt."StartedAt" - job."AvailableAt")::double precision
+                    - CASE WHEN job."Priority" <= @hotCeiling THEN coalesce(attempt."WaitQuotaHoldMs", 0) / 1000.0 ELSE 0 END) END AS seconds) wait
             WHERE attempt."StartedAt" >= @since AND (@tenant IS NULL OR attempt."TenantId" = @tenant)
             GROUP BY 1, 2
             """;
         var recent = await db.Database.SqlQueryRaw<RecentRow>(sql, [.. parameters]).ToListAsync(cancellationToken);
-        var waiting = await WaitingAsync(tenantId, now, cancellationToken);
+        var waiting = await WaitingAsync(tenantId, now, cancellationToken, parked?.JobIds.ToArray() ?? []);
 
         var oldest = new Dictionary<(Guid, string), double>();
         foreach (var row in waiting)
@@ -81,10 +86,10 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
 
     // Opens an issue for each lane whose target has been missed for the alarm's sustain time and resolves the issues of lanes
     // back within target for its clear time. Returns how many issues changed.
-    public async Task<int> EvaluateAsync(LaneWaitAlarm alarm, TimeSpan window, CancellationToken cancellationToken)
+    public async Task<int> EvaluateAsync(LaneWaitAlarm alarm, TimeSpan window, CancellationToken cancellationToken, JobQuotaPark? parked = null)
     {
         var now = timeProvider.GetUtcNow();
-        var snapshot = await SnapshotAsync(null, window, cancellationToken);
+        var snapshot = await SnapshotAsync(null, window, cancellationToken, parked);
         var openIssues = await OpenIssuesAsync(cancellationToken);
         var open = openIssues.Select(issue => (issue.TenantId, issue.DedupeKey)).ToHashSet();
         // A tenant with an open alert but no work any more is healthy: its lanes are looked at too.
@@ -160,7 +165,7 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
 
     // Queued jobs a slot could take now (not waiting for a busy lock group, a quota backoff or the tenant's Paneli Tamamen
     // Sıfırla), with the moment the oldest of each group became runnable. Same rules as the lease (JobLeaseService).
-    private Task<List<WaitingRow>> WaitingAsync(Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken) =>
+    private Task<List<WaitingRow>> WaitingAsync(Guid? tenantId, DateTimeOffset now, CancellationToken cancellationToken, Guid[] parkedJobIds) =>
         db.Database.SqlQuery<WaitingRow>($"""
             WITH busy AS (
                 SELECT DISTINCT running."ConnectionId", coalesce(running."LockGroup", running_group.lock_group) AS lock_group
@@ -178,6 +183,12 @@ public sealed class LaneWaitMonitor(AppDbContext db, TimeProvider timeProvider, 
               AND NOT EXISTS (SELECT 1 FROM busy WHERE busy."ConnectionId" = job."ConnectionId" AND busy.lock_group = coalesce(job."LockGroup", job_group.lock_group))
               AND NOT EXISTS (SELECT 1 FROM integration.connection_backoffs backoff
                   WHERE backoff."ConnectionId" = job."ConnectionId" AND backoff."LockGroup" = coalesce(job."LockGroup", job_group.lock_group) AND backoff."Until" > {now})
+              AND NOT EXISTS (
+                  SELECT 1 FROM integration.jobs parked
+                  LEFT JOIN unnest({LockGroupJobTypes}::text[], {LockGroups}::text[]) AS parked_group(job_type, lock_group) ON parked_group.job_type = parked."JobType"
+                  WHERE parked."Id" = ANY({parkedJobIds}::uuid[])
+                    AND (parked."Id" = job."Id" OR (parked."ConnectionId" = job."ConnectionId"
+                      AND coalesce(parked."LockGroup", parked_group.lock_group) = coalesce(job."LockGroup", job_group.lock_group))))
               AND NOT EXISTS (
                   SELECT 1 FROM integration.jobs panel_reset
                   WHERE panel_reset."TenantId" = job."TenantId"

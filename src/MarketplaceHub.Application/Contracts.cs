@@ -132,9 +132,10 @@ public sealed record JobDeferral(IReadOnlyList<string> AheadJobTypes, int Minimu
 
 // QueueWait: how long the job waited between becoming runnable and this lease (slot, lock group or backoff wait).
 // Priority, LockGroup (the group the lease's busy check uses; null when the job has none) and EligibleAt (when it became
-// runnable for this attempt) let the worker record what held it (queue phase 0).
+// runnable for this attempt) let the worker record what held it (queue phase 0). TriggerType (the job's, "user" for work a
+// user started) keeps a user's work out of the quota park and the background share (queue phase 3).
 public sealed record LeasedJob(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string PayloadJson, string CorrelationId, string LeaseToken, TimeSpan? QueueWait = null,
-    int Priority = 0, string? LockGroup = null, DateTimeOffset? EligibleAt = null);
+    int Priority = 0, string? LockGroup = null, DateTimeOffset? EligibleAt = null, string? TriggerType = null);
 
 // Queue phase 0 (27 Nov 2026), measurement only. What the leasing worker knows about the attempt it starts: its lane, whether
 // the slot was borrowed, and (Waits) why the job waited, asked once the job is picked and written with the attempt row in the

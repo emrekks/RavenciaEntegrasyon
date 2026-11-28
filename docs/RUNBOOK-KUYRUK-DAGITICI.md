@@ -258,7 +258,8 @@ eklendi). Kod: `Infrastructure/Jobs/QuotaAwareWork.cs`.
 | Arka plan payı | Pazarama `reads`, Hepsiburada `listing`, Trendyol `finance` kovalarında arka plan işleri kovanın en çok %80'ini kullanır; kalan pay yeni sipariş okuması, webhook ve kullanıcı işlemi içindir. Limit yükselmez: ortak PostgreSQL kovası tek sayaç kalır. | `BackgroundShare:PazaramaReads`, `HepsiburadaListing`, `TrendyolFinance` 0.8 (0.5..1; 1 = pay yok) |
 
 Hiç bırakılmayanlar (slotta bekler, eskisi gibi): pazaryerine yazan işler (`JobTypeRegistry.WritingJobTypes`; zamanlamaları
-ve yolları değişmez), kullanıcı işlemleri (öncelik -2 ve altı), 5 dakikadan uzun süredir koşulabilir olan iş (açlık yok),
+ve yolları değişmez), kullanıcı işlemleri (öncelik -2 ve altı), kullanıcının başlattığı her iş (`TriggerType = user`,
+önceliği ne olursa olsun; arka plan payına da girmez), 3 kez park edilmiş iş, 5 dakikadan uzun süredir koşulabilir olan iş (açlık yok),
 bağlantısız iş, ilk kez koşan (henüz kovası öğrenilmemiş) iş ve koşusu başladıktan sonra uzun bekleyen iş (örn. ikinci
 sayfada: koşu hiç kesilmez). Tahmin yalnız bu süreçteki bekleyen isteklerden yapılır; API'nin aldığı jetonlar görünmez.
 Shopify ortak kova almadı: limiti maliyet puanıyla ve plana göre (belge: "Calculated query cost, by plan"), istek sayısıyla
@@ -276,7 +277,7 @@ bırakmada `handed back before its run` yazar (`prod-logs logs worker --grep "ha
 | Herhangi bir kovada 429 / `*_RATE_LIMITED` > 0, ya da `LOCAL_QUOTA_WAIT` öncekinin 2 katından fazla | F4 |
 | Bir kovanın dakikalık isteği kod limitini aştı (Trendyol sipariş fg/bg hariç: öğrenilen kademe tabanı aşabilir) | F3b |
 | Sipariş okuma veya webhook başlama p95 değeri öncekinden 30 sn'den fazla uzun, ya da 4. bölümdeki Faz 2 eşikleri | F2, Q1, Q2 |
-| Parkta 300 sn'den uzun duran iş (AttemptCount 0, RETRY_SCHEDULED, hata kodu boş) | F5 |
+| Parkta 300 sn'den uzun duran iş (PENDING, AttemptCount 0, hata kodu boş, kuyrukta takılı) | F5 |
 | `LEASE_EXPIRED` > 0 (açılıştan sonraki 10 dk hariç) | Q4 |
 | `/health/queues` 503 (en eski koşulabilir iş > 10 dk) | `prod-logs status` |
 
@@ -287,3 +288,10 @@ arda park edilmesi F6'da görünür; aynı tipte çok sayıda 300 sn üstü değ
 
 Geri dönüş: `src/MarketplaceHub.Worker/appsettings.json` içinde `"QuotaAwareWork": { "Enabled": false }`, commit, `ship`
 (veritabanı değişikliği yok; parktaki işler worker yeniden açılınca hemen kiralanır).
+
+Parktaki işin durumu (inceleme, 28 Kas): arkasında hata olmayan iş PENDING'e döner (panelde "Bekliyor"; Genel Bakış matrisi
+ve "Yeniden Denenecek" onu sorun saymaz), gerçek bir hatadan sonra yeniden denenen iş RETRY_SCHEDULED ve hatasıyla kalır.
+Şerit bekleme uyarısı parktaki işi ve kilit grubunda arkasındakini bekleyen saymaz; öncelik 0..2 bir işin sonraki denemesindeki
+park süresi (`WaitQuotaHoldMs`) bekleme p95'ine girmez. Geri verme kaydı bir istisnayla biterse (kayıt oturmuş olabilir) iş o
+slotta koşmaz: kayıt oturmadıysa kirası dolar ve kira toplayıcı işi geri verir (bir deneme harcanır). Kuyruk bekleme ölçümü
+(telemetri) iş gerçekten başladığında bir kez yazılır, park turunda yazılmaz.

@@ -317,6 +317,134 @@ public sealed class QuotaAwareWorkTests
         Assert.Equal(0, lines.LineCount);
     }
 
+    // Review of 28 Nov, B3: work a user started stays foreground and in its slot whatever priority its type gives it.
+    [Fact]
+    public void AUsersWorkIsNeverParkedNorPutInTheBackgroundShare()
+    {
+        Pumped((pump, clock) =>
+        {
+            var (lines, stop) = LineOfThree(pump, clock, "n11:k:orders", (1, 0.5));
+            var pressure = new QuotaPressure();
+            var store = Guid.NewGuid();
+            pressure.Learn(store, MarketplaceJobTypes.N11ReferenceSync, ["n11:k:orders"]);
+            LeasedJob Job(string trigger) => new(Guid.NewGuid(), Guid.NewGuid(), store, MarketplaceJobTypes.N11ReferenceSync, "{}", "test", "token", TimeSpan.Zero, 5, "references", Start, trigger);
+
+            Assert.NotNull(QuotaParkDecision.For(On, lines, pressure, Job("scheduled"), Start));
+            Assert.Null(QuotaParkDecision.For(On, lines, pressure, Job("user"), Start));
+            Assert.True(On.IsBackground(MarketplaceJobTypes.N11ReferenceSync, 5, "scheduled"));
+            Assert.False(On.IsBackground(MarketplaceJobTypes.N11ReferenceSync, 5, "user"));
+            // A job parked the maximum number of times waits in its slot.
+            Assert.Null(QuotaParkDecision.For(On, lines, pressure, Job("scheduled"), Start, QuotaParkDecision.MaximumParksPerJob));
+            stop.Cancel();
+            pump.Drain();
+        });
+    }
+
+    // The worker's wiring (review of 28 Nov, low b and B2): a read whose quota would keep it waiting is handed back and never
+    // run; a hand-back that fails with an exception (it may have landed) is not run either; a user's read runs; and after the
+    // maximum number of parks the job runs in its slot.
+    [Fact]
+    public async Task TheWorkerHandsBackAReadInsteadOfRunningItAndNeverRunsOneWhoseHandBackFailed()
+    {
+        var store = Guid.NewGuid();
+        var key = $"n11:{store:N}:orders";
+        var pressure = new QuotaPressure();
+        pressure.Learn(store, MarketplaceJobTypes.N11OrderSync, [key]);
+        var lines = new QuotaLines { Settings = On };
+        using var stop = new CancellationTokenSource();
+        var served = new List<(int, bool, DateTimeOffset)>();
+        // Three requests wait 30 s each for the bucket (real time, cancelled at the end): a new one would wait well past 10 s.
+        var waiting = Enumerable.Range(0, 3).Select(id => WaitOnSystemClockAsync(lines, key, pressure, served, id, stop.Token)).ToList();
+        while (lines.Asks == 0) await Task.Yield();
+        try
+        {
+            LeasedJob Read(Guid id, string trigger = "scheduled") => new(id, Guid.NewGuid(), store, MarketplaceJobTypes.N11OrderSync, "{}", "test", "token",
+                TimeSpan.Zero, JobPriorityPolicy.Realtime, "orders", DateTimeOffset.UtcNow, trigger);
+
+            var parks = new ParkingLeases(_ => true);
+            var worker = WorkerWith(parks, lines, pressure);
+            await worker.ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
+            Assert.Equal(1, parks.Parked);
+            Assert.Equal(0, parks.Processed);
+            Assert.Empty(parks.Completed);
+
+            var failing = new ParkingLeases(_ => throw new TimeoutException("the hand-back's commit timed out"));
+            await WorkerWith(failing, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid()), CancellationToken.None);
+            Assert.Equal(1, failing.Parked);
+            Assert.Equal(0, failing.Processed);
+            Assert.Empty(failing.Completed);
+
+            var user = new ParkingLeases(_ => true);
+            await WorkerWith(user, lines, pressure).ExecuteLeasedJobAsync(Read(Guid.NewGuid(), "user"), CancellationToken.None);
+            Assert.Equal(0, user.Parked);
+            Assert.Equal(1, user.Processed);
+
+            var again = Guid.NewGuid();
+            for (var round = 0; round <= QuotaParkDecision.MaximumParksPerJob; round++)
+                await worker.ExecuteLeasedJobAsync(Read(again), CancellationToken.None);
+            Assert.Equal(1 + QuotaParkDecision.MaximumParksPerJob, parks.Parked);
+            Assert.Equal(1, parks.Processed);
+        }
+        finally
+        {
+            stop.Cancel();
+            await Task.WhenAll(waiting.Select(task => task.ContinueWith(_ => { }, TaskScheduler.Default)));
+        }
+    }
+
+    private static async Task WaitOnSystemClockAsync(QuotaLines lines, string key, QuotaPressure pressure, List<(int, bool, DateTimeOffset)> served, int id, CancellationToken token)
+    {
+        await Task.Yield();
+        using var scope = JobQuotaScope.Enter(Guid.NewGuid());
+        await SharedRateLimits.WaitAsync(new ScriptedWait(TimeSpan.FromSeconds(30)), key, (1, 0.5), TimeProvider.System, pressure, token, lines);
+        lock (served) served.Add((id, false, DateTimeOffset.UtcNow));
+    }
+
+    private static MarketplaceHub.Worker.Worker WorkerWith(ParkingLeases leases, QuotaLines lines, QuotaPressure pressure)
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IJobLeaseService>(leases)
+            .AddSingleton<IMarketplaceJobProcessor>(leases)
+            .BuildServiceProvider();
+        return new MarketplaceHub.Worker.Worker(services.GetRequiredService<IServiceScopeFactory>(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MarketplaceHub.Worker.Worker>.Instance,
+            Config(("Worker:QuotaAwareWork:Enabled", "true")), null!)
+        {
+            QuotaLinesForPark = lines,
+            QuotaPressureForPark = pressure
+        };
+    }
+
+    // A lease service whose hand-back answers park(job) and a processor that counts its runs.
+    private sealed class ParkingLeases(Func<Guid, bool> park) : IJobLeaseService, IMarketplaceJobProcessor
+    {
+        private int parked;
+        private int processed;
+        public int Parked => parked;
+        public int Processed => processed;
+        public System.Collections.Concurrent.ConcurrentQueue<JobExecutionResult> Completed { get; } = new();
+
+        public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null) =>
+            Task.FromResult<LeasedJob?>(null);
+        public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null)
+        {
+            Completed.Enqueue(result);
+            return Task.FromResult(true);
+        }
+        public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref parked);
+            return Task.FromResult(park(jobId));
+        }
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken, Guid? jobId = null)
+        {
+            Interlocked.Increment(ref processed);
+            return Task.FromResult(JobExecutionResult.Success());
+        }
+    }
+
     private sealed class CountingLimiter(Func<TimeSpan> answer) : ISharedRateLimiter
     {
         public ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken) => ValueTask.FromResult(answer());
@@ -353,11 +481,16 @@ public sealed class QuotaAwareWorkPostgreSqlTests(PostgreSqlTenantIsolationFixtu
         var behind = NewJob(tenant.Id, store.Id, ReadType, JobPriorityPolicy.Realtime, "park-group", now.AddSeconds(-30));
         var later = NewJob(tenant.Id, store.Id, ReadType, JobPriorityPolicy.Realtime, "other-group", now.AddSeconds(-10));
         var userAhead = NewJob(tenant.Id, store.Id, OtherType, JobPriorityPolicy.UserAction, "park-group", now.AddSeconds(-5));
+        // Retried after a real error: parked, it keeps its state and its error.
+        var retried = NewJob(tenant.Id, store.Id, OtherType, JobPriorityPolicy.Realtime, "retried-group", now.AddSeconds(-40));
+        retried.Status = JobStatus.RetryScheduled;
+        retried.AttemptCount = 1;
+        retried.LastErrorCode = "N11_TIMEOUT";
         await using (var setup = fixture.CreateContext())
         {
             setup.Tenants.Add(tenant);
             setup.PlatformConnections.Add(store);
-            setup.IntegrationJobs.AddRange(parked, behind, later, userAhead);
+            setup.IntegrationJobs.AddRange(parked, behind, later, userAhead, retried);
             await setup.SaveChangesAsync();
         }
 
@@ -371,17 +504,31 @@ public sealed class QuotaAwareWorkPostgreSqlTests(PostgreSqlTenantIsolationFixtu
                 Assert.True(await leases.ParkForQuotaAsync(leased.Id, leased.LeaseToken, CancellationToken.None));
                 // A second hand-back of the same lease is refused (it is no longer leased).
                 Assert.False(await leases.ParkForQuotaAsync(leased.Id, leased.LeaseToken, CancellationToken.None));
+                var again = await leases.TryLeaseAsync(TimeSpan.FromMinutes(2), null, null, CancellationToken.None, onlyJobId: retried.Id);
+                Assert.NotNull(again);
+                Assert.True(await leases.ParkForQuotaAsync(again.Id, again.LeaseToken, CancellationToken.None));
             }
             await using (var check = fixture.CreateContext())
             {
                 var row = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == parked.Id);
-                Assert.Equal(JobStatus.RetryScheduled, row.Status);
+                // No error behind it: waiting (PENDING), never shown as a retry.
+                Assert.Equal(JobStatus.Pending, row.Status);
                 Assert.Equal(0, row.AttemptCount);
                 Assert.Equal(parked.AvailableAt.ToUnixTimeMilliseconds(), row.AvailableAt.ToUnixTimeMilliseconds());
                 Assert.Null(row.StartedAt);
                 Assert.Null(row.LastErrorCode);
                 Assert.Null(row.LeaseTokenHash);
                 Assert.False(await check.JobAttempts.AnyAsync(x => x.JobId == parked.Id));
+                var retriedRow = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == retried.Id);
+                Assert.Equal(JobStatus.RetryScheduled, retriedRow.Status);
+                Assert.Equal("N11_TIMEOUT", retriedRow.LastErrorCode);
+                Assert.Equal(1, retriedRow.AttemptCount);
+                Assert.False(await check.JobAttempts.AnyAsync(x => x.JobId == retried.Id));
+                // The lane alert does not count a parked job (nor the job behind it in its group) as waiting; without the park
+                // it does. The other queued jobs of the store are parked too here, so nothing of the tenant is left waiting.
+                var monitor = new LaneWaitMonitor(check, TimeProvider.System);
+                Assert.Contains(await monitor.SnapshotAsync(tenant.Id, TimeSpan.FromMinutes(5), CancellationToken.None), lane => lane.OldestWaitSeconds >= 25);
+                Assert.DoesNotContain(await monitor.SnapshotAsync(tenant.Id, TimeSpan.FromMinutes(5), CancellationToken.None, new JobQuotaPark([parked.Id, retried.Id, later.Id, userAhead.Id])), lane => lane.OldestWaitSeconds is not null);
             }
 
             var park = new JobQuotaPark([parked.Id]);

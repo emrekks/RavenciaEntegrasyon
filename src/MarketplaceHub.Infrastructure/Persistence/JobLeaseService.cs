@@ -350,7 +350,7 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
         var finishToken = attemptStart?.FinishOnceLocked == true ? CancellationToken.None : cancellationToken;
         await db.SaveChangesAsync(finishToken);
         await transaction.CommitAsync(finishToken);
-        return new LeasedJob(job.Id, job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, token, queueWait, job.Priority, busyLockGroup, eligibleAt);
+        return new LeasedJob(job.Id, job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, token, queueWait, job.Priority, busyLockGroup, eligibleAt, job.TriggerType);
     }
 
     // Queue phase 0: when the job became runnable for the attempt being leased (the later of AvailableAt and CreatedAt, the
@@ -448,13 +448,18 @@ public sealed class JobLeaseService(AppDbContext db, TokenHasher hasher, TimePro
             db.JobAttempts.Remove(attempt);
         }
         job.AttemptCount = Math.Max(0, job.AttemptCount - 1);
-        JobStateMachine.MoveTo(job, JobStatus.RetryScheduled);
+        JobStateMachine.MoveTo(job, ParkedStatus(job.LastErrorCode));
         JobStateMachine.ClearLease(job);
         job.Version++;
         AddOutboxEvent(job, now);
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
+
+    // Review of 28 Nov: a parked job is waiting, never shown as failing. A job with no error behind it (it came from PENDING, or
+    // from a finished slice) goes back to PENDING: the panel's retry count, the Genel Bakış matrix and "Yeniden Denenecek" read
+    // RETRY_SCHEDULED as a problem. A job retried after a real error keeps RETRY_SCHEDULED and its error, as it was leased.
+    internal static JobStatus ParkedStatus(string? lastErrorCode) => lastErrorCode is null ? JobStatus.Pending : JobStatus.RetryScheduled;
 
     public async Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null)
     {
