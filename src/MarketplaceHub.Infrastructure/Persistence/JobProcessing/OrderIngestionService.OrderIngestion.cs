@@ -603,7 +603,8 @@ internal sealed partial class OrderIngestionService
             else if (remotePackage.IsStatusObservation && statusAt >= package.StatusOccurredAt && package.Status != target)
                 // Status observations carry the read time, not an event time:
                 // recording each refusal would add a history row per read.
-                await RecordIssue(tenantId, $"package-transition:{package.Id}:{remotePackage.RawStatus}", "PACKAGE_TRANSITION_REJECTED", "Out-of-order veya izin verilmeyen package geçişi mevcut durumu geriye götürmedi.", cancellationToken);
+                await RecordIssue(tenantId, PackageIngestionSafety.TransitionIssueKey(package.Id, remotePackage.RawStatus), PackageIngestionSafety.TransitionRejectedCode,
+                    PackageIngestionSafety.TransitionRejectedSummary(package.ExternalPackageId, package.RawStatus, remotePackage.RawStatus), cancellationToken);
             else if (statusAt >= package.StatusOccurredAt && package.Status != target)
             {
                 // The refused status is not applied, but the cargo details of
@@ -612,6 +613,7 @@ internal sealed partial class OrderIngestionService
                 // reports an end state the panel refuses, the package waits
                 // for an operator instead of staying in an operational tab.
                 MergePackageCargoMetadata(package, remotePackage);
+                var rawBefore = package.RawStatus;
                 var terminalConflict = PackageIngestionSafety.IsTerminalConflict(package.Status, target, remotePackage.RawStatus);
                 if (terminalConflict)
                 {
@@ -620,13 +622,13 @@ internal sealed partial class OrderIngestionService
                 }
                 package.UpdatedAt = now;
                 package.Version++;
-                db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = "TRANSITION_REJECTED", RawStatus = Short(remotePackage.RawStatus, 96), SourceEventId = rejectedEventId, OccurredAt = statusAt, RecordedAt = now });
+                db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = PackageIngestionSafety.TransitionRejectedCanonicalStatus, RawStatus = Short(remotePackage.RawStatus, 96), SourceEventId = rejectedEventId, OccurredAt = statusAt, RecordedAt = now });
                 knownEventIds.Add(rejectedEventId);
-                await RecordIssue(tenantId, $"package-transition:{package.Id}:{remotePackage.RawStatus}",
-                    terminalConflict ? "PACKAGE_TERMINAL_STATUS_CONFLICT" : "PACKAGE_TRANSITION_REJECTED",
+                await RecordIssue(tenantId, PackageIngestionSafety.TransitionIssueKey(package.Id, remotePackage.RawStatus),
+                    terminalConflict ? PackageIngestionSafety.TerminalConflictCode : PackageIngestionSafety.TransitionRejectedCode,
                     terminalConflict
                         ? $"Pazaryeri paket {package.ExternalPackageId} için {remotePackage.RawStatus} bildirdi ancak paneldeki durumdan bu geçiş yapılamıyor; paket manuel incelemeye alındı."
-                        : "Out-of-order veya izin verilmeyen package geçişi mevcut durumu geriye götürmedi.", cancellationToken);
+                        : PackageIngestionSafety.TransitionRejectedSummary(package.ExternalPackageId, rawBefore, remotePackage.RawStatus), cancellationToken);
             }
             // An older read is not applied, but it still fills the cargo details the package lacks (a claim-built
             // package has no tracking number; its package read does).

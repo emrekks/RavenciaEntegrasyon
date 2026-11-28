@@ -6520,6 +6520,92 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         }
     }
 
+    // Live 25 Nov 2026: a delivered Trendyol package was reported Shipped (a return on its way), the panel refused the
+    // transition and opened PACKAGE_TRANSITION_REJECTED; two days later Returned came and was accepted, yet the issue stayed
+    // open. While the panel is behind the marketplace's latest status the issue stays open with a Turkish text naming what to
+    // check; once a later marketplace status is accepted the daily pass resolves it, for its own tenant only.
+    [PostgreSqlFact]
+    public async Task RefusedPackageTransition_StaysOpenWhileThePanelIsBehind_AndResolvesOnceALaterStatusIsAccepted()
+    {
+        var tenant = NewTenant("trendyol-stale-transition");
+        var other = NewTenant("trendyol-stale-transition-other");
+        var connection = NewQuestionConnection(tenant);
+        connection.ApiVersion = "V2";
+        const string externalOrderId = "116000000004";
+        RemoteOrder Read(string status, DateTimeOffset at) => new(
+            externalOrderId, externalOrderId, fixture.Now.AddDays(-20), at, "TRY", 100m, 0m, 100m, "{}", "{}", "{}",
+            [new RemoteOrderLine("line-1", "SKU-1", "BC-1", "Test ürün", 1m, 100m, 10m, status)],
+            [new RemotePackage("P-STALE-1", null, status, at, "TRENDYOL_EXPRESS", "7330000000002",
+                [new RemotePackageAllocation("line-1", 1m, 0m, 1m, status == "Delivered" ? 1m : 0m, status == "Returned" ? 1m : 0m)], 100m, 0m, 100m)],
+            "{}");
+
+        await using (var seedDb = fixture.CreateContext())
+        {
+            seedDb.Tenants.AddRange(tenant, other);
+            seedDb.PlatformConnections.Add(connection);
+            await seedDb.SaveChangesAsync();
+        }
+
+        try
+        {
+            async Task SyncAsync(RemoteOrder read, string key)
+            {
+                await using var processorDb = fixture.CreateContext();
+                var processor = new MarketplaceJobProcessor(
+                    processorDb,
+                    null!, null!, null!, null!, new ReadOnlyOrderTestPort(read.Packages[0], read, externalOrderId, directOrderResult: read), null!, null!, null!, null!, null!,
+                    new ConfigurationBuilder().Build(), fixture.TimeProvider);
+                var result = await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.OrderSync,
+                    $$"""{"externalOrderId":"{{externalOrderId}}","full":false}""", key, CancellationToken.None);
+                Assert.True(result.Succeeded, result.ErrorSummary);
+            }
+            async Task<OperationalIssue> IssueAsync()
+            {
+                await using var db = fixture.CreateContext();
+                return await db.OperationalIssues.AsNoTracking().SingleAsync(row => row.TenantId == tenant.Id && row.Code == PackageIngestionSafety.TransitionRejectedCode);
+            }
+            async Task PassAsync(Guid tenantId)
+            {
+                await using var db = fixture.CreateContext();
+                await OrphanedOperationalIssues.ResolveAsync(db, tenantId, DateTimeOffset.UtcNow, 500, 5, OrphanedOperationalIssues.MaintenanceActor, CancellationToken.None);
+            }
+
+            await SyncAsync(Read("Delivered", fixture.Now.AddDays(-20)), "stale-1");
+            await SyncAsync(Read("Shipped", fixture.Now.AddDays(-3)), "stale-2");
+
+            var refused = await IssueAsync();
+            Assert.Equal(IssueStatus.Open, refused.Status);
+            Assert.Equal(PackageIngestionSafety.TransitionRejectedSummary("P-STALE-1", "Delivered", "Shipped"), refused.Summary);
+            Assert.Contains("P-STALE-1", refused.Summary, StringComparison.Ordinal);
+            Assert.Contains("kontrol edin", refused.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("Out-of-order", refused.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("package", refused.Summary, StringComparison.Ordinal);
+
+            // The panel still shows Delivered while the marketplace's latest status is Shipped: the pass leaves it open.
+            await PassAsync(tenant.Id);
+            Assert.Equal(IssueStatus.Open, (await IssueAsync()).Status);
+
+            await SyncAsync(Read("Returned", fixture.Now.AddDays(-1)), "stale-3");
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(ShipmentPackageStatus.Returned, (await db.ShipmentPackages.AsNoTracking().SingleAsync(row => row.TenantId == tenant.Id && row.ExternalPackageId == "P-STALE-1")).Status);
+
+            // Another tenant's pass does not touch it.
+            await PassAsync(other.Id);
+            Assert.Equal(IssueStatus.Open, (await IssueAsync()).Status);
+
+            await PassAsync(tenant.Id);
+            var resolved = await IssueAsync();
+            Assert.Equal(IssueStatus.Resolved, resolved.Status);
+            Assert.NotNull(resolved.ResolvedAt);
+            Assert.EndsWith($"({OrphanedOperationalIssues.MaintenanceActor}): koşul artık geçerli değil — pazaryerinden sonra gelen daha yeni bir durum panelde kabul edildi.", resolved.Summary, StringComparison.Ordinal);
+        }
+        finally
+        {
+            await DeleteInvoiceTestTenantAsync(tenant.Id);
+            await DeleteInvoiceTestTenantAsync(other.Id);
+        }
+    }
+
     // A Trendyol split parent (UnPacked) lists lines beyond what the order still holds; it is not quantity-checked,
     // carries no allocation, and the refusal it caused before is resolved (live: 4080000001 refused 19 times).
     [PostgreSqlFact]

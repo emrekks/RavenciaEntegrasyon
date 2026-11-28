@@ -59,6 +59,14 @@ public static class OrphanedOperationalIssues
         {Connection} IS NOT NULL AND NOT EXISTS (SELECT 1 FROM integration.platform_connections c WHERE c."TenantId" = i."TenantId" AND c."Id" = {Connection} AND c."Status" <> 'DELETED')
         """;
 
+    // package-transition:{package}:{raw}: the package id, and the raw status after it (it may hold ':' itself).
+    private static readonly string TransitionPackage = Uuid(Part(2));
+    private static readonly string TransitionRaw = AfterConnection(PackageIngestionSafety.TransitionIssueKeyPrefix);
+    private static readonly string PackageGone = $"""
+        {KeyStarts(PackageIngestionSafety.TransitionIssueKeyPrefix)} AND {TransitionPackage} IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM sales.shipment_packages p WHERE p."TenantId" = i."TenantId" AND p."Id" = {TransitionPackage})
+        """;
+
     private static string KeyStarts(params string[] prefixes) => "(" + string.Join(" OR ", prefixes.Select(prefix => $"""i."DedupeKey" LIKE '{prefix}%'""")) + ")";
 
     public const string MappingUnmatchedCode = "PRODUCT_MAPPING_UNMATCHED";
@@ -161,6 +169,31 @@ public static class OrphanedOperationalIssues
             AND NOT EXISTS (SELECT 1 FROM catalog.marketplace_variant_links l WHERE l."TenantId" = i."TenantId" AND l."ConnectionId" = {Connection} AND l."VariantId" = {VariantAtThree})
             AND NOT EXISTS (SELECT 1 FROM catalog.channel_listing_profiles p JOIN catalog.channel_listing_variants lv ON lv."TenantId" = p."TenantId" AND lv."ProfileId" = p."Id"
                 WHERE p."TenantId" = i."TenantId" AND p."ConnectionId" = {Connection} AND lv."VariantId" = {VariantAtThree} AND lv."ExternalBarcode" IS NOT NULL)
+            """),
+        // package-transition:{package}:{raw} (OrderIngestionService, 28 Nov 2026): a marketplace status the panel refused. The
+        // package is gone (an order delete or reset): nothing is left to disagree about, for the refusal and the end-state
+        // conflict alike.
+        new("package-gone", PackageIngestionSafety.TransitionRejectedCode, SubjectGone, "kaydın paketi artık yok.", PackageGone),
+        new("package-gone", PackageIngestionSafety.TerminalConflictCode, SubjectGone, "kaydın paketi artık yok.", PackageGone),
+        // A refused status stops being true once the panel accepted a later marketplace status of the same package, recorded
+        // after the refusal and with an event time at least as new as the refused event (its TRANSITION_REJECTED history
+        // row; a refused status observation writes none, so the issue's last sighting stands in). The panel then follows the
+        // marketplace again. Panel-written rows (instant picking, a local unpack) prove nothing about the marketplace, and a
+        // package in manual review still waits for the owner. The end-state conflict is never closed here: it put the
+        // package in manual review, which the owner settles.
+        new("later-status-accepted", PackageIngestionSafety.TransitionRejectedCode, ConditionCleared, "pazaryerinden sonra gelen daha yeni bir durum panelde kabul edildi.", $"""
+            {KeyStarts(PackageIngestionSafety.TransitionIssueKeyPrefix)} AND {TransitionPackage} IS NOT NULL
+            AND EXISTS (SELECT 1 FROM sales.shipment_packages p WHERE p."TenantId" = i."TenantId" AND p."Id" = {TransitionPackage} AND p."Status" <> '{nameof(ShipmentPackageStatus.ManualReview)}')
+            AND EXISTS (SELECT 1 FROM sales.order_status_history h
+                WHERE h."TenantId" = i."TenantId" AND h."PackageId" = {TransitionPackage}
+                  AND h."CanonicalStatus" <> '{PackageIngestionSafety.TransitionRejectedCanonicalStatus}'
+                  AND h."SourceEventId" NOT LIKE 'panel-%' AND h."SourceEventId" NOT LIKE 'instant-picking:%'
+                  AND h."RecordedAt" > i."LastSeenAt"
+                  AND h."OccurredAt" >= COALESCE(
+                      (SELECT max(r."OccurredAt") FROM sales.order_status_history r
+                       WHERE r."TenantId" = i."TenantId" AND r."PackageId" = {TransitionPackage}
+                         AND r."CanonicalStatus" = '{PackageIngestionSafety.TransitionRejectedCanonicalStatus}' AND r."RawStatus" = left({TransitionRaw}, 96)),
+                      i."LastSeenAt"))
             """),
         // stock-projection-offer-invalid:{connection:N}:{variant:N} whose variant and connection exist but the connection holds
         // no offer of the variant any more: the send it was left out of has no offer to carry (24 Nov 2026).
