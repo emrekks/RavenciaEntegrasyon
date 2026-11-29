@@ -138,7 +138,8 @@ describe('a card with variants in the editor', () => {
     expect(labelled('Liste Fiyatı').querySelector('.product-field-error')?.textContent).toBe("Liste Fiyatı 0'dan büyük olmalı.")
     expect(inputOf('Liste Fiyatı').getAttribute('aria-invalid')).toBe('true')
 
-    // Yayınlamaya Devam Et stays on the first step too.
+    // Yayınlamaya Devam Et (on Ürün Varyantları, the step before Yayınlama) goes back to the first step, where the fields are.
+    act(() => { container.querySelector<HTMLButtonElement>('[role="tab"][data-step="3"]')!.click() })
     act(() => { container.querySelector<HTMLButtonElement>('button[aria-label="Yayınlamaya Devam Et"]')!.click() })
     expect(container.querySelector('[data-wizard-step]')!.getAttribute('data-wizard-step')).toBe('1')
   })

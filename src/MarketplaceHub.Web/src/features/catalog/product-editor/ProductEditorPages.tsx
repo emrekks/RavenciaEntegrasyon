@@ -43,6 +43,8 @@ import { EditorSubmitBar } from './EditorSubmitBar'
 import { EditorDialogs } from './EditorDialogs'
 import { EditorWindows } from './EditorWindows'
 import { EditorOptionsSection } from './EditorOptionsSection'
+import { EditorStepTabs } from './EditorStepTabs'
+import { ATTRIBUTES_STEP, INFO_STEP, VARIANTS_STEP, stepErrorCounts } from './editor-steps'
 import { channelTakesListPrice, priceFieldText } from '../quick-price-edit'
 export { BulkVariantPlatformPricingModal } from './BulkVariantPlatformPricingModal'
 export { PublishPlatformCard, cardLookupKey, publishCardState } from './PublishPlatformCard'
@@ -109,12 +111,16 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       if (changes.length) showFeedback('Toplu Düzenleme Uygulandı', `${changes.length} varyantın değerleri tabloya yazıldı. Kalıcı olması için Kaydet’e basın.`, 'success')
     } }} /></Suspense>}
     {variantPlatformPricing && selectedVariantPlatformRow && <BulkVariantPlatformPricingModal row={selectedVariantPlatformRow} rows={variantRows} platforms={selectedVariantPlatformRow.platformStatuses?.length ? selectedVariantPlatformRow.platformStatuses : variantPricingPlatforms} savedDrafts={variantChannelPricing} productName={form.title} modelCode={form.modelCode} filterGroups={variantFilterGroups.filter(group => isColorOptionName(group.name) || isSizeOptionName(group.name))} matchesFilterValue={rowMatchesVariantMediaValue} saving={variantPlatformPricingSaving} onClose={() => setVariantPlatformPricing(null)} onSave={drafts => void saveVariantPlatformPricingMatrix(drafts)} confirmWrites={Boolean(editProductId)} />}
-    {!publishOnly && <div className="product-add-wizardbar"><div className="product-add-stepper"><div className="product-add-steptabs rv-tabs rv-view-tabs" role="tablist" aria-label={editProductId ? 'Ürün düzenleme adımları' : 'Ürün ekleme adımları'}><button type="button" className={wizardStep === 1 ? 'is-active' : ''} role="tab" aria-selected={wizardStep === 1} onClick={() => setWizardStep(1)}><span className="rv-tab-label"><span className="rv-step-num">1</span><span>Ürün Bilgileri<span className="product-step-label-more"> ve Varyantlar</span></span></span></button><button type="button" className={wizardStep === 2 ? 'is-active' : ''} role="tab" aria-selected={wizardStep === 2} onClick={() => setWizardStep(2)}><span className="rv-tab-label"><span className="rv-step-num">2</span><span>Yayınlama</span></span></button></div></div></div>}<form id="product-creation-form" className="product-creation-workspace product-add-workspace" data-wizard-step={wizardStep} aria-busy={editorHydrating || submitting || undefined} inert={editorHydrating || submitting || undefined} onSubmit={submit} onInvalidCapture={handleInvalid} onChange={dismissProductError} noValidate>
-    <div className="product-top-layout">
+    {!publishOnly && <div className="product-add-wizardbar"><div className="product-add-stepper"><EditorStepTabs step={wizardStep} onStep={setWizardStep} errors={stepErrorCounts({ requiredFieldInvalid: editor.requiredFieldInvalid, fieldErrors: editor.fieldErrors, variantCodeIssueSummary: editor.variantCodeIssueSummary })} ariaLabel={editProductId ? 'Ürün düzenleme adımları' : 'Ürün ekleme adımları'} /></div></div>}<form id="product-creation-form" className="product-creation-workspace product-add-workspace" data-wizard-step={wizardStep} aria-busy={editorHydrating || submitting || undefined} inert={editorHydrating || submitting || undefined} onSubmit={submit} onInvalidCapture={handleInvalid} onChange={dismissProductError} noValidate>
+    {/* Each step is a pane kept mounted and only hidden, so a step switch keeps every draft and fetches nothing again. */}
+    <div className="product-top-layout" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}>
       <EditorBasicsSection editor={editor} />
       <EditorPricingSection editor={editor} />
     </div>
-    {wizardStep === 1 && <CategoryAttributeMappingPanel
+    <div className="product-layout-grid" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}><div className="product-main-stack">
+      <EditorMediaSection editor={editor} />
+    </div></div>
+    <div className="product-layout-grid" data-editor-step={ATTRIBUTES_STEP} hidden={wizardStep !== ATTRIBUTES_STEP}><div className="product-main-stack"><CategoryAttributeMappingPanel
       categoryId={form.categoryId}
       categoryLabel={leafCategories.find(item => item.id === form.categoryId)?.path ?? ''}
       requirements={mappedRequirements}
@@ -129,7 +135,10 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       manualWebColorValueId={manualWebColorValueId}
       onToggleWebColorAuto={toggleWebColorAuto}
       onManualWebColorValueChange={setManualWebColorValueId}
-    />}
+    /></div></div>
+    <div className="product-layout-grid" data-editor-step={VARIANTS_STEP} hidden={wizardStep !== VARIANTS_STEP}><div className="product-main-stack">
+      <EditorOptionsSection editor={editor} />
+    </div></div>
     {(() => {
       const row = optionEditRowKey ? variantRows.find(item => item.key === optionEditRowKey) : null
       if (!row) return null
@@ -142,12 +151,6 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
     })()}
     {(marketplaceCodesOpen || marketplaceCodesVariant) && editProductId && <MarketplaceCodesDialog productId={editProductId} rows={variantRows.filter(row => !marketplaceCodesVariant || row.key === marketplaceCodesVariant).map(row => ({ variantId: row.key, label: displayVariantOptionSignature(row.optionSignature, row.options) }))} onClose={() => { setMarketplaceCodesOpen(false); setMarketplaceCodesVariant(null) }} />}
     <DesiCalculatorDialog editor={editor} />
-
-    <div className="product-layout-grid"><div className="product-main-stack">
-      <EditorMediaSection editor={editor} />
-
-      <EditorOptionsSection editor={editor} />
-    </div></div>
 
     <EditorPublishStep editor={editor} />
 
