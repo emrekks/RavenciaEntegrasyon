@@ -41,16 +41,16 @@ html body .app-shell.stitch-shell main .product-add-page .variant-table-head .va
 html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > .variant-option-edit-button { width: 24px; height: 24px; min-width: 24px; min-height: 24px; }
 
 @layer features {
-  .product-add-stepper { max-width: 720px; }
+  .product-add-workspace:not([data-wizard-step="4"]) .product-publish-step { display: none; }
 }
 
 @layer features {
-  .product-add-workspace[data-wizard-step="1"] .product-publish-step { display: none; }
+  .product-add-workspace[data-wizard-step="4"] > :not(.product-publish-step) { display: none; }
 }
 
-@layer features {
-  .product-add-workspace[data-wizard-step="2"] > :not(.product-publish-step) { display: none; }
-}
+/* The panes of the steps not shown (Ürün Bilgileri, Kategori Özellikleri, Ürün Varyantları) stay mounted, hidden: outside
+   the layers, so the layered grid rules of the card groups never show a hidden pane again. */
+.product-add-workspace > [data-editor-step][hidden] { display: none; }
 
 @layer features {
   .product-top-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(340px, .72fr); gap: var(--rv-space-5); align-items: start; }
@@ -836,12 +836,6 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
   max-width: none;
 }
 
-@media (min-width: 1201px) {
-  .app-shell.stitch-shell main .product-add-stepper {
-    width: calc(66.82% - 13.36px);
-  }
-}
-
 .app-shell.stitch-shell main .variant-platform-pricing-matrix-head > strong {
   overflow-wrap: anywhere;
 }
@@ -1234,12 +1228,11 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
   html body .app-shell.stitch-shell main .product-add-page .variant-table-editor > .variant-table-head[data-stuck] { border-radius: 0; }
 }
 
-/* Phones: the product title starts closer to its back arrow (24px column, 6px gap), the first step tab reads "Ürün
-   Bilgileri", and a publish chip keeps a small space between its figure and its word. */
+/* Phones: the product title starts closer to its back arrow (24px column, 6px gap), and a publish chip keeps a small
+   space between its figure and its word. */
 @media (max-width: 760px) {
   html body .app-shell.stitch-shell main .product-page-heading .product-page-heading-copy { grid-template-columns: 24px minmax(0, 1fr); column-gap: 6px; }
   html body .app-shell.stitch-shell main .product-page-heading .product-heading-back { width: 24px; min-width: 24px; justify-content: flex-start; }
-  html body .app-shell.stitch-shell main .product-add-page .product-step-label-more { display: none; }
 }
 
 /* Phones, save bar of a saved product (Kaydet, the quick-update pair, Yayınla): Kaydet takes only the width of its word,
@@ -1338,4 +1331,19 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
 @media (min-width: 1025px) and (max-width: 1200px) {
   html body .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-head > :last-child { position: sticky; right: 0; z-index: 4; background: inherit; box-shadow: -8px 0 8px -8px rgb(0 0 0 / 40%); }
   html body .app-shell.stitch-shell main .product-add-page .variant-table-editor .variant-table-row > :last-child { position: sticky; right: 0; z-index: 2; background: var(--rv-color-surface); box-shadow: -8px 0 8px -8px rgb(0 0 0 / 40%); }
+}
+
+/* Four steps (owner, 29 Nov 2026): the full names while the bar has room, the short names (Bilgiler, Özellikler,
+   Varyantlar, Yayınla) when it is narrower, and on a phone only the numbers of the steps not selected. A step holding red
+   fields carries their count in a red boxed badge, drawn as the tabs' counts (.rv-tab-count). Short selectors: nothing
+   else styles these names. */
+.product-add-stepper { container: product-steps / inline-size; }
+.product-step-label-short { display: none; }
+.product-step-errors { display: inline-grid; min-width: 22px; height: 22px; place-items: center; padding: 0 6px; color: var(--rv-color-danger); border: 1px solid; border-radius: 7px; font-size: 11.5px; font-weight: 500; }
+@container product-steps (max-width: 900px) {
+  .product-step-label-long { display: none; }
+  .product-step-label-short { display: inline; }
+}
+@container product-steps (max-width: 560px) {
+  .product-add-steptabs > :not(.is-active) .product-step-label { display: none; }
 }
