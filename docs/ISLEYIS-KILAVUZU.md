@@ -708,8 +708,11 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   özelliğine yazmaz, `AppDbContext.GiveModelVat / GiveModelCategory / GiveModelWarranty / GiveModelDeliveryDays /
   GiveModelDescription / GiveModelDesi` ile **kartın modeline verir** ve yalnız gösterilen (modelin) değerinden farklıysa verir.
   Kayıt model satırlarını kimlik sırasıyla kilitler, modeli aynı işlemde yazar (`ProductModelLinks.Capture`,
-  `ModelMirror.ApplyAsync`); bir kaydın vermediği alan modele yazılmaz, böylece başka bir kaydın arada yazdığı değer geri
-  dönmez. Yeni kart, nesne başlatıcıdaki değerleriyle (`Product.OpeningOf`) modelini açar ya da modeline getirir. Modelin
+  `ModelMirror.ApplyAsync`); bir kaydın vermediği alan modele yazılmaz. Düzenleyici formun açıldığı andaki tüm ortak
+  alanları gönderir: arada başka bir kayıt modelin bir alanını değiştirdiyse düzenleyicinin kaydı `FAMILY_CHANGED` ile
+  reddedilir (aile sürümleri, `LoadedFamilyVersions`), böylece arada yazılan değer geri dönmez; aile sürümü göndermeyen bir
+  API çağrısı bu korumayı almaz. Verilen değer izlenen karta/varyanta bağlıdır: `ChangeTracker.Clear`, ayırma ya da satırın
+  yeniden yüklenmesi onu düşürür, içe aktarmada her model boş kayıtla başlar; sonraki ilgisiz bir kayda sızmaz. Yeni kart, nesne başlatıcıdaki değerleriyle (`Product.OpeningOf`) modelini açar ya da modeline getirir. Modelin
   aldığı alan için diğer renklerin pazaryeri bağları "düzenlendi" işaretlenir; Ürün Hareketleri kart başına eski (modelin)
   ve yeni değeri yazar. Başarısız bir kayıttan sonra verilen değerler aynı bağlamda yeniden denenince uygulanır. Yeni model
   açan yollar (uzlaştırma, kodu silinen kartın kendi modeli, Marka Listesi sıfırlaması) bulunduğu modelin değerlerini alır;

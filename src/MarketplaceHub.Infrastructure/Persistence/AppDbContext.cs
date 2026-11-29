@@ -209,7 +209,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) ProductModelLinks.SettleFreshModelsAsync(this, models, CancellationToken.None).GetAwaiter().GetResult();
             RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
             if (invoiceProblems is not null) AfterInvoiceSaveAsync(invoiceProblems).GetAwaiter().GetResult();
-            GivenModelFields.Clear(); GivenModelDesis.Clear();
+            ForgetGivenModelFields();
             return saved;
         }
         catch
@@ -270,7 +270,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) await ProductModelLinks.SettleFreshModelsAsync(this, models, cancellationToken);
             await RefreshDeferredModelValuesAsync();
             if (invoiceProblems is not null) await AfterInvoiceSaveAsync(invoiceProblems);
-            GivenModelFields.Clear(); GivenModelDesis.Clear();
+            ForgetGivenModelFields();
             return saved;
         }
         catch
@@ -329,15 +329,60 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     // card (the colour that brings the value, as a written card column did) and the save gives the value to the card's model
     // in its transaction, the model rows locked first (ProductModelLinks.Capture, LockPendingModelsAsync, ModelMirror.ApplyAsync:
     // the model takes it, or keeps its own and reports the colours that brought another, and every other colour's
-    // marketplace links are marked). Ürün Hareketleri records the change per colour (ProductFieldChangeRecorder). Kept
-    // after a save that fails (a retry in the same context applies it), cleared by one that succeeds.
-    internal Dictionary<Guid, (Guid TenantId, ModelMirror.FieldChange Change)> GivenModelFields { get; } = [];
-    internal Dictionary<Guid, (Guid TenantId, Guid ProductId, decimal? Desi)> GivenModelDesis { get; } = [];
+    // marketplace links are marked). Ürün Hareketleri records the change per colour (ProductFieldChangeRecorder).
+    // Bound to the tracker like a changed column (review, 30 Nov 2026): a value is given to a card or variant this context
+    // tracks, belongs to that tracked object, and counts only while the object is still tracked; ChangeTracker.Clear, a
+    // detach or a new object of the same row tracked later drops it, so it never reaches another unit of work's save. A save
+    // that fails keeps it (the same unit of work retried in the same context applies it); one that succeeds clears it.
+    private readonly Dictionary<Guid, (Product Card, ModelMirror.FieldChange Change)> _givenFields = [];
+    private readonly Dictionary<Guid, (ProductVariant Variant, decimal? Desi)> _givenDesis = [];
+    private bool _givenHooked;
+
+    private void HookGiven()
+    {
+        if (_givenHooked) return;
+        _givenHooked = true;
+        // A row tracked again (a reload after Clear, a re-attach) is a new unit of work: an older gift of it goes.
+        ChangeTracker.Tracked += (_, e) =>
+        {
+            if (e.Entry.Entity is Product card && _givenFields.TryGetValue(card.Id, out var gift) && !ReferenceEquals(gift.Card, card)) _givenFields.Remove(card.Id);
+            if (e.Entry.Entity is ProductVariant variant && _givenDesis.TryGetValue(variant.Id, out var desi) && !ReferenceEquals(desi.Variant, variant)) _givenDesis.Remove(variant.Id);
+        };
+        ChangeTracker.StateChanged += (_, e) =>
+        {
+            if (e.NewState != EntityState.Detached) return;
+            if (e.Entry.Entity is Product card && _givenFields.TryGetValue(card.Id, out var gift) && ReferenceEquals(gift.Card, card)) _givenFields.Remove(card.Id);
+            if (e.Entry.Entity is ProductVariant variant && _givenDesis.TryGetValue(variant.Id, out var desi) && ReferenceEquals(desi.Variant, variant)) _givenDesis.Remove(variant.Id);
+        };
+    }
+
+    private bool Tracked(object entity) => Entry(entity).State != EntityState.Detached;
+
+    // The values given to cards and variants still tracked (a gift whose object left the tracker is dropped here).
+    internal Dictionary<Guid, (Guid TenantId, ModelMirror.FieldChange Change)> GivenModelFields
+    {
+        get
+        {
+            foreach (var id in _givenFields.Where(x => !Tracked(x.Value.Card)).Select(x => x.Key).ToList()) _givenFields.Remove(id);
+            return _givenFields.ToDictionary(x => x.Key, x => (x.Value.Card.TenantId, x.Value.Change));
+        }
+    }
+
+    internal Dictionary<Guid, (Guid TenantId, Guid ProductId, decimal? Desi)> GivenModelDesis
+    {
+        get
+        {
+            foreach (var id in _givenDesis.Where(x => !Tracked(x.Value.Variant)).Select(x => x.Key).ToList()) _givenDesis.Remove(id);
+            return _givenDesis.ToDictionary(x => x.Key, x => (x.Value.Variant.TenantId, x.Value.Variant.ProductId, x.Value.Desi));
+        }
+    }
 
     private void Give(Product card, Func<ModelMirror.FieldChange, ModelMirror.FieldChange> give)
     {
-        var current = GivenModelFields.TryGetValue(card.Id, out var gift) ? gift.Change : ModelMirror.FieldChange.None;
-        GivenModelFields[card.Id] = (card.TenantId, give(current));
+        if (!Tracked(card)) throw new InvalidOperationException($"A model field is given to a card this context does not track ({card.Id}).");
+        HookGiven();
+        var current = _givenFields.TryGetValue(card.Id, out var gift) && ReferenceEquals(gift.Card, card) ? gift.Change : ModelMirror.FieldChange.None;
+        _givenFields[card.Id] = (card, give(current));
     }
 
     public void GiveModelVat(Product card, decimal? rate, string? inclusion) => Give(card, x => x with { Vat = true, VatRate = rate, VatInclusion = inclusion });
@@ -345,13 +390,19 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public void GiveModelWarranty(Product card, int? months) => Give(card, x => x with { Warranty = true, WarrantyMonths = months });
     public void GiveModelDeliveryDays(Product card, int? days) => Give(card, x => x with { Delivery = true, DeliveryDays = days });
     public void GiveModelDescription(Product card, string description) => Give(card, x => x with { Description = true, DescriptionText = description });
-    public void GiveModelDesi(ProductVariant variant, decimal? desi) => GivenModelDesis[variant.Id] = (variant.TenantId, variant.ProductId, desi);
 
-    // A writer that drops its tracked changes (ChangeTracker.Clear on a refusal) drops what it gave too.
+    public void GiveModelDesi(ProductVariant variant, decimal? desi)
+    {
+        if (!Tracked(variant)) throw new InvalidOperationException($"A desi is given to a variant this context does not track ({variant.Id}).");
+        HookGiven();
+        _givenDesis[variant.Id] = (variant, desi);
+    }
+
+    // A writer that starts a new unit of work in the same context (an import's next model) or drops its changes.
     public void ForgetGivenModelFields()
     {
-        GivenModelFields.Clear();
-        GivenModelDesis.Clear();
+        _givenFields.Clear();
+        _givenDesis.Clear();
     }
 
     // What the next save gives the card's model (null: nothing), for a writer's "did it change" and Ürün Hareketleri.

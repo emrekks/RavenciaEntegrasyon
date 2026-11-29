@@ -631,7 +631,13 @@ alanlarıdır. Sahip kararı (29 Kas 2026, "Yeniden yaz, sil"): kartlar ve varya
 - Yazıcılar (düzenleyici, Toplu Değer Ata, Excel, dosyadan içe aktarım, pazaryeri içe aktarımı, yeni renk) değeri kart
   özelliğine değil `AppDbContext.GiveModel*` ile modele verir. Kayıt model satırlarını kimlik sırasıyla kilitler, modeli işlem
   içinde yazar (`ModelMirror.ApplyAsync`), renkler arası fark, pazaryeri bağlarının işaretlenmesi ve Ürün Hareketleri eskisi gibi
-  çalışır. Kayıt yalnız değiştirdiği alanları verir; başka bir kaydın arada yazdığı alanı geri yazmaz.
+  çalışır. Kayıt bir alanı yalnız modelin bugünkü değerinden farklıysa verir. Düzenleyici formun açıldığı andaki değerleri
+  gönderir; arada başka bir kayıt modelin bir alanını değiştirdiyse (o rengin sürümü artar) düzenleyicinin kaydı
+  `FAMILY_CHANGED` ile reddedilir, yazılmaz (`LoadedFamilyVersions`); kullanıcı formu yenileyip yeniden kaydeder. Aile
+  sürümlerini göndermeyen bir API çağrısı bu korumayı almaz: gönderdiği değer, arada yazılanın üstüne yazılır.
+- Verilen değer, verildiği izlenen karta/varyanta aittir: `ChangeTracker.Clear`, ayırma (detach) ya da aynı satırın yeniden
+  yüklenmesi onu düşürür; içe aktarmada her model (ve her denemesi) boş kayıtla başlar. Başarısız bir kayıt onu aynı iş
+  biriminin yeniden denemesi için tutar, başarılı kayıt temizler.
 - Okuyucular `EffectiveCatalog` (`CatalogCard`, `CatalogVariant`) okur. Varyantın `Desi` sütunu yalnız modelin desisi boşken
   okunur, yazılmaz.
 - **Marka kartta kalır** (`products.BrandId`): kopya değil, kartın modele bağı (marka + model kodu, uzlaştırma kuralları).

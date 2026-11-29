@@ -955,6 +955,46 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         Assert.False(await db.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Code == "PRODUCT_IMPORT_FAILED"));
     }
 
+    // Review (30 Nov 2026) of KATALOG-14 D5 step C: each model of an import is a unit of work of its own. A model whose save
+    // fails for good leaves its values nowhere (no model, card or Ürün Hareketleri row holds them) and the next model of the
+    // run saves its own; a model retried after a deadlock is written once, as a run without the deadlock writes it.
+    [PostgreSqlFact]
+    public async Task AModelThatFails_LeavesItsValuesNowhere_AndTheNextModelSavesItsOwn()
+    {
+        var seed = await SeedAsync();
+        var failing = new ConflictOnCardTitled("Bordo");
+        await RunAsync(seed, new TrendyolCatalogPort(Read([Spec("Bordo") with { MainId = "MZFAIL", StockCodePrefix = "MZFAIL", Description = "SIZINTI açıklaması." }, Spec("Haki")])), "{\"full\":true}", saveInterceptor: failing, allowImportFailures: true);
+
+        Assert.Equal(2, failing.Thrown);
+        await using var db = fixture.CreateContext();
+        var model = await db.ProductModels.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId);
+        Assert.Equal((ModelCode, "Yumuşak dokulu triko bluz."), (model.ModelCode, model.Description));
+        Assert.Equal([ContentId("Haki")], (await CardsAsync(db, seed)).Keys.ToArray());
+        Assert.All(await EffectiveCatalog.Products(db).Where(row => row.TenantId == seed.TenantId).ToListAsync(), card => Assert.Equal("Yumuşak dokulu triko bluz.", card.Description));
+        Assert.False(await db.ProductChangeEntries.AnyAsync(row => row.TenantId == seed.TenantId && row.NewValue != null && row.NewValue.Contains("SIZINTI")));
+        Assert.True(await db.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Code == "PRODUCT_IMPORT_FAILED" && row.Status == IssueStatus.Open));
+    }
+
+    [PostgreSqlFact]
+    public async Task AModelRetriedAfterADeadlock_IsWrittenOnce_AsARunWithoutTheDeadlockWritesIt()
+    {
+        var specs = Colours.Select(entry => Spec(entry.Colour)).ToList();
+        async Task<(string, string, decimal?, decimal?, long, long)> PullAsync(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? interceptor)
+        {
+            var seed = await SeedAsync();
+            await RunAsync(seed, new TrendyolCatalogPort(Read(specs)), "{\"full\":true}", saveInterceptor: interceptor);
+            await using var db = fixture.CreateContext();
+            var model = await db.ProductModels.AsNoTracking().SingleAsync(row => row.TenantId == seed.TenantId);
+            var cardVersions = await db.Products.AsNoTracking().Where(row => row.TenantId == seed.TenantId).SumAsync(row => row.Version);
+            return (model.Title, model.Description, model.VatRate, model.Desi, model.Version, cardVersions);
+        }
+        var clean = await PullAsync(null);
+        var deadlock = new DeadlockOnProductSave(times: 1);
+        var retried = await PullAsync(deadlock);
+        Assert.Equal(1, deadlock.Thrown);
+        Assert.Equal(clean, retried);
+    }
+
     // A second panel brand, Lavian, mapped to Trendyol brand 789.
     private async Task<Guid> AddLavianAsync(Seed seed)
     {
@@ -1297,7 +1337,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         return new(tenant.Id, connection.Id, brandId, categoryId);
     }
 
-    private async Task<RunStats> RunAsync(Seed seed, TrendyolCatalogPort port, string payload, IReferenceDataPort? references = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? saveInterceptor = null)
+    private async Task<RunStats> RunAsync(Seed seed, TrendyolCatalogPort port, string payload, IReferenceDataPort? references = null, Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor? saveInterceptor = null, bool allowImportFailures = false)
     {
         var counter = new QueryCounter();
         var options = new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")!).AddInterceptors(counter);
@@ -1310,7 +1350,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         var stats = new RunStats(counter.Commands, counter.AttributeReads, clock.Elapsed);
         Assert.True(result.Succeeded, result.ErrorSummary);
         Assert.Equal(0, port.WriteAttempts);
-        Assert.False(await db.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Status == IssueStatus.Open
+        if (!allowImportFailures) Assert.False(await db.OperationalIssues.AnyAsync(row => row.TenantId == seed.TenantId && row.Status == IssueStatus.Open
             && (row.Code == "PRODUCT_IMPORT_FAILED" || row.Code == "PRODUCT_VARIANT_CONFLICT" || row.Code == "PRODUCT_VARIANT_LINK_CONFLICT" || row.Code == "PRODUCT_LINK_CONFLICT" || row.Code == "PRODUCT_BARCODE_CONFLICT")),
             string.Join(" | ", await db.OperationalIssues.AsNoTracking().Where(row => row.TenantId == seed.TenantId).Select(row => row.Code + ": " + row.Summary).ToListAsync()));
         return stats;

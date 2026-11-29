@@ -195,6 +195,63 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
         Assert.True(untouched.Succeeded, untouched.Error?.Message);
     }
 
+    // Review (30 Nov 2026) of KATALOG-14 D5 step C, the reviewer's interleaving: A opens Mavi (warranty 24); B's save of
+    // Bordo gives the model warranty 6; A changes only the description and saves the form as the panel does (every shared
+    // field, the warranty it loaded, the family versions it read). A's save is refused (FAMILY_CHANGED), not written: B's 6
+    // stays. A reopens the form (now showing 6) and saves the description; the 6 still stands.
+    [PostgreSqlFact]
+    public async Task AnEditorSaveOverAWarrantyAnotherSaveChangedMeanwhile_IsRefused_AndTheNewerWarrantyStays()
+    {
+        var tenant = NewTenant("cat-family-warranty");
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            await seed.SaveChangesAsync();
+        }
+        await using var db = fixture.CreateContext();
+        var service = new CatalogService(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
+        var modelCode = $"FW{Guid.NewGuid():N}"[..10].ToUpperInvariant();
+        var mavi = await service.CreateProductAsync(tenant.Id, new CreateProductCommand("Bluz Mavi", "Açıklama", null, null, [new CreateVariantCommand($"{modelCode}-M-L", $"{modelCode}M1", modelCode, new Dictionary<string, string> { ["Renk"] = "Mavi", ["Beden"] = "L" }, DefaultListPrice: 100m, DefaultSalePrice: 100m)], VatRate: 10m, VatInclusion: "INCLUDED"), CancellationToken.None);
+        Assert.True(mavi.Succeeded, mavi.Error?.Message);
+        var maviId = mavi.Value!.Id;
+        var now = DateTimeOffset.UtcNow;
+        var bordo = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Bluz Bordo", Description = "Açıklama", Status = ProductStatus.Draft, VatRate = 10m, VatInclusion = "INCLUDED", CreatedAt = now, UpdatedAt = now };
+        db.Products.Add(bordo);
+        db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = bordo.Id, Sku = $"{modelCode}-B-L", SkuNormalized = $"{modelCode}-B-L", Barcode = $"{modelCode}B1", BarcodeNormalized = $"{modelCode}B1", ModelCode = modelCode, OptionSignature = "Renk: Bordo | Beden: L", DefaultListPrice = 100m, DefaultSalePrice = 100m, Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        await db.ProductModels.Where(x => db.Products.Any(card => card.Id == maviId && card.FamilyId == x.Id)).ExecuteUpdateAsync(set => set.SetProperty(x => x.WarrantyMonths, 24));
+
+        // A opens Mavi.
+        var read = (await service.GetProductAsync(tenant.Id, maviId, CancellationToken.None)).Value!;
+        Assert.Equal(24, read.WarrantyMonths);
+        UpdateProductCommand Form(string description, ProductView loaded) =>
+            new("Bluz Mavi", description, null, null, WarrantyMonths: loaded.WarrantyMonths, FamilySharedFields: [.. ProductFamilySharedFields.All], LoadedFamilyVersions: loaded.FamilyVersions);
+
+        // B saves Bordo with warranty 6 (a writer giving the model the value through Bordo, Bordo's version bumped).
+        var bordoRow = await db.Products.SingleAsync(x => x.Id == bordo.Id);
+        db.GiveModelWarranty(bordoRow, 6);
+        bordoRow.Version++;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(6, (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == maviId)).WarrantyMonths);
+
+        // A changes only the description: refused, nothing written, B's 6 stays.
+        var stale = await service.UpdateProductAsync(tenant.Id, maviId, read.Version, Form("Benim açıklamam", read), CancellationToken.None);
+        Assert.Equal((409, CatalogService.FamilyChangedCode), (stale.Error?.Status, stale.Error?.Code));
+        db.ChangeTracker.Clear();
+        var shown = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == maviId);
+        Assert.Equal(("Açıklama", (int?)6), (shown.Description, shown.WarrantyMonths));
+
+        // A reopens the form and saves the description again: the warranty it now shows (6) is kept.
+        var reread = (await service.GetProductAsync(tenant.Id, maviId, CancellationToken.None)).Value!;
+        var saved = await service.UpdateProductAsync(tenant.Id, maviId, reread.Version, Form("Benim açıklamam", reread), CancellationToken.None);
+        Assert.True(saved.Succeeded, saved.Error?.Message);
+        db.ChangeTracker.Clear();
+        shown = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == bordo.Id);
+        Assert.Equal(("Benim açıklamam", (int?)6), (shown.Description, shown.WarrantyMonths));
+    }
+
     private static Tenant NewTenant(string code)
     {
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };

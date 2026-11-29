@@ -1193,4 +1193,98 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         await saver.SaveChangesAsync().WaitAsync(ConcurrencyTimeout);
         Assert.Equal(20m, (await ModelOfAsync(saver, siyah.Id)).VatRate);
     }
+
+    // Review (30 Nov 2026) of KATALOG-14 D5 step C: a value given to a card belongs to the tracked card. A writer that drops
+    // its unit of work (ChangeTracker.Clear) drops the value too, and the same row loaded again starts clean, so a later,
+    // unrelated save (here a price of a sibling colour) neither writes it to the model nor records an Ürün Hareketleri row.
+    [PostgreSqlFact]
+    public async Task AValueGivenBeforeAClear_ReachesNoLaterSave_NorAReloadedCard()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var mavi = AddCard(db, seed, seed.Ravencia, "MZ910", "Mavi", "Kadın Mavi Etek", 0);
+        var bordo = AddCard(db, seed, seed.Ravencia, "MZ910", "Bordo", "Kadın Bordo Etek", 1);
+        await db.SaveChangesAsync();
+        var before = await ModelOfAsync(db, mavi.Id);
+
+        db.GiveModelDescription(mavi, "SIZINTI");
+        db.GiveModelWarranty(mavi, 99);
+        db.ChangeTracker.Clear();
+        Assert.Throws<InvalidOperationException>(() => db.GiveModelWarranty(mavi, 98));
+
+        var bordoSize = await db.ProductVariants.FirstAsync(x => x.ProductId == bordo.Id);
+        bordoSize.DefaultSalePrice = 555m;
+        Assert.Equal(0, await ProductFieldChangeRecorder.RecordAsync(db, seed.Tenant.Id, ProductChangeSources.Editor, null, "probe", fixture.Now, CancellationToken.None));
+        await db.SaveChangesAsync();
+
+        // The same row loaded again after the clear (a new tracked object) carries nothing of the dropped one.
+        var reloaded = await db.Products.SingleAsync(x => x.Id == mavi.Id);
+        db.GiveModelDescription(reloaded, "SIZINTI 2");
+        db.ChangeTracker.Clear();
+        var maviAgain = await db.Products.SingleAsync(x => x.Id == mavi.Id);
+        var maviSize = await db.ProductVariants.FirstAsync(x => x.ProductId == mavi.Id);
+        maviSize.DefaultSalePrice = 556m;
+        Assert.Null(db.GivenTo(maviAgain.Id));
+        Assert.Equal(0, await ProductFieldChangeRecorder.RecordAsync(db, seed.Tenant.Id, ProductChangeSources.Editor, null, "probe", fixture.Now, CancellationToken.None));
+        await db.SaveChangesAsync();
+
+        var after = await ModelOfAsync(db, mavi.Id);
+        Assert.Equal((before.Description, before.WarrantyMonths, before.Version), (after.Description, after.WarrantyMonths, after.Version));
+        Assert.False(await db.ProductChangeEntries.AnyAsync(x => x.TenantId == seed.Tenant.Id));
+        Assert.Equal(555m, (await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == bordoSize.Id)).DefaultSalePrice);
+    }
+
+    // Ürün Hareketleri end to end (KATALOG-14 D5 step C): a value given to the model is recorded on the colour that brought
+    // it, its old text read from the model; a description whose shown start stays the same says it changed further on.
+    [PostgreSqlFact]
+    public async Task AGivenModelValue_IsRecordedOnTheColour_WithTheModelsOldValue_AndALongDescriptionsNote()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var start = new string('a', 130);
+        var mavi = AddCard(db, seed, seed.Ravencia, "MZ911", "Mavi", "Kadın Mavi Etek", 0, description: $"{start} sonu bir");
+        AddCard(db, seed, seed.Ravencia, "MZ911", "Bordo", "Kadın Bordo Etek", 1, description: $"{start} sonu bir");
+        await db.SaveChangesAsync();
+
+        db.GiveModelDescription(mavi, $"{start} sonu iki");
+        db.GiveModelWarranty(mavi, 24);
+        var written = await ProductFieldChangeRecorder.RecordAsync(db, seed.Tenant.Id, ProductChangeSources.Editor, null, "corr", fixture.Now, CancellationToken.None);
+        await db.SaveChangesAsync();
+
+        var rows = await db.ProductChangeEntries.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Field).ToListAsync();
+        Assert.Equal(2, written);
+        Assert.Equal(
+            [
+                (ProductChangeFields.Description, (string?)"Açıklamanın devamı değişti.", mavi.Id),
+                (ProductChangeFields.Warranty, null, mavi.Id)
+            ],
+            rows.Select(x => (x.Field!, x.Note, x.ProductId)).ToArray());
+        var description = rows[0];
+        Assert.Equal(description.PreviousValue, description.NewValue);
+        // The model's old warranty (a new card opens with 0), not a card copy.
+        Assert.Equal(("0 Ay", "24 Ay"), (rows[1].PreviousValue, rows[1].NewValue));
+        Assert.Equal(($"{start} sonu iki", (int?)24), ((await ModelOfAsync(db, mavi.Id)).Description, (await ModelOfAsync(db, mavi.Id)).WarrantyMonths));
+    }
+
+    // P4 (KATALOG-14 D5 step C): a new colour of a model that exists takes the model's values; the values it was opened
+    // with are not pushed to the model or its other colours.
+    [PostgreSqlFact]
+    public async Task ANewColourOfAnExistingModel_TakesTheModelsValues_AndPushesNoneOfItsOwn()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var mavi = AddCard(db, seed, seed.Ravencia, "MZ912", "Mavi", "Kadın Mavi Etek", 0);
+        await db.SaveChangesAsync();
+        var before = await ModelOfAsync(db, mavi.Id);
+
+        var bordo = AddCard(db, seed, seed.Ravencia, "MZ912", "Bordo", "Kadın Bordo Etek", 1, desi: 4m, description: "Bordonun kendi açıklaması", vat: 20m);
+        await db.SaveChangesAsync();
+
+        var after = await ModelOfAsync(db, mavi.Id);
+        Assert.Equal(before.Id, after.Id);
+        Assert.Equal((before.Description, before.VatRate, before.Desi), (after.Description, after.VatRate, after.Desi));
+        var cards = await EffectiveCatalog.Products(db).Where(x => x.Id == mavi.Id || x.Id == bordo.Id).ToListAsync();
+        Assert.All(cards, card => Assert.Equal((before.Description, before.VatRate), (card.Description, card.VatRate)));
+        Assert.All(await EffectiveCatalog.Variants(db).Where(x => x.ProductId == bordo.Id).ToListAsync(), variant => Assert.Equal(before.Desi, variant.Desi));
+    }
 }

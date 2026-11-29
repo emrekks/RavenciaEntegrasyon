@@ -459,6 +459,9 @@ internal sealed partial class CatalogImportService
             var modelAttempt = 0;
         retryModel:
             modelAttempt++;
+            // KATALOG-14 D5 step C: each model (and each attempt of it) is a unit of work of its own: nothing an earlier one gave
+            // to a model reaches this one's saves.
+            db.ForgetGivenModelFields();
             var attemptCounters = (run.ImportProcessedCount, run.ImportSkippedCount, run.AlreadyInPanelCount, run.NewProductCount, run.NewSizeCount, run.UnaddedSizeCount, run.UnchangedVariantCount);
             List<string> attemptAddedProductIds = [];
             List<string> attemptAddedVariantIds = [];
