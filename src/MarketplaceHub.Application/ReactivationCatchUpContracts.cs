@@ -8,7 +8,8 @@ public enum CatchUpDataKind { Orders, Returns, Questions, Payouts }
 // How the activation's read of one data kind stands, from stored facts only: Read (it ended successfully; for questions
 // and payouts also a completed read after the activation), Failed (its job ended without success and nothing read it
 // since), Running (not finished yet; the note then says so).
-public enum CatchUpReadState { Read, Failed, Running }
+// Unfinished: still not finished a week after the activation, when the note is made final.
+public enum CatchUpReadState { Read, Failed, Running, Unfinished }
 
 // One data kind of a re-activated connection. PauseStart: the kind's own last successful read before the activation (else
 // the moment the connection was set passive). OldestReadable: how far back the activation's read reaches (null: no limit,
@@ -45,8 +46,11 @@ public static class ReactivationCatchUpPolicy
     public const string ActionLabel = "İşlem Takibine Git";
     public const string ConnectionActionLabel = "Entegrasyona Git";
     public const string InactiveCode = "CONNECTION_INACTIVE";
-    // Parts still running after this long are written as running instead of holding the note back.
+    // Parts still running after this long are written as running instead of holding the note back; the same row is
+    // turned into its final form when they end (one row per activation).
     public static readonly TimeSpan Deadline = TimeSpan.FromHours(24);
+    // Parts still not finished this long after the activation are written as unfinished and the note is final.
+    public static readonly TimeSpan FinalDeadline = TimeSpan.FromDays(7);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -108,7 +112,7 @@ public static class ReactivationCatchUpPolicy
     };
 
     public static string Title(IReadOnlyList<CatchUpPart> parts) =>
-        parts.Any(part => part.State == CatchUpReadState.Failed) ? FailedTitle
+        parts.Any(part => part.State is CatchUpReadState.Failed or CatchUpReadState.Unfinished) ? FailedTitle
         : parts.Any(part => part.State == CatchUpReadState.Running) ? RunningTitle
         : DoneTitle;
 
@@ -138,6 +142,7 @@ public static class ReactivationCatchUpPolicy
         return part.State switch
         {
             CatchUpReadState.Failed => $"{label} okunamadı (İşlem Takibi'nden yeniden başlatın)",
+            CatchUpReadState.Unfinished => $"{label} 7 gün içinde tamamlanmadı (İşlem Takibi'nden kontrol edin)",
             CatchUpReadState.Running => part.Kind == CatchUpDataKind.Payouts ? "hakedişler sıradaki finans okumasında tamamlanacak" : $"{label} hâlâ okunuyor",
             _ => part.UncoveredUntil is { } reach
                 ? $"{label} {Day(reach)} sonrası okundu, {Day(part.PauseStart)}–{Day(reach)} arası okunamadı (bu okuma {Day(reach)} öncesine gidemiyor; pazaryeri panelinden kontrol edin)"

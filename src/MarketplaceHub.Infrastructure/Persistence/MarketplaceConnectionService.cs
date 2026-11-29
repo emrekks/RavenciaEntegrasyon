@@ -996,6 +996,10 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         }
         row.OpaqueCursor = ReactivationCatchUpPolicy.Serialize(snapshot);
         row.LastAttemptAt = timeProvider.GetUtcNow();
+        // Open (LastSuccessAt null) until the note is final or the activation is abandoned; LastSliceAt marks a written
+        // "still running" note. A new activation replaces an earlier one that never got its note.
+        row.LastSuccessAt = null;
+        row.LastSliceAt = null;
         row.Version++;
     }
 

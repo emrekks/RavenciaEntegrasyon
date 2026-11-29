@@ -9,6 +9,9 @@ namespace MarketplaceHub.Application.Tests;
 
 // After a reset n11's settlements older than the 45-day list are read once more, back to the store's oldest order, by a
 // cursor of their own; a failing older read never fails the regular one.
+// In the shared collection: its clean-up deletes connections, which raced the scheduler's all-tenant passes of the
+// collection's classes (FK on connection_sync_policies, QueuePhase1A Item3, 29 Nov 2026).
+[Collection("postgres-integration")]
 public sealed class N11SettlementBackfillPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     // 15 Nov 2026 01:00 Istanbul: the regular list starts 1 Oct.

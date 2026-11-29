@@ -204,11 +204,126 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal(0, await NoteCountAsync(tenant.Id));
         await SweepAsync(activatedAt.AddHours(25));
 
+        await using (var check = fixture.CreateContext())
+        {
+            var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+            Assert.Equal((ReactivationCatchUpPolicy.RunningTitle, "WARNING"), (note.Title, note.Severity));
+            Assert.EndsWith("müşteri soruları hâlâ okunuyor; hakedişler sıradaki finans okumasında tamamlanacak.", note.Message);
+            Assert.Contains($"siparişler {Day(activatedAt.AddMonths(-3))} sonrası okundu", note.Message);
+            // The owner reads it; a later pass changes nothing while the rest still runs.
+            await check.PanelNotifications.Where(x => x.Id == note.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, DateTimeOffset.UtcNow));
+        }
+        await SweepAsync(activatedAt.AddHours(26));
+
+        // The question catch-up closes and a finance read completes: the same row turns final, unread again.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.SyncCursors.Where(x => x.TenantId == tenant.Id && x.ResourceType == MarketplaceQuestionService.CatchUpResource).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastModifiedWatermark, (DateTimeOffset?)null));
+            await db.SyncCursors.Where(x => x.TenantId == tenant.Id && x.ResourceType == "FINANCE").ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSuccessAt, activatedAt.AddHours(27)));
+        }
+        await SweepAsync(activatedAt.AddHours(28));
+        await SweepAsync(activatedAt.AddHours(29));
+        await using var final = fixture.CreateContext();
+        var row = await final.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+        Assert.Equal((ReactivationCatchUpPolicy.DoneTitle, "WARNING", (DateTimeOffset?)null), (row.Title, row.Severity, row.ReadAt));
+        Assert.Contains($"müşteri soruları {Day(activatedAt.AddMonths(-3))} sonrası okundu", row.Message);
+        Assert.EndsWith("; hakedişler okundu.", row.Message);
+        Assert.DoesNotContain("hâlâ okunuyor", row.Message);
+        Assert.NotNull((await final.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ResourceType == ReactivationCatchUpPolicy.PauseResource)).LastSuccessAt);
+    }
+
+    // Finding 3 bound: still not finished a week after the activation, the note says so and is final.
+    [PostgreSqlFact]
+    public async Task AReadNeverFinishingIsNamedFinalAfterAWeek()
+    {
+        var (tenant, connection) = await SeedAsync("PAZARAMA");
+        var activatedAt = fixture.Now.AddHours(-1);
+        var disabledAt = activatedAt.AddDays(-20);
+        await SeedPauseAsync(tenant.Id, connection.Id, 8, disabledAt, disabledAt, disabledAt, disabledAt, disabledAt);
+        await SeedReadsAfterAsync(tenant.Id, connection.Id, questionsAt: activatedAt.AddMinutes(1), catchUpOpen: false, financeAt: null);
+        var boot = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:8:";
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PazaramaOrderRecoverySync, boot + "orders", JobStatus.Succeeded, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, boot + "returns", JobStatus.RetryScheduled, activatedAt);
+
+        await SweepAsync(activatedAt.AddDays(8));
         await using var check = fixture.CreateContext();
         var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
-        Assert.Equal((ReactivationCatchUpPolicy.RunningTitle, "WARNING"), (note.Title, note.Severity));
-        Assert.EndsWith("müşteri soruları hâlâ okunuyor; hakedişler sıradaki finans okumasında tamamlanacak.", note.Message);
-        Assert.Contains($"siparişler {Day(activatedAt.AddMonths(-3))} sonrası okundu", note.Message);
+        Assert.Equal((ReactivationCatchUpPolicy.FailedTitle, "WARNING"), (note.Title, note.Severity));
+        Assert.EndsWith("siparişler okundu; iadeler 7 gün içinde tamamlanmadı (İşlem Takibi'nden kontrol edin).", note.Message);
+        Assert.NotNull((await check.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ResourceType == ReactivationCatchUpPolicy.PauseResource)).LastSuccessAt);
+    }
+
+    // Re-review finding 1: an activation without a pause record (made before this release) is never announced; an
+    // activation abandoned (the connection passive again) closes its record without a note.
+    [PostgreSqlFact]
+    public async Task NoPauseRecordOrAnAbandonedActivationGivesNoNote()
+    {
+        var (old, oldConnection) = await SeedAsync("TRENDYOL");
+        var activatedAt = DateTimeOffset.UtcNow.AddDays(-3);
+        await using (var db = fixture.CreateContext())
+            await db.PlatformConnections.Where(x => x.Id == oldConnection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.DisabledAt, activatedAt.AddDays(-30)));
+        var boot = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{oldConnection.Id:N}:5:";
+        await AddJobAsync(old.Id, oldConnection.Id, MarketplaceJobTypes.OrderRecoverySync, boot + "orders", JobStatus.Succeeded, activatedAt);
+        var returns = await AddJobAsync(old.Id, oldConnection.Id, MarketplaceJobTypes.ReturnSync, boot + "returns", JobStatus.Leased, activatedAt);
+        await RecordNoteAsync(old.Id, oldConnection.Id, returns);
+        await SetJobStatusAsync(returns, JobStatus.Succeeded);
+        await SweepAsync(DateTimeOffset.UtcNow);
+        Assert.Equal(0, await NoteCountAsync(old.Id));
+
+        var (abandoned, abandonedConnection) = await SeedAsync("PTTAVM");
+        var disabledAt = DateTimeOffset.UtcNow.AddDays(-9);
+        await SeedPauseAsync(abandoned.Id, abandonedConnection.Id, 2, disabledAt, disabledAt, disabledAt, null, null);
+        await AddJobAsync(abandoned.Id, abandonedConnection.Id, MarketplaceJobTypes.PttAvmOrderRecoverySync, $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{abandonedConnection.Id:N}:2:orders", JobStatus.Succeeded, DateTimeOffset.UtcNow.AddHours(-1));
+        await SetStatusAsync(abandonedConnection.Id, "DISABLED");
+        await SweepAsync(DateTimeOffset.UtcNow);
+        Assert.Equal(0, await NoteCountAsync(abandoned.Id));
+        await using var check = fixture.CreateContext();
+        Assert.NotNull((await check.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == abandoned.Id && x.ResourceType == ReactivationCatchUpPolicy.PauseResource)).LastSuccessAt);
+    }
+
+    // Re-review finding 2: the sweep starts from the open pause records. Nothing pending: one query; an announced
+    // activation (its record closed): one query; one still running within its first day: two.
+    [PostgreSqlFact]
+    public async Task TheSweepCostsOneQueryWhenNothingIsPending()
+    {
+        var (tenant, connection) = await SeedAsync("PTTAVM");
+        Assert.Equal(1, await CountedSweepAsync(tenant.Id));
+
+        var disabledAt = DateTimeOffset.UtcNow.AddDays(-5);
+        await SeedPauseAsync(tenant.Id, connection.Id, 3, disabledAt, disabledAt, disabledAt, null, null);
+        var boot = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:3:";
+        var orders = await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmOrderRecoverySync, boot + "orders", JobStatus.Leased, DateTimeOffset.UtcNow.AddMinutes(-5));
+        Assert.Equal(2, await CountedSweepAsync(tenant.Id));
+
+        await SetJobStatusAsync(orders, JobStatus.Succeeded);
+        await SweepAsync(DateTimeOffset.UtcNow);
+        Assert.Equal(1, await NoteCountAsync(tenant.Id));
+        Assert.Equal(1, await CountedSweepAsync(tenant.Id));
+    }
+
+    private async Task<int> CountedSweepAsync(Guid tenantId)
+    {
+        var counter = new CommandCounter();
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")).AddInterceptors(counter).Options);
+        await ReactivationCatchUpNotice.SweepAsync(db, DateTimeOffset.UtcNow, CancellationToken.None, tenantId);
+        return counter.Count;
+    }
+
+    private sealed class CommandCounter : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public int Count;
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Count);
+            return base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command, Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref Count);
+            return base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     // Finding 5: the last two reads end at the same moment; each sees the other still leased and writes nothing. The
@@ -594,5 +709,6 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         var jobIds = await db.IntegrationJobs.Where(row => seededTenants.Contains(row.TenantId)).Select(row => row.Id).ToListAsync();
         await db.JobAttempts.Where(row => seededTenants.Contains(row.TenantId) || jobIds.Contains(row.JobId)).ExecuteDeleteAsync();
         await db.IntegrationJobs.Where(row => seededTenants.Contains(row.TenantId)).ExecuteDeleteAsync();
+        await db.SyncCursors.Where(row => seededTenants.Contains(row.TenantId) && row.ResourceType == ReactivationCatchUpPolicy.PauseResource).ExecuteDeleteAsync();
     }
 }
