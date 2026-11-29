@@ -734,7 +734,7 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
   const cancelled = row.clientKey.startsWith(cancelledOrderNoticePrefix)
   if (row.clientKey.startsWith(catchUpNoticePrefix)) return catchUpNotification(row, card, previous)
   const invoice = row.clientKey.startsWith(invoiceProblemPrefix)
-  const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=PROBLEM' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
+  const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=REVIEW' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
   const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : fallbackHref
   // Read on the server (another device) is read here; a notice that grew since this browser read it is new again.
   const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false

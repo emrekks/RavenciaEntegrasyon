@@ -551,7 +551,12 @@ public sealed record InvoiceWorkspaceItemView(
     string? SaleReturnNote = null,
     // The invoice's problem state (InvoiceProblemNoticePolicy.StateCode: delivery-failed, retries-stopped, result-unknown,
     // review-required, adjustment-required, creation-refused); null when it needs nothing from the owner.
-    string? InvoiceProblem = null);
+    string? InvoiceProblem = null,
+    // Why the row is in İncelenecekler (InvoiceReviewPolicy: a problem state code, shopify-unconfirmed, fully-returned,
+    // return-document); null when it needs nothing.
+    string? ReviewReason = null,
+    // The owner's "Çözüldü Olarak İşaretle" that holds for the current reason; null when none (or it no longer applies).
+    InvoiceReviewMarkView? ReviewMark = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,
@@ -640,18 +645,10 @@ public sealed record InvoiceWorkspacePageView(
     public bool HasMore { get; init; }
 
     /// <summary>
-    /// "Sorunlu Faturalar": the packages (not hidden, under the list's other filters) whose row status is a problem
-    /// (InvoiceWorkspaceProblemPolicy): creation refused, result unknown, delivery failed or stopped, correction needed.
-    /// The PROBLEM tab lists exactly these rows.
+    /// "İncelenecekler": the packages (not hidden, under the list's other filters) that need the owner's eyes and are not
+    /// marked handled for their current reason (InvoiceReviewPolicy). The REVIEW tab lists exactly these rows.
     /// </summary>
-    public int ProblemCount { get; init; }
-}
-
-// The Faturalar tab of the problem invoices. What a problem invoice is has one definition: InvoiceProblemNoticePolicy.Classify,
-// which the bell notices, the row's InvoiceProblem, the Sorunlu Faturalar card and this tab all read.
-public static class InvoiceWorkspaceProblemPolicy
-{
-    public const string Tab = "PROBLEM";
+    public int ReviewCount { get; init; }
 }
 public sealed record InvoiceLineView(Guid Id, int LineSequence, string Description, string? Sku, string Unit, decimal Quantity, decimal UnitPrice, decimal DiscountAmount, decimal VatRate, decimal VatAmount, decimal LineTotal);
 public sealed record InvoiceDocumentView(Guid Id, string DocumentType, string Sha256, DateTimeOffset CreatedAt);
@@ -674,6 +671,9 @@ public interface IInvoicingBillingService
     Task<InvoiceWorkspacePageView> WorkspacePageAsync(Guid tenantId, InvoiceWorkspacePageQuery query, CancellationToken cancellationToken);
     Task<InvoiceWorkspaceSummaryView> WorkspaceSummaryAsync(Guid tenantId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ConfirmMarketplaceDeliveredAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken);
+    // "Çözüldü Olarak İşaretle" / "İşareti Kaldır" (InvoiceReviewPolicy): a mark only; nothing about the invoice changes.
+    Task<ServiceResult<InvoiceReviewMarkResult>> MarkReviewedAsync(Guid tenantId, Guid userId, InvoiceReviewMarkCommand command, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, IReadOnlyList<Guid>? packageIds, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false);
     Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken);

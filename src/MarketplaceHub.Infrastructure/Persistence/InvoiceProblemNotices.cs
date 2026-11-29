@@ -103,6 +103,12 @@ internal static class InvoiceProblemNotices
         return changes;
     }
 
+    // The owner marked the situation handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): its open notice closes as INFO
+    // with the owner's statement, never as a solved problem. Never throws.
+    internal static Task CloseAsMarkedAsync(AppDbContext db, Guid tenantId, Guid invoiceId, Guid orderId, State state) =>
+        RecordAsync(db, [new Change(tenantId, invoiceId, orderId, null, default, null, null,
+            [(state, new InvoiceProblemNoticePolicy.Closing(InvoiceReviewPolicy.MarkedNoticeTitle, InvoiceReviewPolicy.MarkedText, PanelNotificationSeverities.Info))])]);
+
     // Writes the notices of a save that stood. Never throws: a failure costs the notice, not the invoice flow.
     internal static async Task RecordAsync(AppDbContext db, IReadOnlyList<Change> changes)
     {

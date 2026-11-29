@@ -178,6 +178,21 @@ internal static class InvoicingModelConfiguration
             entity.HasOne<ShipmentPackage>().WithMany().HasForeignKey(x => new { x.TenantId, x.PackageId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
+        // Faturalar › İncelenecekler: the owner's "Çözüldü Olarak İşaretle" (InvoiceReviewMark), one per package. A mark is
+        // only about its package (and invoice): it goes with them, it never holds a delete of either back.
+        builder.Entity<InvoiceReviewMark>(entity =>
+        {
+            entity.ToTable("invoice_review_marks", "billing");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.ReasonKey).HasMaxLength(160);
+            entity.Property(x => x.Note).HasMaxLength(280);
+            entity.Property(x => x.MarkedByName).HasMaxLength(160);
+            entity.HasIndex(x => new { x.TenantId, x.PackageId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.InvoiceId });
+            entity.HasOne<ShipmentPackage>().WithMany().HasForeignKey(x => new { x.TenantId, x.PackageId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Invoice>().WithMany().HasForeignKey(x => new { x.TenantId, x.InvoiceId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<InvoiceSubmissionAttempt>(entity =>
         {
             entity.ToTable("invoice_submission_attempts", "billing");

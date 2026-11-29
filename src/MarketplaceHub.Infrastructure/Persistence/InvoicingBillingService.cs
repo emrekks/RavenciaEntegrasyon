@@ -336,9 +336,13 @@ public sealed partial class InvoicingBillingService(
     {
         var pageSize = request.PageSize is 20 or 50 or 100 or 200 ? request.PageSize : 20;
         var requestedPage = Math.Max(1, request.PageNumber);
-        var normalizedTab = request.Tab.Trim().ToUpperInvariant() is "ALL" or "INVOICED" or "DUE_SOON" or "HIDDEN" or InvoiceWorkspaceProblemPolicy.Tab
-            ? request.Tab.Trim().ToUpperInvariant()
-            : "UNINVOICED";
+        var requestedTab = request.Tab.Trim().ToUpperInvariant();
+        // The first name of İncelenecekler ("Sorunlular", PROBLEM) still opens it.
+        if (requestedTab == InvoiceReviewPolicy.LegacyTab) requestedTab = InvoiceReviewPolicy.Tab;
+        var normalizedTab = requestedTab is "ALL" or "INVOICED" or "DUE_SOON" or "HIDDEN" or InvoiceReviewPolicy.Tab ? requestedTab : "UNINVOICED";
+        // The İncelenecekler reasons are that tab's own "Fatura Durumu" values: the badges and the card count without them.
+        var reviewFilter = request.InvoiceStatus?.Trim() is { } statusValue && IsReviewFilter(statusValue);
+        var statusFreeRequest = request with { InvoiceStatus = null, PlatformCodes = null };
         var hiddenSetting = await db.TenantSettings.AsNoTracking()
             .SingleOrDefaultAsync(setting => setting.TenantId == tenantId && setting.Key == "invoice-workspace-hidden-packages", cancellationToken);
         var hiddenPackageIds = hiddenSetting is null
@@ -362,7 +366,7 @@ public sealed partial class InvoicingBillingService(
         var selectedUninvoiced = 0;
         var selectedInvoiced = 0;
         var selectedDueSoon = 0;
-        var selectedProblem = 0;
+        var selectedReview = 0;
         // Hidden packages the Gizlenenler list can show: an id the setting still holds for a package deleted or left
         // out of the workspace since (a reset, a resync, a disconnected store) is not counted.
         var selectedHidden = 0;
@@ -378,6 +382,7 @@ public sealed partial class InvoicingBillingService(
         var sortedPool = sortKey is null or "" or "DELIVERY_DESC" ? null : new List<WorkspaceCandidate>();
         WorkspaceScanCursor? cursor = null;
         var platformFreeRequest = request with { PlatformCodes = null };
+        var includeMarked = string.Equals(request.InvoiceStatus?.Trim(), InvoiceReviewPolicy.MarkedFilter, StringComparison.Ordinal);
         var platformCounts = workspaceConnections.Values.Select(connection => connection.PlatformCode).Distinct(StringComparer.OrdinalIgnoreCase)
             .ToDictionary(code => code, _ => 0, StringComparer.OrdinalIgnoreCase);
 
@@ -393,7 +398,10 @@ public sealed partial class InvoicingBillingService(
                 // The tab badges count with the list's own filters (search, dates, shipment, cargo, invoice, action,
                 // platform), each under its tab rule, so a badge always equals the list that tab shows.
                 var otherFiltersMatch = MatchesWorkspaceFilters(candidate, platformFreeRequest, searchKey, from, to);
-                if (otherFiltersMatch && platformSelected)
+                // An İncelenecekler reason picked in "Fatura Durumu" narrows that tab's rows only; the badges and the card
+                // count as without it (so the card always equals the unfiltered tab).
+                var countMatch = reviewFilter ? MatchesWorkspaceFilters(candidate, statusFreeRequest, searchKey, from, to) : otherFiltersMatch;
+                if (countMatch && platformSelected)
                 {
                     if (isHidden) selectedHidden++;
                     else
@@ -401,7 +409,7 @@ public sealed partial class InvoicingBillingService(
                         if (IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))) selectedUninvoiced++;
                         else if (!candidate.FullyReturnedWithoutInvoice) selectedInvoiced++;
                         if (candidate.IsDueSoon) selectedDueSoon++;
-                        if (IsWorkspaceProblem(candidate)) selectedProblem++;
+                        if (IsWorkspaceReview(candidate)) selectedReview++;
                     }
                 }
                 if (platformSelected && !isHidden)
@@ -415,9 +423,15 @@ public sealed partial class InvoicingBillingService(
                 shipmentStatuses.Add(candidate.Package.Status.ToString().ToUpperInvariant());
                 if (!string.IsNullOrWhiteSpace(candidate.Package.CargoProviderExternalId))
                     cargoProviders.Add(candidate.Package.CargoProviderExternalId.Trim());
-                invoiceStatuses.Add(WorkspaceInvoiceDisplayStatus(candidate));
+                // The "Fatura Durumu" options are the values the current tab's rows hold under the list's other filters, so
+                // every option is reachable and none returns nothing by construction; İncelenecekler lists its reasons.
+                if (MatchesWorkspaceTab(candidate, normalizedTab, isHidden, includeMarked: true) && platformSelected
+                    && MatchesWorkspaceFilters(candidate, statusFreeRequest, searchKey, from, to))
+                    invoiceStatuses.Add(normalizedTab == InvoiceReviewPolicy.Tab
+                        ? IsReviewMarked(candidate) ? InvoiceReviewPolicy.MarkedFilter : InvoiceReviewPolicy.Filter(WorkspaceReviewReason(candidate)!)
+                        : WorkspaceInvoiceDisplayStatus(candidate));
 
-                if (!otherFiltersMatch || !MatchesWorkspaceTab(candidate, normalizedTab, isHidden)) continue;
+                if (!otherFiltersMatch || !MatchesWorkspaceTab(candidate, normalizedTab, isHidden, includeMarked)) continue;
                 platformCounts[candidate.Connection.PlatformCode] = platformCounts.GetValueOrDefault(candidate.Connection.PlatformCode) + 1;
                 if (!MatchesWorkspacePlatformFilter(request.PlatformCodes, candidate.Connection.PlatformCode)) continue;
                 var resultIndex = filteredCount++;
@@ -447,8 +461,46 @@ public sealed partial class InvoicingBillingService(
         return new(items, filteredCount, pageNumber, pageSize, totalPages, selectedUninvoiced, selectedInvoiced, selectedDueSoon, selectedHidden, selectedTotal, hasPendingMarketplaceInvoices,
             shipmentStatuses.Order(StringComparer.Ordinal).ToArray(), cargoProviders.Order(StringComparer.OrdinalIgnoreCase).ToArray(), invoiceStatuses.Order(StringComparer.Ordinal).ToArray(),
             platformCounts)
-        { ProblemCount = selectedProblem };
+        { ReviewCount = selectedReview };
     }
+
+    // Faturalar › İncelenecekler (InvoiceReviewPolicy): the one definition of a row that needs the owner's eyes. A problem
+    // state of its invoice (the six that also raise bell notices) comes first, then the three row states no notice is raised
+    // for: "İncelenecek" (Shopify), "İade Edildi, Fatura Kesilmez" and "İade Belgesi Gerekli".
+    private static string? WorkspaceReviewReason(WorkspaceCandidate candidate)
+    {
+        if (WorkspaceProblem(candidate) is { } problem) return InvoiceProblemNoticePolicy.StateCode(problem);
+        if (candidate.InvoiceStatus == InvoiceLabelPolicy.ShopifyUnconfirmedInvoiceLabel) return InvoiceReviewPolicy.ShopifyUnconfirmed;
+        if (candidate.FullyReturnedWithoutInvoice) return InvoiceReviewPolicy.FullyReturned;
+        if (candidate.ReturnDocument is { } note && (note.Open || candidate.Mark?.ReasonKey == ReturnDocumentKey(note.Summary))) return InvoiceReviewPolicy.ReturnDocument;
+        return null;
+    }
+
+    // The situation a mark is tied to: the reason, with the invoice's code for a problem state and the note's own words for
+    // "İade Belgesi Gerekli" (a new return changes the note and so the situation).
+    private static string? WorkspaceReviewKey(WorkspaceCandidate candidate)
+    {
+        var reason = WorkspaceReviewReason(candidate);
+        return reason switch
+        {
+            null => null,
+            InvoiceReviewPolicy.ReturnDocument => ReturnDocumentKey(candidate.ReturnDocument!.Summary),
+            InvoiceReviewPolicy.ShopifyUnconfirmed or InvoiceReviewPolicy.FullyReturned => InvoiceReviewPolicy.ReasonKey(reason, null),
+            _ => InvoiceReviewPolicy.ReasonKey(reason, candidate.Invoice?.LastErrorCode)
+        };
+    }
+
+    internal static string ReturnDocumentKey(string summary) =>
+        InvoiceReviewPolicy.ReasonKey(InvoiceReviewPolicy.ReturnDocument, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(summary)))[..16]);
+
+    private static bool IsReviewMarked(WorkspaceCandidate candidate) =>
+        candidate.Mark is { } mark && WorkspaceReviewKey(candidate) is { } key && string.Equals(mark.ReasonKey, key, StringComparison.Ordinal);
+
+    // In İncelenecekler and its card: a reason, and no mark that holds for it.
+    private static bool IsWorkspaceReview(WorkspaceCandidate candidate) => WorkspaceReviewReason(candidate) is not null && !IsReviewMarked(candidate);
+
+    private static bool IsReviewFilter(string value) =>
+        value.StartsWith(InvoiceReviewPolicy.FilterPrefix, StringComparison.Ordinal) || value == InvoiceReviewPolicy.MarkedFilter;
 
     // The row's invoice problem (the panel's one definition, InvoiceProblemNoticePolicy.Classify through
     // InvoiceProblemNotices.StateOf, the same the bell notices read): the Sorunlu Faturalar card counts these rows and the
@@ -459,7 +511,6 @@ public sealed partial class InvoicingBillingService(
             ? InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt)
             : null;
 
-    private static bool IsWorkspaceProblem(WorkspaceCandidate candidate) => WorkspaceProblem(candidate) is not null;
 
     // Ties always fall back to the shipment date and package id so pages stay stable between requests.
     private static IEnumerable<WorkspaceCandidate> OrderWorkspaceCandidates(List<WorkspaceCandidate> candidates, string sort)
@@ -487,7 +538,8 @@ public sealed partial class InvoicingBillingService(
         WorkspaceScanCursor? cursor,
         DateTimeOffset now,
         bool includeCustomerName,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<Guid>? onlyPackageIds = null)
     {
         var operationalConnectionIds = workspaceConnections.Keys.ToArray();
         var shopifyConnectionIds = workspaceConnections.Values
@@ -525,6 +577,13 @@ public sealed partial class InvoicingBillingService(
                             && otherConnection.Id == otherPackage.ConnectionId
                             && (otherConnection.Status == "ACTIVE" || otherConnection.Status == "VERIFIED"))))
             select new { package, order };
+
+        // The rows a mark names, read by the same rules as the list (a mark is made for what the list shows).
+        if (onlyPackageIds is not null)
+        {
+            var only = onlyPackageIds.ToArray();
+            sourceQuery = sourceQuery.Where(source => only.Contains(source.package.Id));
+        }
 
         if (cursor is not null)
         {
@@ -604,6 +663,21 @@ public sealed partial class InvoicingBillingService(
         // Owner's rule of 6 Nov 2026: an order whose every unit came back gets no sale invoice and leaves the lists of
         // work; a partly returned one stays, invoiced for its kept units (InvoiceSaleReturns).
         var returnStates = await InvoiceSaleReturns.StatesAsync(db, tenantId, orderIds, cancellationToken);
+        // İncelenecekler (InvoiceReviewPolicy): the owner's marks of these packages, and the "İade Belgesi Gerekli" notes of
+        // their invoices (open, or resolved by a mark: the mark keeps the row findable while the note says the same).
+        var marks = (await db.InvoiceReviewMarks.AsNoTracking()
+                .Where(mark => mark.TenantId == tenantId && packageIds.Contains(mark.PackageId))
+                .ToListAsync(cancellationToken))
+            .ToDictionary(mark => mark.PackageId);
+        var returnDocumentKeys = selectedInvoiceIds.ToDictionary(InvoiceAdjustmentTracking.ReturnDocumentIssueKey, id => id);
+        var returnDocumentKeyList = returnDocumentKeys.Keys.ToArray();
+        var returnDocuments = returnDocumentKeyList.Length == 0
+            ? new Dictionary<Guid, ReturnDocumentNote>()
+            : (await db.OperationalIssues.AsNoTracking()
+                    .Where(issue => issue.TenantId == tenantId && returnDocumentKeyList.Contains(issue.DedupeKey))
+                    .Select(issue => new { issue.DedupeKey, issue.Summary, issue.Status })
+                    .ToListAsync(cancellationToken))
+                .ToDictionary(issue => returnDocumentKeys[issue.DedupeKey], issue => new ReturnDocumentNote(issue.Summary, issue.Status != IssueStatus.Resolved));
 
         return sourceRows.Select(source =>
         {
@@ -637,9 +711,13 @@ public sealed partial class InvoicingBillingService(
                 0m,
                 includeCustomerName ? InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson) : string.Empty,
                 connection.InvoiceCreationEnabled,
-                returnState);
+                returnState,
+                marks.GetValueOrDefault(package.Id),
+                invoice is null ? null : returnDocuments.GetValueOrDefault(invoice.Id));
         }).ToList();
     }
+
+    private sealed record ReturnDocumentNote(string Summary, bool Open);
 
     // The label of a package whose order came back in full and holds no invoice: no sale invoice is due for it.
     internal const string FullyReturnedNoInvoiceLabel = "IADE_EDILDI_FATURA_KESILMEZ";
@@ -665,7 +743,9 @@ public sealed partial class InvoicingBillingService(
                 connection.Environment));
     }
 
-    private static bool MatchesWorkspaceTab(WorkspaceCandidate candidate, string normalizedTab, bool isHidden) =>
+    // includeMarked: İncelenecekler also lists the rows marked handled for their current reason (its "Çözüldü Olarak
+    // İşaretlenenler" filter); otherwise they have left the tab.
+    private static bool MatchesWorkspaceTab(WorkspaceCandidate candidate, string normalizedTab, bool isHidden, bool includeMarked = false) =>
         normalizedTab switch
         {
             "ALL" => !isHidden,
@@ -674,7 +754,7 @@ public sealed partial class InvoicingBillingService(
             "INVOICED" => !isHidden && !candidate.FullyReturnedWithoutInvoice
                 && !IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate)),
             "DUE_SOON" => !isHidden && candidate.IsDueSoon,
-            InvoiceWorkspaceProblemPolicy.Tab => !isHidden && IsWorkspaceProblem(candidate),
+            InvoiceReviewPolicy.Tab => !isHidden && (includeMarked ? WorkspaceReviewReason(candidate) is not null : IsWorkspaceReview(candidate)),
             _ => !isHidden && IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))
         };
 
@@ -690,8 +770,13 @@ public sealed partial class InvoicingBillingService(
             || string.Equals(candidate.Package.Status.ToString(), request.ShipmentStatus, StringComparison.OrdinalIgnoreCase);
         var cargoMatch = string.IsNullOrWhiteSpace(request.CargoProviderName) || request.CargoProviderName == "ALL"
             || string.Equals(candidate.Package.CargoProviderExternalId?.Trim(), request.CargoProviderName.Trim(), StringComparison.OrdinalIgnoreCase);
-        var invoiceMatch = string.IsNullOrWhiteSpace(request.InvoiceStatus) || request.InvoiceStatus == "ALL"
-            || string.Equals(WorkspaceInvoiceDisplayStatus(candidate), request.InvoiceStatus, StringComparison.OrdinalIgnoreCase);
+        var invoiceStatus = request.InvoiceStatus?.Trim();
+        var invoiceMatch = string.IsNullOrWhiteSpace(invoiceStatus) || invoiceStatus == "ALL"
+            || (invoiceStatus == InvoiceReviewPolicy.MarkedFilter
+                ? IsReviewMarked(candidate)
+                : invoiceStatus.StartsWith(InvoiceReviewPolicy.FilterPrefix, StringComparison.Ordinal)
+                    ? IsWorkspaceReview(candidate) && InvoiceReviewPolicy.Filter(WorkspaceReviewReason(candidate)!) == invoiceStatus
+                    : string.Equals(WorkspaceInvoiceDisplayStatus(candidate), invoiceStatus, StringComparison.OrdinalIgnoreCase));
         var actionMatch = WorkspaceMatchesInvoiceAction(candidate, request.InvoiceAction, request.ProviderHasCredential);
         var platformMatch = MatchesWorkspacePlatformFilter(request.PlatformCodes, candidate.Connection.PlatformCode);
         var dateMatch = (!from.HasValue || candidate.Order.OrderedAt >= from.Value)
@@ -940,7 +1025,9 @@ public sealed partial class InvoicingBillingService(
                 InvoiceLabelPolicy.HandSetInvoiceStatus(candidate.Package.ManualInvoiceStatus),
                 saleReturnScope,
                 saleReturnNote,
-                WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null);
+                WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null,
+                WorkspaceReviewReason(candidate),
+                IsReviewMarked(candidate) && candidate.Mark is { } mark ? new InvoiceReviewMarkView(mark.PackageId, mark.ReasonKey, mark.Note, mark.MarkedByName, mark.MarkedAt) : null);
         }).ToList();
     }
 
@@ -1140,7 +1227,8 @@ public sealed partial class InvoicingBillingService(
     private sealed record WorkspaceCandidate(
         WorkspacePackageProjection Package, WorkspaceOrderProjection Order, WorkspaceConnectionProjection Connection,
         WorkspaceInvoiceProjection? Invoice, string InvoiceStatus, bool CanCreateInvoice, bool IsDueSoon, DateTimeOffset? DeliveredAt,
-        DateTimeOffset? InvoiceDueAt, decimal Amount, string CustomerName, bool InvoiceCreationEnabled, InvoiceSaleReturnState? ReturnState = null)
+        DateTimeOffset? InvoiceDueAt, decimal Amount, string CustomerName, bool InvoiceCreationEnabled, InvoiceSaleReturnState? ReturnState = null,
+        InvoiceReviewMark? Mark = null, ReturnDocumentNote? ReturnDocument = null)
     {
         public string? InvoiceNumber => ResolveInvoiceNumber(Invoice?.InvoiceNumber, Package.MarketplaceInvoiceNumber);
         public bool FullyReturnedWithoutInvoice => InvoiceStatus == FullyReturnedNoInvoiceLabel;

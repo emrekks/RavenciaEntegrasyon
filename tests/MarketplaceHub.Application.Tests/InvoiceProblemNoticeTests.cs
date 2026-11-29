@@ -310,10 +310,14 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             var problems = await Page("PROBLEM");
             var expected = moves.Where(x => x.Expected is not null).ToDictionary(x => x.Order, x => x.Expected!);
             var notices = (await NoticesAsync(seed.TenantId)).ToDictionary(x => moves.Single(move => x.ClientKey.StartsWith($"invoice-problem:{move.Invoice:N}:", StringComparison.Ordinal)).Order, x => x.ClientKey.Split(':')[2]);
-            Assert.Equal(9, all.ProblemCount);
-            Assert.Equal(all.ProblemCount, problems.TotalCount);
+            // İncelenecekler is the wider list (InvoiceReviewPolicy): the card equals the tab's rows, and every state a notice
+            // was raised for is among them (here, with no Shopify or returned order, they are the same set).
+            Assert.Equal(9, all.ReviewCount);
+            Assert.Equal(all.ReviewCount, problems.TotalCount);
             Assert.Equal(expected.OrderBy(x => x.Key, StringComparer.Ordinal), problems.Items.ToDictionary(x => x.OrderNumber, x => x.InvoiceProblem!).OrderBy(x => x.Key, StringComparer.Ordinal));
+            Assert.Equal(expected.OrderBy(x => x.Key, StringComparer.Ordinal), problems.Items.ToDictionary(x => x.OrderNumber, x => x.ReviewReason!).OrderBy(x => x.Key, StringComparer.Ordinal));
             Assert.Equal(expected.OrderBy(x => x.Key, StringComparer.Ordinal), notices.OrderBy(x => x.Key, StringComparer.Ordinal));
+            Assert.Subset(problems.Items.Select(x => x.OrderNumber).ToHashSet(), notices.Keys.ToHashSet());
             Assert.All(all.Items.Where(x => !expected.ContainsKey(x.OrderNumber)), x => Assert.Null(x.InvoiceProblem));
             // The accepted invoice in transit reads "İletiliyor", not "İletilemedi" (display only: its label and actions stay).
             Assert.Contains((await Page("ALL", "FATURA_ISLENIYOR")).Items, x => x.OrderNumber == "IPN-S");
@@ -489,22 +493,124 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
 
             var all = await Page("ALL");
             var problems = await Page("PROBLEM");
-            Assert.Equal(4, all.ProblemCount);
-            Assert.Equal(all.ProblemCount, problems.TotalCount);
-            Assert.Equal(all.ProblemCount, problems.Items.Count);
-            Assert.Equal(problems.ProblemCount, problems.Items.Count);
+            Assert.Equal(4, all.ReviewCount);
+            Assert.Equal(all.ReviewCount, problems.TotalCount);
+            Assert.Equal(all.ReviewCount, problems.Items.Count);
+            Assert.Equal(problems.ReviewCount, problems.Items.Count);
             Assert.Equal(["FATURA_BELIRSIZ", "FATURA_DUZELTME_GEREKLI", "FATURA_PLATFORMA_AKTARILMADI", "FATURA_REDDEDILDI"], problems.Items.Select(x => x.InvoiceStatus).Order(StringComparer.Ordinal));
             // The problems sit in both lists: the correction among the invoiced, the rest among the uninvoiced.
             Assert.Contains((await Page("INVOICED")).Items, x => x.InvoiceStatus == "FATURA_DUZELTME_GEREKLI");
             Assert.Contains((await Page("UNINVOICED")).Items, x => x.InvoiceStatus == "FATURA_PLATFORMA_AKTARILMADI");
             // A notice's link (its order number) finds its row; the count follows the list's filters.
             var one = await Page("PROBLEM", "IPN-C-3");
-            Assert.Equal(1, one.ProblemCount);
+            Assert.Equal(1, one.ReviewCount);
             Assert.Equal("IPN-C-3", Assert.Single(one.Items).OrderNumber);
         }
         finally
         {
             await using (var db = fixture.CreateContext()) await db.TenantSettings.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await DeleteAsync(seed.TenantId);
+        }
+    }
+
+    // Owner, 29 Nov 2026 (İncelenecekler): the tab holds the six problem states and the three row states no tab showed
+    // ("İncelenecek", "İade Edildi, Fatura Kesilmez", "İade Belgesi Gerekli"); the card equals its rows; its "Fatura Durumu"
+    // options are its reasons. "Çözüldü Olarak İşaretle" takes a row out (findable under "Çözüldü Olarak İşaretlenenler"),
+    // closes its notice and issue as the owner's statement, changes nothing about the invoice, and stops holding once the
+    // reason changes; "İşareti Kaldır" brings it back.
+    [PostgreSqlFact]
+    public async Task TheReviewTabHoldsEveryOwnerStateAndAMarkTakesARowOutOnlyForItsReason()
+    {
+        var seed = await SeedAsync("IPN-V", InvoiceStatus.Completed, platformCode: "SHOPIFY");
+        try
+        {
+            var adjustmentInvoice = await AddOrderAsync(seed, "IPN-V-ADJ", InvoiceStatus.Completed, null, "r-vadj", returnInvoiceId: true);
+            await MoveAsync(adjustmentInvoice, invoice => { invoice.Status = InvoiceStatus.AdjustmentRequired; invoice.LastErrorCode = "INVOICE_ADJUSTMENT_REQUIRED"; });
+            var returnInvoice = await AddOrderAsync(seed, "IPN-V-RET", InvoiceStatus.Completed, null, "r-vret", returnInvoiceId: true);
+            await AddOrderAsync(seed, "IPN-V-SHP", null, null, null);
+            var fullPackage = await AddOrderAsync(seed, "IPN-V-FUL", null, null, null);
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = fixture.CreateContext())
+            {
+                var fullOrder = await db.ShipmentPackages.Where(x => x.Id == fullPackage).Select(x => x.OrderId).SingleAsync();
+                db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, OrderId = fullOrder, ExternalLineId = "IPN-V-FUL-line", Sku = "SKU-V", Barcode = "BAR-V", TitleSnapshot = "Ürün", OrderedQuantity = 1, ShippedQuantity = 1, DeliveredQuantity = 1, ReturnedQuantity = 1, UnitPrice = 120m, VatRate = 20m, SourceSnapshotJson = "{}", RawStatus = "Returned", Version = 1 });
+                foreach (var (key, code, summary) in new[] { (InvoiceAdjustmentTracking.AdjustmentIssueKey(adjustmentInvoice), "INVOICE_ADJUSTMENT_REQUIRED", "IPN-V-ADJ düzeltme"), (InvoiceAdjustmentTracking.ReturnDocumentIssueKey(returnInvoice), "INVOICE_RETURN_DOCUMENT_REQUIRED", "IPN-V-RET iade belgesi") })
+                    db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, DedupeKey = key, Code = code, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+                await db.SaveChangesAsync();
+            }
+
+            async Task<InvoiceWorkspacePageView> Page(string tab, string? status = null)
+            {
+                await using var read = fixture.CreateContext();
+                return await Billing(read).WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: tab, InvoiceStatus: status), CancellationToken.None);
+            }
+            var review = await Page("REVIEW");
+            Assert.Equal(review.TotalCount, review.ReviewCount);
+            Assert.Equal(new Dictionary<string, string> { ["IPN-V-ADJ"] = "adjustment-required", ["IPN-V-RET"] = "return-document", ["IPN-V-SHP"] = "shopify-unconfirmed", ["IPN-V-FUL"] = "fully-returned" }.OrderBy(x => x.Key, StringComparer.Ordinal),
+                review.Items.ToDictionary(x => x.OrderNumber, x => x.ReviewReason!).OrderBy(x => x.Key, StringComparer.Ordinal));
+            // Its "Fatura Durumu" options are its reasons, each of which returns its row; the old tab name still opens it.
+            Assert.Equal(["REVIEW:adjustment-required", "REVIEW:fully-returned", "REVIEW:return-document", "REVIEW:shopify-unconfirmed"], review.InvoiceStatuses);
+            foreach (var option in review.InvoiceStatuses) Assert.Single((await Page("REVIEW", option)).Items);
+            Assert.Equal(review.TotalCount, (await Page("PROBLEM")).TotalCount);
+            // Only the problem state raised a notice (notice states ⊆ tab).
+            Assert.Equal(["adjustment-required"], (await NoticesAsync(seed.TenantId)).Select(x => x.ClientKey.Split(':')[2]));
+            // "İncelenecek" stays in Faturalandırılmamışlar too.
+            Assert.Contains((await Page("UNINVOICED")).Items, x => x.OrderNumber == "IPN-V-SHP");
+
+            var packages = review.Items.ToDictionary(x => x.OrderNumber, x => x.PackageId);
+            var userId = Guid.CreateVersion7();
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([packages["IPN-V-ADJ"], packages["IPN-V-RET"], packages["IPN-V-FUL"]], "İade faturasını kendim kestim"), "corr-mark", CancellationToken.None);
+                Assert.Equal(new InvoiceReviewMarkResult(3, 0), result.Value);
+            }
+            var afterMark = await Page("REVIEW");
+            Assert.Equal(["IPN-V-SHP"], afterMark.Items.Select(x => x.OrderNumber));
+            Assert.Equal(1, afterMark.ReviewCount);
+            var marked = await Page("REVIEW", "REVIEW_MARKED");
+            Assert.Equal(["IPN-V-ADJ", "IPN-V-FUL", "IPN-V-RET"], marked.Items.Select(x => x.OrderNumber).Order(StringComparer.Ordinal));
+            Assert.All(marked.Items, x => Assert.Equal("İade faturasını kendim kestim", x.ReviewMark!.Note));
+            Assert.Contains("REVIEW_MARKED", afterMark.InvoiceStatuses);
+            await using (var check = fixture.CreateContext())
+            {
+                // Nothing about the invoice changed; the notice and the issues are closed as the owner's statement.
+                var invoice = await check.Invoices.AsNoTracking().SingleAsync(x => x.Id == adjustmentInvoice);
+                Assert.Equal((InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", 2L), (invoice.Status, invoice.LastErrorCode, invoice.Version));
+                var notice = Assert.Single(await NoticesAsync(seed.TenantId));
+                Assert.Equal(("INFO", "Sahibi Çözüldü Olarak İşaretledi"), (notice.Severity, notice.Title));
+                Assert.Contains("Sahibi çözüldü olarak işaretledi; fatura durumu değişmedi.", notice.Message, StringComparison.Ordinal);
+                Assert.Equal(2, await check.OperationalIssues.CountAsync(x => x.TenantId == seed.TenantId && x.Status == IssueStatus.Resolved));
+                Assert.Equal(3, await check.AuditLogs.CountAsync(x => x.TenantId == seed.TenantId && x.Action == "INVOICE_REVIEW_MARKED" && x.ActorUserId == userId));
+                // The daily adjustment pass does not open the marked return note again while it says the same.
+                await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(check, seed.TenantId, now, CancellationToken.None);
+                await check.SaveChangesAsync();
+                Assert.Equal(IssueStatus.Resolved, (await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.DedupeKey == InvoiceAdjustmentTracking.ReturnDocumentIssueKey(returnInvoice))).Status);
+            }
+
+            // A new reason (the corrected invoice is now in review) is a new situation: the mark no longer holds, the row is back.
+            await MoveAsync(adjustmentInvoice, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = "PLATFORM_INVOICE_ALREADY_PRESENT"; });
+            Assert.Contains((await Page("REVIEW")).Items, x => x.OrderNumber == "IPN-V-ADJ" && x.ReviewReason == "review-required" && x.ReviewMark is null);
+
+            // "İşareti Kaldır" brings a marked row back and opens its issue again.
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, (await Billing(db).ClearReviewMarksAsync(seed.TenantId, userId, [packages["IPN-V-RET"]], "corr-clear", CancellationToken.None)).Value!.Cleared);
+            Assert.Contains((await Page("REVIEW")).Items, x => x.OrderNumber == "IPN-V-RET");
+            await using (var check = fixture.CreateContext())
+            {
+                Assert.Equal(IssueStatus.Open, (await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.DedupeKey == InvoiceAdjustmentTracking.ReturnDocumentIssueKey(returnInvoice))).Status);
+                Assert.Equal(1, await check.AuditLogs.CountAsync(x => x.TenantId == seed.TenantId && x.Action == "INVOICE_REVIEW_MARK_CLEARED"));
+            }
+            // A row that needs nothing cannot be marked.
+            await using (var db = fixture.CreateContext())
+            {
+                var donePackage = await db.ShipmentPackages.Where(x => x.TenantId == seed.TenantId && x.ExternalPackageId == "IPN-V-pkg").Select(x => x.Id).SingleAsync();
+                Assert.Equal(new InvoiceReviewMarkResult(0, 1), (await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([donePackage], null), "corr-none", CancellationToken.None)).Value);
+            }
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext())
+                await db.OperationalIssues.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
             await DeleteAsync(seed.TenantId);
         }
     }
@@ -517,11 +623,11 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         return new InvoicingBillingService(db, new CursorCodec(dataProtection, fixture.TimeProvider), dataProtection, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, null!);
     }
 
-    private async Task<Seed> SeedAsync(string code, InvoiceStatus status, string? errorCode = null, string? reference = "remote", int attempts = 0)
+    private async Task<Seed> SeedAsync(string code, InvoiceStatus status, string? errorCode = null, string? reference = "remote", int attempts = 0, string platformCode = "TRENDYOL")
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}"[..30], DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
-        var marketplace = Connection(tenant.Id, "TRENDYOL", $"Mağaza {code}");
+        var marketplace = Connection(tenant.Id, platformCode, $"Mağaza {code}");
         var provider = Connection(tenant.Id, "TRENDYOL_EFATURAM", "E-Faturam");
         var profile = new LegalEntityProfile { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "profile", ProtectedTaxId = "protected", MaskedTaxId = "E-Faturam", AddressSnapshotJson = "{}", ContactSnapshotJson = "{}", Status = "ACTIVE", CreatedAt = now, UpdatedAt = now };
         var policy = new InvoicePolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProviderConnectionId = provider.Id, TriggerState = "MANUAL_CONFIRMED", PackageScope = "SHIPMENT_PACKAGE", DueRule = "IMMEDIATE", RoundingRule = "LINE_HALF_AWAY_FROM_ZERO", AdjustmentRule = "REJECT_OVER_ONE_KURUS", CreatedAt = now, UpdatedAt = now };

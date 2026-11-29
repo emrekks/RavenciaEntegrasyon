@@ -112,6 +112,22 @@ public static partial class InvoicingEndpoints
             var result = await service.ConfirmMarketplaceDeliveredAsync(tenant.TenantId, orderId, http.TraceIdentifier, http.RequestAborted);
             return result.Succeeded ? Results.Ok(new { confirmed = true }) : Problem(http, result.Error!);
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceConfirmedView>();
+        // Faturalar › İncelenecekler: "Çözüldü Olarak İşaretle" and "İşareti Kaldır" (InvoiceReviewPolicy). Only a mark: the
+        // invoice, its retries and anything sent to E-Faturam or a marketplace stay as they are. The owner and administrators.
+        api.MapPost("/invoice-workspace/review-marks", async (HttpContext http, IInvoicingBillingService service, InvoiceReviewMarkCommand command) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            if (RequireIdempotency(http) is { } missingKey) return missingKey;
+            var result = await service.MarkReviewedAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted);
+            return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceReviewMarkResult>();
+        api.MapPost("/invoice-workspace/review-marks/clear", async (HttpContext http, IInvoicingBillingService service, InvoiceReviewMarkCommand command) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            if (RequireIdempotency(http) is { } missingKey) return missingKey;
+            var result = await service.ClearReviewMarksAsync(tenant.TenantId, tenant.UserId, command.PackageIds, http.TraceIdentifier, http.RequestAborted);
+            return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceReviewClearResult>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/replace-cancelled-invoice", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

@@ -95,6 +95,13 @@ internal static class InvoiceAdjustmentTracking
             var summary = $"{candidate.OrderNumber} siparişinde fatura kesildikten sonra {what}"
                 + (returnedTitles.Count > 0 ? $" ({string.Join(", ", returnedTitles.Take(5))}{(returnedTitles.Count > 5 ? ", …" : string.Empty)})" : string.Empty)
                 + $". {invoice.InvoiceNumber ?? "Kesilen"} faturası iptal edilmedi ve {(invoice.Status == InvoiceStatus.ManualReview ? "incelemede" : "pazaryerine iletilmeye devam ediyor")}; iade edilen ürünler için iade belgesi (gider pusulası veya iade faturası) gerekli.";
+            // The owner marked this very note handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): it stays resolved while
+            // it says the same; a new return changes the note, which is a new situation and opens it again.
+            var markedKey = InvoicingBillingService.ReturnDocumentKey(summary);
+            if (await db.InvoiceReviewMarks.AsNoTracking().AnyAsync(mark => mark.TenantId == tenantId && mark.InvoiceId == invoice.Id && mark.ReasonKey == markedKey, cancellationToken)
+                && await db.OperationalIssues.AsNoTracking().AnyAsync(issue => issue.TenantId == tenantId && issue.DedupeKey == ReturnDocumentIssueKey(invoice.Id)
+                    && issue.Status == IssueStatus.Resolved && issue.Summary == summary, cancellationToken))
+                continue;
             if (await UpsertIssueIfChangedAsync(db, tenantId, ReturnDocumentIssueKey(invoice.Id), InvoiceReturnAdjustmentPolicy.ReturnDocumentRequiredCode, summary, now, cancellationToken))
                 flagged++;
         }

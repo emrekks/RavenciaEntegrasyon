@@ -16,6 +16,11 @@ describe('dashboard operational metric destinations', () => {
     expect(resolveInvoiceTab(new URL(dashboardOperationalLinks.dueInvoices, 'https://panel.ravencia.com').searchParams.get('tab'))).toBe('DUE_SOON')
   })
 
+  it('opens İncelenecekler from its own link and from the old Sorunlular one (tab=PROBLEM)', () => {
+    expect(resolveInvoiceTab('REVIEW')).toBe('REVIEW')
+    expect(resolveInvoiceTab('PROBLEM')).toBe('REVIEW')
+  })
+
   it("opens the day's cancellations in the İptal tab on that cancel date", () => {
     expect(dayCancellationsLink('2026-11-01')).toBe('/orders?status=CANCELLED&cancelFrom=2026-11-01&cancelTo=2026-11-01')
   })

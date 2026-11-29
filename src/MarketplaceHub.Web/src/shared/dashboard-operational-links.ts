@@ -15,12 +15,14 @@ export const dashboardOperationalLinks = {
 export const dayCancellationsLink = (day: string) => `/orders?${new URLSearchParams({ status: 'CANCELLED', cancelFrom: day, cancelTo: day })}`
 
 const returnStatusValues = ['ALL', 'REQUESTED', 'SHIPPING', 'ACTION_REQUIRED', 'APPROVED', 'REJECTED', 'REVIEW', 'DISPUTED', 'SUSPENDED'] as const
-const invoiceTabValues = ['ALL', 'UNINVOICED', 'INVOICED', 'DUE_SOON', 'PROBLEM', 'HIDDEN'] as const
+const invoiceTabValues = ['ALL', 'REVIEW', 'UNINVOICED', 'INVOICED', 'DUE_SOON', 'HIDDEN'] as const
 
 export function resolveReturnStatus(value: string | null) {
   return returnStatusValues.find(status => status === value) ?? 'ALL'
 }
 
 export function resolveInvoiceTab(value: string | null) {
-  return invoiceTabValues.find(tab => tab === value) ?? 'UNINVOICED'
+  // İncelenecekler's first name ("Sorunlular", tab=PROBLEM) still opens it.
+  const requested = value === 'PROBLEM' ? 'REVIEW' : value
+  return invoiceTabValues.find(tab => tab === requested) ?? 'UNINVOICED'
 }

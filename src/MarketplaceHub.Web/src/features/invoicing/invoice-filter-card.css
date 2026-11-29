@@ -10,14 +10,17 @@
   .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-workspace > header > .invoice-page-size { display: none; }
 }
 
-/* Summary cards: the five short cards share one row whenever they fit (from 900 px; below it their titles wrap, so two to a
-   row, the odd last one across the whole row: no dead gap). */
+/* Summary cards: the four short cards share one row whenever they fit (from 900 px; below it their titles wrap, so two by two). */
 @media (min-width: 900px) {
-  :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-@media (max-width: 899.98px) {
-  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics > article:last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
+/* İncelenecekler holding rows: the İadeler alarm card's tone (styles/components/rr-components.css rr-metric-alarm). */
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics > article.rr-metric-alarm { border-color: color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border)); }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics > article.rr-metric-alarm strong { color: var(--rv-color-danger); }
+/* "Çözüldü Olarak İşaretlendi · tarih · kişi": a quiet line under the row's status; the mark dialog's optional note. */
+.invoice-review-mark-line { display: block; color: var(--rv-color-muted); font-size: 12px; }
+.invoice-review-mark-field { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--rv-color-muted); }
+.invoice-review-mark-field textarea { box-sizing: border-box; width: 100%; min-height: 72px; padding: 8px 10px; border: 1px solid var(--rv-color-border); border-radius: 7px; background: var(--rv-color-surface); color: var(--rv-color-ink); font: inherit; resize: vertical; }
 /* Row checkbox: in the left gutter the row keeps for it (padding-left 40), level with the head checkbox and centred on
    the row, not stacked above the platform logo. */
 :root:root body .app-shell.stitch-shell main .invoice-reference-row .invoice-reference-order { position: relative; }

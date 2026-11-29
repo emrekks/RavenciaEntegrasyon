@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { handSetInvoiceStatusPlatforms, localValidationNotice, platformInvoiceCheckAvailable, platformInvoiceCheckUnavailableReason, invoiceAwaitsProviderAnswer, invoiceConfirmResultLabel, invoiceReopenNote, invoiceDetailActionLabel, invoiceEnvironmentLabel, invoiceErrorText, invoiceTypeLabel, manualDeliveryIdempotencyKey, taxpayerStatusLabel, providerAnswerAwaitedStatus, workspaceInvoiceStatusFilterLabel } from './invoice-copy'
+import { invoiceStatusFilterOptionLabel } from './invoice-review-copy'
 import { invoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
 
 import { invoiceStatusLabel, invoiceStatusTone } from '../../shared/status-labels'
@@ -69,6 +70,15 @@ describe('invoice copy', () => {
     expect(workspaceInvoiceStatusFilterLabel('FATURA_BEKLIYOR')).toBe('Fatura Bekliyor')
     expect(invoiceStatusLabel('FATURA_DUZELTME_GEREKLI')).toBe('Fatura Düzeltme Gerekli')
     expect(invoiceStatusTone('FATURA_DUZELTME_GEREKLI')).toBe('warning')
+  })
+
+  it('names İncelenecekler reasons and the marked rows in its Fatura Durumu filter', () => {
+    expect(invoiceStatusFilterOptionLabel('REVIEW:delivery-failed')).toBe('Fatura İletilemedi')
+    expect(invoiceStatusFilterOptionLabel('REVIEW:shopify-unconfirmed')).toBe('İncelenecek')
+    expect(invoiceStatusFilterOptionLabel('REVIEW:fully-returned')).toBe('İade Edildi, Fatura Kesilmez')
+    expect(invoiceStatusFilterOptionLabel('REVIEW:return-document')).toBe('İade Belgesi Gerekli')
+    expect(invoiceStatusFilterOptionLabel('REVIEW_MARKED')).toBe('Çözüldü Olarak İşaretlenenler')
+    expect(invoiceStatusFilterOptionLabel('FATURA_DUZELTME_GEREKLI')).toBe('Düzeltme Gerekiyor')
   })
 
   it('gives every manual delivery attempt its own key, so a retry after a second failure is queued again', () => {

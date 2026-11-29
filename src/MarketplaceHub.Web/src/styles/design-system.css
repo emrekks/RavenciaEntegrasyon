@@ -584,7 +584,6 @@
   .invoice-metric-pending { border-top: 3px solid var(--rv-color-warning); }
   .invoice-metric-due { border-top: 3px solid var(--rv-color-danger); }
   .invoice-metric-complete { border-top: 3px solid var(--rv-color-accent); }
-  .invoice-metric-total { border-top: 3px solid var(--rv-color-primary); }
   .invoice-provider-notice { margin-top: var(--rv-space-4); }
   .invoice-document-upload { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .8fr) auto; align-items: center; gap: var(--rv-space-3); margin-top: var(--rv-space-5); padding-top: var(--rv-space-5); border-top: 1px solid var(--rv-color-border); }
   .invoice-document-upload > div { display: grid; min-width: 0; gap: 2px; }

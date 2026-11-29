@@ -17,7 +17,7 @@ function pageOf(path: string) {
   return after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(params.get('limit') ?? 20) + 1 : 1
 }
 
-const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, totalPages: 1, pageDelayMs: 0 }))
+const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0 }))
 
 vi.mock('../../shared/api', () => ({
   // polling reads go through hubPoll; the fixture answers them like any read
@@ -29,7 +29,7 @@ vi.mock('../../shared/api', () => ({
       const requestedPage = Math.min(apiState.totalPages, pageOf(path))
       if (apiState.pageDelayMs) await new Promise(resolve => setTimeout(resolve, apiState.pageDelayMs))
       // A later page holds other packages (the same rows under other ids), so a pick on page 1 is off screen there.
-      return { items: invoiceFixtures.map(item => requestedPage > 1 ? { ...item, id: `${item.id}-p${requestedPage}`, orderId: `${item.orderId}-p${requestedPage}`, packageId: `${item.packageId}-p${requestedPage}`, orderNumber: `${item.orderNumber}-${requestedPage}` } : { ...item }), totalCount: invoiceFixtures.length * apiState.totalPages, pageNumber: requestedPage, pageSize: 20, totalPages: apiState.totalPages, uninvoicedCount: 3, invoicedCount: 0, dueSoonCount: 3, problemCount: 2, totalPackageCount: 3, hasPendingMarketplaceInvoices: true, shipmentStatuses: ['DELIVERED'], cargoProviders: ['Aras', 'Yurtiçi'], invoiceStatuses: ['FATURA_BEKLIYOR'] }
+      return { items: invoiceFixtures.map(item => requestedPage > 1 ? { ...item, id: `${item.id}-p${requestedPage}`, orderId: `${item.orderId}-p${requestedPage}`, packageId: `${item.packageId}-p${requestedPage}`, orderNumber: `${item.orderNumber}-${requestedPage}` } : { ...item }), totalCount: invoiceFixtures.length * apiState.totalPages, pageNumber: requestedPage, pageSize: 20, totalPages: apiState.totalPages, uninvoicedCount: 3, invoicedCount: 0, dueSoonCount: 3, reviewCount: apiState.reviewCount, totalPackageCount: 3, hasPendingMarketplaceInvoices: true, shipmentStatuses: ['DELIVERED'], cargoProviders: ['Aras', 'Yurtiçi'], invoiceStatuses: ['FATURA_BEKLIYOR'] }
     }
     if (path === '/invoice-workspace/manual-status') {
       const body = JSON.parse(String(init?.body)) as { status: string; packageIds: string[] }
@@ -40,6 +40,11 @@ vi.mock('../../shared/api', () => ({
       const body = JSON.parse(String(init?.body)) as { packageIds: string[]; hidden: boolean }
       apiState.hiddenRequests.push(body)
       return { updatedCount: body.packageIds.length }
+    }
+    if (path === '/invoice-workspace/review-marks' || path === '/invoice-workspace/review-marks/clear') {
+      const body = JSON.parse(String(init?.body)) as { packageIds: string[] }
+      apiState.reviewRequests.push({ path, body, key: (init?.headers as Record<string, string>)['Idempotency-Key'] })
+      return path.endsWith('/clear') ? { cleared: body.packageIds.length } : { marked: body.packageIds.length, skipped: 0 }
     }
     if (path.endsWith('/order-sync-jobs')) {
       apiState.orderSyncRequests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null })
@@ -83,6 +88,8 @@ beforeEach(async () => {
   apiState.orderSyncRequests = []
   apiState.reconcileRequests = []
   apiState.hiddenRequests = []
+  apiState.reviewRequests = []
+  apiState.reviewCount = 2
   apiState.totalPages = 1
   apiState.pageDelayMs = 0
   container = document.createElement('div')
@@ -113,11 +120,11 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     const card = (name: string) => container.querySelector<HTMLElement>(`.invoice-reference-metrics .${name}`)!
     const activeTab = () => container.querySelector('.invoice-reference-tabs [aria-selected="true"], .invoice-reference-tabs .is-active')?.textContent ?? ''
     expect(card('invoice-metric-due').getAttribute('aria-pressed')).toBe('true')
-    expect(card('invoice-metric-total').getAttribute('aria-pressed')).toBe('false')
-    act(() => card('invoice-metric-total').click())
+    expect(card('invoice-metric-review').getAttribute('aria-pressed')).toBe('false')
+    act(() => card('invoice-metric-review').click())
     await settle()
-    expect(activeTab()).toContain('Tümü')
-    expect(card('invoice-metric-total').getAttribute('aria-pressed')).toBe('true')
+    expect(activeTab()).toContain('İncelenecekler')
+    expect(card('invoice-metric-review').getAttribute('aria-pressed')).toBe('true')
     expect(card('invoice-metric-due').getAttribute('aria-pressed')).toBe('false')
     act(() => { card('invoice-metric-pending').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
     await settle()
@@ -130,17 +137,128 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(activeTab()).toContain('Süresi Yaklaşanlar')
   })
 
-  // Owner, 29 Nov 2026: the problem invoices of both lists in one card, in the same design as the others, opening its tab.
-  it('counts the problem invoices in a card of their own that opens the Sorunlular tab', async () => {
-    const card = container.querySelector<HTMLElement>('.invoice-reference-metrics .invoice-metric-problem')!
-    expect(card.querySelector('small')?.textContent).toBe('Sorunlu Faturalar')
-    expect(card.querySelector('strong')?.textContent).toBe('2')
+  // Owner, 29 Nov 2026: four cards, Toplam Paket gone (the total stays on the Tümü badge); İncelenecekler is the fourth,
+  // red while it holds rows, and opens its tab.
+  it('shows İncelenecekler as the fourth card, red while it holds rows, opening its tab', async () => {
+    const card = () => container.querySelector<HTMLElement>('.invoice-reference-metrics .invoice-metric-review')!
     expect([...container.querySelectorAll('.invoice-reference-metrics > article')].map(item => item.querySelector('small')?.textContent))
-      .toEqual(['Fatura Bekleyen', 'Süresi Yaklaşan', 'Sorunlu Faturalar', 'Faturalandırılan', 'Toplam Paket'])
-    act(() => card.click())
+      .toEqual(['Fatura Bekleyen', 'Süresi Yaklaşan', 'Faturalandırılan', 'İncelenecekler'])
+    expect(card().querySelector('strong')?.textContent).toBe('2')
+    expect(card().classList.contains('rr-metric-alarm')).toBe(true)
+    act(() => card().click())
     await settle()
-    expect(card.getAttribute('aria-pressed')).toBe('true')
-    expect(apiState.pageRequests.at(-1)).toContain('tab=PROBLEM')
+    expect(card().getAttribute('aria-pressed')).toBe('true')
+    expect(apiState.pageRequests.at(-1)).toContain('tab=REVIEW')
+
+    apiState.reviewCount = 0
+    await act(async () => { await client.refetchQueries() })
+    await settle()
+    expect(card().querySelector('strong')?.textContent).toBe('0')
+    expect(card().classList.contains('rr-metric-alarm')).toBe(false)
+  })
+
+  it('orders the tabs Tümü · İncelenecekler · Faturalandırılmamışlar · Faturalandırılmışlar · Süresi Yaklaşanlar, Gizlenenler under Diğer', () => {
+    const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
+    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Faturalandırılmamışlar', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'Diğer'])
+    expect(labels.some(label => label.includes('Gizlenenler'))).toBe(false)
+  })
+
+  it('opens İncelenecekler from its old Sorunlular link (tab=PROBLEM)', async () => {
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter key="legacy" initialEntries={['/invoices?tab=PROBLEM']}><InvoicesPage /></MemoryRouter></QueryClientProvider>) })
+    await settle()
+    await settle()
+    expect(apiState.pageRequests.at(-1)).toContain('tab=REVIEW')
+    expect(container.querySelector('.invoice-reference-workspace > header h2')?.textContent).toBe('İncelenecekler')
+  })
+
+  // Owner, 29 Nov 2026: "Çözüldü Olarak İşaretle" is a mark only; the window says so and the request carries nothing else.
+  it('marks a row handled from its menu after the confirmation, and takes a mark back', async () => {
+    const base = { ...invoiceFixtures[2], invoiceId: 'invoice-r', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false }
+    const rows = [
+      { ...base, id: 'inv-rv', orderId: 'order-rv', packageId: 'ty-package-rv', orderNumber: 'TY-REVW', invoiceProblem: 'creation-refused', reviewReason: 'creation-refused', reviewMark: null },
+      { ...base, id: 'inv-mk', orderId: 'order-mk', packageId: 'ty-package-mk', orderNumber: 'TY-MARK', invoiceProblem: 'creation-refused', reviewReason: 'creation-refused', reviewMark: { packageId: 'ty-package-mk', reasonKey: 'creation-refused:EFATURAM_REQUEST_REJECTED', note: 'Portalda kesildi.', markedByName: 'Test Sahibi', markedAt: '2026-11-20T09:15:00Z' } }
+    ]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const row = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+      const menuItems = (number: string) => {
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      }
+      expect(row('TY-MARK').querySelector('.invoice-review-mark-line')?.textContent).toMatch(/^Çözüldü Olarak İşaretlendi · .+ · Test Sahibi$/)
+      expect(row('TY-REVW').querySelector('.invoice-review-mark-line')).toBeNull()
+
+      // A row without a review reason offers neither.
+      const plain = menuItems('SH-1001').map(item => item.textContent ?? '')
+      expect(plain.some(text => text.includes('Çözüldü Olarak İşaretle') || text.includes('İşareti Kaldır'))).toBe(false)
+      act(() => row('SH-1001').querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+
+      const open = menuItems('TY-REVW')
+      expect(open.some(item => item.textContent?.includes('İşareti Kaldır'))).toBe(false)
+      act(() => open.find(item => item.textContent?.includes('Çözüldü Olarak İşaretle'))!.click())
+      await settle()
+      const dialog = document.body.querySelector<HTMLElement>('.invoice-review-mark-modal')!
+      expect(dialog.textContent).toContain('Bu yalnız bir işarettir; fatura durumunu değiştirmez, pazaryerine ya da E-Faturam\'a bir şey göndermez.')
+      expect(dialog.textContent).toContain('TY-REVW')
+      expect(apiState.reviewRequests).toEqual([])
+      const note = dialog.querySelector<HTMLTextAreaElement>('textarea')!
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(note, '  Portalda kestim.  ')
+        note.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === 'Çözüldü Olarak İşaretle')!.click())
+      await settle()
+      expect(apiState.reviewRequests).toHaveLength(1)
+      expect(apiState.reviewRequests[0]).toMatchObject({ path: '/invoice-workspace/review-marks', body: { packageIds: ['ty-package-rv'], note: 'Portalda kestim.' } })
+      expect(apiState.reviewRequests[0].key).toMatch(/^invoice-review-mark/)
+      expect(document.body.querySelector('.invoice-review-mark-modal')).toBeNull()
+
+      const marked = menuItems('TY-MARK')
+      expect(marked.some(item => item.textContent?.includes('Çözüldü Olarak İşaretle'))).toBe(false)
+      act(() => marked.find(item => item.textContent?.includes('İşareti Kaldır'))!.click())
+      await settle()
+      expect(apiState.reviewRequests.at(-1)).toMatchObject({ path: '/invoice-workspace/review-marks/clear', body: { packageIds: ['ty-package-mk'] } })
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
+  it('offers the bulk mark and its undo on the İncelenecekler tab only, for the rows they fit', async () => {
+    const base = { ...invoiceFixtures[2], invoiceId: 'invoice-r', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false }
+    const rows = [
+      { ...base, id: 'inv-b1', orderId: 'order-b1', packageId: 'ty-package-b1', orderNumber: 'TY-BLK1', reviewReason: 'adjustment-required', reviewMark: null },
+      { ...base, id: 'inv-b2', orderId: 'order-b2', packageId: 'ty-package-b2', orderNumber: 'TY-BLK2', reviewReason: 'adjustment-required', reviewMark: { packageId: 'ty-package-b2', reasonKey: 'adjustment-required:X', note: null, markedByName: null, markedAt: '2026-11-20T09:15:00Z' } }
+    ]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const toolbar = () => container.querySelector('.invoice-reference-bulk-toolbar')?.textContent ?? ''
+      const pickAll = () => act(() => container.querySelector<HTMLInputElement>('[aria-label="Bu sayfadaki tüm siparişleri seç"]')!.click())
+      pickAll()
+      await settle()
+      // Süresi Yaklaşanlar: no review action even with review rows picked.
+      expect(toolbar()).not.toContain('Çözüldü Olarak İşaretle')
+      act(() => container.querySelector<HTMLElement>('.invoice-reference-metrics .invoice-metric-review')!.click())
+      await settle()
+      pickAll()
+      await settle()
+      expect(toolbar()).toContain('Çözüldü Olarak İşaretle (1)')
+      expect(toolbar()).toContain('İşareti Kaldır (1)')
+      act(() => button('Çözüldü Olarak İşaretle (1)').click())
+      await settle()
+      const dialog = document.body.querySelector<HTMLElement>('.invoice-review-mark-modal')!
+      act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === 'Çözüldü Olarak İşaretle')!.click())
+      await settle()
+      expect(apiState.reviewRequests.at(-1)).toMatchObject({ path: '/invoice-workspace/review-marks', body: { packageIds: ['ty-package-b1'], note: null } })
+      act(() => button('İşareti Kaldır (1)').click())
+      await settle()
+      expect(apiState.reviewRequests.at(-1)).toMatchObject({ path: '/invoice-workspace/review-marks/clear', body: { packageIds: ['ty-package-b2'] } })
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
   })
 
   it('shows recognizable labels for structured address fields in invoice details', async () => {

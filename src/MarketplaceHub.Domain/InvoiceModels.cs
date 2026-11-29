@@ -271,3 +271,23 @@ public sealed class MarketplaceDeliveryState
     public DateTimeOffset? CompletedAt { get; set; }
     public long Version { get; set; } = 1;
 }
+
+/// <summary>
+/// "Çözüldü Olarak İşaretle" (owner, 29 Nov 2026): the owner's statement that he handled a row of Faturalar › İncelenecekler
+/// (issued a return document himself, checked the marketplace...). Only a mark: it never changes the invoice, its retries or
+/// anything sent to a provider or marketplace. It holds for the exact situation it was made for (ReasonKey: the row's review
+/// reason and code); once the row's reason differs the mark no longer applies and the row is listed again. One per package;
+/// removing the mark deletes the row. Both are audited (AuditLog).
+/// </summary>
+public sealed class InvoiceReviewMark
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid PackageId { get; set; }
+    public Guid? InvoiceId { get; set; }
+    public required string ReasonKey { get; set; }
+    public string? Note { get; set; }
+    public Guid MarkedByUserId { get; set; }
+    public string? MarkedByName { get; set; }
+    public DateTimeOffset MarkedAt { get; set; }
+}
