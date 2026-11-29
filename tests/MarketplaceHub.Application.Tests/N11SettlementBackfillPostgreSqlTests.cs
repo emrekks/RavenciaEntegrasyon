@@ -56,6 +56,39 @@ public sealed class N11SettlementBackfillPostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // A pause longer than the 45-day list (a passive connection, 29 Nov 2026): a day settled meanwhile lies between the
+    // regular list and the oldest day the finished history read reached. The history read walks down from the regular list
+    // once more (days already read are skipped) and stores it.
+    [PostgreSqlFact]
+    public async Task A_day_settled_during_a_long_pause_is_read_by_walking_the_history_again()
+    {
+        var (tenant, connection) = await SeedAsync();
+        try
+        {
+            var before = Now.AddDays(-100);
+            await using (var db = fixture.CreateContext())
+            {
+                // The history read had finished before the pause (it reached the oldest order); the last settlement read too.
+                db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = N11SettlementSyncJobHandler.BackfillResource, LastModifiedWatermark = new DateTimeOffset(2026, 8, 10, 21, 0, 0, TimeSpan.Zero), LastSuccessAt = before, Version = 1 });
+                db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "FINANCE", LastSuccessAt = before, Version = 1 });
+                await db.SaveChangesAsync();
+            }
+            var port = new Port();
+            port.Days[new DateOnly(2026, 9, 14)] = "470000002";
+
+            JobOutcome outcome;
+            var runs = 0;
+            do outcome = await RunAsync(tenant.Id, connection.Id, port);
+            while (outcome.Result.Continues && ++runs < 5);
+            Assert.True(outcome.Result.Succeeded, outcome.Result.ErrorSummary);
+            Assert.Equal(["470000002:20260914"], await IdsAsync(tenant.Id));
+        }
+        finally
+        {
+            await CleanAsync(tenant.Id);
+        }
+    }
+
     // ISLEYICI-7 (16 Nov 2026): a day list or a day's lines that reach the page cap with pages left end the run with
     // N11_SETTLEMENT_PAGE_CAP; the day is not stored, so it is not taken as read.
     [PostgreSqlTheory]

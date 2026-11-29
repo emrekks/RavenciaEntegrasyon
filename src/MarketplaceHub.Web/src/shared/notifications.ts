@@ -176,7 +176,9 @@ const historyLimit = 20
 export const newOrderNoticePrefix = 'new-orders:'
 export const cancelledOrderNoticePrefix = 'cancelled-orders:'
 export const jobAlertPrefix = 'job-alert:'
-const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix] as const
+// "Pasif Dönem Okuması Tamamlandı" (ReactivationCatchUpPolicy): one per connection made active again after a pause.
+export const catchUpNoticePrefix = 'connection-catchup:'
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix] as const
 
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
@@ -721,6 +723,7 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
   const card = newOrderCard(row.payload)
   const alert = row.clientKey.startsWith(jobAlertPrefix)
   const cancelled = row.clientKey.startsWith(cancelledOrderNoticePrefix)
+  if (row.clientKey.startsWith(catchUpNoticePrefix)) return catchUpNotification(row, card, previous)
   const fallbackHref = alert ? '/jobs' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
   const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : fallbackHref
   // Read on the server (another device) is read here; a notice that grew since this browser read it is new again.
@@ -742,6 +745,31 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     storeName: text(row.storeName, 120),
     subject: readSubject(card.subject),
     items: readSubjects(card.items),
+    groupKey: row.clientKey.slice(0, 200),
+    recorded: true,
+    source: 'Otomatik'
+  }
+}
+
+// The catch-up note after a passive connection was made active again: a warning when a period could not be read or write
+// jobs were stopped meanwhile (it then leads to İşlem Takibi filtered to them), otherwise information leading to the
+// connection.
+function catchUpNotification(row: NewOrderNoticeRow, card: Record<string, unknown>, previous?: AppNotification): AppNotification {
+  const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : '/integrations'
+  const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false
+  return {
+    id: row.clientKey.slice(0, 120),
+    message: row.message,
+    kind: row.severity?.toUpperCase() === 'WARNING' ? 'warning' : 'info',
+    createdAt: row.createdAt,
+    read,
+    href,
+    actionLabel: text(row.actionLabel, 80) ?? 'Entegrasyona Git',
+    title: text(row.title, 80) ?? 'Pasif Dönem Okuması Tamamlandı',
+    operation: 'Bağlantı',
+    platformCode: text(row.platformCode, 40)?.toUpperCase(),
+    connectionId: text(card.connectionId, 80),
+    storeName: text(row.storeName, 120),
     groupKey: row.clientKey.slice(0, 200),
     recorded: true,
     source: 'Otomatik'

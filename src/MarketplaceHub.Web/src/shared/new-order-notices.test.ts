@@ -174,6 +174,20 @@ describe('cancelled orders in the bell', () => {
     expect(byPrefix('new-orders:')[0].id).toBe('new-orders:c1:24')
   })
 
+  it('adds the catch-up note of a re-activated connection, a warning leading to the stopped jobs or information leading to the connection', () => {
+    const note: NewOrderNoticeRow = {
+      clientKey: 'connection-catchup:c1:4', severity: 'WARNING', title: 'Pasif Dönem Okuması Tamamlandı',
+      message: 'Trendyol bağlantısı 01.07.2026 tarihinden beri okunmuyordu; etkinleştirmeden sonraki okuma tamamlandı. Pasifken durdurulan 2 işlem: Paket Durumu Gönderimi (2); kendiliğinden yeniden gönderilmez, İşlem Takibi\'nden elle Tekrar Gönder gerekir.',
+      href: '/jobs?yon=yazma&statu=BLOCKED&aralik=tum&ara=CONNECTION_INACTIVE&platform=trendyol', actionLabel: 'İşlem Takibine Git', platformCode: 'TRENDYOL', storeName: 'Deneme Mağaza',
+      createdAt: '2026-11-29T09:00:00Z', updatedAt: '2026-11-29T09:00:00Z', readAt: null, payload: null
+    }
+    expect(syncNewOrderNotices([note])).toBe(true)
+    expect(byPrefix('connection-catchup:')[0]).toMatchObject({ kind: 'warning', title: 'Pasif Dönem Okuması Tamamlandı', href: note.href, actionLabel: 'İşlem Takibine Git', operation: 'Bağlantı', platformCode: 'TRENDYOL', read: false, source: 'Otomatik' })
+    localStorage.clear()
+    syncNewOrderNotices([{ ...note, severity: 'INFO', href: null, actionLabel: null }])
+    expect(byPrefix('connection-catchup:')[0]).toMatchObject({ kind: 'info', href: '/integrations', actionLabel: 'Entegrasyona Git' })
+  })
+
   it('gives up read entries of a kind before an unread one', () => {
     const row = (index: number, read: boolean): NewOrderNoticeRow => ({
       ...cancellation, clientKey: `cancelled-orders:c1:${index}`, message: `iptal ${index}`, readAt: read ? '2026-11-28T10:00:00Z' : null,

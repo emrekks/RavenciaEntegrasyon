@@ -53,13 +53,20 @@ internal sealed partial class OrderIngestionService
     // Whether the store's order read has completed once since its cursor was (re)created: not a new store, nor the sliced
     // re-import after Tam Sıfırlama or a deleted connection. Read from the stored cursor once per store and run, before the
     // run's own completion is recorded. A failed read only leaves the order unannounced.
+    // A connection made active again after a pause keeps its cursor (and its old LastSuccessAt), so it also counts as
+    // catching up until the activation's full order read has ended successfully, or else until an order read completed
+    // after the activation (owner, 29 Nov 2026): otherwise a read after a failed or still-running catch-up announced
+    // every order and cancellation of the pause. The cursor's data position is not touched.
     private async Task<bool> StoreCaughtUpAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         if (run.NewOrderNoticeCaughtUp.TryGetValue(connectionId, out var caughtUp)) return caughtUp;
         try
         {
-            caughtUp = await db.SyncCursors.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && x.ResourceType == NewOrderNoticePolicy.CaughtUpCursor && x.LastSuccessAt != null, cancellationToken);
+            var lastCompleted = await db.SyncCursors.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == NewOrderNoticePolicy.CaughtUpCursor && x.LastSuccessAt != null)
+                .Select(x => x.LastSuccessAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            caughtUp = lastCompleted is { } completed && !await ReactivationCatchingUpAsync(tenantId, connectionId, completed, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -67,5 +74,19 @@ internal sealed partial class OrderIngestionService
         }
         run.NewOrderNoticeCaughtUp[connectionId] = caughtUp;
         return caughtUp;
+    }
+
+    // True while the latest activation after the store's last completed order read has a full order read that has not
+    // ended successfully (queued, running, failed or stopped).
+    private async Task<bool> ReactivationCatchingUpAsync(Guid tenantId, Guid connectionId, DateTimeOffset lastCompleted, CancellationToken cancellationToken)
+    {
+        var prefix = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connectionId:N}:";
+        var latest = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobDedupKey.StartsWith(prefix)
+                && x.JobDedupKey.EndsWith(":orders") && x.CreatedAt > lastCompleted)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => (JobStatus?)x.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+        return latest is { } status && status != JobStatus.Succeeded;
     }
 }

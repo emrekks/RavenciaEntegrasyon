@@ -964,7 +964,16 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             || ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, configuration[$"{HepsiburadaOptions.SectionName}:ProductionCatalogBaseAddress"]);
         foreach (var item in CreateInitialDataSyncPlan(connection.PlatformCode, connection.Id, includeHepsiburadaCatalog))
             AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{prefix}{item.KeySuffix}", item.PayloadJson, correlationId);
+        // The customer questions of the pause are read at once too (a read only); the question read itself goes back to
+        // its last success (MarketplaceQuestionService.CatchUpStart).
+        if (ActivationQuestionRead(connection.PlatformCode, connection.Id) is { } questions)
+            AddBootstrapJob(tenantId, connection.Id, questions.JobType, $"{prefix}{questions.KeySuffix}", questions.PayloadJson, correlationId);
     }
+
+    internal static InitialDataSyncJobPlanItem? ActivationQuestionRead(string platformCode, Guid connectionId) =>
+        platformCode.Trim().ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" or "N11" or "PAZARAMA"
+            ? new(MarketplaceJobTypes.QuestionSync, "questions", JsonSerializer.Serialize(new { connectionId, kind = (string?)null }))
+            : null;
 
     internal sealed record InitialDataSyncJobPlanItem(string JobType, string KeySuffix, string PayloadJson);
 

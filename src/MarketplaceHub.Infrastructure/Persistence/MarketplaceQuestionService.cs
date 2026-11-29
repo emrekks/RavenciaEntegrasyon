@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
@@ -175,15 +176,35 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
                     state.HistoryKindIndex = 0;
                     state.HistoryPageIndex = pageBase;
                 }
+                // After a gap longer than the live window (a passive connection, a long outage) the live pass reads from
+                // the last success instead, in windows the marketplace accepts, until every window was read once.
+                var catchUp = await CatchUpAsync(tenantId, connectionId, connection.PlatformCode, state, now, liveStart, pageBase, cancellationToken);
+                var catchUpCursor = catchUp?.Cursor;
                 MarketplaceQuestionLiveCursor? cursor = new(
                     Math.Clamp(state.HistoryStatusIndex, 0, statuses.Length - 1),
                     Math.Clamp(state.HistoryKindIndex, 0, kinds.Length - 1),
                     Math.Max(pageBase, state.HistoryPageIndex));
                 for (var batch = 0; batch < liveBatches && cursor is not null; batch++)
                 {
-                    var request = new QuestionPollRequest(kinds[cursor.KindIndex], statuses[cursor.StatusIndex], liveStart, now, cursor.PageIndex, pageSize);
-                    var result = await FetchAndSavePageAsync(request, $"live:{cursor.StatusIndex}:{cursor.KindIndex}:{cursor.PageIndex}", countForHistory: false);
+                    var (from, to) = catchUp is null ? (liveStart, now) : catchUp.Windows[catchUp.Index];
+                    var request = new QuestionPollRequest(kinds[cursor.KindIndex], statuses[cursor.StatusIndex], from, to, cursor.PageIndex, pageSize);
+                    var pageKey = catchUp is null ? $"live:{cursor.StatusIndex}:{cursor.KindIndex}:{cursor.PageIndex}" : $"live-catchup:{catchUp.Index}:{cursor.StatusIndex}:{cursor.KindIndex}:{cursor.PageIndex}";
+                    var result = await FetchAndSavePageAsync(request, pageKey, countForHistory: false);
                     cursor = MarketplaceQuestionLiveCursorPolicy.Advance(cursor, result, pageSize, pageBase, statuses.Length, kinds.Length);
+                    if (cursor is null && catchUp is not null)
+                    {
+                        // A window read through: the next window starts its own pass; after the last one the catch-up ends.
+                        catchUp.Index++;
+                        if (catchUp.Index < catchUp.Windows.Count) cursor = MarketplaceQuestionLiveCursorPolicy.FirstPage(pageBase);
+                        else
+                        {
+                            catchUp.Cursor.LastModifiedWatermark = null;
+                            catchUp.Cursor.LastSuccessAt = now;
+                            catchUp = null;
+                        }
+                        if (catchUp is not null) catchUp.Cursor.OpaqueCursor = catchUp.Index.ToString(CultureInfo.InvariantCulture);
+                        catchUpCursor!.Version++;
+                    }
                     state.HistoryStatusIndex = cursor?.StatusIndex ?? statuses.Length;
                     state.HistoryKindIndex = cursor?.KindIndex ?? 0;
                     state.HistoryPageIndex = cursor?.PageIndex ?? pageBase;
@@ -748,6 +769,64 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
         var match = StoredN11Subject.Match(text);
         return match.Success ? (match.Groups["subject"].Value.Trim(), match.Groups["text"].Value) : (null, text);
     }
+    // The catch-up of the live read (owner, 29 Nov 2026): a question read whose last success is older than its live window
+    // (14 days, Hepsiburada 7) reads from a day before that success up to now, never before PlatformHistoryLimits (three
+    // months, Hepsiburada one: the panel's question history; none of the four question services documents an oldest
+    // date). Trendyol takes at most two weeks per request and silently cuts a longer range at start + 2 weeks
+    // (trendyol-api-son.md "Müşteri Sorularını Çekme"), so its range is read in 14-day windows, oldest first; the other
+    // three take the range in one request, as their history import already does. The start and the window reached are
+    // kept on a cursor of their own (QUESTIONS_CATCH_UP: LastModifiedWatermark = start, OpaqueCursor = window), because the
+    // state's LastSuccessAt moves after every run while the catch-up spans several. Only reads.
+    internal const string CatchUpResource = "QUESTIONS_CATCH_UP";
+
+    internal sealed class QuestionCatchUp(SyncCursor cursor, IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> windows, int index)
+    {
+        public SyncCursor Cursor { get; } = cursor;
+        public IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> Windows { get; } = windows;
+        public int Index { get; set; } = index;
+    }
+
+    // Where a catch-up starts, or null when the live window covers everything since the last success.
+    internal static DateTimeOffset? CatchUpStart(string platformCode, DateTimeOffset? lastSuccessAt, DateTimeOffset liveStart, DateTimeOffset now)
+    {
+        if (lastSuccessAt is not { } last || last >= liveStart) return null;
+        var start = last.ToUniversalTime().AddDays(-1);
+        var floor = PlatformHistoryLimits.InitialStart(platformCode, PlatformHistoryKind.Questions, now);
+        return start < floor ? floor : start;
+    }
+
+    internal static IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> CatchUpWindows(string platformCode, DateTimeOffset start, DateTimeOffset now) =>
+        platformCode == "TRENDYOL" ? WindowsOldestFirst(start, now, TimeSpan.FromDays(14)).ToList() : [(start, now)];
+
+    private async Task<QuestionCatchUp?> CatchUpAsync(Guid tenantId, Guid connectionId, string platformCode, MarketplaceQuestionSyncState state, DateTimeOffset now, DateTimeOffset liveStart, int pageBase, CancellationToken cancellationToken)
+    {
+        var cursor = await db.SyncCursors.SingleOrDefaultAsync(row => row.TenantId == tenantId && row.ConnectionId == connectionId && row.ResourceType == CatchUpResource, cancellationToken);
+        if (cursor?.LastModifiedWatermark is { } running)
+        {
+            var windows = CatchUpWindows(platformCode, running, now);
+            var index = int.TryParse(cursor.OpaqueCursor, NumberStyles.None, CultureInfo.InvariantCulture, out var stored) ? stored : 0;
+            return windows.Count == 0 ? null : new QuestionCatchUp(cursor, windows, Math.Clamp(index, 0, windows.Count - 1));
+        }
+        if (CatchUpStart(platformCode, state.LastSuccessAt, liveStart, now) is not { } start) return null;
+        if (cursor is null)
+        {
+            cursor = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = CatchUpResource, Version = 1 };
+            db.SyncCursors.Add(cursor);
+        }
+        cursor.LastModifiedWatermark = start;
+        cursor.OpaqueCursor = "0";
+        cursor.LastAttemptAt = now;
+        cursor.Version++;
+        // The catch-up reads every status and kind of each window from the first page.
+        state.HistoryStatusIndex = 0;
+        state.HistoryKindIndex = 0;
+        state.HistoryPageIndex = pageBase;
+        state.Version++;
+        await db.SaveChangesAsync(cancellationToken);
+        var catchUpWindows = CatchUpWindows(platformCode, start, now);
+        return catchUpWindows.Count == 0 ? null : new QuestionCatchUp(cursor, catchUpWindows, 0);
+    }
+
     private static IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> WindowsOldestFirst(DateTimeOffset start, DateTimeOffset end, TimeSpan maximum)
     {
         for (var cursor = start; cursor < end; cursor = cursor.Add(maximum)) yield return (cursor, cursor.Add(maximum) < end ? cursor.Add(maximum) : end);

@@ -68,6 +68,12 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   one refreshed longest ago (before 6 Nov 2026 the newest, so older orders past 100 never got their refunds or
   `transferredDate`). A refusal of one order (not found, refused, unreadable) opens an issue for that order and the
   run goes on; a quota, network, server or sign-in failure stops it (`PazaramaFinanceSyncJobHandler.Due/OrderOnly`).
+  Since 29 Nov 2026 a run whose last success is older than the 60 days also asks the stored orders back to a day before
+  it (at most 180 days, `FinanceGapPolicy`; paymentAgreement documents no oldest date, `pazarama-api-son.md:3666-3716`)
+  and continues in slices while gap orders stay unread and a slice stores movements.
+- Questions (`getApprovalAnswersByMerchantSearch`, `pazarama-api-son.md` ~3951-4000): `questionStartDate`/`questionEndDate`
+  with no documented range limit or oldest date (checked 29 Nov 2026). The catch-up after a gap is capped at 3 months
+  (PlatformHistoryLimits, panel cap).
 - Page sizes: refunds 100, approved products 100 (cursor), brands 500, price/stock batch result 1000.
 
 - Finance `order/paymentAgreement` line: `trxCode`, `trxId`, `orderId`, `amount`, `commissionAmount` (negative on a

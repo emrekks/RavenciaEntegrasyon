@@ -135,7 +135,14 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(CancelledOrderNoticePolicy.ListLimit)
             .ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).Concat(cancelled).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
+        // "Pasif Dönem Okuması Tamamlandı" (ReactivationCatchUpPolicy, "connection-catchup:"): one per re-activation.
+        var catchUpPattern = $"{CatalogService.EscapeLike(ReactivationCatchUpPolicy.KeyPrefix)}%";
+        var catchUps = await Visible(tenantId, userId).AsNoTracking()
+            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, catchUpPattern, LikeEscape))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(NewOrderNoticePolicy.ListLimit)
+            .ToListAsync(cancellationToken);
+        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
     }
 
     private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)
