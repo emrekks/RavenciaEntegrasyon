@@ -84,8 +84,3 @@
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a) .rv-tab-label { gap: 6px; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a).is-active::after { left: 4px; right: 4px; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-tab-label > svg:not(.rv-view-tabs-chevron), .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-view-tab-icon { display: none; }
-
-/* Equal tabs (ViewTabsWithMore .is-equal, --rv-tab-min = the widest tab's width): every tab is as wide as the widest,
-   and together they share the whole row (content centred) up to 1.6 times that width; beyond that they stay equal and
-   left-aligned. The Diğer button keeps its own width. */
-.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-equal > :is(button, a):not(.rv-view-tabs-more) { flex: 1 1 0; min-width: var(--rv-tab-min); max-width: calc(var(--rv-tab-min) * 1.6); }
