@@ -21,7 +21,7 @@ export const tabLabel = (icon: UiIconName, text: string) => <><UiIcon name={icon
 
 // A tab's own sub-tabs, in the panel's tab style.
 export function SubTabs<T extends string>({ label, value, items, onChange }: { label: string; value: T; items: Array<{ value: T; label: string; icon: UiIconName; count?: string; warn?: boolean }>; onChange: (value: T) => void }) {
-  return <ViewTabsWithMore className="reports-subtabs" ariaLabel={label} more={[]} value={value} onChange={next => onChange(next as T)}
+  return <ViewTabsWithMore className="reports-subtabs" ariaLabel={label} value={value} onChange={next => onChange(next as T)}
     items={items.map(item => ({ value: item.value, label: tabLabel(item.icon, item.label), count: item.count, countTone: item.warn ? 'warn' : undefined }))} />
 }
 

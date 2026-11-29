@@ -3,7 +3,7 @@
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs { display: flex !important; box-sizing: border-box; width: 100% !important; max-width: 100%; height: 48px !important; min-height: 48px !important; max-height: 48px; flex: none; align-items: stretch !important; justify-self: stretch !important; gap: 0 !important; margin: 0; padding: 0 8px !important; overflow-x: auto; overflow-y: hidden; background: var(--rv-color-surface) !important; border: 1px solid var(--rv-color-border) !important; border-radius: 12px !important; box-shadow: none !important; scrollbar-width: none; }
 /* No scrollbar: a visible or reserved bar takes height from the 48px row and hides the active underline. Long tab sets use the "Diğer" menu. */
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs::-webkit-scrollbar { display: none; width: 0; height: 0; }
-.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: auto; min-width: 0; height: 46px !important; min-height: 46px !important; max-height: 46px; align-self: center; margin: 0; padding: 0 12px !important; color: var(--rv-color-muted) !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; font-size: 13.5px; font-weight: 400 !important; text-transform: none; white-space: nowrap; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; width: auto; min-width: 0; height: 46px !important; min-height: 46px !important; max-height: 46px; align-self: center; margin: 0; padding: 0 var(--rv-tab-pad, 12px) !important; color: var(--rv-color-muted) !important; background: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; font-size: 13.5px; font-weight: 400 !important; text-transform: none; white-space: nowrap; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a):hover { color: var(--rv-color-ink) !important; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) + :is(button, a)::before { content: ""; position: absolute; top: 50%; left: 0; width: 1px; height: 18px; background: var(--rv-color-border-strong); transform: translateY(-50%); }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) .rv-tab-label { display: inline-flex; align-items: center; gap: 8px; color: inherit; font: inherit; }
@@ -75,3 +75,17 @@
 .rv-tabs.rv-view-tabs[data-more-start] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
 .rv-tabs.rv-view-tabs[data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 .rv-view-tabs-dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; vertical-align: 2px; border-radius: 50%; background: var(--rv-color-warning); }
+
+/* Tabs that do not fit one row first tighten (ViewTabsWithMore .is-compact: 8px sides instead of 12px, 6px between the
+   icon, label and count), then also drop their icons (.is-no-icons); only then do the last tabs go under Diğer. Every tab
+   of a row takes the same look. Height, count badges and text stay as they are. */
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact { --rv-tab-pad: 8px; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a) { gap: 6px; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a) .rv-tab-label { gap: 6px; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a).is-active::after { left: 4px; right: 4px; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-tab-label > svg:not(.rv-view-tabs-chevron), .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-view-tab-icon { display: none; }
+
+/* Equal tabs (ViewTabsWithMore .is-equal, --rv-tab-min = the widest tab's width): every tab is as wide as the widest,
+   and together they share the whole row (content centred) up to 1.6 times that width; beyond that they stay equal and
+   left-aligned. The Diğer button keeps its own width. */
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-equal > :is(button, a):not(.rv-view-tabs-more) { flex: 1 1 0; min-width: var(--rv-tab-min); max-width: calc(var(--rv-tab-min) * 1.6); }

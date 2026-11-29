@@ -157,10 +157,10 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(card().classList.contains('rr-metric-alarm')).toBe(false)
   })
 
-  it('orders the tabs Tümü · İncelenecekler · Faturalandırılmamışlar · Faturalandırılmışlar · Süresi Yaklaşanlar, Gizlenenler under Diğer', () => {
+  it('shows all six tabs in the row, in order, with no Diğer when they fit', () => {
     const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
-    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Faturalandırılmamışlar', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'Diğer'])
-    expect(labels.some(label => label.includes('Gizlenenler'))).toBe(false)
+    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Faturalandırılmamışlar', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'Gizlenenler'])
+    expect(container.querySelector('.invoice-reference-tabs .rv-view-tabs-more')).toBeNull()
   })
 
   it('opens İncelenecekler from its old Sorunlular link (tab=PROBLEM)', async () => {

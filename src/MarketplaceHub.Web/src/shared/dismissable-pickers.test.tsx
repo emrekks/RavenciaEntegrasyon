@@ -1,5 +1,5 @@
 import { act } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '../test/render'
 import { PlatformFilter } from './PlatformFilter'
 import { PanelSelect } from './PanelSelect'
@@ -26,7 +26,7 @@ function Page() {
     <PanelSelect ariaLabel="Ölçü" value="a" options={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} onChange={() => undefined} />
     <DateRangePicker from="" to="" onChange={() => undefined} />
     <span className="rr"><InvoiceSortSelect value="ORDER_DESC" onChange={() => undefined} /></span>
-    <ViewTabsWithMore ariaLabel="Görünüm" items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }]} more={['c']} value="a" onChange={() => undefined} />
+    <ViewTabsWithMore ariaLabel="Görünüm" items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }]} value="a" onChange={() => undefined} />
     <RrAnchor trigger={(open, toggle) => <button type="button" className="anchor-trigger" aria-expanded={open} onClick={toggle}>Menü</button>}>{close => <div className="rr-menu anchor-menu"><button type="button" onClick={close}>Seç</button></div>}</RrAnchor>
     <div className="stopper" role="presentation" onPointerDown={event => event.stopPropagation()} onMouseDown={event => event.stopPropagation()}>modal backdrop</div>
   </>
@@ -42,6 +42,12 @@ const pickers = [
 ]
 
 describe('dropdowns and pickers close like one another', () => {
+  // The tab row is 150 px wide and every tab 100 px: only the first tab fits, the others go under Diğer.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.getAttribute('role') === 'tablist' ? 150 : 0 })
+    const original = HTMLElement.prototype.getBoundingClientRect
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return this.getAttribute('role') === 'tab' ? ({ width: 100, height: 36, top: 0, left: 0, right: 100, bottom: 36, x: 0, y: 0, toJSON: () => ({}) }) : original.call(this) })
+  })
   afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
   for (const picker of pickers) {
