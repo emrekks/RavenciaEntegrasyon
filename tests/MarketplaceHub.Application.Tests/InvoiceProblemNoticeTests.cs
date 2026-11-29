@@ -669,6 +669,42 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 await db.SaveChangesAsync();
             }
             Assert.Equal(["IPN-RS-SHP"], (await Page(shop.TenantId)).Items.Select(x => x.OrderNumber));
+
+            // Every removal is audited with the mark's reason, who had marked it and why it ended (the owner can read why a
+            // row came back), in its own tenant only.
+            async Task<List<AuditLog>> Expired(Guid tenantId)
+            {
+                await using var db = fixture.CreateContext();
+                return await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Action == "INVOICE_REVIEW_MARK_EXPIRED").OrderBy(x => x.Id).ToListAsync();
+            }
+            var problemExpiry = Assert.Single(await Expired(seed.TenantId));
+            Guid seedPackage;
+            await using (var db = fixture.CreateContext())
+                seedPackage = await db.ShipmentPackages.Where(x => x.TenantId == seed.TenantId).Select(x => x.Id).SingleAsync();
+            Assert.Equal(("ShipmentPackage", (string?)seedPackage.ToString("D"), (Guid?)null), (problemExpiry.TargetType, problemExpiry.TargetId, problemExpiry.ActorUserId));
+            Assert.StartsWith("delivery-failed:REMOTE_INVOICE_REJECTED · işaretleyen: ", problemExpiry.Reason, StringComparison.Ordinal);
+            Assert.EndsWith("Fatura yeniden bir sorun durumuna girdi; satır İncelenecekler'e döndü.", problemExpiry.Reason, StringComparison.Ordinal);
+            var packageExpiry = Assert.Single(await Expired(shop.TenantId));
+            Assert.StartsWith("shopify-unconfirmed: · işaretleyen: ", packageExpiry.Reason, StringComparison.Ordinal);
+
+            // The invoice check writes the marketplace state past the change tracker (a guarded update): a changed state
+            // ends the mark there too, audited alike; the same state written again keeps it.
+            await MarkAll(shop.TenantId);
+            async Task WriteObservation(MarketplaceInvoiceStatus? status)
+            {
+                await using var db = fixture.CreateContext();
+                var package = await db.ShipmentPackages.SingleAsync(x => x.Id == shopPackage);
+                package.MarketplaceInvoiceStatus = status ?? package.MarketplaceInvoiceStatus;
+                package.MarketplaceInvoiceObservedAt = DateTimeOffset.UtcNow;
+                Assert.True(await InvoiceReconciliationService.WriteGuardedPackageInvoiceAsync(db, db.Entry(package), CancellationToken.None));
+            }
+            await WriteObservation(null);
+            Assert.Equal(0, (await Page(shop.TenantId)).ReviewCount);
+            await WriteObservation(MarketplaceInvoiceStatus.Invoiced);
+            await using (var check = fixture.CreateContext())
+                Assert.Equal(0, await check.InvoiceReviewMarks.CountAsync(x => x.TenantId == shop.TenantId));
+            Assert.Equal(2, (await Expired(shop.TenantId)).Count);
+            Assert.Single(await Expired(seed.TenantId));
         }
         finally { await DeleteAsync(seed.TenantId); await DeleteAsync(shop.TenantId); }
     }

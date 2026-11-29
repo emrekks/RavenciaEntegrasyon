@@ -618,6 +618,38 @@ internal sealed partial class InvoiceReconciliationService(
         return false;
     }
 
+    // The package's invoice observation written only if no other writer stored a newer one since this check read it (false
+    // then). Written past the change tracker, so a changed marketplace invoice state ends the row's review mark here
+    // (InvoiceReviewPolicy), as the save hook does for tracked saves.
+    internal static async Task<bool> WriteGuardedPackageInvoiceAsync(AppDbContext db, EntityEntry<ShipmentPackage> entry, CancellationToken cancellationToken)
+    {
+        var package = entry.Entity;
+        var readNumber = entry.Property(x => x.MarketplaceInvoiceNumber).OriginalValue;
+        var readUrl = entry.Property(x => x.MarketplaceInvoiceUrl).OriginalValue;
+        var readStatus = entry.Property(x => x.MarketplaceInvoiceStatus).OriginalValue;
+        var readSourceUpdatedAt = entry.Property(x => x.MarketplaceInvoiceSourceUpdatedAt).OriginalValue;
+        var readObservedAt = entry.Property(x => x.MarketplaceInvoiceObservedAt).OriginalValue;
+        var affected = await db.ShipmentPackages
+            .Where(x => x.TenantId == package.TenantId && x.Id == package.Id
+                && x.MarketplaceInvoiceStatus == readStatus
+                && x.MarketplaceInvoiceNumber == readNumber
+                && x.MarketplaceInvoiceUrl == readUrl
+                && x.MarketplaceInvoiceSourceUpdatedAt == readSourceUpdatedAt
+                && x.MarketplaceInvoiceObservedAt == readObservedAt)
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.MarketplaceInvoiceNumber, package.MarketplaceInvoiceNumber)
+                .SetProperty(x => x.MarketplaceInvoiceUrl, package.MarketplaceInvoiceUrl)
+                .SetProperty(x => x.MarketplaceInvoiceStatus, package.MarketplaceInvoiceStatus)
+                .SetProperty(x => x.MarketplaceInvoiceRawStatus, package.MarketplaceInvoiceRawStatus)
+                .SetProperty(x => x.MarketplaceInvoiceSourceUpdatedAt, package.MarketplaceInvoiceSourceUpdatedAt)
+                .SetProperty(x => x.MarketplaceInvoiceObservedAt, package.MarketplaceInvoiceObservedAt)
+                .SetProperty(x => x.UpdatedAt, package.UpdatedAt), cancellationToken);
+        if (affected == 0) return false;
+        if (readStatus != package.MarketplaceInvoiceStatus)
+            await InvoiceProblemNotices.ExpireRowMarksAsync(db, package.TenantId, package.Id, cancellationToken);
+        return true;
+    }
+
     private async Task<bool> WriteOrderInvoiceCheckpointAsync(List<EntityEntry> written, CancellationToken cancellationToken)
     {
         var packages = db.ChangeTracker.Entries<ShipmentPackage>()
@@ -644,28 +676,8 @@ internal sealed partial class InvoiceReconciliationService(
                     continue;
                 }
             }
-            var readNumber = entry.Property(x => x.MarketplaceInvoiceNumber).OriginalValue;
-            var readUrl = entry.Property(x => x.MarketplaceInvoiceUrl).OriginalValue;
-            var readStatus = entry.Property(x => x.MarketplaceInvoiceStatus).OriginalValue;
-            var readSourceUpdatedAt = entry.Property(x => x.MarketplaceInvoiceSourceUpdatedAt).OriginalValue;
-            var readObservedAt = entry.Property(x => x.MarketplaceInvoiceObservedAt).OriginalValue;
-            var affected = await db.ShipmentPackages
-                .Where(x => x.TenantId == package.TenantId && x.Id == package.Id
-                    && x.MarketplaceInvoiceStatus == readStatus
-                    && x.MarketplaceInvoiceNumber == readNumber
-                    && x.MarketplaceInvoiceUrl == readUrl
-                    && x.MarketplaceInvoiceSourceUpdatedAt == readSourceUpdatedAt
-                    && x.MarketplaceInvoiceObservedAt == readObservedAt)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.MarketplaceInvoiceNumber, package.MarketplaceInvoiceNumber)
-                    .SetProperty(x => x.MarketplaceInvoiceUrl, package.MarketplaceInvoiceUrl)
-                    .SetProperty(x => x.MarketplaceInvoiceStatus, package.MarketplaceInvoiceStatus)
-                    .SetProperty(x => x.MarketplaceInvoiceRawStatus, package.MarketplaceInvoiceRawStatus)
-                    .SetProperty(x => x.MarketplaceInvoiceSourceUpdatedAt, package.MarketplaceInvoiceSourceUpdatedAt)
-                    .SetProperty(x => x.MarketplaceInvoiceObservedAt, package.MarketplaceInvoiceObservedAt)
-                    .SetProperty(x => x.UpdatedAt, package.UpdatedAt), cancellationToken);
             // Another writer stored a newer invoice observation after this check read the package.
-            if (affected == 0) return false;
+            if (!await WriteGuardedPackageInvoiceAsync(db, entry, cancellationToken)) return false;
             package.Version = entry.Property(x => x.Version).OriginalValue;
             entry.OriginalValues.SetValues(entry.CurrentValues);
             entry.State = EntityState.Unchanged;

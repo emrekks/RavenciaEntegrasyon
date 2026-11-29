@@ -121,20 +121,42 @@ internal static class InvoiceProblemNotices
     private static readonly string[] ProblemReasons = Enum.GetValues<State>().Select(InvoiceProblemNoticePolicy.StateCode).ToArray();
     private static readonly string[] PackageReasons = [InvoiceReviewPolicy.ShopifyUnconfirmed, InvoiceReviewPolicy.FullyReturned];
 
+    internal const string MarkExpiredAction = "INVOICE_REVIEW_MARK_EXPIRED";
+    private const string ProblemExpiryCause = "Fatura yeniden bir sorun durumuna girdi; satır İncelenecekler'e döndü.";
+    private const string PackageExpiryCause = "Paketin pazaryeri ya da elle girilen fatura durumu değişti; satır İncelenecekler'e döndü.";
+
     // A new occurrence ends the owner's mark of the last one: the row is listed in İncelenecekler again.
     private static async Task ExpireReviewMarksAsync(AppDbContext db, Change change)
     {
         if (change.EnteredProblem)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM billing.invoice_review_marks
-                WHERE "TenantId" = {change.TenantId} AND "InvoiceId" = {change.InvoiceId} AND split_part("ReasonKey", ':', 1) = ANY({ProblemReasons})
-                """, CancellationToken.None);
+            await ExpireAsync(db, change.TenantId, change.InvoiceId, null, ProblemReasons, ProblemExpiryCause, CancellationToken.None);
         if (change.RowMarkPackageId is { } packageId)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DELETE FROM billing.invoice_review_marks
-                WHERE "TenantId" = {change.TenantId} AND "PackageId" = {packageId} AND split_part("ReasonKey", ':', 1) = ANY({PackageReasons})
-                """, CancellationToken.None);
+            await ExpireRowMarksAsync(db, change.TenantId, packageId, CancellationToken.None);
     }
+
+    // The package's marketplace or hand-set invoice state changed outside the change tracker (a guarded ExecuteUpdate):
+    // its "İncelenecek" / "İade Edildi, Fatura Kesilmez" mark ends as it does after a tracked save.
+    internal static Task ExpireRowMarksAsync(AppDbContext db, Guid tenantId, Guid packageId, CancellationToken cancellationToken) =>
+        ExpireAsync(db, tenantId, null, packageId, PackageReasons, PackageExpiryCause, cancellationToken);
+
+    // The removed marks and their audit rows in one statement (the owner can read why a row came back): the mark's reason,
+    // who had marked it and the cause. Tenant-scoped.
+    private static Task ExpireAsync(AppDbContext db, Guid tenantId, Guid? invoiceId, Guid? packageId, string[] reasons, string cause, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH removed AS (
+                DELETE FROM billing.invoice_review_marks
+                WHERE "TenantId" = {tenantId}
+                  AND (CAST({invoiceId} AS uuid) IS NULL OR "InvoiceId" = {invoiceId})
+                  AND (CAST({packageId} AS uuid) IS NULL OR "PackageId" = {packageId})
+                  AND split_part("ReasonKey", ':', 1) = ANY({reasons})
+                RETURNING "TenantId", "PackageId", "ReasonKey", "MarkedByName", "MarkedAt")
+            INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
+            SELECT removed."TenantId", NULL, {MarkExpiredAction}, 'ShipmentPackage', removed."PackageId"::text,
+                left(removed."ReasonKey" || ' · işaretleyen: ' || coalesce(removed."MarkedByName", 'bilinmiyor')
+                    || ' (' || to_char(removed."MarkedAt" AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') || ') · ' || {cause}, 512),
+                'invoice-review-mark-expiry', now()
+            FROM removed
+            """, cancellationToken);
 
     // The owner marked the situation handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): its open notice closes as INFO
     // with the owner's statement, never as a solved problem. Never throws.
