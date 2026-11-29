@@ -257,9 +257,10 @@ public static class ProductModelValues
         // VAT, warranty, delivery days, the category attributes) yet differs between colours is still reported.
         // KATALOG-14 phase D5b (owner, 17 Nov 2026): of the eight model fields only a VAT that differs between colours is
         // worth a warning (the invoice); the others the colours take from the model, unwarned.
-        // KATALOG-14 D5 step B2b: the colours' copies are compared only while they are kept (Catalog:MirrorModelFields on, as
-        // before); off, every colour reads the model's one VAT and the copies may differ, so nothing is reported.
-        var differing = ModelFieldCopies.Written ? DifferingFields(cards).Where(field => field == Vat).ToList() : [];
+        // KATALOG-14 D5 step B2b: the colours' copies are no longer kept (ModelFieldCopyHold), every colour reads the model's
+        // one VAT and the copies may differ, so nothing is reported; an open warning of the tenant is resolved by the scan
+        // (RecordDifferingAsync).
+        IReadOnlyList<string> differing = [];
         // Owner rule "uyarı yalnız KDV farkında" (review, 18 Nov 2026): colours whose category attributes differ are counted for
         // the logs only (AttributesSpread), like the other fields that are not the VAT; no warning is opened.
         var attributesSpread = setKeys.Distinct(StringComparer.Ordinal).Skip(1).Any();
@@ -272,10 +273,8 @@ public static class ProductModelValues
     }
 
     // Skipped: models left for the next run because their refresh failed (a lock wait timeout, a deadlock).
-    // Gaps: the models whose colours' copies differ from the model's own values (ModelMirror.ReportGapsAsync; the
-    // automatic paths only).
     // AttributesSpread: the models whose colours hold different category attributes (logged only, never warned).
-    public sealed record Outcome(int Models, int Written, IReadOnlyList<(string ModelCode, IReadOnlyList<string> Fields)> Differing, int Skipped = 0, int Gaps = 0, int AttributesSpread = 0);
+    public sealed record Outcome(int Models, int Written, IReadOnlyList<(string ModelCode, IReadOnlyList<string> Fields)> Differing, int Skipped = 0, int AttributesSpread = 0);
 
     // How long the refresh's own transaction waits for a model row (and anything else) a save holds locked.
     public const string LockTimeout = "3s";
@@ -413,14 +412,12 @@ public static class ProductModelValues
 
     // KATALOG-14 phase D5b: run once when the Worker starts, before it takes a job. A card the previous release linked
     // during the deploy to a model of its own although it carries a code is linked to its code's model (the reconcile,
-    // which never touches a model's brand); then a colour whose copy the previous release changed alone (VAT, category,
-    // warranty, delivery days, brand) is only reported (ModelMirror.ReportGapsAsync, review 17 Nov 2026: the automatic
-    // paths write none of the eight model fields and mark no link; "the newer card wins" is withdrawn). Returns the models
-    // whose colours differ, for the log.
-    public static async Task<IReadOnlyList<string>> AlignStaleAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    // which never touches a model's brand). The automatic paths write none of the eight model fields and mark no link
+    // (review 17 Nov 2026). KATALOG-14 D5 step B2b: the colours hold no copy of the model fields (ModelFieldCopyHold), so
+    // the copy-difference report (ModelMirror.ReportGapsAsync) is gone (29 Nov 2026).
+    public static async Task AlignStaleAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenants = await db.ProductModels.AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
-        var differing = new List<string>();
         foreach (var tenantId in tenants)
         {
             // A card the previous release linked during the deploy to a model of its own although it carries a code (its
@@ -428,43 +425,44 @@ public static class ProductModelValues
             // its code's model unless it carries another brand (a blank brand is none), else leaves it alone and opens
             // PRODUCT_MODEL_AMBIGUOUS.
             await ProductModelLinks.ReconcileTenantAsync(db, tenantId, now, cancellationToken);
-            differing.AddRange((await ModelMirror.ReportGapsAsync(db, tenantId, now, cancellationToken)).Select(x => $"{x.ModelCode} ({string.Join(", ", x.Fields)})"));
         }
-        return differing;
     }
 
     // The backfill and the nightly scan: every model of every tenant, then one PRODUCT_MODEL_VALUES_DIFFER warning per
-    // tenant naming the models whose cards disagree (resolved when none does) and one per model whose colours' copies
-    // differ from it (ModelMirror.ReportGapsAsync). Nothing is merged or chosen for the owner and none of the eight model
-    // fields is written: the screens keep showing what they showed. Idempotent; a model a save holds locked waits for it,
-    // a model that fails is left for the next run. Returns (models, written, differing, models whose colours differ, models
+    // tenant naming the models whose cards disagree (resolved when none does). Nothing is merged or chosen for the owner
+    // and none of the eight model fields is written: the screens keep showing what they showed. Idempotent; a model a save
+    // holds locked waits for it, a model that fails is left for the next run. Returns (models, written, differing, models
     // whose colours hold different category attributes: logged only).
-    public static async Task<(int Models, int Written, int Differing, int Gaps, int AttributesSpread)> RefreshAllAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task<(int Models, int Written, int Differing, int AttributesSpread)> RefreshAllAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenants = await db.ProductModels.AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
         tenants.AddRange((await db.OperationalIssues.AsNoTracking().Where(x => x.Code == DifferCode && x.Status != IssueStatus.Resolved && x.TenantId != null).Select(x => x.TenantId!.Value).ToListAsync(cancellationToken)).Except(tenants));
-        int models = 0, written = 0, differing = 0, gaps = 0, spread = 0;
+        int models = 0, written = 0, differing = 0, spread = 0;
         foreach (var tenantId in tenants)
         {
             var outcome = await RefreshTenantAsync(db, tenantId, now, cancellationToken);
             models += outcome.Models;
             written += outcome.Written;
             differing += outcome.Differing.Count;
-            gaps += outcome.Gaps;
             spread += outcome.AttributesSpread;
         }
-        return (models, written, differing, gaps, spread);
+        return (models, written, differing, spread);
     }
 
     // One tenant's models and its PRODUCT_MODEL_VALUES_DIFFER warnings. KATALOG-14 phase D5b (review, 17 Nov 2026): the
-    // scan and the deploy write none of the eight model fields (no desi opened either) and mark no link; a colour whose
-    // copy differs from its model is only reported.
+    // scan and the deploy write none of the eight model fields (no desi opened either) and mark no link.
     public static async Task<Outcome> RefreshTenantAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var gaps = await ModelMirror.ReportGapsAsync(db, tenantId, now, cancellationToken);
         var outcome = await RefreshAsync(db, tenantId, null, now, cancellationToken, openDesi: false);
         await RecordDifferingAsync(db, tenantId, outcome.Differing, outcome.Skipped, now, cancellationToken);
-        return outcome with { Gaps = gaps.Count };
+        // A copy-difference warning an earlier release left open (ModelMirror.GapDedupePrefix; nothing opens one any more)
+        // is settled, as the retired report settled it while the copies were off.
+        var at = now.ToUniversalTime();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE ops.operational_issues SET "Status" = 'Resolved', "ResolvedAt" = {at}, "LastSeenAt" = {at}
+            WHERE "TenantId" = {tenantId} AND "Code" = {DifferCode} AND "DedupeKey" LIKE {ModelMirror.GapDedupePrefix + "%"} AND "Status" <> 'Resolved'
+            """, cancellationToken);
+        return outcome;
     }
 
     // The warning's text. What the editor's save makes alike is said field by field: a save writes the model's shared

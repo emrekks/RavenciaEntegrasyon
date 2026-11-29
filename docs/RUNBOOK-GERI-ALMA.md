@@ -619,49 +619,32 @@ listenin tamamını görür. Taze 993 bin satırlık tablo 530 MB (canlıda 1.06
 Canlı kontrol sorguları (salt okuma, boyut ve sayaçlar): `.local-docs/kuyruk-faz1b-verify.sql` (git dışı); boşalan
 alanın geri kazanılması (VACUUM FULL / pg_repack / REINDEX CONCURRENTLY, ~500 MB) sahibin ayrı kararıdır, otomatik yapılmaz.
 
-## 12. Model alanlarının kart kopyaları (KATALOG-14 D5 B2b, `Catalog:MirrorModelFields`)
+## 12. Model alanlarının kart kopyaları (KATALOG-14 D5 B2b; anahtar 29 Kas 2026'da kaldırıldı)
 
 Açıklama, KDV oranı, KDV dahil mi, kategori, garanti, teslimat süresi ve desi modelin alanlarıdır; bütün okuyucular modelden
-okur (B2a, `EffectiveCatalog`). Renk kartı ve varyantlardaki aynı adlı sütunlar yalnız geri alma güvencesi olan
-**kopyalardır**. Anahtar açıkken (geri alma konumu) kayıtlar kopyaları modelle birlikte yazar; kapalıyken hiçbir
-kayıt onları yazmaz (gönderilen değer `false`, 28 Kas 2026 flip sürümünden beri). Ad (her rengin kendi adı) ve marka (kartın modele bağı) iki konumda da yazılır. Kısıt gereği kalan
+okur (B2a, `EffectiveCatalog`). Renk kartı ve varyantlardaki aynı adlı sütunlar eski **kopyalardır**: hiçbir kayıt onları
+yazmaz (`ModelFieldCopyHold`) ve ekran, rapor, fatura, pazaryeri yükü onları okumaz. Ad (her rengin kendi adı: model adında
+renk sözcüğü rengin sözcüğüyle değişir) ve marka (kartın modele bağı) kartta yazılmaya devam eder. Kısıt gereği kalan
 yazımlar: yeni kartın açıklaması (sütun NOT NULL) ve Marka Listesi / kategori sıfırlamasının `"BrandId"`/`"CategoryId"` = NULL
 adımları (RESTRICT bağları).
 
-**Flip (kopyaları yazmayı bırakmak):** anahtar compose'tan geçmez; `production.env`e yazılan değer API'ye ve Worker'a
-ulaşmaz. Flip bir sürümdür: `src/MarketplaceHub.Api/appsettings.json` **ve** `src/MarketplaceHub.Worker/appsettings.json`
-içinde `"Catalog": { "MirrorModelFields": false }` yapıp gönderin (tam deploy; iki dosya aynı değeri taşımalı, bir test
-bunu denetler). Önce `.local-docs/model-b2b-verify.sql` (git dışı) ile modellerin kendi içinde tutarlı olduğunu görün.
+**Anahtar yok:** `Catalog:MirrorModelFields` (28 Kas 2026'dan beri `false`) ve açık konumu (kopyaları yeniden yazmak,
+kopya-model farkı uyarısı `ModelMirror.ReportGapsAsync`, renkler arası KDV uyarısı, Worker'ın açılıştaki tek seferlik
+garanti onarımı) 29 Kas 2026'da koddan kaldırıldı. Kopyaları yeniden yazdıran bir ayar yoktur; testler tek konumda koşar.
+Worker'ın günlük garanti kontrolü yalnız sayar (`ProductWarranty.CountEmptyAsync`), hiçbir şey yazmaz. Daha önce açılmış bir
+kopya farkı uyarısı (`product-model-gap:` anahtarı) gece model taramasında kendiliğinden kapanır.
 
-**Açık konum (geri alma):** davranış main ile aynıdır; kopya-model farkı uyarıları (`ModelMirror.ReportGapsAsync`, renkler
-arası KDV uyarısı, `PRODUCT_MODEL_VALUES_DIFFER`) ve Worker'ın açılıştaki tek seferlik garanti onarımı eskisi gibi çalışır.
-Bu sürümün düzeltmeleri iki konumda da geçerlidir: yazıcılar "değişti mi" sorusunu kopyaya değil modele sorar, editörün
-kayıt sonrası model yazımı yalnız "editör kaydetti" işaretini (ve boşaltılan garantiyi) yazar, başarısız bir kayıt aynı
-bağlamda yeniden denenince uygulanır.
+**Geri alma:** sütunlar veritabanında durduğu için bu sürümün geri alınması yalnız koddur (§2, `rollback.sh`): önceki
+sürüm anahtarı `false` okur ve aynı davranır; veritabanına dokunulmaz. O sürümde anahtarı `true` yapmak yine onun geri alma
+yoludur; bu sürümde düzenlenen satırların kopyaları bayattır (okuyan yok, geri doldurma yapılmaz).
 
-**Geri alma:** iki dosyada `true` yapıp gönderin. Kendiliğinden hiçbir şey yeniden yazılmaz (geri doldurma yok, sahip
-kuralı): kapalıyken düzenlenen satırların kopyaları bayat kalır; hiçbir okuyucu onları okumaz. Açık konumda gece kontrolü,
-kapalıyken KDV'si değişen modeller için bilgi amaçlı `PRODUCT_MODEL_VALUES_DIFFER` uyarısı açar (main'in her kopya farkında
-açtığı uyarı); fatura ve ekranlar modelin değerini kullanır. Kapatmak için sahibin o ürünün renklerini düzenleyicide bir kez
-(hiçbir şey değiştirmeden) kaydetmesi yeter: kayıt bayat kopyayı modelden iyileştirir (alan değişikliği sayılmaz; pazaryeri
-bağı, iş ya da outbox olarak aynı kaydın main'de yaptığından fazlası olmaz) ve sonraki kontrol uyarıyı kapatır
-(`ModelFieldCopiesReviewPostgreSqlTests`). Kaydedilmeyen satırların kopyası bayat ve okunmadan kalır.
-
-**Kapalı konumda değişenler:** sahibin kaydı (düzenleyici, Excel, Toplu Değer Ata, API) değeri modele yazar ve modelin
-bütün renklerine uygular; pazaryeri bağları açık konumdakiyle aynı biçimde "düzenlendi" işaretlenir (aynı gönderimler
-sıraya girer, `ModelFieldCopiesPostgreSqlTests`). Yazıcılar "değişti mi" sorusunu kopyaya değil modele sorar (iki konumda).
-Kopya-model farkını ölçen denetimler (`ModelMirror.ReportGapsAsync`, renkler arası KDV uyarısı) yalnız kapalıyken fark aramaz
-(hiçbir okuyucu kopyayı okumadığı için fark yoktur); garanti onarımı yalnız kapalıyken hiçbir şey yazmaz, modele göre sayar. C (sütunları düşürmek) ayrı sahip onayı ister ve geri alınamaz.
-
-**Testleri iki konumda koşmak:** testler varsayılan olarak gönderilen konumda (API `appsettings.json`, şimdi kapalı) koşar
-ve koşu boyunca o konuma sabitlenir; `MARKETPLACEHUB_TEST_MIRROR_MODEL_FIELDS=true` (ya da `false`) bütün koşuyu o konumda çalıştırır. Koşunun konumu test çıktısında
-`[model-field-copies] Catalog:MirrorModelFields = … (asked: …)` satırıyla görünür (ayrıca `%TEMP%\marketplacehub-model-field-copies.log`);
-istenen konum tutmazsa fixture hata verir. Ham kopya sütununu denetleyen testler onu yalnız açık konumda denetler
-(`ModelFieldCopiesTestPosition.Cards`/`VariantRows`: açıkken ham satır, kapalıyken modelin değeri). Kopyalardan etkilenen
-sınıflar (B2b incelemesinde iki konumda koşulan küme) şu süzgeçle seçilir; boş bir veritabanına karşı her konum için bir kez:
-
-```bash
-export MARKETPLACEHUB_TEST_CONNECTION="Host=localhost;Port=<port>;Username=postgres;Database=<boş-db>"
-export MARKETPLACEHUB_TEST_MIRROR_MODEL_FIELDS=false   # sonra true
-dotnet test tests/MarketplaceHub.Application.Tests --filter "(FullyQualifiedName~Catalog|FullyQualifiedName~ProductModel|FullyQualifiedName~Family|FullyQualifiedName~ProductTransfer|FullyQualifiedName~Import|FullyQualifiedName~Bulk|FullyQualifiedName~Composer|FullyQualifiedName~Golden|FullyQualifiedName~StaleCardCopy|FullyQualifiedName~EffectiveCatalog|FullyQualifiedName~ModelSingleSource|FullyQualifiedName~ModelFieldCopies|FullyQualifiedName~ModelBrandCode|FullyQualifiedName~Warranty|FullyQualifiedName~ProductJob|FullyQualifiedName~Publication|FullyQualifiedName~StockPrice|FullyQualifiedName~ModelRecord|FullyQualifiedName~ContractTests|FullyQualifiedName~ProductEditor|FullyQualifiedName~Variant|FullyQualifiedName~PanelFactoryReset|FullyQualifiedName~Report|FullyQualifiedName~Product)&PostgreSqlLane!=Load"
-```
+**C (sütunları düşürmek):** sahip onayı var (29 Kas 2026), ama yapılmadı: kart sütunları bugün de modele giden **yazma
+kanalının** taşıyıcısıdır (yazıcı kart özelliğini değiştirir, `ProductModelLinks.Capture` EF değişiklik izinden okur,
+`EffectiveCatalog.RebaseAsync` "değişti mi"yi modele göre kurar, `GiveNewCardsModels` yeni kartın modelini kartın verilen
+değerlerinden açar, Ürün Hareketleri eski değeri oradan yazar). EF eşlenmemiş özelliği izlemediği için sütunu düşürmek önce
+bütün yazıcıların (editör, Toplu Değer Ata, Excel, dosyadan içe aktarım, pazaryeri içe aktarımı, yeni renk kartı) değeri
+doğrudan modele vermesini ister. Ayrıca `EffectiveCatalog` modelin desisi boşken varyantın kendi desisini okur. C yapılınca:
+deploy migration'ı eski API/Worker çalışırken uygular (`docs/CI-CD-DEPLOY.md` "Migration kuralları"), bu yüzden iki sürüm
+gerekir (önce sütunları eşlemeyen kod, sonra silen migration) ve geri dönüş artık yalnız kod değildir: §3 veritabanı yedeğini
+geri yükleme + önceki sürüm. Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı; sütunlar, bağlar, boş model
+değerleri, modelinde desi olmayan varyant sayısı).

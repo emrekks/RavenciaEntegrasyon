@@ -21,9 +21,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   field and both values (only a VAT difference is warned about). A new colour card never moves its model either; a
 //   model the save opens took the first card's values (ProductFamilySharedFields.NewModelValues).
 // - The startup pass, the deploy refresh and the nightly scan write none of these fields and mark no link (review,
-//   17 Nov 2026): a colour whose copy differs from its model's (the previous release wrote the card alone during a
-//   deploy) is only reported (ReportGapsAsync); the owner's own save closes it.
-// The card and variant copies stay a mirror of the model, so a rollback to phase A reads the same values.
+//   17 Nov 2026).
+// KATALOG-14 D5 step B2b: only the name (each colour's own, with its colour word) and the brand (the card's link to its
+// model) are written to the cards; the other six fields and the desi live on the model alone (ModelFieldCopyHold), and
+// the switch that wrote their copies again (Catalog:MirrorModelFields) was removed on 29 Nov 2026.
 public static class ModelMirror
 {
     // What a save gave one card. Added: a new colour card, which never moves its model.
@@ -42,7 +43,7 @@ public static class ModelMirror
 
     public sealed record DesiGiven(Guid VariantId, decimal? Desi, bool Added);
 
-    // Step B2b: what a written copy would have marked (MirrorAsync with Catalog:MirrorModelFields off).
+    // Step B2b: which marketplace links a written copy would have marked (MirrorAsync).
     private sealed record Marking(IReadOnlyDictionary<string, HashSet<Guid>> Brought, IReadOnlySet<Guid> DesiDiffering, IReadOnlySet<Guid> DesiGiven);
 
     // What a save wrote: the model, the number of colours it has, the fields given to it, and whether a difference was
@@ -249,36 +250,24 @@ public static class ModelMirror
         return [.. ProductModelLinks.FirstBroughtIn(db, rows, x => x.Row.Id, x => x.CreatedAt, x => x.Row.Color, await ProductModelLinks.ExternalIdsAsync(db, tenantId, ids, cancellationToken)).Select(x => x.Row)];
     }
 
-    // Writes the model's value of each given field, where the copy differs, to the field's cards (null: every colour of
-    // the model; the name with each colour's word) and the desi to the given variants (null: every variant of the model).
-    // Only those columns are written (Version and UpdatedAt stay). The colours whose copies changed get their marketplace
-    // links marked edited, as a card edit marks them (a link already marked keeps its version); not in a marketplace
-    // import, which only gives a colour its model's value back (the listing's other value is reported, and marking the
-    // link would make the next import keep the card whole as if the owner had edited it).
-    // KATALOG-14 D5 step B2b: with Catalog:MirrorModelFields off (ModelFieldCopies) the description, VAT, category, warranty,
-    // delivery days and desi copies are not written (the name and the brand are, as before), and the colours' marketplace
-    // links are marked exactly as a written copy would have marked them: every colour (every variant's card) of a field the
-    // model took (its value changed for all of them), and otherwise the cards (variants) that brought another value (with
-    // the copies on, the save had written that value and the mirror wrote the model's back). So the same sends are queued
-    // in both positions.
+    // Writes the model's name (with each colour's word) and brand to the field's cards where the card differs (null: every
+    // colour of the model). Only those columns are written (Version and UpdatedAt stay): the name is each colour card's own
+    // and the brand is the card's link to its model, so both stay on the card.
+    // KATALOG-14 D5 step B2b: the description, VAT, category, warranty, delivery days and desi copies are never written
+    // (ModelFieldCopyHold; the switch that wrote them was removed on 29 Nov 2026). The colours' marketplace links are marked
+    // as a written copy marked them: every colour (every variant's card) of a field the model took (its value changed for
+    // all of them), otherwise the cards (variants) that brought another value. Marked links are marked edited, as a card edit
+    // marks them (a link already marked keeps its version); not in a marketplace import, which only gives a colour its
+    // model's value back (the listing's other value is reported, and marking the link would make the next import keep the
+    // card whole as if the owner had edited it).
     private static async Task MirrorAsync(AppDbContext db, Guid tenantId, Guid modelId, Values values, IReadOnlyDictionary<string, IReadOnlySet<Guid>?> fields, IReadOnlyList<CardRow> members, IReadOnlySet<Guid>? desiVariants, Marking marking, bool markLinks, CancellationToken cancellationToken)
     {
         if (fields.Count == 0) return;
         var changedCards = new HashSet<Guid>();
-        var copies = ModelFieldCopies.Written;
-        async Task Cards(string field, System.Linq.Expressions.Expression<Func<Product, bool>> differs, Action<Microsoft.EntityFrameworkCore.Query.UpdateSettersBuilder<Product>> set)
+        void Mark(string field)
         {
             if (!fields.TryGetValue(field, out var scope)) return;
-            if (!copies && field != ProductModelValues.Brand)
-            {
-                changedCards.UnionWith(scope is null ? members.Select(x => x.Id).Except(marking.Brought.GetValueOrDefault(field) ?? []) : scope);
-                return;
-            }
-            var only = scope?.ToArray();
-            var ids = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.FamilyId == modelId && (only == null || only.Contains(x.Id))).Where(differs).Select(x => x.Id).ToListAsync(cancellationToken);
-            if (ids.Count == 0) return;
-            await db.Products.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ExecuteUpdateAsync(set, cancellationToken);
-            changedCards.UnionWith(ids);
+            changedCards.UnionWith(scope is null ? members.Select(x => x.Id).Except(marking.Brought.GetValueOrDefault(field) ?? []) : scope);
         }
         if (fields.TryGetValue(ProductModelValues.Title, out var titleScope))
             foreach (var card in members.Where(x => titleScope is null || titleScope.Contains(x.Id)))
@@ -288,13 +277,22 @@ public static class ModelMirror
                 await db.Products.Where(x => x.TenantId == tenantId && x.Id == card.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Title, title), cancellationToken);
                 changedCards.Add(card.Id);
             }
-        await Cards(ProductModelValues.Description, x => x.Description != values.Description, s => s.SetProperty(x => x.Description, values.Description));
-        await Cards(ProductModelValues.Vat, x => x.VatRate != values.VatRate || x.VatInclusion != values.VatInclusion, s => s.SetProperty(x => x.VatRate, values.VatRate).SetProperty(x => x.VatInclusion, values.VatInclusion));
-        await Cards(ProductModelValues.Category, x => x.CategoryId != values.CategoryId, s => s.SetProperty(x => x.CategoryId, values.CategoryId));
-        await Cards(ProductModelValues.Warranty, x => x.WarrantyMonths != values.WarrantyMonths, s => s.SetProperty(x => x.WarrantyMonths, values.WarrantyMonths));
-        await Cards(ProductModelValues.DeliveryDays, x => x.DeliveryDays != values.DeliveryDays, s => s.SetProperty(x => x.DeliveryDays, values.DeliveryDays));
-        await Cards(ProductModelValues.Brand, x => x.BrandId != values.BrandId, s => s.SetProperty(x => x.BrandId, values.BrandId));
-        if (!copies && fields.ContainsKey(ProductModelValues.Desi) && values.Desi is not null)
+        Mark(ProductModelValues.Description);
+        Mark(ProductModelValues.Vat);
+        Mark(ProductModelValues.Category);
+        Mark(ProductModelValues.Warranty);
+        Mark(ProductModelValues.DeliveryDays);
+        if (fields.TryGetValue(ProductModelValues.Brand, out var brandScope))
+        {
+            var only = brandScope?.ToArray();
+            var ids = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.FamilyId == modelId && (only == null || only.Contains(x.Id)) && x.BrandId != values.BrandId).Select(x => x.Id).ToListAsync(cancellationToken);
+            if (ids.Count > 0)
+            {
+                await db.Products.Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ExecuteUpdateAsync(s => s.SetProperty(x => x.BrandId, values.BrandId), cancellationToken);
+                changedCards.UnionWith(ids);
+            }
+        }
+        if (fields.ContainsKey(ProductModelValues.Desi) && values.Desi is not null)
         {
             // Taken by the model: every variant of the model but those that brought its new desi; else those that brought another.
             var marked = desiVariants?.Where(marking.DesiDiffering.Contains).ToArray();
@@ -302,19 +300,6 @@ public static class ModelMirror
                 .Where(x => x.TenantId == tenantId && (marked == null || marked.Contains(x.Id)) && db.Products.Any(p => p.TenantId == tenantId && p.Id == x.ProductId && p.FamilyId == modelId))
                 .Select(x => new { x.Id, x.ProductId }).ToListAsync(cancellationToken);
             changedCards.UnionWith(variants.Where(x => marked != null || marking.DesiDiffering.Contains(x.Id) || !marking.DesiGiven.Contains(x.Id)).Select(x => x.ProductId));
-        }
-        else if (fields.ContainsKey(ProductModelValues.Desi) && values.Desi is { } desi)
-        {
-            var only = desiVariants?.ToArray();
-            var variants = await db.ProductVariants.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.Desi != desi && (only == null || only.Contains(x.Id)) && db.Products.Any(p => p.TenantId == tenantId && p.Id == x.ProductId && p.FamilyId == modelId))
-                .Select(x => new { x.Id, x.ProductId }).ToListAsync(cancellationToken);
-            if (variants.Count > 0)
-            {
-                var variantIds = variants.Select(x => x.Id).ToArray();
-                await db.ProductVariants.Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id)).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, desi), cancellationToken);
-                changedCards.UnionWith(variants.Select(x => x.ProductId));
-            }
         }
         if (changedCards.Count == 0 || !markLinks) return;
         await MarkLinksEditedAsync(db, tenantId, changedCards, cancellationToken);
@@ -332,119 +317,10 @@ public static class ModelMirror
               AND NOT (l."SyncStatus" = 'LOCAL_CHANGES_PENDING' AND coalesce(l."DirtyFieldsJson", '[]'::jsonb) @> '["product"]'::jsonb)
             """, [new NpgsqlParameter("tenant", tenantId), new NpgsqlParameter("products", productIds.ToArray())], cancellationToken);
 
-    // KATALOG-14 phase D5b (review, 17 Nov 2026; "yeni kart kazanır" withdrawn): the automatic paths (the deploy refresh,
-    // the Worker's startup pass, the nightly scan) write nothing in the eight model fields and mark no marketplace link.
-    // A colour whose VAT, category, warranty, delivery days or brand copy differs from its model's (the previous release
-    // wrote the card alone during a deploy, a raw edit) is only reported: one PRODUCT_MODEL_VALUES_DIFFER warning per model
-    // naming the colour, the field and both values. The readers read the model, so the invoice takes the model's VAT (and
-    // stops when it is unknown). Only the owner's own save (the editor, Excel, Toplu Değer Ata) closes the difference. A
-    // colour whose copy is empty (unknown) is no difference: unknown stays unknown and never counts as another value.
-    // Returns the models with a difference (code and fields), for the caller's log; resolves the warning of a model that
-    // no longer has one.
+    // The dedupe key prefix of the per-model copy-difference warning the retired copy check opened (ReportGapsAsync, removed
+    // 29 Nov 2026 with the copies); kept so an old open one is settled (ProductModelValues.RefreshTenantAsync) and resolved
+    // with its model (ProductModelLinks.ResolveWarningsOfMissingModelsAsync).
     public const string GapDedupePrefix = "product-model-gap:";
-
-    public sealed record Gap(Guid ModelId, string ModelCode, IReadOnlyList<string> Fields);
-
-    // KATALOG-14 D5 step B2b: with Catalog:MirrorModelFields on this is exactly the check above (the copies are kept, so a
-    // copy that differs is reported as before; after switching back from off, an owner save of the product heals its copy,
-    // ModelFieldCopyHold, and the next check resolves the warning). Off, a copy is allowed to differ (nothing writes or reads
-    // it), so there is no gap to look for: no row is read, no warning opens and the open gap warnings are settled.
-    public static async Task<IReadOnlyList<Gap>> ReportGapsAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var copies = ModelFieldCopies.Written;
-        var rows = await (from card in db.Products.AsNoTracking()
-                          join model in db.ProductModels.AsNoTracking() on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id }
-                          where card.TenantId == tenantId && copies
-                                && ((card.VatRate != null && (card.VatRate != model.VatRate || card.VatInclusion != model.VatInclusion))
-                                    || (card.CategoryId != null && card.CategoryId != model.CategoryId)
-                                    || (card.WarrantyMonths != null && card.WarrantyMonths != model.WarrantyMonths)
-                                    || (card.DeliveryDays != null && card.DeliveryDays != model.DeliveryDays)
-                                    || (card.BrandId != null && card.BrandId != model.BrandId))
-                          orderby model.ModelCode, card.CreatedAt, card.Id
-                          select new
-                          {
-                              ModelId = model.Id,
-                              model.ModelCode,
-                              model.VatRate,
-                              model.VatInclusion,
-                              model.CategoryId,
-                              model.WarrantyMonths,
-                              model.DeliveryDays,
-                              model.BrandId,
-                              CardId = card.Id,
-                              CardTitle = card.Title,
-                              CardVatRate = card.VatRate,
-                              CardVatInclusion = card.VatInclusion,
-                              CardCategoryId = card.CategoryId,
-                              CardWarranty = card.WarrantyMonths,
-                              CardDelivery = card.DeliveryDays,
-                              CardBrandId = card.BrandId
-                          })
-            .ToListAsync(cancellationToken);
-        var cardIds = rows.Select(x => x.CardId).Distinct().ToArray();
-        var colours = cardIds.Length == 0 ? [] : (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && cardIds.Contains(x.ProductId))
-                .Select(x => new { x.ProductId, x.SortOrder, x.Id, x.OptionSignature }).ToListAsync(cancellationToken))
-            .GroupBy(x => x.ProductId)
-            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => ProductFamilyColorOrder.ColorOf(x.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color)));
-        var categoryIds = rows.SelectMany(x => new[] { x.CategoryId, x.CardCategoryId }).OfType<Guid>().Distinct().ToArray();
-        var categories = categoryIds.Length == 0 ? [] : await db.Categories.AsNoTracking().Where(x => x.TenantId == tenantId && categoryIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
-        var brandIds = rows.SelectMany(x => new[] { x.BrandId, x.CardBrandId }).OfType<Guid>().Distinct().ToArray();
-        var brands = brandIds.Length == 0 ? [] : await db.Brands.AsNoTracking().Where(x => x.TenantId == tenantId && brandIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
-        string Named(Guid? id, Dictionary<Guid, string> names) => id is Guid value && names.TryGetValue(value, out var name) ? $"\"{Clip(name)}\"" : "boş";
-
-        var gaps = new List<Gap>();
-        var warned = new List<Guid>();
-        var at = now.ToUniversalTime();
-        foreach (var model in rows.GroupBy(x => x.ModelId))
-        {
-            var first = model.First();
-            var fields = new List<string>();
-            var lines = new List<string>();
-            foreach (var card in model)
-            {
-                var parts = new List<string>();
-                // Owner (17 Nov 2026): only a VAT difference is warned about (the invoice is cut at the model's VAT); the others
-                // are only returned for the caller's log.
-                void Differs(string field, string cardValue, string modelValue)
-                {
-                    if (field == ProductModelValues.Vat) parts.Add($"{field} {cardValue} (modelin: {modelValue})");
-                    if (!fields.Contains(field)) fields.Add(field);
-                }
-                if (card.CardVatRate is not null && (card.CardVatRate != card.VatRate || card.CardVatInclusion != card.VatInclusion))
-                    Differs(ProductModelValues.Vat, Show((card.CardVatRate, card.CardVatInclusion)), Show((card.VatRate, card.VatInclusion)));
-                if (card.CardCategoryId is not null && card.CardCategoryId != card.CategoryId) Differs(ProductModelValues.Category, Named(card.CardCategoryId, categories), Named(card.CategoryId, categories));
-                if (card.CardWarranty is not null && card.CardWarranty != card.WarrantyMonths) Differs(ProductModelValues.Warranty, Show(card.CardWarranty), Show(card.WarrantyMonths));
-                if (card.CardDelivery is not null && card.CardDelivery != card.DeliveryDays) Differs(ProductModelValues.DeliveryDays, Show(card.CardDelivery), Show(card.DeliveryDays));
-                if (card.CardBrandId is not null && card.CardBrandId != card.BrandId) Differs(ProductModelValues.Brand, Named(card.CardBrandId, brands), Named(card.BrandId, brands));
-                if (parts.Count == 0) continue;
-                var colour = colours.GetValueOrDefault(card.CardId) is { } word ? $"{word.Trim()} rengi" : $"\"{Clip(card.CardTitle)}\" kartı";
-                lines.Add($"{colour}: {string.Join(", ", parts)}");
-            }
-            if (fields.Count == 0) continue;
-            var code = string.IsNullOrWhiteSpace(first.ModelCode) ? $"\"{Clip(model.First().CardTitle)}\"" : first.ModelCode;
-            gaps.Add(new Gap(model.Key, code, fields));
-            if (lines.Count == 0) continue;
-            warned.Add(model.Key);
-            var summary = Summary($"{code} modelinin renk kartında modelinkinden farklı değer kayıtlı: ", lines,
-                $". Otomatik olarak hiçbir şey değiştirilmedi: ekranlar modelin değerini gösterir ve fatura modelin KDV'siyle kesilir. {NextUpdateSentence} Doğru değer renkteki ise modeli düzenleme ekranında açıp o değeri girip kaydedin; bütün renklere uygulanır.");
-            var key = $"{GapDedupePrefix}{model.Key:N}";
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO ops.operational_issues AS i ("Id", "TenantId", "DedupeKey", "Code", "Summary", "Status", "FirstSeenAt", "LastSeenAt", "OccurrenceCount", "ResolvedAt")
-                VALUES ({Guid.CreateVersion7()}, {tenantId}, {key}, {ProductModelValues.DifferCode}, {summary}, 'Open', {at}, {at}, 1, NULL)
-                ON CONFLICT ("TenantId", "DedupeKey") DO UPDATE SET
-                    "Summary" = EXCLUDED."Summary", "LastSeenAt" = EXCLUDED."LastSeenAt",
-                    "OccurrenceCount" = i."OccurrenceCount" + CASE WHEN i."Status" = 'Resolved' THEN 1 ELSE 0 END,
-                    "Status" = CASE WHEN i."Status" = 'Resolved' THEN 'Open' ELSE i."Status" END, "ResolvedAt" = NULL
-                """, cancellationToken);
-        }
-        // The warnings of models whose colours agree with them again (or that are gone).
-        var open = warned.Select(id => $"{GapDedupePrefix}{id:N}").ToArray();
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE ops.operational_issues SET "Status" = 'Resolved', "ResolvedAt" = {at}, "LastSeenAt" = {at}
-            WHERE "TenantId" = {tenantId} AND "Code" = {ProductModelValues.DifferCode} AND "DedupeKey" LIKE {GapDedupePrefix + "%"} AND "Status" <> 'Resolved' AND NOT ("DedupeKey" = ANY({open}))
-            """, cancellationToken);
-        return gaps;
-    }
 
     // One warning per model (its own dedupe key; the tenant-wide values warning stays as it is), in Turkish, where the
     // owner reads the operational issues.

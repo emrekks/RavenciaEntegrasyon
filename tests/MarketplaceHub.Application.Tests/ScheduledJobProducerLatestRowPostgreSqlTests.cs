@@ -69,7 +69,7 @@ public sealed class ScheduledJobProducerLatestRowPostgreSqlTests(PostgreSqlTenan
         await using (var db = fixture.CreateStrictContext())
             await ReturnCardColumns.StaleTenantsAsync(db, CancellationToken.None);
         await using (var db = fixture.CreateStrictContext())
-            await ProductWarranty.RunPassAsync(db, firstPassAfterStart: false, CancellationToken.None);
+            await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
         await using (var db = fixture.CreateStrictContext())
             await OrderCustomerSearchNames.BackfillAsync(db, CancellationToken.None);
         await using (var db = fixture.CreateStrictContext())

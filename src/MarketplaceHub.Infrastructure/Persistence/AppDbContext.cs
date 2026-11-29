@@ -189,7 +189,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) ProductModelLinks.LockPendingModelsAsync(this, models, CancellationToken.None).GetAwaiter().GetResult();
             // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinks.GiveNewCardsModels).
             if (models is not null) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
-            // KATALOG-14 D5 step B2b: no copy column of the model fields is written while Catalog:MirrorModelFields is off.
+            // KATALOG-14 D5 step B2b: no copy column of the model fields is written (ModelFieldCopyHold).
             held = ModelFieldCopyHold.Before(this);
             _saving = true;
             try { saved = base.SaveChanges(acceptAllChangesOnSuccess && owned is null); }
@@ -244,11 +244,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) await ProductModelLinks.LockPendingModelsAsync(this, models, cancellationToken);
             // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinks.GiveNewCardsModels).
             if (models is not null) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
-            // KATALOG-14 D5 step B2b: no copy column of the model fields is written while Catalog:MirrorModelFields is off.
+            // KATALOG-14 D5 step B2b: no copy column of the model fields is written (ModelFieldCopyHold).
             held = ModelFieldCopyHold.Before(this);
             _saving = true;
             // In its own transaction the changes are accepted only after the commit: a link or model write that fails rolls
-            // the save back and leaves the tracked entities as they were (the model-field columns a switched-off save held back are
+            // the save back and leaves the tracked entities as they were (the model-field columns the save held back are
             // put back as changed, ModelFieldCopyHold.Undo), so the caller's next save writes them again.
             try { saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess && owned is null, cancellationToken); }
             finally { _saving = false; ModelFieldCopyHold.After(held); }
@@ -279,42 +279,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     }
 
     // KATALOG-14 D5 step B2b: the tracked cards and variants already rebased on their model (EffectiveCatalog.RebaseAsync).
-    // Each row holds the copy columns that differed from the model when it was rebased. Weak (a row the context no longer
-    // holds goes with it), and a row the context starts tracking again (after ChangeTracker.Clear or a re-attach) is
-    // rebased again (review, 27 Nov 2026).
-    internal System.Runtime.CompilerServices.ConditionalWeakTable<object, HashSet<string>> RebasedRows
+    // Weak (a row the context no longer holds goes with it), and a row the context starts tracking again (after
+    // ChangeTracker.Clear or a re-attach) is rebased again (review, 27 Nov 2026).
+    internal System.Runtime.CompilerServices.ConditionalWeakTable<object, object> RebasedRows
     {
         get
         {
             if (_rebasedRows is null)
             {
-                var rows = new System.Runtime.CompilerServices.ConditionalWeakTable<object, HashSet<string>>();
-                ChangeTracker.Tracked += (_, e) =>
-                {
-                    if (rows.TryGetValue(e.Entry.Entity, out var stale) && stale.Count > 0) StaleRebasedRows--;
-                    rows.Remove(e.Entry.Entity);
-                };
+                var rows = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
+                ChangeTracker.Tracked += (_, e) => rows.Remove(e.Entry.Entity);
                 _rebasedRows = rows;
             }
             return _rebasedRows;
         }
     }
 
-    private System.Runtime.CompilerServices.ConditionalWeakTable<object, HashSet<string>>? _rebasedRows;
+    private System.Runtime.CompilerServices.ConditionalWeakTable<object, object>? _rebasedRows;
 
-    // How many rebased rows still hold a stale copy column (review 2 of B2b, 28 Nov 2026): while it is 0, a save has no copy
-    // to heal and ModelFieldCopyHold does not walk the tracker. An upper bound: a row the garbage collector took from
-    // RebasedRows is not subtracted, which costs one walk, never a missed heal.
-    internal int StaleRebasedRows { get; set; }
+    private static readonly object RebasedMark = new();
 
-    // How many saves walked the tracker for ModelFieldCopyHold (tests count it).
-    internal int CopyHoldWalks { get; set; }
-
-    internal void MarkRebased(object row, HashSet<string> stale)
-    {
-        RebasedRows.AddOrUpdate(row, stale);
-        if (stale.Count > 0) StaleRebasedRows++;
-    }
+    internal void MarkRebased(object row) => RebasedRows.AddOrUpdate(row, RebasedMark);
 
     // True while SaveChanges runs its own transaction around a save and its model links (KATALOG-14 phase D5a): the
     // reconcile then takes its advisory locks inside it (ProductModelLinks.ReconcileAsync).

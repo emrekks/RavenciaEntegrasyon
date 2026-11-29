@@ -50,7 +50,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
     {
         await using var db = fixture.CreateContext();
         // KATALOG-14 D5 step B2b: the card's column while the copies are kept, else the value every reader sees (the model's).
-        return (await ModelFieldCopiesTestPosition.Cards(db).SingleAsync(x => x.Id == productId)).WarrantyMonths;
+        return (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == productId)).WarrantyMonths;
     }
 
     [PostgreSqlFact]
@@ -205,11 +205,10 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         }
     }
 
-    // The previous code still serves while the deploy migrates and stores a 0 it saves as null: the new Worker's first
-    // pass after it starts gives such a card (not a draft) its 0. A draft keeps its empty warranty, and so does the model
-    // record of an empty draft. Later passes write nothing: they only count a card on sale left empty, for a warning.
+    // The daily warranty check counts the cards on sale or closed whose warranty is empty (by the model, EffectiveCatalog)
+    // and writes nothing (KATALOG-14 D5 step B2b retired the one-time repair): a draft's empty warranty is not counted.
     [PostgreSqlFact]
-    public async Task TheRepairAfterTheSwap_WritesOnlyOnItsFirstPass_GivingZeroToCardsOnSale_AndLeavesEmptyDrafts()
+    public async Task TheWarrantyCheck_CountsEmptyCardsOnSale_AndWritesNothing()
     {
         var seed = await SeedAsync("warranty-repair");
         var active = await LinkedCardAsync(seed, "Satışta", ProductStatus.Active);
@@ -217,36 +216,16 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         var draft = await LinkedCardAsync(seed, "Taslak", ProductStatus.Draft);
         await SetWarrantiesAsync([(active.CardId, null), (archived.CardId, null), (draft.CardId, null)], [(active.ModelId, null), (archived.ModelId, null), (draft.ModelId, null)]);
 
-        // A later pass (not the first after a start): counts the cards on sale or closed left empty, writes nothing.
         await using (var db = fixture.CreateContext())
         {
-            var later = await ProductWarranty.RunPassAsync(db, firstPassAfterStart: false, CancellationToken.None);
-            Assert.True(later.EmptyCardsNotDraft >= 2, $"{later.EmptyCardsNotDraft} cards");
-            Assert.Equal((0, 0), (later.CardsWritten, later.ModelsWritten));
+            var empty = await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
+            Assert.True(empty >= 2, $"{empty} cards");
+            Assert.Equal(empty, await ProductWarranty.CountEmptyAsync(db, CancellationToken.None));
         }
         Assert.Equal(((int?)null, (int?)null, (int?)null), (await WarrantyAsync(active.CardId), await WarrantyAsync(archived.CardId), await WarrantyAsync(draft.CardId)));
-
-        // KATALOG-14 D5 step B2b: with the copies off (Catalog:MirrorModelFields false) the repair is retired: the first pass writes
-        // nothing either and only counts by the model. Only what the pass writes depends on the position; the restart and the
-        // final readings run in both.
-        await using (var db = fixture.CreateContext())
-        {
-            var first = await ProductWarranty.RunPassAsync(db, firstPassAfterStart: true, CancellationToken.None);
-            if (ModelFieldCopiesTestPosition.CopiesWritten) Assert.True(first.CardsWritten >= 2 && first.ModelsWritten >= 2, $"{first.CardsWritten} cards, {first.ModelsWritten} models");
-            else
-            {
-                Assert.Equal((0, 0), (first.CardsWritten, first.ModelsWritten));
-                Assert.True(first.EmptyCardsNotDraft >= 2, $"{first.EmptyCardsNotDraft} cards");
-            }
-            var again = await ProductWarranty.RunPassAsync(db, firstPassAfterStart: true, CancellationToken.None);
-            Assert.Equal((0, 0), (again.CardsWritten, again.ModelsWritten));
-            if (ModelFieldCopiesTestPosition.CopiesWritten) Assert.Equal(0, again.EmptyCardsNotDraft);
-        }
-        var repaired = ModelFieldCopiesTestPosition.CopiesWritten ? (int?)0 : null;
-        Assert.Equal((repaired, repaired, (int?)null), (await WarrantyAsync(active.CardId), await WarrantyAsync(archived.CardId), await WarrantyAsync(draft.CardId)));
         await using var check = fixture.CreateContext();
         var records = await check.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.WarrantyMonths);
-        Assert.Equal((repaired, repaired, (int?)null), (records[active.ModelId], records[archived.ModelId], records[draft.ModelId]));
+        Assert.Equal(((int?)null, (int?)null, (int?)null), (records[active.ModelId], records[archived.ModelId], records[draft.ModelId]));
     }
 
     // Review, 16 Nov 2026: a draft colour saved with its warranty emptied (Taslak Olarak Kaydet) shares the model's fields
@@ -280,14 +259,14 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.True(saved.Succeeded, saved.Error?.Message);
         }
 
-        // KATALOG-14 D5 step B2b: with the copies off (Catalog:MirrorModelFields false) the drafts' emptied warranty is not kept on
-        // their copies (the model keeps 24), so every colour reads 24; with them on, the drafts' copies hold it empty (unread).
-        Assert.Equal(((int?)24, ModelFieldCopiesTestPosition.CopiesWritten ? null : (int?)24, ModelFieldCopiesTestPosition.CopiesWritten ? null : (int?)24), (await WarrantyAsync(siyah.Id), await WarrantyAsync(kirmizi.Id), await WarrantyAsync(mavi.Id)));
+        // KATALOG-14 D5 step B2b: the drafts' emptied warranty is not kept on their copies (the model keeps 24), so every
+        // colour reads 24.
+        Assert.Equal(((int?)24, (int?)24, (int?)24), (await WarrantyAsync(siyah.Id), await WarrantyAsync(kirmizi.Id), await WarrantyAsync(mavi.Id)));
         await using var check = fixture.CreateContext();
         var modelId = (await check.Products.AsNoTracking().SingleAsync(x => x.Id == siyah.Id)).FamilyId!.Value;
         Assert.Equal(24, (await check.ProductModels.AsNoTracking().SingleAsync(x => x.Id == modelId)).WarrantyMonths);
         // And the daily pass has nothing to say: no card on sale was left empty.
-        Assert.Equal(0, await ModelFieldCopiesTestPosition.Cards(check).CountAsync(x => x.TenantId == seed.Tenant.Id && x.WarrantyMonths == null && x.Status != ProductStatus.Draft));
+        Assert.Equal(0, await EffectiveCatalog.Products(check).CountAsync(x => x.TenantId == seed.Tenant.Id && x.WarrantyMonths == null && x.Status != ProductStatus.Draft));
     }
 
 

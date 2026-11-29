@@ -383,16 +383,16 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
     }
 
     // KATALOG-14 phase D5b: before any job is taken, the cards the previous release linked during the deploy are linked to
-    // their code's model and a colour whose copy differs from its model is reported, nothing of the model fields written
-    // (ProductModelValues.AlignStaleAsync). A failure is logged and the nightly model scan repeats it.
+    // their code's model, nothing of the model fields written (ProductModelValues.AlignStaleAsync). A failure is logged and
+    // the nightly model scan repeats it.
     private async Task AlignProductModelsAtStartupAsync(CancellationToken cancellationToken)
     {
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var differing = await ProductModelValues.AlignStaleAsync(db, DateTimeOffset.UtcNow, cancellationToken);
-            logger.LogInformation("Product models checked at startup: {Count} models whose colours differ from them (warned, nothing written): {Differing}", differing.Count, string.Join(", ", differing.Take(50)));
+            await ProductModelValues.AlignStaleAsync(db, DateTimeOffset.UtcNow, cancellationToken);
+            logger.LogInformation("Product models checked at startup (nothing of the model fields written)");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
         catch (Exception exception)
@@ -1390,25 +1390,18 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
                 logger.LogWarning("Return card columns are still missing or stale for tenant {TenantId} after the repair pass; its Returns page reads every claim until they are right", tenantId);
         }, exception => logger.LogError(exception, "Return card columns repair failed"), stoppingToken, "return-card-columns");
 
-    // Garanti Süresi (15 Nov 2026): two minutes after start (after a deploy, once the previous API and Worker are gone),
-    // a card on sale or closed whose warranty the previous code left empty while the deploy migrated takes 0, which is
-    // what it meant (ProductWarranty.RunPassAsync). Only that first successful pass writes; the daily passes after it only
-    // count such cards and warn, since one then means some writer empties the warranty of a card that is not a draft.
-    private Task RunProductWarrantyRepairAsync(CancellationToken stoppingToken)
-    {
-        var firstPass = true;
-        return RunPeriodicAsync(TimeSpan.FromMinutes(2), TimeSpan.FromHours(24), async token =>
+    // Garanti Süresi (15 Nov 2026): two minutes after start and then daily, the cards on sale or closed whose warranty is
+    // empty are counted and warned about (ProductWarranty.CountEmptyAsync), since one means some writer empties the
+    // warranty of a card that is not a draft. Nothing is written (KATALOG-14 D5 step B2b retired the one-time repair).
+    private Task RunProductWarrantyRepairAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromMinutes(2), TimeSpan.FromHours(24), async token =>
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<MarketplaceHub.Infrastructure.Persistence.AppDbContext>();
-            var result = await MarketplaceHub.Infrastructure.Persistence.ProductWarranty.RunPassAsync(db, firstPass, token);
-            firstPass = false;
-            if (result.CardsWritten > 0 || result.ModelsWritten > 0)
-                logger.LogInformation("Product warranty repair: {Cards} card(s) and {Models} model record(s) with an empty warranty took 0", result.CardsWritten, result.ModelsWritten);
-            if (result.EmptyCardsNotDraft > 0)
-                logger.LogWarning("Product warranty check: {Count} card(s) on sale or closed have an empty Garanti Süresi; they are left as they are (a marketplace send of them stops with WARRANTY_REQUIRED)", result.EmptyCardsNotDraft);
-        }, exception => logger.LogError(exception, "Product warranty repair failed"), stoppingToken, "product-warranty");
-    }
+            var empty = await MarketplaceHub.Infrastructure.Persistence.ProductWarranty.CountEmptyAsync(db, token);
+            if (empty > 0)
+                logger.LogWarning("Product warranty check: {Count} card(s) on sale or closed have an empty Garanti Süresi; they are left as they are (a marketplace send of them stops with WARRANTY_REQUIRED)", empty);
+        }, exception => logger.LogError(exception, "Product warranty check failed"), stoppingToken, "product-warranty");
 
     // Trendyol passivates a webhook whose deliveries keep failing (for example while the server is
     // off at night). Shortly after start and then hourly, registered webhooks found passive are
