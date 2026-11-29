@@ -37,6 +37,7 @@ import type { EditorSeedResult } from './use-editor-seed'
 import type { VariantRowDragResult } from './use-variant-row-drag'
 import type { VariantMediaAutoSaveResult } from './use-variant-media-autosave'
 import { priceInputNumber } from './card-prices'
+import { VARIANTS_STEP } from './editor-steps'
 
 export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult) {
   const { editProductId, publishOnly, duplicateProductId, setNotice, form, attributeSelections, attributeTextValues, variantAttributeIds, variantRows, channelPricing, automaticBarcodeGeneration, wizardStep, setWizardStep, variantMediaModal, setVariantMobileGroup, pendingVariantCodeGeneration, variantBulkEditFilterSelections, mediaFiles, pendingFamilyMediaRemovals, familyMediaOrder, mediaStripOrder, sizeChartUrl, chartKey, removedVariantIds, webColorAutoEnabled, manualWebColorValueId, productAtSave, variantCodeConflicts, variantPlatformPricing, showFeedback, productToEdit, connections, pttAvmManualWrites, requirements, fallbackListPrice, fallbackSalePrice, fallbackCostPrice, mediaUrls, sizeChartPickRequested, allRequirements, mappedRequirements, optionRequirements } = c
@@ -75,7 +76,7 @@ export function useEditorView(c: EditorProps & EditorStateResult & EditorMediaPo
   const modelCodeHolder = useModelCodeHolder(form.modelCode, form.brandId, !editProductId)
   const modelCodeCreateBlock = !editProductId && modelCodeHolder ? modelCodeHolder.message : ''
   function goToFirstVariantCodeIssue() {
-    if (!publishOnly && wizardStep !== 1) setWizardStep(1)
+    if (!publishOnly && wizardStep !== VARIANTS_STEP) setWizardStep(VARIANTS_STEP)
     setVariantMobileGroup('codes')
     requestAnimationFrame(() => requestAnimationFrame(() => {
       const field = document.querySelector<HTMLInputElement>('.variant-table-row input.has-platform-code-issue')

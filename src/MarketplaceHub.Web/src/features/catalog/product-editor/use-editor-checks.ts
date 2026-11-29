@@ -2,6 +2,7 @@
 // shows it: the required fields framed red, the first refused field brought into view.
 import { type FormEvent } from 'react'
 import { revealFieldError } from './field-error-reveal'
+import { stepOfElement } from './editor-steps'
 import { buildVariantGenerationDefaults } from '../variant-generation'
 import { requiredFieldMessage, requiredFieldsMessage, type RequiredEditorField } from './required-fields'
 import { validateEditor, type EditorSaveValidationInput } from './validate-editor'
@@ -58,8 +59,12 @@ export function useEditorChecks(c: EditorProps & EditorStateResult & EditorMedia
   function handleInvalid(event: FormEvent<HTMLFormElement>) {
     const target = event.target as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
     const message = target.validationMessage || 'Lütfen zorunlu alanları doldurun.'
-    // Only the first refused field of one save is brought into view.
-    if (Date.now() - lastFieldReveal.current > 600) { lastFieldReveal.current = Date.now(); revealFieldError(null, target) }
+    // Only the first refused field of one save is brought into view, on the step that holds it.
+    if (Date.now() - lastFieldReveal.current > 600) {
+      lastFieldReveal.current = Date.now()
+      const step = publishOnly ? null : stepOfElement(target)
+      if (step) { setWizardStep(step); requestAnimationFrame(() => revealFieldError(null, target)) } else revealFieldError(null, target)
+    }
     setError(new Error(message))
     setNotice(message)
     showFeedback('Zorunlu Alan Eksik', message, 'error')

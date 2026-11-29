@@ -47,6 +47,7 @@ import type { PlatformUpdateResult } from './use-platform-update'
 import type { ChannelPricingResult } from './use-channel-pricing'
 import type { EditorChecksResult } from './use-editor-checks'
 import { sendToMarketplaces } from './editor-marketplace-sends'
+import { PUBLISH_STEP } from './editor-steps'
 
 export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult & VariantActionsResult & VariantCodeActionsResult & EditorMediaActionsResult & PlatformUpdateResult & ChannelPricingResult & EditorChecksResult) {
   const { editProductId, publishOnly, client, navigate, setError, setNotice, operationToasts, setFeedback, setSubmitting, calculateDesi, form, attributeSelections, attributeTextValues, variantAttributeIds, setVariantRows, selectedChannelIds, blockedPublishCards, channelPricing, variantChannelPricing, wizardStep, setWizardStep, pendingPlatformUpdate, mediaFiles, setMediaFiles, pendingFamilyMediaRemovals, setPendingFamilyMediaRemovals, familyMediaOrderDirty, setFamilyMediaOrderDirty, sizeChartUrl, initialSizeChartUrl, sizeChartBeforeFamilyRemoval, chartKey, removedVariantIds, setRemovedVariantIds, removedVariantRows, setRemovedVariantRows, replacedPlaceholderIds, setReplacedPlaceholderIds, requestBaseline, webColorAutoEnabled, manualWebColorValueId, setStaleProductVersion, allowReseedUntil, editorSaveInFlight, seededProduct, setProductAtSave, setVariantCodeConflicts, mediaFilesKeptOnReseed, channelPricingKeptOnReseed, initialCustomChannelIds, setFieldErrors, productCreateKey, leavingAfterSave, initialEditModelCode, initialEditVariantMediaRefs, showFeedback, mediaAutoSave, editorDirty, productToEdit, connections, requirements, fallbackListPrice, fallbackSalePrice, missingRequiredFields, desi, mediaUrls, mappedRequirements, webColorRequirement, setReseedRequest, draftCodeSaveBlock, codeRuleSaveBlock, modelCodeHolder, blockedByVariantCodeRules, draftMediaKeys, pendingRemovalMediaKeys, mediaStrip, trendyolMixedColours, channelPriceDraft, channelPriceEdited, rowsForSubmit, validate, draftBlockingIssues, stopOnRequiredFields, vatRateIssue } = c
@@ -104,8 +105,8 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
       showFeedback('Zorunlu Alan Eksik', vatRateIssue, 'error')
       return
     }
-    if (wizardStep !== 2 && !saveAndStay && !createOnly && !platformUpdate) {
-      setWizardStep(2)
+    if (wizardStep !== PUBLISH_STEP && !saveAndStay && !createOnly && !platformUpdate) {
+      setWizardStep(PUBLISH_STEP)
       return
     }
     if (editProductId && !saveDraft && !priceJumpConfirmed.current) {
@@ -329,7 +330,7 @@ export function useEditorSubmit(c: EditorProps & EditorStateResult & EditorMedia
         // The save toast of a publish already went to the history; a bare create (its toast closed) is recorded here.
         if (createOnly) appendNotification({ title: 'Ürün Oluşturuldu', message: 'Ürün kataloğa eklendi.', kind: 'success', subject: productNotificationSubject({ id: productCreated.id, name: form.title, modelCode: form.modelCode }) })
         leavingAfterSave.current = true
-        navigate(`/products/${productCreated.id}`, { replace: true, state: createOnly || saveDraft ? null : { wizardStep: 2 } })
+        navigate(`/products/${productCreated.id}`, { replace: true, state: createOnly || saveDraft ? null : { wizardStep: 'publish' } })
       }
     } catch (reason) {
       // The server refused a variant delete (order or stock history, a pending job): the whole save was refused, so the
