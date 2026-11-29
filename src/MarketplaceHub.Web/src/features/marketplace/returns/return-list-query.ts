@@ -31,6 +31,8 @@ export type ReturnSummary = {
   cargoCounts?: Record<string, number>
   reasonCounts?: Record<string, number>
   invoiceStatusCounts?: Record<string, number>
+  // The Aksiyon Bekleyen count per platform code (platforms with none are left out): it adds up to tabCounts.ACTION_REQUIRED.
+  actionRequiredPlatforms?: Record<string, number> | null
   // The metric cards: rejected returns whose package back to the customer has not been handed to cargo (and those
   // whose package state is not known), and the returns approved and rejected since 00:00 Istanbul.
   metrics?: { rejectedAwaitingCargo: number; rejectedCargoUnknown: number; todayApproved: number; todayRejected: number } | null
