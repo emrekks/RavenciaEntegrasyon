@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canTakeOrderIntoWork, orderLinkOnlyTabs, orderStatusLabel, orderStatusMoreTabs, orderStatusTabs, resolveOrderStatusTab } from './order-status-tabs'
+import { canTakeOrderIntoWork, orderLinkOnlyTabs, orderStatusLabel, orderStatusTabs, resolveOrderStatusTab } from './order-status-tabs'
 
 describe('order status tabs', () => {
   it('keeps the undelivered and manual review tabs and drops the return, payment and unverified ones', () => {
@@ -10,7 +10,6 @@ describe('order status tabs', () => {
   })
 
   it('lets the tab row decide what fits and always lists Bekleyen İşler, right after Tümü and left of Yeni', () => {
-    expect(orderStatusMoreTabs).toEqual([])
     expect(orderLinkOnlyTabs).toEqual([])
     expect(orderStatusTabs.slice(0, 3).map(([value]) => value)).toEqual(['ALL', 'PENDING', 'NEW'])
   })

@@ -131,7 +131,7 @@ export function ReportsPage() {
     {report.isLoading && <Busy text="Rapor hazırlanıyor…" />}
     {report.isError && !data && <ErrorBox error={report.error} onRetry={() => void report.refetch()} />}
     {shown && <>
-      <ViewTabsWithMore className="reports-tabs" ariaLabel="Rapor görünümü" more={[]} value={view} onChange={value => go(value as ViewKey)}
+      <ViewTabsWithMore className="reports-tabs" ariaLabel="Rapor görünümü" value={view} onChange={value => go(value as ViewKey)}
         items={tabs.map(tab => ({ value: tab.value, label: tabLabel(tab.icon, tab.label), count: tab.count, countTone: tab.warn ? 'warn' : undefined }))} />
       <ReportBody data={shown} tabs={tabs} view={view} sub={sub} from={range.from} to={range.to} platforms={platforms} go={go} />
     </>}

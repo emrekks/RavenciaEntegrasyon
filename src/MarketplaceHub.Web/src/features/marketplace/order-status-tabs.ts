@@ -18,8 +18,6 @@ export const orderStatusTabs = [
   ['LATE', 'Geciken'],
 ] as const
 
-// The tab row shows what fits and moves the rest into "Diğer" by itself (ViewTabsWithMore); these always go there.
-export const orderStatusMoreTabs: string[] = []
 // Tabs shown only while a link has opened them (none now: Bekleyen İşler is always in the row).
 export const orderLinkOnlyTabs: string[] = []
 

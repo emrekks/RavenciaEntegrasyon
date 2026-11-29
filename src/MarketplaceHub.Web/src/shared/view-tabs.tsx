@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useRememberedTabCounts } from './tab-counts'
 import { useTabStripScroll } from './tab-strip-scroll'
 import { useDismissable } from './hooks/useDismissable'
@@ -72,16 +72,21 @@ export function viewTabLabel(name: ViewTabIconName, label: ReactNode) {
 
 type ViewTabItem = { value: string; label: ReactNode; count?: ReactNode; countTone?: 'warn' }
 
-// Tabs with a "Diğer" menu: the values listed in `more` leave the row and open from a menu at its end, so long tab sets
-// (orders and returns have nine) fit on one line. When one of them is selected, the menu button shows it as active.
-// Tabs that still do not fit the row move into the menu too, last first (never the first tab or the selected one).
-export function ViewTabsWithMore({ items: givenItems, more, value, onChange, ariaLabel, className }: { items: ViewTabItem[]; more: string[]; value: string; onChange: (value: string) => void; ariaLabel: string; className?: string }) {
+// Tabs with a "Diğer" menu: every tab sits in the row whenever the row has room for all of them. Only when they do not fit,
+// the tabs that do not leave the row for the menu at its end, last first (never the first tab; the selected tab swaps into
+// the row, so it is always visible). Nothing is moved by configuration. The decision is made from measured widths in one
+// pass: the row renders every tab and the Diğer button, the layout effect reads their widths before paint and keeps the
+// longest prefix (plus the selected tab) that fits beside the Diğer button. It measures again when the row's width changes
+// (window, sidebar), when a tab's text or count changes, and when web fonts finish loading.
+export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel, className }: { items: ViewTabItem[]; value: string; onChange: (value: string) => void; ariaLabel: string; className?: string }) {
   const items = useRememberedTabCounts(ariaLabel, givenItems)
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<{ top: number; right: number } | null>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const [overflow, setOverflow] = useState<string[]>([])
+  const [moved, setMoved] = useState<string[]>([])
+  // true while the row shows every tab (and the Diğer button) so the layout effect can read their widths.
+  const [measuring, setMeasuring] = useState(true)
   const row = useRef<HTMLDivElement>(null)
   // On phones every tab stays in one strip that scrolls sideways; the Diğer menu is for wider screens.
   const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches)
@@ -91,45 +96,63 @@ export function ViewTabsWithMore({ items: givenItems, more, value, onChange, ari
     list.addEventListener('change', update); window.addEventListener('resize', update)
     return () => { list.removeEventListener('change', update); window.removeEventListener('resize', update) }
   }, [])
-  const moved = useMemo(() => phone ? [] : [...overflow, ...more], [phone, overflow, more])
-  const main = items.filter(item => !moved.includes(item.value))
-  const extra = items.filter(item => moved.includes(item.value))
-  // Reading the row's width makes the browser lay out the whole page first; on Siparişler that is ~250 ms on a 4x slowed
-  // CPU, and the row used to be read on every render and moved one tab per render (six layouts in a row while the page
-  // opened). Now the row is read only when what it shows changed (its text, the selected tab, what has moved), and all the
-  // tabs that do not fit leave at once from that one reading; the next render only checks the result (the Diğer button
-  // that may have appeared takes room too).
-  const measured = useRef('')
+  const hidden = phone || measuring ? [] : moved
+  const main = items.filter(item => !hidden.includes(item.value))
+  const extra = items.filter(item => hidden.includes(item.value))
+  // What the widths depend on: the tabs, their counts and labels, the selected tab.
+  const itemsKey = `${value}|${items.map(item => `${item.value}:${item.count ?? ''}:${typeof item.label === 'string' ? item.label : ''}`).join(',')}`
+  const shownKey = useRef<string | null>(null)
   useLayoutEffect(() => {
+    if (phone) { shownKey.current = null; return }
     const element = row.current
-    if (phone || !element) { measured.current = ''; return }
-    const signature = `${value}${moved.join('')}${element.textContent}`
-    if (signature === measured.current) return
-    measured.current = signature
-    let excess = element.scrollWidth - element.clientWidth
-    if (excess <= 1) return
-    const tabs = Array.from(element.children) as HTMLElement[]
-    const widths = new Map(main.map((item, index) => [item.value, tabs[index]?.getBoundingClientRect().width ?? 0]))
-    const gap = Number.parseFloat(getComputedStyle(element).columnGap) || 0
-    const candidates = items.map(item => item.value).filter((candidate, index) => index > 0 && !moved.includes(candidate) && candidate !== value)
-    const leaving: string[] = []
-    while (excess > 1 && candidates.length > 0) {
-      const next = candidates.pop()!
-      leaving.push(next)
-      excess -= (widths.get(next) ?? 0) + gap
+    if (!element) return
+    if (!measuring) {
+      // The tabs or the text on them changed since the last reading: read the widths again.
+      const key = `${itemsKey}#${element.textContent}`
+      if (shownKey.current === null) shownKey.current = key
+      else if (shownKey.current !== key) { shownKey.current = null; setMeasuring(true) }
+      return
     }
-    if (leaving.length > 0) setOverflow(current => [...leaving.reverse(), ...current])
-  }, [phone, value, moved, main, items])
+    shownKey.current = null
+    const style = getComputedStyle(element)
+    const gap = Number.parseFloat(style.columnGap) || 0
+    const padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
+    const available = element.clientWidth - padding
+    const buttons = Array.from(element.children).filter(child => child.getAttribute('role') === 'tab') as HTMLElement[]
+    const moreButton = buttons.find(button => button.classList.contains('rv-view-tabs-more'))
+    const widths = buttons.filter(button => button !== moreButton).map(button => button.getBoundingClientRect().width)
+    const total = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1)
+    let next: string[] = []
+    if (total > available + 1) {
+      const triggerWidth = (moreButton?.getBoundingClientRect().width ?? 0) + gap + (items.some(item => item.countTone === 'warn') ? 12 : 0)
+      const selected = Math.max(0, items.findIndex(item => item.value === value))
+      let kept = 1
+      for (let count = items.length - 1; count >= 1; count -= 1) {
+        // The first `count` tabs, plus the selected one when it lies beyond them, beside the Diğer button.
+        const shown = selected >= count ? count + 1 : count
+        const need = widths.slice(0, count).reduce((sum, width) => sum + width, 0) + (selected >= count ? widths[selected] ?? 0 : 0) + gap * (shown - 1) + triggerWidth
+        if (need <= available + 1) { kept = count; break }
+      }
+      next = items.filter((_, index) => index >= kept && index !== selected).map(item => item.value)
+    }
+    setMoved(current => current.length === next.length && current.every((entry, index) => entry === next[index]) ? current : next)
+    setMeasuring(false)
+  }, [phone, measuring, itemsKey, items, value])
   useEffect(() => {
     const element = row.current
-    if (!element || typeof ResizeObserver === 'undefined') return
+    if (!element || phone) return
     let width = element.clientWidth
-    const refit = () => { if (element.clientWidth !== width) { width = element.clientWidth; setOverflow([]) } }
-    const observer = new ResizeObserver(refit)
-    observer.observe(element)
+    const remeasure = () => setMeasuring(true)
+    const refit = () => { if (element.clientWidth !== width) { width = element.clientWidth; remeasure() } }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refit)
+    observer?.observe(element)
     window.addEventListener('resize', refit)
-    return () => { observer.disconnect(); window.removeEventListener('resize', refit) }
-  }, [])
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined
+    let alive = true
+    void fonts?.ready?.then(() => { if (alive) remeasure() })
+    fonts?.addEventListener?.('loadingdone', remeasure)
+    return () => { alive = false; observer?.disconnect(); window.removeEventListener('resize', refit); fonts?.removeEventListener?.('loadingdone', remeasure) }
+  }, [phone])
   const selectedExtra = extra.find(item => item.value === value)
   useTabStripScroll(row, value)
   useEffect(() => {
@@ -139,15 +162,41 @@ export function ViewTabsWithMore({ items: givenItems, more, value, onChange, ari
     window.addEventListener('resize', place); window.addEventListener('scroll', place, true)
     return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
   }, [open])
+  // A menu opened from the keyboard takes focus on its first entry; a click leaves focus where it is.
+  useEffect(() => { if (open && position && document.activeElement === trigger.current && trigger.current?.matches(':focus-visible')) menu.current?.querySelector<HTMLElement>('[role=menuitemradio]')?.focus() }, [open, position])
   useDismissable(open, [trigger, menu], () => setOpen(false), { triggerRef: trigger })
   const tab = (item: ViewTabItem) => <button key={item.value} type="button" role="tab" tabIndex={item.value === value ? 0 : -1} aria-selected={item.value === value} className={item.value === value ? 'is-active' : ''} onClick={() => onChange(item.value)}><span className="rv-tab-label">{item.label}</span>{item.count !== undefined ? <span className={`rv-tab-count${item.countTone === 'warn' ? ' is-warn' : ''}`}>{item.count}</span> : null}</button>
-  return <div ref={row} className={['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', className].filter(Boolean).join(' ')} role="tablist" aria-label={ariaLabel}>
+  // Arrow keys, Home and End move focus along the row (the Diğer button is its last stop); Enter / Space activate as on any button.
+  function onKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.target instanceof HTMLElement && event.target.closest('.rv-view-tabs-menu')) return
+    const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+    if (!keys.includes(event.key)) return
+    const stops = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(':scope > [role=tab]'))
+    const index = stops.indexOf(event.target as HTMLElement)
+    if (index < 0) return
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? stops.length - 1 : event.key === 'ArrowRight' ? (index + 1) % stops.length : (index - 1 + stops.length) % stops.length
+    event.preventDefault()
+    stops[next]?.focus()
+  }
+  // In the open menu: arrows, Home and End move along the entries, Escape closes it and returns to the Diğer button.
+  function onMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    const entries = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role=menuitemradio]'))
+    const index = entries.indexOf(document.activeElement as HTMLElement)
+    if (event.key === 'Escape') { event.preventDefault(); setOpen(false); trigger.current?.focus(); return }
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? entries.length - 1 : event.key === 'ArrowDown' ? (index + 1) % entries.length : event.key === 'ArrowUp' ? (index - 1 + entries.length) % entries.length : -1
+    if (next < 0) return
+    event.preventDefault()
+    entries[next]?.focus()
+  }
+  // The tabs inside take focus (roving tabindex); the tablist only listens for their arrow keys.
+  // eslint-disable-next-line jsx-a11y/interactive-supports-focus
+  return <div ref={row} onKeyDown={onKeyDown} className={['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', className].filter(Boolean).join(' ')} role="tablist" aria-label={ariaLabel}>
     {main.map(tab)}
-    {extra.length > 0 && <button ref={trigger} type="button" role="tab" aria-selected={Boolean(selectedExtra)} aria-haspopup="menu" aria-expanded={open} tabIndex={selectedExtra ? 0 : -1} className={`rv-view-tabs-more${selectedExtra ? ' is-active' : ''}`} onClick={() => setOpen(current => !current)}>
+    {(extra.length > 0 || (measuring && !phone)) && <button ref={trigger} type="button" role="tab" aria-selected={Boolean(selectedExtra)} aria-haspopup="menu" aria-expanded={open} tabIndex={selectedExtra ? 0 : -1} className={`rv-view-tabs-more${selectedExtra ? ' is-active' : ''}`} onClick={() => setOpen(current => !current)}>
       {selectedExtra ? <><span className="rv-tab-label">{selectedExtra.label}</span>{selectedExtra.count !== undefined && <span className="rv-tab-count">{selectedExtra.count}</span>}</> : <span className="rv-tab-label"><ViewTabIcon name="more" />Diğer{extra.some(item => item.countTone === 'warn') && <i className="rv-view-tabs-dot" role="img" aria-label="Dikkat gerektiren sekme var" />}</span>}
       <svg className="rv-view-tabs-chevron" viewBox="0 0 16 16" aria-hidden="true">{line('m4.5 6.5 3.5 3.5 3.5-3.5')}</svg>
     </button>}
-    {open && position && createPortal(<div ref={menu} className="rv-view-tabs-menu" role="menu" aria-label={`${ariaLabel}: diğer`} style={{ top: position.top, right: position.right }}>
+    {open && position && createPortal(<div ref={menu} className="rv-view-tabs-menu" role="menu" tabIndex={-1} onKeyDown={onMenuKeyDown} aria-label={`${ariaLabel}: diğer`} style={{ top: position.top, right: position.right }}>
       {extra.map(item => <button key={item.value} type="button" role="menuitemradio" aria-checked={item.value === value} className={item.value === value ? 'is-active' : ''} onClick={() => { onChange(item.value); setOpen(false) }}><span className="rv-tab-label">{item.label}</span>{item.count !== undefined && <span className="rv-tab-count">{item.count}</span>}</button>)}
     </div>, document.body)}
   </div>
