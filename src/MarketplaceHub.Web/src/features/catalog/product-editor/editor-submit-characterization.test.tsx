@@ -195,12 +195,21 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  generation += 1
   act(() => root.unmount())
   container.remove()
   document.body.innerHTML = ''
 })
 
-const settle = () => settleUntilQuiet(() => fixture.state.requests)
+// A test that ran out of time keeps running after the next one has started (a loaded machine). Its next wait stops it,
+// so it can neither touch the next test's page and fixture nor record a snapshot under the next test's name (a loaded
+// local run once wrote "create draft: Taslak Olarak Kaydet 2" that way). Each test also pins with its own `expect`.
+let generation = 0
+async function settle() {
+  const own = generation
+  await settleUntilQuiet(() => fixture.state.requests)
+  if (own !== generation) throw new Error('This test ended (timed out) while it was still running.')
+}
 
 async function renderAt(path: string, state?: unknown, page?: React.ReactNode) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -267,7 +276,7 @@ function outcome() {
 }
 
 describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () => {
-  it('create draft: a new card with required fields missing is kept as a draft', async () => {
+  it('create draft: a new card with required fields missing is kept as a draft', async ({ expect }) => {
     await renderAt('/products/new')
     setValue(titleInput(), 'Taslak Ürün')
     setValue(inputOf('Stok Kodu'), 'DRAFT-1')
@@ -276,7 +285,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('create draft: Taslak Olarak Kaydet', async () => {
+  it('create draft: Taslak Olarak Kaydet', async ({ expect }) => {
     await renderAt('/products/new')
     setValue(titleInput(), 'Açık Taslak')
     setValue(inputOf('Stok Kodu'), 'DRAFT-2')
@@ -285,7 +294,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('create draft: Taslak Olarak Kaydet without a stock code is refused before any write', async () => {
+  it('create draft: Taslak Olarak Kaydet without a stock code is refused before any write', async ({ expect }) => {
     await renderAt('/products/new')
     setValue(titleInput(), 'Açık Taslak')
     await settle()
@@ -293,7 +302,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('create active: a copy of a product with its codes changed', async () => {
+  it('create active: a copy of a product with its codes changed', async ({ expect }) => {
     await renderAt('/products/new', { duplicateProductId: 'p1' })
     setValue(titleInput(), 'Kopya Ürün')
     await fillRows('KOPYA')
@@ -301,7 +310,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('update: a title change', async () => {
+  it('update: a title change', async ({ expect }) => {
     await renderAt('/products/p1')
     setValue(titleInput(), 'Yonca Desen Elbise Yeni')
     await settle()
@@ -309,7 +318,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('update with a media change: two new files', async () => {
+  it('update with a media change: two new files', async ({ expect }) => {
     await renderAt('/products/p1')
     pickFiles(['yeni-1.jpg', 'yeni-2.jpg'])
     await settle()
@@ -317,7 +326,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('update with a media change whose upload fails: the card is saved, the pictures are not', async () => {
+  it('update with a media change whose upload fails: the card is saved, the pictures are not', async ({ expect }) => {
     await renderAt('/products/p1')
     setValue(titleInput(), 'Yeni Ad')
     pickFiles(['yeni-1.jpg'])
@@ -327,7 +336,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('update with channel prices: Trendyol switched to its own price', async () => {
+  it('update with channel prices: Trendyol switched to its own price', async ({ expect }) => {
     await renderAt('/products/p1')
     await click(q('button.marketplace-pricing-open'))
     await settle()
@@ -356,7 +365,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     await click(confirm!)
     await settle()
   }
-  it('sends "1.250" typed in the variant table as 1250, after naming the jump', async () => {
+  it('sends "1.250" typed in the variant table as 1250, after naming the jump', async ({ expect }) => {
     await renderAt('/products/p1')
     for (const [box, typed] of [['satış fiyatı', '1.200'], ['liste fiyatı', '1.250'], ['maliyeti', '1.000,50'], ['stok', '1.000']]) {
       const input = q<HTMLInputElement>(`input[aria-label="Renk:Siyah_Beden:S ${box}"]`)
@@ -385,7 +394,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
 
   // O2: a value stored with four decimals (99.999, 12.3456) is shown as held and an untouched save sends exactly what it
   // sent before this branch: the stored numbers, nothing refused, no extra request.
-  it('saves an untouched record holding four-decimal prices and cost as it was', async () => {
+  it('saves an untouched record holding four-decimal prices and cost as it was', async ({ expect }) => {
     const untouchedSave = async (precise: boolean) => {
       fixture.state.precise = precise
       await renderAt('/products/p1')
@@ -404,7 +413,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(JSON.stringify(precise)).toBe(replaced)
   })
 
-  it('saves an untouched record holding a fractional stock, sending no stock', async () => {
+  it('saves an untouched record holding a fractional stock, sending no stock', async ({ expect }) => {
     fixture.state.fractionalStock = true
     await renderAt('/products/p1')
     expect(q<HTMLInputElement>('input[aria-label="Renk:Siyah_Beden:S stok"]').value).toBe('2,5')
@@ -437,7 +446,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
   })
 
   // (b) review 23 Nov: an Özel Fiyat card whose sale price the owner emptied stops the save before any request.
-  it('sends nothing when the sale price of an Özel Fiyat card was emptied', async () => {
+  it('sends nothing when the sale price of an Özel Fiyat card was emptied', async ({ expect }) => {
     fixture.state.ownPrice631 = true
     await renderAt('/products/p1')
     await click(q('button.marketplace-pricing-open'))
@@ -454,7 +463,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
 
   // (c) review 23 Nov: an Özel Fiyat price stored with three decimals (631.104) counted as changed, so an untouched
   // Kaydet wrote it to the marketplace. Untouched, it is compared by the rule it is shown with: no offer request.
-  it('sends no offer request for an untouched Özel Fiyat price stored with three decimals (631.104)', async () => {
+  it('sends no offer request for an untouched Özel Fiyat price stored with three decimals (631.104)', async ({ expect }) => {
     fixture.state.ownPrice631 = true
     await renderAt('/products/p1')
     await click(q('button.marketplace-pricing-open'))
@@ -472,7 +481,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
 
   // ORTA-3 (review 23 Nov): "12.5" in a Desi Hesapla measure gave desi 0 and a silent desi 1 on Kaydet, and İptal kept
   // what was typed. Now the measure is marked, Uygula stays off, and İptal leaves the form as it was.
-  it('marks an unreadable calculator measure, keeps Uygula off and takes it back on İptal', async () => {
+  it('marks an unreadable calculator measure, keeps Uygula off and takes it back on İptal', async ({ expect }) => {
     await renderAt('/products/p1')
     const desiBefore = inputOf('Desi').value
     await click(need([...document.querySelectorAll<HTMLButtonElement>('.desi-inline-control button')].find(button => button.textContent === 'Hesapla'), 'Hesapla'))
@@ -491,7 +500,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(inputOf('Desi').value).toBe(desiBefore)
   })
 
-  it('update with a stock and cost change', async () => {
+  it('update with a stock and cost change', async ({ expect }) => {
     await renderAt('/products/p1')
     setValue(q<HTMLInputElement>('input[aria-label="Renk:Siyah_Beden:S stok"]'), '9')
     setValue(q<HTMLInputElement>('input[aria-label="Renk:Siyah_Beden:S maliyeti"]'), '40')
@@ -500,7 +509,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('stale version: a newer version with other changes refuses the save (412)', async () => {
+  it('stale version: a newer version with other changes refuses the save (412)', async ({ expect }) => {
     await renderAt('/products/p1')
     setValue(titleInput(), 'Benim Değişikliğim')
     await settle()
@@ -512,7 +521,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('stale version: a version raised by nothing the form shows is retried once (412 then the latest version)', async () => {
+  it('stale version: a version raised by nothing the form shows is retried once (412 then the latest version)', async ({ expect }) => {
     await renderAt('/products/p1')
     setValue(titleInput(), 'Benim Değişikliğim')
     await settle()
@@ -521,7 +530,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('family conflict: another colour card changed meanwhile (409 FAMILY_CHANGED)', async () => {
+  it('family conflict: another colour card changed meanwhile (409 FAMILY_CHANGED)', async ({ expect }) => {
     await renderAt('/products/p1')
     setValue(titleInput(), 'Yeni Ad')
     await settle()
@@ -530,7 +539,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('an active card with a required field emptied stops before any write', async () => {
+  it('an active card with a required field emptied stops before any write', async ({ expect }) => {
     await renderAt('/products/p1')
     setValue(inputOf('Liste Fiyatı'), '0')
     await settle()
@@ -538,7 +547,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     expect(outcome()).toMatchSnapshot()
   })
 
-  it('publish: two marketplaces, one refused, with the offer writes', async () => {
+  it('publish: two marketplaces, one refused, with the offer writes', async ({ expect }) => {
     fixture.state.refusePublishFor = 'n11'
     fixture.state.liveTy = false
     await renderAt('/products/p1', undefined, <NewProductPage editProductId="p1" publishOnly />)
@@ -553,7 +562,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
   })
 
   // A-6 (scan 25 Nov 2026): one refused offer write stopped every later write and every send, and said nothing of it.
-  it('publish: an N11 offer refused with 412 sends Trendyol and names N11 as not sent', async () => {
+  it('publish: an N11 offer refused with 412 sends Trendyol and names N11 as not sent', async ({ expect }) => {
     fixture.state.liveTy = false
     fixture.state.refuseOfferPrefix = 'n-'
     await renderAt('/products/p1', undefined, <NewProductPage editProductId="p1" publishOnly />)
