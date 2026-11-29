@@ -996,6 +996,8 @@ public sealed partial class InvoicingBillingService(
     // The status filter's value of a row, in the order the web list shows it (invoice-workspace-status.ts, scan F-11,
     // 13 Nov 2026): an invoice that needs correcting, then a failure that cannot simply be issued again, come before
     // the marketplace's own "invoiced", so such a row is not filed under "Faturası Mevcut".
+    internal const string SelfRetriedSubmissionLabel = "FATURA_YENIDEN_DENENECEK";
+
     internal static bool IsAcceptedInTransit(string label, InvoiceStatus? status, string? lastErrorCode) =>
         label == "FATURA_PLATFORMA_AKTARILMADI" && status == InvoiceStatus.Accepted && string.IsNullOrWhiteSpace(lastErrorCode);
 
@@ -1005,6 +1007,14 @@ public sealed partial class InvoicingBillingService(
         // Display only (review 29 Nov 2026): an accepted invoice with no error is on its way, not "İletilemedi"; its label
         // (and so every action the row offers) stays as it was.
         if (IsAcceptedInTransit(candidate.InvoiceStatus, candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode)) return "FATURA_ISLENIYOR";
+        // Display only, as the web row (invoice-workspace-status.ts): a "refused" row whose outcome is unknown reads as its
+        // notice does, and a submission a job retries by itself (sign-in, rate limit) is not "Oluşturulamadı".
+        if (candidate.InvoiceStatus == "FATURA_REDDEDILDI" && candidate.Invoice is { } refused)
+        {
+            var problem = WorkspaceProblem(candidate);
+            if (problem == InvoiceProblemNoticePolicy.State.ResultUnknown) return "FATURA_BELIRSIZ";
+            if (refused.Status == InvoiceStatus.Submitting && problem is null) return SelfRetriedSubmissionLabel;
+        }
         if (!candidate.CanCreateInvoice && candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "FATURA_PLATFORMA_AKTARILMADI" or "REJECTED" or "VALIDATION_FAILED" or "MANUAL_REVIEW" or "MARKETPLACE_FAILED")
             return candidate.InvoiceStatus;
         if (HasMarketplaceInvoiceObservation(candidate)) return "FATURA_KONTROLDE";

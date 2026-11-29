@@ -6,7 +6,12 @@ export type InvoiceWorkspaceStatusInput = {
   platformInvoiceStatus?: string | null
   invoiceErrorCode?: string | null
   fiscalStatus?: string | null
+  // The server's one problem state of the invoice (InvoiceProblemNoticePolicy.Classify), null when none.
+  invoiceProblem?: string | null
 }
+
+// "Fatura İşleniyor (Otomatik Yeniden Denenecek)": a submission a job retries by itself (sign-in, rate limit).
+export const selfRetriedSubmissionStatus = 'FATURA_YENIDEN_DENENECEK'
 
 export type InvoiceWorkspaceStatusTone = 'success' | 'warning' | 'danger' | 'info'
 
@@ -24,6 +29,10 @@ export function invoiceWorkspaceStatus(item: InvoiceWorkspaceStatusInput): { val
   // Display only, as the server's status filter (InvoicingBillingService.IsAcceptedInTransit): an accepted invoice with no
   // error is on its way, not "İletilemedi"; the row's actions still read the label itself.
   if (item.invoiceStatus === 'FATURA_PLATFORMA_AKTARILMADI' && item.fiscalStatus?.toUpperCase() === 'ACCEPTED' && !item.invoiceErrorCode) return { value: 'FATURA_ISLENIYOR', tone: 'info' }
+  // Display only, as the server's filter (InvoicingBillingService.WorkspaceInvoiceDisplayStatus): a "refused" row whose
+  // outcome is unknown reads as its notice does, and a submission a job retries by itself is not "Oluşturulamadı".
+  if (item.invoiceStatus === 'FATURA_REDDEDILDI' && item.invoiceProblem === 'result-unknown') return { value: 'FATURA_BELIRSIZ', tone: 'warning' }
+  if (item.invoiceStatus === 'FATURA_REDDEDILDI' && item.fiscalStatus?.toUpperCase() === 'SUBMITTING' && !item.invoiceProblem) return { value: selfRetriedSubmissionStatus, tone: 'info' }
   // A failed invoice the operator can create again keeps reading "Fatura Bekliyor", as before.
   if (isInvoiceFailureStatus(item.invoiceStatus) && !item.canCreateInvoice) return { value: item.invoiceStatus, tone: 'danger' }
   if (['INVOICED', 'RECEIVED'].includes(item.platformInvoiceStatus?.trim().toUpperCase() ?? '')) return { value: 'FATURA_KONTROLDE', tone: 'success' }

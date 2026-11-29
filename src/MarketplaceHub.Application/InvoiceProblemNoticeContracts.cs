@@ -38,8 +38,8 @@ public static class InvoiceProblemNoticePolicy
     public enum State
     {
         // Issued; the marketplace refused the delivery, or it stopped for a review the owner's "Tekrar Gönder" lifts
-        // (InvoiceMarketplaceRetryPolicy.IsDeliveryReview), or it was not sent for a reason no job fixes by itself
-        // (INVOICE_AUTO_DELIVERY_*: the skip is final, InvoiceDeliveryAutoRetryPolicy.Need answers None for it).
+        // (InvoiceMarketplaceRetryPolicy.IsDeliveryReview), or it was not sent for a cause the owner must remove
+        // (INVOICE_AUTO_DELIVERY_*; sent by itself afterwards only within 14 days of its issue).
         DeliveryFailed,
         // The automatic delivery attempts are used up (InvoiceDeliveryAutoRetryPolicy) and the invoice is still not there.
         RetriesStopped,
@@ -128,9 +128,11 @@ public static class InvoiceProblemNoticePolicy
                 if (AutomaticAttemptsUsedUp(deliveryRetryAttempts, deliveryRetryNextAt) && !string.IsNullOrWhiteSpace(lastErrorCode)
                     && !InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode)) return State.RetriesStopped;
                 if (status == InvoiceStatus.MarketplaceFailed) return State.DeliveryFailed;
-                // A skipped delivery (switch off, missing package, no API) is never sent by a job afterwards
-                // (InvoiceDeliveryAutoRetryPolicy.Need: None; the never-queued recovery skips an invoice that had a delivery
-                // job): it waits for the owner, the server-wide switch included. Any other code here is retried by a job.
+                // A skipped delivery (a write switch off, a missing package or link, no API) is recorded without a delivery
+                // job. Nothing sends it while its cause stands, so it needs the owner (to turn the switch on, fix the
+                // connection...); once the cause is gone the never-queued recovery sends it by itself, but only within
+                // NeverQueuedRecoveryWindow (14 days) of its issue, after that only a manual send. Any other code here is
+                // retried by a job.
                 return InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) ? State.DeliveryFailed : null;
             default:
                 return null;
@@ -177,8 +179,9 @@ public static class InvoiceProblemNoticePolicy
         var resend = InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode);
         return state switch
         {
+            // No "Tekrar Gönder" here: the same gate that skipped it refuses a manual send while its cause stands.
             State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) =>
-                $"{subject}: fatura kesildi ama pazaryerine gönderilmedi. Neden: {reason} Faturalar sayfasında inceleyin{(resend ? "; sorun giderilince Tekrar Gönder ile iletebilirsiniz." : ".")}",
+                $"{subject}: fatura kesildi ama pazaryerine gönderilmedi. Neden: {reason} Sorun fatura tarihinden sonraki {(int)InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow.TotalDays} gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse Faturalar sayfasından elle göndermeniz gerekir.",
             State.DeliveryFailed =>
                 $"{subject}: fatura kesildi ama pazaryerine iletilemedi. Neden: {reason} Faturalar sayfasında inceleyin{(resend ? "; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz" : "")}. Yeni fatura kesilmez.",
             State.RetriesStopped =>
@@ -265,6 +268,12 @@ public static class InvoiceProblemNoticePolicy
         ["INVOICE_ADJUSTMENT_REQUIRED"] = "Sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade faturası gerekli.",
         ["INVOICE_AUTO_DELIVERY_PLATFORM_UNSUPPORTED"] = "Pazaryerine gönderilmedi: bu pazaryeri fatura iletimi için API sunmuyor. Faturayı pazaryeri panelinden yükleyin.",
         ["INVOICE_AUTO_DELIVERY_LINK_MISSING"] = "Pazaryerine gönderilmedi: E-Faturam belge linkini henüz vermedi.",
+        ["INVOICE_AUTO_DELIVERY_WRITES_OFF"] = "Pazaryerine gönderilmedi: sunucuda pazaryerine fatura iletme anahtarı kapalı.",
+        ["INVOICE_SUBMISSION_OUTCOME_UNKNOWN"] = "Sağlayıcıya gönderim sonucu alınamadı. Faturanın kimliği bilinmiyor: E-Faturam portalından kontrol edin; oluşmadıysa yeniden gönderebilirsiniz.",
+        ["INVOICE_SUBMISSION_CANCELLED"] = "Gönderim sırasında bağlantı kesildi. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.",
+        ["INVOICE_SUBMISSION_TRANSPORT_UNKNOWN"] = "Sağlayıcıdan yanıt alınamadı. Sonuç E-Faturam’dan faturanın kimliğiyle okunuyor; kimliği olmayan eski bir gönderimse E-Faturam portalından kontrol edin.",
+        ["INVOICE_ADJUSTMENT_FLOW_UNAVAILABLE"] = "Panel iade ya da düzeltme faturası kesmez.",
+        ["INVOICE_RETURN_DOCUMENT_REQUIRED"] = "Faturadaki ürünlerin bir kısmı iade edildi; iade edilen ürünler için iade belgesi gerekli.",
         ["INVOICE_AUTO_DELIVERY_CONNECTION_NOT_LIVE"] = "Pazaryerine gönderilmedi: pazaryeri bağlantısı aktif bir canlı bağlantı değil.",
         ["INVOICE_AUTO_DELIVERY_CONNECTION_WRITES_OFF"] = "Pazaryerine gönderilmedi: pazaryeri bağlantısında dış yazma kapalı. Entegrasyonlar sayfasından açabilirsiniz.",
         ["INVOICE_AUTO_DELIVERY_PACKAGE_MISSING"] = "Pazaryerine gönderilmedi: siparişin gönderilecek etkin paketi bulunamadı.",

@@ -124,6 +124,8 @@ export function invoiceStatusLabel(value: string | null | undefined) {
   if (['FATURA_KONTROLDE', 'FATURA_YUKLENDI', 'FATURA_KESILDI', 'COMPLETED'].includes(normalized)) return 'Faturası Mevcut'
   if (['FATURA_ISLENIYOR', 'FATURA_PLATFORMA_BEKLIYOR', 'PROCESSING', 'SUBMITTING', 'SUBMITTED', 'MARKETPLACE_PENDING', 'READY', 'ACCEPTED'].includes(normalized)) return 'Fatura İletiliyor'
   if (['FATURA_PLATFORMA_AKTARILMADI', 'MARKETPLACE_FAILED'].includes(normalized)) return 'Fatura İletilemedi'
+  // A submission stopped before the provider by a cause its job retries by itself (sign-in, rate limit).
+  if (normalized === 'FATURA_YENIDEN_DENENECEK') return 'Fatura İşleniyor (Otomatik Yeniden Denenecek)'
   // A lost provider answer is not a rejection: the invoice may exist at the provider until it is checked.
   if (['FATURA_BELIRSIZ', 'UNKNOWN_RESULT'].includes(normalized)) return 'Fatura Sonucu Belirsiz'
   // E-Faturam took the request but its answer was unreadable; the result is read from E-Faturam.

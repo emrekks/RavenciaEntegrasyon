@@ -27,8 +27,10 @@ public static class JobFailureAlerts
         var blockedFor = JobFailureAlertPolicy.BlockedFor;
         // A stop that raises its own notice (a brand list refused for shrinking) is not alerted a second time.
         var ownNotice = JobFailureAlertPolicy.OwnNoticeCodes.ToArray();
-        // A stopped invoice job whose invoice has its own bell notice (InvoiceProblemNoticePolicy, "invoice-problem:") is not
-        // alerted a second time: the invoice notice names the order and the reason. Any other stopped invoice job still is.
+        // A stopped invoice job whose invoice has an OPEN bell notice raised since the job was created (InvoiceProblemNoticePolicy,
+        // "invoice-problem:") is not alerted a second time: that notice names the order and the reason. A closed or older
+        // notice covers nothing: the job is alerted as any other.
+        var openSeverities = InvoiceProblemNoticePolicy.OpenSeverities.ToArray();
         string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
         // Review of 27 Nov 2026 (O2): the filters and the one-per-key reduction run in the database, newest first, before the
         // limit; a bulk run of superseded or pre-send-blocked jobs can no longer fill the pass and hide a new failure.
@@ -46,6 +48,7 @@ public static class JobFailureAlerts
                   AND (job."LastErrorCode" IS NULL OR (job."LastErrorCode" NOT LIKE '%SUPERSEDED%' AND NOT (job."LastErrorCode" = ANY({ownNotice}))))
                   AND NOT (job."JobType" = ANY({invoiceJobTypes}) AND EXISTS (SELECT 1 FROM ops.panel_notifications n
                       WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL
+                        AND n."Severity" = ANY({openSeverities}) AND n."CreatedAt" >= job."CreatedAt"
                         AND starts_with(n."ClientKey", {InvoiceProblemNoticePolicy.KeyPrefix} || replace(job."PayloadJson"::jsonb ->> 'invoiceId', '-', '') || ':')))
                 ORDER BY job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day, job."CompletedAt" DESC, job."Id" DESC) latest
             ORDER BY "CompletedAt" DESC

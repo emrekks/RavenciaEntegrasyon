@@ -32,6 +32,12 @@ public sealed class InvoiceProblemNoticeTests
             Assert.True(web.TryGetValue(code, out var webText), $"{code} is not in the web reasons table.");
             Assert.Equal(webText, text);
         }
+        // Every invoice code of the web table (the skips, the submission outcomes, the adjustments...) can reach a notice:
+        // the server knows each of them, so none reads as a bare code.
+        Assert.All(web.Keys.Where(code => code.StartsWith("INVOICE_", StringComparison.Ordinal)), code => Assert.True(InvoiceProblemNoticePolicy.Reasons.ContainsKey(code), $"{code} is missing from the server reasons."));
+        Assert.All(new[] { InvoiceMarketplaceAutoDeliveryPolicy.WritesOffCode, InvoiceMarketplaceAutoDeliveryPolicy.ConnectionWritesOffCode, InvoiceMarketplaceAutoDeliveryPolicy.PlatformUnsupportedCode, InvoiceMarketplaceAutoDeliveryPolicy.LinkMissingCode,
+            InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode, InvoiceMarketplaceAutoDeliveryPolicy.PackageMissingCode, InvoiceMarketplaceAutoDeliveryPolicy.ShopifyScopeMissingCode },
+            code => Assert.DoesNotContain(code, InvoiceProblemNoticePolicy.Reason(code)));
         Assert.Equal("Fatura işlemi tamamlanamadı (NEW_CODE).", InvoiceProblemNoticePolicy.Reason("NEW_CODE"));
         Assert.Contains("Fatura işlemi tamamlanamadı (${code})", source, StringComparison.Ordinal);
     }
@@ -83,8 +89,15 @@ public sealed class InvoiceProblemNoticeTests
         // "Tekrar Gönder" only where the panel offers it.
         Assert.Equal("Hepsiburada siparişi TEST-1001: fatura E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu pakete ait bir fatura zaten görünüyor; üzerine yazılmadı. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
             Text(InvoiceProblemNoticePolicy.State.ReviewRequired, InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT"));
-        Assert.DoesNotContain("Tekrar Gönder", Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.MarketplacePending, "INVOICE_AUTO_DELIVERY_PACKAGE_MISSING"));
-        Assert.Contains("Tekrar Gönder", Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.Accepted, "INVOICE_AUTO_DELIVERY_PACKAGE_MISSING"));
+        // A skip: what is off, that it goes by itself within 14 days of the invoice once fixed, and never "Tekrar Gönder"
+        // (the same gate refuses a manual send while its cause stands).
+        Assert.Equal("Hepsiburada siparişi TEST-1001: fatura kesildi ama pazaryerine gönderilmedi. Neden: Pazaryerine gönderilmedi: sunucuda pazaryerine fatura iletme anahtarı kapalı. Sorun fatura tarihinden sonraki 14 gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse Faturalar sayfasından elle göndermeniz gerekir.",
+            Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.Accepted, "INVOICE_AUTO_DELIVERY_WRITES_OFF"));
+        foreach (var skip in new[] { "INVOICE_AUTO_DELIVERY_WRITES_OFF", "INVOICE_AUTO_DELIVERY_CONNECTION_WRITES_OFF", "INVOICE_AUTO_DELIVERY_PACKAGE_MISSING" })
+        {
+            Assert.DoesNotContain("Tekrar Gönder", Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.Accepted, skip));
+            Assert.DoesNotContain(skip, Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.Accepted, skip));
+        }
         var mapping = Text(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceStatus.ManualReview, "REMOTE_STATUS_MAPPING_REQUIRED");
         Assert.Contains("durumu bilinmiyor", mapping);
         Assert.DoesNotContain("iletilemedi", mapping);
@@ -305,6 +318,14 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             // The accepted invoice in transit reads "İletiliyor", not "İletilemedi" (display only: its label and actions stay).
             Assert.Contains((await Page("ALL", "FATURA_ISLENIYOR")).Items, x => x.OrderNumber == "IPN-S");
             Assert.DoesNotContain((await Page("ALL", "FATURA_PLATFORMA_AKTARILMADI")).Items, x => x.OrderNumber == "IPN-S");
+            // A submission its job retries reads "yeniden denenecek", an unknown outcome as unknown; neither as refused.
+            var refusedRows = (await Page("ALL", "FATURA_REDDEDILDI")).Items.Select(x => x.OrderNumber).ToList();
+            Assert.Equal(["IPN-S-REJE"], refusedRows);
+            Assert.Contains((await Page("ALL", "FATURA_YENIDEN_DENENECEK")).Items, x => x.OrderNumber == "IPN-S-RATE");
+            Assert.Contains((await Page("ALL", "FATURA_BELIRSIZ")).Items, x => x.OrderNumber == "IPN-S-CONT");
+            // Display only: the rows keep their raw label, from which their actions are offered.
+            Assert.Equal("FATURA_REDDEDILDI", all.Items.Single(x => x.OrderNumber == "IPN-S-RATE").InvoiceStatus);
+            Assert.Equal("FATURA_REDDEDILDI", all.Items.Single(x => x.OrderNumber == "IPN-S-CONT").InvoiceStatus);
         }
         finally { await DeleteAsync(seed.TenantId); }
     }
@@ -378,15 +399,23 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
     {
         var noticed = await SeedAsync("IPN-J", InvoiceStatus.Accepted);
         var silent = await SeedAsync("IPN-K", InvoiceStatus.Accepted);
+        // Its notice was closed before the job stopped (the invoice delivered, then sent again): it covers nothing.
+        var closed = await SeedAsync("IPN-Q", InvoiceStatus.Accepted);
         try
         {
             await UpdateAsync(noticed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; });
+            await UpdateAsync(closed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; });
+            await UpdateAsync(closed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplacePending; invoice.LastErrorCode = null; });
+            await UpdateAsync(closed.InvoiceId, invoice => invoice.Status = InvoiceStatus.Completed);
+            await UpdateAsync(closed.InvoiceId, invoice => invoice.Status = InvoiceStatus.MarketplacePending);
+            Assert.Equal("SUCCESS", Assert.Single(await NoticesAsync(closed.TenantId)).Severity);
             var now = DateTimeOffset.UtcNow;
             await using (var db = fixture.CreateContext())
             {
-                foreach (var seed in new[] { noticed, silent })
+                foreach (var seed in new[] { noticed, silent, closed })
                 {
                     var job = IntegrationJobFactory.New(new IntegrationJobRequest(seed.TenantId, seed.MarketplaceId, InvoicingJobTypes.MarketplaceDelivery, $$"""{"invoiceId":"{{seed.InvoiceId}}"}""", $"ipn:{Guid.NewGuid():N}", $"test-{Guid.NewGuid():N}", now.AddMinutes(-10)));
+                    job.CreatedAt = now.AddMinutes(-10);
                     job.Status = JobStatus.Dead; job.LastErrorCode = "REMOTE_INVOICE_REJECTED"; job.CompletedAt = now.AddMinutes(-1); job.AttemptCount = 6;
                     db.IntegrationJobs.Add(job);
                 }
@@ -396,12 +425,13 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await using var read = fixture.CreateContext();
             Assert.False(await read.PanelNotifications.AnyAsync(x => x.TenantId == noticed.TenantId && x.ClientKey.StartsWith("job-alert:")));
             Assert.True(await read.PanelNotifications.AnyAsync(x => x.TenantId == silent.TenantId && x.ClientKey.StartsWith("job-alert:")));
+            Assert.True(await read.PanelNotifications.AnyAsync(x => x.TenantId == closed.TenantId && x.ClientKey.StartsWith("job-alert:")));
         }
         finally
         {
             await using (var db = fixture.CreateContext())
-                await db.IntegrationJobs.Where(x => x.TenantId == noticed.TenantId || x.TenantId == silent.TenantId).ExecuteDeleteAsync();
-            await DeleteAsync(noticed.TenantId); await DeleteAsync(silent.TenantId);
+                await db.IntegrationJobs.Where(x => x.TenantId == noticed.TenantId || x.TenantId == silent.TenantId || x.TenantId == closed.TenantId).ExecuteDeleteAsync();
+            await DeleteAsync(noticed.TenantId); await DeleteAsync(silent.TenantId); await DeleteAsync(closed.TenantId);
         }
     }
 

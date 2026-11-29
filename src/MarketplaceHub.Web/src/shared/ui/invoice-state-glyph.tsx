@@ -45,7 +45,7 @@ export function invoiceGlyphKind(status: string | null | undefined): InvoiceGlyp
   const label = invoiceStatusLabel(status)
   if (label === 'Fatura Bekliyor' || label === 'İncelenecek') return 'waiting'
   if (label === 'Faturası Mevcut') return 'done'
-  if (label === 'Fatura İletiliyor' || label === 'E-Faturam Cevap Bekleniyor') return 'sending'
+  if (label === 'Fatura İletiliyor' || label === 'E-Faturam Cevap Bekleniyor' || label === 'Fatura İşleniyor (Otomatik Yeniden Denenecek)') return 'sending'
   if (label === 'Fatura İletilemedi' || label === 'Fatura Oluşturulamadı' || label === 'Fatura Sonucu Belirsiz' || label === 'Fatura Düzeltme Gerekli' || label === 'İnceleme Gerekli') return 'failed'
   if (label === 'Fatura İptal' || label === 'İade Edildi, Fatura Kesilmez') return 'cancelled'
   return 'idle'
@@ -63,6 +63,7 @@ export function invoiceStatusProgress(status: string | null | undefined) {
   const label = invoiceStatusLabel(status)
   if (label === 'Fatura Bekliyor' || label === 'İncelenecek') return 0.2
   if (label === 'Fatura İletiliyor' || label === 'Fatura İletilemedi' || label === 'Fatura Sonucu Belirsiz' || label === 'E-Faturam Cevap Bekleniyor' || label === 'İnceleme Gerekli') return 0.66
+  if (label === 'Fatura İşleniyor (Otomatik Yeniden Denenecek)') return 0.33
   if (label === 'Fatura Oluşturulamadı') return 0.33
   if (label === 'Faturası Mevcut' || label === 'Fatura Düzeltme Gerekli' || label === 'İade Edildi, Fatura Kesilmez') return 1
   return 0

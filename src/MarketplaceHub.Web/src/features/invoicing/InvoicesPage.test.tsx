@@ -290,6 +290,39 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     }
   })
 
+  // Review of 29 Nov 2026: a submission a job retries by itself and an unknown provider outcome no longer read
+  // "Oluşturulamadı" (display only): the row menu offers exactly what it offered before, read from the raw label.
+  it('shows a self-retried submission and an unknown outcome truthfully without changing the row actions', async () => {
+    const base = { ...invoiceFixtures[2], invoiceId: 'invoice-x', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: null }
+    const rows = [
+      { ...base, id: 'inv-r', orderId: 'order-r', packageId: 'ty-package-r', orderNumber: 'TY-RATE', fiscalStatus: 'SUBMITTING', invoiceErrorCode: 'EFATURAM_RATE_LIMITED', invoiceProblem: null },
+      { ...base, id: 'inv-u', orderId: 'order-u', packageId: 'ty-package-u', orderNumber: 'TY-UNKN', fiscalStatus: 'MANUAL_REVIEW', invoiceErrorCode: 'EFATURAM_CONTRACT_VIOLATION', invoiceProblem: 'result-unknown' },
+      { ...base, id: 'inv-c', orderId: 'order-c', packageId: 'ty-package-c', orderNumber: 'TY-REFU', fiscalStatus: 'REJECTED', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceProblem: 'creation-refused' }
+    ]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const row = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+      const status = (number: string) => row(number).querySelector('.invoice-reference-status strong')?.textContent
+      expect(status('TY-RATE')).toBe('Fatura İşleniyor (Otomatik Yeniden Denenecek)')
+      expect(status('TY-UNKN')).toBe('Fatura Sonucu Belirsiz')
+      expect(status('TY-REFU')).toBe('Fatura Oluşturulamadı')
+      const menu = (number: string) => {
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).map(item => [item.textContent, item.disabled] as const)
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        return items
+      }
+      const refused = menu('TY-REFU')
+      expect(refused.length).toBeGreaterThan(0)
+      expect(menu('TY-RATE')).toEqual(refused)
+      expect(menu('TY-UNKN')).toEqual(refused)
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
   it('locks the invoice status refresh when the row offers no marketplace check', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))!
