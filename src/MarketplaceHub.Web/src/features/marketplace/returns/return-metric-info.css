@@ -1,0 +1,9 @@
+/* The "Aksiyon Bekleyen" card lists its platforms on hover or focus like the Siparişler cards (order-metrics.css draws the
+   panel). A touch screen has no hover: the card shows a small "i" in its corner and a tap on the card or the mark opens
+   the same panel (shared/touch-tips.ts); a tap elsewhere, Esc or a scroll closes it. The mark is a 44 px touch target laid
+   over the corner, so the card keeps its height and the figure does not move. */
+.rr-metric-info { display: none; }
+@media (hover: none) {
+  main .rr.rr-returns .rr-metrics article.rr-metric-tipped > .rr-metric-info { position: absolute; z-index: 2; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; margin: 0; }
+  main .rr.rr-returns .rr-metrics article.rr-metric-tipped > .rr-metric-info::before { content: "i"; display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; color: var(--rr-muted); font: 600 11px/1 var(--rv-font-sans, system-ui, sans-serif); background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 50%; }
+}
