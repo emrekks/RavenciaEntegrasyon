@@ -638,15 +638,20 @@ alanlarıdır. Sahip kararı (29 Kas 2026, "Yeniden yaz, sil"): kartlar ve varya
 - Verilen değer, verildiği izlenen karta/varyanta aittir: `ChangeTracker.Clear`, ayırma (detach) ya da aynı satırın yeniden
   yüklenmesi onu düşürür; içe aktarmada her model (ve her denemesi) boş kayıtla başlar. Başarısız bir kayıt onu aynı iş
   biriminin yeniden denemesi için tutar, başarılı kayıt temizler.
-- Okuyucular `EffectiveCatalog` (`CatalogCard`, `CatalogVariant`) okur. Varyantın `Desi` sütunu yalnız modelin desisi boşken
-  okunur, yazılmaz.
+- Okuyucular `EffectiveCatalog` (`CatalogCard`, `CatalogVariant`) okur. Varyantın `Desi` sütunu birinci sürümde yalnız
+  modelin desisi boşken okunur, yazılmaz; 2a'dan beri hiç okunmaz.
 - **Marka kartta kalır** (`products.BrandId`): kopya değil, kartın modele bağı (marka + model kodu, uzlaştırma kuralları).
 
 **Geri alma (birinci sürüm):** yalnız kod (§2, `rollback.sh`). Migration geri alınmaz: önceki sürüm `"Description"`
 varsayılanını ve eksik kategori bağını fark etmez. Bu sürümde kaydedilen kartların eski sütunları boş/eski kalır; önceki sürüm
 de onları okumaz (B2a/B2b). Yeni kartların `"Description"` sütunu `''` olur.
 
-**İkinci sürüm (sütunları düşüren migration):** ayrı sürümdür, birinci sürüm canlıda doğrulandıktan sonra. Deploy migration'ı
-eski yığın çalışırken uygular (`docs/CI-CD-DEPLOY.md` "Migration kuralları"); birinci sürüm sütunları eşlemediği için düşürme
-hatasızdır. Düşürmeden sonra geri dönüş yalnız kod değildir: §3 veritabanı yedeğini geri yükleme + önceki sürüm. Canlı kontrol
-sorguları (salt okuma): `model-c-verify.sql` (git dışı).
+**İkinci sürüm iki adımdır**, çünkü birinci sürüm varyantın `Desi` sütununu hâlâ eşler ve okur: deploy migration'ı eski
+yığın çalışırken uygular (`docs/CI-CD-DEPLOY.md` "Migration kuralları"), o sırada sütunu düşürmek eski yığının isteklerini ve
+birinci sürüme kod geri dönüşünü bozardı.
+- **2a (yalnız kod + şema değiştirmeyen migration `20261129194413_VariantDesiUnmapped`):** varyantın `Desi` sütunu EF'de
+  eşlenmez, hiç okunmaz; desi yalnız modelindir, desisi olmayan model "bilinmiyor" (null, asla 0) okunur. Yeni varyantın
+  getirdiği desi kayıtta modele verilir (`ModelMirror`). Geri alma: yalnız kod (§2); sütun yerinde, birinci sürüm çalışır.
+- **2b (sütunları düşüren migration):** 2a canlıda doğrulandıktan sonra. Ayrıntı aşağıda.
+
+Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı).

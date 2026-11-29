@@ -814,7 +814,6 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             var bordo = (await CardsAsync(db, seed))[ContentId("Bordo")].Variants;
             bordoM = bordo.Single(row => row.Barcode == Barcode(ColourIndex("Bordo"), 1)).Id;
             await db.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId && row.VariantId == bordoM).ExecuteDeleteAsync();
-            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = NULL WHERE "Id" = {bordoM}""");
         }
         var before = await RowsAsync(seed);
         var later = Colours.Select(entry => entry.Colour == "Siyah" ? Spec("Siyah") with { Sizes = [.. Sizes, "XS"], Stock = 9, SalePrice = 500m } : Spec(entry.Colour) with { Stock = 9, SalePrice = 500m, Title = "Başka Başlık" });

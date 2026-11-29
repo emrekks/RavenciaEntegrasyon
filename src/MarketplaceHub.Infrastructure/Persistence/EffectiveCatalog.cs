@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // VAT (rate and inclusion), warranty and delivery days exist on catalog.product_models only (the cards' old columns are
 // not mapped), so a reader gets a CatalogCard: the card's own columns and its model's values. The name stays the colour
 // card's own (each colour keeps its name, as the marketplaces carry it); the brand is read from the model (part of its key).
-// The desi is the model's; a model that holds none yet leaves the variant's old column (read here only, never written).
+// The desi is the model's alone; a model that holds none reads it as unknown (null, never 0).
 // Usable in SQL (Products: an IQueryable that EF translates, composable with Where/Join/OrderBy) and in memory (Of).
 public static class EffectiveCatalog
 {
@@ -69,8 +69,8 @@ public static class EffectiveCatalog
     }
 
     // A variant as every reader should see it: the desi is its model's (owner, 17 Nov 2026: one desi per model, no
-    // per-size value); a model that holds none yet (no variant had one when it opened) leaves the variant's old column, as
-    // a card linked to no model does. Every other column as stored. Untracked.
+    // per-size value); a model that holds none, or a variant of a card linked to no model, reads it as unknown (null).
+    // Every other column as stored. Untracked.
     private static readonly Expression<Func<VariantWithModel, CatalogVariant>> ResolveVariant = x => new CatalogVariant
     {
         Id = x.Variant.Id,
@@ -88,7 +88,7 @@ public static class EffectiveCatalog
         Width = x.Variant.Width,
         Height = x.Variant.Height,
         Length = x.Variant.Length,
-        Desi = x.Model == null || x.Model.Desi == null ? EF.Property<decimal?>(x.Variant, nameof(ProductVariant.Desi)) : x.Model.Desi,
+        Desi = x.Model == null ? null : x.Model.Desi,
         CostPrice = x.Variant.CostPrice,
         DefaultListPrice = x.Variant.DefaultListPrice,
         DefaultSalePrice = x.Variant.DefaultSalePrice,
@@ -97,7 +97,7 @@ public static class EffectiveCatalog
         Version = x.Variant.Version,
     };
 
-    // The same rule in memory (EF.Property only translates in a query).
+    // The same rule in memory; a new variant not saved yet shows the desi it is created with (what it brings its model).
     private static CatalogVariant ResolveVariantInMemory(ProductVariant variant, decimal? modelDesi) => new()
     {
         Id = variant.Id,

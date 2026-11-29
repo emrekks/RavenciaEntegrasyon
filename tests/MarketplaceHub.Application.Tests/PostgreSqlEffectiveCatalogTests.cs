@@ -183,8 +183,8 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
         }
     }
 
-    // What the automatic paths may not write: every column of the eight model fields of the tenant's models, cards and
-    // variants, their Version and UpdatedAt, and the marketplace links' sync marks.
+    // What the automatic paths may not write: the eight model fields of the tenant's models, the cards and variants
+    // (Version, UpdatedAt), and the marketplace links' sync marks.
     private static async Task<string> ModelFieldsSnapshotAsync(AppDbContext db, Guid tenantId) =>
         System.Text.Json.JsonSerializer.Serialize(new
         {
@@ -192,7 +192,7 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
                 .Select(x => new { x.Id, x.Title, x.TitleColor, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.Desi, x.BrandId, x.Version, x.UpdatedAt }).ToListAsync(),
             Cards = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id)
                 .Select(x => new { x.Id, x.FamilyId, x.Title, x.BrandId, x.Version, x.UpdatedAt }).ToListAsync(),
-            Variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, Desi = EF.Property<decimal?>(x, nameof(ProductVariant.Desi)), x.Version, x.UpdatedAt }).ToListAsync(),
+            Variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.Version, x.UpdatedAt }).ToListAsync(),
             Links = await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.SyncStatus, x.DirtyFieldsJson, x.Version }).ToListAsync(),
         });
 

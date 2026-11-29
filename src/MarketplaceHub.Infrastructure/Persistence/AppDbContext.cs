@@ -182,7 +182,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         var invoiceProblems = CaptureInvoiceProblems();
         // KATALOG-14 phase D5a: the save, its model links and the model's values in one transaction (SaveChangesAsync).
         var reported = ModelMirrorReport.Count;
-        ModelFieldCopyHold.Held? held = null;
         using var owned = models is not null && Database.CurrentTransaction is null ? Database.BeginTransaction() : null;
         if (owned is not null) OwnsModelLinkTransaction = true;
         try
@@ -192,11 +191,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) ProductModelLinks.LockPendingModelsAsync(this, models, CancellationToken.None).GetAwaiter().GetResult();
             // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinks.GiveNewCardsModels).
             if (models is not null) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
-            // KATALOG-14 D5 step B2b: no copy column of the model fields is written (ModelFieldCopyHold).
-            held = ModelFieldCopyHold.Before(this);
             _saving = true;
             try { saved = base.SaveChanges(acceptAllChangesOnSuccess && owned is null); }
-            finally { _saving = false; ModelFieldCopyHold.After(held); }
+            finally { _saving = false; }
             CatalogListGenerations.Bump(catalogTenants);
             ReturnCardColumns.GuardAsync(this, async () => { await ReturnCardColumns.AfterSaveAsync(this, returnClaims, CancellationToken.None); return 0; }, 0).GetAwaiter().GetResult();
             if (models is not null) LinkProductModelsAsync(models).GetAwaiter().GetResult();
@@ -240,7 +237,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         // the same transaction (the caller's, else one opened here), so no reader ever sees a card without its model or a
         // model behind its cards.
         var reported = ModelMirrorReport.Count;
-        ModelFieldCopyHold.Held? held = null;
         await using var owned = models is not null && Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
         if (owned is not null) OwnsModelLinkTransaction = true;
         try
@@ -250,14 +246,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) await ProductModelLinks.LockPendingModelsAsync(this, models, cancellationToken);
             // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinks.GiveNewCardsModels).
             if (models is not null) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
-            // KATALOG-14 D5 step B2b: no copy column of the model fields is written (ModelFieldCopyHold).
-            held = ModelFieldCopyHold.Before(this);
             _saving = true;
             // In its own transaction the changes are accepted only after the commit: a link or model write that fails rolls
-            // the save back and leaves the tracked entities as they were (the model-field columns the save held back are
+            // the save back and leaves the tracked entities as they were (the model fields the save gives are
             // kept for the caller's next save: GivenModelFields is cleared only by a save that succeeds), so a retry applies them.
             try { saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess && owned is null, cancellationToken); }
-            finally { _saving = false; ModelFieldCopyHold.After(held); }
+            finally { _saving = false; }
             CatalogListGenerations.Bump(catalogTenants);
             await ReturnCardColumns.GuardAsync(this, async () => { await ReturnCardColumns.AfterSaveAsync(this, returnClaims, cancellationToken); return 0; }, 0);
             if (models is not null) await LinkProductModelsAsync(models);

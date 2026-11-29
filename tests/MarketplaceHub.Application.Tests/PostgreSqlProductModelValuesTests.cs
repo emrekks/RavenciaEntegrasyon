@@ -166,13 +166,11 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         var majorityMavi = AddCard(db, seed, seed.Ravencia, "MAJOR1", "Mavi", "Kadın Mavi Bluz", 3);
         var majorityGri = AddCard(db, seed, seed.Ravencia, "MAJOR1", "Gri", "Kadın Gri Bluz", 4);
         await db.SaveChangesAsync();
-        // A record as an older release left it: no desi, a stale description; MAJOR1's variants with desi 1 ×2 and 2 ×4;
+        // A record as an older release left it: no desi (it stays unknown: no variant holds one of its own), a stale description;
         // AGREE1's Mavi card holding another VAT, written before its model was.
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "Desi" = NULL, "Description" = 'eski', "UpdatedAt" = now() WHERE "TenantId" = {seed.Tenant.Id}""");
-        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = CASE WHEN "ProductId" = {majority.Id} THEN 1 ELSE 2 END WHERE "ProductId" IN ({majority.Id}, {majorityMavi.Id}, {majorityGri.Id})""");
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "VatRate" = 20, "UpdatedAt" = now() - interval '1 hour' WHERE "Id" = {agreeingMavi.Id}""");
         var cardsBefore = await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Version, x.UpdatedAt, x.Title, x.BrandId }).ToListAsync();
-        var variantsBefore = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, Desi = EF.Property<decimal?>(x, nameof(ProductVariant.Desi)) }).ToListAsync();
         var modelsBefore = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Title, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.Desi, x.BrandId, x.Version }).ToListAsync();
 
         var first = await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
@@ -188,10 +186,9 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         var second = await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
         Assert.Equal((2, 0), (second.Models, second.Written));
         Assert.Equal(0, await db.OperationalIssues.AsNoTracking().CountAsync(x => x.TenantId == seed.Tenant.Id && x.Code == ProductModelValues.DifferCode && x.Status == IssueStatus.Open));
-        // No card's text, model field, Version or UpdatedAt, no variant's desi, no model field was written; every reader
+        // No card's text, model field, Version or UpdatedAt, no model field was written; every reader
         // reads each card's own name and the model's description (KATALOG-14 D5 step B2a), stale or not.
         Assert.Equal(JsonSerializer.Serialize(cardsBefore), JsonSerializer.Serialize(await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Version, x.UpdatedAt, x.Title, x.BrandId }).ToListAsync()));
-        Assert.Equal(JsonSerializer.Serialize(variantsBefore), JsonSerializer.Serialize(await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, Desi = EF.Property<decimal?>(x, nameof(ProductVariant.Desi)) }).ToListAsync()));
         Assert.Equal(JsonSerializer.Serialize(modelsBefore), JsonSerializer.Serialize(await db.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Title, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.Desi, x.BrandId, x.Version }).ToListAsync()));
         Assert.Equal(cardsBefore.Select(x => (x.Title, "eski")), (await EffectiveCatalog.Products(db).Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Title, x.Description }).ToListAsync()).Select(x => (x.Title, x.Description)));
     }
@@ -1286,5 +1283,26 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         var cards = await EffectiveCatalog.Products(db).Where(x => x.Id == mavi.Id || x.Id == bordo.Id).ToListAsync();
         Assert.All(cards, card => Assert.Equal((before.Description, before.VatRate), (card.Description, card.VatRate)));
         Assert.All(await EffectiveCatalog.Variants(db).Where(x => x.ProductId == bordo.Id).ToListAsync(), variant => Assert.Equal(before.Desi, variant.Desi));
+    }
+
+    // KATALOG-14 D5 step C, release 2a: the model's desi is the only one. A model without one reads as unknown (null, never
+    // 0), whatever an old variant column still holds, and no refresh opens one from it.
+    [PostgreSqlFact]
+    public async Task AModelWithoutADesi_ReadsUnknown_NotTheVariantsOldColumn()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        var mavi = AddCard(db, seed, seed.Ravencia, "MZ913", "Mavi", "Kadın Mavi Etek", 0);
+        await db.SaveChangesAsync();
+        var modelId = (await ModelOfAsync(db, mavi.Id)).Id;
+        await db.ProductModels.Where(x => x.Id == modelId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Desi, (decimal?)null));
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = 5 WHERE "ProductId" = {mavi.Id}""");
+
+        var variants = await EffectiveCatalog.Variants(db).Where(x => x.ProductId == mavi.Id).ToListAsync();
+        Assert.Equal(2, variants.Count);
+        Assert.All(variants, variant => Assert.Null(variant.Desi));
+        Assert.All((await EffectiveCatalog.DesiOfAsync(db, seed.Tenant.Id, variants.Select(x => x.Id), CancellationToken.None)).Values, Assert.Null);
+        await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
+        Assert.Null((await ModelOfAsync(db, mavi.Id)).Desi);
     }
 }

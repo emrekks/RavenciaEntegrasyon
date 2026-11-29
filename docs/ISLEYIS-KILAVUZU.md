@@ -702,7 +702,7 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   (`CatalogService.SaveConflict`, `ApiExceptionHandler`).
 - **Model alanları yalnız modelde** (D5 C birinci sürüm, sahip kararı 29 Kas 2026 "Yeniden yaz, sil"): kartın açıklama,
   kategori, KDV oranı/dahil, garanti ve teslimat sütunları EF'de eşlenmez (veritabanında durur, ikinci sürümde düşer); varyantın
-  desi sütunu yalnız modelin desisi boşken okunur, yazılmaz. Ad ve marka kartta yazılmaya devam eder (ad rengin kendi adı, marka
+  desi sütunu da eşlenmez (2a): desi yalnız modelindir, desisi olmayan model "bilinmiyor" (null, asla 0) okunur. Ad ve marka kartta yazılmaya devam eder (ad rengin kendi adı, marka
   kartın modele bağı). Okuyucular `EffectiveCatalog` (`CatalogCard`, `CatalogVariant`) okur.
 - **Yazma kanalı**: yazıcılar (düzenleyici, Excel, dosya ve pazaryeri içe aktarımı, Toplu Değer Ata, yeni renk) değeri kart
   özelliğine yazmaz, `AppDbContext.GiveModelVat / GiveModelCategory / GiveModelWarranty / GiveModelDeliveryDays /

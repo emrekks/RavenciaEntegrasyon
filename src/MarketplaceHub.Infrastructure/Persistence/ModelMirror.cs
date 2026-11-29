@@ -23,7 +23,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - The startup pass, the deploy refresh and the nightly scan write none of these fields and mark no link (review,
 //   17 Nov 2026).
 // KATALOG-14 D5 step B2b: only the name (each colour's own, with its colour word) and the brand (the card's link to its
-// model) are written to the cards; the other six fields and the desi live on the model alone (ModelFieldCopyHold), and
+// model) are written to the cards; the other six fields and the desi live on the model alone (not mapped on the card or variant), and
 // the switch that wrote their copies again (Catalog:MirrorModelFields) was removed on 29 Nov 2026.
 public static class ModelMirror
 {
@@ -254,7 +254,7 @@ public static class ModelMirror
     // colour of the model). Only those columns are written (Version and UpdatedAt stay): the name is each colour card's own
     // and the brand is the card's link to its model, so both stay on the card.
     // KATALOG-14 D5 step B2b: the description, VAT, category, warranty, delivery days and desi copies are never written
-    // (ModelFieldCopyHold; the switch that wrote them was removed on 29 Nov 2026). The colours' marketplace links are marked
+    // (not mapped; the switch that wrote them was removed on 29 Nov 2026). The colours' marketplace links are marked
     // as a written copy marked them: every colour (every variant's card) of a field the model took (its value changed for
     // all of them), otherwise the cards (variants) that brought another value. Marked links are marked edited, as a card edit
     // marks them (a link already marked keeps its version); not in a marketplace import, which only gives a colour its
