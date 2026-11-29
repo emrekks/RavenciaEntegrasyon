@@ -5,6 +5,9 @@ import { ViewTabsWithMore } from './view-tabs'
 
 const items = (counts: Record<string, number> = {}) => ['a', 'b', 'c', 'd', 'e'].map(value => ({ value, label: value.toUpperCase(), count: counts[value] ?? 3 }))
 const names = () => [...document.querySelectorAll('[role=tablist] > [role=tab]:not(.rv-view-tabs-more)')].map(tab => tab.textContent)
+// node:fs without @types/node, as bottom-nav-motion.test.tsx does.
+const fs = (globalThis as unknown as { process: { getBuiltinModule(name: string): unknown } }).process.getBuiltinModule('node:fs') as { readFileSync(path: string, encoding: 'utf8'): string }
+const tabStyles = fs.readFileSync(`${(globalThis as unknown as { process: { cwd(): string } }).process.cwd()}/src/shared/view-tabs.css`, 'utf8')
 const rect = (width: number) => ({ width, height: 36, top: 0, left: 0, right: width, bottom: 36, x: 0, y: 0, toJSON: () => ({}) })
 
 // Layout mock (a tab is 100 px, compact 80, compact without icons 60): the row is `row.width` px wide; a tab and the Diğer button are 100 px, plus 10 px per extra character of the count.
@@ -60,7 +63,7 @@ describe('ViewTabsWithMore measuring', () => {
   })
 
   it('measures again when a count grows wider (99 -> 1.000)', () => {
-    layout({ width: 320 })
+    layout({ width: 360 })
     const view = render(ui('a', { a: 99 }))
     expect(names()).toEqual(['A99', 'B3', 'C3', 'D3', 'E3'])
     expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
@@ -130,5 +133,48 @@ describe('ViewTabsWithMore measuring', () => {
       act(() => { window.dispatchEvent(new Event('resize')) })
       expect(look()).not.toContain('is-compact')
     })
+  })
+
+  // Every tab takes the width of the widest one; the row shares its whole width among them (CSS: .is-equal).
+  describe('equal tabs', () => {
+    const row = () => document.querySelector<HTMLElement>('[role=tablist]')!
+    it('gives every tab the width of the widest and marks the row as equal', () => {
+      layout({ width: 700 })
+      render(ui('a', { a: 1000 })) // that tab is 130 px, the others 100: five equal tabs need 650
+      expect(row().classList.contains('is-equal')).toBe(true)
+      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('130px')
+      expect(names()).toHaveLength(5)
+      expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
+    })
+    it('goes to the compact look when only equal widths make the normal look not fit', () => {
+      layout({ width: 600 }) // natural widths add up to 530 (fits), five equal 130 px tabs need 650; compact: 5 x 110
+      render(ui('a', { a: 1000 }))
+      expect(row().className).toContain('is-compact')
+      expect(row().className).not.toContain('is-no-icons')
+      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('110px')
+      expect(names()).toHaveLength(5)
+      expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
+    })
+    it('keeps the shown tabs equal and the selected one visible when Diğer is needed', () => {
+      layout({ width: 270 })
+      render(ui('e'))
+      expect(names()).toEqual(['A3', 'B3', 'E3'])
+      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('60px')
+      expect(document.querySelector('.rv-view-tabs-more')).not.toBeNull()
+    })
+    it('lets the widest SHOWN tab set the width, not one that went under Diğer', () => {
+      layout({ width: 270 })
+      render(ui('a', { e: 1000 })) // E is 90 px in this look but sits under Diğer
+      expect(names()).toEqual(['A3', 'B3', 'C3'])
+      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('60px')
+    })
+  })
+
+  // The selected tab differs by colour, weight (its width is reserved by the data-text ghost) and underline, never by size.
+  it('declares no font-size for the active tab in the tab styles', () => {
+    const css = tabStyles
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => /is-active|aria-selected/.test(match[1]) && !/rv-view-tabs-menu/.test(match[1]))
+    expect(rules.length).toBeGreaterThan(0)
+    for (const [, selector, body] of rules) expect(body, selector).not.toMatch(/font-size/)
   })
 })
