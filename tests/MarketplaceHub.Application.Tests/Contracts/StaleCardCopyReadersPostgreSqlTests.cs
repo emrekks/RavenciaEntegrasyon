@@ -178,9 +178,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "VatInclusion" = 'EXCLUDED' WHERE "TenantId" = {seeded.Tenant.Id}""");
         var card = await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id);
-        // KATALOG-14 D5 step B2b: with the copies off (Catalog:MirrorModelFields false) the seeded copy is empty; the stale copy is the point only while copies are kept.
-        if (ModelFieldCopiesTestPosition.CopiesWritten) Assert.Equal("INCLUDED", card.VatInclusion);
-
+        // KATALOG-14 D5 step B2b: the seeded copy is empty (no save writes the copies); the model says excluded.
         var applied = await new ProductTransferService(db, fixture.TimeProvider).ApplyAsync(seeded.Tenant.Id, Guid.CreateVersion7(),
             new ApplyProductTransferCommand([], [new ProductTransferProductChange(card.Id, card.Version, null, 20m)]), $"stale-vat-{Guid.NewGuid():N}", CancellationToken.None);
         Assert.True(applied.Succeeded, applied.Error?.Message);
@@ -208,9 +206,8 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         db.ChangeTracker.Clear();
         var cardIds = seeded.Cards.Select(x => x.Id).ToArray();
         var haki = await db.Products.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id && !cardIds.Contains(x.Id));
-        // KATALOG-14 D5 step B2b: with the copies off (Catalog:MirrorModelFields false) the new card's copy columns are not written (NULL); every reader reads the model's.
-        if (ModelFieldCopiesTestPosition.CopiesWritten) Assert.Equal(((int?)24, (int?)2, (decimal?)10m, "INCLUDED"), (haki.WarrantyMonths, haki.DeliveryDays, haki.VatRate, haki.VatInclusion));
-        else Assert.Equal(((int?)null, (int?)null, (decimal?)null, (string?)null), (haki.WarrantyMonths, haki.DeliveryDays, haki.VatRate, haki.VatInclusion));
+        // KATALOG-14 D5 step B2b: the new card's copy columns are not written (NULL); every reader reads the model's.
+        Assert.Equal(((int?)null, (int?)null, (decimal?)null, (string?)null), (haki.WarrantyMonths, haki.DeliveryDays, haki.VatRate, haki.VatInclusion));
         var read = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == haki.Id);
         Assert.Equal(((int?)24, (int?)2, (decimal?)10m, "INCLUDED"), (read.WarrantyMonths, read.DeliveryDays, read.VatRate, read.VatInclusion));
         var after = await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id);
@@ -220,8 +217,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
 
     // Gap 3 (the Worker's warranty pass): it counts by the model. Cards whose copy is empty under a model holding 24 are not
     // counted (the readers see 24); a model left empty with cards on sale is counted whatever its cards' copies hold. The
-    // first pass after a start writes exactly where the previous release wrote (review L3): empty copies of cards on sale
-    // take 0, a model takes 0 only when none of its cards' copies is empty.
+    // check writes nothing (KATALOG-14 D5 step B2b).
     [PostgreSqlFact]
     public async Task StaleCopies_TheWarrantyPassJudgesByTheModel()
     {
@@ -229,16 +225,16 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         await MakeCopiesStaleAsync(db, seeded.Tenant.Id, 10m, "INCLUDED", null, 2);
         Assert.Equal(0, await EffectiveCatalog.Products(db).CountAsync(x => x.TenantId == seeded.Tenant.Id && x.WarrantyMonths == null));
-        await ProductWarranty.RunPassAsync(db, firstPassAfterStart: true, CancellationToken.None);
+        await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
         Assert.Equal((int?)24, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id)).WarrantyMonths);
-        // KATALOG-14 D5 step B2b: with the copies off (Catalog:MirrorModelFields false) the repair is retired and writes nothing.
-        Assert.All(await db.Products.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync(), x => Assert.Equal(ModelFieldCopiesTestPosition.CopiesWritten ? 0 : (int?)null, x.WarrantyMonths));
+        // KATALOG-14 D5 step B2b: the repair is retired, the check writes nothing.
+        Assert.All(await db.Products.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync(), x => Assert.Equal((int?)null, x.WarrantyMonths));
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "WarrantyMonths" = NULL WHERE "TenantId" = {seeded.Tenant.Id}""");
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "WarrantyMonths" = 12 WHERE "TenantId" = {seeded.Tenant.Id}""");
         Assert.Equal(3, await EffectiveCatalog.Products(db).CountAsync(x => x.TenantId == seeded.Tenant.Id && x.WarrantyMonths == null));
-        await ProductWarranty.RunPassAsync(db, firstPassAfterStart: true, CancellationToken.None);
-        Assert.Equal(ModelFieldCopiesTestPosition.CopiesWritten ? 0 : (int?)null, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id)).WarrantyMonths);
+        await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
+        Assert.Equal((int?)null, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id)).WarrantyMonths);
     }
 
     // Gap 4 (saved fields): a model the owner saved after every card's last change still counts as saved when the cards'

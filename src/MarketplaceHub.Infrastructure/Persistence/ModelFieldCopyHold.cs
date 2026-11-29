@@ -4,8 +4,8 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// KATALOG-14 D5 step B2b: with Catalog:MirrorModelFields off (ModelFieldCopies), a save writes no copy column of the
-// model's shared fields. It runs after ProductModelLinks.Capture (which read what the save gives each card: the model takes
+// KATALOG-14 D5 step B2b: a save writes no copy column of the model's shared fields (the Catalog:MirrorModelFields switch
+// that wrote them again was removed on 29 Nov 2026: every reader reads the model, EffectiveCatalog). It runs after ProductModelLinks.Capture (which read what the save gives each card: the model takes
 // it, ModelMirror) and after GiveNewCardsModels (which opened a new card's own model from its given values), right before
 // EF writes the rows:
 // - a changed card or variant keeps its new value in memory but the column is left out of the UPDATE;
@@ -19,29 +19,9 @@ internal static class ModelFieldCopyHold
 
     private static readonly string[] CardFields = [nameof(Product.VatRate), nameof(Product.VatInclusion), nameof(Product.CategoryId), nameof(Product.WarrantyMonths), nameof(Product.DeliveryDays)];
 
-    // Null when the copies are written (nothing to hold back). Then a copy column a rebase found stale (it differs from the
-    // model, e.g. a row edited while the switch was off) is healed on a row this save writes anyway: the column is written
-    // with the model's value (its original and current value already), so ProductModelLinks.Capture, Ürün Hareketleri, the
-    // outbox and the marketplace links (all read before this point, and none sees a changed value) see no change and
-    // queue nothing. A row the save does not write is left as it is (no extra write, no automatic backfill).
-    public static Held? Before(AppDbContext db)
+    public static Held Before(AppDbContext db)
     {
         var tracker = db.ChangeTracker;
-        if (ModelFieldCopies.Written)
-        {
-            // No rebased row holds a stale copy (every save outside a rebasing writer): nothing to heal, no tracker walk.
-            if (db.StaleRebasedRows <= 0) return null;
-            db.CopyHoldWalks++;
-            foreach (var entry in tracker.Entries().Where(x => x.State == EntityState.Modified && x.Entity is Product or ProductVariant))
-                if (db.RebasedRows.TryGetValue(entry.Entity, out var stale) && stale.Count > 0)
-                {
-                    foreach (var name in stale)
-                        if (entry.Property(name) is { IsModified: false } property && Equals(property.OriginalValue, property.CurrentValue)) property.IsModified = true;
-                    stale.Clear();
-                    db.StaleRebasedRows--;
-                }
-            return null;
-        }
         var restore = new List<(EntityEntry, string, object?)>();
         var kept = new List<(PropertyEntry, object?)>();
         foreach (var entry in tracker.Entries<Product>())
@@ -87,7 +67,7 @@ internal static class ModelFieldCopyHold
 
     // A save that failed (EF's write, the model links, the commit): the changed columns get their old original back and are
     // marked changed again, so a retry in the same context (or ProductModelLinks.Capture) sees the change once more
-    // (review 2, 27 Nov 2026: the owner's edit was otherwise lost with the switch off).
+    // (review 2, 27 Nov 2026: the owner's edit was otherwise lost).
     public static void Undo(Held? held)
     {
         if (held is null) return;

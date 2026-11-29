@@ -11,7 +11,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // Rule (phase D5b, owner 17 Nov 2026): the name, description, VAT, delivery days, warranty, brand, category and desi are
 // the model's; no colour or variant holds its own. KATALOG-14 D5 step B2a (27 Nov 2026): the brand, category, VAT (rate
 // and inclusion), warranty, delivery days, description and desi are read from catalog.product_models; no reader reads the
-// card or variant copies of them (ModelMirror still writes them while Catalog:MirrorModelFields is on). The name stays the
+// card or variant copies of them (no save writes them since step B2b). The name stays the
 // colour card's own (each colour keeps its name, as the marketplaces carry it); the model's name is never put over it. A
 // card linked to no model reads its own columns (none on live: FamilyId is NOT NULL since step B1).
 // Usable in SQL (Products: an IQueryable that EF translates, composable with Where/Join/OrderBy) and in memory (Of).
@@ -30,7 +30,7 @@ public static class EffectiveCatalog
         TenantId = x.Card.TenantId,
         // Phase D5b (owner, 17 Nov 2026): the VAT (rate and whether prices include it), category, warranty and delivery days
         // are always the model's; a colour cannot hold its own. The brand is the model's (part of its key). The card
-        // copies are kept as a mirror of the model (ModelMirror) so a rollback to phase A reads the same values.
+        // copies of these are no longer written (step B2b, ModelFieldCopyHold); the card's own brand is its link to the model.
         // The description is the model's (step B2a). The name is the colour card's own (owner, 27 Nov 2026: each colour
         // keeps its name). The overrides are no longer read.
         Title = x.Card.Title,
@@ -138,13 +138,11 @@ public static class EffectiveCatalog
     // context tracks (loaded, not added) that was not rebased yet takes its model's description, VAT rate and inclusion,
     // category, warranty and delivery days (and every variant the model's desi, when the model holds one) as both its
     // original and its current value, unless the writer already changed that value. So a writer's "did it change"
-    // compares the value it is given with the model's, never with a copy that may be stale (the copies are not written
-    // while Catalog:MirrorModelFields is off, and stay stale for rows edited then after it is switched back on): a value
-    // equal to a stale copy but not to the model is written, and an unchanged value writes nothing. The name and the brand
-    // (the card's own name and its link to the model) are not touched. Ürün Hareketleri then records the model's old value.
-    // A copy column that held another value than the model's is remembered: while the copies are kept, a save that writes
-    // the row anyway heals it quietly (ModelFieldCopyHold). The card's model is read from the database (a save may have
-    // moved it since the row was loaded). Returns how many rows it rebased.
+    // compares the value it is given with the model's, never with a copy that may be stale (the copies are not written,
+    // ModelFieldCopyHold): a value equal to a stale copy but not to the model is written, and an unchanged value writes
+    // nothing. The name and the brand (the card's own name and its link to the model) are not touched. Ürün Hareketleri then
+    // records the model's old value. The card's model is read from the database (a save may have moved it since the row was
+    // loaded). Returns how many rows it rebased.
     public static Task<int> RebaseAsync(AppDbContext db, CancellationToken cancellationToken)
     {
         var tracker = db.ChangeTracker;
@@ -184,33 +182,30 @@ public static class EffectiveCatalog
                 models[row.CardId] = row;
         foreach (var entry in products)
         {
-            var stale = new HashSet<string>(StringComparer.Ordinal);
             if (models.TryGetValue(entry.Entity.Id, out var model))
             {
-                Rebase(entry.Property(x => x.Description), model.Description, stale);
-                Rebase(entry.Property(x => x.VatRate), model.VatRate, stale);
-                Rebase(entry.Property(x => x.VatInclusion), model.VatInclusion, stale);
-                Rebase(entry.Property(x => x.CategoryId), model.CategoryId, stale);
-                Rebase(entry.Property(x => x.WarrantyMonths), model.WarrantyMonths, stale);
-                Rebase(entry.Property(x => x.DeliveryDays), model.DeliveryDays, stale);
+                Rebase(entry.Property(x => x.Description), model.Description);
+                Rebase(entry.Property(x => x.VatRate), model.VatRate);
+                Rebase(entry.Property(x => x.VatInclusion), model.VatInclusion);
+                Rebase(entry.Property(x => x.CategoryId), model.CategoryId);
+                Rebase(entry.Property(x => x.WarrantyMonths), model.WarrantyMonths);
+                Rebase(entry.Property(x => x.DeliveryDays), model.DeliveryDays);
             }
-            db.MarkRebased(entry.Entity, stale);
+            db.MarkRebased(entry.Entity);
         }
         foreach (var entry in variants)
         {
-            var stale = new HashSet<string>(StringComparer.Ordinal);
-            if (models.TryGetValue(entry.Entity.ProductId, out var model) && model.Desi is not null) Rebase(entry.Property(x => x.Desi), model.Desi, stale);
-            db.MarkRebased(entry.Entity, stale);
+            if (models.TryGetValue(entry.Entity.ProductId, out var model) && model.Desi is not null) Rebase(entry.Property(x => x.Desi), model.Desi);
+            db.MarkRebased(entry.Entity);
         }
         return products.Count + variants.Count;
     }
 
     private sealed record ModelValues(Guid CardId, string Description, decimal? VatRate, string? VatInclusion, Guid? CategoryId, int? WarrantyMonths, int? DeliveryDays, decimal? Desi);
 
-    private static void Rebase<TEntity, TValue>(PropertyEntry<TEntity, TValue> property, TValue value, HashSet<string> stale) where TEntity : class
+    private static void Rebase<TEntity, TValue>(PropertyEntry<TEntity, TValue> property, TValue value) where TEntity : class
     {
         if (property.IsModified) return;
-        if (!Equals(property.OriginalValue, value)) stale.Add(property.Metadata.Name);
         if (Equals(property.OriginalValue, value) && Equals(property.CurrentValue, value)) return;
         property.OriginalValue = value;
         property.CurrentValue = value;

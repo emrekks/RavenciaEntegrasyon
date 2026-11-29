@@ -88,9 +88,8 @@ public sealed class ModelSingleSourceReviewPostgreSqlTests(PostgreSqlTenantIsola
         Assert.Equal((decimal?)3.5m, own.Desi);
     }
 
-    // L3: the first warranty pass after a start writes where the previous release wrote and nowhere else. A model with an
-    // empty warranty holding a draft and a card on sale keeps its empty warranty and so does the draft's copy (the card on
-    // sale's empty copy takes 0, as before); the later passes count by the model.
+    // L3: the warranty check counts by the model and writes nothing (KATALOG-14 D5 step B2b retired the one-time repair): a
+    // model with an empty warranty holding a draft and a card on sale keeps its empty warranty, and so do the copies.
     [PostgreSqlFact]
     public async Task TheWarrantyPass_LeavesAMixedDraftAndActiveEmptyModelAlone()
     {
@@ -102,13 +101,10 @@ public sealed class ModelSingleSourceReviewPostgreSqlTests(PostgreSqlTenantIsola
         var draft = seeded.Cards[1].Id;
         await db.Products.Where(x => x.Id == draft).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ProductStatus.Draft));
 
-        var later = await ProductWarranty.RunPassAsync(db, firstPassAfterStart: false, CancellationToken.None);
-        Assert.True(later.EmptyCardsNotDraft >= 2);
-        await ProductWarranty.RunPassAsync(db, firstPassAfterStart: true, CancellationToken.None);
+        Assert.True(await ProductWarranty.CountEmptyAsync(db, CancellationToken.None) >= 2);
         Assert.Null((await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id)).WarrantyMonths);
         Assert.Null((await db.Products.AsNoTracking().SingleAsync(x => x.Id == draft)).WarrantyMonths);
-        // KATALOG-14 D5 step B2b: with the copies off (Catalog:MirrorModelFields false) the repair is retired and writes nothing.
-        Assert.Equal(ModelFieldCopiesTestPosition.CopiesWritten ? 0 : (int?)null, (await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id)).WarrantyMonths);
+        Assert.Equal((int?)null, (await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id)).WarrantyMonths);
     }
 
     // L5 (gap 2): a new colour added from the editor brings the model's VAT, not the opened card's poisoned copy. Before the
