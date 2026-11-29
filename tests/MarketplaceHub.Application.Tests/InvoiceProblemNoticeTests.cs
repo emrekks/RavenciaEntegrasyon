@@ -64,6 +64,27 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Null(InvoiceReviewReasonTexts.Help(null, null, null, null, false));
     }
 
+    // Review 29 Nov 2026: the server's status filter shows a refused/review label as the web row does (one rule, the web's
+    // reviewReasonTable / problemDisplayStatus): an issued invoice in review reads "Fatura İnceleme Gerekiyor", never
+    // "Oluşturulamadı"; a refusal keeps its label.
+    [Fact]
+    public void TheServerFilterShowsTheProblemStatesAsTheRowDoes()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "MarketplaceHub.sln"))) root = root.Parent;
+        var web = File.ReadAllText(Path.Combine(root!.FullName, "src", "MarketplaceHub.Web", "src", "features", "invoicing", "invoice-review-copy.ts"));
+        foreach (var state in Enum.GetValues<InvoiceProblemNoticePolicy.State>())
+        {
+            var shown = InvoicingBillingService.ProblemDisplayLabel(state);
+            if (shown is null) continue;
+            Assert.Contains($"'{InvoiceProblemNoticePolicy.StateCode(state)}': {{ status: '{shown}'", web, StringComparison.Ordinal);
+        }
+        Assert.Equal("FATURA_INCELEME_GEREKIYOR", InvoicingBillingService.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.ReviewRequired));
+        Assert.Null(InvoicingBillingService.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.CreationRefused));
+        Assert.Null(InvoicingBillingService.ProblemDisplayLabel(InvoiceProblemNoticePolicy.State.AdjustmentRequired));
+        Assert.Null(InvoicingBillingService.ProblemDisplayLabel(null));
+    }
+
     // The server's reasons are the web table's words (invoice-failure-reasons.ts is the one table): any entry the server
     // carries must read exactly as the web's.
     [Fact]

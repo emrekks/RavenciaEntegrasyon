@@ -433,7 +433,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     const rows = [
       { ...base, id: 'inv-r', orderId: 'order-r', packageId: 'ty-package-r', orderNumber: 'TY-RATE', fiscalStatus: 'SUBMITTING', invoiceErrorCode: 'EFATURAM_RATE_LIMITED', invoiceProblem: null },
       { ...base, id: 'inv-u', orderId: 'order-u', packageId: 'ty-package-u', orderNumber: 'TY-UNKN', fiscalStatus: 'MANUAL_REVIEW', invoiceErrorCode: 'EFATURAM_CONTRACT_VIOLATION', invoiceProblem: 'result-unknown' },
-      { ...base, id: 'inv-c', orderId: 'order-c', packageId: 'ty-package-c', orderNumber: 'TY-REFU', fiscalStatus: 'REJECTED', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceProblem: 'creation-refused' }
+      { ...base, id: 'inv-c', orderId: 'order-c', packageId: 'ty-package-c', orderNumber: 'TY-REFU', fiscalStatus: 'REJECTED', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceProblem: 'creation-refused' },
+      { ...base, id: 'inv-v', orderId: 'order-v', packageId: 'ty-package-v', orderNumber: 'TY-REVQ', fiscalStatus: 'MANUAL_REVIEW', invoiceErrorCode: 'PLATFORM_INVOICE_ALREADY_PRESENT', invoiceProblem: 'review-required' }
     ]
     invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
     try {
@@ -444,6 +445,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(status('TY-RATE')).toBe('Fatura İşleniyor (Otomatik Yeniden Denenecek)')
       expect(status('TY-UNKN')).toBe('Fatura Sonucu Belirsiz')
       expect(status('TY-REFU')).toBe('Fatura Oluşturulamadı')
+      // An issued invoice waiting for review is not "Oluşturulamadı" (display only).
+      expect(status('TY-REVQ')).toBe('Fatura İnceleme Gerekiyor')
       const menu = (number: string) => {
         act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
         const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).map(item => [item.textContent, item.disabled] as const)
@@ -454,6 +457,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(refused.length).toBeGreaterThan(0)
       expect(menu('TY-RATE')).toEqual(refused)
       expect(menu('TY-UNKN')).toEqual(refused)
+      expect(menu('TY-REVQ')).toEqual(refused)
     } finally {
       invoiceFixtures.splice(-rows.length, rows.length)
     }
