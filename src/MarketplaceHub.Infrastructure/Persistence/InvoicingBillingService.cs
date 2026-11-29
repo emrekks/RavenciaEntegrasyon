@@ -1028,7 +1028,10 @@ public sealed partial class InvoicingBillingService(
                 WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null,
                 WorkspaceReviewReason(candidate),
                 IsReviewMarked(candidate) && candidate.Mark is { } mark ? new InvoiceReviewMarkView(mark.PackageId, mark.ReasonKey, mark.Note, mark.MarkedByName, mark.MarkedAt) : null,
-                WorkspaceReviewKey(candidate));
+                WorkspaceReviewKey(candidate),
+                InvoiceReviewReasonTexts.Help(WorkspaceReviewReason(candidate), candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode, candidate.Invoice?.ExternalReference,
+                    canResend: !string.Equals(candidate.Connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) && candidate.Invoice is not null
+                        && deliveryRetries.GetValueOrDefault(candidate.Invoice.Id)?.View is { State: not "IN_PROGRESS" }));
         }).ToList();
     }
 

@@ -1269,6 +1269,7 @@ export type InvoiceWorkspaceItemView = {
   reviewReason?: null | string
   reviewMark?: null | InvoiceReviewMarkView
   reviewKey?: null | string
+  reviewReasonHelp?: null | string
 }
 
 export type InvoiceWorkspaceLineView = {

@@ -559,7 +559,9 @@ public sealed record InvoiceWorkspaceItemView(
     InvoiceReviewMarkView? ReviewMark = null,
     // The situation the row is in İncelenecekler for (InvoiceReviewPolicy.ReasonKey): the mark request sends it back, so a
     // row that moved on in between is not marked for a state the owner did not see.
-    string? ReviewKey = null);
+    string? ReviewKey = null,
+    // The explanation card of ReviewReason: why the row is in İncelenecekler and what to do (InvoiceReviewReasonTexts).
+    string? ReviewReasonHelp = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,

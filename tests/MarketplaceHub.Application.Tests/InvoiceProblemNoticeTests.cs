@@ -14,6 +14,56 @@ namespace MarketplaceHub.Application.Tests;
 // Invented order numbers only; nothing is sent to a provider or a marketplace.
 public sealed class InvoiceProblemNoticeTests
 {
+    // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): every İncelenecekler reason, in each of its forms, explains why the
+    // row is there and what to do, in plain Turkish: never the state's own name alone, never a raw code (an unknown code
+    // included), and for a problem state the same "why" as its bell notice.
+    [Fact]
+    public void EveryReviewReasonExplainsWhyAndWhatToDoWithoutARawCode()
+    {
+        var rawCode = new Regex(@"\b[A-Z]{2,}_[A-Z0-9_]{3,}\b");
+        var forms = new List<(string Reason, InvoiceStatus? Status, string? Code, string? Reference, bool Resend)>
+        {
+            ("delivery-failed", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r", true),
+            ("delivery-failed", InvoiceStatus.MarketplaceFailed, "SOMETHING_NEW_FROM_A_MARKETPLACE", "r", false),
+            ("delivery-failed", InvoiceStatus.Accepted, InvoiceMarketplaceAutoDeliveryPolicy.WritesOffCode, "r", false),
+            ("retries-stopped", InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted, "r", true),
+            ("retries-stopped", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r", false),
+            ("result-unknown", InvoiceStatus.ManualReview, InvoiceProblemNoticePolicy.RemoteStatusMappingRequiredCode, "r", false),
+            ("result-unknown", InvoiceStatus.ManualReview, "EFATURAM_CONTRACT_VIOLATION", null, false),
+            ("result-unknown", InvoiceStatus.UnknownResult, InvoiceProviderIdentityPolicy.NotFoundAtProviderCode, null, false),
+            ("review-required", InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT", "r", false),
+            ("adjustment-required", InvoiceStatus.AdjustmentRequired, "INVOICE_ADJUSTMENT_REQUIRED", "r", false),
+            ("creation-refused", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, false),
+            ("creation-refused", InvoiceStatus.ValidationFailed, null, null, false),
+            (InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false),
+            (InvoiceReviewPolicy.FullyReturned, null, null, null, false),
+            (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false)
+        };
+        var titles = Enum.GetValues<InvoiceProblemNoticePolicy.State>().Select(InvoiceProblemNoticePolicy.Title).ToHashSet(StringComparer.Ordinal);
+        foreach (var (reason, status, code, reference, resend) in forms)
+        {
+            var help = InvoiceReviewReasonTexts.Help(reason, status, code, reference, resend);
+            Assert.False(string.IsNullOrWhiteSpace(help), reason);
+            Assert.DoesNotMatch(rawCode, help!);
+            Assert.DoesNotContain(help!, titles);
+            var parts = help!.Split(" Ne yapmalı: ");
+            Assert.Equal(2, parts.Length);
+            Assert.True(parts[0].Length > 20 && parts[1].Length > 10, help);
+            Assert.Equal(resend, help.Contains("Tekrar Gönder", StringComparison.Ordinal));
+        }
+        // A problem state's "why" is its bell notice's sentence.
+        var notice = InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.DeliveryFailed, "Trendyol", "T-1", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r");
+        var row = InvoiceReviewReasonTexts.Help("delivery-failed", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r", false)!;
+        Assert.Contains(row.Split(" Ne yapmalı: ")[0][1..], notice, StringComparison.Ordinal);
+        // Shopify "İncelenecek": unknown stays unknown, and the two ways out the row offers.
+        var shopify = InvoiceReviewReasonTexts.Help(InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false)!;
+        Assert.Contains("faturalanıp faturalanmadığını bilemiyor", shopify, StringComparison.Ordinal);
+        Assert.DoesNotContain("faturasız", shopify, StringComparison.Ordinal);
+        Assert.Contains("Çözüldü Olarak İşaretle", shopify, StringComparison.Ordinal);
+        Assert.Contains("İşlemler menüsündeki Fatura Oluştur", shopify, StringComparison.Ordinal);
+        Assert.Null(InvoiceReviewReasonTexts.Help(null, null, null, null, false));
+    }
+
     // The server's reasons are the web table's words (invoice-failure-reasons.ts is the one table): any entry the server
     // carries must read exactly as the web's.
     [Fact]

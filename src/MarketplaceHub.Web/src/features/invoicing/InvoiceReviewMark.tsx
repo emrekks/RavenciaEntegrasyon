@@ -59,9 +59,12 @@ export function useClearReviewMarks(onFeedback: Feedback) {
   })
 }
 
-/** Why the row is in İncelenecekler, as visible text on the row. */
-export function ReviewReasonLine({ reason }: { reason: string }) {
-  return <small className="invoice-review-reason">İnceleme Nedeni: {reviewReasonLabel(reason)}</small>
+/** Why the row is in İncelenecekler: one visible line; the full why and what to do open from it (hover, focus or a tap). */
+export function ReviewReasonLine({ reason, help }: { reason: string; help?: string | null }) {
+  const label = reviewReasonLabel(reason)
+  return help
+    ? <RowTip tip={help} named className="invoice-review-reason">{label}</RowTip>
+    : <span className="invoice-review-reason">{label}</span>
 }
 
 /** The quiet lines of a row marked handled (at most two in the narrow column: "Çözüldü İşaretlendi", then the day and by

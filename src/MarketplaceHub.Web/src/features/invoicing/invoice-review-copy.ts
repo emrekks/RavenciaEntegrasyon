@@ -7,21 +7,24 @@ export const reviewFilterPrefix = 'REVIEW:'
 export const reviewMarkedFilter = 'REVIEW_MARKED'
 export const reviewMarkConfirmationText = "Bu yalnız bir işarettir; fatura durumunu değiştirmez, pazaryerine ya da E-Faturam'a bir şey göndermez."
 
-const reviewReasonLabels: Record<string, string> = {
-  'delivery-failed': 'Fatura İletilemedi',
-  'retries-stopped': 'İletim Denemeleri Durdu',
-  'result-unknown': 'Fatura Sonucu Belirsiz',
-  'review-required': 'Fatura İnceleme Gerekiyor',
-  'adjustment-required': 'Düzeltme Gerekiyor',
-  'creation-refused': 'Fatura Oluşturulamadı',
-  'shopify-unconfirmed': 'İncelenecek',
-  'fully-returned': 'İade Edildi, Fatura Kesilmez',
-  'return-document': 'İade Belgesi Gerekli'
+// Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): the row's one-line reason, which is also the tab's "Fatura Durumu"
+// option. It says what the stored data shows, never the row's status label again; the row's explanation card (the server's
+// reviewReasonHelp, InvoiceReviewReasonTexts) says it fully and what to do.
+export const reviewReasonLabels: Record<string, string> = {
+  'delivery-failed': 'Kesildi, Pazaryerine Ulaşmadı',
+  'retries-stopped': 'Otomatik Gönderim Denemeleri Bitti',
+  'result-unknown': 'Kesilip Kesilmediği Netleşmedi',
+  'review-required': 'Kesildi, İncelemeniz Bekleniyor',
+  'adjustment-required': 'Faturadan Sonra İptal ya da İade',
+  'creation-refused': 'Hiçbir Fatura Kesilmedi',
+  'shopify-unconfirmed': 'Faturalandığı Bilinmiyor',
+  'fully-returned': 'Fatura Öncesi Tamamı İade Edildi',
+  'return-document': 'Faturalı Ürünler İade Edildi'
 }
 
 /** Why a row is in İncelenecekler, in the words of its "Fatura Durumu" option. */
 export function reviewReasonLabel(reason: string | null | undefined) {
-  return reviewReasonLabels[reason ?? ''] ?? 'İnceleme Gerekiyor'
+  return reviewReasonLabels[reason ?? ''] ?? 'Bakmanız Gereken Bir Durum Var'
 }
 
 /** A "Fatura Durumu" option of any tab: İncelenecekler's reasons and marked rows, else the invoice status. */
