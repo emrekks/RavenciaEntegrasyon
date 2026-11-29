@@ -80,6 +80,7 @@ function workspaceItem(item) {
     externalOrderId: item.orderNumber.replace(/\D/g, '') || item.orderNumber,
     externalPackageNumber: item.packageNumber ?? null,
     reviewReason: item.reviewReason ?? null,
+    invoiceProblem: ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused'].includes(item.reviewReason) ? item.reviewReason : null,
     reviewReasonHelp: item.reviewReason ? reviewReasonHelps[item.reviewReason] ?? null : null,
     reviewKey: item.reviewReason ? `${item.reviewReason}:${item.invoiceErrorCode ?? ''}` : null,
     reviewMark: item.reviewMark ? { packageId: `pkg-${item.key}`, reasonKey: `${item.reviewReason}:${item.invoiceErrorCode ?? ''}`, ...item.reviewMark } : null,
