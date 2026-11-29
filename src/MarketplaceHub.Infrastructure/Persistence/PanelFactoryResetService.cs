@@ -472,7 +472,8 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
     private async Task<PanelFactoryResetView> ViewAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         // The reference lists are counted by their stored sizes: counting their rows scans millions.
-        var counted = PanelFactoryResetInventory.Tables.Where(x => x.Action == PanelResetAction.Delete && x.Name != "integration.reference_items").ToList();
+        // A table a later release creates (PanelFactoryResetInventory.CreatedByALaterRelease) may not exist yet: not counted.
+        var counted = PanelFactoryResetInventory.Tables.Where(x => x.Action == PanelResetAction.Delete && x.Name != "integration.reference_items" && !PanelFactoryResetInventory.CreatedByALaterRelease.Contains(x.Name)).ToList();
         var parts = counted.Select(x => $"""SELECT '{x.Group!.Key}' AS "Key", count(*) AS "Count" FROM {Quote(x.Name)} WHERE "TenantId" = @tenant{CountFilter(x.Name)}""")
             .Append($"""SELECT 'LOGS' AS "Key", count(*) AS "Count" FROM ops.audit_logs a WHERE {TenantlessAuditFilter}""")
             .Append("""SELECT 'REFERENCES' AS "Key", coalesce(sum("ItemCount"), 0)::bigint AS "Count" FROM integration.reference_snapshots WHERE "TenantId" = @tenant""")
