@@ -187,14 +187,14 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
         act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
         return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
       }
-      expect(row('TY-MARK').querySelector('.invoice-review-mark-line')?.textContent).toBe('Çözüldü İşaretlendi · 20.11.2026 · Test Sahibi')
+      expect([...row('TY-MARK').querySelectorAll('.invoice-review-mark-line > span')].map(line => line.textContent)).toEqual(['Çözüldü İşaretlendi', '20.11.2026 · Test Sahibi'])
       expect(row('TY-REVW').querySelector('.invoice-review-mark-line')).toBeNull()
       // The owner's note opens from the line (hover, focus or a tap), not only a browser title.
       const markLine = row('TY-MARK').querySelector<HTMLElement>('.invoice-review-mark-line')!
       expect(markLine.getAttribute('title')).toBeNull()
       act(() => markLine.focus())
       await settle()
-      expect(document.body.textContent).toContain('Not: Portalda kesildi.')
+      expect(document.body.textContent).toContain('Çözüldü olarak işaretlendi: 20.11.2026, Test Sahibi. Not: Portalda kesildi.')
       // Outside İncelenecekler the row does not repeat its review reason.
       expect(row('TY-REVW').querySelector('.invoice-review-reason')).toBeNull()
 

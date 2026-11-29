@@ -64,10 +64,10 @@ export function ReviewReasonLine({ reason }: { reason: string }) {
   return <small className="invoice-review-reason">İnceleme Nedeni: {reviewReasonLabel(reason)}</small>
 }
 
-/** The quiet line of a row marked handled: the day and by whom; the owner's note opens from it (hover, focus or a tap). */
+/** The quiet lines of a row marked handled (at most two in the narrow column: "Çözüldü İşaretlendi", then the day and by
+ *  whom, cut with an ellipsis); who and the owner's note open from it (hover, focus or a tap). */
 export function ReviewMarkLine({ mark }: { mark: { markedAt: string; markedByName?: string | null; note?: string | null } }) {
-  const text = `Çözüldü İşaretlendi · ${formatIstanbul(mark.markedAt, { day: '2-digit', month: '2-digit', year: 'numeric' })}${mark.markedByName ? ` · ${mark.markedByName}` : ''}`
-  return mark.note
-    ? <RowTip tip={`Not: ${mark.note}`} named className="invoice-review-mark-line">{text}</RowTip>
-    : <small className="invoice-review-mark-line">{text}</small>
+  const day = formatIstanbul(mark.markedAt, { day: '2-digit', month: '2-digit', year: 'numeric' })
+  const tip = [`Çözüldü olarak işaretlendi: ${day}${mark.markedByName ? `, ${mark.markedByName}` : ''}.`, mark.note ? `Not: ${mark.note}` : null].filter(Boolean).join(' ')
+  return <RowTip tip={tip} named className="invoice-review-mark-line"><span>Çözüldü İşaretlendi</span><span className="invoice-review-mark-who">{day}{mark.markedByName ? ` · ${mark.markedByName}` : ''}</span></RowTip>
 }
