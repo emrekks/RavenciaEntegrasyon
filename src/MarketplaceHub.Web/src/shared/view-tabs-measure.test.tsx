@@ -63,7 +63,7 @@ describe('ViewTabsWithMore measuring', () => {
   })
 
   it('measures again when a count grows wider (99 -> 1.000)', () => {
-    layout({ width: 360 })
+    layout({ width: 320 })
     const view = render(ui('a', { a: 99 }))
     expect(names()).toEqual(['A99', 'B3', 'C3', 'D3', 'E3'])
     expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
@@ -135,10 +135,11 @@ describe('ViewTabsWithMore measuring', () => {
     })
   })
 
-  // Every tab takes the width of the widest one; the row shares its whole width among them (CSS: .is-equal).
+  // Equal tabs: when all tabs fit at the widest one's width in the normal look, the row is shared equally (CSS: .is-equal).
+  // Otherwise the tabs keep their own widths (looks, then Diğer for the true overflow); equal width never costs either.
   describe('equal tabs', () => {
     const row = () => document.querySelector<HTMLElement>('[role=tablist]')!
-    it('gives every tab the width of the widest and marks the row as equal', () => {
+    it('gives every tab the width of the widest and marks the row as equal when all fit that way', () => {
       layout({ width: 700 })
       render(ui('a', { a: 1000 })) // that tab is 130 px, the others 100: five equal tabs need 650
       expect(row().classList.contains('is-equal')).toBe(true)
@@ -146,27 +147,53 @@ describe('ViewTabsWithMore measuring', () => {
       expect(names()).toHaveLength(5)
       expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
     })
-    it('goes to the compact look when only equal widths make the normal look not fit', () => {
-      layout({ width: 600 }) // natural widths add up to 530 (fits), five equal 130 px tabs need 650; compact: 5 x 110
+    it('keeps natural widths in the normal look when only equal widths would not fit', () => {
+      layout({ width: 600 }) // natural 530 fits, five equal 130 px tabs need 650
       render(ui('a', { a: 1000 }))
-      expect(row().className).toContain('is-compact')
-      expect(row().className).not.toContain('is-no-icons')
-      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('110px')
+      expect(row().classList.contains('is-equal')).toBe(false)
+      expect(row().className).not.toContain('is-compact')
+      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('')
       expect(names()).toHaveLength(5)
       expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
     })
-    it('keeps the shown tabs equal and the selected one visible when Diğer is needed', () => {
+    it('goes through the looks with natural widths, never equal ones, when the normal look does not fit', () => {
+      layout({ width: 420 })
+      render(ui())
+      expect(row().className).toContain('is-compact')
+      expect(row().classList.contains('is-equal')).toBe(false)
+      expect(names()).toHaveLength(5)
+    })
+    it('keeps the selected tab and natural widths when Diğer is needed', () => {
       layout({ width: 270 })
       render(ui('e'))
       expect(names()).toEqual(['A3', 'B3', 'E3'])
-      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('60px')
+      expect(row().classList.contains('is-equal')).toBe(false)
       expect(document.querySelector('.rv-view-tabs-more')).not.toBeNull()
     })
-    it('lets the widest SHOWN tab set the width, not one that went under Diğer', () => {
-      layout({ width: 270 })
-      render(ui('a', { e: 1000 })) // E is 90 px in this look but sits under Diğer
-      expect(names()).toEqual(['A3', 'B3', 'C3'])
-      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('60px')
+    // Reference for natural widths only (tab 100 / 80 / 60 px plus 10 px per extra count digit, Diğer as wide as a tab).
+    function naturalOnly(width: number, counts: Record<string, number>) {
+      const digits = (value: string) => String(counts[value] ?? 3).length
+      const stageWidth = (value: string, stage: number) => [100, 80, 60][stage] + (digits(value) - 1) * 10
+      const keys = ['a', 'b', 'c', 'd', 'e']
+      for (let stage = 0; stage < 3; stage += 1) if (keys.reduce((sum, key) => sum + stageWidth(key, stage), 0) <= width) return { stage, shown: 5 }
+      let shown = 1
+      for (let count = 4; count >= 1; count -= 1) if (keys.slice(0, count).reduce((sum, key) => sum + stageWidth(key, 2), 0) + 60 <= width) { shown = count; break }
+      return { stage: 2, shown }
+    }
+    it('never adds a tighter look or a Diğer that natural widths would not need', () => {
+      for (const counts of [{}, { a: 1000 }, { c: 99, e: 1000 }, { b: 12345 }] as Record<string, number>[]) {
+        for (let width = 180; width <= 800; width += 20) {
+          cleanup(); vi.restoreAllMocks()
+          layout({ width })
+          render(ui('a', counts))
+          const expected = naturalOnly(width, counts)
+          const className = row().className
+          const stage = className.includes('is-no-icons') ? 2 : className.includes('is-compact') ? 1 : 0
+          const message = `${JSON.stringify(counts)} at ${width}`
+          if (row().classList.contains('is-equal')) { expect(stage, message).toBe(0); expect(names().length, message).toBe(5) } else { expect(stage, message).toBe(expected.stage) }
+          expect(names().length, message).toBe(expected.shown)
+        }
+      }
     })
   })
 

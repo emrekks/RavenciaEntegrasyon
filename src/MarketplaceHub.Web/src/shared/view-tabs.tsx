@@ -134,29 +134,29 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
       const total = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1)
       return { widths, gap, total, triggerWidth: (moreButton?.getBoundingClientRect().width ?? 0) + gap + (items.some(item => item.countTone === 'warn') ? 12 : 0) }
     }
-    // Every tab of the row has the same width: the widest of the tabs shown (equal tabs). So a look fits when N tabs of the
-    // widest tab's width fit, and Diğer takes the tabs beyond what fits that way.
+    // Equal tabs only when they all fit that way in the normal look (icons, full padding): N tabs of the widest tab's width
+    // share the row. Otherwise the tabs keep their own widths and the looks are tried in order (normal, compact, compact
+    // without icons), then Diğer takes the true overflow. Equal width never causes a tighter look or a Diğer menu.
     const selected = Math.max(0, items.findIndex(item => item.value === value))
-    const equalNeed = (reading: ReturnType<typeof read>, indexes: number[]) => Math.max(...indexes.map(index => reading.widths[index] ?? 0)) * indexes.length + reading.gap * Math.max(0, indexes.length - 1)
     const everyIndex = items.map((_, index) => index)
+    const naturalNeed = (reading: ReturnType<typeof read>, indexes: number[]) => indexes.reduce((sum, index) => sum + (reading.widths[index] ?? 0), 0) + reading.gap * Math.max(0, indexes.length - 1)
     let chosen = 0
     let reading = read(0)
-    while (equalNeed(reading, everyIndex) > available + 1 && chosen < 2) { chosen += 1; reading = read(chosen) }
+    const equalWidth = Math.ceil(Math.max(...reading.widths, 0))
+    const equal = equalWidth > 0 && equalWidth * items.length + reading.gap * Math.max(0, items.length - 1) <= available + 1
+    while (!equal && naturalNeed(reading, everyIndex) > available + 1 && chosen < 2) { chosen += 1; reading = read(chosen) }
     let next: string[] = []
-    let equalWidth = Math.ceil(Math.max(...reading.widths, 0))
-    if (equalNeed(reading, everyIndex) > available + 1) {
+    if (!equal && naturalNeed(reading, everyIndex) > available + 1) {
       let kept = 1
-      let shownIndexes = [0, ...(selected > 0 ? [selected] : [])]
       for (let count = items.length - 1; count >= 1; count -= 1) {
         // The first `count` tabs, plus the selected one when it lies beyond them, beside the Diğer button.
         const indexes = selected >= count ? [...everyIndex.slice(0, count), selected] : everyIndex.slice(0, count)
-        if (equalNeed(reading, indexes) + reading.triggerWidth <= available + 1) { kept = count; shownIndexes = indexes; break }
+        if (naturalNeed(reading, indexes) + reading.triggerWidth <= available + 1) { kept = count; break }
       }
       next = items.filter((_, index) => index >= kept && index !== selected).map(item => item.value)
-      equalWidth = Math.ceil(Math.max(...shownIndexes.map(index => reading.widths[index] ?? 0)))
     }
     setLook(chosen)
-    setTabWidth(equalWidth > 0 ? equalWidth : null)
+    setTabWidth(equal ? equalWidth : null)
     setMoved(current => current.length === next.length && current.every((entry, index) => entry === next[index]) ? current : next)
     setMeasuring(false)
   }, [phone, measuring, itemsKey, items, value])
