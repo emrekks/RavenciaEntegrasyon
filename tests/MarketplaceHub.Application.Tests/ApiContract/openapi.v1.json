@@ -29431,7 +29431,8 @@
           "deliveries",
           "allowedActions",
           "version",
-          "requiresSensitiveConfirmation"
+          "requiresSensitiveConfirmation",
+          "issuedAtProvider"
         ],
         "type": "object",
         "properties": {
@@ -29581,6 +29582,9 @@
               "null",
               "string"
             ]
+          },
+          "issuedAtProvider": {
+            "type": "boolean"
           }
         }
       },
@@ -30187,6 +30191,12 @@
             ]
           },
           "saleReturnNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "invoiceProblem": {
             "type": [
               "null",
               "string"

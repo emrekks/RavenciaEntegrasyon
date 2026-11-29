@@ -450,10 +450,16 @@ public sealed partial class InvoicingBillingService(
         { ProblemCount = selectedProblem };
     }
 
-    // A row whose status (the one the list's status filter and the web row read) is a problem: the Sorunlu Faturalar card
-    // counts these and the PROBLEM tab lists them, across the Faturalandırılmamış and Faturalandırılmış lists alike.
-    private static bool IsWorkspaceProblem(WorkspaceCandidate candidate) =>
-        InvoiceWorkspaceProblemPolicy.IsProblem(WorkspaceInvoiceDisplayStatus(candidate));
+    // The row's invoice problem (the panel's one definition, InvoiceProblemNoticePolicy.Classify through
+    // InvoiceProblemNotices.StateOf, the same the bell notices read): the Sorunlu Faturalar card counts these rows and the
+    // PROBLEM tab lists them, across the Faturalandırılmamış and Faturalandırılmış lists alike. A package without a panel
+    // invoice has none (the bell never announces one either). Null: no problem.
+    private static InvoiceProblemNoticePolicy.State? WorkspaceProblem(WorkspaceCandidate candidate) =>
+        candidate.Invoice is { } invoice
+            ? InvoiceProblemNotices.StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt)
+            : null;
+
+    private static bool IsWorkspaceProblem(WorkspaceCandidate candidate) => WorkspaceProblem(candidate) is not null;
 
     // Ties always fall back to the shipment date and package id so pages stay stable between requests.
     private static IEnumerable<WorkspaceCandidate> OrderWorkspaceCandidates(List<WorkspaceCandidate> candidates, string sort)
@@ -570,7 +576,9 @@ public sealed partial class InvoicingBillingService(
             .OrderByDescending(invoice => invoice.CreatedAt)
             .Select(invoice => new WorkspaceInvoiceProjection(invoice.Id, invoice.OrderId, invoice.PackageId, invoice.Status, invoice.InvoiceNumber, invoice.LastErrorCode, invoice.ExternalReference, invoice.CreatedAt,
                 null,
-                false))
+                false,
+                invoice.DeliveryRetryAttempts,
+                invoice.DeliveryRetryNextAt))
             .ToListAsync(cancellationToken);
         var selectedInvoiceIds = invoices.Select(invoice => invoice.Id).Distinct().ToArray();
         var packageDeliveryStates = selectedInvoiceIds.Length == 0
@@ -931,7 +939,8 @@ public sealed partial class InvoicingBillingService(
                 candidate.Invoice is null ? null : returnDocumentNotes.GetValueOrDefault(candidate.Invoice.Id),
                 InvoiceLabelPolicy.HandSetInvoiceStatus(candidate.Package.ManualInvoiceStatus),
                 saleReturnScope,
-                saleReturnNote);
+                saleReturnNote,
+                WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null);
         }).ToList();
     }
 
@@ -987,9 +996,15 @@ public sealed partial class InvoicingBillingService(
     // The status filter's value of a row, in the order the web list shows it (invoice-workspace-status.ts, scan F-11,
     // 13 Nov 2026): an invoice that needs correcting, then a failure that cannot simply be issued again, come before
     // the marketplace's own "invoiced", so such a row is not filed under "Faturası Mevcut".
+    internal static bool IsAcceptedInTransit(string label, InvoiceStatus? status, string? lastErrorCode) =>
+        label == "FATURA_PLATFORMA_AKTARILMADI" && status == InvoiceStatus.Accepted && string.IsNullOrWhiteSpace(lastErrorCode);
+
     private static string WorkspaceInvoiceDisplayStatus(WorkspaceCandidate candidate)
     {
         if (candidate.InvoiceStatus == AdjustmentRequiredLabel) return candidate.InvoiceStatus;
+        // Display only (review 29 Nov 2026): an accepted invoice with no error is on its way, not "İletilemedi"; its label
+        // (and so every action the row offers) stays as it was.
+        if (IsAcceptedInTransit(candidate.InvoiceStatus, candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode)) return "FATURA_ISLENIYOR";
         if (!candidate.CanCreateInvoice && candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "FATURA_PLATFORMA_AKTARILMADI" or "REJECTED" or "VALIDATION_FAILED" or "MANUAL_REVIEW" or "MARKETPLACE_FAILED")
             return candidate.InvoiceStatus;
         if (HasMarketplaceInvoiceObservation(candidate)) return "FATURA_KONTROLDE";
@@ -1106,7 +1121,7 @@ public sealed partial class InvoicingBillingService(
         Guid Id, string OrderNumber, DateTimeOffset OrderedAt,
         string CustomerSnapshotJson, string ShipmentAddressSnapshotJson, string InvoiceAddressSnapshotJson);
     private sealed record WorkspaceConnectionProjection(Guid Id, string PlatformCode, string DisplayName, bool InvoiceCreationEnabled, string Environment);
-    private sealed record WorkspaceInvoiceProjection(Guid Id, Guid OrderId, Guid? PackageId, InvoiceStatus Status, string? InvoiceNumber, string? LastErrorCode, string? ExternalReference, DateTimeOffset CreatedAt, string? CurrentDeliveryStateStatus, bool HasConfirmedHistoricalAttempt)
+    private sealed record WorkspaceInvoiceProjection(Guid Id, Guid OrderId, Guid? PackageId, InvoiceStatus Status, string? InvoiceNumber, string? LastErrorCode, string? ExternalReference, DateTimeOffset CreatedAt, string? CurrentDeliveryStateStatus, bool HasConfirmedHistoricalAttempt, int DeliveryRetryAttempts = 0, DateTimeOffset? DeliveryRetryNextAt = null)
     {
         public bool HasConfirmedMarketplaceDelivery => MarketplaceInvoiceDeliveryEvidencePolicy.HasConfirmedDelivery(CurrentDeliveryStateStatus, HasConfirmedHistoricalAttempt);
     }
@@ -1455,7 +1470,8 @@ public sealed partial class InvoicingBillingService(
         var deliveries = await db.MarketplaceDeliveries.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == id).OrderBy(x => x.AttemptNumber).Select(x => new MarketplaceDeliveryView(x.Id, x.DeliveryType, x.Status, x.ExternalReference, x.ErrorCode, x.CreatedAt)).ToListAsync(cancellationToken);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.ProviderConnectionId, cancellationToken);
         return ServiceResult<InvoiceDetailView>.Ok(new(invoice.Id, invoice.OrderId, orderNumber, invoice.PackageId, invoice.ProviderConnectionId, invoice.InvoiceType, invoice.SequencePurpose, Status(invoice.Status), invoice.Currency, invoice.TaxExclusiveTotal, invoice.DiscountTotal, invoice.TaxTotal, invoice.PayableTotal, invoice.Note, DetailInvoiceNumber(invoice.InvoiceNumber, marketplaceInvoiceNumber), invoice.EttnUuid, invoice.DueAt, invoice.IssuedAt, invoice.LastErrorCode, lines, documents, attempts, deliveries, await AllowedActions(invoice, connection, cancellationToken), invoice.Version, connection is null || IntegrationRuntimePolicy.RequiresSensitiveConfirmation(connection), await LinkRevocationViewsAsync(invoice, cancellationToken), await DeliveryRetryViewAsync(invoice, cancellationToken),
-            (await InvoiceAdjustmentTracking.ReturnDocumentNotesAsync(db, tenantId, [invoice.Id], cancellationToken)).GetValueOrDefault(invoice.Id)));
+            (await InvoiceAdjustmentTracking.ReturnDocumentNotesAsync(db, tenantId, [invoice.Id], cancellationToken)).GetValueOrDefault(invoice.Id))
+        { IssuedAtProvider = !string.IsNullOrWhiteSpace(invoice.ExternalReference) });
     }
 
     public async Task<ServiceResult<InvoiceDetailView>> ValidateAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken)

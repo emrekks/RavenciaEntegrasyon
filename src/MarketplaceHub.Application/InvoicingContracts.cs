@@ -548,7 +548,10 @@ public sealed record InvoiceWorkspaceItemView(
     // issued, SaleReturnNote says why), PARTIAL (the invoice leaves the returned units out, see Lines' ReturnedQuantity);
     // null when nothing came back.
     string? SaleReturnScope = null,
-    string? SaleReturnNote = null);
+    string? SaleReturnNote = null,
+    // The invoice's problem state (InvoiceProblemNoticePolicy.StateCode: delivery-failed, retries-stopped, result-unknown,
+    // review-required, adjustment-required, creation-refused); null when it needs nothing from the owner.
+    string? InvoiceProblem = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,
@@ -644,31 +647,22 @@ public sealed record InvoiceWorkspacePageView(
     public int ProblemCount { get; init; }
 }
 
-// The row statuses the Sorunlu Faturalar card and the PROBLEM tab count, read from the one row status the list shows
-// (InvoicingBillingService.WorkspaceInvoiceDisplayStatus): no second definition of a problem.
+// The Faturalar tab of the problem invoices. What a problem invoice is has one definition: InvoiceProblemNoticePolicy.Classify,
+// which the bell notices, the row's InvoiceProblem, the Sorunlu Faturalar card and this tab all read.
 public static class InvoiceWorkspaceProblemPolicy
 {
     public const string Tab = "PROBLEM";
-
-    public static readonly IReadOnlySet<string> ProblemStatuses = new HashSet<string>(StringComparer.Ordinal)
-    {
-        // Oluşturulamadı (refused before or by the provider, or by the marketplace's own invoice check).
-        "FATURA_REDDEDILDI", "REJECTED", "VALIDATION_FAILED", "MANUAL_REVIEW",
-        // Sonucu Belirsiz.
-        "FATURA_BELIRSIZ",
-        // İletilemedi, the automatic attempts stopped included.
-        "FATURA_PLATFORMA_AKTARILMADI", "MARKETPLACE_FAILED", "FATURA_INCELEME_GEREKLI",
-        // Düzeltme Gerekli (cancelled or returned after the sale invoice).
-        "FATURA_DUZELTME_GEREKLI"
-    };
-
-    public static bool IsProblem(string? rowStatus) => rowStatus is not null && ProblemStatuses.Contains(rowStatus);
 }
 public sealed record InvoiceLineView(Guid Id, int LineSequence, string Description, string? Sku, string Unit, decimal Quantity, decimal UnitPrice, decimal DiscountAmount, decimal VatRate, decimal VatAmount, decimal LineTotal);
 public sealed record InvoiceDocumentView(Guid Id, string DocumentType, string Sha256, DateTimeOffset CreatedAt);
 public sealed record InvoiceAttemptView(int AttemptNumber, string Outcome, string? ErrorCode, DateTimeOffset StartedAt, DateTimeOffset? CompletedAt);
 public sealed record MarketplaceDeliveryView(Guid Id, string DeliveryType, string Status, string? ExternalReference, string? ErrorCode, DateTimeOffset CreatedAt);
-public sealed record InvoiceDetailView(Guid Id, Guid OrderId, string OrderNumber, Guid? PackageId, Guid ProviderConnectionId, string InvoiceType, string SequencePurpose, string Status, string Currency, decimal TaxExclusiveTotal, decimal DiscountTotal, decimal TaxTotal, decimal PayableTotal, string Note, string? InvoiceNumber, string? EttnUuid, DateTimeOffset? DueAt, DateTimeOffset? IssuedAt, string? LastErrorCode, IReadOnlyList<InvoiceLineView> Lines, IReadOnlyList<InvoiceDocumentView> Documents, IReadOnlyList<InvoiceAttemptView> Attempts, IReadOnlyList<MarketplaceDeliveryView> Deliveries, IReadOnlyList<string> AllowedActions, long Version, bool RequiresSensitiveConfirmation, IReadOnlyList<MarketplaceLinkRevocationView>? LinkRevocations = null, InvoiceDeliveryRetryView? DeliveryRetry = null, string? ReturnDocumentNote = null);
+public sealed record InvoiceDetailView(Guid Id, Guid OrderId, string OrderNumber, Guid? PackageId, Guid ProviderConnectionId, string InvoiceType, string SequencePurpose, string Status, string Currency, decimal TaxExclusiveTotal, decimal DiscountTotal, decimal TaxTotal, decimal PayableTotal, string Note, string? InvoiceNumber, string? EttnUuid, DateTimeOffset? DueAt, DateTimeOffset? IssuedAt, string? LastErrorCode, IReadOnlyList<InvoiceLineView> Lines, IReadOnlyList<InvoiceDocumentView> Documents, IReadOnlyList<InvoiceAttemptView> Attempts, IReadOnlyList<MarketplaceDeliveryView> Deliveries, IReadOnlyList<string> AllowedActions, long Version, bool RequiresSensitiveConfirmation, IReadOnlyList<MarketplaceLinkRevocationView>? LinkRevocations = null, InvoiceDeliveryRetryView? DeliveryRetry = null, string? ReturnDocumentNote = null)
+{
+    /// <summary>The provider holds the invoice (it has a provider reference): the dialog's follow-up reads "kesildi" from this,
+    /// as the server's own answer does (InvoiceInlineRunner), never from the invoice number.</summary>
+    public bool IssuedAtProvider { get; init; }
+}
 // A marketplace link a cancelled invoice left behind. Mode is AUTOMATIC, VERIFY_ONLY or MANUAL
 // (MarketplaceInvoiceLinkRevocationPolicy); Instructions tell the operator what to do on the marketplace.
 public sealed record MarketplaceLinkRevocationView(Guid DeliveryStateId, Guid? PackageId, string PlatformCode, string PlatformName, string? PackageNumber, string Status, string? ErrorCode, string Mode, string Instructions, bool CanAct, string? BlockedReason, DateTimeOffset UpdatedAt);

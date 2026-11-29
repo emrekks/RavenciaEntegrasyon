@@ -29,8 +29,10 @@ describe('reading the invoice and job states', () => {
     expect(invoiceReadState('ACCEPTED').state).toBe('issued')
     expect(invoiceReadState('MARKETPLACE_PENDING').state).toBe('issued')
     expect(invoiceReadState('MARKETPLACE_FAILED', 'Pazaryeri faturayı reddetti.')).toEqual({ state: 'undelivered', reason: 'Pazaryeri faturayı reddetti.' })
-    expect(invoiceReadState('MANUAL_REVIEW', 'İnceleme', 'GIB2026000000001').state).toBe('undelivered')
-    expect(invoiceReadState('MANUAL_REVIEW', 'İnceleme', null).state).toBe('failed')
+    // The provider's reference decides (as on the server), not the invoice number: an invoice whose clashing number was
+    // dropped (INVOICE_PROVIDER_IDENTITY_TAKEN) is still issued.
+    expect(invoiceReadState('MANUAL_REVIEW', 'İnceleme', true).state).toBe('undelivered')
+    expect(invoiceReadState('MANUAL_REVIEW', 'İnceleme', false).state).toBe('failed')
   })
 
   it('counts an undelivered invoice as cut, apart from the ones that could not be cut', () => {

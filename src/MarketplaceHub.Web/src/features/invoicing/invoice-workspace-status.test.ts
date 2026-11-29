@@ -27,4 +27,11 @@ describe('invoiceWorkspaceStatus', () => {
   it('falls back to unknown for an empty status and does not guess', () => {
     expect(invoiceWorkspaceStatus(row({ invoiceStatus: '', platformInvoiceStatus: null }))).toEqual({ value: 'FATURA_BILINMIYOR', tone: 'info' })
   })
+
+  // Review of 29 Nov 2026: an accepted invoice with no error is on its way, not "İletilemedi"; one with an error still is.
+  it('shows an error-free accepted invoice as in transit, not as undelivered', () => {
+    expect(invoiceWorkspaceStatus(row({ invoiceStatus: 'FATURA_PLATFORMA_AKTARILMADI', fiscalStatus: 'ACCEPTED', invoiceErrorCode: null }))).toEqual({ value: 'FATURA_ISLENIYOR', tone: 'info' })
+    expect(invoiceWorkspaceStatus(row({ invoiceStatus: 'FATURA_PLATFORMA_AKTARILMADI', fiscalStatus: 'ACCEPTED', invoiceErrorCode: 'INVOICE_AUTO_DELIVERY_WRITES_OFF' })).value).toBe('FATURA_PLATFORMA_AKTARILMADI')
+    expect(invoiceWorkspaceStatus(row({ invoiceStatus: 'FATURA_PLATFORMA_AKTARILMADI', fiscalStatus: 'MARKETPLACE_FAILED', invoiceErrorCode: null })).value).toBe('FATURA_PLATFORMA_AKTARILMADI')
+  })
 })

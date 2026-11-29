@@ -5,6 +5,7 @@ export type InvoiceWorkspaceStatusInput = {
   canCreateInvoice: boolean
   platformInvoiceStatus?: string | null
   invoiceErrorCode?: string | null
+  fiscalStatus?: string | null
 }
 
 export type InvoiceWorkspaceStatusTone = 'success' | 'warning' | 'danger' | 'info'
@@ -20,6 +21,9 @@ export function isInvoiceFailureStatus(value: string | null | undefined) {
  */
 export function invoiceWorkspaceStatus(item: InvoiceWorkspaceStatusInput): { value: string; tone: InvoiceWorkspaceStatusTone } {
   if (item.invoiceStatus === adjustmentRequiredStatus) return { value: item.invoiceStatus, tone: 'warning' }
+  // Display only, as the server's status filter (InvoicingBillingService.IsAcceptedInTransit): an accepted invoice with no
+  // error is on its way, not "İletilemedi"; the row's actions still read the label itself.
+  if (item.invoiceStatus === 'FATURA_PLATFORMA_AKTARILMADI' && item.fiscalStatus?.toUpperCase() === 'ACCEPTED' && !item.invoiceErrorCode) return { value: 'FATURA_ISLENIYOR', tone: 'info' }
   // A failed invoice the operator can create again keeps reading "Fatura Bekliyor", as before.
   if (isInvoiceFailureStatus(item.invoiceStatus) && !item.canCreateInvoice) return { value: item.invoiceStatus, tone: 'danger' }
   if (['INVOICED', 'RECEIVED'].includes(item.platformInvoiceStatus?.trim().toUpperCase() ?? '')) return { value: 'FATURA_KONTROLDE', tone: 'success' }

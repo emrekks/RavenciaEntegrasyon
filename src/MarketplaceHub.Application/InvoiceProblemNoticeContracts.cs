@@ -8,16 +8,22 @@ namespace MarketplaceHub.Application;
 // of its own). Visibility only: a notice never issues, cancels, sends or retries an invoice, and nothing here changes a
 // retry schedule or an invoice state.
 //
+// Classify is the panel's ONE definition of a problem invoice: an invoice that needs the owner (refused or stopped
+// delivery, attempts used up, result unknown, review needed, correction needed, proven creation refusal), never one merely
+// in transit or one a job retries by itself. The bell notices, the Faturalar row's InvoiceProblem, the Sorunlu Faturalar
+// card and the PROBLEM tab all read it (InvoiceProblemNotices, InvoicingBillingService.IsWorkspaceProblem).
+//
 // One notice per invoice and problem state. It is raised by the save that stored the move into that state
 // (InvoiceProblemNotices, AppDbContext.SaveChanges): the state read from the invoice row's stored values before the save
 // differs from the one after it, so an invoice already in trouble when this shipped is never announced (no backfill) and a
-// save that failed or was rolled back announces nothing. While a notice of a state is open, the same state raises no second
-// one; after it was closed, a new move into the state raises a new notice (key suffix n+1).
+// save that failed or was rolled back announces nothing. While a notice of a state is open (ERROR or WARNING), the same
+// state raises no second one; after it was closed, a new move into the state raises a new notice (key suffix n+1).
 //
-// A notice is closed (Severity SUCCESS, title "Fatura Sorunu Çözüldü") only when a later stored save proves its state no
-// longer holds: delivered (Completed), issued at the provider (a reference arrived), the result read (UnknownResult left),
-// or the invoice cancelled. A move to "being sent again" proves nothing and leaves the notice as it was: its text is about
-// what happened at the time it was raised.
+// A notice is closed only when a later stored save proves its state no longer holds (Closing): delivered (Completed),
+// issued at the provider (a reference arrived), refused by the provider on a read, the owner's own "no invoice at the
+// provider" statement, or the invoice cancelled. A move to "being sent again" proves nothing and leaves the notice as it
+// was: its text is about what happened when it was raised. A closing that leaves the order without an invoice is not
+// called solved (INFO, its own title).
 public static class InvoiceProblemNoticePolicy
 {
     public const string KeyPrefix = "invoice-problem:";
@@ -26,19 +32,25 @@ public static class InvoiceProblemNoticePolicy
     public const string Operation = "Fatura takibi";
     // The bell keeps 20 entries per server kind (shared/notifications.ts historyLimit).
     public const int ListLimit = 20;
+    // E-Faturam answered a state the panel does not map: the invoice's state at the provider is unknown.
+    public const string RemoteStatusMappingRequiredCode = "REMOTE_STATUS_MAPPING_REQUIRED";
 
     public enum State
     {
-        // The marketplace refused the delivery, or the issued invoice stopped for review before reaching it, or it was
-        // not sent on purpose for a reason the owner can fix (INVOICE_AUTO_DELIVERY_*).
+        // Issued; the marketplace refused the delivery, or it stopped for a review the owner's "Tekrar Gönder" lifts
+        // (InvoiceMarketplaceRetryPolicy.IsDeliveryReview), or it was not sent for a reason no job fixes by itself
+        // (INVOICE_AUTO_DELIVERY_*: the skip is final, InvoiceDeliveryAutoRetryPolicy.Need answers None for it).
         DeliveryFailed,
         // The automatic delivery attempts are used up (InvoiceDeliveryAutoRetryPolicy) and the invoice is still not there.
         RetriesStopped,
-        // The provider's answer was lost and its automatic read did not settle it (not found by the UUID sent).
+        // Whether the provider issued it is not known: the read by the UUID found nothing, E-Faturam answered an unmapped
+        // state, or the issuing stopped for review without proof that nothing was issued.
         ResultUnknown,
+        // Issued, stopped for a review the owner settles on the marketplace or the provider (no "Tekrar Gönder" for it).
+        ReviewRequired,
         // An issued invoice whose order was cancelled or returned (INVOICE_ADJUSTMENT_REQUIRED).
         AdjustmentRequired,
-        // The provider refused the invoice, or the issuing stopped before it (nothing was issued).
+        // Proven not issued: the provider refused it, local validation refused it, or it stopped before the provider.
         CreationRefused
     }
 
@@ -47,6 +59,7 @@ public static class InvoiceProblemNoticePolicy
         State.DeliveryFailed => "delivery-failed",
         State.RetriesStopped => "retries-stopped",
         State.ResultUnknown => "result-unknown",
+        State.ReviewRequired => "review-required",
         State.AdjustmentRequired => "adjustment-required",
         _ => "creation-refused"
     };
@@ -59,17 +72,21 @@ public static class InvoiceProblemNoticePolicy
         State.DeliveryFailed => "Fatura İletilemedi",
         State.RetriesStopped => "Fatura İletim Denemeleri Durdu",
         State.ResultUnknown => "Fatura Sonucu Belirsiz",
+        State.ReviewRequired => "Fatura İnceleme Gerekiyor",
         State.AdjustmentRequired => "Fatura Düzeltme Gerekli",
         _ => "Fatura Oluşturulamadı"
     };
 
     public static string Severity(State state, string? lastErrorCode) => state switch
     {
-        State.ResultUnknown or State.AdjustmentRequired => PanelNotificationSeverities.Warning,
-        // Issued, not sent on purpose (the connection's write switch, a missing package): the owner can fix it, nothing failed.
+        State.ResultUnknown or State.AdjustmentRequired or State.ReviewRequired => PanelNotificationSeverities.Warning,
+        // Issued, not sent on purpose (a write switch, a missing package): the owner can fix it, nothing failed.
         State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) => PanelNotificationSeverities.Warning,
         _ => PanelNotificationSeverities.Error
     };
+
+    // An open notice reads ERROR or WARNING; a closed one SUCCESS (solved) or INFO (closed, order still without an invoice).
+    public static readonly IReadOnlyList<string> OpenSeverities = [PanelNotificationSeverities.Error, PanelNotificationSeverities.Warning];
 
     // Codes the submission job retries by itself (sign-in, rate limit, a passing configuration read): not a refusal yet.
     private static readonly HashSet<string> AutomaticallyRetriedCreationCodes = new(StringComparer.Ordinal)
@@ -81,10 +98,11 @@ public static class InvoiceProblemNoticePolicy
     public const string OperatorConfirmedNoRemoteInvoiceCode = "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE";
 
     /// <summary>
-    /// The problem state of a sale invoice row, or null. stoppedBeforeProvider: Submit left it Submitting with a code that
-    /// proves the provider created nothing (InvoicingBillingService.IsStoppedBeforeProvider).
+    /// The problem state of a sale invoice, or null (no problem: in transit, retried by a job, or settled).
+    /// provenNotIssued: the stored code proves the provider created nothing (InvoicingBillingService.IsStoppedBeforeProvider
+    /// or CanRetryPreProviderFailure); without it a review without a provider reference is an unknown result, not a refusal.
     /// </summary>
-    public static State? Classify(InvoiceStatus status, string? lastErrorCode, string? externalReference, int deliveryRetryAttempts, DateTimeOffset? deliveryRetryNextAt, bool stoppedBeforeProvider)
+    public static State? Classify(InvoiceStatus status, string? lastErrorCode, string? externalReference, int deliveryRetryAttempts, DateTimeOffset? deliveryRetryNextAt, bool provenNotIssued)
     {
         var issued = !string.IsNullOrWhiteSpace(externalReference);
         switch (status)
@@ -96,19 +114,24 @@ public static class InvoiceProblemNoticePolicy
                 // itself is still being read.
                 return lastErrorCode is InvoiceProviderIdentityPolicy.NotFoundAtProviderCode or InvoiceProviderIdentityPolicy.UuidNotHonouredCode ? State.ResultUnknown : null;
             case InvoiceStatus.ManualReview when issued:
-                return lastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted ? State.RetriesStopped : State.DeliveryFailed;
+                if (lastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted) return State.RetriesStopped;
+                if (lastErrorCode == RemoteStatusMappingRequiredCode) return State.ResultUnknown;
+                return InvoiceMarketplaceRetryPolicy.IsDeliveryReview(status, lastErrorCode) ? State.DeliveryFailed : State.ReviewRequired;
             case InvoiceStatus.ManualReview:
-                return lastErrorCode == OperatorConfirmedNoRemoteInvoiceCode ? null : State.CreationRefused;
+                if (lastErrorCode == OperatorConfirmedNoRemoteInvoiceCode) return null;
+                return provenNotIssued ? State.CreationRefused : State.ResultUnknown;
             case InvoiceStatus.Rejected or InvoiceStatus.ValidationFailed:
                 return State.CreationRefused;
             case InvoiceStatus.Submitting:
-                return stoppedBeforeProvider && lastErrorCode is not null && !AutomaticallyRetriedCreationCodes.Contains(lastErrorCode) ? State.CreationRefused : null;
+                return provenNotIssued && lastErrorCode is not null && !AutomaticallyRetriedCreationCodes.Contains(lastErrorCode) ? State.CreationRefused : null;
             case InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed when issued:
                 if (AutomaticAttemptsUsedUp(deliveryRetryAttempts, deliveryRetryNextAt) && !string.IsNullOrWhiteSpace(lastErrorCode)
                     && !InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode)) return State.RetriesStopped;
                 if (status == InvoiceStatus.MarketplaceFailed) return State.DeliveryFailed;
-                // A server-wide switch that is off is the operator's setting, not a problem of this invoice.
-                return InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) && lastErrorCode != InvoiceMarketplaceAutoDeliveryPolicy.WritesOffCode ? State.DeliveryFailed : null;
+                // A skipped delivery (switch off, missing package, no API) is never sent by a job afterwards
+                // (InvoiceDeliveryAutoRetryPolicy.Need: None; the never-queued recovery skips an invoice that had a delivery
+                // job): it waits for the owner, the server-wide switch included. Any other code here is retried by a job.
+                return InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) ? State.DeliveryFailed : null;
             default:
                 return null;
         }
@@ -117,16 +140,27 @@ public static class InvoiceProblemNoticePolicy
     public static bool AutomaticAttemptsUsedUp(int attempts, DateTimeOffset? nextAt) =>
         attempts >= InvoiceDeliveryAutoRetryPolicy.MaxAttempts && nextAt is null;
 
-    /// <summary>Whether a stored save proves the state no longer holds (the notice may be closed), and what proves it.</summary>
-    public static string? Resolution(State state, InvoiceStatus status, bool issued, bool becameIssued)
+    public sealed record Closing(string Title, string Text, string Severity);
+
+    /// <summary>Whether a stored save proves the state no longer holds (the notice may be closed), and what it says then.</summary>
+    public static Closing? Resolution(State state, InvoiceStatus status, string? lastErrorCode, bool becameIssued)
     {
-        if (status == InvoiceStatus.Completed && state is not State.AdjustmentRequired) return "Fatura pazaryerine iletildi.";
-        if (status is InvoiceStatus.Cancelled) return "Fatura iptal edildi.";
-        if (status is InvoiceStatus.CancelledLocal) return "Fatura kaydı kapatıldı.";
+        if (status == InvoiceStatus.Completed && state is not State.AdjustmentRequired)
+            return new(ResolvedTitle, "Fatura pazaryerine iletildi.", PanelNotificationSeverities.Success);
+        if (status is InvoiceStatus.Cancelled)
+            return state == State.AdjustmentRequired
+                ? new(ResolvedTitle, "Fatura E-Faturam'da iptal edildi.", PanelNotificationSeverities.Success)
+                : new("Fatura İptal Edildi", "Fatura E-Faturam'da iptal edildi; sipariş şu an geçerli faturasız.", PanelNotificationSeverities.Info);
+        if (status is InvoiceStatus.CancelledLocal)
+            return new("Fatura Kaydı İptal Edildi", "Fatura kaydı iptal edildi; sipariş şu an faturasız.", PanelNotificationSeverities.Info);
         return state switch
         {
-            State.ResultUnknown when status != InvoiceStatus.UnknownResult => issued ? "Fatura sonucu okundu: fatura E-Faturam'da kesilmiş." : "Fatura sonucu okundu.",
-            State.CreationRefused when becameIssued => "Fatura E-Faturam'da kesildi.",
+            State.ResultUnknown or State.CreationRefused when becameIssued =>
+                new(ResolvedTitle, "Fatura sonucu okundu: fatura E-Faturam'da kesilmiş.", PanelNotificationSeverities.Success),
+            State.ResultUnknown when status == InvoiceStatus.Rejected =>
+                new("Fatura Sonucu Okundu", "Fatura sonucu okundu: E-Faturam faturayı reddetti, fatura kesilmedi.", PanelNotificationSeverities.Info),
+            State.ResultUnknown when status == InvoiceStatus.ManualReview && lastErrorCode == OperatorConfirmedNoRemoteInvoiceCode =>
+                new("Fatura Yeniden Gönderime Açıldı", "Faturanın E-Faturam'da olmadığını siz onayladınız; yeniden gönderim açıldı, sipariş şu an faturasız.", PanelNotificationSeverities.Info),
             _ => null
         };
     }
@@ -134,21 +168,29 @@ public static class InvoiceProblemNoticePolicy
     public static string Href(string orderNumber) => $"/invoices?tab=ALL&q={Uri.EscapeDataString(orderNumber.Trim())}";
 
     // No " · " in a message: the bell shows a message up to its first " · " (notification-describe.ts presentNotification).
-    // Only the order number, the marketplace and (beside it, StoreName) the store: never a customer.
-    public static string Message(State state, string platformName, string orderNumber, string? lastErrorCode)
+    // Only the order number, the marketplace and (beside it, StoreName) the store: never a customer. "Tekrar Gönder" is
+    // named only where the panel offers it (InvoiceMarketplaceRetryPolicy.CanRetryDelivery, or a delivery retry view).
+    public static string Message(State state, string platformName, string orderNumber, InvoiceStatus status, string? lastErrorCode, string? externalReference)
     {
         var subject = $"{platformName} siparişi {orderNumber.Trim()}";
         var reason = Reason(lastErrorCode);
+        var resend = InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode);
         return state switch
         {
             State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) =>
-                $"{subject}: fatura kesildi ama pazaryerine gönderilmedi. Neden: {reason} Faturalar sayfasında inceleyin; sorun giderilince Tekrar Gönder ile iletebilirsiniz.",
+                $"{subject}: fatura kesildi ama pazaryerine gönderilmedi. Neden: {reason} Faturalar sayfasında inceleyin{(resend ? "; sorun giderilince Tekrar Gönder ile iletebilirsiniz." : ".")}",
             State.DeliveryFailed =>
-                $"{subject}: fatura kesildi ama pazaryerine iletilemedi. Neden: {reason} Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+                $"{subject}: fatura kesildi ama pazaryerine iletilemedi. Neden: {reason} Faturalar sayfasında inceleyin{(resend ? "; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz" : "")}. Yeni fatura kesilmez.",
             State.RetriesStopped =>
                 $"{subject}: faturanın pazaryerine otomatik iletim denemeleri durdu. Son neden: {reason} Pazaryeri panelinde kontrol edin; fatura yoksa Faturalar sayfasından Tekrar Gönder ile iletin.",
+            State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode =>
+                $"{subject}: E-Faturam faturanın durumunu panelin tanımadığı bir değerle bildirdi; faturanın E-Faturam'daki durumu bilinmiyor. E-Faturam portalında ve Faturalar sayfasında inceleyin.",
+            State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
+                $"{subject}: fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: {reason} E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
             State.ResultUnknown =>
                 $"{subject}: E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason} Faturalar sayfasında inceleyin.",
+            State.ReviewRequired =>
+                $"{subject}: fatura E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason} Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
             State.AdjustmentRequired =>
                 $"{subject}: sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade belgesi gerekli. Faturalar sayfasında inceleyin.",
             _ =>
@@ -158,6 +200,7 @@ public static class InvoiceProblemNoticePolicy
 
     public static string ResolvedMessage(State state, string platformName, string orderNumber, string resolution) =>
         $"{platformName} siparişi {orderNumber.Trim()}: {resolution} Önceki bildirim ({Title(state)}) artık geçerli değil.";
+
 
     /// <summary>
     /// The Turkish reason of an invoice error code. The panel's one reasons table is the web's invoice-failure-reasons.ts

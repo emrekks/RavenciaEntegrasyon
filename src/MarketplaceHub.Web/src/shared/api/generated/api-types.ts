@@ -1103,6 +1103,7 @@ export type InvoiceDetailView = {
   linkRevocations?: null | MarketplaceLinkRevocationView[]
   deliveryRetry?: null | InvoiceDeliveryRetryView
   returnDocumentNote?: null | string
+  issuedAtProvider: boolean
 }
 
 export type InvoiceDocumentUploadView = {
@@ -1232,6 +1233,7 @@ export type InvoiceWorkspaceItemView = {
   manualInvoiceStatus?: null | string
   saleReturnScope?: null | string
   saleReturnNote?: null | string
+  invoiceProblem?: null | string
 }
 
 export type InvoiceWorkspaceLineView = {

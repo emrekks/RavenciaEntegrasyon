@@ -39,39 +39,61 @@ public sealed class InvoiceProblemNoticeTests
     [Fact]
     public void TheStateOfAnInvoiceRowIsReadFromItsStoredFieldsOnly()
     {
-        static InvoiceProblemNoticePolicy.State? Classify(InvoiceStatus status, string? code = null, string? reference = "remote", int attempts = 0, DateTimeOffset? nextAt = null, bool stopped = false) =>
-            InvoiceProblemNoticePolicy.Classify(status, code, reference, attempts, nextAt, stopped);
+        static InvoiceProblemNoticePolicy.State? Classify(InvoiceStatus status, string? code = null, string? reference = "remote", int attempts = 0, DateTimeOffset? nextAt = null, bool proven = false) =>
+            InvoiceProblemNoticePolicy.Classify(status, code, reference, attempts, nextAt, proven);
 
         Assert.Equal(InvoiceProblemNoticePolicy.State.DeliveryFailed, Classify(InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED"));
-        Assert.Equal(InvoiceProblemNoticePolicy.State.DeliveryFailed, Classify(InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT"));
+        // A review the owner's "Tekrar Gönder" lifts is a delivery failure; any other review of an issued invoice is a review.
+        Assert.Equal(InvoiceProblemNoticePolicy.State.DeliveryFailed, Classify(InvoiceStatus.ManualReview, "HEPSIBURADA_INVOICE_DELIVERY_REPEATED_500"));
+        foreach (var code in new[] { "PLATFORM_INVOICE_ALREADY_PRESENT", "DELIVERY_PROOF_MISSING", "REMOTE_INVOICE_NUMBER_MISMATCH", "INVOICE_PROVIDER_IDENTITY_TAKEN", "PTTAVM_INVOICE_LINK_REPLACE_IN_SELLER_PANEL" })
+            Assert.Equal(InvoiceProblemNoticePolicy.State.ReviewRequired, Classify(InvoiceStatus.ManualReview, code));
+        // E-Faturam answered a state the panel does not map: unknown, not a delivery failure.
+        Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, Classify(InvoiceStatus.ManualReview, "REMOTE_STATUS_MAPPING_REQUIRED"));
         Assert.Equal(InvoiceProblemNoticePolicy.State.RetriesStopped, Classify(InvoiceStatus.ManualReview, "INVOICE_DELIVERY_RECOVERY_EXHAUSTED"));
         Assert.Equal(InvoiceProblemNoticePolicy.State.RetriesStopped, Classify(InvoiceStatus.Accepted, "INVOICE_DOCUMENT_MISSING_NOT_DELIVERED", attempts: 5));
-        // Attempts left, or the next one planned: still being tried, nothing to announce.
+        // In transit, or retried by a job: no problem.
+        Assert.Null(Classify(InvoiceStatus.Accepted));
         Assert.Null(Classify(InvoiceStatus.Accepted, "INVOICE_DOCUMENT_MISSING_NOT_DELIVERED", attempts: 2, nextAt: DateTimeOffset.UnixEpoch));
         Assert.Null(Classify(InvoiceStatus.MarketplacePending));
-        // A server-wide switch that is off is a setting, not a problem of the invoice.
-        Assert.Null(Classify(InvoiceStatus.Accepted, "INVOICE_AUTO_DELIVERY_WRITES_OFF"));
+        Assert.Null(Classify(InvoiceStatus.Submitting, "EFATURAM_RATE_LIMITED", null, proven: true));
+        Assert.Null(Classify(InvoiceStatus.Submitting, "EFATURAM_SIGNIN_UNAVAILABLE", null, proven: true));
+        // A skipped delivery is never sent by a job afterwards: it waits for the owner, the server-wide switch included.
+        Assert.Equal(InvoiceProblemNoticePolicy.State.DeliveryFailed, Classify(InvoiceStatus.Accepted, "INVOICE_AUTO_DELIVERY_WRITES_OFF"));
         Assert.Equal(InvoiceProblemNoticePolicy.State.DeliveryFailed, Classify(InvoiceStatus.Accepted, "INVOICE_AUTO_DELIVERY_CONNECTION_WRITES_OFF"));
         // A lost answer is still being read; only the read that found nothing leaves it unresolved.
         Assert.Null(Classify(InvoiceStatus.UnknownResult, "EFATURAM_SUBMIT_ANSWER_UNREADABLE", null));
         Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, Classify(InvoiceStatus.UnknownResult, "EFATURAM_INVOICE_NOT_FOUND_BY_UUID", null));
         Assert.Equal(InvoiceProblemNoticePolicy.State.AdjustmentRequired, Classify(InvoiceStatus.AdjustmentRequired));
+        // "Not issued" only with proof; a review without a reference and without proof stays unknown.
         Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, Classify(InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null));
-        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, Classify(InvoiceStatus.Submitting, "EFATURAM_OPERATION_FORBIDDEN", null, stopped: true));
-        // Retried by the job itself, and the owner's own "no invoice at the provider" review.
-        Assert.Null(Classify(InvoiceStatus.Submitting, "EFATURAM_SIGNIN_UNAVAILABLE", null, stopped: true));
-        Assert.Null(Classify(InvoiceStatus.ManualReview, InvoiceProblemNoticePolicy.OperatorConfirmedNoRemoteInvoiceCode, null));
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, Classify(InvoiceStatus.Submitting, "EFATURAM_OPERATION_FORBIDDEN", null, proven: true));
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, Classify(InvoiceStatus.ManualReview, "MARKETPLACE_INVOICE_PRECHECK_FAILED", null, proven: true));
+        Assert.Equal(InvoiceProblemNoticePolicy.State.ResultUnknown, Classify(InvoiceStatus.ManualReview, "EFATURAM_CONTRACT_VIOLATION", null));
+        Assert.Null(Classify(InvoiceStatus.ManualReview, InvoiceProblemNoticePolicy.OperatorConfirmedNoRemoteInvoiceCode, null, proven: true));
         Assert.Null(Classify(InvoiceStatus.Completed));
     }
 
     [Fact]
     public void NoticeTextsNameTheOrderTheMarketplaceAndWhatToDoAndNeverTheBareCode()
     {
-        var delivery = InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.DeliveryFailed, "Hepsiburada", "TEST-1001", "HEPSIBURADA_REMOTE_ERROR");
-        Assert.Equal("Hepsiburada siparişi TEST-1001: fatura kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.", delivery);
+        static string Text(InvoiceProblemNoticePolicy.State state, InvoiceStatus status, string? code, string? reference = "remote") =>
+            InvoiceProblemNoticePolicy.Message(state, "Hepsiburada", "TEST-1001", status, code, reference);
+        Assert.Equal("Hepsiburada siparişi TEST-1001: fatura kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+            Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.MarketplaceFailed, "HEPSIBURADA_REMOTE_ERROR"));
+        // "Tekrar Gönder" only where the panel offers it.
+        Assert.Equal("Hepsiburada siparişi TEST-1001: fatura E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu pakete ait bir fatura zaten görünüyor; üzerine yazılmadı. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
+            Text(InvoiceProblemNoticePolicy.State.ReviewRequired, InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT"));
+        Assert.DoesNotContain("Tekrar Gönder", Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.MarketplacePending, "INVOICE_AUTO_DELIVERY_PACKAGE_MISSING"));
+        Assert.Contains("Tekrar Gönder", Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.Accepted, "INVOICE_AUTO_DELIVERY_PACKAGE_MISSING"));
+        var mapping = Text(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceStatus.ManualReview, "REMOTE_STATUS_MAPPING_REQUIRED");
+        Assert.Contains("durumu bilinmiyor", mapping);
+        Assert.DoesNotContain("iletilemedi", mapping);
+        var unknown = Text(InvoiceProblemNoticePolicy.State.ResultUnknown, InvoiceStatus.ManualReview, "EFATURAM_CONTRACT_VIOLATION", null);
+        Assert.Contains("fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor", unknown);
+        Assert.DoesNotContain("hiçbir fatura kesilmedi", unknown);
         foreach (var state in Enum.GetValues<InvoiceProblemNoticePolicy.State>())
         {
-            var text = InvoiceProblemNoticePolicy.Message(state, "Trendyol", "TEST-1002", "EFATURAM_REQUEST_REJECTED");
+            var text = InvoiceProblemNoticePolicy.Message(state, "Trendyol", "TEST-1002", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null);
             Assert.DoesNotContain(" · ", text);
             Assert.DoesNotContain("EFATURAM_REQUEST_REJECTED", text);
             Assert.StartsWith("Trendyol siparişi TEST-1002: ", text);
@@ -220,9 +242,13 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await UpdateAsync(unknown.InvoiceId, invoice => invoice.LastErrorCode = "EFATURAM_INVOICE_NOT_FOUND_BY_UUID");
             var row = Assert.Single(await NoticesAsync(unknown.TenantId));
             Assert.Equal(("WARNING", "Fatura Sonucu Belirsiz"), (row.Severity, row.Title));
-            // The owner's resend after a portal check settles the result: the notice closes.
+            // The owner's own "no invoice at the provider" statement closes it, said as the owner's statement (nothing was
+            // read) and not as solved: the order is still without an invoice.
             await UpdateAsync(unknown.InvoiceId, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceProblemNoticePolicy.OperatorConfirmedNoRemoteInvoiceCode; });
-            Assert.Equal("SUCCESS", Assert.Single(await NoticesAsync(unknown.TenantId)).Severity);
+            var closed = Assert.Single(await NoticesAsync(unknown.TenantId));
+            Assert.Equal(("INFO", "Fatura Yeniden Gönderime Açıldı"), (closed.Severity, closed.Title));
+            Assert.Equal($"Trendyol siparişi {unknown.OrderNumber}: Faturanın E-Faturam'da olmadığını siz onayladınız; yeniden gönderim açıldı, sipariş şu an faturasız. Önceki bildirim (Fatura Sonucu Belirsiz) artık geçerli değil.", closed.Message);
+            Assert.DoesNotContain("okundu", closed.Message);
 
             await UpdateAsync(adjustment.InvoiceId, invoice => { invoice.Status = InvoiceStatus.AdjustmentRequired; invoice.LastErrorCode = "INVOICE_ADJUSTMENT_REQUIRED"; });
             var correction = Assert.Single(await NoticesAsync(adjustment.TenantId));
@@ -231,10 +257,185 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         finally { await DeleteAsync(unknown.TenantId); await DeleteAsync(adjustment.TenantId); }
     }
 
-    // The Sorunlu Faturalar card's count is the number of rows the PROBLEM tab lists, across the uninvoiced and invoiced
-    // lists, under the same filters, and hidden packages are in neither.
+    // Review of 29 Nov 2026: one definition of a problem invoice. One invoice moved into each state (an accepted one in
+    // transit, a server-switch skip and a rate-limited submission included): the card's count, the PROBLEM tab's rows and
+    // the invoices that raised a notice are the same set, and each row's InvoiceProblem is its notice's state.
     [PostgreSqlFact]
-    public async Task TheProblemCardCountsExactlyTheRowsTheProblemTabLists()
+    public async Task TheCardTheTabAndTheNoticesReadOneDefinitionOfAProblemInvoice()
+    {
+        var seed = await SeedAsync("IPN-S", InvoiceStatus.Submitted);
+        try
+        {
+            var moves = new List<(string Order, Guid Invoice, string? Expected)>
+            {
+                ("IPN-S", seed.InvoiceId, null)
+            };
+            await MoveAsync(seed.InvoiceId, invoice => invoice.Status = InvoiceStatus.Accepted);
+            async Task Case(string order, InvoiceStatus start, string? startCode, string? reference, Action<Invoice> move, string? expected)
+            {
+                var invoiceId = await AddOrderAsync(seed, order, start, startCode, reference, returnInvoiceId: true);
+                await MoveAsync(invoiceId, move);
+                moves.Add((order, invoiceId, expected));
+            }
+            await Case("IPN-S-WOFF", InvoiceStatus.Submitted, null, "r-woff", invoice => { invoice.Status = InvoiceStatus.Accepted; invoice.LastErrorCode = "INVOICE_AUTO_DELIVERY_WRITES_OFF"; }, "delivery-failed");
+            await Case("IPN-S-RATE", InvoiceStatus.Submitting, null, null, invoice => invoice.LastErrorCode = "EFATURAM_RATE_LIMITED", null);
+            await Case("IPN-S-REFU", InvoiceStatus.Submitted, null, "r-refu", invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; }, "delivery-failed");
+            await Case("IPN-S-REVW", InvoiceStatus.Submitted, null, "r-revw", invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = "PLATFORM_INVOICE_ALREADY_PRESENT"; }, "review-required");
+            await Case("IPN-S-MAPP", InvoiceStatus.Submitted, null, "r-mapp", invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = "REMOTE_STATUS_MAPPING_REQUIRED"; }, "result-unknown");
+            await Case("IPN-S-STOP", InvoiceStatus.MarketplacePending, null, "r-stop", invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = "INVOICE_DELIVERY_RECOVERY_EXHAUSTED"; }, "retries-stopped");
+            await Case("IPN-S-ADJU", InvoiceStatus.Completed, null, "r-adju", invoice => { invoice.Status = InvoiceStatus.AdjustmentRequired; invoice.LastErrorCode = "INVOICE_ADJUSTMENT_REQUIRED"; }, "adjustment-required");
+            await Case("IPN-S-REJE", InvoiceStatus.Submitting, null, null, invoice => { invoice.Status = InvoiceStatus.Rejected; invoice.LastErrorCode = "EFATURAM_REQUEST_REJECTED"; }, "creation-refused");
+            await Case("IPN-S-CONT", InvoiceStatus.Submitting, null, null, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = "EFATURAM_CONTRACT_VIOLATION"; }, "result-unknown");
+            await Case("IPN-S-READ", InvoiceStatus.UnknownResult, "EFATURAM_SUBMIT_ANSWER_UNREADABLE", null, invoice => invoice.LastErrorCode = "EFATURAM_INVOICE_NOT_FOUND_BY_UUID", "result-unknown");
+            await Case("IPN-S-DONE", InvoiceStatus.Submitted, null, "r-done", invoice => invoice.Status = InvoiceStatus.Completed, null);
+
+            await using var read = fixture.CreateContext();
+            var billing = Billing(read);
+            async Task<InvoiceWorkspacePageView> Page(string tab, string? status = null) =>
+                await billing.WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: tab, InvoiceStatus: status), CancellationToken.None);
+            var all = await Page("ALL");
+            var problems = await Page("PROBLEM");
+            var expected = moves.Where(x => x.Expected is not null).ToDictionary(x => x.Order, x => x.Expected!);
+            var notices = (await NoticesAsync(seed.TenantId)).ToDictionary(x => moves.Single(move => x.ClientKey.StartsWith($"invoice-problem:{move.Invoice:N}:", StringComparison.Ordinal)).Order, x => x.ClientKey.Split(':')[2]);
+            Assert.Equal(9, all.ProblemCount);
+            Assert.Equal(all.ProblemCount, problems.TotalCount);
+            Assert.Equal(expected.OrderBy(x => x.Key, StringComparer.Ordinal), problems.Items.ToDictionary(x => x.OrderNumber, x => x.InvoiceProblem!).OrderBy(x => x.Key, StringComparer.Ordinal));
+            Assert.Equal(expected.OrderBy(x => x.Key, StringComparer.Ordinal), notices.OrderBy(x => x.Key, StringComparer.Ordinal));
+            Assert.All(all.Items.Where(x => !expected.ContainsKey(x.OrderNumber)), x => Assert.Null(x.InvoiceProblem));
+            // The accepted invoice in transit reads "İletiliyor", not "İletilemedi" (display only: its label and actions stay).
+            Assert.Contains((await Page("ALL", "FATURA_ISLENIYOR")).Items, x => x.OrderNumber == "IPN-S");
+            Assert.DoesNotContain((await Page("ALL", "FATURA_PLATFORMA_AKTARILMADI")).Items, x => x.OrderNumber == "IPN-S");
+        }
+        finally { await DeleteAsync(seed.TenantId); }
+    }
+
+    // A save rolled back to a savepoint announces nothing, though its transaction commits.
+    [PostgreSqlFact]
+    public async Task ASaveRolledBackToASavepointIsNotAnnounced()
+    {
+        var seed = await SeedAsync("IPN-P", InvoiceStatus.Accepted);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await using var transaction = await db.Database.BeginTransactionAsync();
+                await transaction.CreateSavepointAsync("before_delivery");
+                var invoice = await db.Invoices.SingleAsync(x => x.Id == seed.InvoiceId);
+                invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; invoice.Version++;
+                await db.SaveChangesAsync();
+                await transaction.RollbackToSavepointAsync("before_delivery");
+                await transaction.CommitAsync();
+            }
+            Assert.Empty(await NoticesAsync(seed.TenantId));
+            await using var check = fixture.CreateContext();
+            Assert.Equal(InvoiceStatus.Accepted, (await check.Invoices.AsNoTracking().SingleAsync(x => x.Id == seed.InvoiceId)).Status);
+        }
+        finally { await DeleteAsync(seed.TenantId); }
+    }
+
+    // A record the owner cancelled locally leaves the order without an invoice: the notice closes, not as solved.
+    [PostgreSqlFact]
+    public async Task ALocallyCancelledRecordClosesTheNoticeWithoutCallingItSolved()
+    {
+        var seed = await SeedAsync("IPN-L", InvoiceStatus.Submitting, reference: null);
+        try
+        {
+            await UpdateAsync(seed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.Rejected; invoice.LastErrorCode = "EFATURAM_REQUEST_REJECTED"; });
+            await UpdateAsync(seed.InvoiceId, invoice => invoice.Status = InvoiceStatus.CancelledLocal);
+            var row = Assert.Single(await NoticesAsync(seed.TenantId));
+            Assert.Equal(("INFO", "Fatura Kaydı İptal Edildi"), (row.Severity, row.Title));
+            Assert.Contains("Fatura kaydı iptal edildi; sipariş şu an faturasız.", row.Message, StringComparison.Ordinal);
+        }
+        finally { await DeleteAsync(seed.TenantId); }
+    }
+
+    // A step after the issue that stopped (the delivery, the document fetch) does not make the dialog say "oluşturulamadı".
+    [PostgreSqlFact]
+    public async Task TheDialogReadsAStepThatStoppedAfterTheIssueAsIssuedNotAsNotCreated()
+    {
+        var issued = await SeedAsync("IPN-I", InvoiceStatus.Accepted);
+        var notIssued = await SeedAsync("IPN-N", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", reference: null);
+        try
+        {
+            async Task<InlineInvoiceOutcome> RunAsync(Seed seed)
+            {
+                var job = new LeasedJob(Guid.CreateVersion7(), seed.TenantId, seed.ProviderId, InvoicingJobTypes.MarketplaceDelivery, "{}", "corr", "token");
+                await using var db = fixture.CreateContext();
+                var runner = new InvoiceInlineRunner(db, new OneLease(job), new Stops(), TimeProvider.System);
+                return await runner.RunAsync(seed.TenantId, seed.InvoiceId, job.Id, DateTimeOffset.UtcNow.AddSeconds(30), CancellationToken.None);
+            }
+            Assert.Equal(InvoiceInlineRunner.IssuedStatus, (await RunAsync(issued)).Status);
+            var failed = await RunAsync(notIssued);
+            Assert.Equal(("FAILED", "INVOICE_DELIVERY_PACKAGE_MISSING"), (failed.Status, failed.ErrorCode));
+            Assert.DoesNotContain("INVOICE_DELIVERY_PACKAGE_MISSING", failed.Message);
+        }
+        finally { await DeleteAsync(issued.TenantId); await DeleteAsync(notIssued.TenantId); }
+    }
+
+    // A stopped invoice job whose invoice has its own notice is not alerted a second time; one without a notice still is.
+    [PostgreSqlFact]
+    public async Task AStoppedInvoiceJobWithItsOwnInvoiceNoticeIsNotAlertedTwice()
+    {
+        var noticed = await SeedAsync("IPN-J", InvoiceStatus.Accepted);
+        var silent = await SeedAsync("IPN-K", InvoiceStatus.Accepted);
+        try
+        {
+            await UpdateAsync(noticed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; });
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = fixture.CreateContext())
+            {
+                foreach (var seed in new[] { noticed, silent })
+                {
+                    var job = IntegrationJobFactory.New(new IntegrationJobRequest(seed.TenantId, seed.MarketplaceId, InvoicingJobTypes.MarketplaceDelivery, $$"""{"invoiceId":"{{seed.InvoiceId}}"}""", $"ipn:{Guid.NewGuid():N}", $"test-{Guid.NewGuid():N}", now.AddMinutes(-10)));
+                    job.Status = JobStatus.Dead; job.LastErrorCode = "REMOTE_INVOICE_REJECTED"; job.CompletedAt = now.AddMinutes(-1); job.AttemptCount = 6;
+                    db.IntegrationJobs.Add(job);
+                }
+                await db.SaveChangesAsync();
+                await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(1), CancellationToken.None);
+            }
+            await using var read = fixture.CreateContext();
+            Assert.False(await read.PanelNotifications.AnyAsync(x => x.TenantId == noticed.TenantId && x.ClientKey.StartsWith("job-alert:")));
+            Assert.True(await read.PanelNotifications.AnyAsync(x => x.TenantId == silent.TenantId && x.ClientKey.StartsWith("job-alert:")));
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext())
+                await db.IntegrationJobs.Where(x => x.TenantId == noticed.TenantId || x.TenantId == silent.TenantId).ExecuteDeleteAsync();
+            await DeleteAsync(noticed.TenantId); await DeleteAsync(silent.TenantId);
+        }
+    }
+
+    private sealed class OneLease(LeasedJob job) : IJobLeaseService
+    {
+        private bool leased;
+
+        public Task<LeasedJob?> TryLeaseAsync(TimeSpan leaseDuration, int? maximumPriority, int? minimumPriority, CancellationToken cancellationToken, string? onlyJobType = null, Guid? onlyJobId = null, string[]? includedJobTypes = null, string[]? excludedJobTypes = null, JobQuotaHold? quotaHold = null, JobFairness? fairness = null, JobBulkhead? bulkhead = null, JobAttemptStart? attemptStart = null, JobConnectionCap? connectionCap = null, JobDeferral? deferral = null, JobQuotaPark? quotaPark = null)
+        {
+            if (leased || onlyJobId != job.Id) return Task.FromResult<LeasedJob?>(null);
+            leased = true;
+            return Task.FromResult<LeasedJob?>(job);
+        }
+
+        public Task<bool> CompleteAsync(Guid jobId, string leaseToken, JobExecutionResult result, CancellationToken cancellationToken, JobAttemptRun? run = null) => Task.FromResult(true);
+        public Task<bool> HeartbeatAsync(Guid jobId, string leaseToken, TimeSpan extension, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<int> ReapExpiredAsync(CancellationToken cancellationToken) => Task.FromResult(0);
+        public Task<bool> ReleaseAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> ParkForQuotaAsync(Guid jobId, string leaseToken, CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    // The delivery step stops with a code and a summary, as a blocked job does.
+    private sealed class Stops : IInvoicingJobProcessor
+    {
+        public Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken) =>
+            Task.FromResult(JobExecutionResult.Blocked("INVOICE_DELIVERY_PACKAGE_MISSING", "Pazaryerine gönderilecek paket bulunamadı."));
+    }
+
+    // A save of a stored invoice that moves it (a new version, the time it changed).
+    private Task MoveAsync(Guid invoiceId, Action<Invoice> change) => UpdateAsync(invoiceId, change);
+
+    // The card's count follows the list's filters and hidden packages are in neither the card nor the tab.
+    [PostgreSqlFact]
+    public async Task TheProblemCardCountsExactlyTheRowsTheProblemTabListsUnderTheFilters()
     {
         var seed = await SeedAsync("IPN-C", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED");
         try

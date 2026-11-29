@@ -303,12 +303,25 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     internal async Task FlushInvoiceProblemsAsync()
     {
-        if (_pendingInvoiceProblems is not { Count: > 0 } pending || Database.CurrentTransaction is not null) return;
+        if (Database.CurrentTransaction is not null) return;
+        _invoiceProblemSavepoints.Clear();
+        if (_pendingInvoiceProblems is not { Count: > 0 } pending) return;
         _pendingInvoiceProblems = null;
         await InvoiceProblemNotices.RecordAsync(this, pending);
     }
 
-    internal void DropPendingInvoiceProblems() => _pendingInvoiceProblems = null;
+    internal void DropPendingInvoiceProblems() { _pendingInvoiceProblems = null; _invoiceProblemSavepoints.Clear(); }
+
+    // A rollback to a savepoint takes back the saves made after it: their notices go with them.
+    private readonly Dictionary<string, int> _invoiceProblemSavepoints = new(StringComparer.Ordinal);
+
+    internal void MarkInvoiceProblemSavepoint(string name) => _invoiceProblemSavepoints[name] = _pendingInvoiceProblems?.Count ?? 0;
+
+    internal void RollbackInvoiceProblemsTo(string name)
+    {
+        if (!_invoiceProblemSavepoints.TryGetValue(name, out var count) || _pendingInvoiceProblems is null) return;
+        if (_pendingInvoiceProblems.Count > count) _pendingInvoiceProblems.RemoveRange(count, _pendingInvoiceProblems.Count - count);
+    }
 
     // KATALOG-14 D5 step B2b: the tracked cards and variants already rebased on their model (EffectiveCatalog.RebaseAsync).
     // Each row holds the copy columns that differed from the model when it was rebased. Weak (a row the context no longer
@@ -459,6 +472,30 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 await db.RefreshDeferredModelValuesAsync();
                 await db.FlushInvoiceProblemsAsync();
             }
+        }
+
+        public override void CreateSavepoint(string name)
+        {
+            base.CreateSavepoint(name);
+            if (Connection.Context is AppDbContext db) db.MarkInvoiceProblemSavepoint(name);
+        }
+
+        public override async Task CreateSavepointAsync(string name, CancellationToken cancellationToken = default)
+        {
+            await base.CreateSavepointAsync(name, cancellationToken);
+            if (Connection.Context is AppDbContext db) db.MarkInvoiceProblemSavepoint(name);
+        }
+
+        public override void RollbackToSavepoint(string name)
+        {
+            base.RollbackToSavepoint(name);
+            if (Connection.Context is AppDbContext db) db.RollbackInvoiceProblemsTo(name);
+        }
+
+        public override async Task RollbackToSavepointAsync(string name, CancellationToken cancellationToken = default)
+        {
+            await base.RollbackToSavepointAsync(name, cancellationToken);
+            if (Connection.Context is AppDbContext db) db.RollbackInvoiceProblemsTo(name);
         }
 
         // A transaction that ends without its commit took its saves with it: their invoice notices are not written.

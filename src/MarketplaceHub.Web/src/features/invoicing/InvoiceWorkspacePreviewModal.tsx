@@ -38,7 +38,7 @@ type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | nul
 async function readInvoiceFollow(item: BulkInvoiceFollow): Promise<BulkInvoiceRead> {
   if (item.invoiceId) {
     const invoice = await hubPoll<ApiAnswer<'getInvoicesById'>>(`/invoices/${item.invoiceId}`)
-    return invoiceReadState(invoice.status, invoice.lastErrorCode ? invoiceFailureReason(invoice.lastErrorCode) : null, invoice.invoiceNumber)
+    return invoiceReadState(invoice.status, invoice.lastErrorCode ? invoiceFailureReason(invoice.lastErrorCode) : null, invoice.issuedAtProvider)
   }
   if (item.jobId) {
     const detail = await hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${item.jobId}`)

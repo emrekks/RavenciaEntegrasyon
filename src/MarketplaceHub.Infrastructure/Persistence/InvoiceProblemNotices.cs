@@ -44,7 +44,17 @@ internal static class InvoiceProblemNotices
         }
     }
 
-    internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, string? LastErrorCode, IReadOnlyList<(State State, string Resolution)> Close);
+    internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, InvoiceStatus Status, string? LastErrorCode, string? ExternalReference, IReadOnlyList<(State State, InvoiceProblemNoticePolicy.Closing Closing)> Close);
+
+    // The stored code proves the provider created nothing (the same two rules the panel's resend gates read).
+    internal static bool ProvenNotIssued(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
+        InvoicingBillingService.IsStoppedBeforeProvider(status, lastErrorCode, externalReference)
+        || InvoicingBillingService.CanRetryPreProviderFailure(status, lastErrorCode, externalReference);
+
+    // The panel's one problem state of an invoice (InvoiceProblemNoticePolicy.Classify) from its stored fields: the notices,
+    // the Faturalar row's InvoiceProblem, the Sorunlu Faturalar card and the PROBLEM tab all read it.
+    internal static State? StateOf(InvoiceStatus status, string? lastErrorCode, string? externalReference, int attempts, DateTimeOffset? nextAt) =>
+        InvoiceProblemNoticePolicy.Classify(status, lastErrorCode, externalReference, attempts, nextAt, ProvenNotIssued(status, lastErrorCode, externalReference));
 
     // Null when the save changes no sale invoice in a way a notice cares about.
     internal static List<Change>? Capture(ChangeTracker tracker)
@@ -63,13 +73,11 @@ internal static class InvoiceProblemNotices
             var beforeAttempts = original.GetValue<int>(nameof(Invoice.DeliveryRetryAttempts));
             var beforeNextAt = original.GetValue<DateTimeOffset?>(nameof(Invoice.DeliveryRetryNextAt));
             var countersMoved = beforeAttempts != invoice.DeliveryRetryAttempts || beforeNextAt != invoice.DeliveryRetryNextAt;
-            var before = InvoiceProblemNoticePolicy.Classify(beforeStatus, beforeCode, beforeReference, beforeAttempts, beforeNextAt,
-                InvoicingBillingService.IsStoppedBeforeProvider(beforeStatus, beforeCode, beforeReference));
+            var before = StateOf(beforeStatus, beforeCode, beforeReference, beforeAttempts, beforeNextAt);
             // A save that only plans or records an automatic attempt (the counters move) is not that attempt's outcome: the
             // invoice is read with the counters it had, so the last attempt's planning never reads as "the attempts stopped".
-            var after = InvoiceProblemNoticePolicy.Classify(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference,
-                countersMoved ? beforeAttempts : invoice.DeliveryRetryAttempts, countersMoved ? beforeNextAt : invoice.DeliveryRetryNextAt,
-                InvoicingBillingService.IsStoppedBeforeProvider(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference));
+            var after = StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference,
+                countersMoved ? beforeAttempts : invoice.DeliveryRetryAttempts, countersMoved ? beforeNextAt : invoice.DeliveryRetryNextAt);
             var stored = beforeStatus != invoice.Status || beforeCode != invoice.LastErrorCode || beforeReference != invoice.ExternalReference
                 || entry.Property(x => x.Version).IsModified || entry.Property(x => x.UpdatedAt).IsModified;
             State? raise = after is { } state && state != before ? state : null;
@@ -79,19 +87,18 @@ internal static class InvoiceProblemNotices
                 && (beforeStatus != invoice.Status || beforeCode != invoice.LastErrorCode || entry.Property(x => x.Version).IsModified))
                 raise = State.RetriesStopped;
             if (raise == State.CreationRefused && watching) raise = null;
-            var issued = !string.IsNullOrWhiteSpace(invoice.ExternalReference);
-            var becameIssued = issued && string.IsNullOrWhiteSpace(beforeReference);
-            List<(State, string)> close = [];
+            var becameIssued = !string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(beforeReference);
+            List<(State, InvoiceProblemNoticePolicy.Closing)> close = [];
             if (beforeStatus != invoice.Status || becameIssued)
             {
                 foreach (var candidate in Enum.GetValues<State>())
                 {
                     if (candidate == after) continue;
-                    if (InvoiceProblemNoticePolicy.Resolution(candidate, invoice.Status, issued, becameIssued) is { } resolution) close.Add((candidate, resolution));
+                    if (InvoiceProblemNoticePolicy.Resolution(candidate, invoice.Status, invoice.LastErrorCode, becameIssued) is { } closing) close.Add((candidate, closing));
                 }
             }
             if (raise is null && close.Count == 0) continue;
-            (changes ??= []).Add(new Change(invoice.TenantId, invoice.Id, invoice.OrderId, raise, invoice.LastErrorCode, close));
+            (changes ??= []).Add(new Change(invoice.TenantId, invoice.Id, invoice.OrderId, raise, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, close));
         }
         return changes;
     }
@@ -136,17 +143,18 @@ internal static class InvoiceProblemNotices
         var href = InvoiceProblemNoticePolicy.Href(orderNumber);
         var invoiceSubject = new NoticeSubject("invoice", change.InvoiceId.ToString("D"), $"#{orderNumber}", href);
 
-        foreach (var (state, resolution) in change.Close)
+        var open = InvoiceProblemNoticePolicy.OpenSeverities.ToArray();
+        foreach (var (state, closing) in change.Close)
         {
             var stem = InvoiceProblemNoticePolicy.KeyStem(change.InvoiceId, state);
-            var message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, orderNumber, resolution);
-            var payload = Payload(stem, message, "success", now, InvoiceProblemNoticePolicy.ResolvedTitle, href, platformCode, storeName, invoiceSubject, null);
+            var message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, orderNumber, closing.Text);
+            var payload = Payload(stem, message, closing.Severity == PanelNotificationSeverities.Success ? "success" : "info", now, closing.Title, href, platformCode, storeName, invoiceSubject, null);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE ops.panel_notifications
-                SET "Severity" = {PanelNotificationSeverities.Success}, "Title" = {InvoiceProblemNoticePolicy.ResolvedTitle}, "Message" = {message},
+                SET "Severity" = {closing.Severity}, "Title" = {closing.Title}, "Message" = {message},
                     "Payload" = {payload}, "UpdatedAt" = {now}
                 WHERE "TenantId" = {change.TenantId} AND "UserId" IS NULL AND left("ClientKey", {stem.Length}) = {stem}
-                  AND "Severity" <> {PanelNotificationSeverities.Success}
+                  AND "Severity" = ANY({open})
                 """, CancellationToken.None);
         }
 
@@ -154,7 +162,7 @@ internal static class InvoiceProblemNotices
         var raiseStem = InvoiceProblemNoticePolicy.KeyStem(change.InvoiceId, raised);
         var title = InvoiceProblemNoticePolicy.Title(raised);
         var severity = InvoiceProblemNoticePolicy.Severity(raised, change.LastErrorCode);
-        var text = InvoiceProblemNoticePolicy.Message(raised, platformName, orderNumber, change.LastErrorCode);
+        var text = InvoiceProblemNoticePolicy.Message(raised, platformName, orderNumber, change.Status, change.LastErrorCode, change.ExternalReference);
         var cardPayload = Payload(raiseStem, text, severity == PanelNotificationSeverities.Error ? "error" : "warning", now, title, href, platformCode, storeName, invoiceSubject, change.LastErrorCode);
         // One open notice per invoice and state: none is added while one of that stem is still open (not closed), and the
         // next one takes the highest number of the stem plus one. Two saves racing for the same number meet on the key.
@@ -167,7 +175,7 @@ internal static class InvoiceProblemNotices
                 {severity}, {"INVOICE"}, {title}, {text}, {href}, {InvoiceProblemNoticePolicy.ActionLabel}, {platformCode}, {storeName}, 1, {cardPayload}, {now}, {now}, NULL, NULL
             FROM ops.panel_notifications n
             WHERE n."TenantId" = {change.TenantId} AND n."UserId" IS NULL AND left(n."ClientKey", {raiseStem.Length}) = {raiseStem}
-            HAVING NOT coalesce(bool_or(n."Severity" <> {PanelNotificationSeverities.Success}), false)
+            HAVING NOT coalesce(bool_or(n."Severity" = ANY({open})), false)
             ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
             """, CancellationToken.None);
     }

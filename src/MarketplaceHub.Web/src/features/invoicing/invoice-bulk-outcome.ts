@@ -13,13 +13,14 @@ const failedStatuses = new Set(['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVI
 
 /**
  * An invoice read: COMPLETED is done; accepted or on its way to the marketplace is issued; a refused delivery, or a review
- * of an invoice that has its number, is undelivered; another failure status is failed; anything else is still going.
+ * of an invoice the provider holds (issuedAtProvider: the server's own rule, its provider reference, never the invoice
+ * number), is undelivered; another failure status is failed; anything else is still going.
  */
-export function invoiceReadState(status: string | null | undefined, reason?: string | null, invoiceNumber?: string | null): BulkInvoiceRead {
+export function invoiceReadState(status: string | null | undefined, reason?: string | null, issuedAtProvider?: boolean | null): BulkInvoiceRead {
   const code = status?.trim().toUpperCase() ?? ''
   if (code === 'COMPLETED') return { state: 'done' }
   if (code === 'ACCEPTED' || code === 'MARKETPLACE_PENDING') return { state: 'issued' }
-  if (code === 'MARKETPLACE_FAILED' || (code === 'MANUAL_REVIEW' && invoiceNumber?.trim())) return { state: 'undelivered', reason: reason?.trim() || undefined }
+  if (code === 'MARKETPLACE_FAILED' || (code === 'MANUAL_REVIEW' && issuedAtProvider)) return { state: 'undelivered', reason: reason?.trim() || undefined }
   if (failedStatuses.has(code)) return { state: 'failed', reason: reason?.trim() || undefined }
   return { state: 'pending' }
 }
