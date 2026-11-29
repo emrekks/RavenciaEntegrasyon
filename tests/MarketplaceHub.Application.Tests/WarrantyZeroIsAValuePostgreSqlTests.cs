@@ -206,26 +206,41 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
     }
 
     // The daily warranty check counts the cards on sale or closed whose warranty is empty (by the model, EffectiveCatalog)
-    // and writes nothing (KATALOG-14 D5 step B2b retired the one-time repair): a draft's empty warranty is not counted.
+    // and writes nothing (KATALOG-14 D5 step B2b retired the one-time repair): a draft's empty warranty is not counted. The
+    // card copy is never read: a card holding 0 under an empty model counts, an empty card under a model holding 0 does not.
     [PostgreSqlFact]
-    public async Task TheWarrantyCheck_CountsEmptyCardsOnSale_AndWritesNothing()
+    public async Task TheWarrantyCheck_CountsEmptyCardsOnSaleByTheModel_AndWritesNothing()
     {
         var seed = await SeedAsync("warranty-repair");
         var active = await LinkedCardAsync(seed, "Satışta", ProductStatus.Active);
         var archived = await LinkedCardAsync(seed, "Kapalı", ProductStatus.Archived);
         var draft = await LinkedCardAsync(seed, "Taslak", ProductStatus.Draft);
-        await SetWarrantiesAsync([(active.CardId, null), (archived.CardId, null), (draft.CardId, null)], [(active.ModelId, null), (archived.ModelId, null), (draft.ModelId, null)]);
-
-        await using (var db = fixture.CreateContext())
+        async Task<int> CountAsync()
         {
-            var empty = await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
-            Assert.True(empty >= 2, $"{empty} cards");
-            Assert.Equal(empty, await ProductWarranty.CountEmptyAsync(db, CancellationToken.None));
+            await using var db = fixture.CreateContext();
+            return await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
         }
-        Assert.Equal(((int?)null, (int?)null, (int?)null), (await WarrantyAsync(active.CardId), await WarrantyAsync(archived.CardId), await WarrantyAsync(draft.CardId)));
+
+        // Card and model empty: the two cards that are not drafts count.
+        await SetWarrantiesAsync([(active.CardId, null), (archived.CardId, null), (draft.CardId, null)], [(active.ModelId, null), (archived.ModelId, null), (draft.ModelId, null)]);
+        var bothEmpty = await CountAsync();
+        Assert.True(bothEmpty >= 2, $"{bothEmpty} cards");
+
+        // The cards hold 0, the models stay empty: still counted (the model is what every reader sees).
+        await SetWarrantiesAsync([(active.CardId, 0), (archived.CardId, 0), (draft.CardId, 0)], [(active.ModelId, null), (archived.ModelId, null), (draft.ModelId, null)]);
+        Assert.Equal(bothEmpty, await CountAsync());
+
+        // The cards empty, the models hold 0: not counted.
+        await SetWarrantiesAsync([(active.CardId, null), (archived.CardId, null), (draft.CardId, null)], [(active.ModelId, 0), (archived.ModelId, 0), (draft.ModelId, 0)]);
+        Assert.Equal(bothEmpty - 2, await CountAsync());
+        Assert.Equal(((int?)0, (int?)0, (int?)0), (await WarrantyAsync(active.CardId), await WarrantyAsync(archived.CardId), await WarrantyAsync(draft.CardId)));
+
+        // Nothing written by the counts.
         await using var check = fixture.CreateContext();
+        Guid[] ours = [active.CardId, archived.CardId, draft.CardId];
+        Assert.All(await check.Products.AsNoTracking().Where(x => ours.Contains(x.Id)).Select(x => x.WarrantyMonths).ToListAsync(), x => Assert.Null(x));
         var records = await check.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.WarrantyMonths);
-        Assert.Equal(((int?)null, (int?)null, (int?)null), (records[active.ModelId], records[archived.ModelId], records[draft.ModelId]));
+        Assert.Equal(((int?)0, (int?)0, (int?)0), (records[active.ModelId], records[archived.ModelId], records[draft.ModelId]));
     }
 
     // Review, 16 Nov 2026: a draft colour saved with its warranty emptied (Taslak Olarak Kaydet) shares the model's fields

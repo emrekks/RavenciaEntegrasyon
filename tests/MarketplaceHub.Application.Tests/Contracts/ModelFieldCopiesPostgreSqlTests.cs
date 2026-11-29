@@ -92,10 +92,12 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal(payloads, ModelComposerGoldenPostgreSqlTests.Normalize(await ModelComposerGoldenPostgreSqlTests.PayloadsAsync(fixture, seeded), seeded));
     }
 
-    // The owner edits mark every colour's marketplace links edited (each edit gives the model a field, which every colour
-    // takes), although no copy column is written.
+    // A save that gives one colour a model field marks the marketplace links of the model's other colours (ModelMirror,
+    // MirrorAsync's Mark), although no copy column is written. The editor, the products file and Toplu Değer Ata set the
+    // field on every colour themselves (and mark through CatalogLocalEdits), so this is pinned with a save of one tracked
+    // card or variant, the path where only the model write marks the siblings. Step by step, the links reset before each.
     [PostgreSqlFact]
-    public async Task OwnerEdits_MarkEveryColoursMarketplaceLinks()
+    public async Task AModelFieldGivenToOneColour_MarksTheOtherColoursLinks_ThroughTheModelWrite()
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         await using var db = fixture.CreateContext();
@@ -103,11 +105,41 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
             foreach (var card in seeded.Cards)
                 db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ConnectionId = connection.Id, ProductId = card.Id, ExternalId = $"{connection.PlatformCode}-{card.Id:N}" });
         await db.SaveChangesAsync();
-        await EditAsync(db, seeded);
-        var cardIds = seeded.Cards.Select(x => x.Id).ToHashSet();
-        var links = (await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync()).Where(x => cardIds.Contains(x.ProductId)).ToList();
-        Assert.Equal(seeded.Connections.Count * seeded.Cards.Count, links.Count);
-        Assert.All(links, x => Assert.Equal(("LOCAL_CHANGES_PENDING", true), (x.SyncStatus, x.DirtyFieldsJson?.Contains("\"product\"", StringComparison.Ordinal) == true)));
+
+        async Task StepAsync(string step, Guid bringer, Func<Task> edit)
+        {
+            await db.MarketplaceProductLinks.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.SyncStatus, "SYNCED").SetProperty(x => x.DirtyFieldsJson, (string?)null));
+            db.ChangeTracker.Clear();
+            await edit();
+            db.ChangeTracker.Clear();
+            var siblings = seeded.Cards.Select(x => x.Id).Where(id => id != bringer).ToHashSet();
+            var links = await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id && siblings.Contains(x.ProductId)).ToListAsync();
+            Assert.Equal(seeded.Connections.Count * siblings.Count, links.Count);
+            var unmarked = links.Count(x => x.SyncStatus != "LOCAL_CHANGES_PENDING" || x.DirtyFieldsJson?.Contains("\"product\"", StringComparison.Ordinal) != true);
+            Assert.True(unmarked == 0, $"{step}: {unmarked} sibling link(s) left unmarked");
+        }
+        async Task SaveCardAsync(Guid id, Action<Product> set)
+        {
+            var card = await db.Products.SingleAsync(x => x.Id == id);
+            await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
+            set(card);
+            card.Version++;
+            await db.SaveChangesAsync();
+        }
+
+        await StepAsync("VAT", seeded.Cards[1].Id, () => SaveCardAsync(seeded.Cards[1].Id, x => x.VatRate = 20m));
+        await StepAsync("warranty", seeded.Cards[2].Id, () => SaveCardAsync(seeded.Cards[2].Id, x => x.WarrantyMonths = 12));
+        await StepAsync("description", seeded.Cards[0].Id, () => SaveCardAsync(seeded.Cards[0].Id, x => x.Description = "Tek renkten açıklama"));
+        await StepAsync("desi", seeded.Cards[0].Id, async () =>
+        {
+            var variant = await db.ProductVariants.Where(x => x.ProductId == seeded.Cards[0].Id).OrderBy(x => x.SortOrder).FirstAsync();
+            await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
+            variant.Desi = 7m;
+            variant.Version++;
+            await db.SaveChangesAsync();
+        });
+        var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
+        Assert.Equal(((decimal?)20m, (int?)12, "Tek renkten açıklama", (decimal?)7m), (model.VatRate, model.WarrantyMonths, model.Description, model.Desi));
     }
 
     // The owner's edits of the flows above: editor (description, delivery days), products file (VAT), Toplu Değer Ata

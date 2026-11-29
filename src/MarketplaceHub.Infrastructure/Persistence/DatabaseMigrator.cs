@@ -70,8 +70,8 @@ public static class DatabaseMigrator
                 // colour agrees, a colour that differs gets its own text as an override (the colour overrides' backfill).
                 try
                 {
-                    var (models, written, differing, spread) = await ProductModelValues.RefreshAllAsync(migrationContext, DateTimeOffset.UtcNow, cancellationToken);
-                    logger.LogInformation("Product model values refreshed: {Models} models, {Written} written, {Differing} with cards that disagree, {Spread} whose colours hold different category attributes (not warned)", models, written, differing, spread);
+                    var (models, written, spread) = await ProductModelValues.RefreshAllAsync(migrationContext, DateTimeOffset.UtcNow, cancellationToken);
+                    logger.LogInformation("Product model values refreshed: {Models} models, {Written} written, {Spread} whose colours hold different category attributes (not warned)", models, written, spread);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {

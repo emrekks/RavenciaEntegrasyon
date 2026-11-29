@@ -550,16 +550,20 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Task<IssueStatus?> StatusAsync() => db.OperationalIssues.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.DedupeKey == ProductModelValues.DifferDedupeKey).Select(x => (IssueStatus?)x.Status).SingleOrDefaultAsync();
         Assert.Null(await StatusAsync());
 
-        // The owner makes the cards agree while the model is locked: the run skips it and the warning stays.
-        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "VatRate" = 10 WHERE "TenantId" = {seed.Tenant.Id}""");
+        // The tenant's warning an earlier release left open: a run that skipped the locked model leaves it, the next run
+        // that saw every model resolves it.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ops.operational_issues ("Id", "TenantId", "DedupeKey", "Code", "Summary", "Status", "FirstSeenAt", "LastSeenAt", "OccurrenceCount")
+            VALUES ({Guid.CreateVersion7()}, {seed.Tenant.Id}, {ProductModelValues.DifferDedupeKey}, {ProductModelValues.DifferCode}, 'eski', 'Open', now(), now(), 1)
+            """);
         await using (await LockModelAsync(model.Id))
         {
             var outcome = await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
-            Assert.Equal((0, 1), (outcome.Differing.Count, outcome.Skipped));
+            Assert.Equal(1, outcome.Skipped);
         }
-        Assert.Null(await StatusAsync());
-        Assert.Empty((await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None)).Differing);
-        Assert.Null(await StatusAsync());
+        Assert.Equal(IssueStatus.Open, await StatusAsync());
+        await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
+        Assert.Equal(IssueStatus.Resolved, await StatusAsync());
 
         // A tenant whose cards are all gone with its warning still open is visited by the scan.
         var empty = new Tenant { Id = Guid.CreateVersion7(), Code = $"values-{Guid.NewGuid():N}", DisplayName = "values", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };
@@ -595,16 +599,15 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
             """);
 
         var outcome = await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
-        Assert.Equal((0, 1), (outcome.Differing.Count, outcome.AttributesSpread));
+        Assert.Equal(1, outcome.AttributesSpread);
         Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == ProductModelValues.DifferCode && x.Status != IssueStatus.Resolved));
         var scan = await ProductModelScan.RunTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
-        Assert.Equal((0, 1), (scan.ModelsDiffering, scan.ModelsAttributesSpread));
+        Assert.Equal(1, scan.ModelsAttributesSpread);
         Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == ProductModelValues.DifferCode && x.Status != IssueStatus.Resolved));
 
         // KATALOG-14 D5 step B2b: a VAT copy the colours hold apart is not compared (every colour reads the model's): no warning.
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "VatRate" = 20 WHERE "Id" = {mavi.Id}""");
-        var vat = await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
-        Assert.Empty(vat.Differing);
+        await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
         Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == ProductModelValues.DifferCode && x.Status != IssueStatus.Resolved));
     }
 
