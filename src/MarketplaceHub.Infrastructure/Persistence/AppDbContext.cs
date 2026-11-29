@@ -177,6 +177,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         var models = ProductModelLinks.Capture(ChangeTracker);
         // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
         var catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
+        // The bell's invoice problem notices of the sale invoices this save moves (InvoiceProblemNotices).
+        var invoiceProblems = CaptureInvoiceProblems();
         // KATALOG-14 phase D5a: the save, its model links and the model's values in one transaction (SaveChangesAsync).
         var reported = ModelMirrorReport.Count;
         ModelFieldCopyHold.Held? held = null;
@@ -205,6 +207,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             }
             if (models is not null) ProductModelLinks.SettleFreshModelsAsync(this, models, CancellationToken.None).GetAwaiter().GetResult();
             RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
+            if (invoiceProblems is not null) AfterInvoiceSaveAsync(invoiceProblems).GetAwaiter().GetResult();
             return saved;
         }
         catch
@@ -230,6 +233,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         var models = ProductModelLinks.Capture(ChangeTracker);
         // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
         var catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
+        // The bell's invoice problem notices of the sale invoices this save moves (InvoiceProblemNotices).
+        var invoiceProblems = CaptureInvoiceProblems();
         // KATALOG-14 phase D5a: a save that adds or changes a card links it to its model and writes the model's values in
         // the same transaction (the caller's, else one opened here), so no reader ever sees a card without its model or a
         // model behind its cards.
@@ -263,6 +268,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             }
             if (models is not null) await ProductModelLinks.SettleFreshModelsAsync(this, models, cancellationToken);
             await RefreshDeferredModelValuesAsync();
+            if (invoiceProblems is not null) await AfterInvoiceSaveAsync(invoiceProblems);
             return saved;
         }
         catch
@@ -277,6 +283,32 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             OwnsModelLinkTransaction = false;
         }
     }
+
+    // The invoice problem notices of saves made inside a transaction, written once it commits (CommitHookTransaction) and
+    // dropped when it rolls back: a notice is never written into a caller's transaction (a serializable invoice
+    // transaction must not meet the notification rows), and a save that did not stand announces nothing.
+    private List<InvoiceProblemNotices.Change>? _pendingInvoiceProblems;
+
+    private List<InvoiceProblemNotices.Change>? CaptureInvoiceProblems()
+    {
+        try { return InvoiceProblemNotices.Capture(ChangeTracker); }
+        catch (Exception) { return null; }
+    }
+
+    private async Task AfterInvoiceSaveAsync(List<InvoiceProblemNotices.Change> changes)
+    {
+        if (Database.CurrentTransaction is not null) { (_pendingInvoiceProblems ??= []).AddRange(changes); return; }
+        await InvoiceProblemNotices.RecordAsync(this, changes);
+    }
+
+    internal async Task FlushInvoiceProblemsAsync()
+    {
+        if (_pendingInvoiceProblems is not { Count: > 0 } pending || Database.CurrentTransaction is not null) return;
+        _pendingInvoiceProblems = null;
+        await InvoiceProblemNotices.RecordAsync(this, pending);
+    }
+
+    internal void DropPendingInvoiceProblems() => _pendingInvoiceProblems = null;
 
     // KATALOG-14 D5 step B2b: the tracked cards and variants already rebased on their model (EffectiveCatalog.RebaseAsync).
     // Each row holds the copy columns that differed from the model when it was rebased. Weak (a row the context no longer
@@ -405,16 +437,53 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     private sealed class CommitHookTransaction(IRelationalConnection connection, System.Data.Common.DbTransaction transaction, Guid transactionId, IDiagnosticsLogger<DbLoggerCategory.Database.Transaction> logger, bool transactionOwned, ISqlGenerationHelper sqlGenerationHelper)
         : RelationalTransaction(connection, transaction, transactionId, logger, transactionOwned, sqlGenerationHelper)
     {
+        private bool committed;
+
         public override void Commit()
         {
             base.Commit();
-            if (Connection.Context is AppDbContext db) db.RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
+            committed = true;
+            if (Connection.Context is AppDbContext db)
+            {
+                db.RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
+                db.FlushInvoiceProblemsAsync().GetAwaiter().GetResult();
+            }
         }
 
         public override async Task CommitAsync(CancellationToken cancellationToken = default)
         {
             await base.CommitAsync(cancellationToken);
-            if (Connection.Context is AppDbContext db) await db.RefreshDeferredModelValuesAsync();
+            committed = true;
+            if (Connection.Context is AppDbContext db)
+            {
+                await db.RefreshDeferredModelValuesAsync();
+                await db.FlushInvoiceProblemsAsync();
+            }
+        }
+
+        // A transaction that ends without its commit took its saves with it: their invoice notices are not written.
+        public override void Rollback()
+        {
+            if (Connection.Context is AppDbContext db) db.DropPendingInvoiceProblems();
+            base.Rollback();
+        }
+
+        public override Task RollbackAsync(CancellationToken cancellationToken = default)
+        {
+            if (Connection.Context is AppDbContext db) db.DropPendingInvoiceProblems();
+            return base.RollbackAsync(cancellationToken);
+        }
+
+        public override void Dispose()
+        {
+            if (!committed && Connection.Context is AppDbContext db) db.DropPendingInvoiceProblems();
+            base.Dispose();
+        }
+
+        public override ValueTask DisposeAsync()
+        {
+            if (!committed && Connection.Context is AppDbContext db) db.DropPendingInvoiceProblems();
+            return base.DisposeAsync();
         }
     }
 

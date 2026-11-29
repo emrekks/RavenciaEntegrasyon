@@ -10,7 +10,7 @@ import { newIdempotencyKey } from '../../shared/idempotency'
 import { invoiceSendDeniedReason, useCanSendInvoices } from '../../shared/hooks/useCanSendInvoices'
 import { notificationError, notificationLinks, type NotificationContext } from '../../shared/notifications'
 import { bulkInvoiceNotice, followPendingInvoices, invoiceReadState, jobReadState, type BulkInvoiceFollow, type BulkInvoiceRead } from './invoice-bulk-outcome'
-import { invoiceFailureReason } from './invoice-failure-reasons'
+import { hasInvoiceFailureReason, invoiceFailureReason } from './invoice-failure-reasons'
 import { invoicePreviewSummary } from './invoice-preview-summary'
 import { invoiceEnvironmentLabel, invoiceTypeLabel, taxpayerStatusLabel } from './invoice-copy'
 import { personName } from '../../shared/person-name'
@@ -32,13 +32,13 @@ type PreviewItem = {
   returnedLines?: PreviewReturnedLine[] | null
 }
 type PreviewReturnedLine = { description: string; sku: string | null; quantity: number; returnedQuantity: number }
-type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string }> }
+type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string; errorCode?: string | null }> }
 
 // One status read of an invoice (or of the queued job that makes it): read-only, never a submission.
 async function readInvoiceFollow(item: BulkInvoiceFollow): Promise<BulkInvoiceRead> {
   if (item.invoiceId) {
     const invoice = await hubPoll<ApiAnswer<'getInvoicesById'>>(`/invoices/${item.invoiceId}`)
-    return invoiceReadState(invoice.status, invoice.lastErrorCode ? invoiceFailureReason(invoice.lastErrorCode) ?? invoice.lastErrorCode : null)
+    return invoiceReadState(invoice.status, invoice.lastErrorCode ? invoiceFailureReason(invoice.lastErrorCode) : null, invoice.invoiceNumber)
   }
   if (item.jobId) {
     const detail = await hubPoll<ApiAnswer<'getJobsById'>>(`/jobs/${item.jobId}`)
@@ -46,6 +46,27 @@ async function readInvoiceFollow(item: BulkInvoiceFollow): Promise<BulkInvoiceRe
   }
   return { state: 'pending' }
 }
+
+// Statuses of the "Fatura Kes" answer (InvoiceInlineRunner): nothing cut; cut and on its way (the server follows it); cut but
+// not delivered.
+const notCreatedStatuses = ['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT']
+const issuedStatus = 'ISSUED'
+const deliveryFailedStatus = 'DELIVERY_FAILED'
+const settledStatuses = ['COMPLETED', issuedStatus, deliveryFailedStatus, ...notCreatedStatuses]
+
+/** Why an invoice of the answer stopped: the reasons table for its code, else the server's own sentence, never a bare code. */
+export function confirmResultReason(result: { message: string; errorCode?: string | null }) {
+  const code = result.errorCode?.trim()
+  if (code && hasInvoiceFailureReason(code)) return invoiceFailureReason(code)
+  const message = result.message?.trim()
+  if (message && !/^Fatura (oluşturulamadı|işlemi tamamlanamadı)/u.test(message) && message !== code) return message
+  return code ? invoiceFailureReason(code) : message || noReason
+}
+const noReason = 'neden bildirilmedi'
+// The three endings the dialog tells besides "kesildi" (one wording for the first answer and the follow-up alike).
+const issuedText = (label: string) => `${label} nolu siparişin faturası kesildi, pazaryerine iletiliyor; sonuç bildirimlerde görünecek.`
+const undeliveredText = (label: string, reason?: string) => `${label} nolu siparişin faturası kesildi ama pazaryerine iletilemedi: ${reason ?? noReason}`
+const notCreatedText = (label: string, reason?: string) => `${label} nolu siparişin faturası oluşturulamadı: ${reason ?? noReason}`
 
 const identifier = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[,;:-]?\s*/gi
 // Mirrors the fiscal payload: one street text (by the same field priority), then district, city, country and postal code.
@@ -115,10 +136,12 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
     const resultContext = (result: ConfirmResult['items'][number], title: string): NotificationContext => {
       const preview = previewsByPackage.get(result.packageId)
       const orderNumber = preview?.orderNumber ?? ''
-      const subject = result.invoiceId && result.status === 'COMPLETED'
+      const issued = result.status === 'COMPLETED' || result.status === issuedStatus
+      const subject = result.invoiceId && (issued || result.status === deliveryFailedStatus)
         ? { kind: 'invoice' as const, id: result.invoiceId, label: `#${orderNumber} faturası`, href: notificationLinks.invoice(result.invoiceId) }
         : orderNumber ? { kind: 'order' as const, id: orderNumber, label: `#${orderNumber}`, href: notificationLinks.order(orderNumber) } : undefined
-      return { title, operation: 'Fatura kesme', platformCode: preview?.platformCode, subject, code: result.status === 'COMPLETED' ? undefined : result.status, jobId: result.jobId ?? undefined, groupKey: result.status === 'COMPLETED' ? undefined : `invoice-failed:${result.status}:${result.message}`, groupMessage: '{count} siparişin faturası kesilemedi.' }
+      const failed = notCreatedStatuses.includes(result.status) || result.status === deliveryFailedStatus
+      return { title, operation: 'Fatura kesme', platformCode: preview?.platformCode, subject, code: issued ? undefined : result.errorCode ?? result.status, jobId: result.jobId ?? undefined, groupKey: failed ? `invoice-failed:${result.status}:${result.errorCode ?? result.message}` : undefined, groupMessage: result.status === deliveryFailedStatus ? '{count} siparişin faturası kesildi ama pazaryerine iletilemedi.' : '{count} siparişin faturası kesilemedi.' }
     }
     onClose()
     onNotice(eligible.length === 1 ? `${labels.get(eligible[0].packageId)} nolu siparişin faturası oluşturuluyor ve pazaryerine iletiliyor…` : `${eligible.length} siparişin faturası oluşturuluyor ve pazaryerine iletiliyor…`, 'pending')
@@ -129,37 +152,45 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
         // The server finishes at most five invoices while the window waits; the rest are queued as jobs and finish in
         // the background (the lists refresh as they complete), so they get one line instead of one notice each.
         const queued = response.items.filter(result => result.status === 'QUEUED')
+        const undeliveredNow: Array<{ label: string; reason?: string }> = []
         for (const result of response.items) {
           if (result.status === 'QUEUED') continue
           const label = labels.get(result.packageId) ?? '#?'
-          const failed = ['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT'].includes(result.status)
-          if (failed) { onNotice(`${label} nolu siparişin faturası oluşturulamadı: ${result.message}`, 'error', resultContext(result, 'Fatura Kesilemedi')) }
+          if (notCreatedStatuses.includes(result.status)) { onNotice(notCreatedText(label, confirmResultReason(result)), 'error', resultContext(result, 'Fatura Kesilemedi')) }
+          else if (result.status === deliveryFailedStatus) {
+            // Cut at the provider, not delivered: never "oluşturulamadı"; the bell keeps the follow-up (InvoiceProblemNoticePolicy).
+            undeliveredNow.push({ label, reason: confirmResultReason(result) })
+            onNotice(undeliveredText(label, confirmResultReason(result)), 'error', resultContext(result, 'Fatura İletilemedi'))
+          }
+          else if (result.status === issuedStatus) { succeeded++; onNotice(issuedText(label), 'info', resultContext(result, 'Fatura Kesildi, İletiliyor')) }
           else if (result.status === 'COMPLETED') { succeeded++; onNotice(/^Fatura (kesildi|E-Faturam)/u.test(result.message) ? `${label} nolu siparişin faturası ${result.message.replace(/^Fatura /u, '')}` : `${label} nolu sipariş: ${result.message}`, 'success', resultContext(result, 'Fatura Kesildi')) }
           else onNotice(`${label} nolu siparişin faturası: ${result.message}`, response.items.length === 1 ? 'pending' : 'info', resultContext(result, 'Fatura İşleniyor'))
         }
         if (queued.length) onNotice(`${queued.length} siparişin faturası sıraya alındı; arka planda kesilecek. İlerlemeyi İşlem Takibi’nde görebilirsiniz.`, 'info')
         // One order still going: the pending notice is read again until the invoice ends, then turns into its result.
-        const single = response.items.length === 1 && response.items[0].status !== 'COMPLETED' && !['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT'].includes(response.items[0].status) ? response.items[0] : null
+        const single = response.items.length === 1 && !settledStatuses.includes(response.items[0].status) ? response.items[0] : null
         if (single && (single.invoiceId || single.jobId)) {
           const label = labels.get(single.packageId) ?? '#?'
           void followPendingInvoices([{ packageId: single.packageId, label, invoiceId: single.invoiceId, jobId: single.jobId }], readInvoiceFollow, (item, result) => {
             if (result.state === 'done') onNotice(`${item.label} nolu siparişin faturası kesildi.`, 'success', resultContext({ ...single, status: 'COMPLETED' }, 'Fatura Kesildi'))
-            else onNotice(`${item.label} nolu siparişin faturası oluşturulamadı: ${result.reason ?? 'neden bildirilmedi'}`, 'error', resultContext({ ...single, status: 'FAILED', message: result.reason ?? '' }, 'Fatura Kesilemedi'))
+            else if (result.state === 'issued') onNotice(issuedText(item.label), 'info', resultContext({ ...single, status: issuedStatus }, 'Fatura Kesildi, İletiliyor'))
+            else if (result.state === 'undelivered') onNotice(undeliveredText(item.label, result.reason), 'error', resultContext({ ...single, status: deliveryFailedStatus, message: result.reason ?? '' }, 'Fatura İletilemedi'))
+            else onNotice(notCreatedText(item.label, result.reason), 'error', resultContext({ ...single, status: 'FAILED', message: result.reason ?? '' }, 'Fatura Kesilemedi'))
           }).then(unfinished => {
             if (unfinished.length) onNotice(`${label} nolu siparişin faturasının sonucu henüz bilinmiyor; Faturalar sayfasından kontrol edin.`, 'info', { title: 'Fatura Sonucu Bekleniyor', operation: 'Fatura kesme' })
           }).finally(onComplete)
         }
         if (response.items.length > 1) {
-          const failedStatuses = ['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT']
-          const open = response.items.filter(result => result.status !== 'COMPLETED' && !failedStatuses.includes(result.status))
-          const failures = response.items.filter(result => failedStatuses.includes(result.status)).map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: result.message }))
-          const say = (ok: number, bad: ReadonlyArray<{ label: string; reason?: string }>, pending: number) => { const notice = bulkInvoiceNotice(response.items.length, ok, bad, pending); onNotice(notice.text, notice.kind, { title: notice.title, operation: 'Toplu fatura kesme' }) }
-          say(succeeded, failures, open.length)
+          const open = response.items.filter(result => !settledStatuses.includes(result.status))
+          const failures = response.items.filter(result => notCreatedStatuses.includes(result.status)).map(result => ({ label: labels.get(result.packageId) ?? '#?', reason: confirmResultReason(result) }))
+          const say = (ok: number, bad: ReadonlyArray<{ label: string; reason?: string }>, pending: number, undelivered: ReadonlyArray<{ label: string; reason?: string }>) => { const notice = bulkInvoiceNotice(response.items.length, ok, bad, pending, undelivered); onNotice(notice.text, notice.kind, { title: notice.title, operation: 'Toplu fatura kesme' }) }
+          say(succeeded, failures, open.length, undeliveredNow)
           // The ones still going are read until they end (status reads only; nothing is submitted again) and the same notice
           // then turns into the final result.
           if (open.length) {
             let ok = succeeded
             const bad: Array<{ label: string; reason?: string }> = [...failures]
+            const undelivered: Array<{ label: string; reason?: string }> = [...undeliveredNow]
             let left = open.length
             const follow: BulkInvoiceFollow[] = open.map(result => ({ packageId: result.packageId, label: labels.get(result.packageId) ?? '#?', invoiceId: result.invoiceId, jobId: result.jobId }))
             void followPendingInvoices(follow, readInvoiceFollow, (item, result) => {
@@ -167,9 +198,11 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
               if (!original) return
               left--
               if (result.state === 'done') { ok++; onNotice(`${item.label} nolu siparişin faturası kesildi.`, 'success', resultContext({ ...original, status: 'COMPLETED' }, 'Fatura Kesildi')) }
-              else { bad.push({ label: item.label, reason: result.reason }); onNotice(`${item.label} nolu siparişin faturası oluşturulamadı: ${result.reason ?? 'neden bildirilmedi'}`, 'error', resultContext({ ...original, status: 'FAILED', message: result.reason ?? '' }, 'Fatura Kesilemedi')) }
-              if (left > 0) onNotice(bulkInvoiceNotice(response.items.length, ok, bad, left).text, 'pending', { title: 'Toplu Fatura Gönderiliyor' })
-              else say(ok, bad, 0)
+              else if (result.state === 'issued') { ok++; onNotice(issuedText(item.label), 'info', resultContext({ ...original, status: issuedStatus }, 'Fatura Kesildi, İletiliyor')) }
+              else if (result.state === 'undelivered') { undelivered.push({ label: item.label, reason: result.reason }); onNotice(undeliveredText(item.label, result.reason), 'error', resultContext({ ...original, status: deliveryFailedStatus, message: result.reason ?? '' }, 'Fatura İletilemedi')) }
+              else { bad.push({ label: item.label, reason: result.reason }); onNotice(notCreatedText(item.label, result.reason), 'error', resultContext({ ...original, status: 'FAILED', message: result.reason ?? '' }, 'Fatura Kesilemedi')) }
+              if (left > 0) onNotice(bulkInvoiceNotice(response.items.length, ok, bad, left, undelivered).text, 'pending', { title: 'Toplu Fatura Gönderiliyor' })
+              else say(ok, bad, 0, undelivered)
             }).then(unfinished => {
               if (unfinished.length) onNotice(`${unfinished.length} siparişin faturasının sonucu henüz bilinmiyor; Faturalar sayfasından kontrol edin.`, 'info', { title: 'Toplu Fatura Sonucu Bekleniyor', operation: 'Toplu fatura kesme' })
             }).finally(onComplete)

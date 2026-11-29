@@ -88,10 +88,14 @@ const invoiceRows = [
   workspaceItem({ tab: 'HIDDEN', key: 'ty-10400000008', platformCode: 'TRENDYOL', orderNumber: '10400000008', packageNumber: '3280000001', customerName: 'Ece Yalçın', orderedAt: '2026-10-07T14:20:00Z', shipmentStatus: 'RETURNED', amount: 549.9, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000002', invoiceStatus: 'FATURA_IPTAL', invoiceCreationEnabled: false, shipmentAddressJson: address('Çarşı Mah. Uzun Sk. No:21', 'Ortahisar', 'Trabzon'), lines: [line('RV-ETK-061-38', '8690000000154', 'Pileli Etek · Siyah · 38', 1, 549.9, null)] }),
 ]
 
+// The Sorunlu Faturalar card and its PROBLEM tab (InvoiceWorkspaceProblemPolicy): the problem row statuses of both lists.
+const problemStatuses = ['FATURA_REDDEDILDI', 'FATURA_BELIRSIZ', 'FATURA_PLATFORMA_AKTARILMADI', 'FATURA_DUZELTME_GEREKLI']
+const isProblem = row => row.tab !== 'HIDDEN' && problemStatuses.includes(row.invoiceStatus)
 const tabCounts = {
   uninvoicedCount: invoiceRows.filter(row => row.tab === 'UNINVOICED').length,
   invoicedCount: invoiceRows.filter(row => row.tab === 'INVOICED').length,
   dueSoonCount: invoiceRows.filter(row => row.isDueSoon && row.tab !== 'HIDDEN').length,
+  problemCount: invoiceRows.filter(isProblem).length,
   hiddenCount: invoiceRows.filter(row => row.tab === 'HIDDEN').length,
   totalPackageCount: invoiceRows.length,
 }
@@ -102,7 +106,7 @@ function invoiceWorkspacePage({ url }) {
   const platforms = url.searchParams.get('platformCodes')?.split(',') ?? null
   const search = url.searchParams.get('search')?.toLocaleLowerCase('tr-TR') ?? ''
   const items = invoiceRows
-    .filter(row => tab === 'ALL' ? row.tab !== 'HIDDEN' : tab === 'DUE_SOON' ? row.isDueSoon && row.tab !== 'HIDDEN' : row.tab === tab)
+    .filter(row => tab === 'ALL' ? row.tab !== 'HIDDEN' : tab === 'DUE_SOON' ? row.isDueSoon && row.tab !== 'HIDDEN' : tab === 'PROBLEM' ? isProblem(row) : row.tab === tab)
     .filter(row => !platforms || platforms.includes(row.platformCode))
     .filter(row => !search || `${row.orderNumber} ${row.customerName} ${row.invoiceNumber ?? ''} ${row.cargoTrackingNumber ?? ''}`.toLocaleLowerCase('tr-TR').includes(search))
     .map(({ tab: _tab, ...row }) => row)

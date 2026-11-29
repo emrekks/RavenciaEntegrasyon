@@ -1158,6 +1158,7 @@ export type InvoiceWorkspaceConfirmItemResult = {
   status: string
   action: string
   message: string
+  errorCode?: null | string
 }
 
 export type InvoiceWorkspaceConfirmResult = {
@@ -1273,6 +1274,7 @@ export type InvoiceWorkspacePageView = {
   platformCounts?: null | Record<string, number>
   nextCursor?: null | string
   hasMore: boolean
+  problemCount: number
 }
 
 export type InvoiceWorkspacePreviewConfirmation = {

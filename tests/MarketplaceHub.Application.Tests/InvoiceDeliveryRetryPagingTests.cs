@@ -160,6 +160,7 @@ public sealed class InvoiceDeliveryRetryPagingTests(PostgreSqlTenantIsolationFix
             await db.LegalEntityProfiles.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
             await db.Orders.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
             await db.PlatformConnections.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await db.PanelNotifications.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
             await db.Tenants.Where(row => row.Id == tenant.Id).ExecuteDeleteAsync();
         }
     }

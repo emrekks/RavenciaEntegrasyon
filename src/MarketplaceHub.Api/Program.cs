@@ -149,7 +149,10 @@ app.Use(async (context, next) =>
 {
     var correlation = CorrelationId.FromRequest(context.Request.Headers["X-Correlation-ID"].FirstOrDefault());
     context.TraceIdentifier = correlation; context.Response.Headers["X-Correlation-ID"] = correlation;
-    using (Serilog.Context.LogContext.PushProperty("CorrelationId", correlation)) await next();
+    // A person waits for this answer on screen: an invoice the request (or its dialog's inline run) could not create is
+    // shown to them and not announced in the bell again (InvoiceProblemNoticePolicy). Every other invoice problem still is.
+    using (Serilog.Context.LogContext.PushProperty("CorrelationId", correlation))
+    using (MarketplaceHub.Infrastructure.Persistence.InvoiceProblemNoticeScope.UserWatching()) await next();
 });
 app.UseMiddleware<RequestSecurityMiddleware>();
 // Before the session lookup and the idempotency body buffering: a refused request costs neither.

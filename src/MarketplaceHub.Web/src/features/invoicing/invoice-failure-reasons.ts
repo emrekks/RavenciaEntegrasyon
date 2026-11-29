@@ -1,4 +1,6 @@
-// Readable Turkish text for the invoice error codes the workspace shows on a failed or blocked invoice.
+// Readable Turkish text for the invoice error codes the workspace shows on a failed or blocked invoice. The panel's one
+// reasons table: the server's bell notices copy their entries word for word (InvoiceProblemNoticePolicy.Reasons, kept equal
+// by InvoiceProblemNoticeTests.ServerReasonsMatchTheWebTable).
 export function invoiceFailureReason(code: string | null) {
   const labels: Record<string, string> = {
     EFATURAM_FISCAL_PAYLOAD_INVALID: 'Fatura bilgileri sağlayıcının istediği biçimde değil.',
@@ -68,7 +70,13 @@ export function invoiceFailureReason(code: string | null) {
     INVOICE_AUTO_DELIVERY_PACKAGE_MISSING: 'Pazaryerine gönderilmedi: siparişin gönderilecek etkin paketi bulunamadı.',
     INVOICE_AUTO_DELIVERY_SHOPIFY_SCOPE_MISSING: 'Pazaryerine gönderilmedi: Shopify bağlantısında sipariş yazma izni (write_orders) doğrulanmadı. Bağlantıyı yeniden test edin.'
   }
-  return labels[code ?? ''] ?? (code ? `İletilemedi: ${code}` : 'Ayrıntılar için faturayı açın.')
+  // An unknown code may belong to the issuing or to the delivery: the fallback names neither (owner, 29 Nov 2026).
+  return labels[code ?? ''] ?? (code ? unknownInvoiceFailureReason(code) : 'Ayrıntılar için faturayı açın.')
+}
+const unknownInvoiceFailureReason = (code: string) => `Fatura işlemi tamamlanamadı (${code}).`
+/** Whether the reasons table knows the code (an unknown one reads neutrally with the code beside it). */
+export function hasInvoiceFailureReason(code: string | null | undefined) {
+  return Boolean(code?.trim()) && invoiceFailureReason(code!) !== unknownInvoiceFailureReason(code!)
 }
 export function invoiceFailureGuidance(code: string | null) {
   const labels: Record<string, string> = {

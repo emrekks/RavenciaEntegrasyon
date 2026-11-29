@@ -336,7 +336,7 @@ public sealed partial class InvoicingBillingService(
     {
         var pageSize = request.PageSize is 20 or 50 or 100 or 200 ? request.PageSize : 20;
         var requestedPage = Math.Max(1, request.PageNumber);
-        var normalizedTab = request.Tab.Trim().ToUpperInvariant() is "ALL" or "INVOICED" or "DUE_SOON" or "HIDDEN"
+        var normalizedTab = request.Tab.Trim().ToUpperInvariant() is "ALL" or "INVOICED" or "DUE_SOON" or "HIDDEN" or InvoiceWorkspaceProblemPolicy.Tab
             ? request.Tab.Trim().ToUpperInvariant()
             : "UNINVOICED";
         var hiddenSetting = await db.TenantSettings.AsNoTracking()
@@ -362,6 +362,7 @@ public sealed partial class InvoicingBillingService(
         var selectedUninvoiced = 0;
         var selectedInvoiced = 0;
         var selectedDueSoon = 0;
+        var selectedProblem = 0;
         // Hidden packages the Gizlenenler list can show: an id the setting still holds for a package deleted or left
         // out of the workspace since (a reset, a resync, a disconnected store) is not counted.
         var selectedHidden = 0;
@@ -400,6 +401,7 @@ public sealed partial class InvoicingBillingService(
                         if (IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))) selectedUninvoiced++;
                         else if (!candidate.FullyReturnedWithoutInvoice) selectedInvoiced++;
                         if (candidate.IsDueSoon) selectedDueSoon++;
+                        if (IsWorkspaceProblem(candidate)) selectedProblem++;
                     }
                 }
                 if (platformSelected && !isHidden)
@@ -444,8 +446,14 @@ public sealed partial class InvoicingBillingService(
         var items = await MaterializeWorkspacePageAsync(tenantId, pageCandidates, cancellationToken);
         return new(items, filteredCount, pageNumber, pageSize, totalPages, selectedUninvoiced, selectedInvoiced, selectedDueSoon, selectedHidden, selectedTotal, hasPendingMarketplaceInvoices,
             shipmentStatuses.Order(StringComparer.Ordinal).ToArray(), cargoProviders.Order(StringComparer.OrdinalIgnoreCase).ToArray(), invoiceStatuses.Order(StringComparer.Ordinal).ToArray(),
-            platformCounts);
+            platformCounts)
+        { ProblemCount = selectedProblem };
     }
+
+    // A row whose status (the one the list's status filter and the web row read) is a problem: the Sorunlu Faturalar card
+    // counts these and the PROBLEM tab lists them, across the Faturalandırılmamış and Faturalandırılmış lists alike.
+    private static bool IsWorkspaceProblem(WorkspaceCandidate candidate) =>
+        InvoiceWorkspaceProblemPolicy.IsProblem(WorkspaceInvoiceDisplayStatus(candidate));
 
     // Ties always fall back to the shipment date and package id so pages stay stable between requests.
     private static IEnumerable<WorkspaceCandidate> OrderWorkspaceCandidates(List<WorkspaceCandidate> candidates, string sort)
@@ -658,6 +666,7 @@ public sealed partial class InvoicingBillingService(
             "INVOICED" => !isHidden && !candidate.FullyReturnedWithoutInvoice
                 && !IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate)),
             "DUE_SOON" => !isHidden && candidate.IsDueSoon,
+            InvoiceWorkspaceProblemPolicy.Tab => !isHidden && IsWorkspaceProblem(candidate),
             _ => !isHidden && IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))
         };
 

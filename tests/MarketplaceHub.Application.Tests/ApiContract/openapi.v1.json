@@ -29801,6 +29801,12 @@
           },
           "message": {
             "type": "string"
+          },
+          "errorCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -30292,7 +30298,8 @@
           "shipmentStatuses",
           "cargoProviders",
           "invoiceStatuses",
-          "hasMore"
+          "hasMore",
+          "problemCount"
         ],
         "type": "object",
         "properties": {
@@ -30377,6 +30384,10 @@
           },
           "hasMore": {
             "type": "boolean"
+          },
+          "problemCount": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

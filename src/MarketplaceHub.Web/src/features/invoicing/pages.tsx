@@ -344,7 +344,8 @@ function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, can
 }
 
 export function InvoicesPage() {
-  const tabs = [['ALL', 'Tümü'], ['UNINVOICED', 'Faturalandırılmamışlar'], ['INVOICED', 'Faturalandırılmışlar'],['DUE_SOON', 'Süresi Yaklaşanlar'], ['HIDDEN', 'Gizlenenler']] as const
+  // Sorunlular (owner, 29 Nov 2026): the problem rows of both lists (InvoiceWorkspaceProblemPolicy), opened by its card too.
+  const tabs = [['ALL', 'Tümü'], ['UNINVOICED', 'Faturalandırılmamışlar'], ['INVOICED', 'Faturalandırılmışlar'],['DUE_SOON', 'Süresi Yaklaşanlar'], ['PROBLEM', 'Sorunlular'], ['HIDDEN', 'Gizlenenler']] as const
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const initialTab = resolveInvoiceTab(requestedTab)
@@ -363,6 +364,9 @@ export function InvoicesPage() {
   function pickPlatformsNow(next: string[]) { const value = next.length ? next : null; setPlatformDraft(value); setSelectedPlatforms(value) }
   function clearFilters() { setSearch(''); setSearchFilter(''); setPlatformDraft(null); setSelectedPlatforms(null); setShipmentStatusFilter('ALL'); setCargoFilter('ALL'); setInvoiceStatusFilter('ALL'); setInvoiceActionFilter('ALL'); setDraftFrom(''); setDraftTo(''); setDateFrom(''); setDateTo('') }
   useEffect(() => { setTab(initialTab) }, [initialTab])
+  // A link that names an order (a bell notice's "Faturaya Git") while the page is open applies its search, as on Siparişler.
+  const requestedSearch = searchParams.get('q') ?? ''
+  useChangeEffect(requestedSearch, () => { setSearch(requestedSearch); setSearchFilter(requestedSearch.trim()) })
   const [messageTitle, setMessageTitle] = useState<string | undefined>()
   function setMessage(value: string, kind: InvoiceNoticeKind = 'info', context?: NotificationContext) { setMessageState(value); setMessageKind(kind); setMessageTitle(context?.title); if (value && kind !== 'pending') appendNotification({ ...context, message: value, kind }) }
   useEffect(() => {
@@ -593,7 +597,7 @@ export function InvoicesPage() {
   // Another tab or filter shows other rows: the phone selection mode closes with the emptied selection.
   useEffect(() => { setSelectionMode(false) }, [searchFilter, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo])
   const metricSource = useMetricSource()
-  const counts = { all: (pageData?.uninvoicedCount ?? 0) + (pageData?.invoicedCount ?? 0), unInvoiced: pageData?.uninvoicedCount ?? 0, invoiced: pageData?.invoicedCount ?? 0, dueSoon: pageData?.dueSoonCount ?? 0, hidden: pageData?.hiddenCount ?? 0 }
+  const counts = { all: (pageData?.uninvoicedCount ?? 0) + (pageData?.invoicedCount ?? 0), unInvoiced: pageData?.uninvoicedCount ?? 0, invoiced: pageData?.invoicedCount ?? 0, dueSoon: pageData?.dueSoonCount ?? 0, problem: pageData?.problemCount ?? 0, hidden: pageData?.hiddenCount ?? 0 }
   const activeTabLabel = tabs.find(([value]) => value === tab)?.[1] ?? 'Faturalar'
   function selectTab(value: string) {
     const nextTab = tabs.find(([tabValue]) => tabValue === value)?.[0] ?? 'UNINVOICED'
@@ -621,11 +625,12 @@ export function InvoicesPage() {
     <div className="invoice-reference-metrics">
       <article className={`invoice-metric-pending${tab === 'UNINVOICED' ? ' is-active' : ''}`} title="Paket bazlı işlem" {...metricTab('UNINVOICED')}><CardBackgroundIcon name="fileClock" tone="warn" /><small>Fatura Bekleyen</small><strong><CountUp value={cardCountText(pageData ? counts.unInvoiced : undefined, { hasSource: metricSource })} /></strong></article>
       <article className={`invoice-metric-due${tab === 'DUE_SOON' ? ' is-active' : ''}`} title="Teslimden 4 gün geçen" {...metricTab('DUE_SOON')}><CardBackgroundIcon name="calendarClock" tone="bad" /><small>Süresi Yaklaşan</small><strong><CountUp value={cardCountText(pageData ? counts.dueSoon : undefined, { hasSource: metricSource })} /></strong></article>
+      <article className={`invoice-metric-problem${tab === 'PROBLEM' ? ' is-active' : ''}`} title="Oluşturulamayan, sonucu belirsiz, iletilemeyen ve düzeltme gereken faturalar" {...metricTab('PROBLEM')}><CardBackgroundIcon name="alertTriangle" tone={pageData && counts.problem > 0 ? 'bad' : undefined} /><small>Sorunlu Faturalar</small><strong><CountUp value={cardCountText(pageData ? counts.problem : undefined, { hasSource: metricSource })} /></strong></article>
       <article className={`invoice-metric-complete${tab === 'INVOICED' ? ' is-active' : ''}`} title="İkinci fatura kapalı" {...metricTab('INVOICED')}><CardBackgroundIcon name="fileCheck" tone="ok" /><small>Faturalandırılan</small><strong><CountUp value={cardCountText(pageData ? counts.invoiced : undefined, { hasSource: metricSource })} /></strong></article>
       <article className={`invoice-metric-total${tab === 'ALL' ? ' is-active' : ''}`} title="Fatura çalışma alanındaki paketler" {...metricTab('ALL')}><CardBackgroundIcon name="orders" /><small>Toplam Paket</small><strong><CountUp value={cardCountText(pageData?.totalPackageCount, { hasSource: metricSource })} /></strong></article>
     </div>
     <div className="invoice-reference-filter-shell">
-      <ViewTabsWithMore more={[]} className="invoice-reference-tabs" ariaLabel="Fatura görünümleri" value={tab} onChange={selectTab} items={tabs.map(([value, label]) => ({ value, label: viewTabLabel(({ ALL: 'all', UNINVOICED: 'invoiceMissing', INVOICED: 'invoiceDone', DUE_SOON: 'due', HIDDEN: 'hidden' } as const)[value], label), count: !pageData ? (query.isError ? unknownCount : undefined) : (value === 'ALL' ? counts.all : value === 'UNINVOICED' ? counts.unInvoiced : value === 'INVOICED' ? counts.invoiced : value === 'DUE_SOON' ? counts.dueSoon : counts.hidden).toLocaleString('tr-TR') }))} />
+      <ViewTabsWithMore more={[]} className="invoice-reference-tabs" ariaLabel="Fatura görünümleri" value={tab} onChange={selectTab} items={tabs.map(([value, label]) => ({ value, label: viewTabLabel(({ ALL: 'all', UNINVOICED: 'invoiceMissing', INVOICED: 'invoiceDone', DUE_SOON: 'due', PROBLEM: 'attention', HIDDEN: 'hidden' } as const)[value], label), count: !pageData ? (query.isError ? unknownCount : undefined) : (value === 'ALL' ? counts.all : value === 'UNINVOICED' ? counts.unInvoiced : value === 'INVOICED' ? counts.invoiced : value === 'DUE_SOON' ? counts.dueSoon : value === 'PROBLEM' ? counts.problem : counts.hidden).toLocaleString('tr-TR') }))} />
       <div className="rr invoice-filter-scope" role="search" aria-label="Fatura filtreleri"><RrFilterCard active={cardFilterCount}><div className="rr-filters rr-has-sort invoice-filter-grid">
         <label className="rr-fld rr-search"><small>Fatura Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><input className="rr-in" style={{ paddingLeft: 34 }} aria-label="Fatura Ara" placeholder="Sipariş, müşteri, fatura, takip no…" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyCardFilters() }} /></span></label>
         <PlatformFilter options={platformOptions} counts={pageData ? pageData.platformCounts ?? undefined : null} selected={platformDraft ?? []} onChange={next => setPlatformDraft(next.length ? next : null)} allowNone />

@@ -192,7 +192,8 @@ public sealed class ApiUnifiedPagingTests(ApiEndToEndFixture fixture) : IClassFi
         using (signIn)
         {
             var first = await ReadAsync(client, $"{page}&pageSize=20");
-            AssertOldBody(first, "items", "totalCount", "pageNumber", "pageSize", "totalPages", "uninvoicedCount", "invoicedCount", "dueSoonCount", "hiddenCount",
+            // problemCount (the Sorunlu Faturalar card, 29 Nov 2026) came after the cursor members.
+            AssertOldBody(first, ["problemCount"], "items", "totalCount", "pageNumber", "pageSize", "totalPages", "uninvoicedCount", "invoicedCount", "dueSoonCount", "hiddenCount",
                 "totalPackageCount", "hasPendingMarketplaceInvoices", "shipmentStatuses", "cargoProviders", "invoiceStatuses", "platformCounts");
             Assert.Equal(45, JsonDocument.Parse(first).RootElement.GetProperty("totalCount").GetInt32());
             var byPage = await ReadAsync(client, $"{page}&pageNumber=2&pageSize=20");

@@ -135,7 +135,14 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(CancelledOrderNoticePolicy.ListLimit)
             .ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).Concat(cancelled).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
+        // The invoice problem notices (InvoiceProblemNoticePolicy, "invoice-problem:"), open or closed, with a limit of their own.
+        var invoicePattern = $"{CatalogService.EscapeLike(InvoiceProblemNoticePolicy.KeyPrefix)}%";
+        var invoices = await Visible(tenantId, userId).AsNoTracking()
+            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, invoicePattern, LikeEscape))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(InvoiceProblemNoticePolicy.ListLimit)
+            .ToListAsync(cancellationToken);
+        return [.. orders.Concat(alerts).Concat(cancelled).Concat(invoices).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
     }
 
     private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)

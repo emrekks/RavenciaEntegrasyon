@@ -86,6 +86,17 @@ const newOrderNotices = [
       { clientKey: 'cancelled-orders:c-ty:co1', platformCode: 'TRENDYOL', storeName: 'Ravencia Moda Trendyol', href: '/orders?status=CANCELLED', actionLabel: 'İptallere Git' }),
     payload: JSON.stringify({ connectionId: 'c-ty', items: [newOrderSubject('10400000021'), newOrderSubject('10400000022'), { ...newOrderSubject('10400000023'), label: '10400000023 (Kısmi İptal)' }] }),
   },
+  // "Fatura İletilemedi" (InvoiceProblemNoticePolicy): an invoice that went wrong in the background, an error row of the same list.
+  {
+    ...notification('ip1', 'ERROR', 'INVOICE', 'Fatura İletilemedi', 'N11 siparişi 221000002: fatura kesildi ama pazaryerine iletilemedi. Neden: Pazaryeri iletilen faturayı göstermedi; iletim yeniden denenecek. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.', 2,
+      { clientKey: 'invoice-problem:0190a1b2c3d4e5f60718293a4b5c6d7e:delivery-failed:1', platformCode: 'N11', storeName: 'Ravencia Moda N11', href: '/invoices?tab=ALL&q=221000002', actionLabel: 'Faturaya Git' }),
+    payload: JSON.stringify({ operation: 'Fatura takibi', code: 'REMOTE_INVOICE_NOT_PRESENT', subject: { kind: 'invoice', id: 'inv-n11-2207', label: '#221000002', href: '/invoices?tab=ALL&q=221000002' } }),
+  },
+  {
+    ...notification('ip2', 'WARNING', 'INVOICE', 'Fatura Sonucu Belirsiz', 'Hepsiburada siparişi 4570000001: E-Faturam\'a gönderilen faturanın sonucu otomatik okumada netleşmedi. E-Faturam bu faturanın kimliğiyle kayıt bulamadı; fatura kesilmemiş görünüyor. Yeniden göndermeden önce E-Faturam portalından kontrol edin; yeniden gönderim onayınızla yapılır. Faturalar sayfasında inceleyin.', 7,
+      { clientKey: 'invoice-problem:0190a1b2c3d4e5f60718293a4b5c6d7f:result-unknown:1', platformCode: 'HEPSIBURADA', storeName: 'Ravencia Moda Hepsiburada', href: '/invoices?tab=ALL&q=4570000001', actionLabel: 'Faturaya Git' }),
+    payload: JSON.stringify({ operation: 'Fatura takibi', code: 'EFATURAM_INVOICE_NOT_FOUND_BY_UUID', subject: { kind: 'invoice', id: 'inv-hb-3310', label: '#4570000001', href: '/invoices?tab=ALL&q=4570000001' } }),
+  },
 ]
 
 const activity = (id, minutes, kind, type, extra) => ({

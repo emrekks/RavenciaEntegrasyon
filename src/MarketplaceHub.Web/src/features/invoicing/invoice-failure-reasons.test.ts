@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invoiceFailureGuidance, invoiceFailureReason } from './invoice-failure-reasons'
+import { hasInvoiceFailureReason, invoiceFailureGuidance, invoiceFailureReason } from './invoice-failure-reasons'
 
 describe('invoice failure reasons', () => {
   it('explains the fiscal gates that stop an invoice before it reaches the provider', () => {
@@ -39,8 +39,12 @@ describe('invoice failure reasons', () => {
     expect(invoiceFailureReason('INVOICE_AUTO_DELIVERY_CONNECTION_WRITES_OFF')).toContain('dış yazma kapalı')
   })
 
-  it('keeps the raw code visible for codes without a text', () => {
-    expect(invoiceFailureReason('SOMETHING_NEW')).toBe('İletilemedi: SOMETHING_NEW')
+  // Owner, 29 Nov 2026: an unknown code may be a creation failure as well as a delivery one, so the fallback is neutral.
+  it('keeps the raw code visible for codes without a text, neutrally', () => {
+    expect(invoiceFailureReason('SOMETHING_NEW')).toBe('Fatura işlemi tamamlanamadı (SOMETHING_NEW).')
+    expect(hasInvoiceFailureReason('SOMETHING_NEW')).toBe(false)
+    expect(hasInvoiceFailureReason('EFATURAM_REQUEST_REJECTED')).toBe(true)
+    expect(hasInvoiceFailureReason(null)).toBe(false)
     expect(invoiceFailureReason(null)).toBe('Ayrıntılar için faturayı açın.')
   })
 })

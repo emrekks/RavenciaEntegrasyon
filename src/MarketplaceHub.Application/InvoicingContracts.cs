@@ -483,7 +483,8 @@ public sealed record InvoiceWorkspacePreviewItem(
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);
-public sealed record InvoiceWorkspaceConfirmItemResult(Guid PackageId, Guid? InvoiceId, Guid? JobId, string Status, string Action, string Message);
+// ErrorCode: the invoice's error code beside Message, read through the panel's reasons table (invoice-failure-reasons.ts).
+public sealed record InvoiceWorkspaceConfirmItemResult(Guid PackageId, Guid? InvoiceId, Guid? JobId, string Status, string Action, string Message, string? ErrorCode = null);
 public sealed record InvoiceListView(Guid Id, string OrderNumber, string InvoiceType, string Status, string Currency, decimal PayableTotal, string? InvoiceNumber, DateTimeOffset? DueAt, DateTimeOffset CreatedAt, long Version);
 public sealed record InvoiceWorkspaceItemView(
     Guid OrderId,
@@ -634,6 +635,34 @@ public sealed record InvoiceWorkspacePageView(
 
     /// <summary>Unified paging: whether a page follows this one.</summary>
     public bool HasMore { get; init; }
+
+    /// <summary>
+    /// "Sorunlu Faturalar": the packages (not hidden, under the list's other filters) whose row status is a problem
+    /// (InvoiceWorkspaceProblemPolicy): creation refused, result unknown, delivery failed or stopped, correction needed.
+    /// The PROBLEM tab lists exactly these rows.
+    /// </summary>
+    public int ProblemCount { get; init; }
+}
+
+// The row statuses the Sorunlu Faturalar card and the PROBLEM tab count, read from the one row status the list shows
+// (InvoicingBillingService.WorkspaceInvoiceDisplayStatus): no second definition of a problem.
+public static class InvoiceWorkspaceProblemPolicy
+{
+    public const string Tab = "PROBLEM";
+
+    public static readonly IReadOnlySet<string> ProblemStatuses = new HashSet<string>(StringComparer.Ordinal)
+    {
+        // Oluşturulamadı (refused before or by the provider, or by the marketplace's own invoice check).
+        "FATURA_REDDEDILDI", "REJECTED", "VALIDATION_FAILED", "MANUAL_REVIEW",
+        // Sonucu Belirsiz.
+        "FATURA_BELIRSIZ",
+        // İletilemedi, the automatic attempts stopped included.
+        "FATURA_PLATFORMA_AKTARILMADI", "MARKETPLACE_FAILED", "FATURA_INCELEME_GEREKLI",
+        // Düzeltme Gerekli (cancelled or returned after the sale invoice).
+        "FATURA_DUZELTME_GEREKLI"
+    };
+
+    public static bool IsProblem(string? rowStatus) => rowStatus is not null && ProblemStatuses.Contains(rowStatus);
 }
 public sealed record InvoiceLineView(Guid Id, int LineSequence, string Description, string? Sku, string Unit, decimal Quantity, decimal UnitPrice, decimal DiscountAmount, decimal VatRate, decimal VatAmount, decimal LineTotal);
 public sealed record InvoiceDocumentView(Guid Id, string DocumentType, string Sha256, DateTimeOffset CreatedAt);

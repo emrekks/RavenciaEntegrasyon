@@ -94,4 +94,22 @@ describe('InvoiceWorkspacePreviewModal', () => {
       expect(hubPollMock).toHaveBeenCalledWith('/invoices/inv-1')
     } finally { vi.useRealTimers() }
   })
+
+  // Owner, 29 Nov 2026: "kesildi, iletiliyor" is not reported as done and is not followed in the browser (the bell tells
+  // how it ends); a cut invoice that was not delivered is not "oluşturulamadı"; a code reads through the reasons table.
+  it.each([
+    ['ISSUED', null, 'Fatura kesildi, pazaryerine iletiliyor; sonuç bildirimlerde görünecek.', ['info', '#PTTEM-UTEST0001-181026 nolu siparişin faturası kesildi, pazaryerine iletiliyor; sonuç bildirimlerde görünecek.']],
+    ['DELIVERY_FAILED', 'REMOTE_INVOICE_REJECTED', 'Fatura kesildi ama pazaryerine iletilemedi.', ['error', '#PTTEM-UTEST0001-181026 nolu siparişin faturası kesildi ama pazaryerine iletilemedi: Pazaryeri faturayı reddetti.']],
+    ['FAILED', 'EFATURAM_REQUEST_REJECTED', 'Fatura oluşturulamadı; hiçbir fatura kesilmedi.', ['error', '#PTTEM-UTEST0001-181026 nolu siparişin faturası oluşturulamadı: E-Faturam isteği reddetti.']],
+    ['FAILED', 'SOMETHING_NEW', 'Fatura oluşturulamadı; hiçbir fatura kesilmedi.', ['error', '#PTTEM-UTEST0001-181026 nolu siparişin faturası oluşturulamadı: Fatura işlemi tamamlanamadı (SOMETHING_NEW).']]
+  ])('reports a %s answer honestly', async (status, errorCode, message, expected) => {
+    confirmAnswer.value = { items: [{ packageId: 'pkg-1', invoiceId: 'inv-1', jobId: null, status, action: 'CREATE_AND_SUBMIT', message, errorCode }] }
+    hubPollMock.mockClear()
+    const notices: Array<[string, string]> = []
+    await open('ADMINISTRATOR', (text, kind) => notices.push([kind, text]))
+    await act(async () => { confirmButton().click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    expect(notices[notices.length - 1]).toEqual(expected)
+    expect(hubPollMock).not.toHaveBeenCalledWith('/invoices/inv-1')
+  })
 })

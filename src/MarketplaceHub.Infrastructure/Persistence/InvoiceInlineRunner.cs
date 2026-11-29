@@ -103,34 +103,48 @@ public sealed class InvoiceInlineRunner(AppDbContext db, IJobLeaseService leases
     {
         db.ChangeTracker.Clear();
         var invoice = await db.Invoices.AsNoTracking().Where(item => item.TenantId == tenantId && item.Id == invoiceId)
-            .Select(item => new { item.Status, item.LastErrorCode, item.InvoiceNumber }).SingleOrDefaultAsync(cancellationToken);
-        if (failure is not null)
+            .Select(item => new { item.Status, item.LastErrorCode, item.InvoiceNumber, item.ExternalReference }).SingleOrDefaultAsync(cancellationToken);
+        // A step after the issue (the document fetch, the delivery) that stopped does not unmake the invoice: it reads as
+        // issued and not delivered, never as "could not be created".
+        if (failure is not null && (invoice is null || !IsIssued(invoice.Status, invoice.ExternalReference)))
         {
             var code = failure.ErrorCode ?? invoice?.LastErrorCode;
             var retrying = failure.Kind == JobCompletionKind.Retry;
-            var message = failure.ErrorSummary ?? code ?? "İşlem tamamlanamadı.";
+            // The code goes apart (ErrorCode) for the panel's reasons table; the message is never the bare code.
+            var message = failure.ErrorSummary ?? "Fatura işlemi tamamlanamadı.";
             return new(retrying ? "IN_PROGRESS" : "FAILED", retrying ? $"{message} Otomatik olarak yeniden denenecek." : message, code);
         }
         if (invoice is null) return new("IN_PROGRESS", "Fatura işlemi sürüyor.");
-        return Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber);
+        return Describe(invoice.Status, invoice.LastErrorCode, invoice.InvoiceNumber, invoice.ExternalReference);
     }
 
     // Scan 25 Nov 2026 C-6: a lost provider answer (UnknownResult) is not a failure, the invoice may exist at the provider,
     // so it reads SONUÇ BELİRSİZ and is followed like one still going; a Submitted invoice was sent, not yet accepted.
     internal const string UnknownResultStatus = "UNKNOWN_RESULT";
+    // Issued at the provider, its marketplace delivery still going: the server follows it and the bell tells how it ended
+    // (InvoiceProblemNoticePolicy), so the dialog does not claim it delivered.
+    internal const string IssuedStatus = "ISSUED";
+    // Issued at the provider, its marketplace delivery refused or stopped for review: "kesildi ama iletilemedi".
+    internal const string DeliveryFailedStatus = "DELIVERY_FAILED";
 
-    internal static InlineInvoiceOutcome Describe(InvoiceStatus status, string? lastErrorCode, string? invoiceNumber)
+    private static bool IsIssued(InvoiceStatus status, string? externalReference) =>
+        status is InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending or InvoiceStatus.MarketplaceFailed or InvoiceStatus.Completed
+        || status == InvoiceStatus.ManualReview && !string.IsNullOrWhiteSpace(externalReference);
+
+    internal static InlineInvoiceOutcome Describe(InvoiceStatus status, string? lastErrorCode, string? invoiceNumber, string? externalReference = null)
     {
         var number = string.IsNullOrWhiteSpace(invoiceNumber) ? "" : $" ({invoiceNumber})";
         return status switch
         {
             InvoiceStatus.Completed => new("COMPLETED", $"Fatura kesildi ve pazaryerine iletildi{number}."),
-            InvoiceStatus.Accepted => new("COMPLETED", $"Fatura E-Faturam tarafından kabul edildi{number}; pazaryeri iletimi sürüyor."),
+            InvoiceStatus.Accepted or InvoiceStatus.MarketplacePending => new(IssuedStatus, $"Fatura kesildi{number}, pazaryerine iletiliyor; sonuç bildirimlerde görünecek."),
             InvoiceStatus.Submitted => new("IN_PROGRESS", $"Fatura E-Faturam'a gönderildi{number}; sonucu bekleniyor."),
-            InvoiceStatus.MarketplacePending => new("COMPLETED", $"Fatura kesildi{number}; pazaryerine iletim sürüyor."),
             InvoiceStatus.UnknownResult => new(UnknownResultStatus, "Sonuç belirsiz: E-Faturam'ın cevabı alınamadı; fatura sağlayıcıda oluşmuş olabilir, kontrol edilmeden yeniden kesilmez.", lastErrorCode),
-            InvoiceStatus.Rejected or InvoiceStatus.ValidationFailed or InvoiceStatus.MarketplaceFailed or InvoiceStatus.ManualReview =>
-                new("FAILED", lastErrorCode is { Length: > 0 } code ? code : "Fatura işlemi tamamlanamadı; ayrıntı için fatura kaydına bakın.", lastErrorCode),
+            InvoiceStatus.MarketplaceFailed => new(DeliveryFailedStatus, $"Fatura kesildi{number} ama pazaryerine iletilemedi; Faturalar sayfasından Tekrar Gönder ile iletebilirsiniz.", lastErrorCode),
+            InvoiceStatus.ManualReview when !string.IsNullOrWhiteSpace(externalReference) =>
+                new(DeliveryFailedStatus, $"Fatura kesildi{number} ama pazaryerine iletilmedi; Faturalar sayfasında inceleyin.", lastErrorCode),
+            InvoiceStatus.Rejected or InvoiceStatus.ValidationFailed or InvoiceStatus.ManualReview =>
+                new("FAILED", "Fatura oluşturulamadı; hiçbir fatura kesilmedi.", lastErrorCode),
             _ => new("IN_PROGRESS", "Fatura işlemi sürüyor; sonuç birazdan güncellenecek.")
         };
     }

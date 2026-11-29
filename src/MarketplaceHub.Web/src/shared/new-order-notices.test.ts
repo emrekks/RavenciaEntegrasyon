@@ -187,3 +187,44 @@ describe('cancelled orders in the bell', () => {
     expect(kept.some(item => item.id === 'cancelled-orders:c1:2')).toBe(false)
   })
 })
+
+// Owner, 29 Nov 2026: an invoice that went wrong in the background comes on the same list (key "invoice-problem:"), read
+// by its severity, leading to the invoice list filtered on its order, and turns into a success when the server closes it.
+describe('invoice problems in the bell', () => {
+  afterEach(() => localStorage.clear())
+  const refused: NewOrderNoticeRow = {
+    clientKey: 'invoice-problem:0123456789abcdef0123456789abcdef:delivery-failed:1', severity: 'ERROR', title: 'Fatura İletilemedi',
+    message: 'Hepsiburada siparişi TST-0300: fatura kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi.',
+    href: '/invoices?tab=ALL&q=TST-0300', actionLabel: 'Faturaya Git', platformCode: 'HEPSIBURADA', storeName: 'Deneme Mağaza',
+    createdAt: '2026-11-29T09:00:00Z', updatedAt: '2026-11-29T09:00:00Z', readAt: null,
+    payload: JSON.stringify({ operation: 'Fatura takibi', code: 'HEPSIBURADA_REMOTE_ERROR', subject: { kind: 'invoice', id: 'i1', label: '#TST-0300', href: '/invoices?tab=ALL&q=TST-0300' } })
+  }
+  const invoices = () => readNotificationHistory().filter(item => item.id.startsWith('invoice-problem:'))
+
+  it('adds a refused delivery as an error leading to its order on Faturalar, and its closing as a success', () => {
+    expect(syncNewOrderNotices([refused, { ...refused, clientKey: 'invoice-problem:fedcba9876543210fedcba9876543210:result-unknown:1', severity: 'WARNING', title: 'Fatura Sonucu Belirsiz', createdAt: '2026-11-29T09:05:00Z' }])).toBe(true)
+    const [unknown, error] = invoices()
+    expect(error).toMatchObject({ id: refused.clientKey, kind: 'error', title: 'Fatura İletilemedi', href: '/invoices?tab=ALL&q=TST-0300', actionLabel: 'Faturaya Git', operation: 'Fatura takibi', code: 'HEPSIBURADA_REMOTE_ERROR', read: false, source: 'Otomatik' })
+    expect(error.subject).toMatchObject({ kind: 'invoice', label: '#TST-0300' })
+    expect(unknown).toMatchObject({ kind: 'warning', title: 'Fatura Sonucu Belirsiz' })
+    markNotificationRead(refused.clientKey, { local: true })
+    // Closed by the server: the same entry, now a success, unread again with its new text.
+    expect(syncNewOrderNotices([{ ...refused, severity: 'SUCCESS', title: 'Fatura Sorunu Çözüldü', message: 'Hepsiburada siparişi TST-0300: Fatura pazaryerine iletildi.', updatedAt: '2026-11-29T10:00:00Z' }])).toBe(true)
+    expect(invoices().find(item => item.id === refused.clientKey)).toMatchObject({ kind: 'success', title: 'Fatura Sorunu Çözüldü', read: false })
+  })
+
+  it('is the server’s record: never sent to the center as the person’s own', async () => {
+    vi.useFakeTimers()
+    try {
+      const send = vi.fn().mockResolvedValue({})
+      localStorage.setItem('ravencia.notification-history.center@', '1')
+      const stop = startNotificationCenterSink(send)
+      syncNewOrderNotices([refused])
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(send).not.toHaveBeenCalled()
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})

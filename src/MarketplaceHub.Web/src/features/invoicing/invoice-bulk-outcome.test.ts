@@ -22,6 +22,23 @@ describe('reading the invoice and job states', () => {
     expect(jobReadState('LEASED').state).toBe('pending')
     expect(jobReadState('BLOCKED', 'Neden').state).toBe('failed')
   })
+
+  // Owner, 29 Nov 2026: an invoice cut at the provider is never read as "oluşturulamadı", and one still on its way to the
+  // marketplace is not read as delivered.
+  it('reads a cut invoice as issued or undelivered, never as failed', () => {
+    expect(invoiceReadState('ACCEPTED').state).toBe('issued')
+    expect(invoiceReadState('MARKETPLACE_PENDING').state).toBe('issued')
+    expect(invoiceReadState('MARKETPLACE_FAILED', 'Pazaryeri faturayı reddetti.')).toEqual({ state: 'undelivered', reason: 'Pazaryeri faturayı reddetti.' })
+    expect(invoiceReadState('MANUAL_REVIEW', 'İnceleme', 'GIB2026000000001').state).toBe('undelivered')
+    expect(invoiceReadState('MANUAL_REVIEW', 'İnceleme', null).state).toBe('failed')
+  })
+
+  it('counts an undelivered invoice as cut, apart from the ones that could not be cut', () => {
+    expect(bulkInvoiceNotice(3, 1, [{ label: '#1', reason: 'E-Faturam isteği reddetti.' }], 0, [{ label: '#2', reason: 'Pazaryeri faturayı reddetti.' }])).toEqual({
+      title: 'Toplu Fatura Kısmen Kesildi', text: '2 kesildi, 1 kesilemedi — #1: E-Faturam isteği reddetti.; 1 kesildi ama pazaryerine iletilemedi — #2: Pazaryeri faturayı reddetti.', kind: 'error'
+    })
+    expect(bulkInvoiceNotice(2, 1, [], 0, [{ label: '#2' }])).toMatchObject({ title: 'Toplu Fatura Kesildi, Bir Kısmı İletilemedi', text: '2 kesildi; 1 kesildi ama pazaryerine iletilemedi — #2', kind: 'error' })
+  })
 })
 
 describe('following the pending invoices', () => {

@@ -22,8 +22,32 @@ public sealed class InvoiceInlineRunnerTests(PostgreSqlTenantIsolationFixture fi
         Assert.Equal("IN_PROGRESS", submitted.Status);
         Assert.DoesNotContain("kabul", submitted.Message);
 
-        Assert.Equal("COMPLETED", InvoiceInlineRunner.Describe(InvoiceStatus.Accepted, null, null).Status);
         Assert.Equal("FAILED", InvoiceInlineRunner.Describe(InvoiceStatus.Rejected, "X", null).Status);
+    }
+
+    // Owner, 29 Nov 2026: an issued invoice whose delivery is still going is not reported as done, one whose delivery
+    // failed is not reported as "oluşturulamadı", and no answer carries a bare error code as its message.
+    [Fact]
+    public void An_issued_invoice_reads_issued_or_undelivered_and_never_as_not_created()
+    {
+        foreach (var status in new[] { InvoiceStatus.Accepted, InvoiceStatus.MarketplacePending })
+        {
+            var issued = InvoiceInlineRunner.Describe(status, null, "GIB2026000000001", "remote-1");
+            Assert.Equal(InvoiceInlineRunner.IssuedStatus, issued.Status);
+            Assert.Equal("Fatura kesildi (GIB2026000000001), pazaryerine iletiliyor; sonuç bildirimlerde görünecek.", issued.Message);
+        }
+
+        var refused = InvoiceInlineRunner.Describe(InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "GIB2026000000001", "remote-1");
+        Assert.Equal((InvoiceInlineRunner.DeliveryFailedStatus, "REMOTE_INVOICE_REJECTED"), (refused.Status, refused.ErrorCode));
+        Assert.StartsWith("Fatura kesildi (GIB2026000000001) ama pazaryerine iletilemedi", refused.Message);
+
+        var review = InvoiceInlineRunner.Describe(InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT", null, "remote-1");
+        Assert.Equal(InvoiceInlineRunner.DeliveryFailedStatus, review.Status);
+
+        var notCreated = InvoiceInlineRunner.Describe(InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null);
+        Assert.Equal(("FAILED", "EFATURAM_REQUEST_REJECTED"), (notCreated.Status, notCreated.ErrorCode));
+        Assert.DoesNotContain("EFATURAM_REQUEST_REJECTED", notCreated.Message);
+        Assert.Equal("FAILED", InvoiceInlineRunner.Describe(InvoiceStatus.ManualReview, "MARKETPLACE_INVOICE_PRECHECK_FAILED", null).Status);
     }
 
     [PostgreSqlFact]

@@ -10,9 +10,13 @@
   .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-workspace > header > .invoice-page-size { display: none; }
 }
 
-/* Summary cards: the four short cards share one row whenever they fit (from 900 px; below it their titles wrap, so two by two). */
+/* Summary cards: the five short cards share one row whenever they fit (from 900 px; below it their titles wrap, so two to a
+   row, the odd last one across the whole row: no dead gap). */
 @media (min-width: 900px) {
-  :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 899.98px) {
+  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics > article:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 /* Row checkbox: in the left gutter the row keeps for it (padding-left 40), level with the head checkbox and centred on
    the row, not stacked above the platform logo. */

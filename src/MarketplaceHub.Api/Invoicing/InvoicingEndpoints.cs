@@ -198,7 +198,7 @@ public static partial class InvoicingEndpoints
             async (item, cancellationToken) =>
             {
                 var outcome = await inline.RunAsync(tenant.TenantId, item.InvoiceId!.Value, item.JobId!.Value, budget.Deadline, cancellationToken);
-                return item with { Status = outcome.Status == "IN_PROGRESS" ? "QUEUED" : outcome.Status, Message = outcome.Message };
+                return item with { Status = outcome.Status == "IN_PROGRESS" ? "QUEUED" : outcome.Status, Message = outcome.Message, ErrorCode = outcome.ErrorCode };
             });
         return Results.Ok(new InvoiceWorkspaceConfirmResult(items));
     }

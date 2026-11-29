@@ -1,0 +1,190 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
+using State = MarketplaceHub.Application.InvoiceProblemNoticePolicy.State;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// The API marks every request with it (Program.cs): a person waits for its answer on screen.
+public static class InvoiceProblemNoticeScope
+{
+    public static IDisposable UserWatching() => InvoiceProblemNotices.UserWatching();
+}
+
+// The bell's invoice problem notices (InvoiceProblemNoticePolicy). AppDbContext.SaveChanges captures, before the save, every
+// sale invoice row it changes with its state before (the stored values the context read) and after; once the save stood
+// (committed: right away outside a transaction, after the caller's commit inside one, never after a rollback) the moves
+// into a problem state are written as notices and the notices a stored state proves settled are closed.
+// It writes the notification center's rows alone (ops.panel_notifications): never an invoice, delivery, job or retry row,
+// and any failure here is swallowed so the invoice flow it reports on can never fail because of it.
+internal static class InvoiceProblemNotices
+{
+    private const string Savepoint = "invoice_problem_notice";
+    private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
+    private static readonly AsyncLocal<int> Watching = new();
+
+    // A person waits for the outcome on screen (an API request, the invoice dialog's inline run): an invoice refused there is
+    // shown to them at once and is not announced again. Every other problem still is (the server owns the follow-up).
+    internal static IDisposable UserWatching()
+    {
+        Watching.Value++;
+        return new Scope();
+    }
+
+    private sealed class Scope : IDisposable
+    {
+        private bool disposed;
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            Watching.Value = Math.Max(0, Watching.Value - 1);
+        }
+    }
+
+    internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, string? LastErrorCode, IReadOnlyList<(State State, string Resolution)> Close);
+
+    // Null when the save changes no sale invoice in a way a notice cares about.
+    internal static List<Change>? Capture(ChangeTracker tracker)
+    {
+        List<Change>? changes = null;
+        var watching = Watching.Value > 0;
+        foreach (var entry in tracker.Entries<Invoice>())
+        {
+            if (entry.State != EntityState.Modified) continue;
+            var invoice = entry.Entity;
+            if (invoice.SequencePurpose != "SALE" || invoice.OriginalInvoiceId is not null) continue;
+            var original = entry.OriginalValues;
+            var beforeStatus = original.GetValue<InvoiceStatus>(nameof(Invoice.Status));
+            var beforeCode = original.GetValue<string?>(nameof(Invoice.LastErrorCode));
+            var beforeReference = original.GetValue<string?>(nameof(Invoice.ExternalReference));
+            var beforeAttempts = original.GetValue<int>(nameof(Invoice.DeliveryRetryAttempts));
+            var beforeNextAt = original.GetValue<DateTimeOffset?>(nameof(Invoice.DeliveryRetryNextAt));
+            var countersMoved = beforeAttempts != invoice.DeliveryRetryAttempts || beforeNextAt != invoice.DeliveryRetryNextAt;
+            var before = InvoiceProblemNoticePolicy.Classify(beforeStatus, beforeCode, beforeReference, beforeAttempts, beforeNextAt,
+                InvoicingBillingService.IsStoppedBeforeProvider(beforeStatus, beforeCode, beforeReference));
+            // A save that only plans or records an automatic attempt (the counters move) is not that attempt's outcome: the
+            // invoice is read with the counters it had, so the last attempt's planning never reads as "the attempts stopped".
+            var after = InvoiceProblemNoticePolicy.Classify(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference,
+                countersMoved ? beforeAttempts : invoice.DeliveryRetryAttempts, countersMoved ? beforeNextAt : invoice.DeliveryRetryNextAt,
+                InvoicingBillingService.IsStoppedBeforeProvider(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference));
+            var stored = beforeStatus != invoice.Status || beforeCode != invoice.LastErrorCode || beforeReference != invoice.ExternalReference
+                || entry.Property(x => x.Version).IsModified || entry.Property(x => x.UpdatedAt).IsModified;
+            State? raise = after is { } state && state != before ? state : null;
+            // The attempts were used up before this save (the last one was planned in an earlier one): the save that stores
+            // that attempt's failure is the move, though the state read from the counters alone was already the same.
+            if (raise is null && after == State.RetriesStopped && invoice.Status != InvoiceStatus.ManualReview && stored && !countersMoved
+                && (beforeStatus != invoice.Status || beforeCode != invoice.LastErrorCode || entry.Property(x => x.Version).IsModified))
+                raise = State.RetriesStopped;
+            if (raise == State.CreationRefused && watching) raise = null;
+            var issued = !string.IsNullOrWhiteSpace(invoice.ExternalReference);
+            var becameIssued = issued && string.IsNullOrWhiteSpace(beforeReference);
+            List<(State, string)> close = [];
+            if (beforeStatus != invoice.Status || becameIssued)
+            {
+                foreach (var candidate in Enum.GetValues<State>())
+                {
+                    if (candidate == after) continue;
+                    if (InvoiceProblemNoticePolicy.Resolution(candidate, invoice.Status, issued, becameIssued) is { } resolution) close.Add((candidate, resolution));
+                }
+            }
+            if (raise is null && close.Count == 0) continue;
+            (changes ??= []).Add(new Change(invoice.TenantId, invoice.Id, invoice.OrderId, raise, invoice.LastErrorCode, close));
+        }
+        return changes;
+    }
+
+    // Writes the notices of a save that stood. Never throws: a failure costs the notice, not the invoice flow.
+    internal static async Task RecordAsync(AppDbContext db, IReadOnlyList<Change> changes)
+    {
+        foreach (var change in changes)
+        {
+            var transaction = db.Database.CurrentTransaction;
+            try
+            {
+                if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, CancellationToken.None);
+                await RecordOneAsync(db, change);
+                if (transaction is not null) await transaction.ReleaseSavepointAsync(Savepoint, CancellationToken.None);
+            }
+            catch (Exception)
+            {
+                if (transaction is not null)
+                {
+                    try { await transaction.RollbackToSavepointAsync(Savepoint, CancellationToken.None); }
+                    catch (Exception) { /* the transaction is the caller's; its own outcome decides */ }
+                }
+            }
+        }
+    }
+
+    private static async Task RecordOneAsync(AppDbContext db, Change change)
+    {
+        var subject = (await db.Database.SqlQuery<SubjectRow>($"""
+            SELECT o."OrderNumber", c."PlatformCode", c."DisplayName", now() AS "Now"
+            FROM sales.orders o
+            LEFT JOIN integration.platform_connections c ON c."TenantId" = o."TenantId" AND c."Id" = o."ConnectionId"
+            WHERE o."TenantId" = {change.TenantId} AND o."Id" = {change.OrderId}
+            """).ToListAsync(CancellationToken.None)).SingleOrDefault();
+        if (subject is null) return;
+        var now = subject.Now.ToUniversalTime();
+        var platformCode = subject.PlatformCode?.Trim().ToUpperInvariant();
+        var platformName = platformCode is null ? "Pazaryeri" : AttentionNoticePolicy.PlatformName(platformCode);
+        var storeName = NewOrderNotice.Clip(subject.DisplayName, 160);
+        var orderNumber = subject.OrderNumber.Trim();
+        var href = InvoiceProblemNoticePolicy.Href(orderNumber);
+        var invoiceSubject = new NoticeSubject("invoice", change.InvoiceId.ToString("D"), $"#{orderNumber}", href);
+
+        foreach (var (state, resolution) in change.Close)
+        {
+            var stem = InvoiceProblemNoticePolicy.KeyStem(change.InvoiceId, state);
+            var message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, orderNumber, resolution);
+            var payload = Payload(stem, message, "success", now, InvoiceProblemNoticePolicy.ResolvedTitle, href, platformCode, storeName, invoiceSubject, null);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE ops.panel_notifications
+                SET "Severity" = {PanelNotificationSeverities.Success}, "Title" = {InvoiceProblemNoticePolicy.ResolvedTitle}, "Message" = {message},
+                    "Payload" = {payload}, "UpdatedAt" = {now}
+                WHERE "TenantId" = {change.TenantId} AND "UserId" IS NULL AND left("ClientKey", {stem.Length}) = {stem}
+                  AND "Severity" <> {PanelNotificationSeverities.Success}
+                """, CancellationToken.None);
+        }
+
+        if (change.Raise is not { } raised) return;
+        var raiseStem = InvoiceProblemNoticePolicy.KeyStem(change.InvoiceId, raised);
+        var title = InvoiceProblemNoticePolicy.Title(raised);
+        var severity = InvoiceProblemNoticePolicy.Severity(raised, change.LastErrorCode);
+        var text = InvoiceProblemNoticePolicy.Message(raised, platformName, orderNumber, change.LastErrorCode);
+        var cardPayload = Payload(raiseStem, text, severity == PanelNotificationSeverities.Error ? "error" : "warning", now, title, href, platformCode, storeName, invoiceSubject, change.LastErrorCode);
+        // One open notice per invoice and state: none is added while one of that stem is still open (not closed), and the
+        // next one takes the highest number of the stem plus one. Two saves racing for the same number meet on the key.
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
+                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
+            SELECT {Guid.CreateVersion7()}, {change.TenantId}, NULL,
+                {raiseStem} || (coalesce(max(CASE WHEN split_part(n."ClientKey", ':', 4) ~ '^[0-9]+$' AND length(split_part(n."ClientKey", ':', 4)) < 9
+                    THEN split_part(n."ClientKey", ':', 4)::int END), 0) + 1)::text,
+                {severity}, {"INVOICE"}, {title}, {text}, {href}, {InvoiceProblemNoticePolicy.ActionLabel}, {platformCode}, {storeName}, 1, {cardPayload}, {now}, {now}, NULL, NULL
+            FROM ops.panel_notifications n
+            WHERE n."TenantId" = {change.TenantId} AND n."UserId" IS NULL AND left(n."ClientKey", {raiseStem.Length}) = {raiseStem}
+            HAVING NOT coalesce(bool_or(n."Severity" <> {PanelNotificationSeverities.Success}), false)
+            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
+            """, CancellationToken.None);
+    }
+
+    // The bell's card (shared/notifications.ts AppNotification), so the bell and the center show it alike. Its id is the
+    // stem: the browser takes the row's own key as the id.
+    private static string? Payload(string stem, string message, string kind, DateTimeOffset now, string title, string href, string? platformCode, string? storeName, NoticeSubject subject, string? code)
+    {
+        var payload = JsonSerializer.Serialize(new NoticeCard(stem, message, kind, now, false, title, InvoiceProblemNoticePolicy.Operation, href, InvoiceProblemNoticePolicy.ActionLabel,
+            platformCode, storeName, subject, stem, true, "Otomatik", code), PayloadJson);
+        return payload.Length > PanelNotificationPolicy.MaximumPayloadLength ? null : payload;
+    }
+
+    private sealed record SubjectRow(string OrderNumber, string? PlatformCode, string? DisplayName, DateTimeOffset Now);
+
+    private sealed record NoticeSubject(string Kind, string Id, string Label, string Href);
+
+    private sealed record NoticeCard(string Id, string Message, string Kind, DateTimeOffset CreatedAt, bool Read, string Title, string Operation, string Href, string ActionLabel,
+        string? PlatformCode, string? StoreName, NoticeSubject Subject, string GroupKey, bool Recorded, string Source, string? Code);
+}

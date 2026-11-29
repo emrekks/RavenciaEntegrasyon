@@ -1,6 +1,6 @@
 import { invoiceStatusLabel } from '../../shared/status-labels'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey } from '../../shared/idempotency'
-import { invoiceFailureReason } from './invoice-failure-reasons'
+import { hasInvoiceFailureReason, invoiceFailureReason } from './invoice-failure-reasons'
 import { formatDateTime } from '../../shared/format-date'
 
 // Turkish text for the codes the invoice pages receive from the server; a code without a text is shown readable, never raw.
@@ -105,8 +105,7 @@ export function invoiceConfirmResultLabel(status: string) {
 /** An invoice error code as text: the known codes by their reason, the rest as a labelled code. */
 export function invoiceErrorText(code: string | null | undefined) {
   if (!code?.trim()) return 'Yok'
-  const reason = invoiceFailureReason(code)
-  return reason.startsWith('İletilemedi: ') ? `Hata kodu: ${code}` : reason
+  return hasInvoiceFailureReason(code) ? invoiceFailureReason(code) : `Hata kodu: ${code}`
 }
 
 /** The notice of "Yerel Doğrula": the invoice the server returns says whether the check passed (ValidationFailed, sent

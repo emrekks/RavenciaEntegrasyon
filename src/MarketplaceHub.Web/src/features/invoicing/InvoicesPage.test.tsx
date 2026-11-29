@@ -29,7 +29,7 @@ vi.mock('../../shared/api', () => ({
       const requestedPage = Math.min(apiState.totalPages, pageOf(path))
       if (apiState.pageDelayMs) await new Promise(resolve => setTimeout(resolve, apiState.pageDelayMs))
       // A later page holds other packages (the same rows under other ids), so a pick on page 1 is off screen there.
-      return { items: invoiceFixtures.map(item => requestedPage > 1 ? { ...item, id: `${item.id}-p${requestedPage}`, orderId: `${item.orderId}-p${requestedPage}`, packageId: `${item.packageId}-p${requestedPage}`, orderNumber: `${item.orderNumber}-${requestedPage}` } : { ...item }), totalCount: invoiceFixtures.length * apiState.totalPages, pageNumber: requestedPage, pageSize: 20, totalPages: apiState.totalPages, uninvoicedCount: 3, invoicedCount: 0, dueSoonCount: 3, totalPackageCount: 3, hasPendingMarketplaceInvoices: true, shipmentStatuses: ['DELIVERED'], cargoProviders: ['Aras', 'Yurtiçi'], invoiceStatuses: ['FATURA_BEKLIYOR'] }
+      return { items: invoiceFixtures.map(item => requestedPage > 1 ? { ...item, id: `${item.id}-p${requestedPage}`, orderId: `${item.orderId}-p${requestedPage}`, packageId: `${item.packageId}-p${requestedPage}`, orderNumber: `${item.orderNumber}-${requestedPage}` } : { ...item }), totalCount: invoiceFixtures.length * apiState.totalPages, pageNumber: requestedPage, pageSize: 20, totalPages: apiState.totalPages, uninvoicedCount: 3, invoicedCount: 0, dueSoonCount: 3, problemCount: 2, totalPackageCount: 3, hasPendingMarketplaceInvoices: true, shipmentStatuses: ['DELIVERED'], cargoProviders: ['Aras', 'Yurtiçi'], invoiceStatuses: ['FATURA_BEKLIYOR'] }
     }
     if (path === '/invoice-workspace/manual-status') {
       const body = JSON.parse(String(init?.body)) as { status: string; packageIds: string[] }
@@ -128,6 +128,19 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     act(() => card('invoice-metric-due').click())
     await settle()
     expect(activeTab()).toContain('Süresi Yaklaşanlar')
+  })
+
+  // Owner, 29 Nov 2026: the problem invoices of both lists in one card, in the same design as the others, opening its tab.
+  it('counts the problem invoices in a card of their own that opens the Sorunlular tab', async () => {
+    const card = container.querySelector<HTMLElement>('.invoice-reference-metrics .invoice-metric-problem')!
+    expect(card.querySelector('small')?.textContent).toBe('Sorunlu Faturalar')
+    expect(card.querySelector('strong')?.textContent).toBe('2')
+    expect([...container.querySelectorAll('.invoice-reference-metrics > article')].map(item => item.querySelector('small')?.textContent))
+      .toEqual(['Fatura Bekleyen', 'Süresi Yaklaşan', 'Sorunlu Faturalar', 'Faturalandırılan', 'Toplam Paket'])
+    act(() => card.click())
+    await settle()
+    expect(card.getAttribute('aria-pressed')).toBe('true')
+    expect(apiState.pageRequests.at(-1)).toContain('tab=PROBLEM')
   })
 
   it('shows recognizable labels for structured address fields in invoice details', async () => {

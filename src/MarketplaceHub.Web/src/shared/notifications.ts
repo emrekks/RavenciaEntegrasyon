@@ -176,7 +176,9 @@ const historyLimit = 20
 export const newOrderNoticePrefix = 'new-orders:'
 export const cancelledOrderNoticePrefix = 'cancelled-orders:'
 export const jobAlertPrefix = 'job-alert:'
-const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix] as const
+// An invoice that went wrong in the background (InvoiceProblemNoticePolicy, owner 29 Nov 2026): one per invoice and state.
+export const invoiceProblemPrefix = 'invoice-problem:'
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, invoiceProblemPrefix] as const
 
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
@@ -690,7 +692,14 @@ export type NewOrderNoticeRow = {
 
 // "Sipariş İptal Edildi" (CancelledOrderNoticePolicy, key "cancelled-orders:") comes the same way: an order the owner
 // already had as work that the marketplace cancelled, whole or in part, read as a warning and leading to the İptal tab.
-const isServerNoticeKey = (key: string) => serverNoticePrefixes.some(prefix => key.startsWith(prefix))
+// "Fatura İletilemedi" and its kin (InvoiceProblemNoticePolicy, key "invoice-problem:") come the same way: an invoice that
+// went wrong in the background, read as an error or a warning by its severity, and as a success once the server closed it
+// (stored data proved it settled), leading to the invoice list filtered on its order.
+export const isServerNoticeKey = (key: string) => serverNoticePrefixes.some(prefix => key.startsWith(prefix))
+const severityKind = (severity: string | null | undefined): AppNotification['kind'] => {
+  const value = severity?.toUpperCase()
+  return value === 'ERROR' ? 'error' : value === 'SUCCESS' ? 'success' : value === 'INFO' ? 'info' : 'warning'
+}
 const newOrderSeenStorageKey = 'ravencia.new-order-notices'
 
 function readNewOrderSeen(): Record<string, string> {
@@ -721,7 +730,8 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
   const card = newOrderCard(row.payload)
   const alert = row.clientKey.startsWith(jobAlertPrefix)
   const cancelled = row.clientKey.startsWith(cancelledOrderNoticePrefix)
-  const fallbackHref = alert ? '/jobs' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
+  const invoice = row.clientKey.startsWith(invoiceProblemPrefix)
+  const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=PROBLEM' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
   const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : fallbackHref
   // Read on the server (another device) is read here; a notice that grew since this browser read it is new again.
   const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false
@@ -729,14 +739,14 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     id: row.clientKey.slice(0, 120),
     message: row.message,
     // A cancellation reads as a warning (its own tone and edge), never as a "Yeni Sipariş" notice.
-    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : cancelled ? 'warning' : 'info',
+    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : invoice ? severityKind(row.severity) : cancelled ? 'warning' : 'info',
     createdAt: row.createdAt,
     read,
     href,
-    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
-    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
-    operation: alert ? text(card.operation, 80) ?? 'İş Takibi' : 'Sipariş okuma',
-    code: alert ? text(card.code, 80) : undefined,
+    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : invoice ? 'Faturaya Git' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
+    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : invoice ? 'Fatura Sorunu' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
+    operation: alert ? text(card.operation, 80) ?? 'İş Takibi' : invoice ? text(card.operation, 80) ?? 'Fatura takibi' : 'Sipariş okuma',
+    code: alert || invoice ? text(card.code, 80) : undefined,
     platformCode: text(row.platformCode, 40)?.toUpperCase(),
     connectionId: text(card.connectionId, 80),
     storeName: text(row.storeName, 120),

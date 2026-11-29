@@ -3,16 +3,23 @@
 // ones are followed by reading their status only; nothing is submitted again, and the title never claims "Kesildi"
 // while any is open.
 
-export type BulkInvoiceState = 'done' | 'failed' | 'pending'
+// issued: cut at the provider, its marketplace delivery still going (the server follows it and the bell tells how it ends);
+// undelivered: cut, but the marketplace refused it or it stopped for review: "kesildi ama iletilemedi", never "oluşturulamadı".
+export type BulkInvoiceState = 'done' | 'issued' | 'undelivered' | 'failed' | 'pending'
 export type BulkInvoiceFollow = { packageId: string; label: string; invoiceId: string | null; jobId: string | null }
 export type BulkInvoiceRead = { state: BulkInvoiceState; reason?: string }
 
-const failedStatuses = new Set(['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT', 'REJECTED', 'MARKETPLACE_FAILED', 'MANUAL_REVIEW', 'CANCELLED', 'CANCELLED_LOCAL'])
+const failedStatuses = new Set(['FAILED', 'BLOCKED', 'VALIDATION_FAILED', 'PREVIEW_STALE', 'CONFLICT', 'REJECTED', 'MANUAL_REVIEW', 'CANCELLED', 'CANCELLED_LOCAL'])
 
-/** An invoice read: COMPLETED is done, a failure status is failed, anything else is still going. */
-export function invoiceReadState(status: string | null | undefined, reason?: string | null): BulkInvoiceRead {
+/**
+ * An invoice read: COMPLETED is done; accepted or on its way to the marketplace is issued; a refused delivery, or a review
+ * of an invoice that has its number, is undelivered; another failure status is failed; anything else is still going.
+ */
+export function invoiceReadState(status: string | null | undefined, reason?: string | null, invoiceNumber?: string | null): BulkInvoiceRead {
   const code = status?.trim().toUpperCase() ?? ''
   if (code === 'COMPLETED') return { state: 'done' }
+  if (code === 'ACCEPTED' || code === 'MARKETPLACE_PENDING') return { state: 'issued' }
+  if (code === 'MARKETPLACE_FAILED' || (code === 'MANUAL_REVIEW' && invoiceNumber?.trim())) return { state: 'undelivered', reason: reason?.trim() || undefined }
   if (failedStatuses.has(code)) return { state: 'failed', reason: reason?.trim() || undefined }
   return { state: 'pending' }
 }
@@ -27,19 +34,34 @@ export function jobReadState(status: string | null | undefined, reason?: string 
 
 export type BulkInvoiceNotice = { title: string; text: string; kind: 'success' | 'error' | 'info' | 'pending' }
 
-/** The one notice of a bulk press by what is known: still open is pending (stays until final), then the final result. */
-export function bulkInvoiceNotice(total: number, succeeded: number, failures: ReadonlyArray<{ label: string; reason?: string }>, pending: number): BulkInvoiceNotice {
+type BulkInvoiceIssue = { label: string; reason?: string }
+
+const issueDetail = (items: ReadonlyArray<BulkInvoiceIssue>) => {
+  const reasons = [...new Set(items.map(item => item.reason).filter((reason): reason is string => Boolean(reason)))].slice(0, 2).join('; ')
+  const names = items.slice(0, 3).map(item => item.label).join(', ') + (items.length > 3 ? ` ve ${items.length - 3} sipariş daha` : '')
+  return `${names}${reasons ? `: ${reasons}` : ''}`
+}
+
+/**
+ * The one notice of a bulk press by what is known: still open is pending (stays until final), then the final result.
+ * succeeded counts the invoices cut (delivered or on their way); undelivered the ones cut whose delivery failed, which are
+ * never counted as "kesilemedi".
+ */
+export function bulkInvoiceNotice(total: number, succeeded: number, failures: ReadonlyArray<BulkInvoiceIssue>, pending: number, undelivered: ReadonlyArray<BulkInvoiceIssue> = []): BulkInvoiceNotice {
+  const cut = succeeded + undelivered.length
   if (pending > 0) {
-    const parts = [succeeded ? `${succeeded} kesildi` : '', failures.length ? `${failures.length} kesilemedi` : '', `${pending} devam ediyor`].filter(Boolean)
+    const parts = [cut ? `${cut} kesildi` : '', undelivered.length ? `${undelivered.length} iletilemedi` : '', failures.length ? `${failures.length} kesilemedi` : '', `${pending} devam ediyor`].filter(Boolean)
     return { title: 'Toplu Fatura Gönderiliyor', text: `${total} siparişin faturası: ${parts.join(', ')}; sonuç gelince burada güncellenecek.`, kind: 'pending' }
   }
-  if (!failures.length) return { title: 'Toplu Fatura Kesildi', text: `${total} siparişin faturası kesildi.`, kind: 'success' }
-  const reasons = [...new Set(failures.map(item => item.reason).filter((reason): reason is string => Boolean(reason)))].slice(0, 2).join('; ')
-  const names = failures.slice(0, 3).map(item => item.label).join(', ') + (failures.length > 3 ? ` ve ${failures.length - 3} sipariş daha` : '')
-  const detail = `${names}${reasons ? `: ${reasons}` : ''}`
+  if (!failures.length && !undelivered.length) return { title: 'Toplu Fatura Kesildi', text: `${total} siparişin faturası kesildi.`, kind: 'success' }
+  const parts = [
+    failures.length ? `${failures.length} kesilemedi — ${issueDetail(failures)}` : '',
+    undelivered.length ? `${undelivered.length} kesildi ama pazaryerine iletilemedi — ${issueDetail(undelivered)}` : ''
+  ].filter(Boolean)
   return {
-    title: succeeded ? 'Toplu Fatura Kısmen Kesildi' : 'Toplu Fatura Kesilemedi',
-    text: succeeded ? `${succeeded} kesildi, ${failures.length} kesilemedi — ${detail}` : `${failures.length} siparişin faturası kesilemedi — ${detail}`,
+    title: !failures.length ? 'Toplu Fatura Kesildi, Bir Kısmı İletilemedi' : cut ? 'Toplu Fatura Kısmen Kesildi' : 'Toplu Fatura Kesilemedi',
+    text: !failures.length ? `${cut} kesildi; ${parts.join('; ')}`
+      : cut ? `${cut} kesildi, ${parts.join('; ')}` : `${failures.length} siparişin faturası kesilemedi — ${issueDetail(failures)}`,
     kind: 'error'
   }
 }
