@@ -214,7 +214,7 @@
   .rv-fullmenu-row.is-current { color: var(--rv-color-primary-text); background: var(--rv-color-primary-soft); font-weight: 600; }
   :root:not([data-theme="light"]) .rv-fullmenu-row.is-current { background: color-mix(in srgb, var(--rv-color-primary) 18%, var(--rv-color-surface)); }
   .rv-fullmenu-row.is-current > .ui-icon { color: inherit; }
-  .rv-fullmenu-count { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; min-width: 36px; height: 20px; padding: 0 6px; color: #fff; background: var(--rv-color-primary-fill); border-radius: 10px; font-size: 11px; font-weight: 700; }
+  .rv-fullmenu-count { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 6px; color: #fff; background: var(--rv-color-primary-fill); border-radius: 10px; font-size: 11px; font-weight: 700; }
   .rv-fullmenu-count.is-warn { color: var(--rv-color-warning); background: var(--rv-color-warning-soft); }
   .rv-fullmenu :is(a, button):focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; }
 
