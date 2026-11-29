@@ -4428,6 +4428,7 @@ export type ReturnSummaryView = {
   reasonCounts?: null | Record<string, number>
   invoiceStatusCounts?: null | Record<string, number>
   metrics?: null | ReturnMetricCounts
+  actionRequiredPlatforms?: null | Record<string, number>
 }
 
 export type RoleRequest = {

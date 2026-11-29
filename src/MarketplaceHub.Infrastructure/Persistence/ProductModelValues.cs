@@ -36,7 +36,6 @@ public static class ProductModelValues
 {
     public const string DifferCode = "PRODUCT_MODEL_VALUES_DIFFER";
     public const string DifferDedupeKey = "product-model-values-differ";
-    private const int ListedModels = 25;
 
     // The shared fields a model's cards can disagree on, in the warning's words.
     public const string Title = "ad";
@@ -187,7 +186,7 @@ public static class ProductModelValues
     // What one model should hold, and where its cards disagree.
     private sealed record Target(
         ProductModel Model, IReadOnlyList<Card> Cards, ProductFamilySharedFields.ModelFields Fields, string Title, string? TitleColor, string Description, bool FieldsSaved,
-        decimal? Desi, IReadOnlyList<ProductModelLinks.ModelAttributeRow> Attributes, bool AttributesDiffer, string? Chart, bool ChartDiffers, IReadOnlyList<string> Differing,
+        decimal? Desi, IReadOnlyList<ProductModelLinks.ModelAttributeRow> Attributes, bool AttributesDiffer, string? Chart, bool ChartDiffers,
         IReadOnlyList<CardOverride> Overrides, Guid? ChartAsset = null, bool AttributesSpread = false);
 
     // KATALOG-14 phase D2 (owner, 16 Nov 2026): the name and the description are the model's when every colour holds the
@@ -252,14 +251,8 @@ public static class ProductModelValues
             ? modelChart != chart || modelAsset != chartAsset
             : chart is not null || chartAsset is not null;
 
-        // KATALOG-14 phase D2: what is still worth telling the owner. A colour's own name or description is a deliberate
-        // override, a variant's own desi and a colour's own size chart are its own; what has no per-colour value (category,
-        // VAT, warranty, delivery days, the category attributes) yet differs between colours is still reported.
-        // KATALOG-14 phase D5b (owner, 17 Nov 2026): of the eight model fields only a VAT that differs between colours is
-        // worth a warning (the invoice); the others the colours take from the model, unwarned.
-        // KATALOG-14 D5 step B2b: the colours' copies are compared only while they are kept (Catalog:MirrorModelFields on, as
-        // before); off, every colour reads the model's one VAT and the copies may differ, so nothing is reported.
-        var differing = ModelFieldCopies.Written ? DifferingFields(cards).Where(field => field == Vat).ToList() : [];
+        // KATALOG-14 D5 step B2b: nothing about the colours' copies is reported any more (they are not kept, every colour reads
+        // the model's one VAT); an open warning of the tenant is resolved by the scan (ResolveDifferingAsync).
         // Owner rule "uyarı yalnız KDV farkında" (review, 18 Nov 2026): colours whose category attributes differ are counted for
         // the logs only (AttributesSpread), like the other fields that are not the VAT; no warning is opened.
         var attributesSpread = setKeys.Distinct(StringComparer.Ordinal).Skip(1).Any();
@@ -268,14 +261,12 @@ public static class ProductModelValues
         var fieldsSaved = ProductModelLinks.HoldsSavedFields(model, updatedAt);
         var attributesDiffer = !ProductModelLinks.HoldsSavedAttributes(model.AttributesSavedAt, updatedAt)
             && AttributeSetKey(snapshot.ModelAttributes.GetValueOrDefault(model.Id) ?? []) != setKeys[ProductFamilySharedFields.ModelAttributeCard(setKeys)];
-        return new Target(model, cards, fields, title, titleColor, description, fieldsSaved, desi, attributes, attributesDiffer, chart, chartDiffers, differing, overrides, chartAsset, attributesSpread);
+        return new Target(model, cards, fields, title, titleColor, description, fieldsSaved, desi, attributes, attributesDiffer, chart, chartDiffers, overrides, chartAsset, attributesSpread);
     }
 
     // Skipped: models left for the next run because their refresh failed (a lock wait timeout, a deadlock).
-    // Gaps: the models whose colours' copies differ from the model's own values (ModelMirror.ReportGapsAsync; the
-    // automatic paths only).
     // AttributesSpread: the models whose colours hold different category attributes (logged only, never warned).
-    public sealed record Outcome(int Models, int Written, IReadOnlyList<(string ModelCode, IReadOnlyList<string> Fields)> Differing, int Skipped = 0, int Gaps = 0, int AttributesSpread = 0);
+    public sealed record Outcome(int Models, int Written, int Skipped = 0, int AttributesSpread = 0);
 
     // How long the refresh's own transaction waits for a model row (and anything else) a save holds locked.
     public const string LockTimeout = "3s";
@@ -289,9 +280,8 @@ public static class ProductModelValues
     public static async Task<Outcome> RefreshAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid>? modelIds, DateTimeOffset now, CancellationToken cancellationToken, bool openDesi = true)
     {
         var ids = modelIds?.Distinct().Order().ToArray();
-        if (ids is { Length: 0 }) return new(0, 0, []);
+        if (ids is { Length: 0 }) return new(0, 0);
         int written = 0, spread = 0;
-        var differing = new List<(string, IReadOnlyList<string>)>();
         if (db.Database.CurrentTransaction is not null)
         {
             // KATALOG-14 phase D5a (review, 17 Nov 2026): the model rows are locked before their cards are read, so two
@@ -312,10 +302,9 @@ public static class ProductModelValues
                 if (Compute(snapshot, model, openDesi) is { } target)
                 {
                     if (await WriteAsync(db, target, now, cancellationToken)) written++;
-                    if (target.Differing.Count > 0) differing.Add((model.ModelCode, target.Differing));
                     if (target.AttributesSpread) spread++;
                 }
-            return new(snapshot.Models.Count, written, differing, AttributesSpread: spread);
+            return new(snapshot.Models.Count, written, AttributesSpread: spread);
         }
         ids ??= [.. await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken)];
         int count = 0, skipped = 0;
@@ -346,7 +335,6 @@ public static class ProductModelValues
                 if (target is null) continue;
                 count++;
                 if (wrote) written++;
-                if (target.Differing.Count > 0) differing.Add((target.Model.ModelCode, target.Differing));
                 if (target.AttributesSpread) spread++;
             }
             // Nothing to detach: the refresh tracks nothing (AsNoTracking reads, raw SQL, ExecuteUpdate / ExecuteDelete), and
@@ -357,7 +345,7 @@ public static class ProductModelValues
                 skipped++;
             }
         }
-        return new(count, written, differing, skipped, AttributesSpread: spread);
+        return new(count, written, skipped, AttributesSpread: spread);
     }
 
     private static bool IsDatabaseError(Exception exception) =>
@@ -413,14 +401,12 @@ public static class ProductModelValues
 
     // KATALOG-14 phase D5b: run once when the Worker starts, before it takes a job. A card the previous release linked
     // during the deploy to a model of its own although it carries a code is linked to its code's model (the reconcile,
-    // which never touches a model's brand); then a colour whose copy the previous release changed alone (VAT, category,
-    // warranty, delivery days, brand) is only reported (ModelMirror.ReportGapsAsync, review 17 Nov 2026: the automatic
-    // paths write none of the eight model fields and mark no link; "the newer card wins" is withdrawn). Returns the models
-    // whose colours differ, for the log.
-    public static async Task<IReadOnlyList<string>> AlignStaleAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    // which never touches a model's brand). The automatic paths write none of the eight model fields and mark no link
+    // (review 17 Nov 2026). KATALOG-14 D5 step B2b: the colours hold no copy of the model fields (ModelFieldCopyHold), so
+    // the copy-difference report (ModelMirror.ReportGapsAsync) is gone (29 Nov 2026).
+    public static async Task AlignStaleAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenants = await db.ProductModels.AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
-        var differing = new List<string>();
         foreach (var tenantId in tenants)
         {
             // A card the previous release linked during the deploy to a model of its own although it carries a code (its
@@ -428,88 +414,47 @@ public static class ProductModelValues
             // its code's model unless it carries another brand (a blank brand is none), else leaves it alone and opens
             // PRODUCT_MODEL_AMBIGUOUS.
             await ProductModelLinks.ReconcileTenantAsync(db, tenantId, now, cancellationToken);
-            differing.AddRange((await ModelMirror.ReportGapsAsync(db, tenantId, now, cancellationToken)).Select(x => $"{x.ModelCode} ({string.Join(", ", x.Fields)})"));
         }
-        return differing;
     }
 
-    // The backfill and the nightly scan: every model of every tenant, then one PRODUCT_MODEL_VALUES_DIFFER warning per
-    // tenant naming the models whose cards disagree (resolved when none does) and one per model whose colours' copies
-    // differ from it (ModelMirror.ReportGapsAsync). Nothing is merged or chosen for the owner and none of the eight model
-    // fields is written: the screens keep showing what they showed. Idempotent; a model a save holds locked waits for it,
-    // a model that fails is left for the next run. Returns (models, written, differing, models whose colours differ, models
-    // whose colours hold different category attributes: logged only).
-    public static async Task<(int Models, int Written, int Differing, int Gaps, int AttributesSpread)> RefreshAllAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    // The backfill and the nightly scan: every model of every tenant. Nothing is merged or chosen for the owner and none of
+    // the eight model fields is written: the screens keep showing what they showed. Idempotent; a model a save holds locked
+    // waits for it, a model that fails is left for the next run. Returns (models, written, models whose colours hold
+    // different category attributes: logged only).
+    public static async Task<(int Models, int Written, int AttributesSpread)> RefreshAllAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenants = await db.ProductModels.AsNoTracking().Select(x => x.TenantId).Distinct().ToListAsync(cancellationToken);
         tenants.AddRange((await db.OperationalIssues.AsNoTracking().Where(x => x.Code == DifferCode && x.Status != IssueStatus.Resolved && x.TenantId != null).Select(x => x.TenantId!.Value).ToListAsync(cancellationToken)).Except(tenants));
-        int models = 0, written = 0, differing = 0, gaps = 0, spread = 0;
+        int models = 0, written = 0, spread = 0;
         foreach (var tenantId in tenants)
         {
             var outcome = await RefreshTenantAsync(db, tenantId, now, cancellationToken);
             models += outcome.Models;
             written += outcome.Written;
-            differing += outcome.Differing.Count;
-            gaps += outcome.Gaps;
             spread += outcome.AttributesSpread;
         }
-        return (models, written, differing, gaps, spread);
+        return (models, written, spread);
     }
 
-    // One tenant's models and its PRODUCT_MODEL_VALUES_DIFFER warnings. KATALOG-14 phase D5b (review, 17 Nov 2026): the
-    // scan and the deploy write none of the eight model fields (no desi opened either) and mark no link; a colour whose
-    // copy differs from its model is only reported.
+    // One tenant's models. KATALOG-14 phase D5b (review, 17 Nov 2026): the scan and the deploy write none of the eight model
+    // fields (no desi opened either) and mark no link. KATALOG-14 D5 step B2b: no PRODUCT_MODEL_VALUES_DIFFER warning opens
+    // any more (the colours hold no copy of the model fields); one an earlier release left open, the tenant's
+    // (DifferDedupeKey) or a model's copy-difference one (ModelMirror.GapDedupePrefix), is resolved by a run that saw every
+    // model (a model skipped by a lock timeout leaves the tenant's warning as it is).
     public static async Task<Outcome> RefreshTenantAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var gaps = await ModelMirror.ReportGapsAsync(db, tenantId, now, cancellationToken);
         var outcome = await RefreshAsync(db, tenantId, null, now, cancellationToken, openDesi: false);
-        await RecordDifferingAsync(db, tenantId, outcome.Differing, outcome.Skipped, now, cancellationToken);
-        return outcome with { Gaps = gaps.Count };
-    }
-
-    // The warning's text. What the editor's save makes alike is said field by field: a save writes the model's shared
-    // fields and attributes to every colour; the desi only when its field is changed (editorVariantDesiUpdate keeps a
-    // colour's own desi otherwise); each colour keeps its own size chart.
-    public static string DifferSummary(IReadOnlyList<(string ModelCode, IReadOnlyList<string> Fields)> differing)
-    {
-        var byField = differing.SelectMany(x => x.Fields).GroupBy(x => x).OrderByDescending(x => x.Count()).ThenBy(x => x.Key, StringComparer.Ordinal)
-            .Select(x => $"{x.Key} {x.Count().ToString(CultureInfo.InvariantCulture)}");
-        var codes = differing.Select(x => x.ModelCode).Order(StringComparer.Ordinal).ToList();
-        var listed = string.Join(", ", codes.Take(ListedModels)) + (codes.Count > ListedModels ? $" ve {(codes.Count - ListedModels).ToString(CultureInfo.InvariantCulture)} model daha" : "");
-        var fields = differing.SelectMany(x => x.Fields).Distinct(StringComparer.Ordinal).ToList();
-        var saved = fields.Where(x => x != SizeChart && x != Desi).ToList();
-        var advice = "";
-        if (saved.Count > 0)
-            advice += $" Modeli düzenleme ekranında açıp kaydedince {(saved.Count == 1 ? saved[0] : string.Join(", ", saved.SkipLast(1)) + " ve " + saved[^1])} bütün renklerde aynı olur.";
-        if (fields.Contains(Desi))
-            advice += " Desi, düzenleme ekranında desi alanını değiştirip kaydedince bütün renklerde aynı olur.";
-        if (fields.Contains(SizeChart))
-            advice += " Beden tablosu ise her rengin kendisinindir, kaydetmek onu eşitlemez: farklı olan rengin beden tablosunu kendiniz düzeltin.";
-        return Short($"{differing.Count.ToString(CultureInfo.InvariantCulture)} modelin renk kartlarında ortak değerler birbirinden farklı ({string.Join(", ", byField)}): {listed}. Hiçbir şey birleştirilmedi; ekranlar bugünkü değeri göstermeye devam eder.{advice}", 1000);
-    }
-
-    // A model skipped by the run (a lock timeout) may still differ: the warning is resolved only by a run that saw every
-    // model.
-    private static Task RecordDifferingAsync(AppDbContext db, Guid tenantId, IReadOnlyList<(string ModelCode, IReadOnlyList<string> Fields)> differing, int skipped, DateTimeOffset now, CancellationToken cancellationToken)
-    {
         var at = now.ToUniversalTime();
-        if (differing.Count == 0 && skipped > 0) return Task.CompletedTask;
-        if (differing.Count == 0)
-            return db.Database.ExecuteSqlInterpolatedAsync($"""
+        if (outcome.Skipped == 0)
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE ops.operational_issues SET "Status" = 'Resolved', "ResolvedAt" = {at}, "LastSeenAt" = {at}
                 WHERE "TenantId" = {tenantId} AND "DedupeKey" = {DifferDedupeKey} AND "Status" <> 'Resolved'
                 """, cancellationToken);
-        var summary = DifferSummary(differing);
-        return db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.operational_issues AS i ("Id", "TenantId", "DedupeKey", "Code", "Summary", "Status", "FirstSeenAt", "LastSeenAt", "OccurrenceCount", "ResolvedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, {DifferDedupeKey}, {DifferCode}, {summary}, 'Open', {at}, {at}, 1, NULL)
-            ON CONFLICT ("TenantId", "DedupeKey") DO UPDATE SET
-                "Summary" = EXCLUDED."Summary",
-                "LastSeenAt" = EXCLUDED."LastSeenAt",
-                "OccurrenceCount" = i."OccurrenceCount" + CASE WHEN i."Status" = 'Resolved' THEN 1 ELSE 0 END,
-                "Status" = CASE WHEN i."Status" = 'Resolved' THEN 'Open' ELSE i."Status" END,
-                "ResolvedAt" = NULL
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE ops.operational_issues SET "Status" = 'Resolved', "ResolvedAt" = {at}, "LastSeenAt" = {at}
+            WHERE "TenantId" = {tenantId} AND "Code" = {DifferCode} AND "DedupeKey" LIKE {ModelMirror.GapDedupePrefix + "%"} AND "Status" <> 'Resolved'
             """, cancellationToken);
+        return outcome;
     }
 
     // KATALOG-14 phase C (editor read): the model record's fields when they are the cards' own: every card of the family

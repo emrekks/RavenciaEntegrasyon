@@ -691,25 +691,25 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   sayfa/satır sırası, sonra renk anahtarı, dış kimlik ve kart kimliği; aynı katalog sıfırdan iki kez çekilirse aynı model
   oluşur (`ProductModelLinks.cs:558-570` `FirstBroughtIn`; `ProductModelValues.cs` `ModelDesi`).
 - **Otomatik yollar** (deploy yenilemesi, Worker açılış geçişi, gece model taraması) bu sekiz alanın hiçbirini yazmaz ve
-  pazaryeri bağlarını işaretlemez. Kopyası modelinkinden farklı kalmış bir rengi (KDV, kategori, garanti, teslimat ya da marka)
-  model başına bir `PRODUCT_MODEL_VALUES_DIFFER` uyarısıyla bildirir; farkı yalnız sahibin kaydı kapatır
-  (uyarı yalnız KDV farkında: renklerin kategori özellikleri farklıysa uyarı açılmaz, yalnız loglarda sayılır)
-  (`ModelMirror.cs` `ReportGapsAsync`).
+  pazaryeri bağlarını işaretlemez. Kart kopyaları yazılmadığı ve okunmadığı için kopya-model farkı aranmaz ve uyarı açılmaz
+  (eski `ReportGapsAsync` 29 Kas 2026'da kaldırıldı; daha önce açılmış `product-model-gap:` uyarısını gece taraması kapatır);
+  renklerin kategori özellikleri farklıysa uyarı açılmaz, yalnız loglarda sayılır.
 - **Eşzamanlı kayıt**: model alanı veren kayıt, kart yazmadan önce ilgili model satırlarını kimlik sırasıyla kilitler; iki
   kardeş renk kaydı sırayla çalışır. Yine de kilitlenme (deadlock) olursa Toplu Değer Ata ve Excel modeli "İşlem sırasında başka
   bir kayıtla değişti" diye atlar, pazaryeri çekimi modeli yeniden dener (`ProductModelLinks.cs:200-215`
   `LockPendingModelsAsync`; `CatalogImportService.ProductImport.cs:576-583`). Model satırını bekleyen kayıt en çok 30 sn bekler
   (55P03); editör (Yeni Ürün dahil) ve diğer API yolları bunu `SAVE_CONFLICT_RETRY` 409 "Tekrar deneyin" diye yanıtlar, 500 değil
   (`CatalogService.SaveConflict`, `ApiExceptionHandler`).
-- Kart ve varyantlardaki eski sütunlar modelin **kopyasıdır**; anahtar kapalı olduğu için artık yazılmaz (açık konum geri
-  alma güvencesidir); hiçbir okuyucu onları okumaz. Yeni model açan yollar da (uzlaştırma, kodu silinen kartın kendi modeli, Marka Listesi
-  sıfırlaması) kartın kopyasını değil kartın bulunduğu modelin değerlerini alır; Worker garanti geçişi modele bakar.
-- **Kopyaları yazmak bir anahtardır** (D5 B2b, `Catalog:MirrorModelFields`, API ve Worker `appsettings.json`, 28 Kas 2026'den
-  beri `false`): kapalıyken hiçbir kayıt yedi alanın kart/varyant kopyasını yazmaz (yeni kartın açıklaması sütun NOT NULL olduğu
-  için yazılır); ad ve marka iki konumda da yazılır. Yazıcılar (düzenleyici, Excel, dosya ve pazaryeri içe aktarımı, Toplu
-  Değer Ata) yükledikleri kartı ve varyantı modelin değerleriyle karşılaştırır (`EffectiveCatalog.RebaseAsync`): bayat bir
-  kopyaya eşit ama modelden farklı değer de yazılır. Pazaryeri bağları iki konumda aynı işaretlenir, yani aynı gönderimler
-  sıraya girer. Flip ve geri alma: `RUNBOOK-GERI-ALMA.md` bölüm 12.
+- Kart ve varyantlardaki eski sütunlar modelin **kopyasıdır**; hiçbir kayıt onları yazmaz (D5 B2b, `ModelFieldCopyHold`;
+  yeni kartın açıklaması sütun NOT NULL olduğu için yazılır) ve hiçbir okuyucu onları okumaz. Ad ve marka kartta yazılmaya
+  devam eder. Kopyaları yeniden yazdıran `Catalog:MirrorModelFields` anahtarı (28 Kas 2026'dan beri kapalı) 29 Kas 2026'da
+  kaldırıldı. Yeni model açan yollar da (uzlaştırma, kodu silinen kartın kendi modeli, Marka Listesi sıfırlaması) kartın
+  kopyasını değil kartın bulunduğu modelin değerlerini alır; Worker'ın günlük garanti kontrolü modele bakarak yalnız sayar,
+  hiçbir şey yazmaz (`ProductWarranty.CountEmptyAsync`).
+- Yazıcılar (düzenleyici, Excel, dosya ve pazaryeri içe aktarımı, Toplu Değer Ata) yükledikleri kartı ve varyantı modelin
+  değerleriyle karşılaştırır (`EffectiveCatalog.RebaseAsync`): bayat bir kopyaya eşit ama modelden farklı değer de yazılır.
+  Modelin aldığı alan için modelin bütün renklerinin pazaryeri bağları "düzenlendi" işaretlenir. Geri alma:
+  `RUNBOOK-GERI-ALMA.md` bölüm 12.
 - Yedi alanın kart/varyant kopyasını hiçbir okuyucu okumaz (D5 B2a): Excel ürün
   dosyası dışa aktarımı (KDV, marka, kategori sütunları ve marka/kategori süzgeci), editör kaydının "KDV Oranı Gerekli",
   "KDV Dahil mi" ve zorunlu garanti/teslimat denetimi ile değer verilmeyince korunan KDV dahil/hariç bilgisi, pazaryeri
@@ -719,9 +719,11 @@ kelimesiyle değişir ("Kadın Bordo …" → "Kadın Siyah …"). Kategori öze
   (`StaleCardCopyReadersPostgreSqlTests`). Canlı doğrulama (salt okunur): her alanda kopya-model farkı 0 (27 Kas 2026; ad
   hariç, ad kartındır).
 
-**Model kaydı aşamaları (KATALOG-14)**: D1–D4, D5 A ve D5 B canlıda (`a9b91498e`; model tek kaynak, kopyalar ayna). Kalanlar
-plandır, yapılmadı: **B2** kopyaların yazılmasını durdurmak, **C** kart sütunlarını düşürmek. C geri alınamaz ve sahibin
-ayrı onayını ister.
+**Model kaydı aşamaları (KATALOG-14)**: D1–D4, D5 A, D5 B1, B2a (okuyucular modelde) ve B2b (kopyalar yazılmaz; anahtarı
+29 Kas 2026'da kaldırıldı) tamam. Kalan: **C** kart sütunlarını düşürmek (sahip onayı 29 Kas 2026). C henüz yapılmadı, çünkü
+kart sütunları yazma kanalının taşıyıcısıdır (aşağıda "B2 sırası"); önce bütün yazıcılar değeri doğrudan modele vermeli, sonra
+iki sürümde (sütunları eşlemeyen kod, ardından silen migration) düşürülür. C geri alınamaz: geri dönüş veritabanı yedeği +
+önceki sürümdür (`RUNBOOK-GERI-ALMA.md` bölüm 12).
 **B1 (her kartın bir modeli var)**: kart kodlu ise markasının o koddaki modeline, kodsuzsa (taslak dahil) kendi modeline
 (`#<kart kimliği>`) bağlıdır. Yeni kart kaydedilirken modeli aynı kayıtta, karttan önce yazılır; kodu silinen kart doğrudan
 kendi modeline geçer (`ProductModelLinks.GiveNewCardsModels`, `GiveOwnModelsAsync`). Veritabanında
@@ -733,14 +735,13 @@ kayıt noktasına dönüp yeniden dener ve modeli korur, üç denemede de redded
 kartları siler; Marka Listesi sıfırlaması kartları önce modelden ayırır (`PanelFactoryResetInventory.Detaches`). Migration
 modelsiz kart bulursa sayısını yazıp hiçbir şeyi değiştirmeden durur (`RUNBOOK-GERI-ALMA.md`).
 **B2 sırası**: B2a (okuyucular modele, yukarıda) önce tek başına canlıya çıkar; B2b (yazmayı bırakmak) ancak B2a canlıda
-oturduktan sonra gelir, çünkü B2b geri alınırsa dönülen sürüm kopyalardan okumamalıdır. B2b'nin işi: bugün kart sütunu
-modele giden **yazma kanalıdır** (yazıcı kart sütununu değiştirir, `ProductModelLinks` kaydetme kancası değişikliği okuyup
+oturduktan sonra gelir, çünkü B2b geri alınırsa dönülen sürüm kopyalardan okumamalıdır (ikisi de canlıda). Kart sütunu
+(bellekteki özelliği, EF değişiklik izi) bugün de modele giden **yazma kanalıdır** (yazıcı kart sütununu değiştirir, `ProductModelLinks` kaydetme kancası değişikliği okuyup
 `ModelMirror` ile modele ve bütün renklere yazar; editörün `WriteFieldsAsync` geçişi ve kardeş renk yayılımı, Toplu Değer
-Ata ve Excel yüklemesinin "değişti mi" karşılaştırmaları, Ürün Hareketleri kaydı da kart sütunundan okur). B2b bu kanalı
-modele göre kurar (yazıcı değeri modele verir, karşılaştırma modelin değeriyle yapılır, geçmiş model değişikliğinden
-yazılır), uzlaştırmanın yeni model açarken kartın değerini değil bulunduğu modelin değerini almasını sağlar ve yalnız
-kopya farkını ölçen denetimleri (`ModelMirror.ReportGapsAsync`, model yenilemesinin renkler arası KDV farkı) emekliye
-ayırır. **Marka** kopya değildir: kartın `BrandId` alanı modele bağlanma anahtarıdır (uzlaştırma, `ProductFamilyScope`),
+Ata ve Excel yüklemesinin "değişti mi" karşılaştırmaları, Ürün Hareketleri kaydı da kart sütunundan okur). B2b bu kanalda
+karşılaştırmayı modelin değeriyle yapar (`EffectiveCatalog.RebaseAsync`), değeri sütuna yazmaz (`ModelFieldCopyHold`),
+uzlaştırmanın yeni model açarken bulunduğu modelin değerini almasını sağlar ve kopya farkını ölçen denetimleri emekliye
+ayırdı. **Marka** kopya değildir: kartın `BrandId` alanı modele bağlanma anahtarıdır (uzlaştırma, `ProductFamilyScope`),
 yazılmaya devam eder. **Açıklama ve desi** B2a ile modelden okunur (yukarıda). **Ad** kartındır (sahip kararı, 27 Kas
 2026): her renk kartının adı kendi sütunudur, okuyucular ve SQL arama/sıralama onu okur; B2 adı türetmez, yeniden yazmaz.
 

@@ -288,8 +288,11 @@ function returnSummary({ url }) {
   const platformCounts = {}
   for (const item of current) platformCounts[item.platformCode] = (platformCounts[item.platformCode] ?? 0) + 1
   const platforms = [...new Set(returns.map(item => item.platformCode))].map(code => ({ platformCode: code, displayName: platformNames[code] ?? code }))
+  // The Aksiyon Bekleyen tab's count per platform: the cards the tab count counts.
+  const actionRequiredPlatforms = {}
+  for (const item of returns) if (returnGroup(item.status) === 'ACTION_REQUIRED') actionRequiredPlatforms[item.platformCode] = (actionRequiredPlatforms[item.platformCode] ?? 0) + 1
   return {
-    tabCounts, platforms, cargoProviders: [], reasons: [], invoiceStatuses: [], unfilteredCount: current.length, platformCounts, cargoCounts: {}, reasonCounts: {}, invoiceStatusCounts: {},
+    tabCounts, platforms, cargoProviders: [], reasons: [], invoiceStatuses: [], unfilteredCount: current.length, platformCounts, cargoCounts: {}, reasonCounts: {}, invoiceStatusCounts: {}, actionRequiredPlatforms,
     metrics: { rejectedAwaitingCargo: 1, rejectedCargoUnknown: 0, todayApproved: 2, todayRejected: 0 }
   }
 }

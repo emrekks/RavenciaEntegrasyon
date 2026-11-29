@@ -564,10 +564,13 @@ internal sealed partial class ReturnQueryService
         var everyTab = string.IsNullOrEmpty(tab) || tab == "ALL";
 
         var counted = await ScanReturnCardsAsync(tenantId, options, applyTab: false, applyRefinements: true, columns, cancellationToken);
+        var actionByPlatform = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var card in counted.Cards)
         {
             counts["ALL"]++;
-            counts[ReturnTabGroup(card.Status)]++;
+            var cardTab = ReturnTabGroup(card.Status);
+            counts[cardTab]++;
+            if (cardTab == "ACTION_REQUIRED") AddPlatform(actionByPlatform, card.PlatformCode, 1);
         }
         var metrics = await ReturnMetricsAsync(tenantId, counted, cancellationToken);
 
@@ -606,7 +609,7 @@ internal sealed partial class ReturnQueryService
         var reasonCounts = CountBy(card => Matches(card, options with { ReasonKey = null }) && InvoiceMatches(card), card => ReturnReasonKey(card.ReasonCode, card.ReasonText));
         var invoiceCounts = CountBy(card => Matches(card, options), card => labels.GetValueOrDefault(card.ClaimId));
         return new(counts, platforms.Select(code => new ReturnPlatformOption(code, platformNames[code])).ToList(), cargo,
-            reasons.Select(reason => reasonSources[reason]).ToList(), invoiceStatuses, listed.Cards.Count, platformCounts, cargoCounts, reasonCounts, invoiceCounts, metrics);
+            reasons.Select(reason => reasonSources[reason]).ToList(), invoiceStatuses, listed.Cards.Count, platformCounts, cargoCounts, reasonCounts, invoiceCounts, metrics, ByPlatformCode(actionByPlatform));
     }
 
     // 00:00 today in Istanbul (UTC+3 all year), as an instant.

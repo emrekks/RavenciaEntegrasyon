@@ -254,9 +254,6 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         AddSeed(db, seed);
-        // KATALOG-14 D5 step B2b: the state before the backfill migration (which reads the cards' copies) is one the copies
-        // were kept in, whatever the run's position.
-        var copies = ModelFieldCopies.Use(true);
         var a1 = AddCard(db, seed, seed.Ravencia, "MZ056", "Gri", "Kadın Gri Bluz", 0);
         var a2 = AddCard(db, seed, seed.Ravencia, "mz056", "Lacivert", "Kadın Lacivert Bluz", 1);
         var a3 = AddCard(db, seed, seed.Ravencia, "MZ056", "Zümrüt", "Kadın Lacivert Bluz", 2);
@@ -266,8 +263,13 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         var turkish = AddCard(db, seed, seed.Ravencia, "TYBCamKırıgı", "Beyaz", "Kadın Beyaz Bluz", 6);
         var other = AddCard(db, seed, seed.Ravencia, "ŒUVRE-1", "Beyaz", "Kadın Beyaz Gömlek", 7);
         await db.SaveChangesAsync();
-        // The backfill and the application's reconcile below run in the run's own position.
-        copies.Dispose();
+        // KATALOG-14 D5 step B2b: the state before the backfill migration (which reads the cards' and variants' copies, which
+        // no save writes any more) gets the copies a release of that time wrote: each card's and variant's given values.
+        foreach (var card in db.ChangeTracker.Entries<Product>().Select(x => x.Entity).ToList())
+            await db.Products.Where(x => x.Id == card.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, card.VatRate).SetProperty(x => x.VatInclusion, card.VatInclusion)
+                .SetProperty(x => x.CategoryId, card.CategoryId).SetProperty(x => x.WarrantyMonths, card.WarrantyMonths).SetProperty(x => x.DeliveryDays, card.DeliveryDays));
+        foreach (var variant in db.ChangeTracker.Entries<ProductVariant>().Select(x => x.Entity).ToList())
+            await db.ProductVariants.Where(x => x.Id == variant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, variant.Desi));
         db.ChangeTracker.Clear();
         var applicationLinks = await LinksAsync(db, seed.Tenant.Id);
 

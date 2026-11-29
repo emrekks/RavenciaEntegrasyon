@@ -45453,6 +45453,16 @@
                 "$ref": "#/components/schemas/ReturnMetricCounts"
               }
             ]
+          },
+          "actionRequiredPlatforms": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },
