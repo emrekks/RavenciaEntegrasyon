@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type as typeInto } from '../../test/render'
 import { formatHours, formatPercent, type ReportGroup, type ReportInventory, type ReportSales, type ReportSummary } from './report-format'
 
@@ -163,7 +163,13 @@ const tipOf = (page: HTMLElement, card: string, label: string) => [...heroCard(p
 const cargoTip = (page: HTMLElement) => [...page.querySelectorAll('.reports-costlines li')].find(line => line.textContent?.startsWith('Kargo'))?.querySelector('.reports-hover-tip')?.textContent
 const bridgeRows = (page: HTMLElement) => [...page.querySelectorAll('.reports-bridge > li')].map(row => `${row.querySelector('.reports-bridge-label')?.textContent ?? ''} ${row.querySelector('b')?.textContent ?? ''}`)
 
-afterEach(() => { act(() => root?.unmount()); client?.clear(); container?.remove(); requests.length = 0; adReports.current = { reports: [], stores: [{ connectionId: 'c1', storeName: 'Ravencia Trendyol' }], totals: null } })
+// The page works its periods out from today in Istanbul, so every test runs on one pinned clock (only Date is faked, the
+// timers stay real): a day on which no two ready periods cover the same days. On the wall clock the suite failed on the
+// 30th of a month in Istanbul (Bu Ay and Son 30 Gün are then the same days, so the click asks for nothing new) and around
+// midnight on a UTC runner. The tests that need another day set their own.
+const pinnedNow = '2026-11-20T09:30:00+03:00'
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(pinnedNow)) })
+afterEach(() => { act(() => root?.unmount()); client?.clear(); container?.remove(); requests.length = 0; adReports.current = { reports: [], stores: [{ connectionId: 'c1', storeName: 'Ravencia Trendyol' }], totals: null }; vi.useRealTimers() })
 
 describe('ReportsPage', () => {
   it('asks for the last 30 days and shows the overview: the six figures, the costs, the bridge, the days and the metric cards', async () => {
@@ -895,11 +901,36 @@ describe('ReportsPage', () => {
     expect(preset('Son 30 Gün').getAttribute('aria-pressed')).toBe('true')
     await act(async () => { preset('Bu Ay').click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
-    const now = new Date()
-    const first = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
-    expect(requests.at(-1)).toContain(`dateFrom=${first}`)
+    // 20 November in Istanbul: Son 30 Gün is 22 October – 20 November, Bu Ay 1–20 November.
+    expect(requests.filter(path => path.startsWith('/reports/sales?'))).toEqual(['/reports/sales?dateFrom=2026-10-22&dateTo=2026-11-20', '/reports/sales?dateFrom=2026-11-01&dateTo=2026-11-20'])
     expect(preset('Bu Ay').getAttribute('aria-pressed')).toBe('true')
     expect(preset('Son 30 Gün').getAttribute('aria-pressed')).toBe('false')
+  })
+
+  // The ready periods follow Istanbul's day whatever the device's clock (TZ=UTC on the CI runners): just after midnight in
+  // Istanbul it is still the day before in UTC. Each case is the report the page asks for after the click.
+  it.each([
+    // 30 November 00:33 in Istanbul (29 November in UTC): Bu Ay and Son 30 Gün cover the same days; the click asks for
+    // nothing new, and the clicked one is marked.
+    { now: '2026-11-29T21:33:00Z', label: 'Bu Ay', range: '2026-11-01&dateTo=2026-11-30', initial: '2026-11-01&dateTo=2026-11-30' },
+    { now: '2026-11-29T21:33:00Z', label: 'Dün', range: '2026-11-29&dateTo=2026-11-29', initial: '2026-11-01&dateTo=2026-11-30' },
+    // 1 December 00:30 in Istanbul (30 November in UTC): a new month.
+    { now: '2026-11-30T21:30:00Z', label: 'Bu Ay', range: '2026-12-01&dateTo=2026-12-01', initial: '2026-11-02&dateTo=2026-12-01' },
+    { now: '2026-11-30T21:30:00Z', label: 'Geçen Ay', range: '2026-11-01&dateTo=2026-11-30', initial: '2026-11-02&dateTo=2026-12-01' },
+    { now: '2026-11-30T21:30:00Z', label: 'Bugün', range: '2026-12-01&dateTo=2026-12-01', initial: '2026-11-02&dateTo=2026-12-01' },
+    // 1 January 2027 00:30 in Istanbul (31 December 2026 in UTC): a new year.
+    { now: '2026-12-31T21:30:00Z', label: 'Bu Yıl', range: '2027-01-01&dateTo=2027-01-01', initial: '2026-12-03&dateTo=2027-01-01' },
+    { now: '2026-12-31T21:30:00Z', label: 'Geçen Ay', range: '2026-12-01&dateTo=2026-12-31', initial: '2026-12-03&dateTo=2027-01-01' },
+    { now: '2026-12-31T21:30:00Z', label: 'Bu Hafta', range: '2026-12-28&dateTo=2027-01-01', initial: '2026-12-03&dateTo=2027-01-01' },
+  ])('asks for $label from Istanbul\'s day at $now', async ({ now, label, range, initial }) => {
+    vi.setSystemTime(new Date(now))
+    const page = await open()
+    const preset = (name: string) => [...page.querySelectorAll<HTMLButtonElement>('[aria-label="Hazır dönemler"] button')].find(button => button.textContent === name)!
+    expect(requests.filter(path => path.startsWith('/reports/sales?'))).toEqual([`/reports/sales?dateFrom=${initial}`])
+    await act(async () => { preset(label).click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    expect(requests.filter(path => path.startsWith('/reports/sales?')).at(-1)).toBe(`/reports/sales?dateFrom=${range}`)
+    expect([...page.querySelectorAll('[aria-label="Hazır dönemler"] button[aria-pressed="true"]')].map(button => button.textContent)).toEqual([label])
   })
 
   it('picks a custom range day by day: the first day stays picked until the second one asks for the range', async () => {
