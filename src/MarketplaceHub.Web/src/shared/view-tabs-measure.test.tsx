@@ -135,43 +135,35 @@ describe('ViewTabsWithMore measuring', () => {
     })
   })
 
-  // Equal tabs: when all tabs fit at the widest one's width in the normal look, the row is shared equally (CSS: .is-equal).
-  // Otherwise the tabs keep their own widths (looks, then Diğer for the true overflow); equal width never costs either.
-  describe('equal tabs', () => {
+  // Tabs always keep their own (natural) width, left-aligned, however wide the bar is.
+  describe('natural widths', () => {
     const row = () => document.querySelector<HTMLElement>('[role=tablist]')!
-    it('gives every tab the width of the widest and marks the row as equal when all fit that way', () => {
-      layout({ width: 700 })
-      render(ui('a', { a: 1000 })) // that tab is 130 px, the others 100: five equal tabs need 650
-      expect(row().classList.contains('is-equal')).toBe(true)
-      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('130px')
+    it('keeps every tab at its intrinsic width, left-aligned, in a very wide bar', () => {
+      layout({ width: 1638 })
+      render(ui('a', { a: 1000 })) // that tab is 130 px, the others 100
       expect(names()).toHaveLength(5)
       expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
+      expect(row().className).not.toMatch(/is-compact|is-no-icons|is-equal/)
+      expect(row().getAttribute('style')).toBeNull()
+      expect([...row().querySelectorAll<HTMLElement>(':scope > [role=tab]')].map(tab => tab.getBoundingClientRect().width)).toEqual([130, 100, 100, 100, 100])
+      // No rule of the tab styles lets a tab grow or centres the row's content.
+      const rules = [...tabStyles.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => /rv-view-tabs/.test(match[1]) && !/rv-view-tabs-menu|ss-seg/.test(match[1]))
+      for (const [, selector, body] of rules) { expect(body, selector).not.toMatch(/flex:\s*1|flex-grow:\s*[1-9]/); if (!selector.includes('>')) expect(body, selector).not.toMatch(/justify-content/) }
     })
-    it('keeps natural widths in the normal look when only equal widths would not fit', () => {
-      layout({ width: 600 }) // natural 530 fits, five equal 130 px tabs need 650
-      render(ui('a', { a: 1000 }))
-      expect(row().classList.contains('is-equal')).toBe(false)
-      expect(row().className).not.toContain('is-compact')
-      expect(row().style.getPropertyValue('--rv-tab-min')).toBe('')
-      expect(names()).toHaveLength(5)
-      expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
-    })
-    it('goes through the looks with natural widths, never equal ones, when the normal look does not fit', () => {
+    it('goes through the looks with natural widths when the normal look does not fit', () => {
       layout({ width: 420 })
       render(ui())
       expect(row().className).toContain('is-compact')
-      expect(row().classList.contains('is-equal')).toBe(false)
       expect(names()).toHaveLength(5)
     })
-    it('keeps the selected tab and natural widths when Diğer is needed', () => {
+    it('keeps the selected tab when Diğer is needed', () => {
       layout({ width: 270 })
       render(ui('e'))
       expect(names()).toEqual(['A3', 'B3', 'E3'])
-      expect(row().classList.contains('is-equal')).toBe(false)
       expect(document.querySelector('.rv-view-tabs-more')).not.toBeNull()
     })
-    // Reference for natural widths only (tab 100 / 80 / 60 px plus 10 px per extra count digit, Diğer as wide as a tab).
-    function naturalOnly(width: number, counts: Record<string, number>) {
+    // Reference (tab 100 / 80 / 60 px plus 10 px per extra count digit, Diğer as wide as a tab).
+    function reference(width: number, counts: Record<string, number>) {
       const digits = (value: string) => String(counts[value] ?? 3).length
       const stageWidth = (value: string, stage: number) => [100, 80, 60][stage] + (digits(value) - 1) * 10
       const keys = ['a', 'b', 'c', 'd', 'e']
@@ -180,17 +172,17 @@ describe('ViewTabsWithMore measuring', () => {
       for (let count = 4; count >= 1; count -= 1) if (keys.slice(0, count).reduce((sum, key) => sum + stageWidth(key, 2), 0) + 60 <= width) { shown = count; break }
       return { stage: 2, shown }
     }
-    it('never adds a tighter look or a Diğer that natural widths would not need', () => {
+    it('moves a tab under Diğer or tightens the look only when the natural widths need it', () => {
       for (const counts of [{}, { a: 1000 }, { c: 99, e: 1000 }, { b: 12345 }] as Record<string, number>[]) {
         for (let width = 180; width <= 800; width += 20) {
           cleanup(); vi.restoreAllMocks()
           layout({ width })
           render(ui('a', counts))
-          const expected = naturalOnly(width, counts)
+          const expected = reference(width, counts)
           const className = row().className
           const stage = className.includes('is-no-icons') ? 2 : className.includes('is-compact') ? 1 : 0
           const message = `${JSON.stringify(counts)} at ${width}`
-          if (row().classList.contains('is-equal')) { expect(stage, message).toBe(0); expect(names().length, message).toBe(5) } else { expect(stage, message).toBe(expected.stage) }
+          expect(stage, message).toBe(expected.stage)
           expect(names().length, message).toBe(expected.shown)
         }
       }
