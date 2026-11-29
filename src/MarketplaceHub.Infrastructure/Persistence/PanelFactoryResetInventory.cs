@@ -123,7 +123,7 @@ public static class PanelFactoryResetInventory
 
         // catalog: options, products and what hangs on them
         D("catalog.product_options", Options), D("catalog.product_option_values", Options), D("catalog.variant_option_values", Options),
-        D("catalog.products", Products), D("catalog.product_models", Products), D("catalog.product_model_attributes", Products), D("catalog.product_model_size_charts", Products), D("catalog.product_variants", Products), D("catalog.product_media", Products),
+        D("catalog.products", Products), D("catalog.product_models", Products), D("catalog.product_model_attributes", Products), D("catalog.product_model_size_charts", Products), D("catalog.product_field_copies_archive", Products), D("catalog.product_variants", Products), D("catalog.product_media", Products),
         D("catalog.product_attribute_assignments", Products), D("catalog.product_size_charts", Products),
         D("catalog.marketplace_product_links", Products), D("catalog.marketplace_model_links", Products), D("catalog.marketplace_variant_links", Products), D("catalog.marketplace_listing_states", Products), D("catalog.marketplace_known_listing_values", Products),
         D("catalog.external_identifier_aliases", Products), D("catalog.channel_listing_profiles", Products), D("catalog.channel_listing_attributes", Products),
@@ -239,6 +239,12 @@ public static class PanelFactoryResetInventory
 
     // Tenant settings that hold history rather than configuration.
     public static readonly string[] HistorySettingKeys = ["invoice-workspace-hidden-packages"];
+
+    // Tables listed above that a later release's migration creates, so a database may not have them yet. KATALOG-14 D5
+    // step C: release 2b creates catalog.product_field_copies_archive; this release (2a) already classifies it, so a reset
+    // still runs with this code on a 2b database (the deploy overlap, a code-only rollback 2b -> 2a). A table missing from
+    // the database is simply not in the plan (BuildPlan reads the tables that exist). Release 2b empties this list.
+    public static readonly string[] CreatedByALaterRelease = ["catalog.product_field_copies_archive"];
 
     // The schemas a reset inspects for tables.
     public static readonly string[] Schemas = ["billing", "catalog", "dashboard", "iam", "integration", "inventory", "ops", "sales", "public"];
