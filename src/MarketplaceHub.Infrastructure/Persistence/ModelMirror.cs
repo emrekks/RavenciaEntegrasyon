@@ -59,7 +59,7 @@ public static class ModelMirror
 
     private sealed record Values(string Title, string? TitleColor, string Description, decimal? VatRate, string? VatInclusion, Guid? CategoryId, int? WarrantyMonths, int? DeliveryDays, decimal? Desi, Guid? BrandId);
 
-    private sealed record CardRow(Guid Id, string Title, string Description, string? Color);
+    private sealed record CardRow(Guid Id, string Title, string? Color);
 
     // The save's changes (ProductModelLinks.Pending.FieldChanges of one tenant), in the save's transaction.
     public static async Task ApplyAsync(AppDbContext db, Guid tenantId, IReadOnlyDictionary<Guid, FieldChange> changes, DateTimeOffset now, CancellationToken cancellationToken)
@@ -130,7 +130,7 @@ public static class ModelMirror
                 value => value.Item2 is null ? value.Item1.Trim() : TitleKey(value.Item1, value.Item2, colors), (target.Title, target.TitleColor),
                 (v, x) => v with { Title = Short(x.Item1.Trim(), 320), TitleColor = x.Item2 is { } color && ProductFamilyNewColorCard.HasColorWord(x.Item1, color) ? Short(color.Trim(), 120) : null },
                 unknown: x => string.IsNullOrWhiteSpace(x.Change.TitleText ?? x.Card.Title));
-            Take(ProductModelValues.Description, x => x.Description, x => x.Change.DescriptionText ?? x.Card.Description, value => value.Trim(), target.Description, (v, x) => v with { Description = x }, unknown: x => string.IsNullOrWhiteSpace(x.Change.DescriptionText ?? x.Card.Description));
+            Take(ProductModelValues.Description, x => x.Description, x => x.Change.DescriptionText ?? "", value => value.Trim(), target.Description, (v, x) => v with { Description = x }, unknown: x => string.IsNullOrWhiteSpace(x.Change.DescriptionText));
             Take(ProductModelValues.Vat, x => x.Vat, x => (x.Change.VatRate, x.Change.VatInclusion), value => $"{value.VatRate?.ToString("0.####", CultureInfo.InvariantCulture)}|{value.VatInclusion?.ToUpperInvariant()}", (target.VatRate, target.VatInclusion), (v, x) => v with { VatRate = x.VatRate, VatInclusion = x.VatInclusion }, unknown: x => x.Change.VatRate is null);
             Take(ProductModelValues.Category, x => x.Category, x => x.Change.CategoryId, value => $"{value}", target.CategoryId, (v, x) => v with { CategoryId = x }, unknown: x => x.Change.CategoryId is null);
             // An emptied warranty (a draft saved with it emptied, 15-16 Nov 2026) is "not filled", not a value: it neither moves the
@@ -239,12 +239,12 @@ public static class ModelMirror
     private static async Task<List<CardRow>> CardsAsync(AppDbContext db, Guid tenantId, Guid modelId, CancellationToken cancellationToken)
     {
         var cards = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.FamilyId == modelId)
-            .Select(x => new { x.Id, x.Title, x.Description, x.CreatedAt }).ToListAsync(cancellationToken);
+            .Select(x => new { x.Id, x.Title, x.CreatedAt }).ToListAsync(cancellationToken);
         var ids = cards.Select(x => x.Id).ToArray();
         var signatures = (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId))
                 .Select(x => new { x.ProductId, x.SortOrder, x.Id, x.OptionSignature }).ToListAsync(cancellationToken))
             .ToLookup(x => x.ProductId);
-        var rows = cards.Select(x => (Row: new CardRow(x.Id, x.Title, x.Description,
+        var rows = cards.Select(x => (Row: new CardRow(x.Id, x.Title,
             signatures[x.Id].OrderBy(v => v.SortOrder).ThenBy(v => v.Id).Select(v => ProductFamilyColorOrder.ColorOf(v.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color))), x.CreatedAt));
         // In the order they were brought in (ProductModelLinks.FirstBroughtIn): a new model's desi comes from the first one.
         return [.. ProductModelLinks.FirstBroughtIn(db, rows, x => x.Row.Id, x => x.CreatedAt, x => x.Row.Color, await ProductModelLinks.ExternalIdsAsync(db, tenantId, ids, cancellationToken)).Select(x => x.Row)];

@@ -142,6 +142,9 @@ internal static partial class JobGolden
                 .MakeGenericMethod(entity.ClrType).Invoke(null, [db, tenantId])!;
             if (rows.Count == 0) continue;
             var properties = entity.GetProperties().Where(property => property.PropertyInfo is not null && !MeasurementOnly.Contains($"{entity.ClrType.Name}.{property.Name}"))
+                .Select(property => (property.Name, Key: property.IsPrimaryKey()))
+                // KATALOG-14 D5 step C: a card's model fields are not mapped any more; the golden keeps them as every reader sees them.
+                .Concat(entity.ClrType == typeof(Product) ? CardModelFields.Select(name => (Name: name, Key: false)) : [])
                 .OrderBy(property => property.Name, StringComparer.Ordinal).ToList();
             tables.Add(new
             {
@@ -172,19 +175,22 @@ internal static partial class JobGolden
     private static string SortKey(string text, IReadOnlyDictionary<Guid, string> known) =>
         GuidPattern().Replace(text, match => known.TryGetValue(Guid.Parse(match.Value), out var name) ? name : "#");
 
-    private static JsonObject Row(object row, IEnumerable<IProperty> properties)
+    private static readonly string[] CardModelFields = ["Description", "CategoryId", "VatRate", "VatInclusion", "WarrantyMonths", "DeliveryDays"];
+
+    // Read by name from the row as it was read (a card or variant is its CatalogCard / CatalogVariant, EffectiveCatalog).
+    private static JsonObject Row(object row, IEnumerable<(string Name, bool Key)> properties)
     {
         var json = new JsonObject();
         foreach (var property in properties)
         {
-            var value = property.PropertyInfo!.GetValue(row);
+            var value = row.GetType().GetProperty(property.Name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(row);
             // A run's duration is measured on the real clock (a stopwatch): only whether it was written is pinned.
             json[property.Name] = property.Name.EndsWith("Hash", StringComparison.Ordinal) && value is string { Length: > 0 }
                 ? JsonValue.Create("<hash>")
                 : property.Name.EndsWith("DurationMs", StringComparison.Ordinal) && value is not null
                     ? JsonValue.Create("<duration>")
                     // A database sequence (an audit row's number) depends on every test that ran before.
-                    : property.IsPrimaryKey() && value is long or int
+                    : property.Key && value is long or int
                         ? JsonValue.Create("<sequence>")
                         : Value(value);
         }

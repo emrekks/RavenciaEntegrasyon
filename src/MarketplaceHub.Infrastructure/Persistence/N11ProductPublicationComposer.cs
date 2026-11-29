@@ -52,7 +52,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
         var brandName = attributeContext.BrandName;
         var remoteCategoryId = attributeContext.RemoteCategoryId;
 
-        var variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var variants = await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && x.ProductId == productId && x.Status != ProductStatus.Archived).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (variants.Count == 0) return Fail("PRODUCT_VARIANT_REQUIRED", "Yayın için en az bir etkin varyant gerekir.");
         // A variant already live on n11 (live state and an n11 variant link) is not sent again: publishing a partly refused
         // card sends only its other variants, under the same productMainId so n11 keeps them in one product. A variant whose
@@ -159,7 +159,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
 
     internal sealed record OptionRow(Guid VariantId, string Label, string ValueLabel);
 
-    internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, Product product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken)
+    internal async Task<ServiceResult<AttributeContext>> LoadAttributeContextAsync(Guid tenantId, CatalogCard product, Guid connectionId, ChannelListingProfile profile, CancellationToken cancellationToken)
     {
         var categoryMapping = product.CategoryId is Guid categoryId
             ? await db.CategoryMappings.AsNoTracking()
@@ -225,7 +225,7 @@ internal sealed class N11ProductPublicationComposer(AppDbContext db, IConfigurat
     // One SKU's n11 attributes: the brand (attribute 1, free text), the mapped product attributes, the variant options
     // (colour, size), then connection defaults and product fields for what is still empty. Every attribute the category
     // marks required must be there.
-    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, ProductVariant variant, string title, CancellationToken cancellationToken)
+    internal async Task<ServiceResult<IReadOnlyList<N11SkuAttribute>>> VariantAttributesAsync(AttributeContext context, IReadOnlyList<OptionRow> optionRows, CatalogVariant variant, string title, CancellationToken cancellationToken)
     {
         var tenantId = context.TenantId;
         var connectionId = context.ConnectionId;

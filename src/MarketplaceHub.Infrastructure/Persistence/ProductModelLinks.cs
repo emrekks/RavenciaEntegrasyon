@@ -103,8 +103,12 @@ public static class ProductModelLinks
     }
 
     // The cards and keys a save is about to change, read before the save (original values are gone after it).
-    public static Pending? Capture(ChangeTracker tracker)
+    // KATALOG-14 D5 step C: the model fields a save gives come from AppDbContext.GiveModelFields / GiveModelDesi (an existing
+    // card or variant) and from a new card's or variant's creation values (Product.OpeningOf, ProductVariant.DesiOf); no
+    // card or variant column carries them any more.
+    public static Pending? Capture(AppDbContext db)
     {
+        var tracker = db.ChangeTracker;
         var pending = new Pending();
         foreach (var entry in tracker.Entries<ProductVariant>())
         {
@@ -115,7 +119,8 @@ public static class ProductModelLinks
                     pending.AddKey(variant.TenantId, variant.ModelCode);
                     pending.AddProduct(variant.TenantId, variant.ProductId);
                     // KATALOG-14 phase D5b: a new size takes its model's desi (ModelMirror).
-                    pending.AddFieldChange(variant.TenantId, variant.ProductId, pending.FieldChangeOf(variant.TenantId, variant.ProductId).WithDesi(variant.Id, variant.Desi, added: true));
+                    pending.AddFieldChange(variant.TenantId, variant.ProductId, pending.FieldChangeOf(variant.TenantId, variant.ProductId)
+                        .WithDesi(variant.Id, db.GivenModelDesis.TryGetValue(variant.Id, out var givenDesi) ? givenDesi.Desi : ProductVariant.DesiOf(variant), added: true));
                     break;
                 case EntityState.Deleted:
                     pending.AddKey(variant.TenantId, entry.Property(x => x.ModelCode).OriginalValue);
@@ -125,9 +130,7 @@ public static class ProductModelLinks
                     var code = entry.Property(x => x.ModelCode);
                     var product = entry.Property(x => x.ProductId);
                     var sort = entry.Property(x => x.SortOrder);
-                    if (Changed(entry.Property(x => x.Desi)) || Changed(entry.Property(x => x.OptionSignature))) pending.AddValues(variant.TenantId, variant.ProductId);
-                    // KATALOG-14 phase D5b: a desi given to one variant goes to the model and every variant (ModelMirror).
-                    if (Changed(entry.Property(x => x.Desi))) pending.AddFieldChange(variant.TenantId, variant.ProductId, pending.FieldChangeOf(variant.TenantId, variant.ProductId).WithDesi(variant.Id, variant.Desi));
+                    if (Changed(entry.Property(x => x.OptionSignature))) pending.AddValues(variant.TenantId, variant.ProductId);
                     if (Changed(code)) pending.AddCodeChange(variant.TenantId, variant.ProductId, code.OriginalValue, code.CurrentValue);
                     if (!Changed(code) && !Changed(product) && !Changed(sort)) break;
                     pending.AddKey(variant.TenantId, code.OriginalValue);
@@ -141,24 +144,28 @@ public static class ProductModelLinks
         {
             var product = entry.Entity;
             // KATALOG-14 phase D5b: a model field given to the card goes to its model and every colour (ModelMirror).
+            // A new card brings its creation values (or what the save gave it) to its model; the name and the brand, which the
+            // card stores, come from its columns.
             if (entry.State is EntityState.Modified or EntityState.Added)
             {
                 var added = entry.State == EntityState.Added;
+                var opening = Product.OpeningOf(product);
+                var given = db.GivenModelFields.TryGetValue(product.Id, out var gift) ? gift.Change : ModelMirror.FieldChange.None;
                 var change = pending.FieldChangeOf(product.TenantId, product.Id) with
                 {
-                    Vat = added || Changed(entry.Property(x => x.VatRate)) || Changed(entry.Property(x => x.VatInclusion)),
-                    VatRate = product.VatRate,
-                    VatInclusion = product.VatInclusion,
-                    Category = added || Changed(entry.Property(x => x.CategoryId)),
-                    CategoryId = product.CategoryId,
-                    Warranty = added || Changed(entry.Property(x => x.WarrantyMonths)),
-                    WarrantyMonths = product.WarrantyMonths,
-                    Delivery = added || Changed(entry.Property(x => x.DeliveryDays)),
-                    DeliveryDays = product.DeliveryDays,
+                    Vat = added || given.Vat,
+                    VatRate = given.Vat ? given.VatRate : added ? opening.VatRate : null,
+                    VatInclusion = given.Vat ? given.VatInclusion : added ? opening.VatInclusion : null,
+                    Category = added || given.Category,
+                    CategoryId = given.Category ? given.CategoryId : added ? opening.CategoryId : null,
+                    Warranty = added || given.Warranty,
+                    WarrantyMonths = given.Warranty ? given.WarrantyMonths : added ? opening.WarrantyMonths : null,
+                    Delivery = added || given.Delivery,
+                    DeliveryDays = given.Delivery ? given.DeliveryDays : added ? opening.DeliveryDays : null,
                     Title = added || Changed(entry.Property(x => x.Title)),
                     TitleText = product.Title,
-                    Description = added || Changed(entry.Property(x => x.Description)),
-                    DescriptionText = product.Description,
+                    Description = added || given.Description,
+                    DescriptionText = given.Description ? given.DescriptionText : added ? opening.Description ?? "" : null,
                     Brand = added || Changed(entry.Property(x => x.BrandId)),
                     BrandId = product.BrandId,
                     Added = added,
@@ -177,12 +184,39 @@ public static class ProductModelLinks
                     pending.AddProduct(product.TenantId, product.Id);
                     pending.AddModel(product.TenantId, entry.Property(x => x.FamilyId).OriginalValue);
                     break;
-                case EntityState.Modified when Changed(entry.Property(x => x.Title)) || Changed(entry.Property(x => x.Description)) || Changed(entry.Property(x => x.CategoryId))
-                    || Changed(entry.Property(x => x.VatRate)) || Changed(entry.Property(x => x.VatInclusion)) || Changed(entry.Property(x => x.WarrantyMonths))
-                    || Changed(entry.Property(x => x.DeliveryDays)):
+                case EntityState.Modified when Changed(entry.Property(x => x.Title)):
                     pending.AddValues(product.TenantId, product.Id);
                     break;
             }
+        }
+        // The model fields given to cards the save does not add or change (a writer may give a field without touching the
+        // card) and the desi given to existing variants.
+        var tracked = tracker.Entries<Product>().Where(x => x.State is EntityState.Added or EntityState.Modified).Select(x => x.Entity.Id).ToHashSet();
+        foreach (var (productId, gift) in db.GivenModelFields)
+        {
+            if (tracked.Contains(productId) || !gift.Change.Any) continue;
+            var current = pending.FieldChangeOf(gift.TenantId, productId);
+            pending.AddFieldChange(gift.TenantId, productId, current with
+            {
+                Vat = gift.Change.Vat,
+                VatRate = gift.Change.VatRate,
+                VatInclusion = gift.Change.VatInclusion,
+                Category = gift.Change.Category,
+                CategoryId = gift.Change.CategoryId,
+                Warranty = gift.Change.Warranty,
+                WarrantyMonths = gift.Change.WarrantyMonths,
+                Delivery = gift.Change.Delivery,
+                DeliveryDays = gift.Change.DeliveryDays,
+                Description = gift.Change.Description,
+                DescriptionText = gift.Change.DescriptionText,
+            });
+        }
+        var addedVariants = tracker.Entries<ProductVariant>().Where(x => x.State == EntityState.Added).Select(x => x.Entity.Id).ToHashSet();
+        foreach (var (variantId, gift) in db.GivenModelDesis)
+        {
+            if (addedVariants.Contains(variantId)) continue;
+            // KATALOG-14 phase D5b: a desi given to one variant goes to the model and every variant (ModelMirror).
+            pending.AddFieldChange(gift.TenantId, gift.ProductId, pending.FieldChangeOf(gift.TenantId, gift.ProductId).WithDesi(variantId, gift.Desi));
         }
         // A card-level attribute (VariantId null) or a card's size chart changed: the model's set follows.
         foreach (var entry in tracker.Entries<ProductAttributeAssignment>())
@@ -236,6 +270,8 @@ public static class ProductModelLinks
         foreach (var entry in db.ChangeTracker.Entries<Product>().Where(x => x.State == EntityState.Added && x.Entity.FamilyId is null).ToList())
         {
             var card = entry.Entity;
+            // KATALOG-14 D5 step C: the values the new card brings (Capture: its creation values or what the save gave it).
+            var given = pending.FieldChangeOf(card.TenantId, card.Id);
             var model = new ProductModel
             {
                 Id = Guid.CreateVersion7(),
@@ -245,12 +281,12 @@ public static class ProductModelLinks
                 ModelCodeKey = $"{OwnModelKeyPrefix}{card.Id:N}",
                 Title = Short(card.Title, 320),
                 TitleColor = null,
-                Description = card.Description,
-                CategoryId = card.CategoryId,
-                VatRate = card.VatRate,
-                VatInclusion = card.VatInclusion,
-                WarrantyMonths = card.WarrantyMonths,
-                DeliveryDays = card.DeliveryDays,
+                Description = given.DescriptionText ?? "",
+                CategoryId = given.CategoryId,
+                VatRate = given.VatRate,
+                VatInclusion = given.VatInclusion,
+                WarrantyMonths = given.WarrantyMonths,
+                DeliveryDays = given.DeliveryDays,
                 FieldsSavedAt = null,
                 CreatedAt = now,
                 UpdatedAt = now,
@@ -550,12 +586,12 @@ public static class ProductModelLinks
                                      x.FamilyId,
                                      x.CreatedAt,
                                      x.Title,
-                                     Description = m == null ? x.Description : m.Description,
-                                     CategoryId = m == null ? x.CategoryId : m.CategoryId,
-                                     VatRate = m == null ? x.VatRate : m.VatRate,
-                                     VatInclusion = m == null ? x.VatInclusion : m.VatInclusion,
-                                     WarrantyMonths = m == null ? x.WarrantyMonths : m.WarrantyMonths,
-                                     DeliveryDays = m == null ? x.DeliveryDays : m.DeliveryDays,
+                                     Description = m == null ? "" : m.Description,
+                                     CategoryId = m == null ? null : m.CategoryId,
+                                     VatRate = m == null ? null : m.VatRate,
+                                     VatInclusion = m == null ? null : m.VatInclusion,
+                                     WarrantyMonths = m == null ? null : m.WarrantyMonths,
+                                     DeliveryDays = m == null ? null : m.DeliveryDays,
                                      Desi = m == null ? null : m.Desi,
                                  })
                 .ToListAsync(cancellationToken);
@@ -788,7 +824,7 @@ public static class ProductModelLinks
         if (productIds is { Length: 0 }) return 0;
         var cards = await db.Products.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.FamilyId == null && (productIds == null || productIds.Contains(x.Id)))
-            .Select(x => new OwnModelCard(x.Id, x.BrandId, x.Title, x.Description, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays, null))
+            .Select(x => new OwnModelCard(x.Id, x.BrandId, x.Title, "", null, null, null, null, null, null))
             .ToListAsync(cancellationToken);
         return await LinkOwnModelsAsync(db, tenantId, cards, now, cancellationToken);
     }
@@ -804,8 +840,8 @@ public static class ProductModelLinks
                            from m in ms.DefaultIfEmpty()
                            where x.TenantId == tenantId && productIds.Contains(x.Id)
                            select new OwnModelCard(x.Id, x.BrandId, x.Title,
-                               m == null ? x.Description : m.Description, m == null ? x.CategoryId : m.CategoryId, m == null ? x.VatRate : m.VatRate,
-                               m == null ? x.VatInclusion : m.VatInclusion, m == null ? x.WarrantyMonths : m.WarrantyMonths, m == null ? x.DeliveryDays : m.DeliveryDays, m == null ? null : m.Desi))
+                               m == null ? "" : m.Description, m == null ? null : m.CategoryId, m == null ? null : m.VatRate,
+                               m == null ? null : m.VatInclusion, m == null ? null : m.WarrantyMonths, m == null ? null : m.DeliveryDays, m == null ? null : m.Desi))
             .ToListAsync(cancellationToken);
         await LinkOwnModelsAsync(db, tenantId, cards, now, cancellationToken);
     }
@@ -978,7 +1014,7 @@ public static class ProductModelLinks
     // editor saved them (FieldsSavedAt) after the last change of every card of the family, every card is linked to this
     // model and the model's category is one a card holds. Null otherwise: the editor goes by the cards' majority
     // (ProductFamilySharedFields.ModelValues) as before. The name is given with the opened card's colour.
-    public static async Task<ProductFamilySharedFields.ModelFields?> SavedFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<Product> cards, string? openedColor, CancellationToken cancellationToken)
+    public static async Task<ProductFamilySharedFields.ModelFields?> SavedFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, string? openedColor, CancellationToken cancellationToken)
     {
         if (familyId is not { } modelId || cards.Count == 0 || cards.Any(x => x.FamilyId != modelId)) return null;
         var model = await db.ProductModels.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == modelId, cancellationToken);
@@ -1038,7 +1074,7 @@ public static class ProductModelLinks
 
     // Faz 2 (editor read): the model record's category attributes (without colour), when the editor saved them after the
     // last change of every card and the opened card still holds exactly that set; null otherwise (the cards' majority).
-    public static async Task<IReadOnlyList<ProductModelAttribute>?> SavedAttributesAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<Product> cards, IReadOnlyCollection<(Guid AttributeId, Guid? ValueId, string? TextValue, decimal? NumberValue, bool? BooleanValue)> openedCardAttributes, CancellationToken cancellationToken)
+    public static async Task<IReadOnlyList<ProductModelAttribute>?> SavedAttributesAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, IReadOnlyCollection<(Guid AttributeId, Guid? ValueId, string? TextValue, decimal? NumberValue, bool? BooleanValue)> openedCardAttributes, CancellationToken cancellationToken)
     {
         if (familyId is not { } modelId || cards.Count == 0 || cards.Any(x => x.FamilyId != modelId)) return null;
         var savedAt = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == modelId).Select(x => x.AttributesSavedAt).SingleOrDefaultAsync(cancellationToken);
@@ -1074,6 +1110,9 @@ public static class ProductModelLinks
 
     // The editor's family with the model link: the cards linked to the opened card's model, plus the model-code rule's
     // cards that are linked to no model (a colour that came in since), less a card linked to another model.
+    public static Task<List<Guid>> FamilyAwareAsync(AppDbContext db, Guid tenantId, Guid? familyId, List<Guid> ruleIds, IQueryable<CatalogCard> visible, CancellationToken cancellationToken) =>
+        FamilyAwareAsync(db, tenantId, familyId, ruleIds, db.Products.AsNoTracking().Where(card => visible.Any(x => x.Id == card.Id)), cancellationToken);
+
     public static async Task<List<Guid>> FamilyAwareAsync(AppDbContext db, Guid tenantId, Guid? familyId, List<Guid> ruleIds, IQueryable<Product> visible, CancellationToken cancellationToken)
     {
         if (familyId is not { } modelId) return ruleIds;

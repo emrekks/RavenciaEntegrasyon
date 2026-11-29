@@ -619,32 +619,28 @@ listenin tamamını görür. Taze 993 bin satırlık tablo 530 MB (canlıda 1.06
 Canlı kontrol sorguları (salt okuma, boyut ve sayaçlar): `.local-docs/kuyruk-faz1b-verify.sql` (git dışı); boşalan
 alanın geri kazanılması (VACUUM FULL / pg_repack / REINDEX CONCURRENTLY, ~500 MB) sahibin ayrı kararıdır, otomatik yapılmaz.
 
-## 12. Model alanlarının kart kopyaları (KATALOG-14 D5 B2b; anahtar 29 Kas 2026'da kaldırıldı)
+## 12. Model alanları yalnız modelde (KATALOG-14 D5 C; birinci sürüm 29 Kas 2026)
 
-Açıklama, KDV oranı, KDV dahil mi, kategori, garanti, teslimat süresi ve desi modelin alanlarıdır; bütün okuyucular modelden
-okur (B2a, `EffectiveCatalog`). Renk kartı ve varyantlardaki aynı adlı sütunlar eski **kopyalardır**: hiçbir kayıt onları
-yazmaz (`ModelFieldCopyHold`) ve ekran, rapor, fatura, pazaryeri yükü onları okumaz. Ad (her rengin kendi adı: model adında
-renk sözcüğü rengin sözcüğüyle değişir) ve marka (kartın modele bağı) kartta yazılmaya devam eder. Kısıt gereği kalan
-yazımlar: yeni kartın açıklaması (sütun NOT NULL) ve Marka Listesi / kategori sıfırlamasının `"BrandId"`/`"CategoryId"` = NULL
-adımları (RESTRICT bağları).
+Açıklama, KDV oranı, KDV dahil mi, kategori, garanti, teslimat süresi ve desi modelin (`catalog.product_models`)
+alanlarıdır. Sahip kararı (29 Kas 2026, "Yeniden yaz, sil"): kartlar ve varyantlar bunların kopyasını tutmaz.
 
-**Anahtar yok:** `Catalog:MirrorModelFields` (28 Kas 2026'dan beri `false`) ve açık konumu (kopyaları yeniden yazmak,
-kopya-model farkı uyarısı `ModelMirror.ReportGapsAsync`, renkler arası KDV uyarısı, Worker'ın açılıştaki tek seferlik
-garanti onarımı) 29 Kas 2026'da koddan kaldırıldı. Kopyaları yeniden yazdıran bir ayar yoktur; testler tek konumda koşar.
-Worker'ın günlük garanti kontrolü yalnız sayar (`ProductWarranty.CountEmptyAsync`), hiçbir şey yazmaz. Daha önce açılmış bir
-kopya farkı uyarısı (`product-model-gap:` anahtarı) gece model taramasında kendiliğinden kapanır.
+**Birinci sürüm (yalnız kod + küçük ek migration `20261129171525_ModelFieldCopiesUnmapped`):**
+- Kartın altı sütunu (`Description`, `CategoryId`, `VatRate`, `VatInclusion`, `WarrantyMonths`, `DeliveryDays`) EF'de eşlenmez;
+  veritabanında durur. Hiçbir kod onları okumaz ya da yazmaz. Yeni kartın `"Description"` sütunu varsayılan `''` alır (NOT NULL
+  kalır, önceki sürüm okumaya devam eder). Kart→kategori bağı ve dizini kaldırıldı (eski kopya kategori silmeyi engellemesin).
+- Yazıcılar (düzenleyici, Toplu Değer Ata, Excel, dosyadan içe aktarım, pazaryeri içe aktarımı, yeni renk) değeri kart
+  özelliğine değil `AppDbContext.GiveModel*` ile modele verir. Kayıt model satırlarını kimlik sırasıyla kilitler, modeli işlem
+  içinde yazar (`ModelMirror.ApplyAsync`), renkler arası fark, pazaryeri bağlarının işaretlenmesi ve Ürün Hareketleri eskisi gibi
+  çalışır. Kayıt yalnız değiştirdiği alanları verir; başka bir kaydın arada yazdığı alanı geri yazmaz.
+- Okuyucular `EffectiveCatalog` (`CatalogCard`, `CatalogVariant`) okur. Varyantın `Desi` sütunu yalnız modelin desisi boşken
+  okunur, yazılmaz.
+- **Marka kartta kalır** (`products.BrandId`): kopya değil, kartın modele bağı (marka + model kodu, uzlaştırma kuralları).
 
-**Geri alma:** sütunlar veritabanında durduğu için bu sürümün geri alınması yalnız koddur (§2, `rollback.sh`): önceki
-sürüm anahtarı `false` okur ve aynı davranır; veritabanına dokunulmaz. O sürümde anahtarı `true` yapmak yine onun geri alma
-yoludur; bu sürümde düzenlenen satırların kopyaları bayattır (okuyan yok, geri doldurma yapılmaz).
+**Geri alma (birinci sürüm):** yalnız kod (§2, `rollback.sh`). Migration geri alınmaz: önceki sürüm `"Description"`
+varsayılanını ve eksik kategori bağını fark etmez. Bu sürümde kaydedilen kartların eski sütunları boş/eski kalır; önceki sürüm
+de onları okumaz (B2a/B2b). Yeni kartların `"Description"` sütunu `''` olur.
 
-**C (sütunları düşürmek):** sahip onayı var (29 Kas 2026), ama yapılmadı: kart sütunları bugün de modele giden **yazma
-kanalının** taşıyıcısıdır (yazıcı kart özelliğini değiştirir, `ProductModelLinks.Capture` EF değişiklik izinden okur,
-`EffectiveCatalog.RebaseAsync` "değişti mi"yi modele göre kurar, `GiveNewCardsModels` yeni kartın modelini kartın verilen
-değerlerinden açar, Ürün Hareketleri eski değeri oradan yazar). EF eşlenmemiş özelliği izlemediği için sütunu düşürmek önce
-bütün yazıcıların (editör, Toplu Değer Ata, Excel, dosyadan içe aktarım, pazaryeri içe aktarımı, yeni renk kartı) değeri
-doğrudan modele vermesini ister. Ayrıca `EffectiveCatalog` modelin desisi boşken varyantın kendi desisini okur. C yapılınca:
-deploy migration'ı eski API/Worker çalışırken uygular (`docs/CI-CD-DEPLOY.md` "Migration kuralları"), bu yüzden iki sürüm
-gerekir (önce sütunları eşlemeyen kod, sonra silen migration) ve geri dönüş artık yalnız kod değildir: §3 veritabanı yedeğini
-geri yükleme + önceki sürüm. Canlı kontrol sorguları (salt okuma): `model-c-verify.sql` (git dışı; sütunlar, bağlar, boş model
-değerleri, modelinde desi olmayan varyant sayısı).
+**İkinci sürüm (sütunları düşüren migration):** ayrı sürümdür, birinci sürüm canlıda doğrulandıktan sonra. Deploy migration'ı
+eski yığın çalışırken uygular (`docs/CI-CD-DEPLOY.md` "Migration kuralları"); birinci sürüm sütunları eşlemediği için düşürme
+hatasızdır. Düşürmeden sonra geri dönüş yalnız kod değildir: §3 veritabanı yedeğini geri yükleme + önceki sürüm. Canlı kontrol
+sorguları (salt okuma): `model-c-verify.sql` (git dışı).

@@ -119,11 +119,11 @@ public static class ProductModelValues
         var models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId && (modelIds == null || modelIds.Contains(x.Id))).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         var ids = models.Select(x => x.Id).ToArray();
         var cards = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.FamilyId != null && ids.Contains(x.FamilyId.Value))
-            .Select(x => new { x.Id, FamilyId = x.FamilyId!.Value, x.CreatedAt, x.UpdatedAt, x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays, x.TitleOverride, x.DescriptionOverride })
+            .Select(x => new { x.Id, FamilyId = x.FamilyId!.Value, x.CreatedAt, x.UpdatedAt, x.Title, x.BrandId, x.TitleOverride, x.DescriptionOverride })
             .ToListAsync(cancellationToken);
         var cardIds = cards.Select(x => x.Id).ToArray();
         var variants = (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && cardIds.Contains(x.ProductId))
-                .Select(x => new Variant(x.ProductId, x.SortOrder, x.Id, x.OptionSignature, x.Desi)).ToListAsync(cancellationToken))
+                .Select(x => new Variant(x.ProductId, x.SortOrder, x.Id, x.OptionSignature, EF.Property<decimal?>(x, nameof(ProductVariant.Desi)))).ToListAsync(cancellationToken))
             .ToLookup(x => x.ProductId);
         var colorOf = cardIds.ToDictionary(id => id, id => variants[id].OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => ProductFamilyColorOrder.ColorOf(x.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color)));
         var attributes = (await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && cardIds.Contains(x.ProductId) && x.VariantId == null)
@@ -160,7 +160,7 @@ public static class ProductModelValues
         {
             Models = models,
             CardsByModel = cards.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-                .ToLookup(x => x.FamilyId, x => new Card(x.Id, x.CreatedAt, colorOf.GetValueOrDefault(x.Id), x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays, x.TitleOverride, x.DescriptionOverride)),
+                .ToLookup(x => x.FamilyId, x => new Card(x.Id, x.CreatedAt, colorOf.GetValueOrDefault(x.Id), x.Title, "", x.BrandId, null, null, null, null, null, x.TitleOverride, x.DescriptionOverride)),
             CardUpdatedAt = cards.ToDictionary(x => x.Id, x => x.UpdatedAt),
             VariantsByCard = variants,
             AttributesByCard = attributes.ToLookup(x => x.ProductId),
@@ -374,11 +374,8 @@ public static class ProductModelValues
                     .SetProperty(x => x.UpdatedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
             wrote = true;
         }
-        // The colours' overrides follow (only where they change). Only the override columns are written: the card's own
-        // text, Version and UpdatedAt stay, and a card whose text changed since it was read is left for the next refresh.
-        foreach (var item in target.Overrides)
-            wrote |= await db.Products.Where(x => x.TenantId == model.TenantId && x.Id == item.CardId && x.FamilyId == model.Id && x.Title == item.Title && x.Description == item.Description)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.TitleOverride, item.TitleOverride).SetProperty(x => x.DescriptionOverride, item.DescriptionOverride), cancellationToken) > 0;
+        // KATALOG-14 phase D5b: no colour override is written any more (Compute gives none; the override columns are neither
+        // read nor written).
         if (target.AttributesDiffer)
             wrote |= await ProductModelLinks.ReplaceModelAttributesAsync(db, model.TenantId, model.Id, target.Attributes, cancellationToken);
         if (target.ChartDiffers) wrote |= await WriteChartAsync(db, model.TenantId, model.Id, target.Chart, target.ChartAsset, now, cancellationToken);
@@ -464,7 +461,7 @@ public static class ProductModelValues
     // today: what the editor showed before phase C (ProductModelLinks.SavedFieldsAsync, else the cards' majority). The
     // record is used only where it is that value, so no model shows anything else; phase D drops the fallback once the
     // nightly scan reports no model whose cards or record disagree.
-    public static async Task<ProductFamilySharedFields.ModelFields?> RecordFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<Product> cards, IReadOnlyList<ProductFamilySharedFields.CardFields> cardFields, string? openedColor, ProductFamilySharedFields.ModelFields today, CancellationToken cancellationToken)
+    public static async Task<ProductFamilySharedFields.ModelFields?> RecordFieldsAsync(AppDbContext db, Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, IReadOnlyList<ProductFamilySharedFields.CardFields> cardFields, string? openedColor, ProductFamilySharedFields.ModelFields today, CancellationToken cancellationToken)
     {
         if (familyId is not { } modelId || cards.Count == 0 || cards.Any(x => x.FamilyId != modelId)) return null;
         var asCards = cardFields.Select(x => new Card(x.ProductId, default, x.Color, x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays)).ToList();

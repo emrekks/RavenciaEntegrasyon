@@ -178,7 +178,7 @@ public sealed class PlatformUpdateFieldSelectionTests
     {
         Assert.Equal(valid, ProductDeliveryDays.IsValid(days));
         Assert.Equal(1, ProductDeliveryDays.Default);
-        Assert.Equal(1, new MarketplaceHub.Domain.Product { Title = "", Description = "" }.DeliveryDays);
+        Assert.Equal(1, MarketplaceHub.Domain.Product.OpeningOf(new MarketplaceHub.Domain.Product { Title = "" }).DeliveryDays);
     }
 
     [Fact]

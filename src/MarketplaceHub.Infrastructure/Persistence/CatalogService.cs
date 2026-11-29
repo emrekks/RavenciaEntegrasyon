@@ -526,7 +526,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     // Price and stock sorting run over every card of the filtered catalog, by the values the card shows: the lowest
     // effective sale price of its variants (BuildProductViewsAsync: channel offer, else variant, else product default)
     // and the total MAIN stock. The cursor carries the last card's value, so page 2 continues where page 1 ended.
-    private async Task<PageResult<ProductView>> ListSortedProductFamiliesAsync(Guid tenantId, IQueryable<Product> query, IReadOnlyList<ProductFamily> families, IReadOnlyDictionary<Guid, List<ProductVariant>> variantsByProduct, IReadOnlyDictionary<Guid, decimal> inventoryByVariant, ProductCatalogSort catalogSort, ProductCatalogSortKey? afterSortKey, int limit, int totalCount, CancellationToken cancellationToken)
+    private async Task<PageResult<ProductView>> ListSortedProductFamiliesAsync(Guid tenantId, IQueryable<CatalogCard> query, IReadOnlyList<ProductFamily> families, IReadOnlyDictionary<Guid, List<ProductVariant>> variantsByProduct, IReadOnlyDictionary<Guid, decimal> inventoryByVariant, ProductCatalogSort catalogSort, ProductCatalogSortKey? afterSortKey, int limit, int totalCount, CancellationToken cancellationToken)
     {
         var offerPriceByVariant = new Dictionary<Guid, decimal>();
         if (catalogSort.ByPrice)
@@ -564,17 +564,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         return new(views, hasMore ? cursors.EncodeProductSort(catalogSort.Value, pageItems[^1].Key) : null, hasMore, totalCount);
     }
 
-    private sealed record ProductFamily(string Key, Product Primary, IReadOnlyList<Product> Products);
+    private sealed record ProductFamily(string Key, CatalogCard Primary, IReadOnlyList<CatalogCard> Products);
 
     // Narrow rows for catalog-wide grouping and counting; never saved or shown as they are.
-    private static readonly System.Linq.Expressions.Expression<Func<Product, Product>> ProductShape = x => new Product { Id = x.Id, TenantId = x.TenantId, Title = "", Description = "", BrandId = x.BrandId, Status = x.Status, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, Version = x.Version, DefaultSalePrice = x.DefaultSalePrice };
+    private static readonly System.Linq.Expressions.Expression<Func<CatalogCard, CatalogCard>> ProductShape = x => new CatalogCard { Id = x.Id, TenantId = x.TenantId, Title = "", Description = "", BrandId = x.BrandId, Status = x.Status, CreatedAt = x.CreatedAt, UpdatedAt = x.UpdatedAt, Version = x.Version, DefaultSalePrice = x.DefaultSalePrice };
     private IQueryable<ProductVariant> VariantShapes(Guid tenantId) => db.ProductVariants.AsNoTracking()
         .Where(x => x.TenantId == tenantId)
         // KATALOG-1: in the card's row order, so the list reads a card's model code from the same row the model link does.
         .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
         .Select(x => new ProductVariant { Id = x.Id, TenantId = x.TenantId, ProductId = x.ProductId, Sku = "", SkuNormalized = "", ModelCode = x.ModelCode, OptionSignature = x.OptionSignature, Status = x.Status, DefaultSalePrice = x.DefaultSalePrice });
 
-    private static string ProductFamilyKey(Product product, IReadOnlyList<ProductVariant> variants)
+    private static string ProductFamilyKey(CatalogCard product, IReadOnlyList<ProductVariant> variants)
     {
         var modelCode = variants.Select(x => x.ModelCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
         return ProductFamilyKeyPolicy.FamilyKey(product.Id, product.BrandId, modelCode);
@@ -679,7 +679,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // it misses (the panel notifies it).
         List<RequiredFieldsSkippedProduct> skipped = [];
         if (status == ProductStatus.Active
-            && await IncompleteCardsAsync(tenantId, [.. products.Where(product => product.Status != ProductStatus.Active)], cancellationToken) is { Count: > 0 } incomplete)
+            && await IncompleteCardsAsync(tenantId, [.. products.Where(product => product.Status != ProductStatus.Active).Select(product => product.Id)], cancellationToken) is { Count: > 0 } incomplete)
         {
             skipped = [.. incomplete.Select(SkippedFor)];
             var skippedIds = incomplete.Select(item => item.Product.Id).ToHashSet();
@@ -694,14 +694,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     private static RequiredFieldsSkippedProduct SkippedFor(IncompleteCard card) =>
         new(card.Product.Id, card.Product.Title.Trim(), card.ModelCode, [.. card.Gaps.Select(gap => gap.Label)]);
 
-    private sealed record IncompleteCard(Product Product, IReadOnlyList<ProductRequiredFields.Gap> Gaps, string? ModelCode);
+    private sealed record IncompleteCard(CatalogCard Product, IReadOnlyList<ProductRequiredFields.Gap> Gaps, string? ModelCode);
 
     // The stored cards that miss a required field (ProductRequiredFields), with what they miss and their model code (the
     // first variant's), in the given order.
-    private async Task<List<IncompleteCard>> IncompleteCardsAsync(Guid tenantId, IReadOnlyList<Product> products, CancellationToken cancellationToken)
+    private async Task<List<IncompleteCard>> IncompleteCardsAsync(Guid tenantId, IReadOnlyList<Guid> productIds, CancellationToken cancellationToken)
     {
-        if (products.Count == 0) return [];
-        var ids = products.Select(product => product.Id).ToArray();
+        if (productIds.Count == 0) return [];
+        var ids = productIds.Distinct().ToArray();
         // The desi as every reader sees it (its model's, EffectiveCatalog.Variants).
         var rows = (await EffectiveCatalog.Variants(db).Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId))
                 .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
@@ -710,9 +710,9 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var result = new List<IncompleteCard>();
         // The cards' shared values as every reader sees them (EffectiveCatalog); the caller keeps the tracked cards.
         var effective = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
-        foreach (var stored in products)
+        foreach (var productId in productIds)
         {
-            var product = effective.GetValueOrDefault(stored.Id) ?? stored;
+            if (effective.GetValueOrDefault(productId) is not { } product) continue;
             var productRows = rows.GetValueOrDefault(product.Id) ?? [];
             var gaps = ProductRequiredFields.Missing(new ProductRequiredFields.Card(product.Title, product.BrandId, product.CategoryId, WarrantyGiven: product.WarrantyMonths is not null, DeliveryDaysGiven: product.DeliveryDays is not null,
                 product.DefaultListPrice, product.DefaultSalePrice, productRows, VatGiven: product.VatRate is not null && !string.IsNullOrWhiteSpace(product.VatInclusion)));
@@ -1166,7 +1166,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         catch (Exception exception) when (SaveConflict<ProductView>(exception) is { } createConflict)
         {
             // KATALOG-5: a stock code or barcode another save took between the checks above and this one.
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return createConflict;
         }
         return await GetProductAsync(tenantId, product.Id, cancellationToken);
@@ -1281,7 +1281,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return Conflict<ProductMarketplaceCodesView>("MARKETPLACE_CODES_CHANGED", "Kodlar bu sırada başka bir işlemde (örneğin ürün çekimi) değişti; pencereyi yenileyip yeniden kaydedin.");
         }
         return await GetProductMarketplaceCodesAsync(tenantId, id, cancellationToken);
@@ -1398,14 +1398,40 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     public const string FamilyChangedCode = "FAMILY_CHANGED";
     public const string FamilyChangedMessage = "Modelin başka bir rengi siz düzenlerken değişti; sayfayı yenileyip tekrar deneyin.";
 
+    // KATALOG-14 D5 step C: the model fields an editor save gives a card (the card stores none of them).
+    private sealed record EditorModelValues(string Description, Guid? CategoryId, decimal? VatRate, string? VatInclusion, int? WarrantyMonths, int? DeliveryDays);
+
+    // Gives the card's model each of the given fields whose value differs from what the card shows today (its model's), as
+    // a written card column did (ProductModelLinks.Capture, ModelMirror). True when one was given.
+    private static bool EditorModelValuesDiffer(EditorModelValues current, EditorModelValues values, IReadOnlyCollection<string> fields, bool warranty) =>
+        fields.Contains(ProductFamilySharedFields.Description) && current.Description != values.Description
+        || fields.Contains(ProductFamilySharedFields.Category) && current.CategoryId != values.CategoryId
+        || fields.Contains(ProductFamilySharedFields.Vat) && (current.VatRate, current.VatInclusion) != (values.VatRate, values.VatInclusion)
+        || warranty && fields.Contains(ProductFamilySharedFields.Warranty) && current.WarrantyMonths != values.WarrantyMonths
+        || fields.Contains(ProductFamilySharedFields.DeliveryDays) && current.DeliveryDays != values.DeliveryDays;
+
+    private bool GiveEditorModelValues(Product card, EditorModelValues current, EditorModelValues values, IReadOnlyCollection<string> fields, bool warranty = true)
+    {
+        var given = false;
+        if (fields.Contains(ProductFamilySharedFields.Description) && current.Description != values.Description) { db.GiveModelDescription(card, values.Description); given = true; }
+        if (fields.Contains(ProductFamilySharedFields.Category) && current.CategoryId != values.CategoryId) { db.GiveModelCategory(card, values.CategoryId); given = true; }
+        if (fields.Contains(ProductFamilySharedFields.Vat) && (current.VatRate, current.VatInclusion) != (values.VatRate, values.VatInclusion)) { db.GiveModelVat(card, values.VatRate, values.VatInclusion); given = true; }
+        if (warranty && fields.Contains(ProductFamilySharedFields.Warranty) && current.WarrantyMonths != values.WarrantyMonths) { db.GiveModelWarranty(card, values.WarrantyMonths); given = true; }
+        if (fields.Contains(ProductFamilySharedFields.DeliveryDays) && current.DeliveryDays != values.DeliveryDays) { db.GiveModelDeliveryDays(card, values.DeliveryDays); given = true; }
+        return given;
+    }
+
+    private static EditorModelValues EditorValuesOf(CatalogCard card) => new(card.Description, card.CategoryId, card.VatRate, card.VatInclusion, card.WarrantyMonths, card.DeliveryDays);
+
     // False: a colour card changed since the editor read it (FAMILY_CHANGED); nothing of the family was written.
-    private async Task<bool> ApplyFamilySharedFieldsAsync(Guid tenantId, Product opened, UpdateProductCommand command, IReadOnlyCollection<Guid> familyProductIds, CancellationToken cancellationToken)
+    private async Task<bool> ApplyFamilySharedFieldsAsync(Guid tenantId, Product opened, EditorModelValues openedValues, UpdateProductCommand command, IReadOnlyCollection<Guid> familyProductIds, CancellationToken cancellationToken)
     {
         var fields = (command.FamilySharedFields ?? []).Where(ProductFamilySharedFields.IsKnown).ToHashSet(StringComparer.Ordinal);
         if (fields.Count == 0) return true;
         var siblingIds = familyProductIds.Where(productId => productId != opened.Id).ToArray();
         var siblings = await db.Products.Where(x => x.TenantId == tenantId && siblingIds.Contains(x.Id)).ToListAsync(cancellationToken);
-        await EffectiveCatalog.RebaseAsync(db, cancellationToken);
+        // What each sibling shows today (its model's values, EffectiveCatalog): a field is given only where it differs.
+        var siblingValues = (await EffectiveCatalog.CardsAsync(db, tenantId, siblingIds, cancellationToken)).ToDictionary(x => x.Key, x => EditorValuesOf(x.Value));
         var signatures = await db.ProductVariants.AsNoTracking()
             .Where(x => x.TenantId == tenantId && (siblingIds.Contains(x.ProductId) || x.ProductId == opened.Id))
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
@@ -1437,25 +1463,24 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 changed = true;
             }
             Set(ProductFamilySharedFields.Title, sibling.Title, ProductFamilySharedFields.TitleFor(command.Title, openedColor, ColorOf(sibling.Id)), value => sibling.Title = value);
-            Set(ProductFamilySharedFields.Description, sibling.Description, opened.Description, value => sibling.Description = value);
             Set(ProductFamilySharedFields.Brand, sibling.BrandId, opened.BrandId, value => sibling.BrandId = value);
-            Set(ProductFamilySharedFields.Category, sibling.CategoryId, opened.CategoryId, value => sibling.CategoryId = value);
-            Set(ProductFamilySharedFields.Vat, (sibling.VatRate, sibling.VatInclusion), (opened.VatRate, opened.VatInclusion), value => (sibling.VatRate, sibling.VatInclusion) = value);
-            // An empty warranty (a draft saved with it emptied) reaches only a draft sibling: a colour on sale or closed
-            // keeps its own, as it may never be left without one (review, 16 Nov 2026).
-            if (opened.WarrantyMonths is not null || ProductDraftPolicy.IsDraft(sibling.Status))
-                Set(ProductFamilySharedFields.Warranty, sibling.WarrantyMonths, opened.WarrantyMonths, value => sibling.WarrantyMonths = value);
-            Set(ProductFamilySharedFields.DeliveryDays, sibling.DeliveryDays, opened.DeliveryDays, value => sibling.DeliveryDays = value);
+            // KATALOG-14 D5 step C: the model fields are given to the sibling's model (the sibling brings them, as its written
+            // column did). An empty warranty (a draft saved with it emptied) reaches only a draft sibling: a colour on sale
+            // or closed keeps its own, as it may never be left without one (review, 16 Nov 2026).
+            var current = siblingValues.GetValueOrDefault(sibling.Id) ?? new EditorModelValues("", null, null, null, null, null);
+            var warranty = openedValues.WarrantyMonths is not null || ProductDraftPolicy.IsDraft(sibling.Status);
+            if (write ? GiveEditorModelValues(sibling, current, openedValues, fields, warranty) : EditorModelValuesDiffer(current, openedValues, fields, warranty))
+                changed = true;
             if (sharedAttributes)
             {
-                var current = siblingAssignments.Where(x => x.ProductId == sibling.Id && !colorAttributeIds.Contains(x.AttributeId)).ToList();
-                var currentKeys = current.Select(x => AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Order(StringComparer.Ordinal);
+                var currentAssignments = siblingAssignments.Where(x => x.ProductId == sibling.Id && !colorAttributeIds.Contains(x.AttributeId)).ToList();
+                var currentKeys = currentAssignments.Select(x => AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Order(StringComparer.Ordinal);
                 var sharedKeys = sharedValues.Select(x => AttributeKey(x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue)).Order(StringComparer.Ordinal);
                 if (!currentKeys.SequenceEqual(sharedKeys, StringComparer.Ordinal))
                 {
                     if (write)
                     {
-                        db.ProductAttributeAssignments.RemoveRange(current);
+                        db.ProductAttributeAssignments.RemoveRange(currentAssignments);
                         db.ProductAttributeAssignments.AddRange(sharedValues.Select(x => Assignment(tenantId, sibling.Id, null, x)));
                     }
                     changed = true;
@@ -1496,7 +1521,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     // Faz 2: the model record's attributes (ProductModelLinks.SavedAttributesAsync) with the opened card's own colour
     // attributes, in the opened card's order; null when the record is not the cards' current set.
-    private async Task<IReadOnlyList<ProductAttributeAssignmentView>?> SavedModelAttributesAsync(Guid tenantId, Guid? familyId, IReadOnlyCollection<Product> cards, ProductView opened, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ProductAttributeAssignmentView>?> SavedModelAttributesAsync(Guid tenantId, Guid? familyId, IReadOnlyCollection<CatalogCard> cards, ProductView opened, CancellationToken cancellationToken)
     {
         var own = opened.Attributes ?? [];
         var rows = await ProductModelLinks.SavedAttributesAsync(db, tenantId, familyId, cards, [.. own.Select(x => (x.AttributeId, x.ValueId, x.TextValue, x.NumberValue, x.BooleanValue))], cancellationToken);
@@ -1528,8 +1553,6 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
         var priceChangedProductIds = new HashSet<Guid>();
         var product = await db.Products.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (product is null) return NotFound<ProductView>(); if (product.Version != expectedVersion) return Precondition<ProductView>(product.Version);
-        // KATALOG-14 D5 step B2b: the card compares what the editor sends with its model's values, never with its copies.
-        await EffectiveCatalog.RebaseAsync(db, cancellationToken);
         var effectiveListPrice = command.DefaultListPrice ?? product.DefaultListPrice;
         var effectiveSalePrice = command.DefaultSalePrice ?? product.DefaultSalePrice;
         if (command.DefaultListPrice is < 0 || command.DefaultSalePrice is < 0) return Invalid<ProductView>("prices", "Fiyat negatif olamaz.");
@@ -1546,7 +1569,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // KATALOG-14 phase D5 B2: what the card holds today (VAT, warranty, delivery days) is its model's, read through
         // EffectiveCatalog as every reader; the tracked card's copy columns are not read for a check or a kept value.
         var modelShared = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == id)
-            .Select(x => new { x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays }).SingleAsync(cancellationToken);
+            .Select(x => new { x.Description, x.CategoryId, x.VatRate, x.VatInclusion, x.WarrantyMonths, x.DeliveryDays }).SingleAsync(cancellationToken);
         // A card with no VAT yet must get one on this save; a card that has one keeps it when the rate is left out.
         if (command.VatRate is null && modelShared.VatRate is null && !keepsDraft) return Invalid<ProductView>("vatRate", VatRateRequired);
         if (command.VatRate is not null && string.IsNullOrWhiteSpace(command.VatInclusion) && string.IsNullOrWhiteSpace(modelShared.VatInclusion)) return Invalid<ProductView>("vatInclusion", VatInclusionRequired);
@@ -1575,7 +1598,6 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         var existingVariants = variantsToCreate.Count > 0 || variantUpdates.Count > 0 || variantIdsToDelete.Count > 0 || placeholderIdsToDelete.Count > 0 || command.Status is not null
             ? await db.ProductVariants.Where(x => x.TenantId == tenantId && familyVariantProductIds.Contains(x.ProductId)).ToListAsync(cancellationToken)
             : [];
-        await EffectiveCatalog.RebaseAsync(db, cancellationToken);
         // KATALOG-14 D5 step B2a: the stored desi a check reads is the model's (EffectiveCatalog), never the variant's copy.
         var storedDesi = existingVariants.Count == 0 ? [] : await EffectiveCatalog.DesiOfAsync(db, tenantId, existingVariants.Select(x => x.Id), cancellationToken);
         if (variantIdsToDelete.Count > 0)
@@ -1709,13 +1731,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             {
                 if (update.LoadedVersion is not long loadedVersion) continue;
                 var variant = existingVariants.Single(x => x.Id == update.Id);
-                if (variant.Version != loadedVersion && VariantDataChanged(variant, update, storedVariantAttributes.Where(x => x.VariantId == variant.Id)))
+                if (variant.Version != loadedVersion && VariantDataChanged(variant, storedDesi.GetValueOrDefault(variant.Id), update, storedVariantAttributes.Where(x => x.VariantId == variant.Id)))
                     return Conflict<ProductView>("VARIANT_CHANGED", $"{variant.Sku} varyantı siz düzenlerken panelde başka bir işlemle güncellendi, örneğin aynı modelin başka bir rengi kaydedildi ya da hızlı fiyat değişti. Değişiklikleriniz kaydedilmedi; sayfayı yenileyip tekrar deneyin.");
             }
             foreach (var update in variantUpdates)
             {
                 var variant = existingVariants.Single(x => x.Id == update.Id);
-                var dataChanged = VariantDataChanged(variant, update, storedVariantAttributes.Where(x => x.VariantId == variant.Id));
+                var dataChanged = VariantDataChanged(variant, storedDesi.GetValueOrDefault(variant.Id), update, storedVariantAttributes.Where(x => x.VariantId == variant.Id));
                 if (dataChanged) changedVariantIds.Add(variant.Id);
                 // D2: a stored key in a legacy form ("ABC_01", "KıRMıZı") that still names the same code is
                 // rewritten to the shared key on every save, so exact-key lookups (order lines, imports) find
@@ -1726,7 +1748,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 if (variant.BarcodeNormalized is not null && CatalogKeyNormalizer.SameKey(variant.BarcodeNormalized, update.Barcode)) variant.BarcodeNormalized = NormalizeBarcode(update.Barcode);
                 if (!dataChanged && variant.SortOrder == Math.Max(0, update.SortOrder)) continue;
                 var pricesBefore = (variant.DefaultListPrice, variant.DefaultSalePrice);
-                variant.Sku = update.Sku.Trim(); variant.SkuNormalized = Normalize(update.Sku); variant.Barcode = NullTrim(update.Barcode); variant.BarcodeNormalized = NormalizeBarcode(update.Barcode); variant.ModelCode = NullTrim(update.ModelCode); if (update.CostPrice is decimal variantCost) variant.CostPrice = PositiveOrNull(variantCost); if (update.Desi is decimal variantDesi) variant.Desi = variantDesi; if (update.DefaultListPrice is decimal variantDefaultListPrice) variant.DefaultListPrice = variantDefaultListPrice; if (update.DefaultSalePrice is decimal variantDefaultSalePrice) variant.DefaultSalePrice = variantDefaultSalePrice; variant.SortOrder = Math.Max(0, update.SortOrder);
+                variant.Sku = update.Sku.Trim(); variant.SkuNormalized = Normalize(update.Sku); variant.Barcode = NullTrim(update.Barcode); variant.BarcodeNormalized = NormalizeBarcode(update.Barcode); variant.ModelCode = NullTrim(update.ModelCode); if (update.CostPrice is decimal variantCost) variant.CostPrice = PositiveOrNull(variantCost); if (update.Desi is decimal variantDesi && storedDesi.GetValueOrDefault(variant.Id) != variantDesi) db.GiveModelDesi(variant, variantDesi); if (update.DefaultListPrice is decimal variantDefaultListPrice) variant.DefaultListPrice = variantDefaultListPrice; if (update.DefaultSalePrice is decimal variantDefaultSalePrice) variant.DefaultSalePrice = variantDefaultSalePrice; variant.SortOrder = Math.Max(0, update.SortOrder);
                 if (update.Options is not null) variant.OptionSignature = Signature(update.Options);
                 if (ProductChangeLog.DefaultPrice(tenantId, variant.ProductId, variant.Id, pricesBefore, (variant.DefaultListPrice, variant.DefaultSalePrice), ProductChangeSources.Editor, actorUserId, correlation, updatedAt) is { } priceChange)
                 {
@@ -1858,7 +1880,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         if (statusChanged && productStatus == ProductStatus.Active && variantUpdates.Count == 0 && variantsToCreate.Count == 0 && familyStatusProductIds.Count > 0)
         {
             var movingSiblings = await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && familyStatusProductIds.Contains(x.Id)).ToListAsync(cancellationToken);
-            foreach (var incomplete in await IncompleteCardsAsync(tenantId, movingSiblings, cancellationToken)) familyStatusProductIds.Remove(incomplete.Product.Id);
+            foreach (var incomplete in await IncompleteCardsAsync(tenantId, [.. movingSiblings.Select(x => x.Id)], cancellationToken)) familyStatusProductIds.Remove(incomplete.Product.Id);
         }
         // K5: other products of the model-code family whose rows this save changes are local edits too.
         var familyProductIdsToProtect = existingVariants
@@ -1947,7 +1969,16 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 existingVariants.Remove(removed);
             }
         }
-        product.Title = command.Title.Trim(); product.Description = command.Description.Trim(); product.CategoryId = command.CategoryId; product.BrandId = command.BrandId;
+        product.Title = command.Title.Trim(); product.BrandId = command.BrandId;
+        // KATALOG-14 D5 step C: the model fields the save gives (the card stores none): the editor's values, a left-out
+        // warranty, delivery days or VAT keeping the model's. Given to the model only where they differ from it.
+        var openedValues = new EditorModelValues(command.Description.Trim(), command.CategoryId,
+            command.VatRate is decimal givenVat ? givenVat : modelShared.VatRate,
+            command.VatRate is decimal ? NormalizeVatInclusion(command.VatInclusion ?? modelShared.VatInclusion) : modelShared.VatInclusion,
+            command.WarrantyMonths is not null || command.ClearWarrantyMonths ? WarrantyAfterSave(command, null) : modelShared.WarrantyMonths,
+            command.DeliveryDays ?? modelShared.DeliveryDays);
+        var openedCurrent = new EditorModelValues(modelShared.Description, modelShared.CategoryId, modelShared.VatRate, modelShared.VatInclusion, modelShared.WarrantyMonths, modelShared.DeliveryDays);
+        GiveEditorModelValues(product, openedCurrent, openedValues, ProductFamilySharedFields.All);
         var cardPricesBefore = (product.DefaultListPrice, product.DefaultSalePrice);
         if (command.DefaultListPrice is decimal defaultListPrice) product.DefaultListPrice = defaultListPrice;
         if (command.DefaultSalePrice is decimal defaultSalePrice) product.DefaultSalePrice = defaultSalePrice;
@@ -1959,14 +1990,8 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             db.ProductChangeEntries.Add(cardPriceChange);
         if (statusChanged && ProductChangeLog.Status(tenantId, id, null, previousStatus, productStatus, ProductChangeSources.Editor, actorUserId, null, correlation, changedAt) is { } statusChange)
             db.ProductChangeEntries.Add(statusChange);
-        // Garanti Süresi: 0 ("no warranty") is kept as 0; a caller that leaves it out keeps the card's.
-        if (command.WarrantyMonths is not null || command.ClearWarrantyMonths) product.WarrantyMonths = WarrantyAfterSave(command, null);
-        // Teslimat Süresi: a caller that leaves it out keeps the card's days.
-        if (command.DeliveryDays is int deliveryDaysValue) product.DeliveryDays = deliveryDaysValue;
         // Sent only by the editor: Guid.Empty = automatic (each variant's own Renk), a value = that colour on Trendyol.
         if (command.TrendyolWebColorValueId is Guid trendyolWebColor) product.TrendyolWebColorValueId = trendyolWebColor == Guid.Empty ? null : trendyolWebColor;
-        // Sent only by the editor (KDV Oranı / KDV Dahil mi): a caller that leaves the rate out keeps the card's VAT.
-        if (command.VatRate is decimal vatRate) { product.VatRate = vatRate; product.VatInclusion = NormalizeVatInclusion(command.VatInclusion ?? modelShared.VatInclusion); }
         product.Version++; product.UpdatedAt = timeProvider.GetUtcNow();
         if (command.Status != null)
         {
@@ -1980,17 +2005,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             db.ProductAttributeAssignments.RemoveRange(currentAssignments);
             db.ProductAttributeAssignments.AddRange(command.Attributes.Select(x => Assignment(tenantId, id, null, x)));
         }
-        if (!await ApplyFamilySharedFieldsAsync(tenantId, product, command, familyVariantProductIds, cancellationToken))
+        if (!await ApplyFamilySharedFieldsAsync(tenantId, product, openedValues, command, familyVariantProductIds, cancellationToken))
         {
-            // Nothing is saved: the tracked changes are dropped and a started variant purge rolls back on dispose.
-            db.ChangeTracker.Clear();
+            // Nothing is saved: the tracked changes and the given model fields are dropped and a started variant purge rolls
+            // back on dispose.
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return Conflict<ProductView>(FamilyChangedCode, FamilyChangedMessage);
         }
         await MarkMarketplaceLinksDirtyAsync(tenantId, id, cancellationToken);
         if (familyProductIdsToProtect.Count > 0)
         {
             var siblings = await db.Products.Where(x => x.TenantId == tenantId && familyProductIdsToProtect.Contains(x.Id)).ToListAsync(cancellationToken);
-            await EffectiveCatalog.RebaseAsync(db, cancellationToken);
             foreach (var sibling in siblings)
             {
                 var siblingStatusBefore = sibling.Status;
@@ -2015,12 +2040,12 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         }
         catch (DbUpdateConcurrencyException)
         {
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return Precondition<ProductView>(product.Version);
         }
         catch (Exception exception) when (SaveConflict<ProductView>(exception) is { } updateConflict)
         {
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return updateConflict;
         }
         await LinkSavedModelAsync(tenantId, id, familyVariantProductIds, command, cancellationToken);
@@ -2112,7 +2137,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException)
         {
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             var current = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == variantId).Select(x => x.Version).SingleOrDefaultAsync(cancellationToken);
             return Precondition<VariantDefaultPricesView>(current);
         }
@@ -2189,7 +2214,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // Every card is priced and given its listing profile before any is queued: a PTT AVM or Shopify family request
         // needs the price of every card of the family, so a card queued before its siblings were priced was refused
         // (live 2026-10-29: MZ053TCD, eight cards; seven refused with CHANNEL_OFFER_REQUIRED, only the last went out).
-        var ready = new List<(Product Product, Guid ConnectionId)>();
+        var ready = new List<(CatalogCard Product, Guid ConnectionId)>();
         foreach (var product in products.OrderBy(x => x.Title, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id))
         {
             var productVariants = variants.Where(x => x.ProductId == product.Id).ToList();
@@ -2255,14 +2280,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 if (trackedProfile is null) db.ChannelListingProfiles.Add(new ChannelListingProfile { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, ConnectionId = connectionId, DesiredStatus = "DRAFT", ActualStatus = "UNKNOWN", Enabled = true });
                 else if (!trackedProfile.Enabled) { trackedProfile.Enabled = true; trackedProfile.Version++; }
                 await db.SaveChangesAsync(cancellationToken);
-                db.ChangeTracker.Clear();
+                db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
                 ready.Add((product, connectionId));
             }
         }
         foreach (var (product, connectionId) in ready)
         {
             var enqueued = await EnqueuePublicationAsync(tenantId, product.Id, connectionId, $"{idempotencyKey}:{product.Id:N}:{connectionId:N}", correlationId, cancellationToken);
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             if (enqueued.Succeeded) { queued++; jobs.Add(new(product.Id, connectionId, enqueued.Value)); }
             else failed.Add(new(product.Id, product.Title, connectionId, enqueued.Error!.Code, enqueued.Error.Message));
         }
@@ -2465,7 +2490,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             var concurrent = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.ProductCreate && x.JobDedupKey == dedup, cancellationToken);
             if (concurrent is not null) return ServiceResult<PublicationEnqueued>.Ok(new(concurrent.Id, draft.SkippedVariants));
             throw;
@@ -2598,7 +2623,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .ToListAsync(cancellationToken);
         foreach (var siblingId in siblings)
         {
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             await RequestCardPublicationStatusRefreshAsync(tenantId, siblingId, connectionId, cancellationToken);
         }
         return result;
@@ -2684,7 +2709,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             catch (DbUpdateConcurrencyException)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                db.ChangeTracker.Clear();
+                db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
                 return ServiceResult<Guid>.Fail("PUBLICATION_REFRESH_CONFLICT", "Yayın durumu aynı anda güncellendi. Biraz sonra yeniden deneyin.", 409);
             }
         }
@@ -2711,13 +2736,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         catch (DbUpdateConcurrencyException)
         {
             await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return ServiceResult<Guid>.Fail("PUBLICATION_REFRESH_CONFLICT", "Yayın durumu aynı anda güncellendi. Biraz sonra yeniden deneyin.", 409);
         }
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return ServiceResult<Guid>.Fail("PUBLICATION_REFRESH_CONFLICT", "Yayın durumu aynı anda yenilendi. Sayfayı yenileyip tekrar deneyin.", 409);
         }
     }
@@ -2905,7 +2930,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         catch (DbUpdateException)
         {
             await transaction.RollbackAsync(cancellationToken);
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             var concurrent = await db.IntegrationJobs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == jobType && x.JobDedupKey == dedup, cancellationToken);
             if (concurrent is not null) return ServiceResult<Guid>.Ok(concurrent.Id);
             throw;
@@ -2913,15 +2938,21 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     }
     private static string JobWire(JobStatus value) => value switch { JobStatus.RetryScheduled => "RETRY_SCHEDULED", JobStatus.ManualReview => "MANUAL_REVIEW", _ => value.ToString().ToUpperInvariant() };
 
-    private async Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Product product, CancellationToken cancellationToken)
+    private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Product product, CancellationToken cancellationToken) =>
+        ProductFamilyProductIdsAsync(tenantId, product.Id, product.BrandId, product.FamilyId, cancellationToken);
+
+    private Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, CatalogCard product, CancellationToken cancellationToken) =>
+        ProductFamilyProductIdsAsync(tenantId, product.Id, product.BrandId, product.FamilyId, cancellationToken);
+
+    private async Task<List<Guid>> ProductFamilyProductIdsAsync(Guid tenantId, Guid productId, Guid? brandId, Guid? familyId, CancellationToken cancellationToken)
     {
         var modelCode = await db.ProductVariants.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ProductId == product.Id && x.ModelCode != null)
+            .Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ModelCode != null)
             .OrderBy(x => x.SortOrder).ThenBy(x => x.Id)
             .Select(x => x.ModelCode)
             .FirstOrDefaultAsync(cancellationToken);
-        var ids = await VisibleFamilyProductIdsAsync(tenantId, product.BrandId, modelCode, cancellationToken, product.FamilyId);
-        if (!ids.Contains(product.Id)) ids.Add(product.Id);
+        var ids = await VisibleFamilyProductIdsAsync(tenantId, brandId, modelCode, cancellationToken, familyId);
+        if (!ids.Contains(productId)) ids.Add(productId);
         return ids;
     }
 
@@ -2942,11 +2973,11 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     // through GET /products/{id}: the description, the card attributes and options, the card's picture strip and size
     // chart, each variant's per-marketplace offers (platformStatuses) and every variant picture past the first. A
     // 20-family page was 2.45 MB with them (9 Nov 2026).
-    private async Task<IReadOnlyList<ProductView>> BuildProductViewsAsync(Guid tenantId, IReadOnlyList<Product> products, IReadOnlyList<ProductVariant> variants, CancellationToken cancellationToken, Guid? variantAttributeProductId = null, bool listShape = false)
+    private async Task<IReadOnlyList<ProductView>> BuildProductViewsAsync(Guid tenantId, IReadOnlyList<CatalogCard> products, IReadOnlyList<ProductVariant> storedVariants, CancellationToken cancellationToken, Guid? variantAttributeProductId = null, bool listShape = false)
     {
         if (products.Count == 0) return [];
         // KATALOG-14 D5 step B2a: every view shows the model's desi (EffectiveCatalog), never the variant's copy.
-        variants = await EffectiveCatalog.WithModelDesiAsync(db, tenantId, variants, cancellationToken);
+        var variants = await EffectiveCatalog.WithModelDesiAsync(db, tenantId, storedVariants, cancellationToken);
         var productIds = products.Select(x => x.Id).ToArray();
         var variantIds = variants.Select(x => x.Id).ToArray();
         var inventories = await db.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.VariantId) && x.LocationCode == "MAIN").ToListAsync(cancellationToken);
@@ -3041,7 +3072,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .ToDictionary(group => group.Key, group => group.OrderBy(x => x.SortOrder).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id).ToList());
         var publicationColours = await PublicationColours.LoadManyAsync(db, tenantId,
             [.. products.Where(product => mediaByProduct.ContainsKey(product.Id) && activeVariantsByProduct.ContainsKey(product.Id))
-                .Select(product => (product, (IReadOnlyCollection<ProductVariant>)activeVariantsByProduct[product.Id]))], cancellationToken);
+                .Select(product => (product, (IReadOnlyCollection<CatalogVariant>)activeVariantsByProduct[product.Id]))], cancellationToken);
         var inventoryByVariant = inventories.GroupBy(x => x.VariantId).ToDictionary(x => x.Key, x => x.First());
         var offerByVariant = offers.GroupBy(x => x.VariantId).ToDictionary(x => x.Key, x => x.First());
         var offerByVariantConnection = offers.ToDictionary(x => (x.VariantId, x.ConnectionId));
@@ -3252,14 +3283,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
     // O15: whether an editor row carries a change to the stored variant's sale data (codes, model
     // code, prices, options, variant attributes). The row order alone is not a marketplace change.
-    private static bool VariantDataChanged(ProductVariant variant, UpdateVariantCommand update, IEnumerable<ProductAttributeAssignment> storedAttributes)
+    private static bool VariantDataChanged(ProductVariant variant, decimal? storedDesi, UpdateVariantCommand update, IEnumerable<ProductAttributeAssignment> storedAttributes)
     {
         if (!string.Equals(variant.Sku, update.Sku.Trim(), StringComparison.Ordinal)) return true;
         if (!string.Equals(variant.Barcode, NullTrim(update.Barcode), StringComparison.Ordinal)) return true;
         if (!string.Equals(variant.ModelCode, NullTrim(update.ModelCode), StringComparison.Ordinal)) return true;
         // An unsent cost (null) leaves the stored one as it is; the editor sends only a cost the user changed.
         if (update.CostPrice is decimal cost && variant.CostPrice != PositiveOrNull(cost)) return true;
-        if (update.Desi is decimal desi && variant.Desi != desi) return true;
+        if (update.Desi is decimal desi && storedDesi != desi) return true;
         if (update.DefaultListPrice is decimal listPrice && variant.DefaultListPrice != listPrice) return true;
         if (update.DefaultSalePrice is decimal salePrice && variant.DefaultSalePrice != salePrice) return true;
         if (update.Options is not null)
@@ -3510,13 +3541,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         if (id is not Guid categoryId) return; var parent = await db.Categories.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == categoryId, cancellationToken); if (parent is not null) parent.IsLeaf = !await db.Categories.AnyAsync(x => x.TenantId == tenantId && x.ParentId == categoryId && x.IsActive, cancellationToken);
     }
 
-    private IQueryable<Product> VisibleProducts(Guid tenantId) => EffectiveCatalog.Products(db).Where(product =>
+    private IQueryable<CatalogCard> VisibleProducts(Guid tenantId) => EffectiveCatalog.Products(db).Where(product =>
         product.TenantId == tenantId
         && (!db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id)
             || db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))));
 
-    private void ApplyProductFilters(ref IQueryable<Product> query, Guid tenantId, string? status, string? search, string? platform)
+    private void ApplyProductFilters(ref IQueryable<CatalogCard> query, Guid tenantId, string? status, string? search, string? platform)
     {
         if (!string.IsNullOrWhiteSpace(status) && TryProductStatus(status, out var parsed))
             query = query.Where(x => x.Status == parsed);
@@ -3550,7 +3581,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     // those the marketplace no longer knows (a NOT_FOUND or REJECTED link, as the product views count them). A missing
     // variant is matched only through another connection of the same marketplace where it still holds. OffSale: matched
     // variants whose link says the marketplace closed them to sale for a reason other than a stock of 0.
-    private async Task<(HashSet<Guid> Matched, HashSet<Guid> Missing, HashSet<Guid> OffSale)> PlatformVariantStatesAsync(Guid tenantId, string platformCode, IReadOnlyList<Product> products, IReadOnlyList<ProductVariant> variants, CancellationToken cancellationToken)
+    private async Task<(HashSet<Guid> Matched, HashSet<Guid> Missing, HashSet<Guid> OffSale)> PlatformVariantStatesAsync(Guid tenantId, string platformCode, IReadOnlyList<CatalogCard> products, IReadOnlyList<ProductVariant> variants, CancellationToken cancellationToken)
     {
         if (variants.Count == 0) return ([], [], []);
         var variantIds = variants.Select(variant => variant.Id).ToArray();

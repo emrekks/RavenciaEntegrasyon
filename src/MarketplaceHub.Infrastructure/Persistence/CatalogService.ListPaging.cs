@@ -64,7 +64,7 @@ public sealed partial class CatalogService
     // The cards of the filtered catalog whose model is in the platform state on the marketplace (or on any, "ALL"), by the
     // narrow card and variant rows: the families are grouped by the model-code rule, as the list groups them. The
     // in-memory path's filter, and the reference the database filter (ApplyPlatformStateFilterInSqlAsync) is tested against.
-    private async Task<HashSet<Guid>> PlatformStateProductIdsAsync(Guid tenantId, IReadOnlyList<Product> allProducts, IReadOnlyList<ProductVariant> allVariants, string platformFilterCode, string platformFilterState, CancellationToken cancellationToken)
+    private async Task<HashSet<Guid>> PlatformStateProductIdsAsync(Guid tenantId, IReadOnlyList<CatalogCard> allProducts, IReadOnlyList<ProductVariant> allVariants, string platformFilterCode, string platformFilterState, CancellationToken cancellationToken)
     {
         var allProductIds = allProducts.Select(x => x.Id).ToArray();
         var variantsByProductForPlatform = allVariants
@@ -108,14 +108,14 @@ public sealed partial class CatalogService
     // ListingSaleState.ClosedBeyondStockRule and ProductListingHealth.MatchesFilterRule, each written once as an
     // expression. Runs only while the stored model links give the model-code grouping, so a model is
     // COALESCE(FamilyId, Id). "ALL": the model is in the state on any of the marketplaces.
-    private async Task<IQueryable<Product>> ApplyPlatformStateFilterInSqlAsync(Guid tenantId, IQueryable<Product> query, string platformFilterCode, string platformFilterState, CancellationToken cancellationToken)
+    private async Task<IQueryable<CatalogCard>> ApplyPlatformStateFilterInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, string platformFilterCode, string platformFilterState, CancellationToken cancellationToken)
     {
         // The models in the state are read once (the list then counts and pages over them several times).
         var families = await PlatformStateFamiliesInSql(tenantId, query, platformFilterCode, platformFilterState).Distinct().ToArrayAsync(cancellationToken);
         return query.Where(product => families.Contains(product.FamilyId ?? product.Id));
     }
 
-    private IQueryable<Guid> PlatformStateFamiliesInSql(Guid tenantId, IQueryable<Product> query, string platformFilterCode, string platformFilterState)
+    private IQueryable<Guid> PlatformStateFamiliesInSql(Guid tenantId, IQueryable<CatalogCard> query, string platformFilterCode, string platformFilterState)
     {
         IQueryable<Guid>? families = null;
         foreach (var code in platformFilterCode == AllPlatformsFilterCode ? ProductFilterPlatformCodes : [platformFilterCode])
@@ -137,7 +137,7 @@ public sealed partial class CatalogService
     }
 
     // The models of the filtered cards whose variants on the marketplace's active connections are in the state.
-    private IQueryable<Guid> PlatformStateFamilies(Guid tenantId, IQueryable<Product> query, string platformCode, string platformState)
+    private IQueryable<Guid> PlatformStateFamilies(Guid tenantId, IQueryable<CatalogCard> query, string platformCode, string platformState)
     {
         var connectionIds = PlatformActiveConnectionIds(tenantId, platformCode);
         var listings = from listing in db.ChannelListingVariants.AsNoTracking()
@@ -233,7 +233,7 @@ public sealed partial class CatalogService
     // The stock filter as the in-memory list applies it (never a draft): OUT and GAP decided in the database from the MAIN
     // stock of each card and variant; LOW and OK need the colour groups (ProductStockPolicy.IsLowStock), decided on the
     // narrow variant rows of the cards of stocked models (LOW) or of the stocked cards (OK).
-    private async Task<IQueryable<Product>> ApplyStockFilterInSqlAsync(Guid tenantId, IQueryable<Product> query, string stock, CancellationToken cancellationToken)
+    private async Task<IQueryable<CatalogCard>> ApplyStockFilterInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, string stock, CancellationToken cancellationToken)
     {
         var mode = stock.Trim().ToUpperInvariant();
         var nonDraft = query.Where(product => product.Status != ProductStatus.Draft);
@@ -278,7 +278,7 @@ public sealed partial class CatalogService
     // it out (price: the lowest effective sale price of the model's variants, each variant's first offer active ones first;
     // stock: the MAIN stock of the variants that have an item, null without one), then the models' narrow rows are ordered
     // by the same comparer and one page of them is read.
-    private async Task<PageResult<ProductView>> ListSortedProductFamiliesInSqlAsync(Guid tenantId, IQueryable<Product> query, ProductCatalogSort catalogSort, ProductCatalogSortKey? afterSortKey, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
+    private async Task<PageResult<ProductView>> ListSortedProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, ProductCatalogSort catalogSort, ProductCatalogSortKey? afterSortKey, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
     {
         var heads = await query.Where(product => !query.Any(other => (other.FamilyId ?? other.Id) == (product.FamilyId ?? product.Id)
                 && (other.CreatedAt > product.CreatedAt || other.CreatedAt == product.CreatedAt && other.Id.CompareTo(product.Id) > 0)))
@@ -335,7 +335,7 @@ public sealed partial class CatalogService
 
     // The page of models after the cursor, read in SQL: a model's head is its newest visible card (no visible card of the
     // same model is newer, or as new with a greater id), the models in their heads' order (CreatedAt, Id descending).
-    private async Task<PageResult<ProductView>> ListProductFamiliesInSqlAsync(Guid tenantId, IQueryable<Product> query, DateTimeOffset afterCreatedAtAnyOffset, Guid afterId, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
+    private async Task<PageResult<ProductView>> ListProductFamiliesInSqlAsync(Guid tenantId, IQueryable<CatalogCard> query, DateTimeOffset afterCreatedAtAnyOffset, Guid afterId, int limit, string countKey, int? cachedCount, CancellationToken cancellationToken)
     {
         var afterCreatedAt = afterCreatedAtAnyOffset.ToUniversalTime();
         var heads = query.Where(product => !query.Any(other => (other.FamilyId ?? other.Id) == (product.FamilyId ?? product.Id)

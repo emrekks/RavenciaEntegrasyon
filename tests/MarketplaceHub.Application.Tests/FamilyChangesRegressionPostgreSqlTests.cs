@@ -205,7 +205,7 @@ public sealed class FamilyChangesRegressionPostgreSqlTests(PostgreSqlTenantIsola
         await using var db = fixture.CreateContext();
         var siyah = seed.Cards["Siyah"];
         var updated = await Catalog(db).UpdateProductAsync(seed.Tenant.Id, siyah.Id, siyah.Version,
-            new UpdateProductCommand("Kadın Siyah Yumuşak Triko Bluz", siyah.Description, seed.OtherBrandId, siyah.CategoryId,
+            new UpdateProductCommand("Kadın Siyah Yumuşak Triko Bluz", Product.OpeningOf(siyah).Description!, seed.OtherBrandId, Product.OpeningOf(siyah).CategoryId,
                 FamilySharedFields: [ProductFamilySharedFields.Title, ProductFamilySharedFields.Brand]), CancellationToken.None);
         Assert.True(updated.Succeeded, updated.Error?.Message);
 
@@ -255,7 +255,7 @@ public sealed class FamilyChangesRegressionPostgreSqlTests(PostgreSqlTenantIsola
         await using (var db = fixture.CreateContext())
         {
             var updated = await Catalog(db).UpdateProductAsync(seed.Tenant.Id, siyah.Id, siyah.Version,
-                new UpdateProductCommand("Kadın Siyah Yumuşak Triko Bluz", "Model açıklaması", seed.OtherBrandId, siyah.CategoryId,
+                new UpdateProductCommand("Kadın Siyah Yumuşak Triko Bluz", "Model açıklaması", seed.OtherBrandId, Product.OpeningOf(siyah).CategoryId,
                     FamilySharedFields: [ProductFamilySharedFields.Title, ProductFamilySharedFields.Description, ProductFamilySharedFields.Brand]), CancellationToken.None);
             Assert.True(updated.Succeeded, updated.Error?.Message);
             // Seçeneklere Görsel Ata: Siyah's pictures on every Siyah size.
@@ -395,7 +395,7 @@ public sealed class FamilyChangesRegressionPostgreSqlTests(PostgreSqlTenantIsola
         {
             var siyah = seed.Cards["Siyah"];
             var updated = await Catalog(db).UpdateProductAsync(seed.Tenant.Id, siyah.Id, siyah.Version,
-                new UpdateProductCommand("Kadın Siyah Yumuşak Triko Bluz", siyah.Description, seed.OtherBrandId, siyah.CategoryId,
+                new UpdateProductCommand("Kadın Siyah Yumuşak Triko Bluz", Product.OpeningOf(siyah).Description!, seed.OtherBrandId, Product.OpeningOf(siyah).CategoryId,
                     FamilySharedFields: [ProductFamilySharedFields.Title, ProductFamilySharedFields.Brand]), CancellationToken.None);
             Assert.True(updated.Succeeded, updated.Error?.Message);
         }

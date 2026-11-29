@@ -54,8 +54,7 @@ public sealed class ModelFieldCopiesReviewPostgreSqlTests(PostgreSqlTenantIsolat
         var failing = new FailOnce(sql => sql.Contains("UPDATE catalog.product_models", StringComparison.Ordinal) && sql.Contains("\"Description\"", StringComparison.Ordinal));
         await using var db = fixture.CreateContextWith(failing);
         var card = await db.Products.SingleAsync(x => x.Id == seeded.Cards[0].Id);
-        await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
-        card.Description = "Yeniden denenen açıklama";
+        db.GiveModelDescription(card, "Yeniden denenen açıklama");
         card.Version++;
         failing.Armed = true;
         await Assert.ThrowsAnyAsync<Exception>(() => db.SaveChangesAsync());
@@ -64,6 +63,52 @@ public sealed class ModelFieldCopiesReviewPostgreSqlTests(PostgreSqlTenantIsolat
         await using var check = fixture.CreateContext();
         Assert.Equal("Yeniden denenen açıklama", (await check.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id)).Description);
         Assert.All(await EffectiveCatalog.Products(check).Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync(), x => Assert.Equal("Yeniden denenen açıklama", x.Description));
+    }
+
+    // 3 (KATALOG-14 D5 step C): an editor save gives its card's model only the fields it changes. Another save of the model
+    // writes the warranty after the editor read the model's values but before its save locks the
+    // model rows; the editor changes only the description, so the model keeps the other save's warranty. A save that gave
+    // every field of its form would put the warranty it read (24) back.
+    [PostgreSqlFact]
+    public async Task AnEditorSave_GivesOnlyWhatItChanges_AndKeepsAFieldAnotherSaveWroteMeanwhile()
+    {
+        var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
+        var other = new BeforeModelLock(async () =>
+        {
+            await using var db = fixture.CreateContext();
+            await db.ProductModels.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.WarrantyMonths, 6).SetProperty(x => x.Version, x => x.Version + 1));
+        });
+        await using (var editor = fixture.CreateContextWith(other))
+        {
+            var shown = (await Service(editor).GetProductAsync(seeded.Tenant.Id, seeded.Cards[0].Id, CancellationToken.None)).Value!;
+            Assert.Equal(24, shown.WarrantyMonths);
+            editor.ChangeTracker.Clear();
+            other.Armed = true;
+            var saved = await Service(editor).UpdateProductAsync(seeded.Tenant.Id, shown.Id, shown.Version, new UpdateProductCommand(shown.Title, "Editörün açıklaması", shown.BrandId, shown.CategoryId,
+                WarrantyMonths: shown.WarrantyMonths, VatRate: shown.VatRate, VatInclusion: shown.VatInclusion, DeliveryDays: shown.DeliveryDays), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+            Assert.True(other.Ran);
+        }
+        await using var check = fixture.CreateContext();
+        var model = await check.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
+        Assert.Equal(("Editörün açıklaması", (int?)6), (model.Description, model.WarrantyMonths));
+    }
+
+    // Runs the action once, right before the save locks the model rows (ProductModelLinks.LockPendingModelsAsync).
+    private sealed class BeforeModelLock(Func<Task> action) : DbCommandInterceptor
+    {
+        public bool Armed { get; set; }
+        public bool Ran { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
+        {
+            if (Armed && !Ran && command.CommandText.Contains("catalog.product_models", StringComparison.Ordinal) && command.CommandText.Contains("FOR UPDATE", StringComparison.Ordinal))
+            {
+                Ran = true;
+                await action();
+            }
+            return await base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+        }
     }
 
     private sealed class AfterFirstCommit(Func<Task> action) : DbTransactionInterceptor

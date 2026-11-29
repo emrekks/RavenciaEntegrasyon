@@ -25,11 +25,11 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
         {
             // One colour's VAT, delivery days, description and name (an Excel row of one card, the API).
             var stored = await db.Products.SingleAsync(x => x.Id == card.Id);
-            stored.VatRate = 20m;
-            stored.DeliveryDays = 5;
-            stored.Description = "Yeni ortak açıklama";
+            db.GiveModelVat(stored, 20m, "INCLUDED");
+            db.GiveModelDeliveryDays(stored, 5);
+            db.GiveModelDescription(stored, "Yeni ortak açıklama");
             stored.Title = "Kadın Bordo Yeni Bluz";
-            (await db.ProductVariants.Where(x => x.ProductId == card.Id).OrderBy(x => x.SortOrder).FirstAsync()).Desi = 3m;
+            db.GiveModelDesi(await db.ProductVariants.Where(x => x.ProductId == card.Id).OrderBy(x => x.SortOrder).FirstAsync(), 3m);
             await db.SaveChangesAsync();
             var applied = Assert.Single(db.ModelMirrorReport);
             Assert.Equal(3, applied.Colours);
@@ -69,9 +69,7 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
         {
             db.MarketplaceCatalogImport = true;
             var importing = await db.Products.SingleAsync(x => x.Id == card.Id);
-            // As the import does (CatalogImportService): the card is rebased on its model before it takes the listing's values.
-            await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
-            importing.VatRate = 20m;
+            db.GiveModelVat(importing, 20m, "INCLUDED");
             await db.SaveChangesAsync();
             Assert.True(Assert.Single(db.ModelMirrorReport).Refused);
         }
@@ -88,9 +86,7 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
 
             // The owner then gives the model a value (the editor, Excel): the warning is settled.
             var importing = await db.Products.SingleAsync(x => x.Id == card.Id);
-            // As the import does (CatalogImportService): the card is rebased on its model before it takes the listing's values.
-            await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
-            importing.VatRate = 20m;
+            db.GiveModelVat(importing, 20m, "INCLUDED");
             await db.SaveChangesAsync();
             Assert.Equal(20m, (await ModelOfAsync(db, card.Id)).VatRate);
             Assert.Equal(IssueStatus.Resolved, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.Id == issue.Id)).Status);
@@ -169,8 +165,8 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
             db.Products.Add(card);
             db.ProductVariants.Add(new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seeded.Tenant.Id, ProductId = card.Id, Sku = $"MAVI-{Guid.NewGuid():N}"[..20], SkuNormalized = "MAVI", ModelCode = model.ModelCode, OptionSignature = "Renk: Mavi | Beden: M", CreatedAt = now, UpdatedAt = now });
             var existing = await db.Products.SingleAsync(x => x.Id == seeded.Cards[1].Id);
-            existing.CategoryId = null;
-            existing.Description = "";
+            db.GiveModelCategory(existing, null);
+            db.GiveModelDescription(existing, "");
             await db.SaveChangesAsync();
             added = card.Id;
             Assert.DoesNotContain(db.ModelMirrorReport, x => x.Refused);
@@ -195,8 +191,8 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
             Models = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id)
                 .Select(x => new { x.Id, x.Title, x.TitleColor, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.Desi, x.BrandId, x.Version, x.UpdatedAt }).ToListAsync(),
             Cards = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id)
-                .Select(x => new { x.Id, x.FamilyId, x.Title, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.BrandId, x.Version, x.UpdatedAt }).ToListAsync(),
-            Variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.Desi, x.Version, x.UpdatedAt }).ToListAsync(),
+                .Select(x => new { x.Id, x.FamilyId, x.Title, x.BrandId, x.Version, x.UpdatedAt }).ToListAsync(),
+            Variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, Desi = EF.Property<decimal?>(x, nameof(ProductVariant.Desi)), x.Version, x.UpdatedAt }).ToListAsync(),
             Links = await db.MarketplaceProductLinks.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.SyncStatus, x.DirtyFieldsJson, x.Version }).ToListAsync(),
         });
 
@@ -235,7 +231,7 @@ public sealed class PostgreSqlEffectiveCatalogTests(PostgreSqlTenantIsolationFix
             Assert.Equal(10m, (await InvoiceLineVatRates.ResolveAsync(db, seeded.Tenant.Id, "TRENDYOL", trendyol.Id, [line], CancellationToken.None))[line.Id]);
 
             // The owner's own save gives every colour the value.
-            (await db.Products.SingleAsync(x => x.Id == seeded.Cards[0].Id)).VatRate = 20m;
+            db.GiveModelVat(await db.Products.SingleAsync(x => x.Id == seeded.Cards[0].Id), 20m, "INCLUDED");
             await db.SaveChangesAsync();
             Assert.All(await EffectiveCatalog.Products(db).Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync(), x => Assert.Equal(20m, x.VatRate));
             await ProductModelValues.RefreshTenantAsync(db, seeded.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);

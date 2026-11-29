@@ -20,10 +20,12 @@ internal static class CatalogModelConfiguration
             entity.ToTable("products", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.Title).HasMaxLength(320); entity.Property(x => x.TitleOverride).HasMaxLength(320); entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
             entity.Property(x => x.DefaultListPrice).HasPrecision(19, 4); entity.Property(x => x.DefaultSalePrice).HasPrecision(19, 4);
-            entity.Property(x => x.VatRate).HasPrecision(7, 4); entity.Property(x => x.VatInclusion).HasMaxLength(16);
+            // KATALOG-14 D5 step C: the description, category, VAT, warranty and delivery days live on the model only. The old
+            // card columns are not mapped (Product's creation values are not stored): "Description" takes its column default
+            // ('') on an insert, the others stay NULL, and the old products->categories key is gone (20261129..._ModelFieldCopiesUnmapped).
+            // The columns themselves are dropped in step C's second release.
             entity.Property(x => x.Version).IsConcurrencyToken(); entity.HasIndex(x => new { x.TenantId, x.Status, x.UpdatedAt });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<Category>().WithMany().HasForeignKey(x => new { x.TenantId, x.CategoryId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Brand>().WithMany().HasForeignKey(x => new { x.TenantId, x.BrandId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             // KATALOG-14 D5 step B1 stage 2: every card belongs to a model (its brand's model of its code, or its own "#<card id>"),
             // so FamilyId is NOT NULL in the database (20261127111010_ProductFamilyRequired). A save gives a new card its model
@@ -115,7 +117,7 @@ internal static class CatalogModelConfiguration
             entity.Property(x => x.SortOrder).HasDefaultValue(0);
             entity.Property(x => x.Sku).HasMaxLength(160); entity.Property(x => x.SkuNormalized).HasMaxLength(160); entity.Property(x => x.Barcode).HasMaxLength(160); entity.Property(x => x.BarcodeNormalized).HasMaxLength(160);
             entity.Property(x => x.OptionSignature).HasMaxLength(512); entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24); entity.Property(x => x.Version).IsConcurrencyToken();
-            entity.Property(x => x.Weight).HasPrecision(19, 4); entity.Property(x => x.Width).HasPrecision(19, 4); entity.Property(x => x.Height).HasPrecision(19, 4); entity.Property(x => x.Length).HasPrecision(19, 4); entity.Property(x => x.Desi).HasPrecision(19, 4); entity.Property(x => x.CostPrice).HasPrecision(19, 4); entity.Property(x => x.DefaultListPrice).HasPrecision(19, 4); entity.Property(x => x.DefaultSalePrice).HasPrecision(19, 4);
+            entity.Property(x => x.Weight).HasPrecision(19, 4); entity.Property(x => x.Width).HasPrecision(19, 4); entity.Property(x => x.Height).HasPrecision(19, 4); entity.Property(x => x.Length).HasPrecision(19, 4); entity.Property<decimal?>(nameof(ProductVariant.Desi)).HasPrecision(19, 4); entity.Property(x => x.CostPrice).HasPrecision(19, 4); entity.Property(x => x.DefaultListPrice).HasPrecision(19, 4); entity.Property(x => x.DefaultSalePrice).HasPrecision(19, 4);
             entity.HasIndex(x => new { x.TenantId, x.ProductId, x.SortOrder }); entity.HasIndex(x => new { x.TenantId, x.SkuNormalized }).IsUnique(); entity.HasIndex(x => new { x.TenantId, x.BarcodeNormalized }).IsUnique();
             // Import matching, family and listing reads filter variants by model code (equality or IN); without it each read
             // scanned the table. Built CONCURRENTLY by migration AddProductVariantModelCodeIndex.

@@ -265,11 +265,18 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         await db.SaveChangesAsync();
         // KATALOG-14 D5 step B2b: the state before the backfill migration (which reads the cards' and variants' copies, which
         // no save writes any more) gets the copies a release of that time wrote: each card's and variant's given values.
+        // The old columns are not mapped since KATALOG-14 D5 step C: written raw.
         foreach (var card in db.ChangeTracker.Entries<Product>().Select(x => x.Entity).ToList())
-            await db.Products.Where(x => x.Id == card.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, card.VatRate).SetProperty(x => x.VatInclusion, card.VatInclusion)
-                .SetProperty(x => x.CategoryId, card.CategoryId).SetProperty(x => x.WarrantyMonths, card.WarrantyMonths).SetProperty(x => x.DeliveryDays, card.DeliveryDays));
+        {
+            var given = Product.OpeningOf(card);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE catalog.products SET "Description" = {given.Description ?? ""}, "VatRate" = {given.VatRate}, "VatInclusion" = {given.VatInclusion}, "CategoryId" = {given.CategoryId},
+                    "WarrantyMonths" = {given.WarrantyMonths}, "DeliveryDays" = {given.DeliveryDays}
+                WHERE "Id" = {card.Id}
+                """);
+        }
         foreach (var variant in db.ChangeTracker.Entries<ProductVariant>().Select(x => x.Entity).ToList())
-            await db.ProductVariants.Where(x => x.Id == variant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, variant.Desi));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = {ProductVariant.DesiOf(variant)} WHERE "Id" = {variant.Id}""");
         db.ChangeTracker.Clear();
         var applicationLinks = await LinksAsync(db, seed.Tenant.Id);
 
@@ -284,7 +291,7 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM catalog.product_models WHERE "TenantId" = {seed.Tenant.Id}""");
         await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM ops.operational_issues WHERE "TenantId" = {seed.Tenant.Id}""");
         var cardsBefore = await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id)
-            .Select(x => new { x.Id, x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.Status, x.Version, x.UpdatedAt }).ToListAsync();
+            .Select(x => new { x.Id, x.Title, x.BrandId, x.Status, x.Version, x.UpdatedAt }).ToListAsync();
         var variantsBefore = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id)
             .Select(x => new { x.Id, x.ModelCode, x.Sku, x.Version, x.UpdatedAt }).ToListAsync();
 
@@ -313,7 +320,7 @@ public sealed class PostgreSqlProductModelLinksTests(PostgreSqlTenantIsolationFi
         Assert.Single(await AmbiguityIssuesAsync(db, seed.Tenant.Id));
         // No card or variant changed.
         Assert.Equal(cardsBefore, await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id)
-            .Select(x => new { x.Id, x.Title, x.Description, x.BrandId, x.CategoryId, x.VatRate, x.Status, x.Version, x.UpdatedAt }).ToListAsync());
+            .Select(x => new { x.Id, x.Title, x.BrandId, x.Status, x.Version, x.UpdatedAt }).ToListAsync());
         Assert.Equal(variantsBefore, await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id)
             .Select(x => new { x.Id, x.ModelCode, x.Sku, x.Version, x.UpdatedAt }).ToListAsync());
 

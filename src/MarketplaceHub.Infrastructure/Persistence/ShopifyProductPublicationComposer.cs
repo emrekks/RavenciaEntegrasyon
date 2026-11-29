@@ -51,7 +51,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
         // Model Kaydı Faz 2: the family by the card's model (FamilyId), with the model-code rule for cards not linked yet.
         var familyIds = await ProductModelLinks.FamilyAwareAsync(db, tenantId, product.FamilyId,
             await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken),
-            EffectiveCatalog.Products(db), cancellationToken);
+            db.Products.AsNoTracking(), cancellationToken);
         if (!familyIds.Contains(productId)) familyIds.Add(productId);
         // Card order is creation order (the id breaks a tie), so the colours keep one order on every publication.
         var members = await EffectiveCatalog.Products(db)
@@ -369,7 +369,7 @@ internal sealed class ShopifyProductPublicationComposer(AppDbContext db, IConfig
 
     private static ShopifyMetafieldInput Metafield(string key, string value) => new(MetafieldNamespace, key, "single_line_text_field", value);
 
-    private static string MemberTitle(IReadOnlyList<Product> members, Guid productId) => members.FirstOrDefault(member => member.Id == productId)?.Title ?? productId.ToString("D");
+    private static string MemberTitle(IReadOnlyList<CatalogCard> members, Guid productId) => members.FirstOrDefault(member => member.Id == productId)?.Title ?? productId.ToString("D");
 
     private static bool IsCurrencyCode(string? value) => value is { Length: 3 } && value.All(character => character is >= 'A' and <= 'Z');
 

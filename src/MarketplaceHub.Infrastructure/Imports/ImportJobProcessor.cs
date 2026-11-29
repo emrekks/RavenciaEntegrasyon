@@ -204,12 +204,12 @@ public sealed class ImportJobProcessor(
                     await AddExternalLinksAsync(session, row.staging, row.decision.LinkProductId.Value, row.decision.LinkVariantId.Value, cancellationToken);
                     AddProvenance(tenantId, sessionId, row.staging, row.decision.LinkProductId.Value, row.decision.LinkVariantId, values);
                     // A linked variant takes the file's desi only when it has none; a desi already set stays.
-                    // KATALOG-14 D5 step B2b: "none" is the desi every reader sees (the model's), not the variant's copy.
+                    // KATALOG-14 D5 step C: "none" is the desi every reader sees (the model's); the desi is given to the model.
                     if (ImportedDesi.From(ParseDecimal(Value(values, "desi"))) is { } linkedDesi
                         && await db.ProductVariants.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == row.decision.LinkVariantId.Value, cancellationToken) is { } linkedVariant
-                        && linkedVariant.Desi is null && await EffectiveCatalog.RebaseAsync(db, [linkedVariant], cancellationToken) is var _ && linkedVariant.Desi is null)
+                        && (await EffectiveCatalog.DesiOfAsync(db, tenantId, [linkedVariant.Id], cancellationToken)).GetValueOrDefault(linkedVariant.Id) is null)
                     {
-                        linkedVariant.Desi = linkedDesi;
+                        db.GiveModelDesi(linkedVariant, linkedDesi);
                         linkedVariant.UpdatedAt = timeProvider.GetUtcNow();
                         linkedVariant.Version++;
                     }
@@ -266,8 +266,7 @@ public sealed class ImportJobProcessor(
                         // saved and detached by a batch: update it by id.
                         var product = db.Products.Local.FirstOrDefault(x => x.Id == productId)
                             ?? await db.Products.SingleAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
-                        product.VatRate = fileVatRate;
-                        product.VatInclusion = "INCLUDED";
+                        db.GiveModelVat(product, fileVatRate, "INCLUDED");
                     }
                     var options = ImportOptions(values);
                     var variant = new ProductVariant
@@ -345,7 +344,7 @@ public sealed class ImportJobProcessor(
     // reload the session and persist Failed.
     private async Task MarkFailedAsync(Guid tenantId, Guid sessionId)
     {
-        db.ChangeTracker.Clear();
+        db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
         var session = await db.ImportSessions.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == sessionId, CancellationToken.None);
         if (session is null || !ImportStateMachine.CanTransition(session.Status, ImportSessionStatus.Failed)) return;
         ImportStateMachine.Transition(session, ImportSessionStatus.Failed);

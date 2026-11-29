@@ -10,26 +10,33 @@ public sealed class Product
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
     public required string Title { get; set; }
-    public required string Description { get; set; }
+    // The card's brand: its link to its model (a model is BRAND + MODEL CODE, ProductModelLinks), stored on the card.
     public Guid? BrandId { get; set; }
-    public Guid? CategoryId { get; set; }
     public decimal? DefaultListPrice { get; set; }
     public decimal? DefaultSalePrice { get; set; }
-    // Garanti Süresi in months, sent to the marketplaces that take one (Hepsiburada GarantiSuresi, PttAVM). 0 = no warranty
-    // (a value: a new card starts with it, as the editor's new form does); null = not filled, which only a draft may keep
-    // (owner, 15 Nov 2026: "0 ile boş farklı").
-    public int? WarrantyMonths { get; set; } = 0;
-    // Teslimat Süresi (gün): the days to hand an order to the carrier, sent as each marketplace's delivery/dispatch time
-    // (Trendyol deliveryOption.deliveryDuration, n11 preparingDay). A new card starts at 1; null only on a card that
-    // predates the column and was not backfilled.
-    public int? DeliveryDays { get; set; } = 1;
+    // KATALOG-14 D5 step C (owner, 29 Nov 2026: "Yeniden yaz, sil"): the description, category, warranty, delivery days and
+    // VAT (rate, inclusion) are the model's (catalog.product_models) and the card stores none of them (no column is mapped).
+    // Here they are only the values a NEW card is created with, its model's opening values when its save opens a model
+    // (ProductModelLinks.GiveNewCardsModels) or what it brings to an existing model (ModelMirror): they can be given in an
+    // object initializer and are never read back from a card (private getters; OpeningOf is the one reader). A save gives
+    // an existing card's model a value through AppDbContext.GiveModelFields; every reader reads EffectiveCatalog (CatalogCard).
+    // Garanti Süresi: 0 = no warranty (a new card starts with it, as the editor's new form does); null = not filled.
+    // Teslimat Süresi: a new card starts at 1.
+    public string? Description { private get; init; }
+    public Guid? CategoryId { private get; init; }
+    public int? WarrantyMonths { private get; init; } = 0;
+    public int? DeliveryDays { private get; init; } = 1;
+    public decimal? VatRate { private get; init; }
+    public string? VatInclusion { private get; init; }
+
+    // The values this card was created with (see above); meaningful only for a card being added (a loaded card holds the
+    // initializers' defaults, nothing is mapped).
+    public static ProductModelOpening OpeningOf(Product card) =>
+        new(card.Description, card.CategoryId, card.WarrantyMonths, card.DeliveryDays, card.VatRate, card.VatInclusion);
+
     // The panel colour value sent as Trendyol Web Color for every variant; null = each variant's own Renk (automatic).
     // Trendyol only: the other marketplaces never read it.
     public Guid? TrendyolWebColorValueId { get; set; }
-    // The card's VAT (KDV Oranı, 0-100) and whether its prices include it ("INCLUDED"/"EXCLUDED"). A new marketplace
-    // offer starts from them; null = not set on the card (unknown, never guessed).
-    public decimal? VatRate { get; set; }
-    public string? VatInclusion { get; set; }
     public ProductStatus Status { get; set; } = ProductStatus.Active;
     public long SourcePolicyVersion { get; set; } = 1;
     public DateTimeOffset? ArchivedAt { get; set; }
@@ -41,6 +48,37 @@ public sealed class Product
     // özel"); null = the colour takes the model's. Only the name and the description may differ per colour: brand,
     // category, VAT, warranty and delivery days are one value per model (owner, 14 Nov 2026: "her varyantında eşit
     // olmalı"), and prices, stock, codes and desi stay on the variant rows. Read only through EffectiveCatalog.
+    public string? TitleOverride { get; set; }
+    public string? DescriptionOverride { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public long Version { get; set; } = 1;
+}
+
+// The model values a new card is created with (Product.OpeningOf).
+public sealed record ProductModelOpening(string? Description, Guid? CategoryId, int? WarrantyMonths, int? DeliveryDays, decimal? VatRate, string? VatInclusion);
+
+// A colour card as every reader sees it (EffectiveCatalog, KATALOG-14 phase D): the card's own columns and its model's
+// description, category, VAT (rate, inclusion), warranty and delivery days. Never tracked, never saved.
+public sealed class CatalogCard
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public required string Title { get; set; }
+    public required string Description { get; set; }
+    public Guid? BrandId { get; set; }
+    public Guid? CategoryId { get; set; }
+    public decimal? DefaultListPrice { get; set; }
+    public decimal? DefaultSalePrice { get; set; }
+    public int? WarrantyMonths { get; set; }
+    public int? DeliveryDays { get; set; }
+    public Guid? TrendyolWebColorValueId { get; set; }
+    public decimal? VatRate { get; set; }
+    public string? VatInclusion { get; set; }
+    public ProductStatus Status { get; set; } = ProductStatus.Active;
+    public long SourcePolicyVersion { get; set; } = 1;
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public Guid? FamilyId { get; set; }
     public string? TitleOverride { get; set; }
     public string? DescriptionOverride { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -195,6 +233,41 @@ public sealed class ProductAttributeAssignment
 }
 
 public sealed class ProductVariant
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ProductId { get; set; }
+    public int SortOrder { get; set; }
+    public required string Sku { get; set; }
+    public required string SkuNormalized { get; set; }
+    public string? Barcode { get; set; }
+    public string? BarcodeNormalized { get; set; }
+    public string? ModelCode { get; set; }
+    public required string OptionSignature { get; set; }
+    public ProductStatus Status { get; set; } = ProductStatus.Active;
+    public decimal? Weight { get; set; }
+    public decimal? Width { get; set; }
+    public decimal? Height { get; set; }
+    public decimal? Length { get; set; }
+    // KATALOG-14 D5 step C: the desi is the model's (catalog.product_models.Desi). On a new variant this is the desi it is
+    // created with (what it brings to its model, ModelMirror); on a loaded one, the old per-variant column, which no save
+    // writes any more and which only EffectiveCatalog reads while the model holds no desi (dropped in step C's second
+    // release). Never read directly (private getter; DesiOf is the one reader). A save gives a variant's model a desi
+    // through AppDbContext.GiveModelDesi; every reader reads EffectiveCatalog (CatalogVariant).
+    public decimal? Desi { private get; init; }
+
+    public static decimal? DesiOf(ProductVariant variant) => variant.Desi;
+
+    public decimal? CostPrice { get; set; }
+    public decimal? DefaultListPrice { get; set; }
+    public decimal? DefaultSalePrice { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public long Version { get; set; } = 1;
+}
+
+// A variant as every reader sees it (EffectiveCatalog): its own columns and its model's desi. Never tracked, never saved.
+public sealed class CatalogVariant
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }

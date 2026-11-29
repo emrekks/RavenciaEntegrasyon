@@ -321,8 +321,16 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         var loadedProducts = new List<Product>(productIds.Length);
         foreach (var chunk in productIds.Chunk(Chunk))
             loadedProducts.AddRange(await db.Products.Where(product => product.TenantId == tenantId && chunk.Contains(product.Id)).ToListAsync(cancellationToken));
-        // KATALOG-14 D5 step B2b: the file's values are compared with the model's, never with the cards' or variants' copies.
-        await EffectiveCatalog.RebaseAsync(db, cancellationToken);
+        // KATALOG-14 D5 step C: the file's values are compared with what every reader sees (the model's values; the cards and
+        // variants store none), and a model field is given to the card's model (AppDbContext.GiveModelFields).
+        var shownCards = await EffectiveCatalog.CardsAsync(db, tenantId, productIds, cancellationToken);
+        var shownDesi = await EffectiveCatalog.DesiOfAsync(db, tenantId, variants.Select(variant => variant.Id), cancellationToken);
+        async Task<CatalogCard> ShownAsync(Guid cardId)
+        {
+            if (!shownCards.TryGetValue(cardId, out var shownCard))
+                shownCards[cardId] = shownCard = (await EffectiveCatalog.CardsAsync(db, tenantId, [cardId], cancellationToken))[cardId];
+            return shownCard;
+        }
         var productById = loadedProducts.ToDictionary(product => product.Id);
         if (productChanges.Any(change => !productById.ContainsKey(change.ProductId)) || panelProductIds.Any(id => !productById.ContainsKey(id)))
             return Stale("Bazı ürünler artık katalogda yok; dosyayı yeniden yükleyin.");
@@ -359,10 +367,10 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         // A value that already holds what is asked is done (a repeated save, or the same edit made elsewhere); any
         // other change since the preview was read means the preview is out of date and nothing is written. Everything
         // is checked before anything is changed, so a refusal leaves nothing half applied.
-        if (changes.Any(change => byId[change.VariantId] is var variant && change.WritesVariant() && !HoldsCatalog(variant, change) && variant.Version != change.Version)
+        if (changes.Any(change => byId[change.VariantId] is var variant && change.WritesVariant() && !HoldsCatalog(variant, shownDesi.GetValueOrDefault(variant.Id), change) && variant.Version != change.Version)
             || changes.Any(change => change.Stock is { } stock && itemByVariant[change.VariantId] is var item && item.OnHand != stock.OnHand && item.OnHand != stock.ExpectedOnHand)
             || priceChanges.Any(change => offerById[change.Price.OfferId] is var offer && !HoldsPrice(offer, change.Price) && offer.Version != change.Price.Version)
-            || productChanges.Any(change => productById[change.ProductId] is var product && !HoldsProduct(product, change, currentBrandIds.GetValueOrDefault(change.ProductId)) && product.Version != change.Version))
+            || productChanges.Any(change => productById[change.ProductId] is var product && !HoldsProduct(product, shownCards[change.ProductId], change, currentBrandIds.GetValueOrDefault(change.ProductId)) && product.Version != change.Version))
             return Stale("Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.");
         // A barcode is unique in the tenant: one another variant holds now (even one this upload also changes) is refused.
         var wantedKeys = barcodeKeys.Where(item => byId[item.VariantId].Barcode is var current && CatalogKeyNormalizer.Key(current) != item.Key).Select(item => item.Key).ToArray();
@@ -505,16 +513,17 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         foreach (var change in changes)
         {
             var variant = byId[change.VariantId];
-            if (change.WritesVariant() && !HoldsCatalog(variant, change))
+            if (change.WritesVariant() && !HoldsCatalog(variant, shownDesi.GetValueOrDefault(variant.Id), change))
             {
                 if (change.SetCost && variant.CostPrice != change.Cost)
                 {
                     variant.CostPrice = change.Cost;
                     if (change.Cost is null) costsCleared++; else costsUpdated++;
                 }
-                if (change.SetDesi && variant.Desi != change.Desi)
+                if (change.SetDesi && shownDesi.GetValueOrDefault(variant.Id) != change.Desi)
                 {
-                    variant.Desi = change.Desi;
+                    db.GiveModelDesi(variant, change.Desi);
+                    shownDesi[variant.Id] = change.Desi;
                     if (change.Desi is null) desiCleared++; else desiUpdated++;
                 }
                 if (change.Barcode is { } barcode && variant.Barcode != barcode)
@@ -615,18 +624,21 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                 contentProducts.Add(product.Id);
             }
             // The description goes to the model and every colour (ModelMirror, in this save's transaction).
-            if (descriptionOf.TryGetValue(change.ProductId, out var description) && product.Description != description)
+            var shownProduct = await ShownAsync(product.Id);
+            if (descriptionOf.TryGetValue(change.ProductId, out var description) && shownProduct.Description != description)
             {
-                product.Description = description;
+                db.GiveModelDescription(product, description);
+                shownProduct.Description = description;
                 descriptionsUpdated++;
                 touchedProducts.Add(product.Id);
                 contentProducts.Add(product.Id);
             }
-            if (change.VatRate is decimal vatRate && product.VatRate != vatRate)
+            if (change.VatRate is decimal vatRate && shownProduct.VatRate != vatRate)
             {
                 // As the editor and the bulk VAT: a card without "KDV Dahil mi" takes the default, included.
-                product.VatRate = vatRate;
-                product.VatInclusion = await InclusionOf(product.Id);
+                var inclusion = await InclusionOf(product.Id);
+                db.GiveModelVat(product, vatRate, inclusion);
+                (shownProduct.VatRate, shownProduct.VatInclusion) = (vatRate, inclusion);
                 vatUpdated++;
                 touchedProducts.Add(product.Id);
             }
@@ -646,11 +658,11 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                     if (!productById.TryGetValue(cardId, out var card))
                     {
                         card = await db.Products.SingleAsync(item => item.TenantId == tenantId && item.Id == cardId, cancellationToken);
-                        await EffectiveCatalog.RebaseAsync(db, cancellationToken);
                         productById[cardId] = card;
                     }
+                    var shownCard = await ShownAsync(cardId);
                     // KATALOG-14 phase D5b: a model is its code alone, so every colour of it takes the value (no brand check),
-                    // through the tracker, so Ürün Hareketleri records each colour too ("Modelden uygulandı").
+                    // given per colour, so Ürün Hareketleri records each colour too ("Modelden uygulandı").
                     if (change.Title is { } title && !ownTitles.Contains(cardId)
                         && ProductFamilySharedFields.TitleFor(title, colours.GetValueOrDefault(change.ProductId), colours.GetValueOrDefault(cardId)) is var cardTitle && card.Title != cardTitle)
                     {
@@ -660,18 +672,20 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                         contentProducts.Add(cardId);
                         fromModel.Add((cardId, null, ProductChangeFields.Title));
                     }
-                    if (change.VatRate is decimal modelVat && !ownVats.Contains(cardId) && card.VatRate != modelVat)
+                    if (change.VatRate is decimal modelVat && !ownVats.Contains(cardId) && shownCard.VatRate != modelVat)
                     {
-                        card.VatRate = modelVat;
-                        card.VatInclusion = await InclusionOf(cardId);
+                        var inclusion = await InclusionOf(cardId);
+                        db.GiveModelVat(card, modelVat, inclusion);
+                        (shownCard.VatRate, shownCard.VatInclusion) = (modelVat, inclusion);
                         vatUpdated++;
                         touchedProducts.Add(cardId);
                         fromModel.Add((cardId, null, ProductChangeFields.VatRate));
                         fromModel.Add((cardId, null, ProductChangeFields.VatInclusion));
                     }
-                    if (descriptionOf.TryGetValue(change.ProductId, out var modelDescription) && !descriptionOf.ContainsKey(cardId) && card.Description != modelDescription)
+                    if (descriptionOf.TryGetValue(change.ProductId, out var modelDescription) && !descriptionOf.ContainsKey(cardId) && shownCard.Description != modelDescription)
                     {
-                        card.Description = modelDescription;
+                        db.GiveModelDescription(card, modelDescription);
+                        shownCard.Description = modelDescription;
                         touchedProducts.Add(cardId);
                         contentProducts.Add(cardId);
                         fromModel.Add((cardId, null, ProductChangeFields.Description));
@@ -692,7 +706,6 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                 if (!productById.TryGetValue(cardId, out var known))
                 {
                     known = await db.Products.SingleAsync(item => item.TenantId == tenantId && item.Id == cardId, cancellationToken);
-                    await EffectiveCatalog.RebaseAsync(db, cancellationToken);
                     productById[cardId] = known;
                 }
                 brandBefore[cardId] = known.BrandId;
@@ -707,7 +720,6 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                     if (!productById.TryGetValue(cardId, out var card))
                     {
                         card = await db.Products.SingleAsync(item => item.TenantId == tenantId && item.Id == cardId, cancellationToken);
-                        await EffectiveCatalog.RebaseAsync(db, cancellationToken);
                         productById[cardId] = card;
                     }
                     if (card.BrandId == match.Id) continue;
@@ -719,8 +731,8 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                 }
             }
         }
-        // KATALOG-14 phase D5b: the desi is the model's: the other sizes of the model take the file's value through the tracker
-        // too (ModelMirror would write them raw), so Ürün Hareketleri records each of them ("Modelden uygulandı").
+        // KATALOG-14 phase D5b: the desi is the model's: the other sizes of the model are given the file's value too, so Ürün
+        // Hareketleri records each of them ("Modelden uygulandı").
         if (desiChanges.Count > 0)
         {
             var desiOfModel = new Dictionary<Guid, decimal>();
@@ -732,12 +744,12 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
                                   join product in db.Products on new { variant.TenantId, Id = variant.ProductId } equals new { product.TenantId, product.Id }
                                   where variant.TenantId == tenantId && product.FamilyId != null && modelIds.Contains(product.FamilyId.Value)
                                   select new { Variant = variant, ModelId = product.FamilyId!.Value }).ToListAsync(cancellationToken);
-            await EffectiveCatalog.RebaseAsync(db, cancellationToken);
+            var siblingDesi = await EffectiveCatalog.DesiOfAsync(db, tenantId, siblings.Select(item => item.Variant.Id), cancellationToken);
             foreach (var sibling in siblings.Where(item => !fileVariantIds.Contains(item.Variant.Id)))
             {
                 var desi = desiOfModel[sibling.ModelId];
-                if (sibling.Variant.Desi == desi) continue;
-                sibling.Variant.Desi = desi;
+                if (siblingDesi.GetValueOrDefault(sibling.Variant.Id) == desi) continue;
+                db.GiveModelDesi(sibling.Variant, desi);
                 fromModel.Add((sibling.Variant.ProductId, sibling.Variant.Id, ProductChangeFields.Desi));
             }
         }
@@ -788,7 +800,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         {
             await transaction.RollbackAsync(CancellationToken.None);
             db.ModelMirrorReport.Clear();
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return Stale("Bazı kayıtlar kayıt sırasında değişti; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.");
         }
         catch (Exception exception) when (SerializableWriteRetry.IsLockConflict(exception))
@@ -797,7 +809,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             // this one; nothing of the file is written and the owner can load it again.
             await transaction.RollbackAsync(CancellationToken.None);
             db.ModelMirrorReport.Clear();
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return ServiceResult<ProductTransferApplyResult>.Fail(LockConflictCode, "Aynı modellerin ürünleri şu anda başka bir işlemde (Toplu Değer Ata, pazaryeri çekimi) kaydediliyor; hiçbir değişiklik kaydedilmedi. Birkaç saniye sonra dosyayı yeniden yükleyin.", 409);
         }
         catch (ModelRuleException conflict)
@@ -806,7 +818,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             // of it is written.
             await transaction.RollbackAsync(CancellationToken.None);
             db.ModelMirrorReport.Clear();
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return ServiceResult<ProductTransferApplyResult>.Fail(conflict.Code, conflict.Message, 409);
         }
         catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
@@ -814,7 +826,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             // A barcode taken by another variant between the check above and the save.
             await transaction.RollbackAsync(CancellationToken.None);
             db.ModelMirrorReport.Clear();
-            db.ChangeTracker.Clear();
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_BARCODE_TAKEN", "Yazılmak istenen bir barkod kayıt sırasında başka bir varyanta verildi; hiçbir değişiklik kaydedilmedi. Dosyayı yeniden yükleyin.", 409);
         }
         return ServiceResult<ProductTransferApplyResult>.Ok(new ProductTransferApplyResult(
@@ -865,14 +877,14 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         return result;
     }
 
-    private static bool HoldsCatalog(ProductVariant variant, ProductTransferChange change) =>
-        (!change.SetCost || variant.CostPrice == change.Cost) && (!change.SetDesi || variant.Desi == change.Desi)
+    private static bool HoldsCatalog(ProductVariant variant, decimal? shownDesi, ProductTransferChange change) =>
+        (!change.SetCost || variant.CostPrice == change.Cost) && (!change.SetDesi || shownDesi == change.Desi)
         && (change.Barcode is null || variant.Barcode == change.Barcode) && (!change.SetModelCode || variant.ModelCode == change.ModelCode)
         && (change.PanelPrice is not { } panel || variant.DefaultSalePrice == panel.SalePrice && variant.DefaultListPrice == panel.ListPrice);
 
-    private static bool HoldsProduct(Product product, ProductTransferProductChange change, Guid? currentBrandId) =>
-        (change.Title is null || product.Title == change.Title) && (change.VatRate is null || product.VatRate == change.VatRate)
-        && (change.Description is null || ProductTransferImportPlanner.CleanDescription(change.Description).Value is not { } description || product.Description == description)
+    private static bool HoldsProduct(Product product, CatalogCard shown, ProductTransferProductChange change, Guid? currentBrandId) =>
+        (change.Title is null || product.Title == change.Title) && (change.VatRate is null || shown.VatRate == change.VatRate)
+        && (change.Description is null || ProductTransferImportPlanner.CleanDescription(change.Description).Value is not { } description || shown.Description == description)
         && (change.Brand is null || currentBrandId is Guid brandId && product.BrandId == brandId);
 
     // Each product with the colour cards of its model: the visible cards of its brand sharing its model code (a model is its
@@ -914,7 +926,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
 
     // The variants the export lists and the summary counts: those of products that are not archived, themselves not
     // archived. The desi is the model's (EffectiveCatalog.Variants, KATALOG-14 D5 step B2a).
-    private IQueryable<ProductVariant> ListedVariants(Guid tenantId) =>
+    private IQueryable<CatalogVariant> ListedVariants(Guid tenantId) =>
         from variant in EffectiveCatalog.Variants(db)
         where variant.TenantId == tenantId && variant.Status != ProductStatus.Archived
         join product in EffectiveCatalog.Products(db) on new { variant.TenantId, Id = variant.ProductId } equals new { product.TenantId, product.Id }

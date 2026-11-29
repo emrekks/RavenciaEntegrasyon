@@ -162,7 +162,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
     private async Task SetWarrantiesAsync(IEnumerable<(Guid Id, int? Warranty)> cards, IEnumerable<(Guid Id, int? Warranty)> models)
     {
         await using var db = fixture.CreateContext();
-        foreach (var (id, warranty) in cards) await db.Products.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.WarrantyMonths, warranty));
+        foreach (var (id, warranty) in cards) await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "WarrantyMonths" = {warranty} WHERE "Id" = {id}""");
         foreach (var (id, warranty) in models) await db.ProductModels.Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.WarrantyMonths, warranty));
     }
 
@@ -190,8 +190,9 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         }
 
         await using var check = fixture.CreateContext();
-        var cards = await check.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.WarrantyMonths);
-        Assert.Equal(((int?)0, (int?)0, (int?)0, (int?)24), (cards[empty.CardId], cards[emptyDraft.CardId], cards[zero.CardId], cards[twentyFour.CardId]));
+        // The migration wrote the cards' old warranty column (not mapped since KATALOG-14 D5 step C): read raw.
+        async Task<int?> CardColumnAsync(Guid id) => await check.Database.SqlQuery<int?>($"""SELECT "WarrantyMonths" AS "Value" FROM catalog.products WHERE "Id" = {id}""").SingleAsync();
+        Assert.Equal(((int?)0, (int?)0, (int?)0, (int?)24), (await CardColumnAsync(empty.CardId), await CardColumnAsync(emptyDraft.CardId), await CardColumnAsync(zero.CardId), await CardColumnAsync(twentyFour.CardId)));
         var models = await check.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.WarrantyMonths);
         Assert.Equal(((int?)0, (int?)24), (models[empty.ModelId], models[twentyFour.ModelId]));
         Assert.DoesNotContain(null, models.Values);
@@ -238,7 +239,7 @@ public sealed class WarrantyZeroIsAValuePostgreSqlTests(PostgreSqlTenantIsolatio
         // Nothing written by the counts.
         await using var check = fixture.CreateContext();
         Guid[] ours = [active.CardId, archived.CardId, draft.CardId];
-        Assert.All(await check.Products.AsNoTracking().Where(x => ours.Contains(x.Id)).Select(x => x.WarrantyMonths).ToListAsync(), x => Assert.Null(x));
+        Assert.Equal(0, await check.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM catalog.products WHERE "Id" = ANY({ours}) AND "WarrantyMonths" IS NOT NULL""").SingleAsync());
         var records = await check.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id, x => x.WarrantyMonths);
         Assert.Equal(((int?)0, (int?)0, (int?)0), (records[active.ModelId], records[archived.ModelId], records[draft.ModelId]));
     }

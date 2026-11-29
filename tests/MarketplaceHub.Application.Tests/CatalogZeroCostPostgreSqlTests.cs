@@ -22,7 +22,7 @@ public sealed class CatalogZeroCostPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var (tenant, product, variant) = await SeedAsync(db, "k3-editor", 40m);
         var service = NewCatalog(db);
 
-        var saved = await service.UpdateProductAsync(tenant.Id, product.Id, product.Version, new UpdateProductCommand(product.Title, product.Description, null, null,
+        var saved = await service.UpdateProductAsync(tenant.Id, product.Id, product.Version, new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null,
             VariantUpdates: [new UpdateVariantCommand(variant.Id, variant.Sku, null, null, 0, CostPrice: 0m, LoadedCostPrice: 40m)]), CancellationToken.None);
         Assert.True(saved.Succeeded, saved.Error?.Message);
         db.ChangeTracker.Clear();

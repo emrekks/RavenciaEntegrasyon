@@ -378,9 +378,9 @@ public sealed class ProductFamilyRequiredPostgreSqlTests(PostgreSqlTenantIsolati
         AddSeed(db, seed);
         await db.SaveChangesAsync();
         var siyah = AddCard(db, seed, seed.Ravencia, "MZ070", "Siyah", "Kadın Siyah Etek", 0);
-        siyah.DeliveryDays = null;
+        db.GiveModelDeliveryDays(siyah, null);
         var mavi = AddCard(db, seed, seed.Ravencia, "MZ070", "Mavi", "Kadın Mavi Etek", 1);
-        mavi.DeliveryDays = 3;
+        db.GiveModelDeliveryDays(mavi, 3);
         await db.SaveChangesAsync();
 
         var model = (await ModelsAsync(db, seed.Tenant.Id)).Single();

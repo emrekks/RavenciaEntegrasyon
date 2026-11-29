@@ -59,7 +59,7 @@ public sealed class PostgreSqlProductTransferBrandTests(PostgreSqlTenantIsolatio
         db.ChangeTracker.Clear();
     }
 
-    private static Task<Dictionary<Guid, Product>> CardsAsync(AppDbContext db, Seed seed) =>
+    private static Task<Dictionary<Guid, CatalogCard>> CardsAsync(AppDbContext db, Seed seed) =>
         EffectiveCatalog.Products(db).Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.Id);
 
     private static Task<Guid> BrandAsync(AppDbContext db, Seed seed, string normalizedName) =>

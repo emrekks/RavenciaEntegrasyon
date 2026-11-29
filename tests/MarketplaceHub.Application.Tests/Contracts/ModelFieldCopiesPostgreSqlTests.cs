@@ -17,12 +17,14 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
 {
     private CatalogService Service(AppDbContext db) => new(db, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider, new MemoryCache(new MemoryCacheOptions()));
 
-    private static async Task<string> CopiesAsync(AppDbContext db, Guid tenantId) =>
-        JsonSerializer.Serialize(new
-        {
-            Cards = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays }).ToListAsync(),
-            Variants = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.Id).Select(x => new { x.Id, x.Desi }).ToListAsync(),
-        });
+    // The cards' and variants' old copy columns (not mapped since KATALOG-14 D5 step C, still in the database), read raw.
+    private static Task<string> CopiesAsync(AppDbContext db, Guid tenantId) =>
+        db.Database.SqlQuery<string>($"""
+            SELECT json_build_object(
+                'Cards', coalesce((SELECT json_agg(json_build_object('Id', p."Id", 'Description', p."Description", 'VatRate', p."VatRate", 'VatInclusion', p."VatInclusion",
+                    'CategoryId', p."CategoryId", 'WarrantyMonths', p."WarrantyMonths", 'DeliveryDays', p."DeliveryDays") ORDER BY p."Id") FROM catalog.products p WHERE p."TenantId" = {tenantId}), '[]'::json),
+                'Variants', coalesce((SELECT json_agg(json_build_object('Id', v."Id", 'Desi', v."Desi") ORDER BY v."Id") FROM catalog.product_variants v WHERE v."TenantId" = {tenantId}), '[]'::json))::text AS "Value"
+            """).SingleAsync();
 
     // The lost edit: every copy says 20 % excluded while the model says 10 % included. The owner sets 20 % on one colour
     // (the editor, then the products file, then Toplu Değer Ata on another model value): the model takes it although the
@@ -32,7 +34,7 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
     {
         var seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
         await using var db = fixture.CreateContext();
-        await db.Products.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 20m).SetProperty(x => x.VatInclusion, "EXCLUDED").SetProperty(x => x.WarrantyMonths, 6).SetProperty(x => x.Description, "Bayat kopya"));
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "VatRate" = 20, "VatInclusion" = 'EXCLUDED', "WarrantyMonths" = 6, "Description" = 'Bayat kopya' WHERE "TenantId" = {seeded.Tenant.Id}""");
         var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
         var card = await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id);
 
@@ -50,7 +52,7 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal((int?)6, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id)).WarrantyMonths);
 
         // Products file: VAT 10 % on a colour whose copy says 20 %: the model (now 20) takes 10.
-        await db.Products.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.VatRate, 10m));
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "VatRate" = 10 WHERE "TenantId" = {seeded.Tenant.Id}""");
         var third = await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[2].Id);
         var applied = await new ProductTransferService(db, fixture.TimeProvider).ApplyAsync(seeded.Tenant.Id, Guid.CreateVersion7(),
             new ApplyProductTransferCommand([], [new ProductTransferProductChange(third.Id, third.Version, null, 10m)]), $"b2b-{Guid.NewGuid():N}", CancellationToken.None);
@@ -77,10 +79,10 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
         // The seeded colours' copies are as they were; the new colour holds only its NOT NULL description.
         var now = JsonSerializer.Deserialize<JsonElement>(await CopiesAsync(db, seeded.Tenant.Id));
         var then = JsonSerializer.Deserialize<JsonElement>(before);
-        Assert.Equal(then.GetProperty("Cards").ToString(), JsonSerializer.Serialize(now.GetProperty("Cards").EnumerateArray().Where(x => original.Contains(x.GetProperty("Id").GetGuid()))));
+        Assert.Equal(JsonSerializer.Serialize(then.GetProperty("Cards").EnumerateArray()), JsonSerializer.Serialize(now.GetProperty("Cards").EnumerateArray().Where(x => original.Contains(x.GetProperty("Id").GetGuid()))));
         var added = cards.Single(x => !original.Contains(x.Id));
-        Assert.Equal(((decimal?)null, (string?)null, (Guid?)null, (int?)null, (int?)null), (added.VatRate, added.VatInclusion, added.CategoryId, added.WarrantyMonths, added.DeliveryDays));
-        Assert.All(await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id && x.ProductId == added.Id).ToListAsync(), x => Assert.Null(x.Desi));
+        Assert.Equal(0, await StaleCardCopyReadersPostgreSqlTests.CardsWithCopiesAsync(db, [added.Id]));
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM catalog.product_variants WHERE "ProductId" = {added.Id} AND "Desi" IS NOT NULL""").SingleAsync());
         Assert.All(await EffectiveCatalog.Products(db).Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync(), x => Assert.Equal(("B2b açıklama", (decimal?)20m, (int?)12, (int?)5, model.CategoryId), (x.Description, x.VatRate, x.WarrantyMonths, x.DeliveryDays, x.CategoryId)));
         Assert.All(await EffectiveCatalog.Variants(db).Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync(), x => Assert.Equal((decimal?)2m, x.Desi));
         // No false copy warning.
@@ -118,23 +120,21 @@ public sealed class ModelFieldCopiesPostgreSqlTests(PostgreSqlTenantIsolationFix
             var unmarked = links.Count(x => x.SyncStatus != "LOCAL_CHANGES_PENDING" || x.DirtyFieldsJson?.Contains("\"product\"", StringComparison.Ordinal) != true);
             Assert.True(unmarked == 0, $"{step}: {unmarked} sibling link(s) left unmarked");
         }
-        async Task SaveCardAsync(Guid id, Action<Product> set)
+        async Task SaveCardAsync(Guid id, Action<Product> give)
         {
             var card = await db.Products.SingleAsync(x => x.Id == id);
-            await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
-            set(card);
+            give(card);
             card.Version++;
             await db.SaveChangesAsync();
         }
 
-        await StepAsync("VAT", seeded.Cards[1].Id, () => SaveCardAsync(seeded.Cards[1].Id, x => x.VatRate = 20m));
-        await StepAsync("warranty", seeded.Cards[2].Id, () => SaveCardAsync(seeded.Cards[2].Id, x => x.WarrantyMonths = 12));
-        await StepAsync("description", seeded.Cards[0].Id, () => SaveCardAsync(seeded.Cards[0].Id, x => x.Description = "Tek renkten açıklama"));
+        await StepAsync("VAT", seeded.Cards[1].Id, () => SaveCardAsync(seeded.Cards[1].Id, x => db.GiveModelVat(x, 20m, "INCLUDED")));
+        await StepAsync("warranty", seeded.Cards[2].Id, () => SaveCardAsync(seeded.Cards[2].Id, x => db.GiveModelWarranty(x, 12)));
+        await StepAsync("description", seeded.Cards[0].Id, () => SaveCardAsync(seeded.Cards[0].Id, x => db.GiveModelDescription(x, "Tek renkten açıklama")));
         await StepAsync("desi", seeded.Cards[0].Id, async () =>
         {
             var variant = await db.ProductVariants.Where(x => x.ProductId == seeded.Cards[0].Id).OrderBy(x => x.SortOrder).FirstAsync();
-            await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
-            variant.Desi = 7m;
+            db.GiveModelDesi(variant, 7m);
             variant.Version++;
             await db.SaveChangesAsync();
         });

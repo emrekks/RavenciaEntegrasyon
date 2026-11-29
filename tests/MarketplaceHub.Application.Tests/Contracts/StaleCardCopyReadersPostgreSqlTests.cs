@@ -16,6 +16,19 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 [Collection("postgres-integration")]
 public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
+    // KATALOG-14 D5 step C: the old card columns are not mapped any more but stay in the database until step C's second
+    // release; the cards among the given ones whose old columns hold a value (no save writes them: always 0 for a card
+    // saved since).
+    internal static Task<int> CardsWithCopiesAsync(AppDbContext db, IEnumerable<Guid> productIds)
+    {
+        var ids = productIds.ToArray();
+        return db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM catalog.products
+            WHERE "Id" = ANY({ids}) AND ("Description" <> '' OR "CategoryId" IS NOT NULL OR "VatRate" IS NOT NULL OR "VatInclusion" IS NOT NULL
+                OR "WarrantyMonths" IS NOT NULL OR "DeliveryDays" IS NOT NULL)
+            """).SingleAsync();
+    }
+
     private static Task MakeCopiesStaleAsync(AppDbContext db, Guid tenantId, decimal? vatRate, string? vatInclusion, int? warranty, int? deliveryDays) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE catalog.products SET "VatRate" = {vatRate}, "VatInclusion" = {vatInclusion}, "CategoryId" = NULL, "WarrantyMonths" = {warranty}, "DeliveryDays" = {deliveryDays}
@@ -206,8 +219,8 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         db.ChangeTracker.Clear();
         var cardIds = seeded.Cards.Select(x => x.Id).ToArray();
         var haki = await db.Products.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id && !cardIds.Contains(x.Id));
-        // KATALOG-14 D5 step B2b: the new card's copy columns are not written (NULL); every reader reads the model's.
-        Assert.Equal(((int?)null, (int?)null, (decimal?)null, (string?)null), (haki.WarrantyMonths, haki.DeliveryDays, haki.VatRate, haki.VatInclusion));
+        // KATALOG-14 D5 step C: the new card holds none of the model fields (its old columns stay empty); every reader reads the model's.
+        Assert.Equal(0, await CardsWithCopiesAsync(db, [haki.Id]));
         var read = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == haki.Id);
         Assert.Equal(((int?)24, (int?)2, (decimal?)10m, "INCLUDED"), (read.WarrantyMonths, read.DeliveryDays, read.VatRate, read.VatInclusion));
         var after = await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id);
@@ -228,7 +241,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         await ProductWarranty.CountEmptyAsync(db, CancellationToken.None);
         Assert.Equal((int?)24, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id)).WarrantyMonths);
         // KATALOG-14 D5 step B2b: the repair is retired, the check writes nothing.
-        Assert.All(await db.Products.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync(), x => Assert.Equal((int?)null, x.WarrantyMonths));
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM catalog.products WHERE "TenantId" = {seeded.Tenant.Id} AND "WarrantyMonths" IS NOT NULL""").SingleAsync());
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "WarrantyMonths" = NULL WHERE "TenantId" = {seeded.Tenant.Id}""");
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "WarrantyMonths" = 12 WHERE "TenantId" = {seeded.Tenant.Id}""");
@@ -247,7 +260,7 @@ public sealed class StaleCardCopyReadersPostgreSqlTests(PostgreSqlTenantIsolatio
         await PoisonCopiesAsync(db, seeded.Tenant.Id);
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "FieldsSavedAt" = {DateTimeOffset.UtcNow.AddHours(1)} WHERE "TenantId" = {seeded.Tenant.Id}""");
         var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
-        var cards = await db.Products.AsNoTracking().Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync();
+        var cards = await EffectiveCatalog.Products(db).Where(x => x.TenantId == seeded.Tenant.Id).ToListAsync();
         var saved = await ProductModelLinks.SavedFieldsAsync(db, seeded.Tenant.Id, model.Id, cards, "Siyah", CancellationToken.None);
         Assert.NotNull(saved);
         Assert.Equal((model.Description, model.CategoryId, model.VatRate, model.WarrantyMonths), (saved.Description, saved.CategoryId, saved.VatRate, saved.WarrantyMonths));

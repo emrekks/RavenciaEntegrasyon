@@ -103,7 +103,7 @@ internal sealed class PublicationColours(IReadOnlyDictionary<Guid, string> colou
         coloursByAsset.TryGetValue(assetId, out var owners) && !owners.Contains(ColourOf(variantId));
 
     // The card's variants and every variant-level picture of the model (same brand and model code), with their colours.
-    public static async Task<PublicationColours> LoadAsync(AppDbContext db, Guid tenantId, Product product, IReadOnlyCollection<ProductVariant> cardVariants, CancellationToken cancellationToken)
+    public static async Task<PublicationColours> LoadAsync(AppDbContext db, Guid tenantId, CatalogCard product, IReadOnlyCollection<CatalogVariant> cardVariants, CancellationToken cancellationToken)
     {
         var modelCode = cardVariants.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => x.ModelCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
         var familyIds = await ProductFamilyScope.ProductIdsAsync(db, tenantId, product.BrandId, modelCode, db.ProductVariants.AsNoTracking(), cancellationToken, product.FamilyId);
@@ -117,7 +117,7 @@ internal sealed class PublicationColours(IReadOnlyDictionary<Guid, string> colou
 
     // LoadAsync for several cards at once (the product list, a PTT AVM model family): the same families and
     // assignments, read with two queries instead of two per card. Keyed by the card's id.
-    public static async Task<Dictionary<Guid, PublicationColours>> LoadManyAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<(Product Product, IReadOnlyCollection<ProductVariant> CardVariants)> cards, CancellationToken cancellationToken)
+    public static async Task<Dictionary<Guid, PublicationColours>> LoadManyAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<(CatalogCard Product, IReadOnlyCollection<CatalogVariant> CardVariants)> cards, CancellationToken cancellationToken)
     {
         if (cards.Count == 0) return [];
         var coded = cards.Where(card => card.CardVariants.Any(x => ProductFamilyKeyPolicy.ModelCodeKey(x.ModelCode) is not null)).ToList();
@@ -140,7 +140,7 @@ internal sealed class PublicationColours(IReadOnlyDictionary<Guid, string> colou
 
     // Each card's model family (ProductFamilyScope's rule over the coded variants' rows): the products whose variants
     // share its brand and model-code key, the card itself always in.
-    internal static Dictionary<Guid, HashSet<Guid>> Families(IReadOnlyCollection<(Product Product, IReadOnlyCollection<ProductVariant> CardVariants)> cards, IReadOnlyCollection<(Guid ProductId, Guid? BrandId, string? ModelCode)> codedVariants)
+    internal static Dictionary<Guid, HashSet<Guid>> Families(IReadOnlyCollection<(CatalogCard Product, IReadOnlyCollection<CatalogVariant> CardVariants)> cards, IReadOnlyCollection<(Guid ProductId, Guid? BrandId, string? ModelCode)> codedVariants)
     {
         var productsByFamily = codedVariants
             .Where(row => ProductFamilyKeyPolicy.ModelCodeKey(row.ModelCode) is not null)
@@ -158,7 +158,7 @@ internal sealed class PublicationColours(IReadOnlyDictionary<Guid, string> colou
 
     // Each card's assignments: its variants' colours and the variant-level pictures (asset, variant's option signature)
     // of every product of its family.
-    internal static Dictionary<Guid, PublicationColours> ForCards(IReadOnlyCollection<(Product Product, IReadOnlyCollection<ProductVariant> CardVariants)> cards, IReadOnlyDictionary<Guid, HashSet<Guid>> familyByCard, IReadOnlyCollection<(Guid ProductId, Guid AssetId, string? OptionSignature)> variantPictures)
+    internal static Dictionary<Guid, PublicationColours> ForCards(IReadOnlyCollection<(CatalogCard Product, IReadOnlyCollection<CatalogVariant> CardVariants)> cards, IReadOnlyDictionary<Guid, HashSet<Guid>> familyByCard, IReadOnlyCollection<(Guid ProductId, Guid AssetId, string? OptionSignature)> variantPictures)
     {
         var assignmentsByProduct = variantPictures.GroupBy(row => row.ProductId).ToDictionary(group => group.Key, group => group.Select(row => (row.AssetId, Key(row.OptionSignature))).ToList());
         return cards.ToDictionary(card => card.Product.Id, card => new PublicationColours(

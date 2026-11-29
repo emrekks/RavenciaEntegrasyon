@@ -132,8 +132,8 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
 
     // The whole model family as one PTT AVM product. The lead card (the family's first) gives the name and the
     // description, as for Shopify; every colour's first image comes first, then the rest, up to eight per colour.
-    private async Task<ServiceResult<ProductPublicationDraft>> BuildFamilyAsync(Guid tenantId, Guid productId, Guid connectionId, Product product, ChannelListingProfile profile, string externalCategoryId,
-        IReadOnlyList<Product> members, IReadOnlyList<ProductVariant> familyVariants, CancellationToken cancellationToken)
+    private async Task<ServiceResult<ProductPublicationDraft>> BuildFamilyAsync(Guid tenantId, Guid productId, Guid connectionId, CatalogCard product, ChannelListingProfile profile, string externalCategoryId,
+        IReadOnlyList<CatalogCard> members, IReadOnlyList<CatalogVariant> familyVariants, CancellationToken cancellationToken)
     {
         if (members.FirstOrDefault(member => member.CategoryId != product.CategoryId) is { } otherCategory)
             return Fail("PTTAVM_FAMILY_CATEGORY_MISMATCH", $"Model ailesinin kartları PttAVM'de tek ürün olarak gönderilir; '{otherCategory.Title}' kartının kategorisi bu kartınkinden farklı. Ailenin kartlarını aynı kategoriye alın.", "categoryId");
@@ -195,7 +195,7 @@ internal sealed class PttAvmProductPublicationComposer(AppDbContext db, IConfigu
         var mediaByMember = media.GroupBy(item => item.ProductId).ToDictionary(group => group.Key, group => group.ToList());
         var variantsByMember = familyVariants.GroupBy(x => x.ProductId).ToDictionary(group => group.Key, group => group.ToList());
         var coloursByMember = await PublicationColours.LoadManyAsync(db, tenantId,
-            [.. members.Select(member => (member, (IReadOnlyCollection<ProductVariant>)(variantsByMember.GetValueOrDefault(member.Id) ?? [])))], cancellationToken);
+            [.. members.Select(member => (member, (IReadOnlyCollection<CatalogVariant>)(variantsByMember.GetValueOrDefault(member.Id) ?? [])))], cancellationToken);
         var chartByMember = (await db.ProductSizeCharts.AsNoTracking()
             .Where(x => x.TenantId == tenantId && memberIds.Contains(x.ProductId) && x.FileAssetId != null)
             .Select(x => new { x.ProductId, AssetId = x.FileAssetId!.Value })

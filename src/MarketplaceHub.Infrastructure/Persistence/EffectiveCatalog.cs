@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.ChangeTracking;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -9,11 +8,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // delivery days). Every screen, export, report, readiness check and marketplace composer reads a card through it, so the
 // place the values come from changes here and nowhere else.
 // Rule (phase D5b, owner 17 Nov 2026): the name, description, VAT, delivery days, warranty, brand, category and desi are
-// the model's; no colour or variant holds its own. KATALOG-14 D5 step B2a (27 Nov 2026): the brand, category, VAT (rate
-// and inclusion), warranty, delivery days, description and desi are read from catalog.product_models; no reader reads the
-// card or variant copies of them (no save writes them since step B2b). The name stays the
-// colour card's own (each colour keeps its name, as the marketplaces carry it); the model's name is never put over it. A
-// card linked to no model reads its own columns (none on live: FamilyId is NOT NULL since step B1).
+// the model's; no colour or variant holds its own. KATALOG-14 D5 step C (owner, 29 Nov 2026): the description, category,
+// VAT (rate and inclusion), warranty and delivery days exist on catalog.product_models only (the cards' old columns are
+// not mapped), so a reader gets a CatalogCard: the card's own columns and its model's values. The name stays the colour
+// card's own (each colour keeps its name, as the marketplaces carry it); the brand is read from the model (part of its key).
+// The desi is the model's; a model that holds none yet leaves the variant's old column (read here only, never written).
 // Usable in SQL (Products: an IQueryable that EF translates, composable with Where/Join/OrderBy) and in memory (Of).
 public static class EffectiveCatalog
 {
@@ -23,27 +22,23 @@ public static class EffectiveCatalog
         public ProductModel? Model { get; init; }
     }
 
-    // The card as every reader should see it: the shared values resolved, every other column as stored. Untracked.
-    private static readonly Expression<Func<CardWithModel, Product>> Resolve = x => new Product
+    // The card as every reader should see it: the shared values resolved, every other column as stored. A card linked to
+    // no model (none exists: FamilyId is NOT NULL and the key RESTRICT) reads the model values as unknown.
+    private static readonly Expression<Func<CardWithModel, CatalogCard>> Resolve = x => new CatalogCard
     {
         Id = x.Card.Id,
         TenantId = x.Card.TenantId,
-        // Phase D5b (owner, 17 Nov 2026): the VAT (rate and whether prices include it), category, warranty and delivery days
-        // are always the model's; a colour cannot hold its own. The brand is the model's (part of its key). The card
-        // copies of these are no longer written (step B2b, ModelFieldCopyHold); the card's own brand is its link to the model.
-        // The description is the model's (step B2a). The name is the colour card's own (owner, 27 Nov 2026: each colour
-        // keeps its name). The overrides are no longer read.
         Title = x.Card.Title,
-        Description = x.Model == null ? x.Card.Description : x.Model.Description,
+        Description = x.Model == null ? "" : x.Model.Description,
         BrandId = x.Model == null ? x.Card.BrandId : x.Model.BrandId,
-        CategoryId = x.Model == null ? x.Card.CategoryId : x.Model.CategoryId,
+        CategoryId = x.Model == null ? null : x.Model.CategoryId,
         DefaultListPrice = x.Card.DefaultListPrice,
         DefaultSalePrice = x.Card.DefaultSalePrice,
-        WarrantyMonths = x.Model == null ? x.Card.WarrantyMonths : x.Model.WarrantyMonths,
-        DeliveryDays = x.Model == null ? x.Card.DeliveryDays : x.Model.DeliveryDays,
+        WarrantyMonths = x.Model == null ? null : x.Model.WarrantyMonths,
+        DeliveryDays = x.Model == null ? null : x.Model.DeliveryDays,
         TrendyolWebColorValueId = x.Card.TrendyolWebColorValueId,
-        VatRate = x.Model == null ? x.Card.VatRate : x.Model.VatRate,
-        VatInclusion = x.Model == null ? x.Card.VatInclusion : x.Model.VatInclusion,
+        VatRate = x.Model == null ? null : x.Model.VatRate,
+        VatInclusion = x.Model == null ? null : x.Model.VatInclusion,
         Status = x.Card.Status,
         SourcePolicyVersion = x.Card.SourcePolicyVersion,
         ArchivedAt = x.Card.ArchivedAt,
@@ -55,17 +50,17 @@ public static class EffectiveCatalog
         Version = x.Card.Version,
     };
 
-    private static readonly Func<CardWithModel, Product> ResolveCompiled = Resolve.Compile();
+    private static readonly Func<CardWithModel, CatalogCard> ResolveCompiled = Resolve.Compile();
 
     // The cards with their effective values, for queries (never tracked: a writer loads db.Products itself).
-    public static IQueryable<Product> Products(AppDbContext db) =>
+    public static IQueryable<CatalogCard> Products(AppDbContext db) =>
         (from card in db.Products
          join model in db.ProductModels on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id } into models
          from model in models.DefaultIfEmpty()
          select new CardWithModel { Card = card, Model = model }).Select(Resolve);
 
     // The same for a card already loaded with its model (null: a card linked to no model). A detached copy.
-    public static Product Of(Product card, ProductModel? model) => ResolveCompiled(new CardWithModel { Card = card, Model = model?.Id == card.FamilyId ? model : null });
+    public static CatalogCard Of(Product card, ProductModel? model) => ResolveCompiled(new CardWithModel { Card = card, Model = model?.Id == card.FamilyId ? model : null });
 
     private sealed class VariantWithModel
     {
@@ -73,10 +68,10 @@ public static class EffectiveCatalog
         public ProductModel? Model { get; init; }
     }
 
-    // A variant as every reader should see it (step B2a): the desi is its model's (owner, 17 Nov 2026: one desi per model,
-    // no per-size value); a model that holds none yet (no variant had one when it opened) leaves the variant's own, as a
-    // card linked to no model does. Every other column as stored. Untracked.
-    private static readonly Expression<Func<VariantWithModel, ProductVariant>> ResolveVariant = x => new ProductVariant
+    // A variant as every reader should see it: the desi is its model's (owner, 17 Nov 2026: one desi per model, no
+    // per-size value); a model that holds none yet (no variant had one when it opened) leaves the variant's old column, as
+    // a card linked to no model does. Every other column as stored. Untracked.
+    private static readonly Expression<Func<VariantWithModel, CatalogVariant>> ResolveVariant = x => new CatalogVariant
     {
         Id = x.Variant.Id,
         TenantId = x.Variant.TenantId,
@@ -93,7 +88,7 @@ public static class EffectiveCatalog
         Width = x.Variant.Width,
         Height = x.Variant.Height,
         Length = x.Variant.Length,
-        Desi = x.Model == null || x.Model.Desi == null ? x.Variant.Desi : x.Model.Desi,
+        Desi = x.Model == null || x.Model.Desi == null ? EF.Property<decimal?>(x.Variant, nameof(ProductVariant.Desi)) : x.Model.Desi,
         CostPrice = x.Variant.CostPrice,
         DefaultListPrice = x.Variant.DefaultListPrice,
         DefaultSalePrice = x.Variant.DefaultSalePrice,
@@ -102,10 +97,35 @@ public static class EffectiveCatalog
         Version = x.Variant.Version,
     };
 
-    private static readonly Func<VariantWithModel, ProductVariant> ResolveVariantCompiled = ResolveVariant.Compile();
+    // The same rule in memory (EF.Property only translates in a query).
+    private static CatalogVariant ResolveVariantInMemory(ProductVariant variant, decimal? modelDesi) => new()
+    {
+        Id = variant.Id,
+        TenantId = variant.TenantId,
+        ProductId = variant.ProductId,
+        SortOrder = variant.SortOrder,
+        Sku = variant.Sku,
+        SkuNormalized = variant.SkuNormalized,
+        Barcode = variant.Barcode,
+        BarcodeNormalized = variant.BarcodeNormalized,
+        ModelCode = variant.ModelCode,
+        OptionSignature = variant.OptionSignature,
+        Status = variant.Status,
+        Weight = variant.Weight,
+        Width = variant.Width,
+        Height = variant.Height,
+        Length = variant.Length,
+        Desi = modelDesi ?? ProductVariant.DesiOf(variant),
+        CostPrice = variant.CostPrice,
+        DefaultListPrice = variant.DefaultListPrice,
+        DefaultSalePrice = variant.DefaultSalePrice,
+        CreatedAt = variant.CreatedAt,
+        UpdatedAt = variant.UpdatedAt,
+        Version = variant.Version,
+    };
 
     // The variants with their effective values, for queries (never tracked: a writer loads db.ProductVariants itself).
-    public static IQueryable<ProductVariant> Variants(AppDbContext db) =>
+    public static IQueryable<CatalogVariant> Variants(AppDbContext db) =>
         (from variant in db.ProductVariants
          join card in db.Products on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
          join model in db.ProductModels on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id } into models
@@ -113,104 +133,40 @@ public static class EffectiveCatalog
          select new VariantWithModel { Variant = variant, Model = model }).Select(ResolveVariant);
 
     // The same for a variant already loaded with its card's model (null: a card linked to no model). A detached copy.
-    public static ProductVariant Of(ProductVariant variant, ProductModel? model) => ResolveVariantCompiled(new VariantWithModel { Variant = variant, Model = model });
+    public static CatalogVariant Of(ProductVariant variant, ProductModel? model) => ResolveVariantInMemory(variant, model?.Desi);
 
     // Variants a reader already loaded, as every reader should see them: detached copies with their model's desi (Variants'
     // rule), in the given order. The given rows are never changed (they may be tracked).
-    public static async Task<List<ProductVariant>> WithModelDesiAsync(AppDbContext db, Guid tenantId, IEnumerable<ProductVariant> variants, CancellationToken cancellationToken)
+    public static async Task<List<CatalogVariant>> WithModelDesiAsync(AppDbContext db, Guid tenantId, IEnumerable<ProductVariant> variants, CancellationToken cancellationToken)
     {
         var rows = variants.ToList();
+        var desiOfCard = await ModelDesiOfCardsAsync(db, tenantId, rows.Select(x => x.ProductId), cancellationToken);
+        return [.. rows.Select(variant => ResolveVariantInMemory(variant, desiOfCard.GetValueOrDefault(variant.ProductId)))];
+    }
+
+    // The model desi of the given cards (null: the model holds none).
+    public static async Task<Dictionary<Guid, decimal?>> ModelDesiOfCardsAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken)
+    {
         var desiOfCard = new Dictionary<Guid, decimal?>();
-        foreach (var chunk in rows.Select(x => x.ProductId).Distinct().Chunk(1000))
+        foreach (var chunk in productIds.Distinct().Chunk(1000))
             foreach (var row in await (from card in db.Products.AsNoTracking()
                                        join model in db.ProductModels.AsNoTracking() on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id }
                                        where card.TenantId == tenantId && chunk.Contains(card.Id)
                                        select new { card.Id, model.Desi }).ToListAsync(cancellationToken))
                 desiOfCard[row.Id] = row.Desi;
-        return [.. rows.Select(variant => ResolveVariantCompiled(new VariantWithModel
-        {
-            Variant = variant,
-            Model = desiOfCard.GetValueOrDefault(variant.ProductId) is { } desi ? new ProductModel { ModelCode = "", ModelCodeKey = "", Title = "", Description = "", Desi = desi } : null,
-        }))];
+        return desiOfCard;
     }
 
-    // KATALOG-14 D5 step B2b: a writer's tracked cards and variants rebased on their model. Every card and variant the
-    // context tracks (loaded, not added) that was not rebased yet takes its model's description, VAT rate and inclusion,
-    // category, warranty and delivery days (and every variant the model's desi, when the model holds one) as both its
-    // original and its current value, unless the writer already changed that value. So a writer's "did it change"
-    // compares the value it is given with the model's, never with a copy that may be stale (the copies are not written,
-    // ModelFieldCopyHold): a value equal to a stale copy but not to the model is written, and an unchanged value writes
-    // nothing. The name and the brand (the card's own name and its link to the model) are not touched. Ürün Hareketleri then
-    // records the model's old value. The card's model is read from the database (a save may have moved it since the row was
-    // loaded). Returns how many rows it rebased.
-    public static Task<int> RebaseAsync(AppDbContext db, CancellationToken cancellationToken)
+    // The effective cards of the given ids, for a writer that holds tracked rows (keyed by card id).
+    public static async Task<Dictionary<Guid, CatalogCard>> CardsAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> productIds, CancellationToken cancellationToken)
     {
-        var tracker = db.ChangeTracker;
-        var auto = tracker.AutoDetectChangesEnabled;
-        tracker.AutoDetectChangesEnabled = false;
-        try
-        {
-            IEnumerable<object> rows = [.. tracker.Entries<Product>().Select(x => (object)x.Entity), .. tracker.Entries<ProductVariant>().Select(x => (object)x.Entity)];
-            return RebaseAsync(db, rows, cancellationToken);
-        }
-        finally
-        {
-            tracker.AutoDetectChangesEnabled = auto;
-        }
+        var result = new Dictionary<Guid, CatalogCard>();
+        foreach (var chunk in productIds.Distinct().Chunk(1000))
+            foreach (var card in await Products(db).Where(x => x.TenantId == tenantId && chunk.Contains(x.Id)).ToListAsync(cancellationToken))
+                result[card.Id] = card;
+        return result;
     }
 
-    // The same for the given tracked rows only (an import's row, without walking the whole tracker).
-    public static async Task<int> RebaseAsync(AppDbContext db, IEnumerable<object> rows, CancellationToken cancellationToken)
-    {
-        var products = new List<EntityEntry<Product>>();
-        var variants = new List<EntityEntry<ProductVariant>>();
-        foreach (var row in rows)
-        {
-            if (db.RebasedRows.TryGetValue(row, out _)) continue;
-            if (row is Product product && db.Entry(product) is { State: EntityState.Unchanged or EntityState.Modified } productEntry) products.Add(productEntry);
-            else if (row is ProductVariant variant && db.Entry(variant) is { State: EntityState.Unchanged or EntityState.Modified } variantEntry) variants.Add(variantEntry);
-        }
-        if (products.Count == 0 && variants.Count == 0) return 0;
-        var cardIds = products.Select(x => x.Entity.Id).Concat(variants.Select(x => x.Entity.ProductId)).Distinct().ToArray();
-        var models = new Dictionary<Guid, ModelValues>();
-        foreach (var chunk in cardIds.Chunk(1000))
-            foreach (var row in await (from card in db.Products.AsNoTracking()
-                                       join model in db.ProductModels.AsNoTracking() on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id }
-                                       where chunk.Contains(card.Id)
-                                       select new ModelValues(card.Id, model.Description, model.VatRate, model.VatInclusion, model.CategoryId, model.WarrantyMonths, model.DeliveryDays, model.Desi))
-                         .ToListAsync(cancellationToken))
-                models[row.CardId] = row;
-        foreach (var entry in products)
-        {
-            if (models.TryGetValue(entry.Entity.Id, out var model))
-            {
-                Rebase(entry.Property(x => x.Description), model.Description);
-                Rebase(entry.Property(x => x.VatRate), model.VatRate);
-                Rebase(entry.Property(x => x.VatInclusion), model.VatInclusion);
-                Rebase(entry.Property(x => x.CategoryId), model.CategoryId);
-                Rebase(entry.Property(x => x.WarrantyMonths), model.WarrantyMonths);
-                Rebase(entry.Property(x => x.DeliveryDays), model.DeliveryDays);
-            }
-            db.MarkRebased(entry.Entity);
-        }
-        foreach (var entry in variants)
-        {
-            if (models.TryGetValue(entry.Entity.ProductId, out var model) && model.Desi is not null) Rebase(entry.Property(x => x.Desi), model.Desi);
-            db.MarkRebased(entry.Entity);
-        }
-        return products.Count + variants.Count;
-    }
-
-    private sealed record ModelValues(Guid CardId, string Description, decimal? VatRate, string? VatInclusion, Guid? CategoryId, int? WarrantyMonths, int? DeliveryDays, decimal? Desi);
-
-    private static void Rebase<TEntity, TValue>(PropertyEntry<TEntity, TValue> property, TValue value) where TEntity : class
-    {
-        if (property.IsModified) return;
-        if (Equals(property.OriginalValue, value) && Equals(property.CurrentValue, value)) return;
-        property.OriginalValue = value;
-        property.CurrentValue = value;
-        property.IsModified = false;
-    }
 
     // The effective desi of the given variants (their model's, else their own), for a writer that holds tracked rows.
     public static async Task<Dictionary<Guid, decimal?>> DesiOfAsync(AppDbContext db, Guid tenantId, IEnumerable<Guid> variantIds, CancellationToken cancellationToken)

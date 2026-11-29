@@ -161,8 +161,8 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
             new("Bluz Mavi", description, null, null, FamilySharedFields: shared, LoadedFamilyVersions: versions);
 
         // Another save changes the Bordo card meanwhile: its description is the model's (KATALOG-14 D5), so that save wrote
-        // the model, bumped the card's version and (while the copies are kept) its copy.
-        await db.Products.Where(x => x.Id == bordo.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Description, "Başka açıklama").SetProperty(x => x.Version, x => x.Version + 1));
+        // the model and bumped the card's version.
+        await db.Products.Where(x => x.Id == bordo.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Version, x => x.Version + 1));
         await db.ProductModels.Where(x => db.Products.Any(card => card.Id == bordo.Id && card.FamilyId == x.Id)).ExecuteUpdateAsync(set => set.SetProperty(x => x.Description, "Başka açıklama"));
 
         var stale = await service.UpdateProductAsync(tenant.Id, maviId, read.Version, Save("Benim açıklamam", read.FamilyVersions!), CancellationToken.None);
@@ -170,7 +170,8 @@ public sealed class CatalogStaleEditorWritePostgreSqlTests(PostgreSqlTenantIsola
         db.ChangeTracker.Clear();
         Assert.Equal("Başka açıklama", (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == bordo.Id)).Description);
         var maviRow = await db.Products.AsNoTracking().SingleAsync(x => x.Id == maviId);
-        Assert.Equal(("Açıklama", read.Version), (maviRow.Description, maviRow.Version));
+        var maviShown = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == maviId);
+        Assert.Equal(("Başka açıklama", read.Version), (maviShown.Description, maviRow.Version));
 
         // The same stale versions, but Bordo already holds the value: nothing of it would change, the save goes through.
         var unchanged = await service.UpdateProductAsync(tenant.Id, maviId, read.Version, Save("Başka açıklama", read.FamilyVersions!), CancellationToken.None);

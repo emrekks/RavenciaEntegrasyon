@@ -175,7 +175,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     {
         ResetReaddressedOfferMarks(); TrackSyncCursorProgress(); ApplyIntegrationJobMetadata(); OrderBuyerTypes.Apply(ChangeTracker); OrderCustomerSearchNames.Apply(ChangeTracker); AppendDataChangeOutboxEvents(); GuardAppendOnlyAudit();
         var returnClaims = ReturnCardColumns.GuardAsync(this, () => ReturnCardColumns.BeforeSaveAsync(this, CancellationToken.None), []).GetAwaiter().GetResult();
-        var models = ProductModelLinks.Capture(ChangeTracker);
+        var models = ProductModelLinks.Capture(this);
         // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
         var catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
         // The bell's invoice problem notices of the sale invoices this save moves (InvoiceProblemNotices).
@@ -209,13 +209,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) ProductModelLinks.SettleFreshModelsAsync(this, models, CancellationToken.None).GetAwaiter().GetResult();
             RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
             if (invoiceProblems is not null) AfterInvoiceSaveAsync(invoiceProblems).GetAwaiter().GetResult();
+            GivenModelFields.Clear(); GivenModelDesis.Clear();
             return saved;
         }
         catch
         {
             if (models is not null) ProductModelLinks.ForgetFreshModels(this, models);
             ForgetModelMirrorReport(reported);
-            ModelFieldCopyHold.Undo(held);
             throw;
         }
         finally
@@ -231,7 +231,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         // the save itself (after the outbox events, so the columns raise none), the others right after it, outside the
         // tracker (ReturnCardColumns).
         var returnClaims = await ReturnCardColumns.GuardAsync(this, () => ReturnCardColumns.BeforeSaveAsync(this, cancellationToken), []);
-        var models = ProductModelLinks.Capture(ChangeTracker);
+        var models = ProductModelLinks.Capture(this);
         // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
         var catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
         // The bell's invoice problem notices of the sale invoices this save moves (InvoiceProblemNotices).
@@ -255,7 +255,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             _saving = true;
             // In its own transaction the changes are accepted only after the commit: a link or model write that fails rolls
             // the save back and leaves the tracked entities as they were (the model-field columns the save held back are
-            // put back as changed, ModelFieldCopyHold.Undo), so the caller's next save writes them again.
+            // kept for the caller's next save: GivenModelFields is cleared only by a save that succeeds), so a retry applies them.
             try { saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess && owned is null, cancellationToken); }
             finally { _saving = false; ModelFieldCopyHold.After(held); }
             CatalogListGenerations.Bump(catalogTenants);
@@ -270,13 +270,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             if (models is not null) await ProductModelLinks.SettleFreshModelsAsync(this, models, cancellationToken);
             await RefreshDeferredModelValuesAsync();
             if (invoiceProblems is not null) await AfterInvoiceSaveAsync(invoiceProblems);
+            GivenModelFields.Clear(); GivenModelDesis.Clear();
             return saved;
         }
         catch
         {
             if (models is not null) ProductModelLinks.ForgetFreshModels(this, models);
             ForgetModelMirrorReport(reported);
-            ModelFieldCopyHold.Undo(held);
             throw;
         }
         finally
@@ -324,28 +324,38 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         if (_pendingInvoiceProblems.Count > count) _pendingInvoiceProblems.RemoveRange(count, _pendingInvoiceProblems.Count - count);
     }
 
-    // KATALOG-14 D5 step B2b: the tracked cards and variants already rebased on their model (EffectiveCatalog.RebaseAsync).
-    // Weak (a row the context no longer holds goes with it), and a row the context starts tracking again (after
-    // ChangeTracker.Clear or a re-attach) is rebased again (review, 27 Nov 2026).
-    internal System.Runtime.CompilerServices.ConditionalWeakTable<object, object> RebasedRows
+    // KATALOG-14 D5 step C (owner, 29 Nov 2026): the model fields the next save gives to existing cards (description, VAT,
+    // category, warranty, delivery days) and variants (desi). No card or variant column carries them: a writer names the
+    // card (the colour that brings the value, as a written card column did) and the save gives the value to the card's model
+    // in its transaction, the model rows locked first (ProductModelLinks.Capture, LockPendingModelsAsync, ModelMirror.ApplyAsync:
+    // the model takes it, or keeps its own and reports the colours that brought another, and every other colour's
+    // marketplace links are marked). Ürün Hareketleri records the change per colour (ProductFieldChangeRecorder). Kept
+    // after a save that fails (a retry in the same context applies it), cleared by one that succeeds.
+    internal Dictionary<Guid, (Guid TenantId, ModelMirror.FieldChange Change)> GivenModelFields { get; } = [];
+    internal Dictionary<Guid, (Guid TenantId, Guid ProductId, decimal? Desi)> GivenModelDesis { get; } = [];
+
+    private void Give(Product card, Func<ModelMirror.FieldChange, ModelMirror.FieldChange> give)
     {
-        get
-        {
-            if (_rebasedRows is null)
-            {
-                var rows = new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
-                ChangeTracker.Tracked += (_, e) => rows.Remove(e.Entry.Entity);
-                _rebasedRows = rows;
-            }
-            return _rebasedRows;
-        }
+        var current = GivenModelFields.TryGetValue(card.Id, out var gift) ? gift.Change : ModelMirror.FieldChange.None;
+        GivenModelFields[card.Id] = (card.TenantId, give(current));
     }
 
-    private System.Runtime.CompilerServices.ConditionalWeakTable<object, object>? _rebasedRows;
+    public void GiveModelVat(Product card, decimal? rate, string? inclusion) => Give(card, x => x with { Vat = true, VatRate = rate, VatInclusion = inclusion });
+    public void GiveModelCategory(Product card, Guid? categoryId) => Give(card, x => x with { Category = true, CategoryId = categoryId });
+    public void GiveModelWarranty(Product card, int? months) => Give(card, x => x with { Warranty = true, WarrantyMonths = months });
+    public void GiveModelDeliveryDays(Product card, int? days) => Give(card, x => x with { Delivery = true, DeliveryDays = days });
+    public void GiveModelDescription(Product card, string description) => Give(card, x => x with { Description = true, DescriptionText = description });
+    public void GiveModelDesi(ProductVariant variant, decimal? desi) => GivenModelDesis[variant.Id] = (variant.TenantId, variant.ProductId, desi);
 
-    private static readonly object RebasedMark = new();
+    // A writer that drops its tracked changes (ChangeTracker.Clear on a refusal) drops what it gave too.
+    public void ForgetGivenModelFields()
+    {
+        GivenModelFields.Clear();
+        GivenModelDesis.Clear();
+    }
 
-    internal void MarkRebased(object row) => RebasedRows.AddOrUpdate(row, RebasedMark);
+    // What the next save gives the card's model (null: nothing), for a writer's "did it change" and Ürün Hareketleri.
+    internal ModelMirror.FieldChange? GivenTo(Guid productId) => GivenModelFields.TryGetValue(productId, out var gift) ? gift.Change : null;
 
     // True while SaveChanges runs its own transaction around a save and its model links (KATALOG-14 phase D5a): the
     // reconcile then takes its advisory locks inside it (ProductModelLinks.ReconcileAsync).

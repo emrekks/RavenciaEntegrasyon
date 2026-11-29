@@ -23,20 +23,43 @@ public static class ProductFieldChangeRecorder
             var product = entry.Entity;
             void Card<T>(string field, PropertyEntry<Product, T> property) => Add(pending, product.Id, null, field, property.OriginalValue, property.CurrentValue);
             Card(ProductChangeFields.Title, entry.Property(x => x.Title));
-            Card(ProductChangeFields.Description, entry.Property(x => x.Description));
             Card(ProductChangeFields.Brand, entry.Property(x => x.BrandId));
-            Card(ProductChangeFields.Category, entry.Property(x => x.CategoryId));
-            Card(ProductChangeFields.VatRate, entry.Property(x => x.VatRate));
-            Card(ProductChangeFields.VatInclusion, entry.Property(x => x.VatInclusion));
-            Card(ProductChangeFields.Warranty, entry.Property(x => x.WarrantyMonths));
-            Card(ProductChangeFields.DeliveryDays, entry.Property(x => x.DeliveryDays));
+        }
+        // KATALOG-14 D5 step C: the model fields the save gives each card (AppDbContext.GiveModelFields; the card stores none),
+        // recorded per card as before: the value the card showed (its model's, EffectiveCatalog) and the one given. A new card
+        // or variant records nothing (as before).
+        var added = db.ChangeTracker.Entries().Where(entry => entry.State == EntityState.Added && entry.Entity is Product or ProductVariant)
+            .Select(entry => entry.Entity is Product card ? card.Id : ((ProductVariant)entry.Entity).Id).ToHashSet();
+        var gifts = db.GivenModelFields.Where(x => x.Value.TenantId == tenantId && !added.Contains(x.Key)).ToList();
+        var giftDesis = db.GivenModelDesis.Where(x => x.Value.TenantId == tenantId && !added.Contains(x.Key)).ToList();
+        if (gifts.Count > 0)
+        {
+            var shown = await EffectiveCatalog.CardsAsync(db, tenantId, gifts.Select(x => x.Key), cancellationToken);
+            foreach (var (productId, gift) in gifts)
+            {
+                if (!shown.TryGetValue(productId, out var before)) continue;
+                var change = gift.Change;
+                if (change.Description) Add(pending, productId, null, ProductChangeFields.Description, before.Description, change.DescriptionText);
+                if (change.Category) Add(pending, productId, null, ProductChangeFields.Category, before.CategoryId, change.CategoryId);
+                if (change.Vat)
+                {
+                    Add(pending, productId, null, ProductChangeFields.VatRate, before.VatRate, change.VatRate);
+                    Add(pending, productId, null, ProductChangeFields.VatInclusion, before.VatInclusion, change.VatInclusion);
+                }
+                if (change.Warranty) Add(pending, productId, null, ProductChangeFields.Warranty, before.WarrantyMonths, change.WarrantyMonths);
+                if (change.Delivery) Add(pending, productId, null, ProductChangeFields.DeliveryDays, before.DeliveryDays, change.DeliveryDays);
+            }
+        }
+        if (giftDesis.Count > 0)
+        {
+            var shownDesi = await EffectiveCatalog.DesiOfAsync(db, tenantId, giftDesis.Select(x => x.Key), cancellationToken);
+            foreach (var (variantId, gift) in giftDesis) Add(pending, gift.ProductId, variantId, ProductChangeFields.Desi, shownDesi.GetValueOrDefault(variantId), gift.Desi);
         }
         foreach (var entry in db.ChangeTracker.Entries<ProductVariant>().Where(x => x.State == EntityState.Modified && x.Entity.TenantId == tenantId))
         {
             var variant = entry.Entity;
             void Row<T>(string field, PropertyEntry<ProductVariant, T> property) => Add(pending, variant.ProductId, variant.Id, field, property.OriginalValue, property.CurrentValue);
             Row(ProductChangeFields.Cost, entry.Property(x => x.CostPrice));
-            Row(ProductChangeFields.Desi, entry.Property(x => x.Desi));
             Row(ProductChangeFields.Sku, entry.Property(x => x.Sku));
             Row(ProductChangeFields.Barcode, entry.Property(x => x.Barcode));
             Row(ProductChangeFields.ModelCode, entry.Property(x => x.ModelCode));
@@ -59,7 +82,7 @@ public static class ProductFieldChangeRecorder
                 _ => (Display(change.Field, change.Previous), Display(change.Field, change.Next))
             };
             // A description whose shown start stays the same changed further on: the row says so instead of vanishing.
-            var note = change.Field == ProductChangeFields.Description && previous == next ? "Açıklamanın devamı değişti." : null;
+            var note = NoteFor(change.Field, previous, next);
             if (ProductChangeLog.Field(tenantId, change.ProductId, change.VariantId, change.Field, previous, next, source, actorUserId, correlationId, now, note) is { } row)
             {
                 db.ProductChangeEntries.Add(row);
@@ -68,6 +91,10 @@ public static class ProductFieldChangeRecorder
         }
         return written;
     }
+
+    // A description whose shown start stays the same changed further on: the row says so instead of vanishing.
+    public static string? NoteFor(string field, string? previous, string? next) =>
+        field == ProductChangeFields.Description && previous == next ? "Açıklamanın devamı değişti." : null;
 
     // A real change only: the same value (a description differing in surrounding spaces, 1.0 against 1.00) is none.
     private static void Add(List<Pending> pending, Guid productId, Guid? variantId, string field, object? previous, object? next)

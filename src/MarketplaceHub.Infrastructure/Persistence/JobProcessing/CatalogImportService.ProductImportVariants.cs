@@ -50,12 +50,12 @@ internal sealed partial class CatalogImportService
                              join model in db.ProductModels on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id } into models
                              from model in models.DefaultIfEmpty()
                              where variantLink.TenantId == tenantId && variantLink.ConnectionId == connectionId
-                                 && externalIds.Contains(variantLink.ExternalId) && variant.Desi == null && (model == null || model.Desi == null)
+                                 && externalIds.Contains(variantLink.ExternalId) && EF.Property<decimal?>(variant, nameof(ProductVariant.Desi)) == null && (model == null || model.Desi == null)
                              select new { variantLink.ExternalId, Variant = variant }).ToListAsync(cancellationToken);
         foreach (var target in targets)
         {
-            if (target.Variant.Desi is not null || !desiByExternalId.TryGetValue(target.ExternalId, out var desi)) continue;
-            target.Variant.Desi = desi;
+            if (ProductVariant.DesiOf(target.Variant) is not null || db.GivenModelDesis.ContainsKey(target.Variant.Id) || !desiByExternalId.TryGetValue(target.ExternalId, out var desi)) continue;
+            db.GiveModelDesi(target.Variant, desi);
             target.Variant.UpdatedAt = now;
             target.Variant.Version++;
             run.UpdatedCount++;
@@ -151,10 +151,10 @@ internal sealed partial class CatalogImportService
         }
         // The marketplace desi fills an empty local desi (also for observed catalogs: it only adds a value). A desi
         // the person entered or an earlier import set is never overwritten. "Empty" is the model's desi (step B2b).
-        if (!isNewVariant && variant.Desi is null) await EffectiveCatalog.RebaseAsync(db, [variant], cancellationToken);
-        if (variant.Desi is null && remote.Desi is { } remoteDesi)
+        var shownDesi = isNewVariant ? ProductVariant.DesiOf(variant) : (await EffectiveCatalog.DesiOfAsync(db, tenantId, [variant.Id], cancellationToken)).GetValueOrDefault(variant.Id);
+        if (shownDesi is null && !db.GivenModelDesis.ContainsKey(variant.Id) && remote.Desi is { } remoteDesi)
         {
-            variant.Desi = remoteDesi;
+            db.GiveModelDesi(variant, remoteDesi);
             if (!isNewVariant) { variant.UpdatedAt = now; variant.Version++; run.UpdatedCount++; }
         }
         if (link is not null && link.VariantId != variant.Id)
@@ -497,7 +497,7 @@ internal sealed partial class CatalogImportService
         var local = db.Products.Local.FirstOrDefault(x => x.Id == productId);
         // KATALOG-14 phase D5 B2: only a card this import is adding has a VAT of its own yet (the listing's); a stored card's
         // VAT is its model's (EffectiveCatalog below), never its copy column.
-        if (local is not null && db.Entry(local).State == EntityState.Added && local.VatRate is { } localRate) return localRate;
+        if (local is not null && db.Entry(local).State == EntityState.Added && (db.GivenTo(local.Id) is { Vat: true } gift ? gift.VatRate : Product.OpeningOf(local).VatRate) is { } localRate) return localRate;
         if (await EffectiveCatalog.Products(db).Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.VatRate).SingleOrDefaultAsync(cancellationToken) is { } stored) return stored;
         if (ProductFamilyKeyPolicy.ModelCodeKey(modelCode) is not { } key) return null;
         var brandId = local is not null ? local.BrandId : await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == productId).Select(x => x.BrandId).SingleOrDefaultAsync(cancellationToken);

@@ -83,7 +83,7 @@ public static class SizeChartPlacement
     // The model's size chart, the one picture that goes last with every variant of every colour card (owner, 12.11.2026,
     // MZ051BYC: "51bcy beden tablosu seçilmemiş neden?"): the card's own; for a card without one, the chart of its model
     // family (FamilyAssetIdAsync). The editor shows the same chart for every colour row (familySizeChartUrl).
-    public static async Task<Guid?> ModelAssetIdAsync(AppDbContext db, Guid tenantId, Product product, IReadOnlyCollection<ProductVariant> cardVariants, CancellationToken cancellationToken)
+    public static async Task<Guid?> ModelAssetIdAsync(AppDbContext db, Guid tenantId, CatalogCard product, IReadOnlyCollection<CatalogVariant> cardVariants, CancellationToken cancellationToken)
     {
         if (await AssetIdAsync(db, tenantId, product.Id, cancellationToken) is Guid own) return own;
         // KATALOG-13 / KATALOG-14 phase D4: the model's own chart picture (product_model_size_charts), an active product file.

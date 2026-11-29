@@ -69,7 +69,7 @@ public sealed class ProductListShapePostgreSqlTests(PostgreSqlTenantIsolationFix
         var card = Assert.Single((await service.ListProductsAsync(tenant.Id, 20, null, null, null, null, null, null, CancellationToken.None)).Items);
 
         // The editor's fields stay on the detail.
-        Assert.Equal(product.Description, detail.Description);
+        Assert.Equal(Product.OpeningOf(product).Description, detail.Description);
         Assert.Single(detail.Attributes!);
         Assert.Single(detail.Options!);
         Assert.Equal(3, detail.MediaUrls!.Count);

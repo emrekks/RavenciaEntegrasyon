@@ -175,7 +175,7 @@ public sealed class FamilyGalleryPublicationPostgreSqlTests(PostgreSqlTenantIsol
         }
         await db.SaveChangesAsync();
 
-        Assert.Equal(Asset("beden-tablosu").Id, await Infrastructure.SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenant.Id, siyah, [siyahL, siyahXl], CancellationToken.None));
+        Assert.Equal(Asset("beden-tablosu").Id, await Infrastructure.SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenant.Id, EffectiveCatalog.Of(siyah, null), [EffectiveCatalog.Of(siyahL, null), EffectiveCatalog.Of(siyahXl, null)], CancellationToken.None));
 
         var composer = new ProductPublicationComposer(db, new ConfigurationBuilder().Build());
         foreach (var (card, colour) in new[] { (bordo, "bordo"), (siyah, "siyah") })
@@ -194,7 +194,7 @@ public sealed class FamilyGalleryPublicationPostgreSqlTests(PostgreSqlTenantIsol
         var chartId = Asset("beden-tablosu").Id;
         foreach (var row in media.Where(x => x.FileAssetId == chartId)) row.Status = "ARCHIVED";
         await db.SaveChangesAsync();
-        Assert.Null(await Infrastructure.SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenant.Id, siyah, [siyahL, siyahXl], CancellationToken.None));
+        Assert.Null(await Infrastructure.SizeCharts.SizeChartPlacement.ModelAssetIdAsync(db, tenant.Id, EffectiveCatalog.Of(siyah, null), [EffectiveCatalog.Of(siyahL, null), EffectiveCatalog.Of(siyahXl, null)], CancellationToken.None));
         await transaction.RollbackAsync();
     }
 }

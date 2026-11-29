@@ -50,7 +50,7 @@ public sealed class PostgreSqlModelCardsNarrowingTests(PostgreSqlTenantIsolation
         return card;
     }
 
-    private static Task<Dictionary<Guid, Product>> CardsAsync(AppDbContext db, Seed seed) =>
+    private static Task<Dictionary<Guid, CatalogCard>> CardsAsync(AppDbContext db, Seed seed) =>
         EffectiveCatalog.Products(db).Where(x => x.TenantId == seed.TenantId).ToDictionaryAsync(x => x.Id);
 
     [PostgreSqlFact]

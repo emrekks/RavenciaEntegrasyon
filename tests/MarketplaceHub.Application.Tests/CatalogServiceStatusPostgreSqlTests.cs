@@ -90,12 +90,15 @@ public sealed class CatalogServiceStatusPostgreSqlTests(PostgreSqlTenantIsolatio
         var shown = (await service.GetProductAsync(seed.Tenant.Id, card.Id, CancellationToken.None)).Value!;
         // The card stays tracked as this context read it; another save moves it on underneath.
         await using (var other = fixture.CreateContext())
-            await other.Products.Where(x => x.Id == card.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Version, x => x.Version + 1).SetProperty(x => x.Description, "Başka kayıt"));
+        {
+            await other.Products.Where(x => x.Id == card.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Version, x => x.Version + 1));
+            await other.ProductModels.Where(x => other.Products.Any(p => p.Id == card.Id && p.FamilyId == x.Id)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Description, "Başka kayıt"));
+        }
 
         var result = await service.UpdateProductAsync(seed.Tenant.Id, card.Id, shown.Version, new UpdateProductCommand(shown.Title, "Benim açıklamam", shown.BrandId, shown.CategoryId), CancellationToken.None);
         Assert.Equal(("CONCURRENCY_CONFLICT", 412), (result.Error!.Code, result.Error.Status));
         db.ChangeTracker.Clear();
-        Assert.Equal("Başka kayıt", (await db.Products.AsNoTracking().SingleAsync(x => x.Id == card.Id)).Description);
+        Assert.Equal("Başka kayıt", (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == card.Id)).Description);
     }
 
     // KATALOG-9: the attribute values of a new card's rows are checked with the same few queries however many rows it

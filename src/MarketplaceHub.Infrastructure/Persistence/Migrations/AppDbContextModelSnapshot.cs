@@ -5352,9 +5352,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("BrandId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("CategoryId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -5365,13 +5362,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("DefaultSalePrice")
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)");
-
-                    b.Property<int?>("DeliveryDays")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("text");
 
                     b.Property<string>("DescriptionOverride")
                         .HasColumnType("text");
@@ -5405,28 +5395,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("VatInclusion")
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.Property<decimal?>("VatRate")
-                        .HasPrecision(7, 4)
-                        .HasColumnType("numeric(7,4)");
-
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");
-
-                    b.Property<int?>("WarrantyMonths")
-                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
                     b.HasIndex("FamilyId");
 
                     b.HasIndex("TenantId", "BrandId");
-
-                    b.HasIndex("TenantId", "CategoryId");
 
                     b.HasIndex("TenantId", "FamilyId");
 
@@ -8902,12 +8879,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.HasOne("MarketplaceHub.Domain.Brand", null)
                         .WithMany()
                         .HasForeignKey("TenantId", "BrandId")
-                        .HasPrincipalKey("TenantId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("MarketplaceHub.Domain.Category", null)
-                        .WithMany()
-                        .HasForeignKey("TenantId", "CategoryId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 

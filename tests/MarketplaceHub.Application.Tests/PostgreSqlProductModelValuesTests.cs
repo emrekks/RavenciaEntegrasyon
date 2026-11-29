@@ -106,14 +106,14 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
 
         // KATALOG-14 phase D5b: a save that rewrites one colour's description gives it to the model and every colour.
         db.ChangeTracker.Clear();
-        (await db.Products.SingleAsync(x => x.Id == gri.Id)).Description = "Yeni açıklama";
+        db.GiveModelDescription(await db.Products.SingleAsync(x => x.Id == gri.Id), "Yeni açıklama");
         await db.SaveChangesAsync();
         Assert.Equal("Yeni açıklama", (await ModelOfAsync(db, siyah.Id)).Description);
         Assert.Equal(["Yeni açıklama", "Yeni açıklama", "Yeni açıklama"], await DescriptionsAsync(db, siyah.Id, mavi.Id, gri.Id));
         // A marketplace import never moves the model: the colour takes the model's text back.
         db.ChangeTracker.Clear();
         db.MarketplaceCatalogImport = true;
-        (await db.Products.SingleAsync(x => x.Id == mavi.Id)).Description = "Pazaryeri açıklaması";
+        db.GiveModelDescription(await db.Products.SingleAsync(x => x.Id == mavi.Id), "Pazaryeri açıklaması");
         await db.SaveChangesAsync();
         db.MarketplaceCatalogImport = false;
         Assert.Equal("Yeni açıklama", (await ModelOfAsync(db, siyah.Id)).Description);
@@ -171,8 +171,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_models SET "Desi" = NULL, "Description" = 'eski', "UpdatedAt" = now() WHERE "TenantId" = {seed.Tenant.Id}""");
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = CASE WHEN "ProductId" = {majority.Id} THEN 1 ELSE 2 END WHERE "ProductId" IN ({majority.Id}, {majorityMavi.Id}, {majorityGri.Id})""");
         await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "VatRate" = 20, "UpdatedAt" = now() - interval '1 hour' WHERE "Id" = {agreeingMavi.Id}""");
-        var cardsBefore = await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Version, x.UpdatedAt, x.Title, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.BrandId }).ToListAsync();
-        var variantsBefore = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Desi }).ToListAsync();
+        var cardsBefore = await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Version, x.UpdatedAt, x.Title, x.BrandId }).ToListAsync();
+        var variantsBefore = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, Desi = EF.Property<decimal?>(x, nameof(ProductVariant.Desi)) }).ToListAsync();
         var modelsBefore = await db.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Title, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.Desi, x.BrandId, x.Version }).ToListAsync();
 
         var first = await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None);
@@ -181,7 +181,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Equal(((decimal?)null, "eski"), ((await ModelOfAsync(db, agreeing.Id)).Desi, (await ModelOfAsync(db, agreeing.Id)).Description));
         Assert.Equal(((decimal?)null, "eski"), ((await ModelOfAsync(db, majority.Id)).Desi, (await ModelOfAsync(db, majority.Id)).Description));
         // The stale copy: the model keeps 10, the colour's untouched copy keeps 20, and nobody is warned (nothing reads it).
-        Assert.Equal((10m, 20m), ((await ModelOfAsync(db, agreeing.Id)).VatRate, (await db.Products.AsNoTracking().SingleAsync(x => x.Id == agreeingMavi.Id)).VatRate));
+        Assert.Equal((10m, (decimal?)20m), ((await ModelOfAsync(db, agreeing.Id)).VatRate, await db.Database.SqlQuery<decimal?>($"""SELECT "VatRate" AS "Value" FROM catalog.products WHERE "Id" = {agreeingMavi.Id}""").SingleAsync()));
         Assert.False(await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == seed.Tenant.Id && x.DedupeKey.StartsWith(ModelMirror.GapDedupePrefix)));
 
         // Again: nothing to write.
@@ -190,8 +190,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Equal(0, await db.OperationalIssues.AsNoTracking().CountAsync(x => x.TenantId == seed.Tenant.Id && x.Code == ProductModelValues.DifferCode && x.Status == IssueStatus.Open));
         // No card's text, model field, Version or UpdatedAt, no variant's desi, no model field was written; every reader
         // reads each card's own name and the model's description (KATALOG-14 D5 step B2a), stale or not.
-        Assert.Equal(JsonSerializer.Serialize(cardsBefore), JsonSerializer.Serialize(await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Version, x.UpdatedAt, x.Title, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.BrandId }).ToListAsync()));
-        Assert.Equal(JsonSerializer.Serialize(variantsBefore), JsonSerializer.Serialize(await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Desi }).ToListAsync()));
+        Assert.Equal(JsonSerializer.Serialize(cardsBefore), JsonSerializer.Serialize(await db.Products.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Version, x.UpdatedAt, x.Title, x.BrandId }).ToListAsync()));
+        Assert.Equal(JsonSerializer.Serialize(variantsBefore), JsonSerializer.Serialize(await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, Desi = EF.Property<decimal?>(x, nameof(ProductVariant.Desi)) }).ToListAsync()));
         Assert.Equal(JsonSerializer.Serialize(modelsBefore), JsonSerializer.Serialize(await db.ProductModels.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Id, x.Title, x.Description, x.VatRate, x.VatInclusion, x.CategoryId, x.WarrantyMonths, x.DeliveryDays, x.Desi, x.BrandId, x.Version }).ToListAsync()));
         Assert.Equal(cardsBefore.Select(x => (x.Title, "eski")), (await EffectiveCatalog.Products(db).Where(x => x.TenantId == seed.Tenant.Id).OrderBy(x => x.Id).Select(x => new { x.Title, x.Description }).ToListAsync()).Select(x => (x.Title, x.Description)));
     }
@@ -362,20 +362,18 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         await db.SaveChangesAsync();
 
         tap.Fail = true;
-        siyah.Description = "Pazaryeri açıklaması";
-        mavi.Description = "Pazaryeri açıklaması";
+        db.GiveModelDescription(siyah, "Pazaryeri açıklaması");
+        db.GiveModelDescription(mavi, "Pazaryeri açıklaması");
         await Assert.ThrowsAnyAsync<Exception>(() => db.SaveChangesAsync());
         tap.Fail = false;
         Assert.Equal("Model açıklaması", (await ModelOfAsync(db, siyah.Id)).Description);
-        Assert.Equal("Model açıklaması", (await db.Products.AsNoTracking().SingleAsync(x => x.Id == siyah.Id)).Description);
-        Assert.Equal(EntityState.Modified, db.Entry(siyah).State);
-        Assert.Equal(EntityState.Modified, db.Entry(mavi).State);
+        Assert.Equal("Model açıklaması", (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == siyah.Id)).Description);
+        // KATALOG-14 D5 step C: what the failed save gave stays for the next save (AppDbContext.GivenModelFields).
+        Assert.True(db.GivenModelFields.ContainsKey(siyah.Id) && db.GivenModelFields.ContainsKey(mavi.Id));
 
-        mavi.WarrantyMonths = 12;
+        db.GiveModelWarranty(mavi, 12);
         await db.SaveChangesAsync();
         Assert.Equal(12, (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == mavi.Id)).WarrantyMonths);
-        // KATALOG-14 D5 step B2b: the copy is not written; every reader reads the model's.
-        Assert.Equal("Model açıklaması", (await db.Products.AsNoTracking().SingleAsync(x => x.Id == siyah.Id)).Description);
         Assert.Equal("Pazaryeri açıklaması", (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == siyah.Id)).Description);
         Assert.Equal("Pazaryeri açıklaması", (await ModelOfAsync(db, siyah.Id)).Description);
         Assert.Equal(EntityState.Unchanged, db.Entry(siyah).State);
@@ -450,8 +448,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
 
         await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable))
         {
-            siyah.Description = "Editör açıklaması";
-            mavi.Description = "Editör açıklaması";
+            db.GiveModelDescription(siyah, "Editör açıklaması");
+            db.GiveModelDescription(mavi, "Editör açıklaması");
             await db.SaveChangesAsync();
             Assert.Equal("Editör açıklaması", (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == siyah.Id)).Description);
             await using (var other = fixture.CreateContext())
@@ -468,7 +466,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         // A read-committed transaction writes the model in it; rolled back, the model stays as it was.
         await using (await db.Database.BeginTransactionAsync())
         {
-            siyah.WarrantyMonths = 6;
+            db.GiveModelWarranty(siyah, 6);
             await db.SaveChangesAsync();
         }
         db.ChangeTracker.Clear();
@@ -494,10 +492,10 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         await using var first = fixture.CreateContext();
         await using var second = fixture.CreateContext();
         await using var transaction = await first.Database.BeginTransactionAsync();
-        (await first.Products.SingleAsync(x => x.Id == siyah.Id)).Description = "Yeni açıklama";
+        first.GiveModelDescription(await first.Products.SingleAsync(x => x.Id == siyah.Id), "Yeni açıklama");
         await first.SaveChangesAsync();
         // The second save of the other colour waits for the first's model lock.
-        (await second.Products.SingleAsync(x => x.Id == mavi.Id)).Description = "Yeni açıklama";
+        second.GiveModelDescription(await second.Products.SingleAsync(x => x.Id == mavi.Id), "Yeni açıklama");
         var waiting = second.SaveChangesAsync();
         await Task.Delay(500);
         Assert.False(waiting.IsCompleted);
@@ -522,8 +520,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         await db.SaveChangesAsync();
 
         tap.Fail = true;
-        siyah.WarrantyMonths = 18;
-        mavi.WarrantyMonths = 18;
+        db.GiveModelWarranty(siyah, 18);
+        db.GiveModelWarranty(mavi, 18);
         await Assert.ThrowsAnyAsync<InvalidCastException>(() => db.SaveChangesAsync());
         tap.Fail = false;
         Assert.Equal(0, (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == siyah.Id)).WarrantyMonths);
@@ -734,7 +732,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         // A Pazaryeri import rewrites one colour's description: the model keeps its own and so does the colour.
         db.ChangeTracker.Clear();
         db.MarketplaceCatalogImport = true;
-        (await db.Products.SingleAsync(x => x.Id == mavi.Id)).Description = "Mavi rengin açıklaması";
+        db.GiveModelDescription(await db.Products.SingleAsync(x => x.Id == mavi.Id), "Mavi rengin açıklaması");
         await db.SaveChangesAsync();
         db.MarketplaceCatalogImport = false;
         Assert.Equal("Ortak açıklama", (await ModelOfAsync(db, siyah.Id)).Description);
@@ -747,9 +745,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         db.ChangeTracker.Clear();
         db.MarketplaceCatalogImport = true;
         var importing = await db.Products.SingleAsync(x => x.Id == mavi.Id);
-        // As the import does (CatalogImportService): the card is rebased on its model before it takes the listing's values.
-        await EffectiveCatalog.RebaseAsync(db, CancellationToken.None);
-        importing.VatRate = 20m;
+        db.GiveModelVat(importing, 20m, "INCLUDED");
         await db.SaveChangesAsync();
         db.MarketplaceCatalogImport = false;
         Assert.Equal(10m, (await ModelOfAsync(db, siyah.Id)).VatRate);
@@ -832,8 +828,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         Assert.Contains("70", row.MeasurementsJson);
         // A second run writes nothing.
         Assert.Equal(0, (await ProductModelValues.RefreshTenantAsync(db, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None)).Written);
-        var griCard = await db.Products.AsNoTracking().SingleAsync(x => x.Id == gri.Id);
-        var griVariants = await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == gri.Id).ToListAsync();
+        var griCard = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == gri.Id);
+        var griVariants = await EffectiveCatalog.Variants(db).Where(x => x.ProductId == gri.Id).ToListAsync();
         Assert.Equal(shared.Id, await SizeChartPlacement.ModelAssetIdAsync(db, seed.Tenant.Id, griCard, griVariants, CancellationToken.None));
 
         // The owner marks a corrected picture on Siyah (it follows the model): the model and Mavi take it, Gri sends it,
@@ -845,10 +841,10 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         var rows = await db.ProductSizeCharts.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.ProductId, x => x.FileAssetId);
         Assert.Equal((corrected.Id, corrected.Id, own.Id), (rows[siyah.Id], rows[mavi.Id], rows[bordo.Id]));
         Assert.Equal(corrected.Id, await SizeChartPlacement.ModelAssetIdAsync(db, seed.Tenant.Id, griCard, griVariants, CancellationToken.None));
-        var maviCard = await db.Products.AsNoTracking().SingleAsync(x => x.Id == mavi.Id);
-        Assert.Equal(corrected.Id, await SizeChartPlacement.ModelAssetIdAsync(db, seed.Tenant.Id, maviCard, await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == mavi.Id).ToListAsync(), CancellationToken.None));
-        var bordoCard = await db.Products.AsNoTracking().SingleAsync(x => x.Id == bordo.Id);
-        Assert.Equal(own.Id, await SizeChartPlacement.ModelAssetIdAsync(db, seed.Tenant.Id, bordoCard, await db.ProductVariants.AsNoTracking().Where(x => x.ProductId == bordo.Id).ToListAsync(), CancellationToken.None));
+        var maviCard = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == mavi.Id);
+        Assert.Equal(corrected.Id, await SizeChartPlacement.ModelAssetIdAsync(db, seed.Tenant.Id, maviCard, await EffectiveCatalog.Variants(db).Where(x => x.ProductId == mavi.Id).ToListAsync(), CancellationToken.None));
+        var bordoCard = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == bordo.Id);
+        Assert.Equal(own.Id, await SizeChartPlacement.ModelAssetIdAsync(db, seed.Tenant.Id, bordoCard, await EffectiveCatalog.Variants(db).Where(x => x.ProductId == bordo.Id).ToListAsync(), CancellationToken.None));
         // The colour without a chart of its own opens with the model's picture and measurements.
         var griView = await sizeCharts.GetAsync(seed.Tenant.Id, gri.Id, CancellationToken.None);
         Assert.Contains("duzeltilmis-tablo", griView!.SizeChartUrl);
@@ -889,7 +885,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         await editor.ProductModels.Where(x => x.TenantId == seed.Tenant.Id).ToListAsync();
         await using (var scan = fixture.CreateContext())
             Assert.Equal(0, (await ProductModelValues.RefreshTenantAsync(scan, seed.Tenant.Id, DateTimeOffset.UtcNow, CancellationToken.None)).Written);
-        family.Single(x => x.Id == siyah.Id).DeliveryDays = 2;
+        editor.GiveModelDeliveryDays(family.Single(x => x.Id == siyah.Id), 2);
         foreach (var card in family) card.Version++;
         await editor.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -950,10 +946,10 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         // KATALOG-14 D5 step B2b: each save also writes its card row (UpdatedAt), so the pause after the card update is reached
         // although the VAT copy column is left out of the UPDATE.
         var firstCard = await first.Products.SingleAsync(x => x.Id == siyah.Id);
-        firstCard.VatRate = 1m;
+        first.GiveModelVat(firstCard, 1m, "INCLUDED");
         firstCard.UpdatedAt = DateTimeOffset.UtcNow;
         var secondCard = await second.Products.SingleAsync(x => x.Id == mavi.Id);
-        secondCard.VatRate = 20m;
+        second.GiveModelVat(secondCard, 20m, "INCLUDED");
         secondCard.UpdatedAt = DateTimeOffset.UtcNow;
 
         var firstSave = Task.Run(() => first.SaveChangesAsync());
@@ -991,9 +987,8 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
         var second = AddCard(db, seed, seed.Ravencia, "NEWM1", "Mavi", "Kadın Mavi Etek", 1, desi: 2m, description: "Bilinen açıklama", vat: 20m);
         AddCard(db, seed, seed.Ravencia, "NEWM1", "Gri", "Kadın Gri Etek", 2, desi: 2m, description: "Başka açıklama", vat: 10m);
         AddCard(db, seed, seed.Ravencia, "NEWM1", "Bordo", "Kadın Bordo Etek", 3, desi: 2m, description: "Başka açıklama", vat: 10m);
-        oldest.VatRate = null;
-        oldest.VatInclusion = null;
-        oldest.CategoryId = null;
+        db.GiveModelVat(oldest, null, null);
+        db.GiveModelCategory(oldest, null);
         await db.SaveChangesAsync();
 
         var model = await ModelOfAsync(db, second.Id);
@@ -1031,7 +1026,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
             // pass's and the tenant's warnings), a code was shared by two brands (an ambiguity warning).
             setup.ChangeTracker.Clear();
             setup.MarketplaceCatalogImport = true;
-            (await setup.Products.SingleAsync(x => x.Id == mavi.Id)).VatRate = 20m;
+            setup.GiveModelVat(await setup.Products.SingleAsync(x => x.Id == mavi.Id), 20m, "INCLUDED");
             await setup.SaveChangesAsync();
             setup.MarketplaceCatalogImport = false;
             await setup.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "VatRate" = 1 WHERE "Id" = {siyah.Id}""");
@@ -1188,7 +1183,7 @@ public sealed class PostgreSqlProductModelValuesTests(PostgreSqlTenantIsolationF
 
         await using var saver = fixture.CreateContext();
         saver.ModelLockTimeout = "1s";
-        (await saver.Products.SingleAsync(x => x.Id == siyah.Id)).VatRate = 20m;
+        saver.GiveModelVat(await saver.Products.SingleAsync(x => x.Id == siyah.Id), 20m, "INCLUDED");
         // 28 Nov 2026 (no timing assertion outside the Load lane): the save fails with 55P03, which only the bounded lock wait
         // raises here (no statement of the save uses NOWAIT); WaitAsync only stops a hung test.
         var failure = await Assert.ThrowsAnyAsync<Exception>(() => saver.SaveChangesAsync().WaitAsync(ConcurrencyTimeout));

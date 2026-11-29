@@ -381,8 +381,9 @@ internal sealed partial class CatalogImportService
             return observeOnly;
         }
 
-        // KATALOG-14 D5 step B2b: an existing card compares the listing's values with its model's, never with its copies.
-        if (!isNewProduct) await EffectiveCatalog.RebaseAsync(db, [product], cancellationToken);
+        // KATALOG-14 D5 step C: an existing card compares the listing's values with its model's (what every reader sees); the
+        // description and category are given to the card's model (the card stores none), which an import never moves (ModelMirror).
+        var shownCard = isNewProduct ? null : (await EffectiveCatalog.CardsAsync(db, tenantId, [product.Id], cancellationToken)).GetValueOrDefault(product.Id);
         var preserveDueToLocalChanges = link is not null && (!overwriteLocalChanges && ProductImportMergePolicy.PreserveLocalChanges(product.Version, link.LastImportedProductVersion, link.DirtyFieldsJson) || observeOnly && !isNewProduct);
         var preserveDueToImportOption = link is not null && !updateExistingProducts && !isNewProduct;
         var preserveLocal = preserveDueToLocalChanges || preserveDueToImportOption;
@@ -390,7 +391,7 @@ internal sealed partial class CatalogImportService
         {
             // A title or description the listing does not carry is unknown, not empty: the panel's stays.
             if (isNewProduct || !string.IsNullOrWhiteSpace(snapshot.Title)) product.Title = ProductTitle(snapshot.Title, externalProductId);
-            if (isNewProduct || snapshot.Description is not null) product.Description = snapshot.Description ?? "";
+            if ((isNewProduct || snapshot.Description is not null) && (shownCard is null || shownCard.Description != (snapshot.Description ?? ""))) db.GiveModelDescription(product, snapshot.Description ?? "");
             // The panel product's own status is the user's (report item 19): the import never activates or archives
             // it. What the marketplace says about the listing stays on its links (SaleState) and offers.
             product.UpdatedAt = now;
@@ -424,7 +425,7 @@ internal sealed partial class CatalogImportService
             if (observeOnly && isNewProduct)
                 mappedBrandId = await ImportBrandId(tenantId, connectionId, snapshot, brandPlatformName, brandMappedByExternalId, create: true, cancellationToken);
             product.BrandId = ImportedBrandRule.NextProductBrand(isNewProduct, product.BrandId, mappedBrandId);
-            product.CategoryId = category?.Id;
+            if (shownCard is null || shownCard.CategoryId != category?.Id) db.GiveModelCategory(product, category?.Id);
         }
 
         var importedNewVariantCount = 0;
@@ -949,7 +950,7 @@ internal sealed partial class CatalogImportService
 
     private async Task<bool> CatalogSnapshotAlreadyApplied(Guid tenantId, Guid productId, RemoteCatalogProduct snapshot, CancellationToken cancellationToken)
     {
-        var product = await db.Products.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
+        var product = await EffectiveCatalog.Products(db).SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == productId, cancellationToken);
         if (product is null || !string.Equals(product.Title, ProductTitle(snapshot.Title, snapshot.ExternalProductId), StringComparison.Ordinal) || !string.Equals(product.Description, snapshot.Description ?? "", StringComparison.Ordinal)) return false;
         var variantCount = await db.ProductVariants.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.ProductId == productId, cancellationToken);
         if (variantCount < snapshot.Variants.Count) return false;

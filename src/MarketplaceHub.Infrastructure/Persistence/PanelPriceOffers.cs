@@ -38,7 +38,7 @@ internal static class PanelPriceOffers
                         && (scope == null || scope.Contains(link.VariantId))
                     orderby variant.Id
                     select new Candidate(variant.Id, variant.Sku, card.Id, variant.DefaultSalePrice, card.DefaultSalePrice, variant.DefaultListPrice, card.DefaultListPrice,
-                        model == null ? card.VatRate : model.VatRate, model == null ? card.VatInclusion : model.VatInclusion);
+                        model == null ? null : model.VatRate, model == null ? null : model.VatInclusion);
         return await query.ToListAsync(cancellationToken);
     }
 

@@ -215,7 +215,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         {
             modelId = (await db.Products.AsNoTracking().SingleAsync(row => row.Id == siyah.ProductId)).FamilyId!.Value;
             await db.ProductModels.Where(row => row.Id == modelId).ExecuteUpdateAsync(s => s.SetProperty(row => row.WarrantyMonths, 24));
-            await db.Products.Where(row => row.Id == siyah.ProductId).ExecuteUpdateAsync(s => s.SetProperty(row => row.WarrantyMonths, 7));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "WarrantyMonths" = 7 WHERE "Id" = {siyah.ProductId}""");
         }
         await RunAsync(seed, new TrendyolCatalogPort(Read(changed)), $"{{\"productLookup\":\"{ModelCode}\",\"updateExistingProducts\":true}}");
         Assert.Equal(placementBefore, await PlacementAsync(seed));
@@ -371,7 +371,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         await using (var db = fixture.CreateContext())
         {
             var products = await db.Products.Where(row => row.TenantId == seed.TenantId).ToListAsync();
-            foreach (var product in products) { product.Description = "Sahibin model açıklaması."; product.Version++; }
+            foreach (var product in products) { db.GiveModelDescription(product, "Sahibin model açıklaması."); product.Version++; }
             await db.SaveChangesAsync();
             await CatalogLocalEdits.MarkLinksDirtyAsync(db, seed.TenantId, [.. products.Select(row => row.Id)], CatalogLocalEdits.ProductField, CancellationToken.None);
             await db.SaveChangesAsync();
@@ -814,7 +814,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             var bordo = (await CardsAsync(db, seed))[ContentId("Bordo")].Variants;
             bordoM = bordo.Single(row => row.Barcode == Barcode(ColourIndex("Bordo"), 1)).Id;
             await db.MarketplaceVariantLinks.Where(row => row.TenantId == seed.TenantId && row.VariantId == bordoM).ExecuteDeleteAsync();
-            await db.ProductVariants.Where(row => row.Id == bordoM).ExecuteUpdateAsync(setters => setters.SetProperty(row => row.Desi, (decimal?)null));
+            await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.product_variants SET "Desi" = NULL WHERE "Id" = {bordoM}""");
         }
         var before = await RowsAsync(seed);
         var later = Colours.Select(entry => entry.Colour == "Siyah" ? Spec("Siyah") with { Sizes = [.. Sizes, "XS"], Stock = 9, SalePrice = 500m } : Spec(entry.Colour) with { Stock = 9, SalePrice = 500m, Title = "Başka Başlık" });
@@ -1267,7 +1267,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
             [.. db.MarketplaceVariantLinks.AsNoTracking().Where(row => row.TenantId == TenantId && row.ConnectionId == ConnectionId)];
     }
 
-    private sealed record Card(Product Product, List<ProductVariant> Variants);
+    private sealed record Card(CatalogCard Product, List<CatalogVariant> Variants);
 
     private sealed record SiyahEdit(Guid ProductId, string Media);
 
@@ -1457,7 +1457,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
     private static async Task<Dictionary<string, Card>> CardsAsync(AppDbContext db, Seed seed)
     {
         var links = await db.MarketplaceProductLinks.AsNoTracking().Where(row => row.TenantId == seed.TenantId && row.ConnectionId == seed.ConnectionId).ToListAsync();
-        // KATALOG-14 D5 step B2b: the cards' columns while the copies are kept, else the values every reader sees.
+        // The values every reader sees (EffectiveCatalog).
         var products = await EffectiveCatalog.Products(db).Where(row => row.TenantId == seed.TenantId).ToListAsync();
         var variants = await EffectiveCatalog.Variants(db).Where(row => row.TenantId == seed.TenantId).ToListAsync();
         return links.ToDictionary(link => link.ExternalId, link => new Card(products.Single(row => row.Id == link.ProductId), [.. variants.Where(row => row.ProductId == link.ProductId)]));
@@ -1489,7 +1489,7 @@ public sealed class TrendyolImportRegressionPostgreSqlTests(PostgreSqlTenantIsol
         var links = await db.MarketplaceVariantLinks.AsNoTracking().Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.ExternalId)
             .Select(row => row.ExternalId + ">" + row.VariantId + ">" + row.ExternalBarcode).ToListAsync();
         var productLinks = await db.MarketplaceProductLinks.CountAsync(row => row.TenantId == seed.TenantId);
-        var titles = await db.Products.AsNoTracking().Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.Id).Select(row => row.Id + ":" + row.Title + ":" + row.BrandId + ":" + row.CategoryId + ":" + row.VatRate).ToListAsync();
+        var titles = await EffectiveCatalog.Products(db).Where(row => row.TenantId == seed.TenantId).OrderBy(row => row.Id).Select(row => row.Id + ":" + row.Title + ":" + row.BrandId + ":" + row.CategoryId + ":" + row.VatRate).ToListAsync();
         return $"{await PlacementAsync(seed)}\n{media}\n{string.Join("\n", links)}\n{productLinks}\n{string.Join("\n", titles)}";
     }
 

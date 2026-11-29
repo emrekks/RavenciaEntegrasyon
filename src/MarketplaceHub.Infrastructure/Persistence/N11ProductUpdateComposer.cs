@@ -49,7 +49,7 @@ internal sealed class N11ProductUpdateComposer(AppDbContext db, IConfiguration c
 
         // Every listing of the card takes the job's payload hash (the job checks it); only the SKUs n11 holds are sent.
         var listings = await (from listing in db.ChannelListingVariants.AsNoTracking()
-                              join variant in db.ProductVariants.AsNoTracking() on new { listing.TenantId, listing.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
+                              join variant in EffectiveCatalog.Variants(db) on new { listing.TenantId, listing.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                               where listing.TenantId == tenantId && listing.ProfileId == profile.Id
                               orderby variant.Id
                               select new { Listing = listing, Variant = variant }).ToListAsync(cancellationToken);

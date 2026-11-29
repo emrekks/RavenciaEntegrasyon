@@ -160,7 +160,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         // cannot go (its barcode, stock code, price, stock, desi, pictures or attributes) is left out with its reason and
         // the others go; only when none can go does the send stop, with the first reason. A first send stays whole.
         var skipped = new List<PublicationSkippedVariant>();
-        bool Keep(ProductVariant variant, string? code, string? message)
+        bool Keep(CatalogVariant variant, string? code, string? message)
         {
             if (code is null) return true;
             skipped.Add(new(variant.Sku.Trim(), code, message!));
@@ -169,7 +169,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         if (addsToListing)
         {
             variants = [.. variants.Where(x => Keep(x, BarcodeOrSkuIssue(x).Code, BarcodeOrSkuIssue(x).Message))];
-            var free = new List<ProductVariant>(variants.Count);
+            var free = new List<CatalogVariant>(variants.Count);
             foreach (var variant in variants)
             {
                 var taken = await ConnectionDuplicateAsync(db, tenantId, connectionId, [variant.Id], [variant.Barcode!.Trim()], [], cancellationToken);
@@ -256,7 +256,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         return ServiceResult<ProductPublicationDraft>.Ok(new(profile.Id, categoryMapping.ExternalId, brandMapping.ExternalId, payloadHash, payloadJson, draftVariants) { SalesDataIssue = salesDataIssue, SkippedVariants = skipped, AddsToListing = addsToListing });
 
         // One variant's item, added to the send; its failure otherwise (nothing added).
-        async Task<ServiceResult<ProductPublicationDraft>?> AddItemAsync(ProductVariant variant)
+        async Task<ServiceResult<ProductPublicationDraft>?> AddItemAsync(CatalogVariant variant)
         {
             var offer = offers.GetValueOrDefault(variant.Id);
             var inventory = inventories.GetValueOrDefault(variant.Id);
@@ -433,7 +433,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
         }
     }
 
-    private static (string? Code, string? Message) BarcodeOrSkuIssue(ProductVariant variant) =>
+    private static (string? Code, string? Message) BarcodeOrSkuIssue(CatalogVariant variant) =>
         string.IsNullOrWhiteSpace(variant.Barcode) || variant.Barcode.Trim().Length > 40 || !IsValidBarcode(variant.Barcode.Trim())
             ? ("BARCODE_INVALID", "Barkod boş ya da geçersiz (en fazla 40 karakter; Türkçe karakter içermeyen harf, rakam, nokta, tire veya alt çizgi).")
             : string.IsNullOrWhiteSpace(variant.Sku) || variant.Sku.Trim().Length > 100
@@ -594,7 +594,7 @@ internal sealed class ProductPublicationComposer(AppDbContext db, IConfiguration
     // MarketplaceModelLinks.ForCardAsync) is the code Trendyol keeps the model by (a model is its brand and its code, so a
     // code under several brands is several models, each with its own link). ProductMainIdFor decides between it and the
     // panel's model code.
-    private static async Task<string> TrendyolProductMainIdAsync(AppDbContext db, Guid tenantId, Guid connectionId, Product product, Guid[] cardVariantIds, string panelCode, CancellationToken cancellationToken)
+    private static async Task<string> TrendyolProductMainIdAsync(AppDbContext db, Guid tenantId, Guid connectionId, CatalogCard product, Guid[] cardVariantIds, string panelCode, CancellationToken cancellationToken)
     {
         string? modelLinkCode = null;
         if (await MarketplaceModelLinks.ForCardAsync(db, tenantId, connectionId, product.FamilyId, cancellationToken, cardLinksAreModelLevel: false) is { ExternalId: { } linked } modelLink)

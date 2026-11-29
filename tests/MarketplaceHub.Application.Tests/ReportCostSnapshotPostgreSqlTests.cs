@@ -68,7 +68,7 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
             var before = await ReportAsync(seed.Tenant.Id);
             await using (var db = fixture.CreateContext())
                 await db.ProductVariants.Where(item => item.Id == seed.Variant.Id).ExecuteUpdateAsync(setter => setter
-                    .SetProperty(item => item.CostPrice, 70m).SetProperty(item => item.Desi, 9m));
+                    .SetProperty(item => item.CostPrice, 70m).SetProperty(item => EF.Property<decimal?>(item, nameof(ProductVariant.Desi)), 9m));
             Assert.Equal((80m, 80m), (before.Cost.CostTotal, (await ReportAsync(seed.Tenant.Id)).Cost.CostTotal));
             await using (var db = fixture.CreateContext())
                 Assert.Equal(2m, (await db.OrderLines.AsNoTracking().SingleAsync(item => item.Id == seed.Line.Id)).DesiSnapshot);
@@ -87,7 +87,7 @@ public sealed class ReportCostSnapshotPostgreSqlTests(PostgreSqlTenantIsolationF
         await RunAsync(seed, () => RunAsync(zero, async () =>
         {
             await using (var db = fixture.CreateContext())
-                await db.ProductVariants.Where(x => x.Id == seed.Variant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Desi, 2m));
+                await db.ProductVariants.Where(x => x.Id == seed.Variant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => EF.Property<decimal?>(x, nameof(ProductVariant.Desi)), 2m));
             var before = await ReportAsync(seed.Tenant.Id);
             await using (var db = fixture.CreateContext())
             {

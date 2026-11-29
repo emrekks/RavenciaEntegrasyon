@@ -40,7 +40,7 @@ public sealed class ModelSingleSourceReviewPostgreSqlTests(PostgreSqlTenantIsola
             await hold.RollbackAsync();
         }
         db.ChangeTracker.Clear();
-        Assert.Equal(card.Description, (await db.Products.AsNoTracking().SingleAsync(x => x.Id == card.Id)).Description);
+        Assert.Equal(model.Description, (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == card.Id)).Description);
         Assert.Equal(model.Description, (await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id)).Description);
         Assert.True(await db.ProductVariants.AnyAsync(x => x.Id == dropped.Id));
 
@@ -97,14 +97,14 @@ public sealed class ModelSingleSourceReviewPostgreSqlTests(PostgreSqlTenantIsola
         await using var db = fixture.CreateContext();
         var model = await db.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == seeded.Tenant.Id);
         await db.ProductModels.Where(x => x.Id == model.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.WarrantyMonths, (int?)null));
-        await db.Products.Where(x => x.TenantId == seeded.Tenant.Id).ExecuteUpdateAsync(s => s.SetProperty(x => x.WarrantyMonths, (int?)null));
+        await db.Database.ExecuteSqlInterpolatedAsync($"""UPDATE catalog.products SET "WarrantyMonths" = NULL WHERE "TenantId" = {seeded.Tenant.Id}""");
         var draft = seeded.Cards[1].Id;
         await db.Products.Where(x => x.Id == draft).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ProductStatus.Draft));
 
         Assert.True(await ProductWarranty.CountEmptyAsync(db, CancellationToken.None) >= 2);
         Assert.Null((await db.ProductModels.AsNoTracking().SingleAsync(x => x.Id == model.Id)).WarrantyMonths);
-        Assert.Null((await db.Products.AsNoTracking().SingleAsync(x => x.Id == draft)).WarrantyMonths);
-        Assert.Equal((int?)null, (await db.Products.AsNoTracking().SingleAsync(x => x.Id == seeded.Cards[0].Id)).WarrantyMonths);
+        // Nothing written: the cards' old warranty columns stay empty.
+        Assert.Equal(0, await db.Database.SqlQuery<int>($"""SELECT count(*)::int AS "Value" FROM catalog.products WHERE "TenantId" = {seeded.Tenant.Id} AND "WarrantyMonths" IS NOT NULL""").SingleAsync());
     }
 
     // L5 (gap 2): a new colour added from the editor brings the model's VAT, not the opened card's poisoned copy. Before the

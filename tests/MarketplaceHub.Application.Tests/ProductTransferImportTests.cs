@@ -964,7 +964,7 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.All(await EffectiveCatalog.Products(check).Where(x => ids.Contains(x.Id)).ToListAsync(), x => Assert.Equal("<p>Yeni açıklama</p>", x.Description));
         var model = await check.ProductModels.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ModelCodeKey == "DESC1");
         Assert.Equal("<p>Yeni açıklama</p>", model.Description);
-        Assert.Equal(longCard.Description, (await check.Products.AsNoTracking().SingleAsync(x => x.Id == longCard.Id)).Description);
+        Assert.Equal(Product.OpeningOf(longCard).Description, (await EffectiveCatalog.Products(check).SingleAsync(x => x.Id == longCard.Id)).Description);
 
         // Two rows of the model asking for two new texts: refused, nothing written.
         var mixed = "Stok Kodu;Açıklama\r\nDESC-0;<p>Bir</p>\r\nDESC-1;<p>İki</p>\r\n";

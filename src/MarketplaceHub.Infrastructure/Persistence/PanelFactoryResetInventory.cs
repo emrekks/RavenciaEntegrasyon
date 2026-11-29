@@ -199,7 +199,6 @@ public static class PanelFactoryResetInventory
         new("sales.return_stock_dispositions", "inventory.inventory_items", """DELETE FROM sales.return_stock_dispositions WHERE "TenantId" = @tenant"""),
         new("catalog.product_attribute_assignments", "catalog.attribute_definitions", """DELETE FROM catalog.product_attribute_assignments WHERE "TenantId" = @tenant"""),
         new("catalog.product_attribute_assignments", "catalog.attribute_values", """DELETE FROM catalog.product_attribute_assignments WHERE "TenantId" = @tenant"""),
-        new("catalog.products", "catalog.categories", """UPDATE catalog.products SET "CategoryId" = NULL WHERE "TenantId" = @tenant AND "CategoryId" IS NOT NULL"""),
         // KATALOG-14 D5 step B1: a model goes with its brand (ON DELETE CASCADE) but a card cannot lose its model any more
         // (products.FamilyId NOT NULL; its key is ON DELETE RESTRICT since 20261127170948_ProductFamilyRestrict, which refuses
         // the delete with restrict_violation while the model still has a card). Before the brands go:

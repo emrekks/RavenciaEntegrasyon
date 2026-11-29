@@ -2119,7 +2119,6 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var brownXl = NewVariant(tenant, "FAM-K-XL", "8690000000304", brown.Id).Variant;
         black.Title = brown.Title = "Yonca Bluz";
         var category = new Category { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Name = "Bluz", NormalizedName = $"BLUZ-{Guid.NewGuid():N}", Path = "Bluz", IsLeaf = true, IsActive = true, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow, Version = 1 };
-        black.CategoryId = brown.CategoryId = category.Id;
         var productTypes = new ReferenceSnapshot { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = shopify.Id, ResourceType = "CATEGORIES", ScopeExternalId = "", SourceVersion = "2026-10", ContentHash = $"hash-{Guid.NewGuid():N}", FetchedAt = DateTimeOffset.UtcNow, IsCurrent = true, ItemCount = 1 };
         var now = DateTimeOffset.UtcNow;
         black.CreatedAt = now.AddMinutes(-5);
@@ -2150,6 +2149,8 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
             seed.Tenants.Add(tenant);
             seed.PlatformConnections.Add(shopify);
             seed.Products.AddRange(black, brown);
+            seed.GiveModelCategory(black, category.Id);
+            seed.GiveModelCategory(brown, category.Id);
             seed.ProductVariants.AddRange(variants);
             seed.AddRange(rows);
             seed.InventoryItems.AddRange(variants.Select(variant => NewInventory(tenant, variant, 3m)));
@@ -2316,8 +2317,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         Assert.All(refused.Value.Failed, failure => Assert.Equal(("VAT_RATE_REQUIRED", "Ürün kartında KDV oranı yok; ürünü açıp KDV Oranı seçip kaydedin."), (failure.Code, failure.Message)));
         Assert.False(await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id));
 
-        await db.Products.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.VatRate, 10m).SetProperty(p => p.VatInclusion, "EXCLUDED"));
-        // KATALOG-14 phase D5b: the VAT is the model's (the readers read the model); the card copy is written alike.
+        // KATALOG-14 phase D5b: the VAT is the model's (the readers read the model).
         await db.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.VatRate, 10m).SetProperty(p => p.VatInclusion, "EXCLUDED"));
         db.ChangeTracker.Clear();
         var result = await NewCatalogService(db).EnqueueBulkPublicationAsync(tenant.Id, Guid.CreateVersion7(), new BulkPublicationCommand([black.Id, brown.Id], [pttAvm.Id]), $"bulk-{Guid.NewGuid():N}", "trace", CancellationToken.None);
@@ -2337,8 +2337,7 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         var (tenant, pttAvm, black, brown, variants) = await SeedPttAvmFamilyAsync("pttavm-bulk-card-vat");
         await using (var setup = fixture.CreateContext())
         {
-            await setup.Products.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.VatRate, 10m).SetProperty(p => p.VatInclusion, "INCLUDED"));
-            // KATALOG-14 phase D5b: the VAT is the model's (the readers read the model); the card copy alike.
+            // KATALOG-14 phase D5b: the VAT is the model's (the readers read the model).
             await setup.ProductModels.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.VatRate, 10m).SetProperty(p => p.VatInclusion, "INCLUDED"));
         }
 
@@ -2453,7 +2452,6 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         // A card with no VAT yet (an import that read none) cannot be saved until one is chosen; then it keeps it. The VAT is
         // its model's (KATALOG-14 phase D5 B2: the card's copy column is not read), so the model's is the unknown one.
         db.ChangeTracker.Clear();
-        await db.Products.Where(x => x.Id == created.Value.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.VatRate, (decimal?)null).SetProperty(p => p.VatInclusion, (string?)null));
         await db.ProductModels.Where(x => x.Id == db.Products.Where(p => p.Id == created.Value.Id).Select(p => p.FamilyId).Single())
             .ExecuteUpdateAsync(x => x.SetProperty(m => m.VatRate, (decimal?)null).SetProperty(m => m.VatInclusion, (string?)null));
         var unknown = await db.Products.AsNoTracking().SingleAsync(x => x.Id == created.Value.Id);

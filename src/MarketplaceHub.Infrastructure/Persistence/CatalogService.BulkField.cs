@@ -78,7 +78,7 @@ public sealed partial class CatalogService
             }
             finally
             {
-                db.ChangeTracker.Clear();
+                db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             }
         }
         return ServiceResult<BulkProductFieldResult>.Ok(new(updated, unchanged, variantCount, failures, skipped, ModelMirror.ColoursReached(db.ModelMirrorReport)));
@@ -158,38 +158,41 @@ public sealed partial class CatalogService
         var variants = value.Field is BulkProductFields.Desi or BulkProductFields.SafetyStock
             ? await db.ProductVariants.Where(x => x.TenantId == tenantId && ids.Contains(x.ProductId)).ToListAsync(cancellationToken)
             : null;
-        // KATALOG-14 D5 step B2b: "already holds it" is judged against the model's values, never against the copies.
-        await EffectiveCatalog.RebaseAsync(db, cancellationToken);
+        // KATALOG-14 D5 step C: "already holds it" is judged against what every reader sees (the model's values); a model
+        // field is given to the card's model (the card stores none), the brand is the card's own column.
+        var shown = await EffectiveCatalog.CardsAsync(db, tenantId, ids, cancellationToken);
+        CatalogCard Shown(Product product) => shown.GetValueOrDefault(product.Id) ?? EffectiveCatalog.Of(product, null);
+        var shownDesi = value.Field is BulkProductFields.Desi ? await EffectiveCatalog.DesiOfAsync(db, tenantId, variants!.Select(x => x.Id), cancellationToken) : [];
         var variantCount = variants?.Count ?? await db.ProductVariants.AsNoTracking().CountAsync(x => x.TenantId == tenantId && ids.Contains(x.ProductId), cancellationToken);
 
         switch (value.Field)
         {
             case BulkProductFields.VatRate:
-                foreach (var product in products) Set(product, product.VatRate, value.Number, next => product.VatRate = next);
+                foreach (var product in products) Set(product, Shown(product).VatRate, value.Number, next => db.GiveModelVat(product, next, Shown(product).VatInclusion));
                 break;
             case BulkProductFields.VatInclusion:
-                foreach (var product in products) Set(product, product.VatInclusion, value.Text, next => product.VatInclusion = next);
+                foreach (var product in products) Set(product, Shown(product).VatInclusion, value.Text, next => db.GiveModelVat(product, Shown(product).VatRate, next));
                 break;
             case BulkProductFields.WarrantyMonths:
                 // 0 = garanti yok, kept as 0 (an empty warranty is "not filled", which a bulk value never writes).
-                foreach (var product in products) Set(product, product.WarrantyMonths, value.Integer, next => product.WarrantyMonths = next);
+                foreach (var product in products) Set(product, Shown(product).WarrantyMonths, value.Integer, next => db.GiveModelWarranty(product, next));
                 break;
             case BulkProductFields.DeliveryDays:
-                foreach (var product in products) Set(product, product.DeliveryDays, value.Integer, next => product.DeliveryDays = next);
+                foreach (var product in products) Set(product, Shown(product).DeliveryDays, value.Integer, next => db.GiveModelDeliveryDays(product, next));
                 break;
             case BulkProductFields.Description:
-                foreach (var product in products) Set(product, product.Description, value.Text!, next => product.Description = next);
+                foreach (var product in products) Set(product, Shown(product).Description, value.Text!, next => db.GiveModelDescription(product, next));
                 break;
             case BulkProductFields.Brand:
                 foreach (var product in products) Set(product, product.BrandId, value.Id, next => product.BrandId = next);
                 break;
             case BulkProductFields.Category:
-                foreach (var product in products) Set(product, product.CategoryId, value.Id, next => product.CategoryId = next);
+                foreach (var product in products) Set(product, Shown(product).CategoryId, value.Id, next => db.GiveModelCategory(product, next));
                 break;
             case BulkProductFields.Desi:
-                foreach (var variant in variants!.Where(variant => variant.Desi != value.Number))
+                foreach (var variant in variants!.Where(variant => shownDesi.GetValueOrDefault(variant.Id) != value.Number))
                 {
-                    variant.Desi = value.Number;
+                    db.GiveModelDesi(variant, value.Number);
                     variant.UpdatedAt = now;
                     variant.Version++;
                     changed.Add(variant.ProductId);
@@ -224,7 +227,7 @@ public sealed partial class CatalogService
                     var moving = products.Where(product => !ProductDraftPolicy.IsDraft(product.Status) && product.Status != status).ToList();
                     // A closed card missing a required field is not put on sale (ProductRequiredFields): it is left and
                     // returned in Skipped with what it misses, which the panel notifies (owner, 13 Nov 2026).
-                    if (status == ProductStatus.Active && await IncompleteCardsAsync(tenantId, moving, cancellationToken) is { Count: > 0 } incomplete)
+                    if (status == ProductStatus.Active && await IncompleteCardsAsync(tenantId, [.. moving.Select(product => product.Id)], cancellationToken) is { Count: > 0 } incomplete)
                     {
                         moving.RemoveAll(product => incomplete.Any(item => item.Product.Id == product.Id));
                         left += incomplete.Count;

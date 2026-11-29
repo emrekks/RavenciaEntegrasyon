@@ -182,7 +182,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         var stored = await EffectiveCatalog.Variants(db).SingleAsync(x => x.Id == variant.Id);
         Assert.Equal(2.5m, stored.Desi);
         Assert.Equal(3, stored.Version);
-        var storedCard = await db.Products.AsNoTracking().SingleAsync(x => x.Id == card.Id);
+        var storedCard = await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == card.Id);
         Assert.Null(storedCard.VatRate);
         Assert.Null(storedCard.DefaultSalePrice);
         Assert.Equal(ProductStatus.Draft, storedCard.Status);

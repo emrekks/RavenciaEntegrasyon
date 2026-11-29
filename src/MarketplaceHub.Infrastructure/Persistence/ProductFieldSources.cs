@@ -28,7 +28,7 @@ public static class ProductFieldSources
     };
 
     // The text sent for a variant; null when the variant has none (the publication then stops and says which).
-    public static string? Value(string field, ProductVariant variant, string title) => (field switch
+    public static string? Value(string field, CatalogVariant variant, string title) => (field switch
     {
         ModelCode => variant.ModelCode,
         Sku => variant.Sku,

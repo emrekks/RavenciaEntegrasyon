@@ -170,16 +170,11 @@ public sealed class PlatformUpdateFieldSelectionPostgreSqlTests(PostgreSqlTenant
             // A new card starts at 1 day.
             Assert.Equal(1, (await EffectiveCatalog.Products(db).SingleAsync(x => x.Id == product.Id)).DeliveryDays);
             var stored = await db.Products.SingleAsync(x => x.Id == product.Id);
-            stored.DeliveryDays = 4;
+            db.GiveModelDeliveryDays(stored, 4);
             await db.SaveChangesAsync();
         }
         await using (var db = fixture.CreateContext())
-        {
             Assert.Equal(4, (await EffectiveCatalog.Products(db).SingleAsync(x => x.TenantId == tenant.Id && x.Id == product.Id)).DeliveryDays);
-            await db.Products.Where(x => x.Id == product.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.DeliveryDays, (int?)null));
-        }
-        await using (var db = fixture.CreateContext())
-            Assert.Null((await db.Products.AsNoTracking().SingleAsync(x => x.Id == product.Id)).DeliveryDays);
     }
 
     // A Trendyol offer read in by an import (a variant link with the barcode), whose price and stock were never sent.

@@ -921,10 +921,16 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // Owner rule of 18 Nov 2026: the offer as a send prices it (PanelPriceOfferPolicy.InForce), a detached copy carrying the
     // price in force and the offer's own VAT and rounding; null when no price can be sent. The copy's marks are the
     // offer's: the send marks stay those of the stored price.
-    internal static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
+    internal static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+        PricedInForce(platformCode, offer, variant.ProductId, variant.DefaultSalePrice, variant.DefaultListPrice, cards);
+
+    internal static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, CatalogVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+        PricedInForce(platformCode, offer, variant.ProductId, variant.DefaultSalePrice, variant.DefaultListPrice, cards);
+
+    private static ChannelOffer? PricedInForce(string platformCode, ChannelOffer offer, Guid productId, decimal? variantSale, decimal? variantList, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
     {
-        var card = cards.GetValueOrDefault(variant.ProductId);
-        if (PanelPriceOfferPolicy.InForce(platformCode, offer.FollowsPanelPrice, offer.ListPrice, offer.SalePrice, variant.DefaultSalePrice, card.Sale, variant.DefaultListPrice, card.List) is not { } inForce) return null;
+        var card = cards.GetValueOrDefault(productId);
+        if (PanelPriceOfferPolicy.InForce(platformCode, offer.FollowsPanelPrice, offer.ListPrice, offer.SalePrice, variantSale, card.Sale, variantList, card.List) is not { } inForce) return null;
         return new ChannelOffer
         {
             Id = offer.Id,
@@ -954,6 +960,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
 
     // The PTT AVM price of an offer (VAT inclusive, two decimals) as both the price-stock send and the product publication
     // price it, so the product price and each variant's difference come from one function (review of 18 Nov 2026). 0: none.
+    internal static decimal PttAvmPriceInForce(ChannelOffer offer, CatalogVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
+        PricedInForce("PTTAVM", offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
+
     internal static decimal PttAvmPriceInForce(ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards) =>
         PricedInForce("PTTAVM", offer, variant, cards) is { } inForce ? PttAvmPriceInventoryRules.Price(OutboundSalePrice(inForce)) : 0m;
 

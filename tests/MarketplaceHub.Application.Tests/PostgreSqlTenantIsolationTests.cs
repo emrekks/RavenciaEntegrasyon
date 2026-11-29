@@ -234,7 +234,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             var persistedProduct = await verificationDb.Products.AsNoTracking().SingleAsync(row => row.TenantId == tenant.Id && row.Id == productId);
             var persistedVariant = await verificationDb.ProductVariants.AsNoTracking().SingleAsync(row => row.TenantId == tenant.Id && row.Id == variantId);
             Assert.Equal("Locally managed title", persistedProduct.Title);
-            Assert.Equal("Locally managed description", persistedProduct.Description);
+            Assert.Equal("Locally managed description", (await EffectiveCatalog.Products(verificationDb).SingleAsync(row => row.Id == productId)).Description);
             Assert.Equal(7, persistedProduct.Version);
             Assert.Equal("MZ005S26", persistedVariant.Sku);
             Assert.StartsWith("Renk: İndigo | Beden: XL", persistedVariant.OptionSignature, StringComparison.Ordinal);
@@ -731,7 +731,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             product.Version,
             new UpdateProductCommand(
                 product.Title,
-                product.Description,
+                Product.OpeningOf(product).Description!,
                 null,
                 null,
                 VariantUpdates: [new UpdateVariantCommand(variant.Id, variant.Sku, null, null, DefaultListPrice: 899m, DefaultSalePrice: 799m)],
@@ -830,7 +830,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             product.Version,
             new UpdateProductCommand(
                 product.Title,
-                product.Description,
+                Product.OpeningOf(product).Description!,
                 null,
                 null,
                 VariantUpdates:
@@ -858,7 +858,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         Assert.Equal([45m, 30m], afterSave.Select(x => x.CostPrice));
 
         // Desi the same way: the editor opened with no desi, then the products import set 4 on the first variant.
-        await db.ProductVariants.Where(x => x.Id == imported.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Desi, 4m).SetProperty(x => x.Version, x => x.Version + 1));
+        await db.ProductVariants.Where(x => x.Id == imported.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Version, x => x.Version + 1));
+        // KATALOG-14 D5 step C: the desi is the model's; the import gave it to the model.
+        await db.ProductModels.Where(x => db.Products.Any(p => p.Id == product.Id && p.FamilyId == x.Id)).ExecuteUpdateAsync(set => set.SetProperty(x => x.Desi, 4m));
         var productVersion = (await db.Products.AsNoTracking().SingleAsync(x => x.Id == product.Id)).Version;
         Task<ServiceResult<ProductView>> SaveDesiAsync(decimal? loadedDesi) => service.UpdateProductAsync(
             tenant.Id,
@@ -866,7 +868,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             productVersion,
             new UpdateProductCommand(
                 product.Title,
-                product.Description,
+                Product.OpeningOf(product).Description!,
                 null,
                 null,
                 VariantUpdates:
@@ -878,7 +880,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         var staleDesi = await SaveDesiAsync(null);
         Assert.Equal(("VARIANT_DESI_CHANGED", (int?)409), (staleDesi.Error?.Code, staleDesi.Error?.Status));
         db.ChangeTracker.Clear();
-        Assert.Equal(4m, (await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == imported.Id)).Desi);
+        Assert.Equal(4m, (await EffectiveCatalog.Variants(db).SingleAsync(x => x.Id == imported.Id)).Desi);
         var currentDesi = await SaveDesiAsync(4m);
         Assert.True(currentDesi.Succeeded, currentDesi.Error?.Message);
         db.ChangeTracker.Clear();
@@ -914,7 +916,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
         var shared = $"CSX-{suffix}";
         var clash = await service.UpdateProductAsync(tenant.Id, product.Id, product.Version,
-            new UpdateProductCommand(product.Title, product.Description, null, null,
+            new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null,
                 VariantUpdates: [new UpdateVariantCommand(kept.Id, shared, null, null)],
                 VariantsToCreate: [new CreateVariantCommand(shared, null, null)]),
             CancellationToken.None);
@@ -930,7 +932,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
         // D6: the deleted row's stock code goes to the kept row in the same save.
         var moved = await service.UpdateProductAsync(tenant.Id, product.Id, product.Version,
-            new UpdateProductCommand(product.Title, product.Description, null, null,
+            new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null,
                 VariantUpdates: [new UpdateVariantCommand(kept.Id, removed.Sku, null, null)],
                 VariantIdsToDelete: [removed.Id]),
             CancellationToken.None);
@@ -1002,7 +1004,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             tenant.Id,
             product.Id,
             product.Version,
-            new UpdateProductCommand(product.Title, product.Description, null, null, VariantIdsToDelete: [kept.Id, removed.Id]),
+            new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null, VariantIdsToDelete: [kept.Id, removed.Id]),
             CancellationToken.None);
         Assert.False(blocked.Succeeded);
 
@@ -1010,7 +1012,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             tenant.Id,
             product.Id,
             product.Version,
-            new UpdateProductCommand(product.Title, product.Description, null, null, VariantIdsToDelete: [removed.Id]),
+            new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null, VariantIdsToDelete: [removed.Id]),
             CancellationToken.None);
         Assert.True(updated.Succeeded, updated.Error?.Message);
         Assert.Equal(kept.Id, Assert.Single(updated.Value!.Variants).Id);
@@ -1097,7 +1099,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             tenant.Id,
             product.Id,
             product.Version,
-            new UpdateProductCommand(product.Title, product.Description, null, null, VariantIdsToDelete: [sold.Id]),
+            new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null, VariantIdsToDelete: [sold.Id]),
             CancellationToken.None);
         Assert.False(variantDelete.Succeeded);
         Assert.Equal("VARIANT_DELETE_BLOCKED", variantDelete.Error!.Code);
@@ -1334,7 +1336,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             tenant.Id,
             product.Id,
             product.Version,
-            new UpdateProductCommand(product.Title, product.Description, null, null, VariantIdsToDelete: [removed.Id]),
+            new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null, VariantIdsToDelete: [removed.Id]),
             CancellationToken.None);
         Assert.False(whilePending.Succeeded);
         Assert.Equal("VARIANT_DELETE_BLOCKED", whilePending.Error!.Code);
@@ -1347,7 +1349,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             tenant.Id,
             product.Id,
             product.Version,
-            new UpdateProductCommand(product.Title, product.Description, null, null, VariantIdsToDelete: [removed.Id]),
+            new UpdateProductCommand(product.Title, Product.OpeningOf(product).Description!, null, null, VariantIdsToDelete: [removed.Id]),
             CancellationToken.None);
         Assert.True(whileBlocked.Succeeded, whileBlocked.Error?.Message);
         Assert.Equal(kept.Id, Assert.Single(whileBlocked.Value!.Variants).Id);
@@ -1432,7 +1434,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             tenant.Id,
             primary.Id,
             primary.Version,
-            new UpdateProductCommand(primary.Title, primary.Description, null, null, Status: "DRAFT", VariantUpdates: [Row(primaryVariant, 0), Row(archivedVariant, 0), Row(draftVariant, 0), Row(pricedVariant, 0, salePrice: 90m)]),
+            new UpdateProductCommand(primary.Title, Product.OpeningOf(primary).Description!, null, null, Status: "DRAFT", VariantUpdates: [Row(primaryVariant, 0), Row(archivedVariant, 0), Row(draftVariant, 0), Row(pricedVariant, 0, salePrice: 90m)]),
             CancellationToken.None);
         Assert.True(saved.Succeeded, saved.Error?.Message);
         db.ChangeTracker.Clear();
@@ -1451,7 +1453,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             tenant.Id,
             primary.Id,
             products[primary.Id].Version,
-            new UpdateProductCommand(primary.Title, primary.Description, brand.Id, category.Id, Status: "ACTIVE", VariantUpdates: [Row(primaryVariant, 0), Row(archivedVariant, 0), Row(draftVariant, 0), Row(pricedVariant, 0, salePrice: 90m)]),
+            new UpdateProductCommand(primary.Title, Product.OpeningOf(primary).Description!, brand.Id, category.Id, Status: "ACTIVE", VariantUpdates: [Row(primaryVariant, 0), Row(archivedVariant, 0), Row(draftVariant, 0), Row(pricedVariant, 0, salePrice: 90m)]),
             CancellationToken.None);
         Assert.True(activated.Succeeded, activated.Error?.Message);
         db.ChangeTracker.Clear();
@@ -8674,7 +8676,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
     [Fact]
     public void ProductFieldSources_ReadTheVariantsOwnFields()
     {
-        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), ProductId = Guid.CreateVersion7(), Sku = "SKU-1", SkuNormalized = "SKU-1", Barcode = " 869 ", ModelCode = "  ", OptionSignature = "", CreatedAt = DateTimeOffset.UnixEpoch, UpdatedAt = DateTimeOffset.UnixEpoch, Version = 1 };
+        var variant = new CatalogVariant { Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), ProductId = Guid.CreateVersion7(), Sku = "SKU-1", SkuNormalized = "SKU-1", Barcode = " 869 ", ModelCode = "  ", OptionSignature = "", CreatedAt = DateTimeOffset.UnixEpoch, UpdatedAt = DateTimeOffset.UnixEpoch, Version = 1 };
         Assert.Equal("SKU-1", ProductFieldSources.Value(ProductFieldSources.Sku, variant, "Ürün"));
         Assert.Equal("869", ProductFieldSources.Value(ProductFieldSources.Barcode, variant, "Ürün"));
         Assert.Equal("Ürün", ProductFieldSources.Value(ProductFieldSources.Title, variant, "Ürün"));

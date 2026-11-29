@@ -386,7 +386,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         Assert.True(await service.FamilyIdMatchesModelCodeRuleCachedAsync(seed.TenantId, CancellationToken.None));
         // A tracked save of a card of the tenant drops it.
         var card = await db.Products.SingleAsync(x => x.TenantId == seed.TenantId && x.Title == "Kodsuz Gömlek");
-        card.Description = "Yeni açıklama";
+        db.GiveModelDescription(card, "Yeni açıklama");
         card.Version++;
         await db.SaveChangesAsync();
         Assert.False(await service.FamilyIdMatchesModelCodeRuleCachedAsync(seed.TenantId, CancellationToken.None));
