@@ -38,6 +38,7 @@ import { EditorBasicsSection } from './EditorBasicsSection'
 import { EditorPricingSection } from './EditorPricingSection'
 import { DesiCalculatorDialog } from './DesiCalculatorDialog'
 import { EditorMediaSection } from './EditorMediaSection'
+import { EditorDescriptionSection } from './EditorDescriptionSection'
 import { EditorPublishStep } from './EditorPublishStep'
 import { EditorSubmitBar } from './EditorSubmitBar'
 import { EditorDialogs } from './EditorDialogs'
@@ -118,6 +119,7 @@ export function NewProductPage({ editProductId, publishOnly = false }: { editPro
       <EditorPricingSection editor={editor} />
     </div>
     <div className="product-layout-grid" data-editor-step={INFO_STEP} hidden={wizardStep !== INFO_STEP}><div className="product-main-stack">
+      <EditorDescriptionSection editor={editor} />
       <EditorMediaSection editor={editor} />
     </div></div>
     <div className="product-layout-grid" data-editor-step={ATTRIBUTES_STEP} hidden={wizardStep !== ATTRIBUTES_STEP}><div className="product-main-stack"><CategoryAttributeMappingPanel

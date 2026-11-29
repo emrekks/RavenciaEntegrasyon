@@ -662,7 +662,7 @@
   .product-basics-grid .product-title-field, .product-basics-grid .product-brand-field, .wide { grid-column: 1 / -1; }
   .product-basics-grid .product-title-field { grid-column: span 3; }
   .product-basics-grid .product-brand-field { grid-column: span 1; }
-  .product-step-grid label, .product-step-grid .product-description-field { display: grid; min-width: 0; gap: var(--rv-space-2); color: var(--rv-color-ink); font-size: var(--rv-font-size-sm); font-weight: 700; }
+  .product-step-grid label { display: grid; min-width: 0; gap: var(--rv-space-2); color: var(--rv-color-ink); font-size: var(--rv-font-size-sm); font-weight: 700; }
   .desi-inline-control button { min-width: 92px; }
   .attribute-variant-action, .variant-table-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--rv-space-3); }
   .attribute-variant-action > div:first-child { display: grid; gap: 3px; }
@@ -6035,7 +6035,6 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
 
 /* Make publication blockers easier to read and leave space above the alert. */
 .marketplace-pricing-open > span:first-child { display: grid; min-width: 0; gap: 4px; }
-.marketplace-pricing-open > span:last-child { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; color: var(--rv-color-primary); font-size: 12px; font-weight: 750; }
 .marketplace-pricing-open strong { font-size: 13px; }
 .marketplace-pricing-open small { color: var(--rv-color-muted); font-size: 11px; }
 .shopify-write-toggle-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

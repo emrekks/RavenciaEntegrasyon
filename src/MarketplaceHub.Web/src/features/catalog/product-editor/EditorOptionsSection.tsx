@@ -13,7 +13,7 @@ export function EditorOptionsSection({ editor }: { editor: EditorContext }) {
   return <>
       <section className="panel product-step-card product-options-card">
         <div className="editor-section-title product-options-header">
-          <span>5</span>
+          <span>6</span>
           <div>
             <h2>Ürün Seçenekleri<TitleHint label="Ürün Seçenekleri">Seçenek grubu ve değerlerini seçin. Kayıtlı Renk ve Beden değerleri otomatik işaretlenir; yeni seçimler “Ürünleri Ekle” ile varyant satırı olur.</TitleHint></h2>
           </div>

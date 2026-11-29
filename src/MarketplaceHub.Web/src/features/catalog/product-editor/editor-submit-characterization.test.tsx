@@ -330,6 +330,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
   it('update with channel prices: Trendyol switched to its own price', async () => {
     await renderAt('/products/p1')
     await click(q('button.marketplace-pricing-open'))
+    await settle()
     await click(q('input[aria-label="Trendyol Mağaza için özel fiyat"]'))
     await settle()
     const inputs = [...document.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')]
@@ -337,6 +338,11 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     setValue(inputs[0], '130')
     setValue(inputs[1], '111')
     await settle()
+    // The Özel Fiyat window (29 Nov 2026) keeps the edits on Uygula: the request below is the same golden payload the
+    // inline cards sent (the snapshot is unchanged).
+    await click(need([...document.querySelectorAll<HTMLButtonElement>('.channel-pricing-modal button')].find(button => button.textContent === 'Uygula'), 'Uygula'))
+    await settle()
+    expect(document.querySelector('.channel-pricing-modal')).toBeNull()
     await submit('save')
     expect(outcome()).toMatchSnapshot()
   })
@@ -415,6 +421,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
   it.each(['1.25', '1,250'])('sends nothing when an Özel Fiyat card holds "%s"', async typed => {
     await renderAt('/products/p1')
     await click(q('button.marketplace-pricing-open'))
+    await settle()
     await click(q('input[aria-label="Trendyol Mağaza için özel fiyat"]'))
     await settle()
     const inputs = [...document.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')]
@@ -435,6 +442,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     await renderAt('/products/p1')
     await click(q('button.marketplace-pricing-open'))
     await settle()
+    await settle()
     const inputs = [...document.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')]
     setValue(inputs[1], '')
     await settle()
@@ -450,6 +458,7 @@ describe('what a save sends and says (characterization, WEB-SAYFALAR-10)', () =>
     fixture.state.ownPrice631 = true
     await renderAt('/products/p1')
     await click(q('button.marketplace-pricing-open'))
+    await settle()
     await settle()
     setValue(titleInput(), 'Yeni Ad')
     await settle()

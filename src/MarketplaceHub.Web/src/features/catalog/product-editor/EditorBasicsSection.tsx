@@ -1,10 +1,9 @@
-// 1 Temel Ürün Bilgileri: name, sale state, brand, category, model code, the card's codes, desi, warranty, delivery
-// time and the description.
+// 1 Temel Ürün Bilgileri: name, sale state, brand, category, model code, the card's codes, desi, warranty and delivery
+// time. The description is its own full-width card (3 Açıklama, EditorDescriptionSection).
 import { FieldLabel } from '../../../shared/components'
 import { ModelCodeHolderNotice } from '../model-code-holder'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { EditorFieldError, automaticCodeHelp, variantCodesReadOnlyTitle, RequiredLabel } from './EditorBits'
-import { RichTextEditor } from '../../../shared/components/RichTextEditor'
 import type { EditorContext } from './editor-context'
 
 export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
@@ -35,7 +34,6 @@ export function EditorBasicsSection({ editor }: { editor: EditorContext }) {
             <label className="warranty-input-field" title="0: garanti yok"><RequiredLabel>Garanti Süresi (Ay)</RequiredLabel><input value={form.warrantyMonths} aria-invalid={requiredFieldInvalid('warrantyMonths')} onChange={event => updateField('warrantyMonths', event.target.value)} type="number" min="0" max="240" step="1" inputMode="numeric" placeholder="0 = garanti yok" /><EditorFieldError message={requiredError('warrantyMonths')} /></label>
             <label className="delivery-days-input-field" title="Siparişin kargoya teslim süresi; pazaryerlerine teslimat (sevkiyat) süresi olarak gider."><RequiredLabel>Teslimat Süresi (Gün)</RequiredLabel><input value={form.deliveryDays} aria-invalid={requiredFieldInvalid('deliveryDays')} onChange={event => updateField('deliveryDays', event.target.value)} type="number" min="1" max="30" step="1" inputMode="numeric" required /><EditorFieldError message={requiredError('deliveryDays')} /></label>
           </div>
-          <div className="wide product-description-field"><span>Açıklama</span><RichTextEditor value={form.description} onChange={value => updateField('description', value)} /><EditorFieldError message={fieldErrors.description} /></div>
         </div>
       </section>
   </>

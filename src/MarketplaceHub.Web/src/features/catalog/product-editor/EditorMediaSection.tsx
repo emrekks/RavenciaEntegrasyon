@@ -12,7 +12,7 @@ export function EditorMediaSection({ editor }: { editor: EditorContext }) {
   return <>
       <section className="panel product-step-card product-media-card">
         <div className="editor-section-title">
-          <span>3</span>
+          <span>4</span>
             <div><h2>Görseller<TitleHint label="Görseller">JPEG veya PNG yükleyin, sürükleyerek sıralayın. Modelin tüm renklerinin görselleri tek galeride görünür. Kaydet her görseli Seçeneklere Görsel Ata ile atandığı rengin kartına yazar; beden tablosu ve atanmamış yeni görseller her renge gider. Kutucuktaki ad görselin gideceği renktir.</TitleHint></h2></div>
             <div className="product-media-header-actions">
               {sizeChartPickable && <button type="button" className="secondary product-media-size-chart-button" aria-pressed={pickingSizeChart} disabled={submitting} title="Kayıtlı görsellerden birini (pazaryerinden gelenler ve diğer renklerinkiler dahil) beden tablosu olarak işaretleyin; her renkte son sıraya alınır." aria-label="Beden Tablosu Seç" onClick={() => setSizeChartPicking(current => !current)}><span className="media-action-full">Beden Tablosu Seç</span><span className="media-action-short" aria-hidden="true">Beden Tablosu</span></button>}

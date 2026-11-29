@@ -93,11 +93,11 @@ describe('the four editor steps', () => {
     expect(currentStep()).toBe('1')
   })
 
-  it('puts each section on its step, numbered 1 to 6 across the steps, and shows only the selected step', async () => {
+  it('puts each section on its step, numbered 1 to 7 across the steps, and shows only the selected step', async () => {
     await renderAt('/products/p1')
-    expect(sectionTitles(1)).toEqual(['1 Temel Ürün Bilgileri', '2 Fiyat, Stok ve Vergi', '3 Görseller'])
-    expect(sectionTitles(2)).toEqual(['4 Kategori Özellikleri'])
-    expect(sectionTitles(3)).toEqual(['5 Ürün Seçenekleri', '6 Ürün Seçenek Grupları'])
+    expect(sectionTitles(1)).toEqual(['1 Temel Ürün Bilgileri', '2 Fiyat, Stok ve Vergi', '3 Açıklama', '4 Görseller'])
+    expect(sectionTitles(2)).toEqual(['5 Kategori Özellikleri'])
+    expect(sectionTitles(3)).toEqual(['6 Ürün Seçenekleri', '7 Ürün Seçenek Grupları'])
     expect(container.querySelector('[data-editor-step="2"] .product-category-mapping-card')).not.toBeNull()
     expect(container.querySelector('[data-editor-step="3"] .variant-table-editor')).not.toBeNull()
     for (const step of [1, 2, 3]) {
@@ -108,6 +108,23 @@ describe('the four editor steps', () => {
     click(tab(4))
     expect(currentStep()).toBe('4')
     for (const other of [1, 2, 3]) for (const element of pane(other)) expect(element.hidden).toBe(true)
+  })
+
+  // Owner, 29 Nov 2026: the description takes the step's whole width, under both columns.
+  it('puts the description in its own card after the two-column row, before Görseller, and keeps its editor across a resize', async () => {
+    await renderAt('/products/p1')
+    const card = container.querySelector<HTMLElement>('.product-description-card')!
+    expect(card.closest('.product-top-layout')).toBeNull()
+    expect(container.querySelector('.product-top-layout .rich-text-editor')).toBeNull()
+    expect(card.closest('[data-editor-step]')?.getAttribute('data-editor-step')).toBe('1')
+    const top = container.querySelector('.product-top-layout')!
+    expect(top.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(card.nextElementSibling?.classList.contains('product-media-card')).toBe(true)
+    const editorBox = card.querySelector('.rich-text-editor')
+    expect(editorBox).not.toBeNull()
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    click(tab(3)); click(tab(1))
+    expect(container.querySelector('.product-description-card .rich-text-editor')).toBe(editorBox)
   })
 
   it('keeps typed values and the same fields across step switches, with the unsaved state and no new read', async () => {
