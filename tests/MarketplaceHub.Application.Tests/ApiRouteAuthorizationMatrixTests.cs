@@ -159,6 +159,8 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/invoice-workspace/orders/{orderId:guid}/replace-cancelled-invoice Elevated",
         "GET    /api/v1/invoice-workspace/page SignedIn",
         "POST   /api/v1/invoice-workspace/preview Working",
+        "POST   /api/v1/invoice-workspace/review-marks Elevated",
+        "POST   /api/v1/invoice-workspace/review-marks/clear Elevated",
         "GET    /api/v1/invoice-workspace/summary SignedIn",
         "GET    /api/v1/invoices SignedIn",
         "POST   /api/v1/invoices Working",

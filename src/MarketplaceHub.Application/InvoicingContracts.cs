@@ -556,7 +556,10 @@ public sealed record InvoiceWorkspaceItemView(
     // return-document); null when it needs nothing.
     string? ReviewReason = null,
     // The owner's "Çözüldü Olarak İşaretle" that holds for the current reason; null when none (or it no longer applies).
-    InvoiceReviewMarkView? ReviewMark = null);
+    InvoiceReviewMarkView? ReviewMark = null,
+    // The situation the row is in İncelenecekler for (InvoiceReviewPolicy.ReasonKey): the mark request sends it back, so a
+    // row that moved on in between is not marked for a state the owner did not see.
+    string? ReviewKey = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,
@@ -649,6 +652,10 @@ public sealed record InvoiceWorkspacePageView(
     /// marked handled for their current reason (InvoiceReviewPolicy). The REVIEW tab lists exactly these rows.
     /// </summary>
     public int ReviewCount { get; init; }
+
+    /// <summary>The count's name before İncelenecekler (same value as ReviewCount), kept one release for a web bundle still open in a tab.</summary>
+    [Obsolete("Read ReviewCount; kept one release for web bundles still open in a tab.")]
+    public int ProblemCount => ReviewCount;
 }
 public sealed record InvoiceLineView(Guid Id, int LineSequence, string Description, string? Sku, string Unit, decimal Quantity, decimal UnitPrice, decimal DiscountAmount, decimal VatRate, decimal VatAmount, decimal LineTotal);
 public sealed record InvoiceDocumentView(Guid Id, string DocumentType, string Sha256, DateTimeOffset CreatedAt);
@@ -673,7 +680,7 @@ public interface IInvoicingBillingService
     Task<ServiceResult<bool>> ConfirmMarketplaceDeliveredAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken);
     // "Çözüldü Olarak İşaretle" / "İşareti Kaldır" (InvoiceReviewPolicy): a mark only; nothing about the invoice changes.
     Task<ServiceResult<InvoiceReviewMarkResult>> MarkReviewedAsync(Guid tenantId, Guid userId, InvoiceReviewMarkCommand command, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, IReadOnlyList<Guid>? packageIds, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, InvoiceReviewClearCommand command, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false);
     Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken);

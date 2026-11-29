@@ -168,6 +168,13 @@ public sealed class RoleAuthorizationMiddlewareTests
     [InlineData("ACCOUNTING", "PUT", "/api/v1/invoice-workspace/manual-status", true)]
     [InlineData("READONLY", "POST", "/api/v1/invoice-workspace/confirm", false)]
     [InlineData("READONLY", "POST", "/api/v1/invoice-workspace/preview", false)]
+    // İncelenecekler's mark and its undo: the same roles as sending invoices (owner, 29 Nov 2026).
+    [InlineData("OWNER", "POST", "/api/v1/invoice-workspace/review-marks", true)]
+    [InlineData("ADMINISTRATOR", "POST", "/api/v1/invoice-workspace/review-marks/clear", true)]
+    [InlineData("OPERATIONS", "POST", "/api/v1/invoice-workspace/review-marks", false)]
+    [InlineData("ACCOUNTING", "POST", "/api/v1/invoice-workspace/review-marks", false)]
+    [InlineData("ACCOUNTING", "POST", "/api/v1/invoice-workspace/review-marks/clear", false)]
+    [InlineData("READONLY", "POST", "/api/v1/invoice-workspace/review-marks/clear", false)]
     // Fiscal overrides stay with administrators (G21).
     [InlineData("OPERATIONS", "POST", "/api/v1/invoice-workspace/orders/11111111-1111-1111-1111-111111111111/replace-cancelled-invoice", false)]
     [InlineData("ACCOUNTING", "POST", "/api/v1/invoice-workspace/orders/11111111-1111-1111-1111-111111111111/confirm-no-remote-invoice", false)]

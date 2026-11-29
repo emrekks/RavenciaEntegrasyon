@@ -121,11 +121,11 @@ public static partial class InvoicingEndpoints
             var result = await service.MarkReviewedAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceReviewMarkResult>();
-        api.MapPost("/invoice-workspace/review-marks/clear", async (HttpContext http, IInvoicingBillingService service, InvoiceReviewMarkCommand command) =>
+        api.MapPost("/invoice-workspace/review-marks/clear", async (HttpContext http, IInvoicingBillingService service, InvoiceReviewClearCommand command) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             if (RequireIdempotency(http) is { } missingKey) return missingKey;
-            var result = await service.ClearReviewMarksAsync(tenant.TenantId, tenant.UserId, command.PackageIds, http.TraceIdentifier, http.RequestAborted);
+            var result = await service.ClearReviewMarksAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceReviewClearResult>();
         api.MapPost("/invoice-workspace/orders/{orderId:guid}/replace-cancelled-invoice", async (Guid orderId, HttpContext http, IInvoicingBillingService service) =>

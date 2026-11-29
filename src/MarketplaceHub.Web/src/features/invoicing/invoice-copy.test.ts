@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { handSetInvoiceStatusPlatforms, localValidationNotice, platformInvoiceCheckAvailable, platformInvoiceCheckUnavailableReason, invoiceAwaitsProviderAnswer, invoiceConfirmResultLabel, invoiceReopenNote, invoiceDetailActionLabel, invoiceEnvironmentLabel, invoiceErrorText, invoiceTypeLabel, manualDeliveryIdempotencyKey, taxpayerStatusLabel, providerAnswerAwaitedStatus, workspaceInvoiceStatusFilterLabel } from './invoice-copy'
 import { invoiceStatusFilterOptionLabel } from './invoice-review-copy'
+import { reviewMarkFeedback } from './InvoiceReviewMark'
 import { invoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
 
 import { invoiceStatusLabel, invoiceStatusTone } from '../../shared/status-labels'
@@ -79,6 +80,11 @@ describe('invoice copy', () => {
     expect(invoiceStatusFilterOptionLabel('REVIEW:return-document')).toBe('İade Belgesi Gerekli')
     expect(invoiceStatusFilterOptionLabel('REVIEW_MARKED')).toBe('Çözüldü Olarak İşaretlenenler')
     expect(invoiceStatusFilterOptionLabel('FATURA_DUZELTME_GEREKLI')).toBe('Düzeltme Gerekiyor')
+  })
+
+  it('tells the owner which rows moved on since he looked, instead of marking them', () => {
+    expect(reviewMarkFeedback({ marked: 2, skipped: 0, changed: 0 })).toEqual(['2 satır çözüldü olarak işaretlendi. Fatura durumu değişmedi.', 'success'])
+    expect(reviewMarkFeedback({ marked: 1, skipped: 0, changed: 1 })).toEqual(['1 satır çözüldü olarak işaretlendi. 1 satırın durumu değişti, yeniden bakın; işaretlenmedi.', 'info'])
   })
 
   it('gives every manual delivery attempt its own key, so a retry after a second failure is queued again', () => {

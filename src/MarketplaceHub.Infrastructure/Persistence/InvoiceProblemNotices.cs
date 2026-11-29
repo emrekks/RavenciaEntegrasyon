@@ -44,7 +44,11 @@ internal static class InvoiceProblemNotices
         }
     }
 
-    internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, InvoiceStatus Status, string? LastErrorCode, string? ExternalReference, IReadOnlyList<(State State, InvoiceProblemNoticePolicy.Closing Closing)> Close);
+    // EnteredProblem: the invoice moved into a problem state (a new occurrence, even when no notice is raised because the
+    // person watching sees it on screen). RowMarkPackageId: a package whose marketplace or hand-set invoice state changed
+    // (InvoiceId is empty then). Both end the owner's review mark of that occurrence (InvoiceReviewPolicy).
+    internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, InvoiceStatus Status, string? LastErrorCode, string? ExternalReference, IReadOnlyList<(State State, InvoiceProblemNoticePolicy.Closing Closing)> Close,
+        bool EnteredProblem = false, Guid? RowMarkPackageId = null);
 
     // The stored code proves the provider created nothing (the same two rules the panel's resend gates read).
     internal static bool ProvenNotIssued(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
@@ -86,6 +90,7 @@ internal static class InvoiceProblemNotices
             if (raise is null && after == State.RetriesStopped && invoice.Status != InvoiceStatus.ManualReview && stored && !countersMoved
                 && (beforeStatus != invoice.Status || beforeCode != invoice.LastErrorCode || entry.Property(x => x.Version).IsModified))
                 raise = State.RetriesStopped;
+            var entered = raise is not null;
             if (raise == State.CreationRefused && watching) raise = null;
             var becameIssued = !string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(beforeReference);
             List<(State, InvoiceProblemNoticePolicy.Closing)> close = [];
@@ -97,10 +102,38 @@ internal static class InvoiceProblemNotices
                     if (InvoiceProblemNoticePolicy.Resolution(candidate, invoice.Status, invoice.LastErrorCode, becameIssued) is { } closing) close.Add((candidate, closing));
                 }
             }
-            if (raise is null && close.Count == 0) continue;
-            (changes ??= []).Add(new Change(invoice.TenantId, invoice.Id, invoice.OrderId, raise, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, close));
+            if (raise is null && !entered && close.Count == 0) continue;
+            (changes ??= []).Add(new Change(invoice.TenantId, invoice.Id, invoice.OrderId, raise, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, close, entered));
+        }
+        foreach (var entry in tracker.Entries<ShipmentPackage>())
+        {
+            if (entry.State != EntityState.Modified) continue;
+            if (!entry.Property(x => x.MarketplaceInvoiceStatus).IsModified && !entry.Property(x => x.ManualInvoiceStatus).IsModified) continue;
+            var original = entry.OriginalValues;
+            if (Equals(original.GetValue<MarketplaceInvoiceStatus>(nameof(ShipmentPackage.MarketplaceInvoiceStatus)), entry.Entity.MarketplaceInvoiceStatus)
+                && original.GetValue<string?>(nameof(ShipmentPackage.ManualInvoiceStatus)) == entry.Entity.ManualInvoiceStatus) continue;
+            (changes ??= []).Add(new Change(entry.Entity.TenantId, Guid.Empty, Guid.Empty, null, default, null, null, [], RowMarkPackageId: entry.Entity.Id));
         }
         return changes;
+    }
+
+    // The problem-state codes and the row states a package change ends (InvoiceReviewPolicy).
+    private static readonly string[] ProblemReasons = Enum.GetValues<State>().Select(InvoiceProblemNoticePolicy.StateCode).ToArray();
+    private static readonly string[] PackageReasons = [InvoiceReviewPolicy.ShopifyUnconfirmed, InvoiceReviewPolicy.FullyReturned];
+
+    // A new occurrence ends the owner's mark of the last one: the row is listed in İncelenecekler again.
+    private static async Task ExpireReviewMarksAsync(AppDbContext db, Change change)
+    {
+        if (change.EnteredProblem)
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM billing.invoice_review_marks
+                WHERE "TenantId" = {change.TenantId} AND "InvoiceId" = {change.InvoiceId} AND split_part("ReasonKey", ':', 1) = ANY({ProblemReasons})
+                """, CancellationToken.None);
+        if (change.RowMarkPackageId is { } packageId)
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DELETE FROM billing.invoice_review_marks
+                WHERE "TenantId" = {change.TenantId} AND "PackageId" = {packageId} AND split_part("ReasonKey", ':', 1) = ANY({PackageReasons})
+                """, CancellationToken.None);
     }
 
     // The owner marked the situation handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): its open notice closes as INFO
@@ -114,20 +147,27 @@ internal static class InvoiceProblemNotices
     {
         foreach (var change in changes)
         {
-            var transaction = db.Database.CurrentTransaction;
-            try
+            // The mark first and on its own: a notice that cannot be written never keeps a stale mark hiding the row.
+            if (change.EnteredProblem || change.RowMarkPackageId is not null) await GuardedAsync(db, () => ExpireReviewMarksAsync(db, change));
+            if (change.InvoiceId != Guid.Empty) await GuardedAsync(db, () => RecordOneAsync(db, change));
+        }
+    }
+
+    private static async Task GuardedAsync(AppDbContext db, Func<Task> write)
+    {
+        var transaction = db.Database.CurrentTransaction;
+        try
+        {
+            if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, CancellationToken.None);
+            await write();
+            if (transaction is not null) await transaction.ReleaseSavepointAsync(Savepoint, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            if (transaction is not null)
             {
-                if (transaction is not null) await transaction.CreateSavepointAsync(Savepoint, CancellationToken.None);
-                await RecordOneAsync(db, change);
-                if (transaction is not null) await transaction.ReleaseSavepointAsync(Savepoint, CancellationToken.None);
-            }
-            catch (Exception)
-            {
-                if (transaction is not null)
-                {
-                    try { await transaction.RollbackToSavepointAsync(Savepoint, CancellationToken.None); }
-                    catch (Exception) { /* the transaction is the caller's; its own outcome decides */ }
-                }
+                try { await transaction.RollbackToSavepointAsync(Savepoint, CancellationToken.None); }
+                catch (Exception) { /* the transaction is the caller's; its own outcome decides */ }
             }
         }
     }

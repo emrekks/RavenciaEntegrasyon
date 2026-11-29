@@ -5,12 +5,14 @@ import { hubApi } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { newIdempotencyKey } from '../../shared/idempotency'
 import { Modal, UiIcon } from '../../shared/components'
+import { RowTip } from '../../shared/components/RowTip'
 import { formatIstanbul } from '../../shared/format-date'
 import { reviewMarkConfirmationText, reviewReasonLabel } from './invoice-review-copy'
 
 // Faturalar › İncelenecekler: "Çözüldü Olarak İşaretle" (one row or the selected ones) and "İşareti Kaldır". The owner's
 // statement only: the invoice, its retries and anything sent to E-Faturam or a marketplace stay as they are.
-export type ReviewMarkRow = { packageId: string; orderNumber: string; reviewReason?: string | null }
+// Each row goes with the situation (reviewKey) the owner saw: a row that moved on since is not marked.
+export type ReviewMarkRow = { packageId: string; orderNumber: string; reviewReason?: string | null; reviewKey?: string | null }
 type Feedback = (message: string, kind: 'success' | 'error' | 'info') => void
 
 function useInvalidateWorkspace() {
@@ -18,15 +20,22 @@ function useInvalidateWorkspace() {
   return () => Promise.all([client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspacePage() }), client.invalidateQueries({ queryKey: queryKeys.invoiceWorkspaceSummary() })])
 }
 
+/** The answer of a mark request in the owner's words: what was marked, what moved on since he looked, what needed nothing. */
+export function reviewMarkFeedback(result: { marked: number; skipped: number; changed?: number }): [string, 'success' | 'info'] {
+  const parts = [`${result.marked} satır çözüldü olarak işaretlendi.`]
+  if (result.changed) parts.push(`${result.changed} satırın durumu değişti, yeniden bakın; işaretlenmedi.`)
+  if (result.skipped) parts.push(`${result.skipped} satırın incelenecek bir durumu kalmadığı için işaretlenmedi.`)
+  if (!result.changed && !result.skipped) parts.push('Fatura durumu değişmedi.')
+  return [parts.join(' '), result.changed || result.skipped ? 'info' : 'success']
+}
+
 export function InvoiceReviewMarkModal({ rows, onClose, onDone, onFeedback }: { rows: ReviewMarkRow[]; onClose: () => void; onDone: () => void; onFeedback: Feedback }) {
   const [note, setNote] = useState('')
   const invalidate = useInvalidateWorkspace()
   const mark = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'postInvoiceWorkspaceReviewMarks'>>('/invoice-workspace/review-marks', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-review-mark') }, body: JSON.stringify({ packageIds: rows.map(row => row.packageId), note: note.trim() || null }) }),
+    mutationFn: () => hubApi<ApiAnswer<'postInvoiceWorkspaceReviewMarks'>>('/invoice-workspace/review-marks', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('invoice-review-mark') }, body: JSON.stringify({ items: rows.map(row => ({ packageId: row.packageId, reviewKey: row.reviewKey ?? null })), note: note.trim() || null }) }),
     onSuccess: async result => {
-      onFeedback(result.skipped > 0
-        ? `${result.marked} satır çözüldü olarak işaretlendi; ${result.skipped} satırın incelenecek bir durumu kalmadığı için işaretlenmedi.`
-        : `${result.marked} satır çözüldü olarak işaretlendi. Fatura durumu değişmedi.`, 'success')
+      onFeedback(...reviewMarkFeedback(result))
       await invalidate()
       onDone()
     },
@@ -50,7 +59,15 @@ export function useClearReviewMarks(onFeedback: Feedback) {
   })
 }
 
-/** The quiet line of a row marked handled: when and by whom (and the note on hover). */
+/** Why the row is in İncelenecekler, as visible text on the row. */
+export function ReviewReasonLine({ reason }: { reason: string }) {
+  return <small className="invoice-review-reason">İnceleme Nedeni: {reviewReasonLabel(reason)}</small>
+}
+
+/** The quiet line of a row marked handled: the day and by whom; the owner's note opens from it (hover, focus or a tap). */
 export function ReviewMarkLine({ mark }: { mark: { markedAt: string; markedByName?: string | null; note?: string | null } }) {
-  return <small className="invoice-review-mark-line" title={mark.note ?? undefined}>Çözüldü Olarak İşaretlendi · {formatIstanbul(mark.markedAt, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}{mark.markedByName ? ` · ${mark.markedByName}` : ''}</small>
+  const text = `Çözüldü İşaretlendi · ${formatIstanbul(mark.markedAt, { day: '2-digit', month: '2-digit', year: 'numeric' })}${mark.markedByName ? ` · ${mark.markedByName}` : ''}`
+  return mark.note
+    ? <RowTip tip={`Not: ${mark.note}`} named className="invoice-review-mark-line">{text}</RowTip>
+    : <small className="invoice-review-mark-line">{text}</small>
 }

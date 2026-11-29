@@ -11,7 +11,13 @@ namespace MarketplaceHub.Application;
 //
 // "Çözüldü Olarak İşaretle" (InvoiceReviewMark) is the owner's statement that he handled it: only a mark. It never changes
 // an invoice, its retries, or anything sent to E-Faturam or a marketplace. It holds for the exact reason it was made for
-// (ReasonKey); when the row's reason changes the mark no longer applies and the row is listed again.
+// (ReasonKey); when the row's reason changes the mark no longer applies and the row is listed again. It also holds for one
+// occurrence only (InvoiceProblemNotices.ExpireReviewMarksAsync, after the save that stood):
+// - a problem state: an invoice that moves into a problem state again (the move that raises a bell notice, also when the
+//   person watching is told on screen instead) drops its problem-state mark, so a second refusal with the same code is new;
+// - "İncelenecek" and "İade Edildi, Fatura Kesilmez": a change of the package's marketplace or hand-set invoice state ends
+//   the occurrence and drops the mark;
+// - "İade Belgesi Gerekli": the key carries the note's own words (a new return writes a new note).
 public static class InvoiceReviewPolicy
 {
     public const string Tab = "REVIEW";
@@ -49,9 +55,16 @@ public static class InvoiceReviewPolicy
 
 public sealed record InvoiceReviewMarkView(Guid PackageId, string ReasonKey, string? Note, string? MarkedByName, DateTimeOffset MarkedAt);
 
-public sealed record InvoiceReviewMarkCommand(IReadOnlyList<Guid>? PackageIds, string? Note);
+// The rows the owner marks, each with the reason key he saw on screen (the row's ReviewKey): a row whose situation moved on
+// since is not marked (Changed), so a mark is never made for a state he did not look at.
+public sealed record InvoiceReviewMarkTarget(Guid PackageId, string? ReviewKey);
 
-// Marked: the packages now marked; Skipped: the packages that need no review (nothing to mark) or were not found.
-public sealed record InvoiceReviewMarkResult(int Marked, int Skipped);
+public sealed record InvoiceReviewMarkCommand(IReadOnlyList<InvoiceReviewMarkTarget>? Items, string? Note);
+
+public sealed record InvoiceReviewClearCommand(IReadOnlyList<Guid>? PackageIds);
+
+// Marked: the packages now marked; Changed: the packages whose situation is no longer the one the owner saw ("durum değişti,
+// yeniden bakın"); Skipped: the packages that need no review (nothing to mark) or were not found.
+public sealed record InvoiceReviewMarkResult(int Marked, int Skipped, int Changed = 0);
 
 public sealed record InvoiceReviewClearResult(int Cleared);

@@ -42,9 +42,9 @@ vi.mock('../../shared/api', () => ({
       return { updatedCount: body.packageIds.length }
     }
     if (path === '/invoice-workspace/review-marks' || path === '/invoice-workspace/review-marks/clear') {
-      const body = JSON.parse(String(init?.body)) as { packageIds: string[] }
+      const body = JSON.parse(String(init?.body)) as { packageIds?: string[]; items?: Array<{ packageId: string; reviewKey: string | null }> }
       apiState.reviewRequests.push({ path, body, key: (init?.headers as Record<string, string>)['Idempotency-Key'] })
-      return path.endsWith('/clear') ? { cleared: body.packageIds.length } : { marked: body.packageIds.length, skipped: 0 }
+      return path.endsWith('/clear') ? { cleared: body.packageIds!.length } : { marked: body.items!.length, skipped: 0, changed: 0 }
     }
     if (path.endsWith('/order-sync-jobs')) {
       apiState.orderSyncRequests.push({ path, body: init?.body ? JSON.parse(String(init.body)) : null })
@@ -175,7 +175,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   it('marks a row handled from its menu after the confirmation, and takes a mark back', async () => {
     const base = { ...invoiceFixtures[2], invoiceId: 'invoice-r', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false }
     const rows = [
-      { ...base, id: 'inv-rv', orderId: 'order-rv', packageId: 'ty-package-rv', orderNumber: 'TY-REVW', invoiceProblem: 'creation-refused', reviewReason: 'creation-refused', reviewMark: null },
+      { ...base, id: 'inv-rv', orderId: 'order-rv', packageId: 'ty-package-rv', orderNumber: 'TY-REVW', invoiceProblem: 'creation-refused', reviewReason: 'creation-refused', reviewKey: 'creation-refused:EFATURAM_REQUEST_REJECTED', reviewMark: null },
       { ...base, id: 'inv-mk', orderId: 'order-mk', packageId: 'ty-package-mk', orderNumber: 'TY-MARK', invoiceProblem: 'creation-refused', reviewReason: 'creation-refused', reviewMark: { packageId: 'ty-package-mk', reasonKey: 'creation-refused:EFATURAM_REQUEST_REJECTED', note: 'Portalda kesildi.', markedByName: 'Test Sahibi', markedAt: '2026-11-20T09:15:00Z' } }
     ]
     invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
@@ -187,8 +187,16 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
         act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
         return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
       }
-      expect(row('TY-MARK').querySelector('.invoice-review-mark-line')?.textContent).toMatch(/^Çözüldü Olarak İşaretlendi · .+ · Test Sahibi$/)
+      expect(row('TY-MARK').querySelector('.invoice-review-mark-line')?.textContent).toBe('Çözüldü İşaretlendi · 20.11.2026 · Test Sahibi')
       expect(row('TY-REVW').querySelector('.invoice-review-mark-line')).toBeNull()
+      // The owner's note opens from the line (hover, focus or a tap), not only a browser title.
+      const markLine = row('TY-MARK').querySelector<HTMLElement>('.invoice-review-mark-line')!
+      expect(markLine.getAttribute('title')).toBeNull()
+      act(() => markLine.focus())
+      await settle()
+      expect(document.body.textContent).toContain('Not: Portalda kesildi.')
+      // Outside İncelenecekler the row does not repeat its review reason.
+      expect(row('TY-REVW').querySelector('.invoice-review-reason')).toBeNull()
 
       // A row without a review reason offers neither.
       const plain = menuItems('SH-1001').map(item => item.textContent ?? '')
@@ -211,7 +219,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === 'Çözüldü Olarak İşaretle')!.click())
       await settle()
       expect(apiState.reviewRequests).toHaveLength(1)
-      expect(apiState.reviewRequests[0]).toMatchObject({ path: '/invoice-workspace/review-marks', body: { packageIds: ['ty-package-rv'], note: 'Portalda kestim.' } })
+      expect(apiState.reviewRequests[0]).toMatchObject({ path: '/invoice-workspace/review-marks', body: { items: [{ packageId: 'ty-package-rv', reviewKey: 'creation-refused:EFATURAM_REQUEST_REJECTED' }], note: 'Portalda kestim.' } })
       expect(apiState.reviewRequests[0].key).toMatch(/^invoice-review-mark/)
       expect(document.body.querySelector('.invoice-review-mark-modal')).toBeNull()
 
@@ -228,7 +236,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   it('offers the bulk mark and its undo on the İncelenecekler tab only, for the rows they fit', async () => {
     const base = { ...invoiceFixtures[2], invoiceId: 'invoice-r', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false }
     const rows = [
-      { ...base, id: 'inv-b1', orderId: 'order-b1', packageId: 'ty-package-b1', orderNumber: 'TY-BLK1', reviewReason: 'adjustment-required', reviewMark: null },
+      { ...base, id: 'inv-b1', orderId: 'order-b1', packageId: 'ty-package-b1', orderNumber: 'TY-BLK1', reviewReason: 'adjustment-required', reviewKey: 'adjustment-required:X', reviewMark: null },
       { ...base, id: 'inv-b2', orderId: 'order-b2', packageId: 'ty-package-b2', orderNumber: 'TY-BLK2', reviewReason: 'adjustment-required', reviewMark: { packageId: 'ty-package-b2', reasonKey: 'adjustment-required:X', note: null, markedByName: null, markedAt: '2026-11-20T09:15:00Z' } }
     ]
     invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
@@ -243,6 +251,10 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(toolbar()).not.toContain('Çözüldü Olarak İşaretle')
       act(() => container.querySelector<HTMLElement>('.invoice-reference-metrics .invoice-metric-review')!.click())
       await settle()
+      // Inside İncelenecekler every row says why it is there, in visible text.
+      const reason = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))?.querySelector('.invoice-review-reason')?.textContent
+      expect(reason('TY-BLK1')).toBe('İnceleme Nedeni: Düzeltme Gerekiyor')
+      expect(reason('TY-BLK2')).toBe('İnceleme Nedeni: Düzeltme Gerekiyor')
       pickAll()
       await settle()
       expect(toolbar()).toContain('Çözüldü Olarak İşaretle (1)')
@@ -252,7 +264,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       const dialog = document.body.querySelector<HTMLElement>('.invoice-review-mark-modal')!
       act(() => Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === 'Çözüldü Olarak İşaretle')!.click())
       await settle()
-      expect(apiState.reviewRequests.at(-1)).toMatchObject({ path: '/invoice-workspace/review-marks', body: { packageIds: ['ty-package-b1'], note: null } })
+      expect(apiState.reviewRequests.at(-1)).toMatchObject({ path: '/invoice-workspace/review-marks', body: { items: [{ packageId: 'ty-package-b1', reviewKey: 'adjustment-required:X' }], note: null } })
       act(() => button('İşareti Kaldır (1)').click())
       await settle()
       expect(apiState.reviewRequests.at(-1)).toMatchObject({ path: '/invoice-workspace/review-marks/clear', body: { packageIds: ['ty-package-b2'] } })

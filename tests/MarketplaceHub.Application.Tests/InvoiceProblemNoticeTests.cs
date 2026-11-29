@@ -558,10 +558,11 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.Contains((await Page("UNINVOICED")).Items, x => x.OrderNumber == "IPN-V-SHP");
 
             var packages = review.Items.ToDictionary(x => x.OrderNumber, x => x.PackageId);
+            var seen = review.Items.ToDictionary(x => x.OrderNumber, x => new InvoiceReviewMarkTarget(x.PackageId, x.ReviewKey));
             var userId = Guid.CreateVersion7();
             await using (var db = fixture.CreateContext())
             {
-                var result = await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([packages["IPN-V-ADJ"], packages["IPN-V-RET"], packages["IPN-V-FUL"]], "İade faturasını kendim kestim"), "corr-mark", CancellationToken.None);
+                var result = await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([seen["IPN-V-ADJ"], seen["IPN-V-RET"], seen["IPN-V-FUL"]], "İade faturasını kendim kestim"), "corr-mark", CancellationToken.None);
                 Assert.Equal(new InvoiceReviewMarkResult(3, 0), result.Value);
             }
             var afterMark = await Page("REVIEW");
@@ -593,7 +594,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
 
             // "İşareti Kaldır" brings a marked row back and opens its issue again.
             await using (var db = fixture.CreateContext())
-                Assert.Equal(1, (await Billing(db).ClearReviewMarksAsync(seed.TenantId, userId, [packages["IPN-V-RET"]], "corr-clear", CancellationToken.None)).Value!.Cleared);
+                Assert.Equal(1, (await Billing(db).ClearReviewMarksAsync(seed.TenantId, userId, new InvoiceReviewClearCommand([packages["IPN-V-RET"]]), "corr-clear", CancellationToken.None)).Value!.Cleared);
             Assert.Contains((await Page("REVIEW")).Items, x => x.OrderNumber == "IPN-V-RET");
             await using (var check = fixture.CreateContext())
             {
@@ -604,7 +605,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await using (var db = fixture.CreateContext())
             {
                 var donePackage = await db.ShipmentPackages.Where(x => x.TenantId == seed.TenantId && x.ExternalPackageId == "IPN-V-pkg").Select(x => x.Id).SingleAsync();
-                Assert.Equal(new InvoiceReviewMarkResult(0, 1), (await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([donePackage], null), "corr-none", CancellationToken.None)).Value);
+                Assert.Equal(new InvoiceReviewMarkResult(0, 1), (await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([new(donePackage, "x")], null), "corr-none", CancellationToken.None)).Value);
             }
         }
         finally
@@ -612,6 +613,132 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await using (var db = fixture.CreateContext())
                 await db.OperationalIssues.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
             await DeleteAsync(seed.TenantId);
+        }
+    }
+
+    // Review 29 Nov 2026: a mark holds for one occurrence. The same refusal with the same code after a resend is a new one
+    // (the bell opens a new notice): the row is back in İncelenecekler. A Shopify row whose hand-set state was set and taken
+    // back is a new "İncelenecek" too.
+    [PostgreSqlFact]
+    public async Task AMarkHoldsForOneOccurrenceAndANewOneBringsTheRowBack()
+    {
+        var seed = await SeedAsync("IPN-R", InvoiceStatus.Accepted);
+        var shop = await SeedAsync("IPN-RS", InvoiceStatus.Completed, platformCode: "SHOPIFY");
+        try
+        {
+            await MoveAsync(seed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; });
+            var shopPackage = await AddOrderAsync(shop, "IPN-RS-SHP", null, null, null);
+            var userId = Guid.CreateVersion7();
+            async Task<InvoiceWorkspacePageView> Page(Guid tenantId, string? status = null)
+            {
+                await using var read = fixture.CreateContext();
+                return await Billing(read).WorkspacePageAsync(tenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: "REVIEW", InvoiceStatus: status), CancellationToken.None);
+            }
+            async Task MarkAll(Guid tenantId)
+            {
+                var rows = (await Page(tenantId)).Items.Select(x => new InvoiceReviewMarkTarget(x.PackageId, x.ReviewKey)).ToList();
+                await using var db = fixture.CreateContext();
+                Assert.Equal(rows.Count, (await Billing(db).MarkReviewedAsync(tenantId, userId, new InvoiceReviewMarkCommand(rows, null), "corr-r", CancellationToken.None)).Value!.Marked);
+            }
+
+            await MarkAll(seed.TenantId);
+            Assert.Equal(0, (await Page(seed.TenantId)).ReviewCount);
+            // Sent again (no longer a problem), refused again with the same code: a new notice and the row is back.
+            await MoveAsync(seed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplacePending; invoice.LastErrorCode = null; });
+            await MoveAsync(seed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; });
+            Assert.Contains($"invoice-problem:{seed.InvoiceId:N}:delivery-failed:2", (await NoticesAsync(seed.TenantId)).Select(x => x.ClientKey));
+            var back = await Page(seed.TenantId);
+            Assert.Equal(1, back.ReviewCount);
+            Assert.Null(Assert.Single(back.Items).ReviewMark);
+            Assert.Empty((await Page(seed.TenantId, "REVIEW_MARKED")).Items);
+
+            // A save that does not move the invoice into a problem state keeps the mark.
+            await MarkAll(seed.TenantId);
+            await MoveAsync(seed.InvoiceId, invoice => invoice.LastErrorCode = "HEPSIBURADA_REMOTE_ERROR");
+            await MoveAsync(seed.InvoiceId, invoice => invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED");
+            Assert.Equal(0, (await Page(seed.TenantId)).ReviewCount);
+
+            // "İncelenecek": a hand-set state set and taken back is a new occurrence.
+            await MarkAll(shop.TenantId);
+            Assert.Equal(0, (await Page(shop.TenantId)).ReviewCount);
+            foreach (var status in new[] { "UPLOADED", null })
+            {
+                await using var db = fixture.CreateContext();
+                var package = await db.ShipmentPackages.SingleAsync(x => x.Id == shopPackage);
+                package.ManualInvoiceStatus = status;
+                await db.SaveChangesAsync();
+            }
+            Assert.Equal(["IPN-RS-SHP"], (await Page(shop.TenantId)).Items.Select(x => x.OrderNumber));
+        }
+        finally { await DeleteAsync(seed.TenantId); await DeleteAsync(shop.TenantId); }
+    }
+
+    // Review 29 Nov 2026: the owner marks the state he saw (a moved-on row is Changed, nothing written); another tenant's
+    // package is never marked; "İşareti Kaldır" reopens the issue only while its situation holds; two marks of the same row
+    // at once both answer as usual.
+    [PostgreSqlFact]
+    public async Task AMarkIsMadeOnlyForTheSeenStateOfOwnRowsAndItsUndoReopensOnlyAHoldingIssue()
+    {
+        var seed = await SeedAsync("IPN-S", InvoiceStatus.Completed);
+        var other = await SeedAsync("IPN-SO", InvoiceStatus.Accepted);
+        try
+        {
+            var adjustmentInvoice = await AddOrderAsync(seed, "IPN-S-ADJ", InvoiceStatus.Completed, null, "r-sadj", returnInvoiceId: true);
+            await MoveAsync(adjustmentInvoice, invoice => { invoice.Status = InvoiceStatus.AdjustmentRequired; invoice.LastErrorCode = "INVOICE_ADJUSTMENT_REQUIRED"; });
+            await MoveAsync(other.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; });
+            var now = DateTimeOffset.UtcNow;
+            await using (var db = fixture.CreateContext())
+            {
+                db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, DedupeKey = InvoiceAdjustmentTracking.AdjustmentIssueKey(adjustmentInvoice), Code = "INVOICE_ADJUSTMENT_REQUIRED", Summary = "IPN-S-ADJ düzeltme", Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
+                await db.SaveChangesAsync();
+            }
+            async Task<InvoiceWorkspacePageView> Page(Guid tenantId)
+            {
+                await using var read = fixture.CreateContext();
+                return await Billing(read).WorkspacePageAsync(tenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: "REVIEW"), CancellationToken.None);
+            }
+            async Task<InvoiceReviewMarkResult> Mark(Guid tenantId, params InvoiceReviewMarkTarget[] rows)
+            {
+                await using var db = fixture.CreateContext();
+                return (await Billing(db).MarkReviewedAsync(tenantId, Guid.CreateVersion7(), new InvoiceReviewMarkCommand(rows, null), "corr-s", CancellationToken.None)).Value!;
+            }
+            async Task<int> MarkRows(Guid tenantId)
+            {
+                await using var db = fixture.CreateContext();
+                return await db.InvoiceReviewMarks.CountAsync(x => x.TenantId == tenantId);
+            }
+            var row = Assert.Single((await Page(seed.TenantId)).Items);
+            var otherRow = Assert.Single((await Page(other.TenantId)).Items);
+            Assert.Equal("adjustment-required:INVOICE_ADJUSTMENT_REQUIRED", row.ReviewKey);
+
+            // A state the owner did not see: nothing is written, the row is Changed.
+            Assert.Equal(new InvoiceReviewMarkResult(0, 0, 1), await Mark(seed.TenantId, new InvoiceReviewMarkTarget(row.PackageId, "adjustment-required:SOMETHING_ELSE")));
+            Assert.Equal(0, await MarkRows(seed.TenantId));
+            // Another tenant's package, with the key its own owner sees: skipped, nothing written there.
+            Assert.Equal(new InvoiceReviewMarkResult(0, 1, 0), await Mark(seed.TenantId, new InvoiceReviewMarkTarget(otherRow.PackageId, otherRow.ReviewKey)));
+            Assert.Equal(0, await MarkRows(other.TenantId));
+            await using (var check = fixture.CreateContext())
+                Assert.Equal(0, await check.AuditLogs.CountAsync(x => x.TenantId == other.TenantId && x.Action == "INVOICE_REVIEW_MARKED"));
+
+            // Two marks of the same row at once: both answer, one mark stands.
+            var seenRow = new InvoiceReviewMarkTarget(row.PackageId, row.ReviewKey);
+            var both = await Task.WhenAll(Mark(seed.TenantId, seenRow), Mark(seed.TenantId, seenRow));
+            Assert.All(both, result => Assert.Equal(1, result.Marked));
+            Assert.Equal(1, await MarkRows(seed.TenantId));
+
+            // The situation moved on (still a correction, under another code): taking the mark back leaves the issue resolved.
+            await MoveAsync(adjustmentInvoice, invoice => invoice.LastErrorCode = "INVOICE_ADJUSTMENT_AMOUNT_CHANGED");
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, (await Billing(db).ClearReviewMarksAsync(seed.TenantId, Guid.CreateVersion7(), new InvoiceReviewClearCommand([row.PackageId]), "corr-s", CancellationToken.None)).Value!.Cleared);
+            await using (var check = fixture.CreateContext())
+                Assert.Equal(IssueStatus.Resolved, (await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.DedupeKey == InvoiceAdjustmentTracking.AdjustmentIssueKey(adjustmentInvoice))).Status);
+        }
+        finally
+        {
+            await using (var db = fixture.CreateContext())
+                await db.OperationalIssues.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await DeleteAsync(seed.TenantId);
+            await DeleteAsync(other.TenantId);
         }
     }
 

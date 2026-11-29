@@ -9796,7 +9796,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/InvoiceReviewMarkCommand"
+                "$ref": "#/components/schemas/InvoiceReviewClearCommand"
               }
             }
           },
@@ -29912,6 +29912,21 @@
           }
         }
       },
+      "InvoiceReviewClearCommand": {
+        "type": "object",
+        "properties": {
+          "packageIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "InvoiceReviewClearResult": {
         "required": [
           "cleared"
@@ -29927,14 +29942,13 @@
       "InvoiceReviewMarkCommand": {
         "type": "object",
         "properties": {
-          "packageIds": {
+          "items": {
             "type": [
               "null",
               "array"
             ],
             "items": {
-              "type": "string",
-              "format": "uuid"
+              "$ref": "#/components/schemas/InvoiceReviewMarkTarget"
             }
           },
           "note": {
@@ -29948,7 +29962,8 @@
       "InvoiceReviewMarkResult": {
         "required": [
           "marked",
-          "skipped"
+          "skipped",
+          "changed"
         ],
         "type": "object",
         "properties": {
@@ -29959,6 +29974,29 @@
           "skipped": {
             "type": "integer",
             "format": "int32"
+          },
+          "changed": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "InvoiceReviewMarkTarget": {
+        "required": [
+          "packageId"
+        ],
+        "type": "object",
+        "properties": {
+          "packageId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reviewKey": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -30442,6 +30480,12 @@
                 "$ref": "#/components/schemas/InvoiceReviewMarkView"
               }
             ]
+          },
+          "reviewKey": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -30550,7 +30594,8 @@
           "cargoProviders",
           "invoiceStatuses",
           "hasMore",
-          "reviewCount"
+          "reviewCount",
+          "problemCount"
         ],
         "type": "object",
         "properties": {
@@ -30637,6 +30682,10 @@
             "type": "boolean"
           },
           "reviewCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "problemCount": {
             "type": "integer",
             "format": "int32"
           }

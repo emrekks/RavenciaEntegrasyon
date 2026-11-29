@@ -67,6 +67,7 @@ function workspaceItem(item) {
     externalOrderId: item.orderNumber.replace(/\D/g, '') || item.orderNumber,
     externalPackageNumber: item.packageNumber ?? null,
     reviewReason: item.reviewReason ?? null,
+    reviewKey: item.reviewReason ? `${item.reviewReason}:${item.invoiceErrorCode ?? ''}` : null,
     reviewMark: item.reviewMark ? { packageId: `pkg-${item.key}`, reasonKey: `${item.reviewReason}:${item.invoiceErrorCode ?? ''}`, ...item.reviewMark } : null,
     tab: item.tab,
   }

@@ -12,23 +12,40 @@ public sealed partial class InvoicingBillingService
 {
     public async Task<ServiceResult<InvoiceReviewMarkResult>> MarkReviewedAsync(Guid tenantId, Guid userId, InvoiceReviewMarkCommand command, string correlationId, CancellationToken cancellationToken)
     {
-        var packageIds = (command.PackageIds ?? []).Distinct().ToArray();
-        if (packageIds.Length is 0 or > InvoiceReviewPolicy.MaximumBatch)
+        var seen = new Dictionary<Guid, string?>();
+        foreach (var item in command.Items ?? []) seen.TryAdd(item.PackageId, item.ReviewKey?.Trim());
+        if (seen.Count is 0 or > InvoiceReviewPolicy.MaximumBatch)
             return ServiceResult<InvoiceReviewMarkResult>.Fail("INVOICE_REVIEW_SELECTION_INVALID", $"İşaretlemek için 1 ile {InvoiceReviewPolicy.MaximumBatch} arasında satır seçin.", 400);
         var note = command.Note?.Trim();
         if (note?.Length > InvoiceReviewPolicy.MaximumNoteLength)
             return ServiceResult<InvoiceReviewMarkResult>.Fail("INVOICE_REVIEW_NOTE_TOO_LONG", $"Not en fazla {InvoiceReviewPolicy.MaximumNoteLength} karakter olabilir.", 400);
         if (string.IsNullOrEmpty(note)) note = null;
+        try
+        {
+            return await MarkOnceAsync(tenantId, userId, seen, note, correlationId, cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            // Two marks of the same row at once: the other one stands; this one is read again and answers as usual.
+            db.ChangeTracker.Clear();
+            return await MarkOnceAsync(tenantId, userId, seen, note, correlationId, cancellationToken);
+        }
+    }
 
+    private async Task<ServiceResult<InvoiceReviewMarkResult>> MarkOnceAsync(Guid tenantId, Guid userId, IReadOnlyDictionary<Guid, string?> seen, string? note, string correlationId, CancellationToken cancellationToken)
+    {
+        var packageIds = seen.Keys.ToArray();
         var candidates = await ReviewCandidatesAsync(tenantId, packageIds, cancellationToken);
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         var userName = await db.Users.AsNoTracking().Where(user => user.Id == userId).Select(user => user.DisplayName).SingleOrDefaultAsync(cancellationToken);
         var existing = await db.InvoiceReviewMarks.Where(mark => mark.TenantId == tenantId && packageIds.Contains(mark.PackageId)).ToDictionaryAsync(mark => mark.PackageId, cancellationToken);
         var marked = new List<(WorkspaceCandidate Candidate, string Reason)>();
+        var changed = 0;
         foreach (var candidate in candidates)
         {
-            // Only a row that needs review now: a mark is tied to the situation the owner looked at.
+            // Only a row that needs review now, in the situation the owner looked at.
             if (WorkspaceReviewKey(candidate) is not { } key) continue;
+            if (!string.Equals(seen[candidate.Package.Id], key, StringComparison.Ordinal)) { changed++; continue; }
             var reason = WorkspaceReviewReason(candidate)!;
             if (!existing.TryGetValue(candidate.Package.Id, out var mark))
             {
@@ -62,15 +79,17 @@ public sealed partial class InvoicingBillingService
             if (candidate.Invoice is not { } invoice || !TryProblemState(reason, out var state)) continue;
             await InvoiceProblemNotices.CloseAsMarkedAsync(db, tenantId, invoice.Id, candidate.Order.Id, state);
         }
-        return ServiceResult<InvoiceReviewMarkResult>.Ok(new(marked.Count, packageIds.Length - marked.Count));
+        return ServiceResult<InvoiceReviewMarkResult>.Ok(new(marked.Count, packageIds.Length - marked.Count - changed, changed));
     }
 
-    public async Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, IReadOnlyList<Guid>? packageIds, string correlationId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, InvoiceReviewClearCommand command, string correlationId, CancellationToken cancellationToken)
     {
-        var ids = (packageIds ?? []).Distinct().ToArray();
+        var ids = (command.PackageIds ?? []).Distinct().ToArray();
         if (ids.Length is 0 or > InvoiceReviewPolicy.MaximumBatch)
             return ServiceResult<InvoiceReviewClearResult>.Fail("INVOICE_REVIEW_SELECTION_INVALID", $"İşaretini kaldırmak için 1 ile {InvoiceReviewPolicy.MaximumBatch} arasında satır seçin.", 400);
         var marks = await db.InvoiceReviewMarks.Where(mark => mark.TenantId == tenantId && ids.Contains(mark.PackageId)).ToListAsync(cancellationToken);
+        var currentKeys = marks.Count == 0 ? new Dictionary<Guid, string?>()
+            : (await ReviewCandidatesAsync(tenantId, marks.Select(mark => mark.PackageId).ToArray(), cancellationToken)).ToDictionary(candidate => candidate.Package.Id, WorkspaceReviewKey);
         var now = timeProvider.GetUtcNow().ToUniversalTime();
         foreach (var mark in marks)
         {
@@ -86,8 +105,10 @@ public sealed partial class InvoicingBillingService
                 CorrelationId = correlationId,
                 CreatedAt = now
             });
-            // The issue the mark resolved is open again: the situation was not settled after all.
-            if (mark.InvoiceId is { } invoiceId) await ReopenReviewIssueAsync(tenantId, invoiceId, InvoiceReviewPolicy.ReasonOf(mark.ReasonKey), now, cancellationToken);
+            // The issue the mark resolved is open again (the situation was not settled after all), only while that situation
+            // still holds: a row that moved on since keeps its issue as it is.
+            var stillHolds = currentKeys.TryGetValue(mark.PackageId, out var currentKey) && string.Equals(currentKey, mark.ReasonKey, StringComparison.Ordinal);
+            if (stillHolds && mark.InvoiceId is { } invoiceId) await ReopenReviewIssueAsync(tenantId, invoiceId, InvoiceReviewPolicy.ReasonOf(mark.ReasonKey), now, cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<InvoiceReviewClearResult>.Ok(new(marks.Count));

@@ -1027,7 +1027,8 @@ public sealed partial class InvoicingBillingService(
                 saleReturnNote,
                 WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null,
                 WorkspaceReviewReason(candidate),
-                IsReviewMarked(candidate) && candidate.Mark is { } mark ? new InvoiceReviewMarkView(mark.PackageId, mark.ReasonKey, mark.Note, mark.MarkedByName, mark.MarkedAt) : null);
+                IsReviewMarked(candidate) && candidate.Mark is { } mark ? new InvoiceReviewMarkView(mark.PackageId, mark.ReasonKey, mark.Note, mark.MarkedByName, mark.MarkedAt) : null,
+                WorkspaceReviewKey(candidate));
         }).ToList();
     }
 
