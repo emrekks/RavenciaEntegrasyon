@@ -18,7 +18,7 @@ public sealed partial class InvoicingBillingService
             return ServiceResult<InvoiceReviewMarkResult>.Fail("INVOICE_REVIEW_SELECTION_INVALID", $"İşaretlemek için 1 ile {InvoiceReviewPolicy.MaximumBatch} arasında satır seçin.", 400);
         var note = command.Note?.Trim();
         if (note?.Length > InvoiceReviewPolicy.MaximumNoteLength)
-            return ServiceResult<InvoiceReviewMarkResult>.Fail("INVOICE_REVIEW_NOTE_TOO_LONG", $"Not en fazla {InvoiceReviewPolicy.MaximumNoteLength} karakter olabilir.", 400);
+            return ServiceResult<InvoiceReviewMarkResult>.Fail("INVOICE_REVIEW_NOTE_TOO_LONG", $"Not en çok {InvoiceReviewPolicy.MaximumNoteLength} karakter uzunluğunda olabilir.", 400);
         if (string.IsNullOrEmpty(note)) note = null;
         try
         {
