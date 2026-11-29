@@ -7,13 +7,15 @@ const items = (counts: Record<string, number> = {}) => ['a', 'b', 'c', 'd', 'e']
 const names = () => [...document.querySelectorAll('[role=tablist] > [role=tab]:not(.rv-view-tabs-more)')].map(tab => tab.textContent)
 const rect = (width: number) => ({ width, height: 36, top: 0, left: 0, right: width, bottom: 36, x: 0, y: 0, toJSON: () => ({}) })
 
-// Layout mock: the row is `row.width` px wide; a tab and the Diğer button are 100 px, plus 10 px per extra character of the count.
+// Layout mock (a tab is 100 px, compact 80, compact without icons 60): the row is `row.width` px wide; a tab and the Diğer button are 100 px, plus 10 px per extra character of the count.
 function layout(row: { width: number }) {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.getAttribute('role') === 'tablist' ? row.width : 0 })
   const original = HTMLElement.prototype.getBoundingClientRect
   return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.getAttribute('role') !== 'tab') return original.call(this)
-    return rect(100 + ((this.querySelector('.rv-tab-count')?.textContent?.length ?? 1) - 1) * 10)
+    const row = this.closest('[role=tablist]')
+    const base = row?.classList.contains('is-no-icons') ? 60 : row?.classList.contains('is-compact') ? 80 : 100
+    return rect(base + ((this.querySelector('.rv-tab-count')?.textContent?.length ?? 1) - 1) * 10)
   })
 }
 const ui = (value = 'a', counts?: Record<string, number>) => <ViewTabsWithMore items={items(counts)} value={value} onChange={() => undefined} ariaLabel="Ölçüm" />
@@ -29,7 +31,7 @@ describe('ViewTabsWithMore measuring', () => {
   })
 
   it('moves only the tabs that do not fit into Diğer, last first, leaving room for the Diğer button', () => {
-    layout({ width: 420 }) // five tabs need 500; three tabs + Diğer need 400, four + Diğer 500
+    layout({ width: 270 }) // no look fits five tabs (300 at best); three tabs + Diğer need 240, four + Diğer 300
     render(ui())
     expect(names()).toEqual(['A3', 'B3', 'C3'])
     expect(document.querySelector('.rv-view-tabs-more')).not.toBeNull()
@@ -38,27 +40,27 @@ describe('ViewTabsWithMore measuring', () => {
   })
 
   it('keeps the selected tab in the row: it swaps in for the last one that fits', () => {
-    layout({ width: 420 })
+    layout({ width: 270 })
     render(ui('e'))
     expect(names()).toEqual(['A3', 'B3', 'E3'])
     expect(document.querySelector('.rv-view-tabs-more')?.classList.contains('is-active')).toBe(false)
   })
 
   it('measures again when the row gets wider or narrower', () => {
-    const row = { width: 420 }
+    const row = { width: 270 }
     layout(row)
     render(ui())
     expect(names()).toEqual(['A3', 'B3', 'C3'])
     row.width = 520
     act(() => { window.dispatchEvent(new Event('resize')) })
     expect(names()).toEqual(['A3', 'B3', 'C3', 'D3', 'E3'])
-    row.width = 320
+    row.width = 200
     act(() => { window.dispatchEvent(new Event('resize')) })
     expect(names()).toEqual(['A3', 'B3'])
   })
 
   it('measures again when a count grows wider (99 -> 1.000)', () => {
-    layout({ width: 510 })
+    layout({ width: 320 })
     const view = render(ui('a', { a: 99 }))
     expect(names()).toEqual(['A99', 'B3', 'C3', 'D3', 'E3'])
     expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
@@ -86,5 +88,47 @@ describe('ViewTabsWithMore measuring', () => {
     expect(document.activeElement).toBe(tabs[4])
     act(() => { tabs[4].dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true })) })
     expect(document.activeElement).toBe(tabs[0])
+  })
+  // Normal, compact and compact-without-icons are tried in this order, all tabs in one look; Diğer only when none fits.
+  describe('looks before overflow', () => {
+    const look = () => document.querySelector('[role=tablist]')!.className
+    it('stays normal when the tabs fit as they are', () => {
+      layout({ width: 500 })
+      render(ui())
+      expect(look()).not.toContain('is-compact')
+      expect(names()).toHaveLength(5)
+    })
+    it('goes compact (no Diğer) when only the compact look fits', () => {
+      layout({ width: 420 }) // normal 500 > 420, compact 400 <= 420
+      render(ui())
+      expect(look()).toContain('is-compact')
+      expect(look()).not.toContain('is-no-icons')
+      expect(names()).toHaveLength(5)
+      expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
+    })
+    it('drops the icons (no Diğer) when only that look fits', () => {
+      layout({ width: 320 }) // compact 400 > 320, no icons 300 <= 320
+      render(ui())
+      expect(look()).toContain('is-compact')
+      expect(look()).toContain('is-no-icons')
+      expect(names()).toHaveLength(5)
+      expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
+    })
+    it('uses Diğer for exactly the overflow, measured in the most compact look, when nothing fits', () => {
+      layout({ width: 270 }) // 60 px tabs: four + Diğer = 300 > 270, three + Diğer = 240
+      render(ui())
+      expect(look()).toContain('is-no-icons')
+      expect(names()).toEqual(['A3', 'B3', 'C3'])
+      expect(document.querySelector('.rv-view-tabs-more')).not.toBeNull()
+    })
+    it('goes back to the normal look when the row grows', () => {
+      const row = { width: 320 }
+      layout(row)
+      render(ui())
+      expect(look()).toContain('is-no-icons')
+      row.width = 600
+      act(() => { window.dispatchEvent(new Event('resize')) })
+      expect(look()).not.toContain('is-compact')
+    })
   })
 })

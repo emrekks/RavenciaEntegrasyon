@@ -87,6 +87,8 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
   const [moved, setMoved] = useState<string[]>([])
   // true while the row shows every tab (and the Diğer button) so the layout effect can read their widths.
   const [measuring, setMeasuring] = useState(true)
+  // 0 normal, 1 compact, 2 compact without icons (see the measuring pass).
+  const [look, setLook] = useState(0)
   const row = useRef<HTMLDivElement>(null)
   // On phones every tab stays in one strip that scrolls sideways; the Diğer menu is for wider screens.
   const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches)
@@ -115,16 +117,27 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
     }
     shownKey.current = null
     const style = getComputedStyle(element)
-    const gap = Number.parseFloat(style.columnGap) || 0
     const padding = (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0)
     const available = element.clientWidth - padding
-    const buttons = Array.from(element.children).filter(child => child.getAttribute('role') === 'tab') as HTMLElement[]
-    const moreButton = buttons.find(button => button.classList.contains('rv-view-tabs-more'))
-    const widths = buttons.filter(button => button !== moreButton).map(button => button.getBoundingClientRect().width)
-    const total = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1)
+    // Three looks, tried in this order, all tabs always in the same one: normal, compact (tighter padding), compact without
+    // the tab icons. The classes are set by hand while reading, so nothing is painted in between; the last one set is the
+    // chosen one, and the render that follows carries the same classes.
+    const read = (stage: number) => {
+      element.classList.toggle('is-compact', stage >= 1)
+      element.classList.toggle('is-no-icons', stage >= 2)
+      const buttons = Array.from(element.children).filter(child => child.getAttribute('role') === 'tab') as HTMLElement[]
+      const moreButton = buttons.find(button => button.classList.contains('rv-view-tabs-more'))
+      const widths = buttons.filter(button => button !== moreButton).map(button => button.getBoundingClientRect().width)
+      const gap = Number.parseFloat(getComputedStyle(element).columnGap) || 0
+      const total = widths.reduce((sum, width) => sum + width, 0) + gap * Math.max(0, widths.length - 1)
+      return { widths, gap, total, triggerWidth: (moreButton?.getBoundingClientRect().width ?? 0) + gap + (items.some(item => item.countTone === 'warn') ? 12 : 0) }
+    }
+    let chosen = 0
+    let reading = read(0)
+    while (reading.total > available + 1 && chosen < 2) { chosen += 1; reading = read(chosen) }
     let next: string[] = []
-    if (total > available + 1) {
-      const triggerWidth = (moreButton?.getBoundingClientRect().width ?? 0) + gap + (items.some(item => item.countTone === 'warn') ? 12 : 0)
+    if (reading.total > available + 1) {
+      const { widths, gap, triggerWidth } = reading
       const selected = Math.max(0, items.findIndex(item => item.value === value))
       let kept = 1
       for (let count = items.length - 1; count >= 1; count -= 1) {
@@ -135,6 +148,7 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
       }
       next = items.filter((_, index) => index >= kept && index !== selected).map(item => item.value)
     }
+    setLook(chosen)
     setMoved(current => current.length === next.length && current.every((entry, index) => entry === next[index]) ? current : next)
     setMeasuring(false)
   }, [phone, measuring, itemsKey, items, value])
@@ -190,7 +204,7 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
   }
   // The tabs inside take focus (roving tabindex); the tablist only listens for their arrow keys.
   // eslint-disable-next-line jsx-a11y/interactive-supports-focus
-  return <div ref={row} onKeyDown={onKeyDown} className={['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', className].filter(Boolean).join(' ')} role="tablist" aria-label={ariaLabel}>
+  return <div ref={row} onKeyDown={onKeyDown} className={['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', !phone && look >= 1 ? 'is-compact' : '', !phone && look >= 2 ? 'is-no-icons' : '', className].filter(Boolean).join(' ')} role="tablist" aria-label={ariaLabel}>
     {main.map(tab)}
     {(extra.length > 0 || (measuring && !phone)) && <button ref={trigger} type="button" role="tab" aria-selected={Boolean(selectedExtra)} aria-haspopup="menu" aria-expanded={open} tabIndex={selectedExtra ? 0 : -1} className={`rv-view-tabs-more${selectedExtra ? ' is-active' : ''}`} onClick={() => setOpen(current => !current)}>
       {selectedExtra ? <><span className="rv-tab-label">{selectedExtra.label}</span>{selectedExtra.count !== undefined && <span className="rv-tab-count">{selectedExtra.count}</span>}</> : <span className="rv-tab-label"><ViewTabIcon name="more" />Diğer{extra.some(item => item.countTone === 'warn') && <i className="rv-view-tabs-dot" role="img" aria-label="Dikkat gerektiren sekme var" />}</span>}
