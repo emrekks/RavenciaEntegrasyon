@@ -25,7 +25,8 @@ internal sealed partial class ReturnQueryService
         var everyTab = string.IsNullOrEmpty(tab) || tab == "ALL";
         var counted = await ReturnCardSetAsync(tenantId, options, applyTab: false, applyRefinements: true, columns, cancellationToken);
         if (counted is null) return await BuildReturnSummaryFromScanAsync(tenantId, options, counts, cancellationToken);
-        var metrics = await CountReturnCardsAsync(tenantId, counted, counts, cancellationToken);
+        var actionByPlatform = new Dictionary<string, int>(StringComparer.Ordinal);
+        var metrics = await CountReturnCardsAsync(tenantId, counted, counts, cancellationToken, actionByPlatform);
         var listed = everyTab && !refined ? counted : (await ReturnCardSetAsync(tenantId, options, applyTab: true, applyRefinements: false, columns, cancellationToken))!;
 
         var first = listed.First;
@@ -108,25 +109,35 @@ internal sealed partial class ReturnQueryService
                 return new ReturnReasonOption(pair.Key, source.ReasonCode, source.ReasonText);
             })],
             [.. ReturnTally.Ordered(invoiceStatuses).Select(pair => pair.Key)],
-            total, ReturnTally.Counts(platformCounts), ReturnTally.Counts(cargoCounts), ReturnTally.Counts(reasonCounts), ReturnTally.Counts(invoiceCounts), metrics);
+            total, ReturnTally.Counts(platformCounts), ReturnTally.Counts(cargoCounts), ReturnTally.Counts(reasonCounts), ReturnTally.Counts(invoiceCounts), metrics, ByPlatformCode(actionByPlatform));
     }
 
     // The tab counts and the metric cards of the cards of the set (every tab). Each claim's first card stands in the tab of
     // its status; an accepted card under Onaylanan. A rejected card is its claim's first card, and today's decisions count
     // the claims with a card.
-    internal async Task<ReturnMetricCounts> CountReturnCardsAsync(Guid tenantId, ReturnCardSet set, Dictionary<string, int> counts, CancellationToken cancellationToken)
+    // actionByPlatform, when given, receives the platforms' share of the Aksiyon Bekleyen tab count, taken in the very same
+    // loops that fill counts["ACTION_REQUIRED"], so the platforms always add up to the tab's number (the card and the
+    // tab badge show it; the card's hover lists the platforms).
+    internal async Task<ReturnMetricCounts> CountReturnCardsAsync(Guid tenantId, ReturnCardSet set, Dictionary<string, int> counts, CancellationToken cancellationToken, Dictionary<string, int>? actionByPlatform = null)
     {
+        var connectionPlatforms = actionByPlatform is null ? null
+            : await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.Id, x => x.PlatformCode, cancellationToken);
         // A rejected exchange made counts in the approved tab (ReturnStatusWire).
-        foreach (var group in await set.First.GroupBy(x => new { x.Status, Made = x.CustomerRequest == ReturnCustomerRequestPolicy.Change && x.ResolvedWith == ReturnCustomerRequestPolicy.Change })
-                     .Select(group => new { group.Key.Status, group.Key.Made, Count = group.Count() }).ToListAsync(cancellationToken))
+        foreach (var group in await set.First.GroupBy(x => new { x.Status, Made = x.CustomerRequest == ReturnCustomerRequestPolicy.Change && x.ResolvedWith == ReturnCustomerRequestPolicy.Change, x.ConnectionId })
+                     .Select(group => new { group.Key.Status, group.Key.Made, group.Key.ConnectionId, Count = group.Count() }).ToListAsync(cancellationToken))
         {
             counts["ALL"] += group.Count;
-            counts[ReturnTabGroup(ReturnStatusWire(group.Status, [], group.Made))] += group.Count;
+            var tab = ReturnTabGroup(ReturnStatusWire(group.Status, [], group.Made));
+            counts[tab] += group.Count;
+            // A claim whose connection is gone reads as Trendyol, as the platform filter's choices do.
+            if (tab == "ACTION_REQUIRED" && actionByPlatform is not null) AddPlatform(actionByPlatform, connectionPlatforms!.GetValueOrDefault(group.ConnectionId) ?? "TRENDYOL", group.Count);
         }
         foreach (var card in set.Extras)
         {
             counts["ALL"]++;
-            counts[ReturnTabGroup(card.Status)]++;
+            var tab = ReturnTabGroup(card.Status);
+            counts[tab]++;
+            if (tab == "ACTION_REQUIRED" && actionByPlatform is not null) AddPlatform(actionByPlatform, card.PlatformCode, 1);
         }
 
         var dayStart = IstanbulDayStart(timeProvider.GetUtcNow());
@@ -150,6 +161,13 @@ internal sealed partial class ReturnQueryService
         }).SingleOrDefaultAsync(cancellationToken);
         return new(cargo?.AwaitingCargo ?? 0, cargo?.UnknownCargo ?? 0, today?.ApprovedToday ?? 0, today?.RejectedToday ?? 0);
     }
+
+    // The split in the platform codes' order, so the answer reads the same however the database grouped the claims.
+    private static Dictionary<string, int> ByPlatformCode(Dictionary<string, int> platforms) =>
+        platforms.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+
+    private static void AddPlatform(Dictionary<string, int> platforms, string code, int count) =>
+        platforms[code] = platforms.GetValueOrDefault(code) + count;
 
     // A claim's cargo provider and reason key as the summary reads them, trimmed of what .NET's Trim strips (as
     // ApplyReturnRefinements compares them).

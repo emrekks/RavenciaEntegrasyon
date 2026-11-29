@@ -1793,7 +1793,10 @@ public sealed record ReturnSummaryView(
     IReadOnlyDictionary<string, int>? CargoCounts = null,
     IReadOnlyDictionary<string, int>? ReasonCounts = null,
     IReadOnlyDictionary<string, int>? InvoiceStatusCounts = null,
-    ReturnMetricCounts? Metrics = null);
+    ReturnMetricCounts? Metrics = null,
+    // The Aksiyon Bekleyen tab's count per platform code (platforms with none are left out): the same cards the tab
+    // count counts, so the platforms add up to TabCounts["ACTION_REQUIRED"].
+    IReadOnlyDictionary<string, int>? ActionRequiredPlatforms = null);
 // The metric cards. RejectedAwaitingCargo: rejected returns whose package back to the customer exists but has not been
 // handed to cargo (Trendyol rejectedPackageInfo without a tracking link); RejectedCargoUnknown: rejected returns whose
 // package state is not known (other marketplaces, or not read yet). TodayApproved/TodayRejected: returns approved or

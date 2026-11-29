@@ -169,6 +169,7 @@ internal static class LegacyReturnListQueries
         var invoiceCounts = CountBy(card => Matches(card, options), card => labels.GetValueOrDefault(card.ClaimId));
         var metrics = await service.ReturnQueries.ReturnMetricsAsync(tenantId, counted, cancellationToken);
         return new(counts, platforms.Select(code => new ReturnPlatformOption(code, platformNames[code])).ToList(), cargo,
-            reasons.Select(reason => reasonSources[reason]).ToList(), invoiceStatuses, listed.Cards.Count, platformCounts, cargoCounts, reasonCounts, invoiceCounts, metrics);
+            reasons.Select(reason => reasonSources[reason]).ToList(), invoiceStatuses, listed.Cards.Count, platformCounts, cargoCounts, reasonCounts, invoiceCounts, metrics,
+            counted.Cards.Where(card => ReturnQueryService.ReturnTabGroup(card.Status) == "ACTION_REQUIRED").GroupBy(card => card.PlatformCode, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal));
     }
 }

@@ -15,13 +15,11 @@
 // Geciken, İptal and Yeniden Gönderim list their stores on hover while they count any.
 // The cancellation, micro-export and resend cards open the list on what they counted; the card whose list is open shows
 // as selected and tapping it again closes the list (back to Tümü).
-import type { ReactNode } from 'react'
 import { CardBackgroundIcon, CountUp, UiIcon, type CardIconName, type CardTone } from '../../../shared/components'
-import { RrLogo } from '../../../shared/ui/rr-components'
+import { MetricStoreTip as StoreTip } from '../../../shared/ui/metric-store-tip'
 import { countryName, Flag } from './order-row-marks'
 import type { DayCard } from './daily-cards'
 import { type OrderCargoCount } from './order-summary'
-import { cargoLabel } from '../../../shared/components/CargoProviderIcon'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
 import './order-metrics.css'
 
@@ -31,7 +29,6 @@ type Store = { key: string; code: string; name: string }
 type UnitRow = Store & { units: number; packages?: number }
 type PackageRow = Store & { packages: number; exchanges?: number }
 type CancelRow = Store & { packages: number; units?: number; partial: number; partialUnits?: number }
-type TipRow = Store & { value: ReactNode }
 
 function metricText({ value, loading, error }: Metric) {
   return cardCountText(value, { loading, error: Boolean(error) })
@@ -62,16 +59,6 @@ function Packages({ packages, units, reminder }: { packages: Metric; units: numb
     {known(packages) && ' '}
     {known(packages) && <span className="rr-metric-sub">Paket{units !== undefined && <>{' '}<span className="rr-metric-sep" aria-hidden="true">|</span>{' '}{count(units)} <span className="rr-metric-adet">Adet </span>Ürün</>}{reminder !== undefined && reminder > 0 && <span className="rr-metric-note">{' '}<span className="rr-metric-sep" aria-hidden="true">|</span>{' '}Eski Hatırlatma: {count(reminder)}</span>}</span>}
   </strong>
-}
-
-// The panel a card opens on hover or focus: one row per store, its logo, name and figure.
-function StoreTip({ rows, cargo = [] }: { rows: TipRow[]; cargo?: OrderCargoCount[] }) {
-  // An empty card opens no list (owner, 5 Nov 2026: "boşsa popup çıkmasın").
-  if (rows.length === 0) return null
-  // Below the stores, after a line, the cargo companies in words (owner, 5 Nov 2026: "logo olarak değil yazıyla").
-  return <div className="rr-metric-tip" role="tooltip">{rows.map(row => <div className="rr-metric-tip-r" key={row.key}><RrLogo code={row.code} /><span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}
-    {cargo.length > 0 && <div className="rr-metric-tip-sep" aria-hidden="true" />}
-    {cargo.map(row => <div className="rr-metric-tip-r rr-metric-tip-cargo" key={`cargo:${row.cargo}`}><span>{row.cargo ? cargoLabel(row.cargo) : "Kargo Belirlenmedi"}</span><b className="rr-num">{count(row.orders)} paket</b></div>)}</div>
 }
 
 // The gear in the Yeniden Gönderim card's corner (owner, 23 Nov 2026): it opens the window where the owner adds a
