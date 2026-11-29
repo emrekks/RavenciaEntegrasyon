@@ -1,5 +1,4 @@
 // 2 Fiyat, Stok ve Vergi, with the row that opens Pazaryerlerine Özel Fiyat (ChannelPricingDialog, a window).
-import { lazy, Suspense } from 'react'
 import { TitleHint, UiIcon } from '../../../shared/components'
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
 import { SizeChartButton } from './SizeChartDialog'
@@ -10,9 +9,8 @@ import type { EditorContext } from './editor-context'
 import { priceInputNumber } from './card-prices'
 import { priceFieldText } from '../quick-price-edit'
 import { channelPricingSummary } from './channel-pricing-summary'
-
-// Loaded on the first open, with its own sheet: the editor's first paint does not carry the window.
-const ChannelPricingDialog = lazy(() => import('./ChannelPricingDialog').then(module => ({ default: module.ChannelPricingDialog })))
+// In the editor's own chunk, not loaded on demand: a chunk lost to a deploy must never take the editor and its draft down.
+import { ChannelPricingDialog } from './ChannelPricingDialog'
 
 export function EditorPricingSection({ editor }: { editor: EditorContext }) {
   const { editProductId, form, variantRows, setVariantRows, channelPricing, fieldErrors, setFieldErrors, updateField, requiredError, requiredFieldInvalid, variantStockTotal, marketplacePricingOpen, setMarketplacePricingOpen, platformCards, sizeChartSizes, sizeChartDisabledReason, showVariantStockTotal, updateVariantRow, applySizeChart } = editor
@@ -49,7 +47,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
             <span className="marketplace-pricing-open-title"><strong>Pazaryerlerine Özel Fiyat</strong><UiIcon name="externalLink" size={16} /></span>
             {(summary => <small title={summary}>{summary}</small>)(channelPricingSummary(platformCards, channelPricing))}
           </button>{manyVariants && <TitleHint label="Pazaryerlerine Özel Fiyat">Buraya yazdığınız fiyat, o pazaryerindeki tüm varyantlara uygulanır. Bedene ya da renge göre farklı fiyat için varyant fiyat tablosunu ya da Hızlı Fiyat’ı kullanın.</TitleHint>}</div>}
-          {marketplacePricingOpen && <Suspense fallback={null}><ChannelPricingDialog editor={editor} /></Suspense>}
+          {marketplacePricingOpen && <ChannelPricingDialog editor={editor} />}
         </section>
       </div>
   </>

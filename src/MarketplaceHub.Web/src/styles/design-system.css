@@ -95,14 +95,10 @@
   backdrop-filter: none;
 }
 
+/* Temel Ürün Bilgileri and Fiyat, Stok ve Vergi each end at their own content (owner rule: cards take their content
+   height); since the description has its own card (29 Nov 2026) a stretched left card only showed empty space. */
 .app-shell.stitch-shell main .product-top-layout {
-  align-items: stretch;
-}
-
-.app-shell.stitch-shell main .product-top-layout > .product-basics-card,
-.app-shell.stitch-shell main .product-top-layout > .product-top-sidebar,
-.app-shell.stitch-shell main .product-top-sidebar > .product-pricing-card {
-  height: 100%;
+  align-items: start;
 }
 
 .app-shell.stitch-shell main .product-top-layout > .product-basics-card,
