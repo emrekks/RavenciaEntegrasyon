@@ -218,7 +218,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         if (!bootstrapJob || jobId is not { } id) return;
         try
         {
-            await ReactivationCatchUpNotice.RecordAsync(db, tenantId, connectionId, id, CancellationToken.None);
+            await ReactivationCatchUpNotice.RecordForJobAsync(db, tenantId, connectionId, id, CancellationToken.None);
         }
         catch (Exception exception)
         {

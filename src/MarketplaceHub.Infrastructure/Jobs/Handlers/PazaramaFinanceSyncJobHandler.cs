@@ -47,7 +47,10 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             .ToListAsync(cancellationToken);
         var refreshed = stored.GroupBy(x => x.OrderNumber!, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.Min(row => row.UpdatedAt), StringComparer.Ordinal);
-        var due = Due(orders.Select(x => (x.OrderNumber, x.OrderedAt)), refreshed, Setting("OrdersPerRun", 100, 1, 500), Rotation(now));
+        // A widened run goes on in slices within the same six hours: its rotation also moves with the gap orders read so far,
+        // so a slice asks the next block of unread orders instead of the same idle ones again.
+        var rotation = Rotation(now) + (since < fixedStart ? orders.Count(x => x.OrderedAt < fixedStart && refreshed.ContainsKey(x.OrderNumber)) : 0);
+        var due = Due(orders.Select(x => (x.OrderNumber, x.OrderedAt)), refreshed, Setting("OrdersPerRun", 100, 1, 500), rotation);
 
         var context = new AdapterContext(request.TenantId, request.ConnectionId, request.CorrelationId, $"pazarama-finance:{request.ConnectionId:N}", now.AddMinutes(10), Operation: IntegrationOperation.Automatic);
         int requests = 0, received = 0, inserted = 0, updated = 0;

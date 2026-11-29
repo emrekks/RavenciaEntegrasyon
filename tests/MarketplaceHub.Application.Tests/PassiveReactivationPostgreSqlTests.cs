@@ -10,7 +10,7 @@ namespace MarketplaceHub.Application.Tests;
 // A connection set passive for a while and then active again (owner questions, 29 Nov 2026). Invented order numbers and
 // codes only.
 [Collection("postgres-integration")]
-public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
 {
     // "Panel stock was 10, four were sold on the marketplace while the connection was passive: does it drop to 6 after
     // activation?" The activation's full order read stores the gap's orders through the same ingestion as any read
@@ -111,54 +111,210 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal("Pazarama: 1 yeni paket, sipariş PSV-S-2", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Message);
     }
 
-    // Gaps 4 and 5: when the activation's last read ends, one shared bell notice says what was covered, what the pause
-    // left out by data kind (stored facts only), and lists the write jobs stopped while passive, linking to İşlem Takibi
-    // filtered to them. Nothing is queued again; a second call writes nothing.
+    // Gaps 4 and 5, (a): the note waits for every read of the activation (the order and return reads, the question read
+    // with its catch-up, the finance read), then says per data kind, against each kind's own last read before the pause,
+    // what was read and what no read reaches, and lists the write jobs stopped while passive. Nothing is queued again; a
+    // second call writes nothing.
     [PostgreSqlFact]
-    public async Task TheLastActivationReadLeavesOneNoteWithTheUncoveredPeriodsAndTheStoppedWrites()
+    public async Task TheNoteWaitsForEveryReadAndSaysPerKindWhatWasRead()
     {
         var (tenant, connection) = await SeedAsync("TRENDYOL");
         var activatedAt = DateTimeOffset.UtcNow.AddMinutes(-30);
         var disabledAt = activatedAt.AddDays(-150);
-        await using (var db = fixture.CreateContext())
-        {
-            await db.PlatformConnections.Where(x => x.Id == connection.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.DisabledAt, disabledAt));
-            db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = NewOrderNoticePolicy.CaughtUpCursor, LastSuccessAt = disabledAt.AddHours(-2) });
-            await db.SaveChangesAsync();
-        }
-        var prefix = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:4:";
-        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.OrderRecoverySync, prefix + "orders", JobStatus.Succeeded, activatedAt);
-        var questions = await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.QuestionSync, prefix + "questions", JobStatus.Pending, activatedAt);
-        var returns = await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, prefix + "returns", JobStatus.Leased, activatedAt);
+        await SeedPauseAsync(tenant.Id, connection.Id, 4, disabledAt, orders: disabledAt.AddHours(-2), returns: disabledAt.AddDays(-5), questions: disabledAt.AddDays(-1), payouts: disabledAt.AddDays(-3));
+        await SeedReadsAfterAsync(tenant.Id, connection.Id, questionsAt: DateTimeOffset.UtcNow, catchUpOpen: false, financeAt: DateTimeOffset.UtcNow);
+        var boot = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:4:";
+        var reads = $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:4:";
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.OrderRecoverySync, boot + "orders", JobStatus.Succeeded, activatedAt);
+        var returns = await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, boot + "returns", JobStatus.Leased, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.QuestionSync, reads + "questions", JobStatus.Succeeded, activatedAt);
+        var finance = await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.TrendyolFinanceSync, reads + "finance", JobStatus.Pending, activatedAt);
         // Stopped while passive: two shipment actions (named); a read and a write stopped for another reason are not.
         await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ShipmentAction, $"psv-ship-1-{Guid.NewGuid():N}", JobStatus.Blocked, disabledAt.AddDays(1), "CONNECTION_INACTIVE", disabledAt.AddDays(2));
         await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ShipmentAction, $"psv-ship-2-{Guid.NewGuid():N}", JobStatus.Blocked, disabledAt.AddDays(3), "CONNECTION_INACTIVE", disabledAt.AddDays(4));
         await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.QuestionSync, $"psv-read-{Guid.NewGuid():N}", JobStatus.Blocked, disabledAt.AddDays(1), "CONNECTION_INACTIVE", disabledAt.AddDays(2));
         await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ShipmentAction, $"psv-ship-3-{Guid.NewGuid():N}", JobStatus.Blocked, disabledAt.AddDays(1), "EXTERNAL_WRITE_POLICY_DISABLED", disabledAt.AddDays(2));
 
-        // The question read still waits: no note yet.
+        // The return read reports while the finance read still waits: no note yet.
         await RecordNoteAsync(tenant.Id, connection.Id, returns);
-        await using (var db = fixture.CreateContext())
-        {
-            Assert.False(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenant.Id));
-            await db.IntegrationJobs.Where(x => x.Id == questions).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Succeeded));
-        }
+        Assert.Equal(0, await NoteCountAsync(tenant.Id));
+        await SetJobStatusAsync(finance, JobStatus.Succeeded);
         await RecordNoteAsync(tenant.Id, connection.Id, returns);
         await RecordNoteAsync(tenant.Id, connection.Id, returns);
 
         await using var check = fixture.CreateContext();
         var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
-        var pause = Day(disabledAt.AddHours(-2));
         var reach = Day(activatedAt.AddMonths(-3));
-        Assert.Equal((ReactivationCatchUpPolicy.ClientKey(connection.Id, 4), "WARNING", "CONNECTION", ReactivationCatchUpPolicy.Title, (Guid?)null), (note.ClientKey, note.Severity, note.Category, note.Title, note.UserId));
-        Assert.StartsWith($"Trendyol bağlantısı {pause} tarihinden beri okunmuyordu; etkinleştirmeden sonraki okuma tamamlandı. Aradaki hakedişler okundu. Okunamayan dönem: siparişler {pause}–{reach} arası", note.Message);
-        Assert.Contains($"müşteri soruları {pause}–{reach} arası", note.Message);
-        Assert.EndsWith("Pasifken durdurulan 2 işlem: Paket Durumu Gönderimi (2); kendiliğinden yeniden gönderilmez, İşlem Takibi'nden elle Tekrar Gönder gerekir.", note.Message);
+        Assert.Equal((ReactivationCatchUpPolicy.ClientKey(connection.Id, 4), "WARNING", "CONNECTION", ReactivationCatchUpPolicy.DoneTitle, (Guid?)null), (note.ClientKey, note.Severity, note.Category, note.Title, note.UserId));
+        Assert.StartsWith($"Trendyol bağlantısı {Day(disabledAt.AddDays(-5))} tarihinden beri pasifti; etkinleştirmeden sonraki okumalar: "
+            + $"siparişler {reach} sonrası okundu, {Day(disabledAt.AddHours(-2))}–{reach} arası okunamadı", note.Message);
+        Assert.Contains($"iadeler {reach} sonrası okundu, {Day(disabledAt.AddDays(-5))}–{reach} arası okunamadı", note.Message);
+        Assert.Contains($"müşteri soruları {reach} sonrası okundu, {Day(disabledAt.AddDays(-1))}–{reach} arası okunamadı", note.Message);
+        Assert.Contains("; hakedişler okundu. Pasifken durdurulan 2 yazma işi: Paket Durumu Gönderimi (2); kendiliğinden yeniden gönderilmez, elle Tekrar Gönder gerekir.", note.Message);
         Assert.Equal(("/jobs?yon=yazma&statu=BLOCKED&aralik=tum&ara=CONNECTION_INACTIVE&platform=trendyol", ReactivationCatchUpPolicy.ActionLabel, 2), (note.Href, note.ActionLabel, note.Count));
-        // Nothing was queued again.
-        Assert.Equal(7, await check.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id));
-        // The bell lists it with the other server notices.
+        Assert.Equal(8, await check.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id));
         Assert.Contains(await new PanelNotificationService(check, fixture.TimeProvider).NewOrdersAsync(tenant.Id, Guid.CreateVersion7(), CancellationToken.None), x => x.ClientKey == note.ClientKey);
+    }
+
+    // (b) and finding 5: the order and return reads ended without success and no job reports a success at the end; the
+    // scheduler's sweep still writes the note, once, naming what failed (the reviewer's probe: no "okundu" for them).
+    [PostgreSqlFact]
+    public async Task FailedReadsAreNamedAndTheSweepWritesTheNoteOnce()
+    {
+        var (tenant, connection) = await SeedAsync("PAZARAMA");
+        var activatedAt = DateTimeOffset.UtcNow.AddMinutes(-20);
+        var disabledAt = activatedAt.AddDays(-10);
+        await SeedPauseAsync(tenant.Id, connection.Id, 2, disabledAt, disabledAt, disabledAt, disabledAt, null);
+        await SeedReadsAfterAsync(tenant.Id, connection.Id, questionsAt: DateTimeOffset.UtcNow, catchUpOpen: false, financeAt: null);
+        var boot = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:2:";
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PazaramaOrderRecoverySync, boot + "orders", JobStatus.Dead, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, boot + "returns", JobStatus.Dead, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.QuestionSync, $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:2:questions", JobStatus.Succeeded, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ShipmentAction, $"psv-ship-{Guid.NewGuid():N}", JobStatus.Blocked, disabledAt.AddDays(1), "CONNECTION_INACTIVE", disabledAt.AddDays(2));
+
+        await SweepAsync(DateTimeOffset.UtcNow);
+        await SweepAsync(DateTimeOffset.UtcNow);
+
+        await using var check = fixture.CreateContext();
+        var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+        Assert.Equal((ReactivationCatchUpPolicy.FailedTitle, "WARNING"), (note.Title, note.Severity));
+        Assert.StartsWith($"Pazarama bağlantısı {Day(disabledAt)} tarihinden beri pasifti; etkinleştirmeden sonraki okumalar: siparişler okunamadı (İşlem Takibi'nden yeniden başlatın); iadeler okunamadı (İşlem Takibi'nden yeniden başlatın); müşteri soruları okundu. Pasifken durdurulan 1 yazma işi: Paket Durumu Gönderimi (1);", note.Message);
+        Assert.DoesNotContain("siparişler okundu", note.Message);
+    }
+
+    // (c) and findings 2 and 3: the question catch-up is still open and no finance read completed after the activation,
+    // although both activation jobs ended successfully. The note waits; a day after the activation it says what is still
+    // running instead of "okundu".
+    [PostgreSqlFact]
+    public async Task RunningPartsHoldTheNoteForADayThenItSaysWhatIsStillRunning()
+    {
+        var (tenant, connection) = await SeedAsync("N11");
+        var activatedAt = fixture.Now.AddHours(-2);
+        var disabledAt = activatedAt.AddDays(-100);
+        await SeedPauseAsync(tenant.Id, connection.Id, 6, disabledAt, disabledAt, disabledAt, disabledAt, disabledAt);
+        await SeedReadsAfterAsync(tenant.Id, connection.Id, questionsAt: activatedAt.AddMinutes(5), catchUpOpen: true, financeAt: disabledAt.AddDays(-1));
+        var boot = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:6:";
+        var reads = $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:6:";
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.N11OrderRecoverySync, boot + "orders", JobStatus.Succeeded, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, boot + "returns", JobStatus.Succeeded, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.QuestionSync, reads + "questions", JobStatus.Succeeded, activatedAt);
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.N11SettlementSync, reads + "finance", JobStatus.Succeeded, activatedAt);
+
+        await SweepAsync(activatedAt.AddHours(1));
+        Assert.Equal(0, await NoteCountAsync(tenant.Id));
+        await SweepAsync(activatedAt.AddHours(25));
+
+        await using var check = fixture.CreateContext();
+        var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+        Assert.Equal((ReactivationCatchUpPolicy.RunningTitle, "WARNING"), (note.Title, note.Severity));
+        Assert.EndsWith("müşteri soruları hâlâ okunuyor; hakedişler sıradaki finans okumasında tamamlanacak.", note.Message);
+        Assert.Contains($"siparişler {Day(activatedAt.AddMonths(-3))} sonrası okundu", note.Message);
+    }
+
+    // Finding 5: the last two reads end at the same moment; each sees the other still leased and writes nothing. The
+    // scheduler's sweep writes the note once.
+    [PostgreSqlFact]
+    public async Task TwoReadsEndingAtOnceStillLeaveExactlyOneNote()
+    {
+        var (tenant, connection) = await SeedAsync("PTTAVM");
+        var activatedAt = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var disabledAt = activatedAt.AddDays(-5);
+        await SeedPauseAsync(tenant.Id, connection.Id, 3, disabledAt, disabledAt, disabledAt, null, null);
+        var boot = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:3:";
+        var orders = await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmOrderRecoverySync, boot + "orders", JobStatus.Leased, activatedAt);
+        var returns = await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, boot + "returns", JobStatus.Leased, activatedAt);
+        await RecordNoteAsync(tenant.Id, connection.Id, orders);
+        await RecordNoteAsync(tenant.Id, connection.Id, returns);
+        await SetJobStatusAsync(orders, JobStatus.Succeeded);
+        await SetJobStatusAsync(returns, JobStatus.Succeeded);
+        Assert.Equal(0, await NoteCountAsync(tenant.Id));
+
+        await SweepAsync(DateTimeOffset.UtcNow);
+        await SweepAsync(DateTimeOffset.UtcNow);
+        await using var check = fixture.CreateContext();
+        var note = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+        Assert.Equal(($"PttAVM bağlantısı {Day(disabledAt)} tarihinden beri pasifti; etkinleştirmeden sonraki okumalar: siparişler okundu; iadeler okundu.", ReactivationCatchUpPolicy.DoneTitle, "INFO"), (note.Message, note.Title, note.Severity));
+    }
+
+    // Finding 4: an open question or finance read of an activation never holds back the incremental order reads; an open
+    // job under the activation-bootstrap prefix (the full order read) still does.
+    [PostgreSqlFact]
+    public async Task AnOpenActivationQuestionReadNeverDefersNewOrders()
+    {
+        var (tenant, connection) = await SeedAsync("PTTAVM");
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.QuestionSync, $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:3:questions", JobStatus.RetryScheduled, DateTimeOffset.UtcNow);
+        var order = Remote("PTT-PSV0001-291126", "PSV-NOTICE", DateTimeOffset.UtcNow.AddMinutes(-4), "Created", (1m, 0m, 0m, 0m, 0m));
+        var payload = JsonSerializer.Serialize(new { connectionId = connection.Id, externalOrderId = order.ExternalOrderId });
+        await using (var db = fixture.CreateContext())
+        {
+            var result = await new MarketplaceJobProcessor(db, null!, null!, null!, null!, new SingleOrderPort(order), null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider)
+                .ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmOrderSync, payload, "psv-order", CancellationToken.None);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+        }
+        await AddJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmOrderRecoverySync, $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:3:orders", JobStatus.RetryScheduled, DateTimeOffset.UtcNow);
+        await using (var db = fixture.CreateContext())
+        {
+            var result = await new MarketplaceJobProcessor(db, null!, null!, null!, null!, new SingleOrderPort(order), null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider)
+                .ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmOrderSync, payload, "psv-order-2", CancellationToken.None);
+            Assert.Equal("INITIAL_SYNC_PENDING", result.ErrorCode);
+        }
+    }
+
+    private async Task SeedPauseAsync(Guid tenantId, Guid connectionId, long version, DateTimeOffset disabledAt, DateTimeOffset? orders, DateTimeOffset? returns, DateTimeOffset? questions, DateTimeOffset? payouts)
+    {
+        await using var db = fixture.CreateContext();
+        await db.PlatformConnections.Where(x => x.Id == connectionId).ExecuteUpdateAsync(set => set.SetProperty(x => x.DisabledAt, disabledAt));
+        db.SyncCursors.Add(new SyncCursor
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            ResourceType = ReactivationCatchUpPolicy.PauseResource,
+            Version = 1,
+            OpaqueCursor = ReactivationCatchUpPolicy.Serialize(new ReactivationPause(version, disabledAt, orders, returns, questions, payouts))
+        });
+        await db.SaveChangesAsync();
+    }
+
+    // The question and finance reads after the activation as their own cursors keep them.
+    private async Task SeedReadsAfterAsync(Guid tenantId, Guid connectionId, DateTimeOffset? questionsAt, bool catchUpOpen, DateTimeOffset? financeAt)
+    {
+        await using var db = fixture.CreateContext();
+        db.MarketplaceQuestionSyncStates.Add(new MarketplaceQuestionSyncState { TenantId = tenantId, ConnectionId = connectionId, HistoryImported = true, ProgressStatus = "IDLE", LastSuccessAt = questionsAt });
+        if (catchUpOpen) db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = MarketplaceQuestionService.CatchUpResource, LastModifiedWatermark = fixture.Now.AddDays(-90), OpaqueCursor = "1", Version = 1 });
+        if (financeAt is not null) db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = "FINANCE", LastSuccessAt = financeAt, Version = 1 });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task SweepAsync(DateTimeOffset now)
+    {
+        await using var db = fixture.CreateContext();
+        await ReactivationCatchUpNotice.SweepAsync(db, now, CancellationToken.None);
+    }
+
+    private async Task SetJobStatusAsync(Guid jobId, JobStatus status)
+    {
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, status));
+    }
+
+    private async Task<int> NoteCountAsync(Guid tenantId)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.PanelNotifications.CountAsync(x => x.TenantId == tenantId);
+    }
+
+    private sealed class SingleOrderPort(RemoteOrder order) : IOrderPort
+    {
+        public Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken) => Task.FromResult(AdapterResult<RemoteOrder>.Success(order, null));
+        public Task<AdapterResult<PackageActionResult>> ExecutePackageActionAsync(AdapterContext context, PackageActionCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<IReadOnlyList<RemoteCargoCompany>>> GetChangeableCargoCompaniesAsync(AdapterContext context, string externalPackageId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<IReadOnlyList<RemotePackageableLine>>> GetPackageableLineItemsAsync(AdapterContext context, string externalLineItemId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<bool>> CreateCommonLabelAsync(AdapterContext context, CommonLabelRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<CommonLabelDocument>> GetCommonLabelAsync(AdapterContext context, string cargoTrackingNumber, CancellationToken cancellationToken, string format = "ZPL") => throw new NotSupportedException();
+        public Task<AdapterResult<StageTestOrderResult>> CreateStageTestOrderAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     // Gap 1: the question read after a long pause reads from a day before its last success, in Trendyol's two-week windows,
@@ -258,6 +414,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         var deadDelivery = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = marketplace.Id, JobType = InvoicingJobTypes.MarketplaceDelivery, PayloadJson = JsonSerializer.Serialize(new { invoiceId = invoice.Id }), PayloadVersion = 1, PayloadHash = "psv", JobDedupKey = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:after-document", EffectIdempotencyKey = $"{InvoicingJobTypes.MarketplaceDelivery}:{invoice.Id}:after-document", Status = JobStatus.Dead, AvailableAt = now.AddYears(5), CorrelationId = "psv-dead", CreatedAt = now.AddDays(-2), CompletedAt = now.AddDays(-2), Version = 1 };
         await using var db = fixture.CreateContext();
         db.Tenants.Add(tenant);
+        seededTenants.Add(tenant.Id);
         db.PlatformConnections.AddRange(marketplace, provider);
         db.LegalEntityProfiles.Add(profile);
         db.InvoicePolicies.Add(policy);
@@ -420,6 +577,22 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         db.Tenants.Add(tenant);
         db.PlatformConnections.Add(connection);
         await db.SaveChangesAsync();
+        seededTenants.Add(tenant.Id);
         return (tenant, connection);
+    }
+
+    // The tenants this test seeded. Their jobs (dead, blocked, retrying on purpose) are removed afterwards, so the
+    // database-wide passes other tests run (the job failure alerts, the catch-up sweep) never meet them.
+    private readonly List<Guid> seededTenants = [];
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        if (seededTenants.Count == 0) return;
+        await using var db = fixture.CreateContext();
+        var jobIds = await db.IntegrationJobs.Where(row => seededTenants.Contains(row.TenantId)).Select(row => row.Id).ToListAsync();
+        await db.JobAttempts.Where(row => seededTenants.Contains(row.TenantId) || jobIds.Contains(row.JobId)).ExecuteDeleteAsync();
+        await db.IntegrationJobs.Where(row => seededTenants.Contains(row.TenantId)).ExecuteDeleteAsync();
     }
 }

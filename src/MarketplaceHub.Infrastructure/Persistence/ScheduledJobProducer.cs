@@ -101,6 +101,16 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         if (await ConnectionsWithoutPoliciesExistAsync(cancellationToken)) await EnsureDefaultPoliciesAsync(cancellationToken);
         added += await RetestTransientDraftsAsync(now, cancellationToken);
         added += await RetestFailedOperationalConnectionsAsync(now, cancellationToken);
+        // The catch-up note of a re-activated connection, once its reads have all ended (ReactivationCatchUpNotice): also
+        // when two reads ended at once or the last one failed. A note is never worth failing the pass for.
+        try
+        {
+            await ReactivationCatchUpNotice.SweepAsync(db, now, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            log.LogWarning(exception, "Re-activation catch-up notes could not be swept; the next pass tries again");
+        }
         // Jobs and policy timestamps of this pass are saved together below; nothing tracked by the
         // passes above may ride along.
         db.ChangeTracker.Clear();
