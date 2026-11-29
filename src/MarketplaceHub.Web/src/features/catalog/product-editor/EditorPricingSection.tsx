@@ -47,7 +47,7 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
           {/* Pazaryerlerine Özel Fiyat opens as a window (ChannelPricingDialog); the row says in one line who has an own price. */}
           {platformCards.length > 0 && <div className="marketplace-pricing-openrow"><button type="button" className="marketplace-pricing-open" aria-haspopup="dialog" onClick={() => setMarketplacePricingOpen(true)}>
             <span className="marketplace-pricing-open-title"><strong>Pazaryerlerine Özel Fiyat</strong><UiIcon name="externalLink" size={16} /></span>
-            <small>{channelPricingSummary(platformCards, channelPricing)}</small>
+            {(summary => <small title={summary}>{summary}</small>)(channelPricingSummary(platformCards, channelPricing))}
           </button>{manyVariants && <TitleHint label="Pazaryerlerine Özel Fiyat">Buraya yazdığınız fiyat, o pazaryerindeki tüm varyantlara uygulanır. Bedene ya da renge göre farklı fiyat için varyant fiyat tablosunu ya da Hızlı Fiyat’ı kullanın.</TitleHint>}</div>}
           {marketplacePricingOpen && <Suspense fallback={null}><ChannelPricingDialog editor={editor} /></Suspense>}
         </section>

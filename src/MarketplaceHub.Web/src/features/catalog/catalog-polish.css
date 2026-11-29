@@ -59,7 +59,7 @@
 .app-shell.stitch-shell main .marketplace-pricing-open-title { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; }
 .app-shell.stitch-shell main .marketplace-pricing-open-title strong { font-size: 14px; font-weight: 700; }
 .app-shell.stitch-shell main .marketplace-pricing-open-title .ui-icon { flex: none; color: var(--rv-color-muted); transition: transform .15s ease; }
-.app-shell.stitch-shell main .marketplace-pricing-open > small { color: var(--rv-color-muted); font-size: 12px; font-weight: 400; line-height: 1.45; }
+.app-shell.stitch-shell main .marketplace-pricing-open > small { justify-self: stretch; overflow: hidden; color: var(--rv-color-muted); font-size: 12px; font-weight: 400; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Quick edit variants: option values as labelled pairs, the stock code underneath. */
 .app-shell.stitch-shell .quick-edit-variant-label { display: grid; min-width: 0; gap: 4px; }

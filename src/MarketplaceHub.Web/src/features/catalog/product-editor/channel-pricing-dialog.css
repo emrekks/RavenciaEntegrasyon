@@ -12,6 +12,7 @@
 .app-shell.stitch-shell main .channel-pricing-modal .marketplace-pricing-fields { display: grid; grid-template-columns: repeat(2, 150px); gap: 10px; }
 .app-shell.stitch-shell main .channel-pricing-modal .marketplace-pricing-fields > label { display: grid; gap: 4px; min-width: 0; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
 .app-shell.stitch-shell main .channel-pricing-modal .marketplace-pricing-fields input { box-sizing: border-box; height: 36px; min-height: 36px; }
+.app-shell.stitch-shell main .channel-pricing-modal .marketplace-pricing-fields input:disabled { opacity: .55; }
 .app-shell.stitch-shell main .channel-pricing-modal .marketplace-pricing-bar > :is(.product-field-error, .marketplace-pricing-note) { grid-column: 1 / -1; margin: 0; }
 @media (max-width: 700px) {
   .app-shell.stitch-shell main .channel-pricing-modal .marketplace-pricing-bar { grid-template-columns: minmax(0, 1fr); }
