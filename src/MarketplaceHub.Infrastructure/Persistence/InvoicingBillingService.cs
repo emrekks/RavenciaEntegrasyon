@@ -1028,7 +1028,10 @@ public sealed partial class InvoicingBillingService(
                 WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null,
                 WorkspaceReviewReason(candidate),
                 IsReviewMarked(candidate) && candidate.Mark is { } mark ? new InvoiceReviewMarkView(mark.PackageId, mark.ReasonKey, mark.Note, mark.MarkedByName, mark.MarkedAt) : null,
-                WorkspaceReviewKey(candidate));
+                WorkspaceReviewKey(candidate),
+                InvoiceReviewReasonTexts.Help(WorkspaceReviewReason(candidate), candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode, candidate.Invoice?.ExternalReference,
+                    canResend: !string.Equals(candidate.Connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) && candidate.Invoice is not null
+                        && deliveryRetries.GetValueOrDefault(candidate.Invoice.Id)?.View is { State: not "IN_PROGRESS" }));
         }).ToList();
     }
 
@@ -1089,6 +1092,17 @@ public sealed partial class InvoicingBillingService(
     internal static bool IsAcceptedInTransit(string label, InvoiceStatus? status, string? lastErrorCode) =>
         label == "FATURA_PLATFORMA_AKTARILMADI" && status == InvoiceStatus.Accepted && string.IsNullOrWhiteSpace(lastErrorCode);
 
+    internal const string ReviewRequiredDisplayLabel = "FATURA_INCELEME_GEREKIYOR";
+
+    // What a refused/review label shows for a problem state that is not a refusal (display only; actions read the label).
+    internal static string? ProblemDisplayLabel(InvoiceProblemNoticePolicy.State? problem) => problem switch
+    {
+        InvoiceProblemNoticePolicy.State.ResultUnknown => "FATURA_BELIRSIZ",
+        InvoiceProblemNoticePolicy.State.ReviewRequired => ReviewRequiredDisplayLabel,
+        InvoiceProblemNoticePolicy.State.DeliveryFailed or InvoiceProblemNoticePolicy.State.RetriesStopped => "FATURA_PLATFORMA_AKTARILMADI",
+        _ => null
+    };
+
     private static string WorkspaceInvoiceDisplayStatus(WorkspaceCandidate candidate)
     {
         if (candidate.InvoiceStatus == AdjustmentRequiredLabel) return candidate.InvoiceStatus;
@@ -1097,11 +1111,13 @@ public sealed partial class InvoicingBillingService(
         if (IsAcceptedInTransit(candidate.InvoiceStatus, candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode)) return "FATURA_ISLENIYOR";
         // Display only, as the web row (invoice-workspace-status.ts): a "refused" row whose outcome is unknown reads as its
         // notice does, and a submission a job retries by itself (sign-in, rate limit) is not "Oluşturulamadı".
-        if (candidate.InvoiceStatus == "FATURA_REDDEDILDI" && candidate.Invoice is { } refused)
+        // Review 29 Nov 2026: a refused/review label never contradicts the problem state (an issued invoice in review is not
+        // "Oluşturulamadı"; invoice-workspace-status.ts problemDisplayStatus is the same table).
+        if (candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "MANUAL_REVIEW" or "REJECTED" or "VALIDATION_FAILED" && candidate.Invoice is { } refused)
         {
             var problem = WorkspaceProblem(candidate);
-            if (problem == InvoiceProblemNoticePolicy.State.ResultUnknown) return "FATURA_BELIRSIZ";
-            if (refused.Status == InvoiceStatus.Submitting && problem is null) return SelfRetriedSubmissionLabel;
+            if (ProblemDisplayLabel(problem) is { } shown) return shown;
+            if (candidate.InvoiceStatus == "FATURA_REDDEDILDI" && refused.Status == InvoiceStatus.Submitting && problem is null) return SelfRetriedSubmissionLabel;
         }
         if (!candidate.CanCreateInvoice && candidate.InvoiceStatus is "FATURA_REDDEDILDI" or "FATURA_PLATFORMA_AKTARILMADI" or "REJECTED" or "VALIDATION_FAILED" or "MANUAL_REVIEW" or "MARKETPLACE_FAILED")
             return candidate.InvoiceStatus;

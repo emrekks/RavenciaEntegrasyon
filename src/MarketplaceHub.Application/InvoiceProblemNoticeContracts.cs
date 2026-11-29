@@ -175,31 +175,44 @@ public static class InvoiceProblemNoticePolicy
     public static string Message(State state, string platformName, string orderNumber, InvoiceStatus status, string? lastErrorCode, string? externalReference)
     {
         var subject = $"{platformName} siparişi {orderNumber.Trim()}";
-        var reason = Reason(lastErrorCode);
         var resend = InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode);
-        return state switch
+        var why = Why(state, status, lastErrorCode, externalReference, Reason(lastErrorCode));
+        var next = state switch
         {
             // No "Tekrar Gönder" here: the same gate that skipped it refuses a manual send while its cause stands.
             State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) =>
-                $"{subject}: fatura kesildi ama pazaryerine gönderilmedi. Neden: {reason} Sorun fatura tarihinden sonraki {(int)InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow.TotalDays} gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse Faturalar sayfasından elle göndermeniz gerekir.",
-            State.DeliveryFailed =>
-                $"{subject}: fatura kesildi ama pazaryerine iletilemedi. Neden: {reason} Faturalar sayfasında inceleyin{(resend ? "; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz" : "")}. Yeni fatura kesilmez.",
-            State.RetriesStopped =>
-                $"{subject}: faturanın pazaryerine otomatik iletim denemeleri durdu. Son neden: {reason} Pazaryeri panelinde kontrol edin; fatura yoksa Faturalar sayfasından Tekrar Gönder ile iletin.",
-            State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode =>
-                $"{subject}: E-Faturam faturanın durumunu panelin tanımadığı bir değerle bildirdi; faturanın E-Faturam'daki durumu bilinmiyor. E-Faturam portalında ve Faturalar sayfasında inceleyin.",
+                $"Sorun fatura tarihinden sonraki {(int)InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow.TotalDays} gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse Faturalar sayfasından elle göndermeniz gerekir.",
+            State.DeliveryFailed => $"Faturalar sayfasında inceleyin{(resend ? "; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz" : "")}. Yeni fatura kesilmez.",
+            State.RetriesStopped => "Pazaryeri panelinde kontrol edin; fatura yoksa Faturalar sayfasından Tekrar Gönder ile iletin.",
+            State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode => "E-Faturam portalında ve Faturalar sayfasında inceleyin.",
             State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
-                $"{subject}: fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: {reason} E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
-            State.ResultUnknown =>
-                $"{subject}: E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason} Faturalar sayfasında inceleyin.",
-            State.ReviewRequired =>
-                $"{subject}: fatura E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason} Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
-            State.AdjustmentRequired =>
-                $"{subject}: sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade belgesi gerekli. Faturalar sayfasında inceleyin.",
-            _ =>
-                $"{subject}: fatura oluşturulamadı, hiçbir fatura kesilmedi. Neden: {reason} Faturalar sayfasında inceleyin; düzeltildikten sonra yeniden deneyebilirsiniz."
+                "E-Faturam portalında ve Faturalar sayfasında inceleyin; yeniden gönderim yalnız onayınızla yapılır.",
+            State.ResultUnknown => "Faturalar sayfasında inceleyin.",
+            State.ReviewRequired => "Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
+            State.AdjustmentRequired => "Faturalar sayfasında inceleyin.",
+            _ => "Faturalar sayfasında inceleyin; düzeltildikten sonra yeniden deneyebilirsiniz."
         };
+        return $"{subject}: {why} {next}";
     }
+
+    /// <summary>
+    /// Why an invoice is in its problem state, from its stored fields: the one sentence the bell notice (after the order)
+    /// and the Faturalar row's explanation (InvoiceReviewReasonTexts) both say, so they cannot drift. Starts in lower case.
+    /// </summary>
+    public static string Why(State state, InvoiceStatus status, string? lastErrorCode, string? externalReference, string reason) => state switch
+    {
+        State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) => $"fatura kesildi ama pazaryerine gönderilmedi. Neden: {reason}",
+        State.DeliveryFailed => $"fatura kesildi ama pazaryerine iletilemedi. Neden: {reason}",
+        State.RetriesStopped => $"faturanın pazaryerine otomatik iletim denemeleri durdu. Son neden: {reason}",
+        State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode =>
+            "E-Faturam faturanın durumunu panelin tanımadığı bir değerle bildirdi; faturanın E-Faturam'daki durumu bilinmiyor.",
+        State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
+            $"fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: {reason}",
+        State.ResultUnknown => $"E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason}",
+        State.ReviewRequired => $"fatura E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason}",
+        State.AdjustmentRequired => "sipariş fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade belgesi gerekli.",
+        _ => $"fatura oluşturulamadı, hiçbir fatura kesilmedi. Neden: {reason}"
+    };
 
     public static string ResolvedMessage(State state, string platformName, string orderNumber, string resolution) =>
         $"{platformName} siparişi {orderNumber.Trim()}: {resolution} Önceki bildirim ({Title(state)}) artık geçerli değil.";

@@ -30486,6 +30486,12 @@
               "null",
               "string"
             ]
+          },
+          "reviewReasonHelp": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

@@ -1,0 +1,63 @@
+using MarketplaceHub.Domain;
+using State = MarketplaceHub.Application.InvoiceProblemNoticePolicy.State;
+
+namespace MarketplaceHub.Application;
+
+// Faturalar › İncelenecekler (owner, 29 Nov 2026: "nedenini açıkça söylemiyor"): the row's explanation card, in plain
+// Turkish, of why the row is in the tab (from what the stored data proves) and what the owner does about it. The row's one
+// line (the short reason, also the tab's "Fatura Durumu" option) is the web's reviewReasonLabel (invoice-review-copy.ts);
+// for a problem state the "why" is the bell notice's own sentence (InvoiceProblemNoticePolicy.Why), so the two cannot drift.
+// Only an action the row really offers is named. Never a raw code: an unknown code reads "Ayrıntılar fatura kaydında."
+public static class InvoiceReviewReasonTexts
+{
+    private const string Mark = "Çözüldü Olarak İşaretle";
+
+    /// <summary>The explanation of a reason; null for none. canResend: the row's menu offers "Tekrar Gönder".</summary>
+    public static string? Help(string? reason, InvoiceStatus? status, string? lastErrorCode, string? externalReference, bool canResend)
+    {
+        if (reason is null) return null;
+        foreach (var state in Enum.GetValues<State>())
+        {
+            if (InvoiceProblemNoticePolicy.StateCode(state) != reason || status is not { } invoiceStatus) continue;
+            var why = Sentence(InvoiceProblemNoticePolicy.Why(state, invoiceStatus, lastErrorCode, externalReference, PlainReason(lastErrorCode)));
+            return $"{why} Ne yapmalı: {Next(state, lastErrorCode, canResend)}";
+        }
+        return reason switch
+        {
+            InvoiceReviewPolicy.ShopifyUnconfirmed =>
+                "Shopify siparişi: panelden bu sipariş için fatura kesilmedi ve kayıtlı bir fatura bağlantımız yok; bu yüzden panel siparişin faturalanıp faturalanmadığını bilemiyor. "
+                + $"Ne yapmalı: faturayı başka bir yerde kestiyseniz {Mark}'yi seçin; kesmediyseniz İşlemler menüsündeki Fatura Oluştur ile kesin.",
+            InvoiceReviewPolicy.FullyReturned =>
+                "Siparişin bütün ürünleri fatura kesilmeden iade edildi; bu sipariş için satış faturası kesilmez. "
+                + $"Ne yapmalı: başka bir şey gerekmez; gördüğünüzü belirtmek için {Mark}'yi seçin.",
+            InvoiceReviewPolicy.ReturnDocument =>
+                "Fatura kesildikten sonra siparişin bazı ürünleri iade edildi; kesilen fatura geçerli kalır, iade edilen ürünler için ayrı bir iade belgesi gerekir. "
+                + $"Ne yapmalı: iade belgesini E-Faturam portalında düzenleyin, ardından {Mark}'yi seçin.",
+            _ => null
+        };
+    }
+
+    private static string Next(State state, string? lastErrorCode, bool canResend) => state switch
+    {
+        State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) =>
+            $"nedeni giderin. Sorun fatura tarihinden sonraki {(int)InvoiceMarketplaceAutoDeliveryPolicy.NeverQueuedRecoveryWindow.TotalDays} gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse elle göndermeniz gerekir. Yeni fatura kesilmez.",
+        State.DeliveryFailed =>
+            $"pazaryerinin satıcı panelinde faturaya bakın. Orada görüyorsanız {Mark}'yi seçin{(canResend ? "; yoksa İşlemler menüsündeki Tekrar Gönder ile yeniden iletin" : "")}. Yeni fatura kesilmez.",
+        State.RetriesStopped =>
+            $"pazaryerinin satıcı panelinde faturaya bakın. Orada görüyorsanız {Mark}'yi seçin{(canResend ? "; yoksa İşlemler menüsündeki Tekrar Gönder ile iletin" : "; yoksa nedenini giderin")}.",
+        State.ResultUnknown =>
+            $"E-Faturam portalında faturayı arayın. Kesilmişse {Mark}'yi seçin; kesilmemişse yeniden gönderim yalnız sizin onayınızla açılır.",
+        State.ReviewRequired =>
+            $"faturayı ve nedenini kontrol edin; gerekeni yaptıysanız {Mark}'yi seçin. Yeni fatura kesilmez.",
+        State.AdjustmentRequired =>
+            $"E-Faturam portalında faturayı iptal edin ya da iade belgesini düzenleyin, ardından {Mark}'yi seçin.",
+        _ =>
+            "nedenini düzeltin, ardından İşlemler menüsünden faturayı yeniden deneyin."
+    };
+
+    // The reasons table's sentence, never the bare code of an unknown one.
+    private static string PlainReason(string? code) =>
+        InvoiceProblemNoticePolicy.Reasons.TryGetValue(code?.Trim() ?? string.Empty, out var text) ? text : "Ayrıntılar fatura kaydında.";
+
+    private static string Sentence(string text) => text.Length == 0 ? text : char.ToUpper(text[0], System.Globalization.CultureInfo.GetCultureInfo("tr-TR")) + text[1..];
+}

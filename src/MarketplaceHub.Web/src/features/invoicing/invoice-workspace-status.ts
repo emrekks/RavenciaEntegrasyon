@@ -15,6 +15,17 @@ export const selfRetriedSubmissionStatus = 'FATURA_YENIDEN_DENENECEK'
 
 export type InvoiceWorkspaceStatusTone = 'success' | 'warning' | 'danger' | 'info'
 
+// "Fatura İnceleme Gerekiyor" (the notice's title): an issued invoice that waits for the owner's review.
+export const reviewRequiredDisplayStatus = 'FATURA_INCELEME_GEREKIYOR'
+const refusedLabels = ['FATURA_REDDEDILDI', 'MANUAL_REVIEW', 'REJECTED', 'VALIDATION_FAILED']
+// What a refused/review label shows for each problem state that is not a refusal (display only).
+export const problemDisplayStatus: Record<string, { value: string; tone: InvoiceWorkspaceStatusTone }> = {
+  'result-unknown': { value: 'FATURA_BELIRSIZ', tone: 'warning' },
+  'review-required': { value: reviewRequiredDisplayStatus, tone: 'warning' },
+  'delivery-failed': { value: 'FATURA_PLATFORMA_AKTARILMADI', tone: 'danger' },
+  'retries-stopped': { value: 'FATURA_PLATFORMA_AKTARILMADI', tone: 'danger' }
+}
+
 export function isInvoiceFailureStatus(value: string | null | undefined) {
   return ['FATURA_REDDEDILDI', 'FATURA_PLATFORMA_AKTARILMADI', 'REJECTED', 'VALIDATION_FAILED', 'MANUAL_REVIEW', 'MARKETPLACE_FAILED'].includes(value?.trim().toUpperCase() ?? '')
 }
@@ -31,7 +42,10 @@ export function invoiceWorkspaceStatus(item: InvoiceWorkspaceStatusInput): { val
   if (item.invoiceStatus === 'FATURA_PLATFORMA_AKTARILMADI' && item.fiscalStatus?.toUpperCase() === 'ACCEPTED' && !item.invoiceErrorCode) return { value: 'FATURA_ISLENIYOR', tone: 'info' }
   // Display only, as the server's filter (InvoicingBillingService.WorkspaceInvoiceDisplayStatus): a "refused" row whose
   // outcome is unknown reads as its notice does, and a submission a job retries by itself is not "Oluşturulamadı".
-  if (item.invoiceStatus === 'FATURA_REDDEDILDI' && item.invoiceProblem === 'result-unknown') return { value: 'FATURA_BELIRSIZ', tone: 'warning' }
+  // Review 29 Nov 2026: a "refused"/review label never contradicts the row's problem state (an issued invoice in review is not
+  // "Oluşturulamadı"); the server's filter reads the same rule (InvoicingBillingService.ProblemDisplayLabel).
+  const problemShown = refusedLabels.includes(item.invoiceStatus) && item.invoiceProblem ? problemDisplayStatus[item.invoiceProblem] : undefined
+  if (problemShown) return problemShown
   if (item.invoiceStatus === 'FATURA_REDDEDILDI' && item.fiscalStatus?.toUpperCase() === 'SUBMITTING' && !item.invoiceProblem) return { value: selfRetriedSubmissionStatus, tone: 'info' }
   // A failed invoice the operator can create again keeps reading "Fatura Bekliyor", as before.
   if (isInvoiceFailureStatus(item.invoiceStatus) && !item.canCreateInvoice) return { value: item.invoiceStatus, tone: 'danger' }

@@ -236,7 +236,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   it('offers the bulk mark and its undo on the İncelenecekler tab only, for the rows they fit', async () => {
     const base = { ...invoiceFixtures[2], invoiceId: 'invoice-r', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false }
     const rows = [
-      { ...base, id: 'inv-b1', orderId: 'order-b1', packageId: 'ty-package-b1', orderNumber: 'TY-BLK1', reviewReason: 'adjustment-required', reviewKey: 'adjustment-required:X', reviewMark: null },
+      { ...base, id: 'inv-b1', orderId: 'order-b1', packageId: 'ty-package-b1', orderNumber: 'TY-BLK1', reviewReason: 'adjustment-required', reviewKey: 'adjustment-required:X', reviewReasonHelp: 'Sipariş iptal edildi. Ne yapmalı: faturayı iptal edin.', reviewMark: null },
       { ...base, id: 'inv-b2', orderId: 'order-b2', packageId: 'ty-package-b2', orderNumber: 'TY-BLK2', reviewReason: 'adjustment-required', reviewMark: { packageId: 'ty-package-b2', reasonKey: 'adjustment-required:X', note: null, markedByName: null, markedAt: '2026-11-20T09:15:00Z' } }
     ]
     invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
@@ -253,8 +253,14 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       await settle()
       // Inside İncelenecekler every row says why it is there, in visible text.
       const reason = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))?.querySelector('.invoice-review-reason')?.textContent
-      expect(reason('TY-BLK1')).toBe('İnceleme Nedeni: Düzeltme Gerekiyor')
-      expect(reason('TY-BLK2')).toBe('İnceleme Nedeni: Düzeltme Gerekiyor')
+      expect(reason('TY-BLK1')).toBe('Faturadan Sonra İptal ya da İade')
+      expect(reason('TY-BLK2')).toBe('Faturadan Sonra İptal ya da İade')
+      // The full why and what to do open from the line (hover, focus or a tap), not repeated as a second line.
+      const reasonLine = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes('TY-BLK1'))!.querySelector<HTMLElement>('.invoice-review-reason')!
+      act(() => reasonLine.focus())
+      await settle()
+      expect(document.body.textContent).toContain('Sipariş iptal edildi. Ne yapmalı: faturayı iptal edin.')
+      expect(container.textContent).not.toContain('İnceleme Nedeni')
       pickAll()
       await settle()
       expect(toolbar()).toContain('Çözüldü Olarak İşaretle (1)')
@@ -427,7 +433,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     const rows = [
       { ...base, id: 'inv-r', orderId: 'order-r', packageId: 'ty-package-r', orderNumber: 'TY-RATE', fiscalStatus: 'SUBMITTING', invoiceErrorCode: 'EFATURAM_RATE_LIMITED', invoiceProblem: null },
       { ...base, id: 'inv-u', orderId: 'order-u', packageId: 'ty-package-u', orderNumber: 'TY-UNKN', fiscalStatus: 'MANUAL_REVIEW', invoiceErrorCode: 'EFATURAM_CONTRACT_VIOLATION', invoiceProblem: 'result-unknown' },
-      { ...base, id: 'inv-c', orderId: 'order-c', packageId: 'ty-package-c', orderNumber: 'TY-REFU', fiscalStatus: 'REJECTED', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceProblem: 'creation-refused' }
+      { ...base, id: 'inv-c', orderId: 'order-c', packageId: 'ty-package-c', orderNumber: 'TY-REFU', fiscalStatus: 'REJECTED', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceProblem: 'creation-refused' },
+      { ...base, id: 'inv-v', orderId: 'order-v', packageId: 'ty-package-v', orderNumber: 'TY-REVQ', fiscalStatus: 'MANUAL_REVIEW', invoiceErrorCode: 'PLATFORM_INVOICE_ALREADY_PRESENT', invoiceProblem: 'review-required' }
     ]
     invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
     try {
@@ -438,6 +445,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(status('TY-RATE')).toBe('Fatura İşleniyor (Otomatik Yeniden Denenecek)')
       expect(status('TY-UNKN')).toBe('Fatura Sonucu Belirsiz')
       expect(status('TY-REFU')).toBe('Fatura Oluşturulamadı')
+      // An issued invoice waiting for review is not "Oluşturulamadı" (display only).
+      expect(status('TY-REVQ')).toBe('Fatura İnceleme Gerekiyor')
       const menu = (number: string) => {
         act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
         const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).map(item => [item.textContent, item.disabled] as const)
@@ -448,6 +457,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(refused.length).toBeGreaterThan(0)
       expect(menu('TY-RATE')).toEqual(refused)
       expect(menu('TY-UNKN')).toEqual(refused)
+      expect(menu('TY-REVQ')).toEqual(refused)
     } finally {
       invoiceFixtures.splice(-rows.length, rows.length)
     }

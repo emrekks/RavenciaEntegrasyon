@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { handSetInvoiceStatusPlatforms, localValidationNotice, platformInvoiceCheckAvailable, platformInvoiceCheckUnavailableReason, invoiceAwaitsProviderAnswer, invoiceConfirmResultLabel, invoiceReopenNote, invoiceDetailActionLabel, invoiceEnvironmentLabel, invoiceErrorText, invoiceTypeLabel, manualDeliveryIdempotencyKey, taxpayerStatusLabel, providerAnswerAwaitedStatus, workspaceInvoiceStatusFilterLabel } from './invoice-copy'
-import { invoiceStatusFilterOptionLabel } from './invoice-review-copy'
+import { invoiceStatusFilterOptionLabel, reviewReasonLabel, reviewReasonLabels, reviewReasonTable } from './invoice-review-copy'
+import { invoiceWorkspaceStatus } from './invoice-workspace-status'
 import { reviewMarkFeedback } from './InvoiceReviewMark'
 import { invoiceGlyphKind } from '../../shared/ui/invoice-state-glyph'
 
@@ -74,12 +75,55 @@ describe('invoice copy', () => {
   })
 
   it('names İncelenecekler reasons and the marked rows in its Fatura Durumu filter', () => {
-    expect(invoiceStatusFilterOptionLabel('REVIEW:delivery-failed')).toBe('Fatura İletilemedi')
-    expect(invoiceStatusFilterOptionLabel('REVIEW:shopify-unconfirmed')).toBe('İncelenecek')
-    expect(invoiceStatusFilterOptionLabel('REVIEW:fully-returned')).toBe('İade Edildi, Fatura Kesilmez')
-    expect(invoiceStatusFilterOptionLabel('REVIEW:return-document')).toBe('İade Belgesi Gerekli')
+    // The options read as the rows' one-line reasons.
+    for (const [reason, label] of Object.entries(reviewReasonLabels)) expect(invoiceStatusFilterOptionLabel(`REVIEW:${reason}`)).toBe(label)
+    expect(invoiceStatusFilterOptionLabel('REVIEW:shopify-unconfirmed')).toBe('Faturalandığı Bilinmiyor')
     expect(invoiceStatusFilterOptionLabel('REVIEW_MARKED')).toBe('Çözüldü Olarak İşaretlenenler')
     expect(invoiceStatusFilterOptionLabel('FATURA_DUZELTME_GEREKLI')).toBe('Düzeltme Gerekiyor')
+  })
+
+  // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): a reason never repeats a status label and never shows a raw code.
+  it('gives every İncelenecekler reason a line of its own, not a status label and not a code', () => {
+    const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'fully-returned', 'return-document']
+    expect(Object.keys(reviewReasonLabels).toSorted()).toEqual(reasons.toSorted())
+    const statuses = ['FATURA_PLATFORMA_AKTARILMADI', 'FATURA_BELIRSIZ', 'FATURA_REDDEDILDI', 'FATURA_DUZELTME_GEREKLI', 'FATURA_INCELENECEK', 'IADE_EDILDI_FATURA_KESILMEZ', 'FATURA_KESILDI', 'FATURA_KONTROLDE', 'FATURA_BEKLIYOR', 'MANUAL_REVIEW', 'REJECTED', 'MARKETPLACE_FAILED']
+    const statusLabels = new Set(statuses.flatMap(status => [invoiceStatusLabel(status), workspaceInvoiceStatusFilterLabel(status)]).map(label => label.toLocaleLowerCase('tr-TR')))
+    for (const label of ['İncelenecek', 'İade Belgesi Gerekli', 'İletim Denemeleri Durdu', 'Fatura İnceleme Gerekiyor']) statusLabels.add(label.toLocaleLowerCase('tr-TR'))
+    for (const reason of reasons) {
+      const line = reviewReasonLabel(reason)
+      expect(statusLabels.has(line.toLocaleLowerCase('tr-TR')), `${reason}: ${line}`).toBe(false)
+      expect(line).not.toMatch(/\b[A-Z]{2,}_[A-Z0-9_]{3,}\b/)
+      expect(line.length).toBeLessThanOrEqual(36)
+    }
+  })
+
+  // Review 29 Nov 2026: the row's status and its reason come from one table and never contradict each other.
+  it('pairs each reason with a status that agrees with it', () => {
+    const pairs = Object.fromEntries(Object.entries(reviewReasonTable).map(([key, row]) => [key, [invoiceStatusLabel(row.status), row.reason]]))
+    expect(pairs).toEqual({
+      'delivery-failed': ['Fatura İletilemedi', 'Kesildi, Pazaryerine Ulaşmadı'],
+      'retries-stopped': ['Fatura İletilemedi', 'Otomatik Gönderim Denemeleri Bitti'],
+      'result-unknown': ['Fatura Sonucu Belirsiz', 'Kesilip Kesilmediği Netleşmedi'],
+      'review-required': ['Fatura İnceleme Gerekiyor', 'Kesildi, İncelemeniz Bekleniyor'],
+      'adjustment-required': ['Fatura Düzeltme Gerekli', 'Faturadan Sonra İptal ya da İade'],
+      'creation-refused': ['Fatura Oluşturulamadı', 'Hiçbir Fatura Kesilmedi'],
+      'shopify-unconfirmed': ['İncelenecek', 'Faturalandığı Bilinmiyor'],
+      'fully-returned': ['İade Edildi, Fatura Kesilmez', 'Fatura Öncesi Tamamı İade Edildi'],
+      'return-document': ['Faturası Mevcut', 'Faturalı Ürünler İade Edildi']
+    })
+    const notCreated = /Oluşturulamadı|Kesilmedi|Kesilmez/
+    const created = /^Kesildi|Faturası Mevcut|Faturalı|Faturadan Sonra|İletilemedi/
+    for (const [reason, [label, line]] of Object.entries(pairs)) {
+      const says = `${label} · ${line}`
+      expect(notCreated.test(says) && created.test(label) || notCreated.test(label) && created.test(line), `${reason}: ${says}`).toBe(false)
+    }
+    // The row shows exactly the table's status for a refused/review label in each problem state (display only).
+    for (const raw of ['FATURA_REDDEDILDI', 'MANUAL_REVIEW']) {
+      for (const problem of ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required']) {
+        expect(invoiceWorkspaceStatus({ invoiceStatus: raw, canCreateInvoice: false, invoiceProblem: problem }).value, `${raw} ${problem}`).toBe(reviewReasonTable[problem].status)
+      }
+      expect(invoiceWorkspaceStatus({ invoiceStatus: raw, canCreateInvoice: false, invoiceProblem: 'creation-refused' }).value).toBe(raw)
+    }
   })
 
   it('tells the owner which rows moved on since he looked, instead of marking them', () => {

@@ -134,6 +134,8 @@ export function invoiceStatusLabel(value: string | null | undefined) {
   if (normalized === 'FATURA_INCELENECEK') return 'İncelenecek'
   // Issued at E-Faturam and stopped for review (the marketplace may already show an invoice): not a refusal.
   if (normalized === 'FATURA_INCELEME_GEREKLI') return 'İnceleme Gerekli'
+  // The Faturalar row's display of the same state (invoice-workspace-status.ts), as its bell notice's title.
+  if (normalized === 'FATURA_INCELEME_GEREKIYOR') return 'Fatura İnceleme Gerekiyor'
   if (['ADJUSTMENT_REQUIRED', 'FATURA_DUZELTME_GEREKLI'].includes(normalized)) return 'Fatura Düzeltme Gerekli'
   // Every unit came back before an invoice was issued: no sale invoice is due (owner's rule of 6 Nov 2026).
   if (normalized === fullyReturnedNoInvoiceStatus) return 'İade Edildi, Fatura Kesilmez'
@@ -151,7 +153,7 @@ export function invoiceStatusTone(value: string | null | undefined): InvoiceStat
   const normalized = value?.trim().toUpperCase() ?? ''
   if (['FATURA_BEKLIYOR', 'PENDING', 'DRAFT'].includes(normalized)) return 'warning'
   if (['FATURA_ISLENIYOR', 'FATURA_PLATFORMA_BEKLIYOR', 'PROCESSING', 'SUBMITTING', 'SUBMITTED', 'MARKETPLACE_PENDING', 'READY', 'ACCEPTED'].includes(normalized)) return 'info'
-  if (['FATURA_BELIRSIZ', 'UNKNOWN_RESULT', 'FATURA_CEVAP_BEKLENIYOR', 'ADJUSTMENT_REQUIRED', 'FATURA_DUZELTME_GEREKLI', 'FATURA_DOGRULANAMADI', 'FATURA_INCELENECEK', 'FATURA_INCELEME_GEREKLI'].includes(normalized)) return 'warning'
+  if (['FATURA_BELIRSIZ', 'UNKNOWN_RESULT', 'FATURA_CEVAP_BEKLENIYOR', 'ADJUSTMENT_REQUIRED', 'FATURA_DUZELTME_GEREKLI', 'FATURA_DOGRULANAMADI', 'FATURA_INCELENECEK', 'FATURA_INCELEME_GEREKLI', 'FATURA_INCELEME_GEREKIYOR'].includes(normalized)) return 'warning'
   if (['FATURA_REDDEDILDI', 'REJECTED', 'VALIDATION_FAILED', 'MARKETPLACE_FAILED', 'MANUAL_REVIEW', 'FATURA_PLATFORMA_AKTARILMADI'].includes(normalized)) return 'danger'
   if (['FATURA_IPTAL', 'CANCELLED', 'CANCELLED_LOCAL'].includes(normalized)) return 'neutral'
   if (['FATURA_YUKLENDI', 'FATURA_KESILDI', 'FATURA_KONTROLDE', 'COMPLETED'].includes(normalized)) return 'success'
