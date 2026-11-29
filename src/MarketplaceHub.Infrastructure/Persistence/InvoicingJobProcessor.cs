@@ -2675,6 +2675,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
     private async Task QueueDeliveryRetry(Guid tenantId, InvoiceDeliveryRetryReader.Entry entry, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.SingleAsync(item => item.TenantId == tenantId && item.Id == entry.InvoiceId, cancellationToken);
+        var (attemptsBefore, nextBefore) = (invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt);
         InvoiceDeliveryRetryReader.RecordAutomaticAttempt(invoice, now);
         var retryKey = $"delivery-retry:{invoice.DeliveryRetryAttempts}:{now.ToUnixTimeSeconds()}";
         var correlationId = $"invoice-delivery-retry:{invoice.Id:N}:{invoice.DeliveryRetryAttempts}";
@@ -2688,6 +2689,12 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                 .Where(document => document.TenantId == tenantId && document.InvoiceId == invoice.Id && document.PermanentUrl != null)
                 .OrderByDescending(document => document.CreatedAt).Select(document => document.PermanentUrl).FirstAsync(cancellationToken);
             await QueueMarketplaceDeliveryAfterDocument(tenantId, invoice, permanentUrl, correlationId, cancellationToken, retryKey);
+            // A delivery not queued because the marketplace connection is passive (or not live) sent nothing: it does not use
+            // one of the automatic attempts (owner, 29 Nov 2026). The skip itself stays as before (its code on the invoice,
+            // no automatic attempt after it; the owner's "Tekrar Gönder" sends it).
+            if (invoice.LastErrorCode == InvoiceMarketplaceAutoDeliveryPolicy.ConnectionNotLiveCode
+                && !db.IntegrationJobs.Local.Any(job => job.TenantId == tenantId && job.JobType == InvoicingJobTypes.MarketplaceDelivery && job.PayloadJson.Contains(invoice.Id.ToString())))
+                (invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt) = (attemptsBefore, nextBefore);
         }
     }
 

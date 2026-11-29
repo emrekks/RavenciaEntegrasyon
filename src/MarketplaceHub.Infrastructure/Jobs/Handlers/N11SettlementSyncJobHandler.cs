@@ -83,6 +83,14 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
             .Where(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId)
             .MinAsync(x => (DateTimeOffset?)x.OrderedAt, cancellationToken);
         var cursor = await BackfillCursorAsync(request, cancellationToken);
+        // A pause longer than LookbackDays (a passive connection): the days settled meanwhile lie between the regular
+        // list and the oldest day the history read reached, so neither read lists them. The history read walks down from
+        // the regular list again (days already read are skipped; listing costs one call per window), once per gap.
+        if (cursor is not null && RewalkAfterGap(await HepsiburadaFinanceSyncJobHandler.LastFinanceSuccessAsync(db, request.TenantId, request.ConnectionId, cancellationToken), lookback, cursor.LastSuccessAt))
+        {
+            cursor.LastModifiedWatermark = null;
+            cursor.Version++;
+        }
         var reached = cursor?.LastModifiedWatermark is { } watermark ? PayoutBuilder.Day(watermark) : (DateOnly?)null;
         if (NextBackfillWindow(reached, lookback, oldestOrder is { } oldest ? PayoutBuilder.Day(oldest) : null, Setting("BackfillDays", 45, 1, 75)) is not { } window)
             return false;
@@ -129,6 +137,11 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
 
     private Task<SyncCursor?> BackfillCursorAsync(JobRequest request, CancellationToken cancellationToken) =>
         db.SyncCursors.SingleOrDefaultAsync(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.ResourceType == BackfillResource, cancellationToken);
+
+    // The last completed settlement read is older than the regular list's first day, and the history read has not run
+    // since (a slice of it sets its own LastSuccessAt, so a re-walk under way is never restarted).
+    internal static bool RewalkAfterGap(DateTimeOffset? lastFinanceSuccess, DateOnly lookback, DateTimeOffset? backfillLastSuccess) =>
+        lastFinanceSuccess is { } last && PayoutBuilder.Day(last) < lookback && (backfillLastSuccess is null || backfillLastSuccess <= last);
 
     internal sealed record BackfillWindow(DateOnly Start, DateOnly End, bool Last);
 

@@ -140,7 +140,8 @@ export function startNotificationCenterSink(send: (path: string, body: unknown) 
   }
   const sink: NotificationSink = {
     // Background notices (attention:…), new-order and cancelled-order notices (new-orders:…, cancelled-orders:…), job alerts
-    // (job-alert:…) and invoice problem notices (invoice-problem:…) are the server's to record; the rest is this person's own.
+    // (job-alert:…), catch-up notices (connection-catchup:…) and invoice problem notices (invoice-problem:…) are the
+    // server's to record (isServerNoticeKey); the rest is this person's own.
     saved: notification => { if (notification.id.startsWith('attention:') || isServerNoticeKey(notification.id)) return; pending.saves.set(notification.id, centerInput(notification)); schedule() },
     read: ids => { ids.forEach(id => pending.read.add(id)); schedule() },
     dismissed: ids => { ids.forEach(id => pending.dismissed.add(id)); schedule() }

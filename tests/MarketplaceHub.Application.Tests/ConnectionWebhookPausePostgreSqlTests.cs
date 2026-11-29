@@ -56,6 +56,13 @@ public sealed class ConnectionWebhookPausePostgreSqlTests(PostgreSqlTenantIsolat
                 Assert.DoesNotContain(subscriptions, x => x.Status == InstantNotificationService.PausedStatus);
                 // The activation's catch-up read (the bootstrap with the full order recovery) is queued as before.
                 Assert.True(await db.IntegrationJobs.AnyAsync(x => x.TenantId == context.TenantId && x.JobDedupKey.StartsWith(MarketplaceJobTypes.ActivationBootstrapPrefix)));
+                // The pause's customer questions are read at once too (29 Nov 2026), under the activation's own reads key:
+                // never the activation-bootstrap prefix, which holds the incremental order reads back while it has an open job.
+                var questionRead = await db.IntegrationJobs.SingleAsync(x => x.TenantId == context.TenantId && x.JobType == MarketplaceJobTypes.QuestionSync);
+                Assert.StartsWith($"{ReactivationCatchUpPolicy.ReadsPrefix}{context.ConnectionId:N}:", questionRead.JobDedupKey, StringComparison.Ordinal);
+                Assert.EndsWith(":questions", questionRead.JobDedupKey, StringComparison.Ordinal);
+                // And the pause snapshot the catch-up note compares with.
+                Assert.True(await db.SyncCursors.AnyAsync(x => x.TenantId == context.TenantId && x.ResourceType == ReactivationCatchUpPolicy.PauseResource && x.OpaqueCursor != null));
             }
         }
         finally

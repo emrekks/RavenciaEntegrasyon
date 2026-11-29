@@ -38,7 +38,9 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
             return new(JobExecutionResult.Blocked("HEPSIBURADA_FINANCE_PRODUCTION_ONLY", "Muhasebe okuması yalnız canlı (production) Hepsiburada mağazasında çalışır."), new());
 
         var now = timeProvider.GetUtcNow().ToUniversalTime();
-        var back = now.AddDays(-Setting("LookbackDays", 60, 1, 180));
+        // After a gap longer than the window (a passive connection, a long outage) the run goes back to a day before the
+        // last successful finance read, never past FinanceGapPolicy.MaximumLookbackDays (Hepsiburada documents no oldest day).
+        var back = FinanceGapPolicy.Since(now, Setting("LookbackDays", 60, 1, FinanceGapPolicy.MaximumLookbackDays), await LastFinanceSuccessAsync(db, request.TenantId, request.ConnectionId, cancellationToken));
         var context = new AdapterContext(request.TenantId, request.ConnectionId, request.CorrelationId, $"hepsiburada-finance:{request.ConnectionId:N}", now.AddMinutes(10), Operation: IntegrationOperation.Automatic);
         var requests = 0;
         var records = new Dictionary<string, RemoteFinanceRecord>(StringComparer.Ordinal);
@@ -157,6 +159,14 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
     };
 
     internal static string FailureKey(Guid connectionId) => $"hepsiburada-finance:{connectionId:N}";
+
+    // The last completed finance read of the connection (the FINANCE cursor the job processor keeps; this run's own
+    // completion is recorded after it returns). Shared with the Pazarama and n11 finance reads.
+    internal static Task<DateTimeOffset?> LastFinanceSuccessAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.SyncCursors.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "FINANCE")
+            .Select(x => x.LastSuccessAt)
+            .FirstOrDefaultAsync(cancellationToken);
 
     private async Task<JobOutcome> FailAsync(JobRequest request, AdapterError error, DateTimeOffset now, JobTelemetry telemetry, CancellationToken cancellationToken)
     {

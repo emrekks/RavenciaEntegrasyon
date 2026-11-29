@@ -163,6 +163,11 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
     "Arşiv Ürünlerini Dahil Et" (the API forced it on before 12 Nov 2026). No reference read. "Eşlenen X · Zaten eşli Y
     · Panelde karşılığı yok Z · Çakışma W".
 - Questions: default from now − 7 days; ≤ 14 days per request, page ≤ 50, older ranges silently trimmed.
+  Exactly: "Bu süreyi aşan isteklerde endDate otomatik olarak startDate + 2 hafta şeklinde ayarlanır"; no oldest
+  date is documented (offline `trendyol-api-son.md` "Müşteri Sorularını Çekme", ~7351 and ~7490). Since 29 Nov 2026 a
+  question read whose last success is older than its 14-day live window (passive connection, outage) reads from a day
+  before that success in 14-day windows, never past PlatformHistoryLimits (3 months, the panel's own cap)
+  (`MarketplaceQuestionService.CatchUpStart`, cursor `QUESTIONS_CATCH_UP`).
 
 ## Time
 Docs: stream epochs are GMT+3; claims `claimDate` is GMT (+3 h to match the panel). Code uses plain UTC epochs on

@@ -31,7 +31,12 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             return new(JobExecutionResult.Blocked("PAZARAMA_FINANCE_PRODUCTION_ONLY", "Finans okuması yalnız canlı (production) Pazarama mağazasında çalışır."), new());
 
         var now = timeProvider.GetUtcNow().ToUniversalTime();
-        var since = now.AddDays(-Setting("LookbackDays", 60, 1, 180));
+        // After a gap longer than the window the orders back to a day before the last successful finance read are asked
+        // too (the activation's order read has stored them), never past FinanceGapPolicy.MaximumLookbackDays; the run still
+        // asks for OrdersPerRun orders at most (Due), so the wider set is worked through over several runs.
+        var lookbackDays = Setting("LookbackDays", 60, 1, FinanceGapPolicy.MaximumLookbackDays);
+        var fixedStart = now.AddDays(-lookbackDays);
+        var since = FinanceGapPolicy.Since(now, lookbackDays, await HepsiburadaFinanceSyncJobHandler.LastFinanceSuccessAsync(db, request.TenantId, request.ConnectionId, cancellationToken));
         var orders = await db.Orders.AsNoTracking()
             .Where(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.OrderedAt >= since && x.DerivedStatus != "CANCELLED")
             .Select(x => new { x.OrderNumber, x.OrderedAt })
@@ -42,7 +47,10 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             .ToListAsync(cancellationToken);
         var refreshed = stored.GroupBy(x => x.OrderNumber!, StringComparer.Ordinal)
             .ToDictionary(x => x.Key, x => x.Min(row => row.UpdatedAt), StringComparer.Ordinal);
-        var due = Due(orders.Select(x => (x.OrderNumber, x.OrderedAt)), refreshed, Setting("OrdersPerRun", 100, 1, 500), Rotation(now));
+        // A widened run goes on in slices within the same six hours: its rotation also moves with the gap orders read so far,
+        // so a slice asks the next block of unread orders instead of the same idle ones again.
+        var rotation = Rotation(now) + (since < fixedStart ? orders.Count(x => x.OrderedAt < fixedStart && refreshed.ContainsKey(x.OrderNumber)) : 0);
+        var due = Due(orders.Select(x => (x.OrderNumber, x.OrderedAt)), refreshed, Setting("OrdersPerRun", 100, 1, 500), rotation);
 
         var context = new AdapterContext(request.TenantId, request.ConnectionId, request.CorrelationId, $"pazarama-finance:{request.ConnectionId:N}", now.AddMinutes(10), Operation: IntegrationOperation.Automatic);
         int requests = 0, received = 0, inserted = 0, updated = 0;
@@ -118,6 +126,13 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             issue.ResolvedAt = now;
         }
         await db.SaveChangesAsync(cancellationToken);
+        // A widened run is a slice while orders of the gap (older than the fixed window) are still unread and this slice
+        // stored movements for some: the last success stays where it was, so the next slice keeps the wide range. An order
+        // Pazarama answers without a movement stays unread and never keeps the run going on its own.
+        var dueNumbers = due.Select(x => x.OrderNumber).ToHashSet(StringComparer.Ordinal);
+        if (since < fixedStart && inserted > 0
+            && orders.Any(x => x.OrderedAt < fixedStart && !refreshed.ContainsKey(x.OrderNumber) && !dueNumbers.Contains(x.OrderNumber)))
+            return new(JobExecutionResult.Continue("Pazarama pasif dönem finans hareketleri okunuyor; sonraki siparişler birkaç saniye içinde okunacak."), new(requests, received, inserted, updated, inserted + updated, failed.Count));
         return new(JobExecutionResult.Success(), new(requests, received, inserted, updated, inserted + updated, failed.Count));
     }
 

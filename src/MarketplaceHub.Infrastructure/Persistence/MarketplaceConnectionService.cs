@@ -566,7 +566,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         if (queueActivationBootstrap)
         {
             await CancelScheduledSyncsAsync(tenantId, id, cancellationToken);
-            QueueActivationBootstrap(tenantId, connection);
+            await QueueActivationBootstrapAsync(tenantId, connection, cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
         var webhookNotice = await ConnectionWebhookAsync(connection, active, cancellationToken);
@@ -956,7 +956,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             Jobs.JobStateMachine.Cancel(db, job, now, code: null, summary: null, Jobs.JobEvent.None);
         Jobs.JobStateMachine.PublishBulk(db, tenantId, now, JobStatus.Cancelled, jobs.Count);
     }
-    private void QueueActivationBootstrap(Guid tenantId, PlatformConnection connection)
+    private async Task QueueActivationBootstrapAsync(Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken)
     {
         var prefix = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}:";
         var correlationId = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{connection.Version}";
@@ -964,6 +964,63 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             || ShouldBootstrapHepsiburadaCatalogReferences(connection.Environment, configuration[$"{HepsiburadaOptions.SectionName}:ProductionCatalogBaseAddress"]);
         foreach (var item in CreateInitialDataSyncPlan(connection.PlatformCode, connection.Id, includeHepsiburadaCatalog))
             AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{prefix}{item.KeySuffix}", item.PayloadJson, correlationId);
+        // The pause's customer questions and payouts are read at once too (reads only), under a key of their own: the
+        // activation-bootstrap prefix holds the incremental order reads back while any of its jobs is open, and a question
+        // or finance read waiting on a quota must never delay new orders. The question read goes back to its last success
+        // (MarketplaceQuestionService.CatchUpStart), the finance read too (FinanceGapPolicy, n11 RewalkAfterGap).
+        var readsPrefix = $"{ReactivationCatchUpPolicy.ReadsPrefix}{connection.Id:N}:{connection.Version}:";
+        foreach (var item in ActivationReads(connection.PlatformCode, connection.Environment, connection.Id))
+            AddBootstrapJob(tenantId, connection.Id, item.JobType, $"{readsPrefix}{item.KeySuffix}", item.PayloadJson, correlationId);
+        await SnapshotPauseAsync(tenantId, connection, cancellationToken);
+    }
+
+    // What the catch-up note compares with (ReactivationCatchUpNotice): each data kind's last successful read before this
+    // activation, kept on a cursor row of its own because the reads move those cursors right after.
+    private async Task SnapshotPauseAsync(Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken)
+    {
+        var cursors = await db.SyncCursors.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && (x.ResourceType == "ORDERS_HOT" || x.ResourceType == "RETURNS" || x.ResourceType == "FINANCE"))
+            .Select(x => new { x.ResourceType, x.LastSuccessAt })
+            .ToListAsync(cancellationToken);
+        var questions = await db.MarketplaceQuestionSyncStates.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connection.Id)
+            .Select(x => x.LastSuccessAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        DateTimeOffset? Of(string resource) => cursors.FirstOrDefault(x => x.ResourceType == resource)?.LastSuccessAt;
+        var snapshot = new ReactivationPause(connection.Version, connection.DisabledAt, Of("ORDERS_HOT"), Of("RETURNS"), questions, Of("FINANCE"));
+        var row = await db.SyncCursors.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connection.Id && x.ResourceType == ReactivationCatchUpPolicy.PauseResource, cancellationToken);
+        if (row is null)
+        {
+            row = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, ResourceType = ReactivationCatchUpPolicy.PauseResource, Version = 1 };
+            db.SyncCursors.Add(row);
+        }
+        row.OpaqueCursor = ReactivationCatchUpPolicy.Serialize(snapshot);
+        row.LastAttemptAt = timeProvider.GetUtcNow();
+        // Open (LastSuccessAt null) until the note is final or the activation is abandoned; LastSliceAt marks a written
+        // "still running" note. A new activation replaces an earlier one that never got its note.
+        row.LastSuccessAt = null;
+        row.LastSliceAt = null;
+        row.Version++;
+    }
+
+    internal static IReadOnlyList<InitialDataSyncJobPlanItem> ActivationReads(string platformCode, string? environment, Guid connectionId)
+    {
+        var platform = platformCode.Trim().ToUpperInvariant();
+        var reads = new List<InitialDataSyncJobPlanItem>();
+        if (platform is "TRENDYOL" or "HEPSIBURADA" or "N11" or "PAZARAMA")
+            reads.Add(new(MarketplaceJobTypes.QuestionSync, "questions", JsonSerializer.Serialize(new { connectionId, kind = (string?)null })));
+        // The finance reads run on production stores only (each handler refuses the others).
+        var finance = platform switch
+        {
+            "TRENDYOL" => MarketplaceJobTypes.TrendyolFinanceSync,
+            "HEPSIBURADA" => MarketplaceJobTypes.HepsiburadaFinanceSync,
+            "N11" => MarketplaceJobTypes.N11SettlementSync,
+            "PAZARAMA" => MarketplaceJobTypes.PazaramaFinanceSync,
+            _ => null
+        };
+        if (finance is not null && string.Equals(environment, "PRODUCTION", StringComparison.OrdinalIgnoreCase))
+            reads.Add(new(finance, "finance", JsonSerializer.Serialize(new { connectionId })));
+        return reads;
     }
 
     internal sealed record InitialDataSyncJobPlanItem(string JobType, string KeySuffix, string PayloadJson);

@@ -121,6 +121,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     if (directResult.Succeeded)
                     {
                         if (telemetryResource is not null) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);
+                        await RecordReactivationCatchUpAsync(tenantId, connectionId.Value, jobId, currentJobIsBootstrap);
                         return directResult;
                     }
                     run.FailedCount++;
@@ -136,6 +137,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     else await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, "F3_JOB_REJECTED", cancellationToken);
                 }
                 if (succeeded) await RecordReadProgressAsync(tenantId, jobId, jobType, cancellationToken);
+                if (succeeded) await RecordReactivationCatchUpAsync(tenantId, connectionId.Value, jobId, currentJobIsBootstrap);
                 return succeeded ? JobExecutionResult.Success() : JobExecutionResult.Blocked("F3_JOB_REJECTED", "Job payload, capability or current entity state did not permit the operation.");
             }
             catch (JobProcessingException exception) when (exception.Result.Continues)
@@ -206,6 +208,21 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
             run.PartlyCancelledOrderIdsByConnection.Clear();
             // Transitions whose save never succeeded are not announced.
             run.PendingOrderNotices.Clear();
+        }
+    }
+
+    // The last read of a re-activation that ends successfully leaves the "Pasif Dönem Okuması Tamamlandı" notice
+    // (ReactivationCatchUpNotice). A notice is never worth failing a read for: any failure is logged and the run stands.
+    internal async Task RecordReactivationCatchUpAsync(Guid tenantId, Guid connectionId, Guid? jobId, bool bootstrapJob)
+    {
+        if (!bootstrapJob || jobId is not { } id) return;
+        try
+        {
+            await ReactivationCatchUpNotice.RecordForJobAsync(db, tenantId, connectionId, id, CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning(exception, "The re-activation catch-up notice could not be recorded");
         }
     }
 

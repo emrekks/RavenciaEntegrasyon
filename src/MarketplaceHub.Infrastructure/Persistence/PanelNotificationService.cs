@@ -135,6 +135,13 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(CancelledOrderNoticePolicy.ListLimit)
             .ToListAsync(cancellationToken);
+        // "Pasif Dönem Okuması Tamamlandı" (ReactivationCatchUpPolicy, "connection-catchup:"): one per re-activation.
+        var catchUpPattern = $"{CatalogService.EscapeLike(ReactivationCatchUpPolicy.KeyPrefix)}%";
+        var catchUps = await Visible(tenantId, userId).AsNoTracking()
+            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, catchUpPattern, LikeEscape))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(NewOrderNoticePolicy.ListLimit)
+            .ToListAsync(cancellationToken);
         // The invoice problem notices (InvoiceProblemNoticePolicy, "invoice-problem:"), open or closed, with a limit of their own.
         var invoicePattern = $"{CatalogService.EscapeLike(InvoiceProblemNoticePolicy.KeyPrefix)}%";
         var invoices = await Visible(tenantId, userId).AsNoTracking()
@@ -142,7 +149,7 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(InvoiceProblemNoticePolicy.ListLimit)
             .ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).Concat(cancelled).Concat(invoices).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
+        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
     }
 
     private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)

@@ -61,7 +61,13 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   order matched a worker outage, none a page shift.
 - Questions: `minModifiedAt`/`maxModifiedAt` are `date-time` with no zone in the docs (:23240-23273); the code sends
   UTC ISO with offset and the service honours it: live, a question asked 19 Oct 07:22:07Z came back on a read whose
-  upper end was UTC now (a 3 h shift would have left it out).
+  upper end was UTC now (a 3 h shift would have left it out). No range limit or oldest date is documented for the
+  question list (`hepsiburada-api-son.md` ~23040-23273, checked 29 Nov 2026); after a gap longer than the 7-day live
+  window the read goes back to a day before its last success, at most 1 month (PlatformHistoryLimits, panel cap).
+- Accounting records (`transactions/merchantid`): one of the four date ranges is required, limit ≤ 100; no longest range
+  or oldest date is documented ("Muhasebe Önemli Bilgiler", `hepsiburada-api-son.md` ~19560-19600). The code reads
+  30-day windows; since 29 Nov 2026 a run whose last success (FINANCE cursor) is older than LookbackDays (60) goes back
+  to a day before it, at most 180 days (`FinanceGapPolicy`, the setting's own ceiling, not an API limit).
 - Claims `GET claims/merchantId/{m}/status/{Status}`: limit ≤ 100; `beginDate`, `endDate`, `statusBeginDate`,
   `statusEndDate`. Status must be PascalCase ("Wrong Claim Status" otherwise). First read 30 days; incremental passes
   look back ≥ 2 days because the status filter misses claims; first pass each hour is full.
