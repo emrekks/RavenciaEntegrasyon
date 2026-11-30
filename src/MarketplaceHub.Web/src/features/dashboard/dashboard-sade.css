@@ -481,6 +481,37 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
 }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard:is(:hover, :focus-within, .rr-bd-open) { z-index: 3; }
 
+/* Gelecek Hakediş (owner, 1 Dec 2026): the seventh card, two columns wide where the grid is four wide (one-row.css: every
+   desktop), else a full row under the six; its note is the payout's day, then the marketplace's logo(s) and name, on the
+   figure's line. */
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-op-payout { grid-column: 1 / -1; }
+/* Four by two on every desktop (owner, 1 Dec 2026: "4-4"): a narrow four-column grid keeps each card on one line by
+   compacting its note, never its label or main figure: first "Adet" goes, then the note's second figure ("| 2.345 Ürün",
+   "| 12 Yaklaşan", "| 1 Kısmi İptal": the hover list or the card's title still give it) with tighter padding; Gelecek
+   Hakediş shortens its day ("3 Ara Per"), then shows the marketplace's logo alone. */
+@media (min-width: 1025px) {
+  @container rr-opcards (min-width: 880px) {
+    :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-op-payout { grid-column: span 2; }
+  }
+  @container rr-opcards (min-width: 880px) and (max-width: 1199.98px) {
+    :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard .rr-op-x .rr-op-adet { display: none; }
+  }
+  @container rr-opcards (min-width: 880px) and (max-width: 1049.98px) {
+    :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard .rr-op-x .rr-op-2nd { display: none; }
+    :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard { gap: 8px; padding-inline: 14px 12px; }
+    :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-day > span { display: none; }
+    :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-day::after { content: attr(data-short); }
+  }
+  @container rr-opcards (min-width: 880px) and (max-width: 919.98px) {
+    :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp > .rr-op-mp-n { display: none; }
+  }
+}
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp { display: inline-flex; align-items: center; gap: 6px; vertical-align: -4px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp > .rr-logo { width: 18px; height: 18px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp > .rr-logo + .rr-logo { margin-left: -2px; }
+/* Phones: several marketplaces paying that day read as their logos alone ("2 Pazaryeri" did not fit; the "i" lists them). */
+@media (max-width: 760px) { :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp > .rr-op-mp-n { display: none; } }
+
 /* İptal card (owner, 9 Nov 2026): no dot before the title; "N Kısmi İptal" sits beside the red number. */
 :root:root body :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard.rr-bad .rr-op-t small::before { display: none; }
 /* "Sipariş | N Kısmi İptal" reads like the other cards' "Paket | N Adet Ürün" line (owner, 9 Nov 2026). */

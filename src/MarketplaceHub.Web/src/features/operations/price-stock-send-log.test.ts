@@ -34,7 +34,7 @@ describe('price/stock send log values', () => {
 
 describe('price/stock send log results and triggers', () => {
   const resultCodes = ['SUBMITTED', 'APPLIED', 'UNCHANGED', 'REJECTED', 'FAILED', 'SUPERSEDED', 'UNKNOWN']
-  const triggerCodes = ['ORDER', 'MANUAL_STOCK', 'PRICE_EDIT', 'STOCK_IMPORT', 'STOCK_CHANGE', 'RECONCILE', 'PANEL_SEND', 'AUTOMATIC', 'RESEND']
+  const triggerCodes = ['ORDER', 'MANUAL_STOCK', 'PRICE_EDIT', 'STOCK_IMPORT', 'STOCK_CHANGE', 'RECONCILE', 'PANEL_SEND', 'AUTOMATIC', 'RESEND', 'FULL_RECONCILE']
 
   it('labels and colours every result the server sends', () => {
     expect(resultCodes.map(sendLogResultLabel)).toEqual(['Gönderildi', 'Uygulandı', 'Zaten Güncel', 'Reddedildi', 'Başarısız', 'Yeni Sürüm Geldi', 'Sonuç Belirsiz'])
@@ -48,7 +48,7 @@ describe('price/stock send log results and triggers', () => {
   })
 
   it('labels every trigger the server sends', () => {
-    expect(triggerCodes.map(sendLogTriggerLabel)).toEqual(['Sipariş', 'Manuel Stok', 'Fiyat Değişikliği', 'Pazaryeri Stok Çekimi', 'Stok Değişikliği', 'Kontrol Taraması', 'Panelden Gönderim', 'Otomatik', 'Yeniden Gönderim'])
+    expect(triggerCodes.map(sendLogTriggerLabel)).toEqual(['Sipariş', 'Manuel Stok', 'Fiyat Değişikliği', 'Pazaryeri Stok Çekimi', 'Stok Değişikliği', 'Kontrol Taraması', 'Panelden Gönderim', 'Otomatik', 'Yeniden Gönderim', 'Tam Uzlaştırma'])
   })
 
   it('groups every result and every trigger exactly once', () => {

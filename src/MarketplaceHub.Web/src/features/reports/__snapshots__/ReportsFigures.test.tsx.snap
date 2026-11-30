@@ -9879,7 +9879,7 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <div role="tabpanel" aria-label="Stok" class="reports-body">
 <div class="reports-summary">
 <div class="reports-kpis-wrap">
-<div class="reports-kpis is-5 is-long" role="group" aria-label="Stoğun parası">
+<div class="reports-kpis is-13" role="group" aria-label="Stok özeti">
 <div>
 <i class="rv-card-bg" aria-hidden="true">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
@@ -10008,10 +10008,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </strong>
 <span class="reports-sr">Stoğun, dönemin günlük net satışıyla kaç gün yeteceği.</span>
 </div>
-</div>
-</div>
-<div class="reports-kpis-wrap">
-<div class="reports-kpis is-5 is-long" role="group" aria-label="Stoğun durumu">
 <div>
 <i class="rv-card-bg" aria-hidden="true">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">
@@ -10140,10 +10136,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 </strong>
 <span class="reports-sr">Ürün kartında satış fiyatı olmayan stok adedi; satış değerine girmez.</span>
 </div>
-</div>
-</div>
-<div class="reports-kpis-wrap">
-<div class="reports-kpis is-3 is-long" role="group" aria-label="Çok satanların stoğu">
 <div class="is-warn">
 <i class="rv-card-bg" data-tone="warn" aria-hidden="true">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false">

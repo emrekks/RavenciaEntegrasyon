@@ -33,6 +33,8 @@ public static class MarketplaceComparisonPolicy
         MarketplaceComparisonOutcomes.Different => "Farklı",
         MarketplaceComparisonOutcomes.Skipped => "Farklı, Gönderim Atlıyor",
         MarketplaceComparisonOutcomes.Unreadable => "Okunamadı",
+        MarketplaceComparisonOutcomes.PassiveOffer => "Pasif Teklif",
+        MarketplaceComparisonOutcomes.SecondListing => "İkinci İlan",
         MarketplaceComparisonOutcomes.Unmatched => "Pazaryerinde Var, Panelde Eşleşme Yok",
         MarketplaceComparisonOutcomes.Missing => "Panelde Var, Pazaryerinde Yok",
         _ => ""
@@ -62,6 +64,31 @@ public static class MarketplaceComparisonPolicy
     public static StockCellOutcome SkippedBySend(StockCellOutcome cell, string? skipNote) =>
         skipNote is not null && cell.Outcome == MarketplaceComparisonOutcomes.Different ? cell with { Outcome = MarketplaceComparisonOutcomes.Skipped, Note = skipNote } : cell;
 
+    // A stock cell on a listing whose panel offer is not active (or missing): both values, its own group, never "Okunamadı".
+    public static StockCellOutcome PassiveOfferCell(decimal? panel, decimal? marketplace, bool offerExists) =>
+        new(MarketplaceComparisonOutcomes.PassiveOffer, null, panel is { } p && marketplace is { } m ? m - p : null, offerExists ? MarketplaceComparisonNotes.PassiveOfferNote : MarketplaceComparisonNotes.NoOfferNote);
+
+    // The colour and the rest (sizes) of a variant's option values ("Renk: Siyah | Beden: M"); null when it names none.
+    public static (string? Colour, string? Size) ColourAndSize(IEnumerable<KeyValuePair<string, string>> options)
+    {
+        string? colour = null;
+        var rest = new List<string>();
+        foreach (var (key, value) in options)
+        {
+            if (string.IsNullOrWhiteSpace(value)) continue;
+            var name = key.Trim().ToLowerInvariant();
+            if (colour is null && (name is "renk" or "color" or "colour" or "web color" or "web rengi" || name.Contains("renk", StringComparison.Ordinal))) colour = value.Trim();
+            else rest.Add(value.Trim());
+        }
+        return (colour, rest.Count == 0 ? null : string.Join(" / ", rest));
+    }
+
+    public static (string? Colour, string? Size) ColourAndSize(string? signature) => ColourAndSize(
+        (signature ?? "").Split(" | ", StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Split(": ", 2))
+            .Where(part => part.Length == 2)
+            .Select(part => new KeyValuePair<string, string>(part[0], part[1])));
+
     // What may make a stock difference only momentary, written beside it (the row is kept as read, never hidden).
     public static string? StockNote(bool sendInFlight, bool sendPending, DateTimeOffset? lastSentAt, DateTimeOffset? lastOrderActivityAt, DateTimeOffset runStartedAt)
     {
@@ -88,10 +115,10 @@ public static class MarketplaceComparisonFields
         _ => field
     };
 
-    // Slice 1 (owner, 30 Nov 2026: "İlk Trendyol ile panel stoğunu kıyasla"): the stock on Trendyol. The other marketplaces'
-    // reads carry the stock too (Hepsiburada availableStock, n11 quantity, Pazarama stockCount, PTT AVM Miktar, Shopify
-    // inventoryQuantity) and follow in the next slice with the other fields.
-    public static bool Available(string? platformCode, string field) => field == Stock && platformCode == "TRENDYOL";
+    // Trendyol first (owner, 1 Dec 2026: "önce Trendyol kusursuz"). The other marketplaces' reads carry the stock too
+    // (Hepsiburada availableStock, n11 quantity, Pazarama stockCount, PTT AVM Miktar, Shopify inventoryQuantity) and follow.
+    public static bool Available(string? platformCode, string field) =>
+        field == Stock && platformCode == "TRENDYOL";
 
     public const string UnavailableText = "Bu pazaryeri bu alan için henüz karşılaştırılamıyor.";
 }
@@ -114,6 +141,10 @@ public static class MarketplaceComparisonOutcomes
     // A difference on a listing the stock send skips: sending again would not change it.
     public const string Skipped = "SKIPPED";
     public const string Unreadable = "UNREADABLE";
+    // The panel's offer on this marketplace is not active (or there is none): the send puts nothing there; both values shown.
+    public const string PassiveOffer = "PASSIVE_OFFER";
+    // A further listing of a variant whose first listing was compared: named beside it with that listing's code.
+    public const string SecondListing = "SECOND_LISTING";
     public const string Unmatched = "UNMATCHED";
     public const string Missing = "MISSING";
 }
@@ -123,6 +154,8 @@ public static class MarketplaceComparisonDirections
     // The marketplace shows more than the panel would send: it can sell what is not there.
     public const string MarketplaceHigher = "MARKETPLACE_HIGHER";
     public const string MarketplaceLower = "MARKETPLACE_LOWER";
+    // A listing no panel variant carries that holds stock: the marketplace sells what the panel does not know.
+    public const string MarketplaceOnSale = "MARKETPLACE_ON_SALE";
 }
 
 public static class MarketplaceComparisonNotes
@@ -130,6 +163,9 @@ public static class MarketplaceComparisonNotes
     public const string NoStockInAnswer = "Pazaryeri yanıtında stok yok";
     public const string NoInventory = "Panelde stok kaydı yok";
     public const string NoActiveOffer = "Bu pazaryerinde aktif teklif yok";
+    public const string PassiveOfferNote = "Paneldeki teklif pasif: stok gönderilmiyor";
+    public const string NoOfferNote = "Panelde bu pazaryeri için teklif yok: stok gönderilmiyor";
+    public const string OnSaleNotInPanel = "Pazaryerinde satışta, panelde yok";
     public const string MarketplaceFulfilled = "Stok pazaryeri deposunda";
     public const string MultiLocation = "Pazaryerinde birden çok stok konumu var";
     public const string Ambiguous = "Birden çok panel varyantına uyuyor";
@@ -168,6 +204,8 @@ public sealed record MarketplaceComparisonRunView(
     int? Missing,
     int Unreadable,
     int Skipped,
+    int PassiveOffer,
+    int SecondListing,
     string? Error,
     bool CancelRequested,
     DateTimeOffset CreatedAt,
@@ -193,7 +231,23 @@ public sealed record MarketplaceComparisonRowView(
     string? MarketplaceValue,
     decimal? Difference,
     string? Note,
-    string? ExternalCode);
+    string? ExternalCode,
+    Guid? ModelId = null,
+    string? Brand = null,
+    string? Colour = null,
+    string? Size = null);
+
+// The result grouped as the owner reads it (1 Dec 2026: "aynı model kodlarını grupla, renkleri de grupla"): models (brand +
+// model code), colours inside a model, variants (sizes) under their colour. Counts and stock totals cover every row of the
+// group; Rows only those the filter keeps. Groups with a difference come first and open. Listings without a panel match
+// are their own section (Unmatched), grouped by the marketplace's model code and colour.
+public sealed record MarketplaceComparisonCounts(int Same, int Different, int Skipped, int Unreadable, int PassiveOffer, int SecondListing, int Unmatched, int Missing, int OnSale);
+
+public sealed record MarketplaceComparisonColourGroup(string Key, string? Colour, string? Title, MarketplaceComparisonCounts Counts, decimal PanelTotal, decimal MarketplaceTotal, bool HasDifference, IReadOnlyList<MarketplaceComparisonRowView> Rows);
+
+public sealed record MarketplaceComparisonModelGroup(string Key, string? ModelCode, string? Brand, MarketplaceComparisonCounts Counts, decimal PanelTotal, decimal MarketplaceTotal, bool HasDifference, IReadOnlyList<MarketplaceComparisonColourGroup> Colours);
+
+public sealed record MarketplaceComparisonGroups(IReadOnlyList<MarketplaceComparisonModelGroup> Models, IReadOnlyList<MarketplaceComparisonModelGroup> Unmatched, int RowCount, bool Truncated);
 
 // The rows' filters: Outcomes a comma list of MarketplaceComparisonOutcomes (none: every outcome but SAME), Direction a
 // MarketplaceComparisonDirections value, Search a model code, stock code, barcode or title.
@@ -211,5 +265,6 @@ public interface IMarketplaceComparisonService
     Task<ServiceResult<MarketplaceComparisonRunView>> RunAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<MarketplaceComparisonRunView>> CancelAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<MarketplaceComparisonRowPage>> RowsAsync(Guid tenantId, Guid runId, MarketplaceComparisonRowQuery query, int page, int pageSize, CancellationToken cancellationToken);
+    Task<ServiceResult<MarketplaceComparisonGroups>> GroupsAsync(Guid tenantId, Guid runId, MarketplaceComparisonRowQuery query, CancellationToken cancellationToken);
     Task<ServiceResult<MarketplaceComparisonExport>> ExportAsync(Guid tenantId, Guid runId, MarketplaceComparisonRowQuery query, CancellationToken cancellationToken);
 }

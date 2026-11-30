@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const apiState = vi.hoisted(() => ({ failing: new Set<string>() }))
+// GET /reports/payouts (PayoutView), the Hakediş tab's answer; undefined answers with no payout to come.
+const payoutState = vi.hoisted(() => ({ answer: undefined as unknown }))
 const bootstrapOverride = vi.hoisted(() => ({ connections: true, units: undefined as Record<string, number> | null | undefined, due: 3 as number | null }))
 
 vi.mock('../../shared/api', async importOriginal => {
@@ -23,11 +25,22 @@ vi.mock('../../shared/api', async importOriginal => {
     if (route === '/products/summary') return { totalCount: 10, activeCount: 8, outOfStockCount: 1, lowStockCount: 2 }
     if (route === '/dashboard/integration-matrix') return [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol', externalStoreId: '9999', status: 'ACTIVE', cells: {}, issue: 'Son sipariş çekimi hata verdi' }]
     if (route === '/dashboard/performance') return { from: '2026-10-01', to: '2026-10-31', previousFrom: '2026-09-01', previousTo: '2026-09-30', current: [], previous: [], channels: [], partialDay: false, currentEnd: '2026-10-31T20:59:59Z' }
+    if (route === '/reports/payouts') return payoutState.answer ?? payoutAnswer(null, [], true)
     if (route.endsWith('/instant-notifications')) return { state: 'UNSUPPORTED', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null }
     throw new Error(`unhandled ${path}`)
   }
   return { ...original, hubApi: vi.fn(respond), hubPoll: vi.fn(respond), loadAllPages: vi.fn(async (path: string) => ({ items: path.startsWith('/connections') && bootstrapOverride.connections ? [{ id: 'conn-1', platformCode: 'TRENDYOL', status: 'ACTIVE' }] : [], totalCount: 0 })) }
 })
+
+function payoutAnswer(next: { day: string; amount: number; platformCode: string } | null, platforms: Array<{ platformCode: string; nextDay: string | null; nextAmount: number | null }>, read: boolean) {
+  return {
+    today: '2026-12-01', daysBack: 90, expected: 0, expectedRecords: 0, unknown: 0, unknownRecords: 0, earlyPaymentsTaken: 0, earlyPayments: 0, lastPaid: null,
+    next: next && { key: `next:${next.day}`, kind: 'PAYOUT_DAY', connectionId: 'ty', platformCode: next.platformCode, storeName: 'Mağaza', region: 'TR_GULF', regionName: null, day: next.day, amount: next.amount, linesAmount: null, records: 3, status: 'EXPECTED', estimates: null, carried: null },
+    regions: [], upcoming: [], past: [],
+    platforms: platforms.map(item => ({ ...item, expected: 0, records: 0, unknown: 0, pendingDelivery: 0, pendingDeliveryOrders: 0 })),
+    coverage: read ? [{ connectionId: 'ty', platformCode: 'TRENDYOL', storeName: 'Mağaza', state: 'READ', lastSyncedAt: null }] : [],
+  }
+}
 
 import { DashboardPage, knownCount, matrixJobsLink } from './DashboardPage'
 import { pendingOrdersQuery } from '../../shared/order-navigation-count'
@@ -48,6 +61,7 @@ const card = (label: string) => Array.from(container.querySelectorAll('.rr-opcar
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.failing = new Set()
+  payoutState.answer = undefined
   bootstrapOverride.units = undefined
   bootstrapOverride.due = 3
   container = document.createElement('div')
@@ -90,8 +104,46 @@ describe('DashboardPage', () => {
     await render()
     expect(Array.from(container.querySelectorAll('.rr-opcard small')).map(label => label.textContent)).toEqual([
       'Bekleyen Siparişler', 'Geciken Siparişler', 'Bekleyen İadeler', 'Faturalar',
-      'İptal', 'Yeniden Gönderim',
+      'İptal', 'Yeniden Gönderim', 'Gelecek Hakediş',
     ])
+  })
+
+  // Gelecek Hakediş (owner, 1 Dec 2026): the Hakediş tab's Sıradaki Ödeme, the nearest day only, with its date and marketplace.
+  it('shows the nearest payout to come with its date and marketplace, and opens the Hakediş tab', async () => {
+    // Hepsiburada's own next payout is a later day: only the nearest day's marketplace is named.
+    payoutState.answer = payoutAnswer({ day: '2026-12-03', amount: 12345.67, platformCode: 'TRENDYOL' }, [
+      { platformCode: 'TRENDYOL', nextDay: '2026-12-03', nextAmount: 12345.67 }, { platformCode: 'HEPSIBURADA', nextDay: '2026-12-08', nextAmount: 900 },
+    ], true)
+    await render()
+    expect(card('Gelecek Hakediş')?.replace(/\s/g, ' ')).toBe('₺12.345,673 Aralık Perşembe | Trendyol')
+    const link = container.querySelector<HTMLAnchorElement>('.rr-op-payout')!
+    expect(link.getAttribute('href')).toBe('/reports?view=payouts')
+    expect(link.querySelectorAll('.rr-op-mp .rr-logo')).toHaveLength(1)
+    expect(link.querySelector('.rr-bd')).toBeNull()
+  })
+
+  it('adds up two marketplaces paying on the same nearest day, with both logos and a breakdown', async () => {
+    payoutState.answer = payoutAnswer({ day: '2026-12-08', amount: 1500, platformCode: 'HEPSIBURADA' }, [
+      { platformCode: 'TRENDYOL', nextDay: '2026-12-08', nextAmount: 1000 }, { platformCode: 'HEPSIBURADA', nextDay: '2026-12-08', nextAmount: 500 },
+    ], true)
+    await render()
+    const link = container.querySelector('.rr-op-payout')!
+    expect(card('Gelecek Hakediş')?.replace(/\s/g, ' ')).toBe('₺1.500,008 Aralık Salı | 2 Pazaryeri')
+    expect(link.querySelectorAll('.rr-op-mp .rr-logo')).toHaveLength(2)
+    expect(Array.from(link.querySelectorAll('.rr-bd-r')).map(row => row.textContent?.replace(/\s/g, ' '))).toEqual(['Trendyol₺1.000,00', 'Hepsiburada₺500,00'])
+  })
+
+  it('reads a dash, never 0, when no payout is coming, when none is read and when the answer fails', async () => {
+    await render()
+    expect(card('Gelecek Hakediş')).toBe('—Bekleyen Hakediş Yok')
+    act(() => root.unmount()); client.clear()
+    payoutState.answer = payoutAnswer(null, [], false)
+    await render()
+    expect(card('Gelecek Hakediş')).toBe('—Hakediş Kayıtları Okunmadı')
+    act(() => root.unmount()); client.clear()
+    apiState.failing = new Set(['/reports/payouts'])
+    await render()
+    expect(card('Gelecek Hakediş')).toBe('—')
   })
 
   it('the Yeniden Gönderim card shows the waiting resends, opens the Yeniden Gönderimler tab and turns orange while any wait', async () => {

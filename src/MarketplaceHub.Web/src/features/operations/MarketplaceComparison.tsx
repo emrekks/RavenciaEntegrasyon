@@ -10,10 +10,10 @@ import { RrError, RrModal } from '../../shared/ui/rr-components'
 import { StockResendDialog } from '../catalog/products/StockResendDialog'
 import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-support'
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
-import { ExcelExportButton, JobListPager, jobListPageSize } from './job-list-paging'
+import { ExcelExportButton } from './job-list-paging'
 import {
-  comparisonRowQuery, countText, differenceText, outcomeShortLabel, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startableConnections, valueText,
-  type ComparisonFilters, type ComparisonOption, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRowPage, type ComparisonRun, type ComparisonStarted
+  comparisonRowQuery, countParts, countText, differenceText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startableConnections, valueText,
+  type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOption, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
 
@@ -108,24 +108,23 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
 function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => void }) {
   const [filters, setFilters] = useState<ComparisonFilters>(emptyComparisonFilters)
   const [searchText, setSearchText] = useState('')
-  const [page, setPage] = useState(1)
   const [chosen, setChosen] = useState<Record<string, ComparisonRow>>({})
   const [resend, setResend] = useState<string[] | null>(null)
+  // Groups the owner opened or closed against their default (a group with a difference opens by itself).
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
   const queryClient = useQueryClient()
   useEffect(() => {
     const timeout = window.setTimeout(() => setFilters(current => current.search === searchText ? current : { ...current, search: searchText }), searchDelayMs)
     return () => window.clearTimeout(timeout)
   }, [searchText])
-  useEffect(() => { setPage(1) }, [filters])
-  const rows = useQuery({
-    queryKey: queryKeys.marketplaceComparison('rows', run.id, filters, page, run.status),
-    queryFn: ({ signal }) => hubPoll<ComparisonRowPage>(`/marketplace-comparisons/${run.id}/rows${queryString(comparisonRowQuery(filters, page, jobListPageSize))}`, { signal }),
+  const groups = useQuery({
+    queryKey: queryKeys.marketplaceComparison('groups', run.id, filters, run.status, run.pagesRead),
+    queryFn: ({ signal }) => hubPoll<ComparisonGroups>(`/marketplace-comparisons/${run.id}/groups${queryString(comparisonRowQuery(filters))}`, { signal }),
     placeholderData: keepPreviousData,
     refetchInterval: isOpen(run) ? pollMs : false
   })
   const name = run.connectionName || marketplacePlatformLabel(run.platformCode)
   const update = (patch: Partial<ComparisonFilters>) => setFilters(current => ({ ...current, ...patch }))
-  const items = rows.data?.items ?? []
   const chosenRows = Object.values(chosen)
   const resendIds = resendProductIds(chosenRows)
   const [cancelError, setCancelError] = useState('')
@@ -136,6 +135,11 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
       await queryClient.invalidateQueries({ queryKey: queryKeys.marketplaceComparison('runs') })
     } catch (reason) { setCancelError(reason instanceof Error ? reason.message : 'Karşılaştırma durdurulamadı.') }
   }
+  const toggle = (key: string) => setToggled(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
+  const pick = (row: ComparisonRow) => setChosen(current => { const next = { ...current }; if (next[row.id]) delete next[row.id]; else next[row.id] = row; return next })
+  const data = groups.data
+  const sections = data ? orderedSections(data) : []
+  const marketplaceName = marketplacePlatformLabel(run.platformCode)
   return <div className="mpc">
     <div className="mpc-result-head">
       <button type="button" className="mpc-back" onClick={onBack}><UiIcon name="arrowLeft" size={14} />Karşılaştırmalar</button>
@@ -151,37 +155,64 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
     </div>
     <OpsFilterCard label="Karşılaştırma filtreleri" active={(filters.direction ? 1 : 0) + (filters.search.trim() ? 1 : 0)} clearCount={(filters.direction ? 1 : 0) + (searchText.trim() ? 1 : 0)} onClear={() => { setSearchText(''); update({ direction: '', search: '' }) }} onApply={() => update({ search: searchText })}>
       <SearchField label="Ürün Ara" ariaLabel="Karşılaştırmada ara" placeholder="Model kodu, stok kodu, barkod veya ürün adı" value={searchText} onChange={value => setSearchText(value.slice(0, 100))} onEnter={() => update({ search: searchText })} />
-      <ChoiceField name="Stok Farkı" value={filters.direction} options={[{ value: '', label: 'Tüm Farklar' }, { value: 'MARKETPLACE_HIGHER', label: 'Pazaryeri Fazla' }, { value: 'MARKETPLACE_LOWER', label: 'Pazaryeri Az' }]} onChange={value => update({ direction: value as ComparisonFilters['direction'] })} />
+      <ChoiceField name="Stok Farkı" value={filters.direction} options={directionOptions} onChange={value => update({ direction: value as ComparisonFilters['direction'] })} />
     </OpsFilterCard>
     <div className="jobs-reference-toolbar mpc-toolbar">
       <span className="mpc-selected">{chosenRows.length > 0 ? `${chosenRows.length.toLocaleString('tr-TR')} satır seçildi` : 'Stok farkı olan satırları seçip yeniden gönderebilirsiniz.'}</span>
       <div className="jobs-reference-toolbar-actions">
         <Button variant="secondary" size="sm" disabled={resendIds.length === 0} onClick={() => setResend(resendIds)} title="Seçili satırların modellerini Stoğu Pazaryerlerine Yeniden Gönder penceresinde açar.">Stoğu Pazaryerlerine Yeniden Gönder</Button>
-        <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={comparisonRowQuery(filters)} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={!rows.data?.totalCount} />
+        <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={comparisonRowQuery(filters)} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={!data?.rowCount} />
       </div>
     </div>
-    {rows.isLoading ? <Busy text="Sonuç yükleniyor…" /> : rows.isError && !rows.data ? <RrError error={rows.error} onRetry={() => void rows.refetch()} /> : <>
-      <div className="mpc-table-scroll"><table className="mpc-table">
-        <thead><tr><th><span className="sr-only">Seç</span></th><th>Ürün</th><th>Stok Kodu</th><th>Barkod</th><th>Sonuç</th><th className="is-num">Panel</th><th className="is-num">{marketplacePlatformLabel(run.platformCode)}</th><th className="is-num">Fark</th><th>Not</th></tr></thead>
-        <tbody>
-          {items.map(row => <tr key={row.id} className={`mpc-row is-${row.outcome === 'DIFFERENT' ? directionTone(row.direction) : 'muted'}`}>
-            <td className="mpc-pick"><input type="checkbox" className="rr-cb" aria-label={`${row.sku ?? row.externalCode ?? ''} satırını seç`} checked={Boolean(chosen[row.id])} onChange={() => setChosen(current => { const next = { ...current }; if (next[row.id]) delete next[row.id]; else next[row.id] = row; return next })} /></td>
-            <td className="mpc-product"><strong title={row.title ?? undefined}>{row.title ?? 'Başlık yok'}</strong><small>{row.modelCode ?? '—'}</small></td>
-            <td className="mpc-code" data-label="Stok Kodu">{row.sku ?? '—'}</td>
-            <td className="mpc-code" data-label="Barkod">{row.barcode ?? '—'}</td>
-            <td data-label="Sonuç"><span className={`mpc-pill is-${row.outcome === 'DIFFERENT' ? directionTone(row.direction) : row.outcome === 'SAME' ? 'success' : 'muted'}`}>{outcomeShortLabel(row.outcome, row.direction)}</span></td>
-            <td className="is-num" data-label="Panel">{valueText(row.panelValue)}</td>
-            <td className="is-num" data-label={marketplacePlatformLabel(run.platformCode)}>{valueText(row.marketplaceValue)}</td>
-            <td className={`is-num mpc-diff is-${directionTone(row.direction)}`} data-label="Fark">{differenceText(row.difference)}</td>
-            <td className="mpc-note" data-label="Not">{row.note ?? ''}</td>
-          </tr>)}
-          {items.length === 0 && <tr><td className="mpc-empty" colSpan={9}>{isOpen(run) ? <Busy text="Pazaryeri okunuyor…" /> : <EmptyState title="Satır Yok">Bu süzgeçle eşleşen satır yok.</EmptyState>}</td></tr>}
-        </tbody>
+    {data?.truncated && <div role="status" className="jobs-reference-state">Sonuç çok büyük; ilk 50.000 satır gruplandı. Excel ile ya da arama ile daraltın.</div>}
+    {groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={groups.error} onRetry={() => void groups.refetch()} /> : <>
+      <div className="mpc-table-scroll"><table className="mpc-table mpc-grouped">
+        <thead><tr><th><span className="sr-only">Seç</span></th><th>Varyant</th><th>Barkod</th><th>Sonuç</th><th className="is-num">Panel</th><th className="is-num">{marketplaceName}</th><th className="is-num">Fark</th><th>Not</th></tr></thead>
+        {sections.map(({ group, unmatched }) => {
+          const open = group.hasDifference !== toggled.has(group.key)
+          return <tbody key={group.key} className={`mpc-model${group.hasDifference ? ' has-difference' : ''}${unmatched ? ' is-unmatched' : ''}`}>
+            <tr className="mpc-model-head"><td colSpan={8}>
+              <button type="button" className="mpc-toggle" aria-expanded={open} onClick={() => toggle(group.key)}>
+                <UiIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
+                <span className="mpc-model-name">{unmatched ? <em>Eşleşmeyen</em> : null}<strong>{group.modelCode ?? 'Model kodu yok'}</strong>{group.brand ? <small>{group.brand}</small> : null}</span>
+                <CountsLine counts={group.counts} />
+                <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>
+              </button>
+            </td></tr>
+            {open && group.colours.map(colour => <ColourRows key={colour.key} colour={colour} unmatched={unmatched} marketplaceName={marketplaceName} chosen={chosen} onPick={pick} />)}
+          </tbody>
+        })}
+        {sections.length === 0 && <tbody><tr><td className="mpc-empty" colSpan={8}>{isOpen(run) ? <Busy text="Pazaryeri okunuyor…" /> : <EmptyState title="Satır Yok">Bu süzgeçle eşleşen satır yok.</EmptyState>}</td></tr></tbody>}
       </table></div>
-      {(rows.data?.totalCount ?? 0) > 0 && <JobListPager page={page} total={rows.data!.totalCount} onPage={setPage} shown={items.length} />}
+      {data && data.rowCount > 0 && <small className="mpc-count">Toplam {data.rowCount.toLocaleString('tr-TR')} satır · {sections.length.toLocaleString('tr-TR')} model</small>}
     </>}
     {resend && <StockResendDialog productIds={resend} onClose={() => setResend(null)} onDone={() => setResend(null)} />}
   </div>
 }
 
+const directionOptions = [{ value: '', label: 'Tüm Farklar' }, { value: 'MARKETPLACE_HIGHER', label: 'Pazaryeri Fazla' }, { value: 'MARKETPLACE_LOWER', label: 'Pazaryeri Az' }, { value: 'MARKETPLACE_ON_SALE', label: 'Pazaryerinde Satışta, Panelde Yok' }]
+
+function CountsLine({ counts }: { counts: ComparisonCounts }) {
+  return <span className="mpc-counts">{countParts(counts).map(part => <span key={part.label} className={`is-${part.tone}`}>{part.label} <b>{part.count.toLocaleString('tr-TR')}</b></span>)}</span>
+}
+
+function ColourRows({ colour, unmatched, marketplaceName, chosen, onPick }: { colour: ComparisonColourGroup; unmatched: boolean; marketplaceName: string; chosen: Record<string, ComparisonRow>; onPick: (row: ComparisonRow) => void }) {
+  return <>
+    <tr className="mpc-colour-head"><td colSpan={8}>
+      <span className="mpc-colour-name"><strong>{colour.colour ?? colour.title ?? 'Renk bilgisi yok'}</strong>{colour.colour && colour.title ? <small>{colour.title}</small> : null}</span>
+      <CountsLine counts={colour.counts} />
+      <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>
+    </td></tr>
+    {colour.rows.map(row => <tr key={row.id} className={`mpc-row is-${rowTone(row)}`}>
+      <td className="mpc-pick"><input type="checkbox" className="rr-cb" aria-label={`${row.sku ?? row.externalCode ?? ''} satırını seç`} checked={Boolean(chosen[row.id])} onChange={() => onPick(row)} /></td>
+      <td className="mpc-variant" data-label="Varyant"><strong>{row.size ?? '—'}</strong><small>{row.sku ?? row.externalCode ?? '—'}</small></td>
+      <td className="mpc-code" data-label="Barkod">{row.barcode ?? '—'}</td>
+      <td data-label="Sonuç"><span className={`mpc-pill is-${rowTone(row)}`}>{outcomeShortLabel(row.outcome, row.direction)}</span></td>
+      <td className="is-num" data-label="Panel">{valueText(row.panelValue)}</td>
+      <td className="is-num" data-label={marketplaceName}>{valueText(row.marketplaceValue)}</td>
+      <td className={`is-num mpc-diff is-${directionTone(row.direction)}`} data-label="Fark">{differenceText(row.difference)}</td>
+      <td className="mpc-note" data-label="Not">{row.note ?? ''}</td>
+    </tr>)}
+  </>
+}
 export default MarketplaceComparison

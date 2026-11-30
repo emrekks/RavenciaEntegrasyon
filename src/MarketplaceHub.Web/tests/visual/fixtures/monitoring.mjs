@@ -160,17 +160,18 @@ export const monitoring = [
   ['GET /marketplace-comparisons', () => comparisonRuns],
   ['GET /marketplace-comparisons/options', () => comparisonOptions],
   ['^/marketplace-comparisons/[^/]+/rows$', () => comparisonRows],
+  ['^/marketplace-comparisons/[^/]+/groups$', () => comparisonGroups],
 ]
 
 // Pazaryeri Karşılaştırması (slice 1: the stock on Trendyol).
 const comparisonRun = (id, platformCode, status, counts) => ({
   id, batchId: `batch-${id}`, connectionId: connectionIds[platformCode], connectionName: names[platformCode], platformCode, scope: 'ALL', fields: ['STOCK'], status,
   statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
-  listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0,
+  listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0,
   error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null
 })
 const comparisonRuns = [
-  comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 2951, different: 112, skipped: 10, unmatched: 9, missing: 14, unreadable: 22 }),
+  comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 3672, different: 6, skipped: 1, unmatched: 202, missing: 2, unreadable: 0, passive: 49, second: 198 }),
   comparisonRun('cmp-ty-old', 'TRENDYOL', 'RUNNING', { pages: 4, total: 1013, read: 1180 })
 ]
 const comparisonOptions = Object.keys(names).map(code => ({ connectionId: connectionIds[code], connectionName: names[code], platformCode: code, running: false,
@@ -193,4 +194,34 @@ const comparisonRows = {
     comparisonRow(7, 'UNMATCHED', null, 4, { note: 'Panelde eşleşen varyant yok', variantId: null, productId: null }), comparisonRow(8, 'MISSING', null, null, { note: 'Bağlı, ama okumada pazaryerinde görülmedi' })
   ],
   page: 1, pageSize: 25, totalCount: 8
+}
+// The same run grouped by model and colour (İşlem Takibi › Pazaryeri Karşılaştırması › sonuç).
+const tally = rows => ({
+  same: rows.filter(row => row.outcome === 'SAME').length, different: rows.filter(row => row.outcome === 'DIFFERENT').length, skipped: 0, unreadable: 0,
+  passiveOffer: rows.filter(row => row.outcome === 'PASSIVE_OFFER').length, secondListing: rows.filter(row => row.outcome === 'SECOND_LISTING').length,
+  unmatched: rows.filter(row => row.outcome === 'UNMATCHED').length, missing: rows.filter(row => row.outcome === 'MISSING').length,
+  onSale: rows.filter(row => row.direction === 'MARKETPLACE_ON_SALE').length
+})
+const sum = (rows, key) => rows.filter(row => ['SAME', 'DIFFERENT', 'UNMATCHED'].includes(row.outcome)).reduce((total, row) => total + Number(row[key] ?? 0), 0)
+const gRow = (index, outcome, size, panel, marketplace, extra = {}) => ({
+  ...comparisonRow(index, outcome, panel, marketplace, extra), size, colour: extra.colour ?? 'Siyah', brand: 'Ravencia', modelId: extra.modelId ?? 'model-1',
+  sku: `RVN-ELB-0411-${(extra.colour ?? 'Siyah').slice(0, 3).toUpperCase()}-${size}`, modelCode: extra.modelCode ?? 'RVN-ELB-0411'
+})
+const colourGroup = (key, colour, title, rows) => ({ key, colour, title, counts: tally(rows), panelTotal: sum(rows, 'panelValue'), marketplaceTotal: sum(rows, 'marketplaceValue'), hasDifference: rows.some(row => ['DIFFERENT', 'MISSING'].includes(row.outcome) || row.direction === 'MARKETPLACE_ON_SALE'), rows })
+const modelGroup = (key, modelCode, brand, colours) => {
+  const rows = colours.flatMap(colour => colour.rows)
+  return { key, modelCode, brand, counts: tally(rows), panelTotal: sum(rows, 'panelValue'), marketplaceTotal: sum(rows, 'marketplaceValue'), hasDifference: colours.some(colour => colour.hasDifference), colours }
+}
+const black = [gRow(11, 'SAME', 'S', 3, 3), gRow(12, 'DIFFERENT', 'M', 0, 2), gRow(13, 'SECOND_LISTING', 'M', null, 0, { note: 'Aynı varyantın ikinci ilanı; asıl ilan: 8690010400112' }), gRow(14, 'DIFFERENT', 'L', 5, 4)]
+const red = [gRow(21, 'SAME', 'S', 2, 2, { colour: 'Kırmızı' }), gRow(22, 'PASSIVE_OFFER', 'M', 4, 1, { colour: 'Kırmızı', note: 'Paneldeki teklif pasif: stok gönderilmiyor' })]
+const calm = [gRow(31, 'SAME', 'S', 6, 6, { modelId: 'model-2', modelCode: 'RVN-ETK-0220', colour: 'Lacivert' }), gRow(32, 'SAME', 'M', 4, 4, { modelId: 'model-2', modelCode: 'RVN-ETK-0220', colour: 'Lacivert' })]
+const strays = [gRow(41, 'UNMATCHED', 'M', null, 1, { modelCode: 'TY-55120', colour: 'Bej', direction: 'MARKETPLACE_ON_SALE', note: 'Panelde eşleşen varyant yok', productId: null, variantId: null })]
+const comparisonGroups = {
+  models: [
+    modelGroup('m:model-1', 'RVN-ELB-0411', 'Ravencia', [colourGroup('p:black', 'Siyah', 'Keten Gömlek Elbise Siyah', black), colourGroup('p:red', 'Kırmızı', 'Keten Gömlek Elbise Kırmızı', red)]),
+    modelGroup('m:model-2', 'RVN-ETK-0220', 'Ravencia', [colourGroup('p:navy', 'Lacivert', 'Saten Midi Etek Lacivert', calm)])
+  ],
+  unmatched: [modelGroup('c:TY-55120', 'TY-55120', null, [colourGroup('r:Bej', 'Bej', 'Örme Hırka', strays)])],
+  rowCount: black.length + red.length + calm.length + strays.length,
+  truncated: false
 }

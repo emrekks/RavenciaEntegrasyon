@@ -29,6 +29,10 @@ public sealed class MarketplaceComparisonRun
     public int? Missing { get; set; }
     // Differences on listings the stock send skips (a link the marketplace does not hold, an archived or closed listing).
     public int Skipped { get; set; }
+    // A panel offer that is not active (or none) on a listing the read found: both values shown, nothing sent.
+    public int PassiveOffer { get; set; }
+    // Further listings of a variant that already has one (the first read is compared, these are named beside it).
+    public int SecondListing { get; set; }
     public int Unreadable { get; set; }
     public string? Error { get; set; }
     public bool CancelRequested { get; set; }
@@ -63,4 +67,12 @@ public sealed class MarketplaceComparisonRow
     public string? ExternalCode { get; set; }
     // An ambiguous listing: the panel variants it could be (comma list); none of them counts as missing on the marketplace.
     public string? RelatedVariantIds { get; set; }
+    // The result list groups by model (brand + model code: the panel model, ModelId) and by colour inside it; a listing
+    // without a panel match groups by the marketplace's own model code and colour.
+    public Guid? ModelId { get; set; }
+    public string? Brand { get; set; }
+    public string? Colour { get; set; }
+    public string? Size { get; set; }
+    // A compared row: how fit its listing is to be the variant's compared one (MarketplaceComparisonJob.PrimaryRank).
+    public int? PrimaryRank { get; set; }
 }

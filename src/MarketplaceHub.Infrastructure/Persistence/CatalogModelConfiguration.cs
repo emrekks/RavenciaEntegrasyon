@@ -397,6 +397,7 @@ internal static class CatalogModelConfiguration
             entity.Property(x => x.ModelCode).HasMaxLength(256); entity.Property(x => x.Sku).HasMaxLength(256); entity.Property(x => x.Barcode).HasMaxLength(256);
             entity.Property(x => x.Title).HasMaxLength(512); entity.Property(x => x.PanelValue).HasMaxLength(4000); entity.Property(x => x.MarketplaceValue).HasMaxLength(4000);
             entity.Property(x => x.Difference).HasPrecision(19, 4); entity.Property(x => x.Note).HasMaxLength(512); entity.Property(x => x.ExternalCode).HasMaxLength(256); entity.Property(x => x.RelatedVariantIds).HasMaxLength(4000);
+            entity.Property(x => x.Brand).HasMaxLength(256); entity.Property(x => x.Colour).HasMaxLength(256); entity.Property(x => x.Size).HasMaxLength(256);
             entity.HasIndex(x => new { x.TenantId, x.RunId, x.Outcome, x.Field });
             entity.HasOne<MarketplaceComparisonRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.RunId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });

@@ -111,6 +111,17 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         {
             log.LogWarning(exception, "Re-activation catch-up notes could not be swept; the next pass tries again");
         }
+        // Tam Stok Uzlaştırma: due schedules start their runs, ineligible runs pause, a stranded chain gets its next round. It
+        // does not depend on the reconciliation policies (FullStockReconcileRuns.SweepAsync).
+        try
+        {
+            added += await FullStockReconcileRuns.SweepAsync(db, configuration, now, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            log.LogWarning(exception, "Full stock reconciliation runs could not be swept; the next pass tries again");
+            db.ChangeTracker.Clear();
+        }
         // Jobs and policy timestamps of this pass are saved together below; nothing tracked by the
         // passes above may ride along.
         db.ChangeTracker.Clear();
