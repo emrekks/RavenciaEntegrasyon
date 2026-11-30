@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130184213_FullStockReconcileRuns")]
+    [Migration("20261130204258_FullStockReconcileRuns")]
     partial class FullStockReconcileRuns
     {
         /// <inheritdoc />
@@ -2021,6 +2021,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<int>("SentCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("SkippedCount")
                         .HasColumnType("integer");
 
                     b.Property<string>("Status")

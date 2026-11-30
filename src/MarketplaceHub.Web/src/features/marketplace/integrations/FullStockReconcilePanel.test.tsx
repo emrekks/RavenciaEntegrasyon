@@ -22,6 +22,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.startsWith('/connections/full-stock-reconcile?')) return overview(state.run)
     if (path === '/connections/full-stock-reconcile/preview') return preview
     if (path === '/connections/full-stock-reconcile/runs') return { runs: [], skipped: [], replayed: false }
+    if (path.endsWith('/resume')) return { ...(state.run as object), status: 'RUNNING' }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
   return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer) }
@@ -36,7 +37,7 @@ describe('full stock reconcile text', () => {
     expect(scheduleText({ frequency: 'OFF', hour: 3, dayOfWeek: 1, lastStartedAt: null, version: 0 })).toBe('Kapalı: yalnız siz başlatınca çalışır.')
     expect(scheduleText({ frequency: 'WEEKLY', hour: 4, dayOfWeek: 1, lastStartedAt: null, version: 1 })).toBe('Her Pazartesi 04:00')
     expect(summaryFigures(summary).map(figure => figure.value)).toEqual(['3.140', '1.949', '1.191', '3.060', '1 saat 45 dakika'])
-    expect(runFigures({ id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 10, zero: 2, neverSent: 3, units: 10, processed: 5, sent: 5, applied: 4, rejected: 1, unknown: 0, remainingMinutes: 15, pauseReason: null, createdAt: '', completedAt: null })[0].value).toBe('5 / 10')
+    expect(runFigures({ id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 10, zero: 2, neverSent: 3, units: 10, processed: 5, sent: 5, applied: 4, rejected: 1, unknown: 0, skipped: 0, remainingMinutes: 15, pauseReason: null, createdAt: '', completedAt: null })[0].value).toBe('5 / 10')
   })
 })
 
@@ -85,12 +86,24 @@ describe('FullStockReconcilePanel', () => {
   })
 
   it('shows a running run with its progress and Durdur, and no second start', async () => {
-    state.run = { id: 'r1', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null }
+    state.run = { id: 'r1', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null }
     await render()
     expect(document.body.textContent).toContain('Elle başlatılan uzlaştırma sürüyor')
     expect(document.body.textContent).toContain('1.000 / 3.140')
     expect(document.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('32')
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Durdur')).toBe(true)
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok Uzlaştırmayı Başlat')!.disabled).toBe(true)
+  })
+
+  it('continues a paused run only after Devam Et shows what is left', async () => {
+    state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Otomatik fiyat-stok yazması kapalı.', createdAt: '2026-11-30T12:00:00Z', completedAt: null }
+    await render()
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
+    expect(state.calls.some(call => call.path.endsWith('/resume'))).toBe(false)
+    expect(document.body.textContent).toContain('Kalan 2.140 teklifin panel stoğu gönderilecek')
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!
+    await act(async () => { confirm.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(state.calls.filter(call => call.path.endsWith('/resume'))).toHaveLength(1)
   })
 })

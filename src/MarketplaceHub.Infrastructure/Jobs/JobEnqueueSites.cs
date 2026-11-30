@@ -70,7 +70,7 @@ public static class JobEnqueueSites
         new("InventoryService.EnqueuePttAvmProductPriceInventoryAsync", "PRICE_INVENTORY_SYNC", -3, true, false, null, ReuseHeldElseRetire),
         new("InventoryService.EnqueueStockResendAsync", "PRICE_INVENTORY_SYNC", -3, true, false, null, ReuseAnyWithKey),
         new("FullStockReconcileRuns.QueueRoundAsync", "STOCK_RECONCILIATION", 4, false, true, null, CallerChecked,
-            "A full stock run's round: the key names the run and its cursor (and the run version when taken); a key already taken means no new job."),
+            "A full stock run's round: every key is new; no round is added while the run already has an open one (other than the calling round)."),
         new("PriceStockService.FullStockRoundAsync", "PRICE_INVENTORY_SYNC", 1, false, true, null, CallerChecked,
             "One batch per run cursor (FullStockReconcilePolicy.BatchDedupKey); the run's row says which batch is current, so a cursor is never batched twice."),
         new("InvoicingBillingService (order invoice check)", "ORDER_INVOICE_RECONCILIATION", -3, true, false, null, ReuseAnyWithKey),

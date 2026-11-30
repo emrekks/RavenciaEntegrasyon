@@ -25,7 +25,18 @@ public static class FullStockReconcilePolicy
     // The jobs of a run: its batches (PRICE_INVENTORY_SYNC) and the rounds it schedules itself (STOCK_RECONCILIATION).
     public const string DedupPrefix = "full-stock-reconcile:";
     public static string BatchDedupKey(Guid runId, int cursor) => $"{DedupPrefix}{runId:N}:batch:{cursor}";
-    public static string RoundDedupKey(Guid runId, int cursor) => $"{DedupPrefix}{runId:N}:round:{cursor}";
+    // Every round has a key of its own; the run holds at most one waiting round (FullStockReconcileRuns.QueueRoundAsync).
+    public static string RoundPrefix(Guid runId) => $"{DedupPrefix}{runId:N}:round:";
+    public static string RoundDedupKey(Guid runId) => $"{RoundPrefix(runId)}{Guid.CreateVersion7():N}";
+
+    // The run a round's key names; null for any other key.
+    public static Guid? RunOfRoundKey(string? key)
+    {
+        if (key is null || !key.StartsWith(DedupPrefix, StringComparison.Ordinal)) return null;
+        var rest = key[DedupPrefix.Length..];
+        var parts = rest.Split(':');
+        return parts.Length >= 2 && parts[1] == "round" && Guid.TryParseExact(parts[0], "N", out var runId) ? runId : null;
+    }
 
     // One round every PaceMinutes; the batch of a round is at most this many offers (PTT AVM: products, each with all its
     // variants). Every marketplace takes 1,000 lines in one request (Trendyol, Hepsiburada, n11, PTT AVM items), Pazarama
@@ -129,6 +140,7 @@ public sealed record FullStockReconcileRunView(
     int Applied,
     int Rejected,
     int Unknown,
+    int Skipped,
     int RemainingMinutes,
     string? PauseReason,
     DateTimeOffset CreatedAt,

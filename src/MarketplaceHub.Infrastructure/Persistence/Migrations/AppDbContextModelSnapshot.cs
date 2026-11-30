@@ -2020,6 +2020,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("SentCount")
                         .HasColumnType("integer");
 
+                    b.Property<int>("SkippedCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)

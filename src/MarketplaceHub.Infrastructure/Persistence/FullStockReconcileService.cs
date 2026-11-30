@@ -122,7 +122,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             if (plan.Units.Count == 0) { skipped.Add(new($"{connection.DisplayName}: gönderilecek bağlı teklif yok.", 0)); continue; }
             var run = FullStockReconcileRuns.NewRun(tenantId, connection.Id, plan, FullStockReconcilePolicy.ManualTrigger, actorUserId, requestKey, FullStockReconcileRuns.BatchSize(configuration, connection.PlatformCode), now);
             db.FullStockReconcileRuns.Add(run);
-            await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, cancellationToken);
+            await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, null, cancellationToken);
             started.Add(run);
         }
         if (started.Count == 0)
@@ -165,8 +165,11 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
         if (run.Status != FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_PAUSED", "Yalnız duraklatılmış bir uzlaştırma sürdürülebilir.", 409);
+        // Devam Et goes through the same checks as Başlat: a connection still not eligible stays paused.
+        var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
+        if (target?.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
         run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.UpdatedAt = now; run.Version++;
-        await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, cancellationToken);
+        await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, null, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Sürdürüldü: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<FullStockReconcileRunView>.Ok(FullStockReconcileRuns.View(run, FullStockReconcileRuns.PaceMinutes(configuration)));

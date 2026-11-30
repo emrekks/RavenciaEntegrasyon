@@ -29917,6 +29917,7 @@
           "applied",
           "rejected",
           "unknown",
+          "skipped",
           "remainingMinutes",
           "createdAt"
         ],
@@ -29969,6 +29970,10 @@
             "format": "int32"
           },
           "unknown": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
             "type": "integer",
             "format": "int32"
           },

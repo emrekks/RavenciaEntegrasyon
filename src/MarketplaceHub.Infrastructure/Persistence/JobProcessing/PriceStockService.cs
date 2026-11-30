@@ -678,6 +678,9 @@ internal sealed partial class PriceStockService(
     // started after the pass was queued has finished. Offers it cannot send are reported, not a reason to stop.
     internal async Task<JobExecutionResult> ReconcileStock(Guid tenantId, Guid connectionId, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
+        // A round of a full stock run (its own chain, FullStockReconcilePolicy) does only the run's work, never the incremental one.
+        if (await FullStockRunOfJobAsync(tenantId, jobId, cancellationToken) is { } fullRunId)
+            return await FullStockChainAsync(tenantId, connectionId, fullRunId, jobId, correlationId, cancellationToken);
         var (blocked, decision) = await StockProjectionGateAsync(tenantId, connectionId, cancellationToken);
         if (blocked is not null || decision == StockProjectionDispatchDecision.Skip)
             return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; stok uzlaştırması gönderim yapmadı.");
@@ -691,9 +694,7 @@ internal sealed partial class PriceStockService(
             return JobExecutionResult.Success();
         }
         if (await AutomaticPushInFlightAsync(tenantId, connectionId, cancellationToken))
-            return await IsFullStockRoundAsync(jobId, cancellationToken)
-                ? JobExecutionResult.Deferred("FULL_STOCK_BATCH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; tam stok uzlaştırması onu bekliyor.", TimeSpan.FromMinutes(5))
-                : JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; uzlaştırma bir sonraki turda devam edecek.");
+            return JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; uzlaştırma bir sonraki turda devam edecek.");
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
         var composer = new PriceInventoryComposer(db);
@@ -707,20 +708,14 @@ internal sealed partial class PriceStockService(
             foreach (var invalid in composer.InvalidOffers)
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            // Nothing of its own to send: the round takes the next batch of the connection's full stock run, if one runs.
-            if (StockProjectionOutboxPolicy.IsSettledBuildFailure(code) || code == "INVENTORY_REQUIRED" || PriceInventoryOfferIssues.IsOfferProblem(code))
-                return await FullStockRoundAsync(tenantId, connectionId, correlationId, cancellationToken) ?? JobExecutionResult.Success();
+            if (StockProjectionOutboxPolicy.IsSettledBuildFailure(code) || code == "INVENTORY_REQUIRED" || PriceInventoryOfferIssues.IsOfferProblem(code)) return JobExecutionResult.Success();
             return JobExecutionResult.Blocked(code, build.Error.Message);
         }
         if (build.Value!.MissingInventorySkus.Count > 0)
             await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", "INVENTORY_REQUIRED", PriceInventoryComposer.MissingInventoryMessage(build.Value.MissingInventorySkus), cancellationToken);
         // ReconciledAt is an observation watermark, not an enqueue timestamp. It is updated only when a remote catalog
         // read observes stock; a disabled, blocked, or merely queued write remains visible as stale until then.
-        var queued = await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken);
-        // A round of a full stock run that found incremental work first comes back after it.
-        if (await IsFullStockRoundAsync(jobId, cancellationToken))
-            return JobExecutionResult.Deferred("FULL_STOCK_BATCH_IN_FLIGHT", "Bağlantının fiyat-stok gönderimi sürüyor; tam stok uzlaştırması onu bekliyor.", TimeSpan.FromMinutes(5));
-        return queued;
+        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken);
     }
 
     // An automatic price/stock push of the connection that is queued, running or retrying.

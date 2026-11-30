@@ -11,7 +11,7 @@ import { newIdempotencyKey } from '../../../shared/idempotency'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  frequencyOptions, fullStockStartLabel, paceText, runFigures, runPercent, runStatusText, scheduleText, summaryFigures, weekdayOptions,
+  frequencyOptions, fullStockStartLabel, paceText, resumeText, runFigures, runPercent, runStatusText, scheduleText, summaryFigures, weekdayOptions,
   type FullStockOverview, type FullStockPreview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -65,13 +65,16 @@ function FullStockReconcileBody({ connectionId }: { connectionId: string }) {
 
 function RunBlock({ run, busy, onCancel, onResume }: { run: NonNullable<FullStockOverview['run']>; busy: boolean; onCancel: () => void; onResume: () => void }) {
   const open = run.status === 'RUNNING' || run.status === 'PAUSED'
+  // Devam Et shows what is left before anything continues (a paused run never continues by itself).
+  const [confirmResume, setConfirmResume] = useState(false)
   const percent = runPercent(run)
   return <div className={`fsr-run fsr-run-${run.status.toLowerCase()}`}>
     <div className="fsr-run-head"><b>{runStatusText(run)}</b><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif {run.status === 'RUNNING' || run.status === 'PAUSED' ? '0 yazılıyor' : 'için 0 planlandı'} · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
-      <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="secondary" disabled={busy} onClick={onResume}>Devam Et</button>}{open && <button type="button" className="secondary danger" disabled={busy} onClick={onCancel}>Durdur</button>}</span></div>
+      <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmResume(true)}>Devam Et</button>}{open && <button type="button" className="secondary danger" disabled={busy} onClick={onCancel}>Durdur</button>}</span></div>
     <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Tam stok uzlaştırma ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
     <dl className="fsr-figs">{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
+    {confirmResume && <RrModal crumb="Tam Stok Uzlaştırma" title="Uzlaştırmayı Sürdür" size="sm" onClose={() => setConfirmResume(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmResume(false)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy} onClick={() => { setConfirmResume(false); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p></RrModal>}
     <p className="fsr-muted">Satır satır sonuçlar: <a className="fsr-link" href="/jobs">İşlem Takibi</a> › Loglar › Fiyat-Stok Gönderimleri, tetikleyici “Tam Uzlaştırma”.</p>
   </div>
 }

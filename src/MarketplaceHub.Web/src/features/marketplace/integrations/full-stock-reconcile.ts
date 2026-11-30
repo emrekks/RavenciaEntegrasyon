@@ -59,6 +59,7 @@ export function runFigures(run: FullStockRun): Array<{ label: string; value: str
     { label: 'Uygulanan', value: count(run.applied) },
     { label: 'Reddedilen', value: count(run.rejected) },
     { label: 'Belirsiz', value: count(run.unknown) },
+    { label: 'Atlanan', value: count(run.skipped) },
     { label: 'Kalan Süre', value: run.status === 'RUNNING' ? durationText(run.remainingMinutes) : '—' }
   ]
 }
@@ -71,6 +72,12 @@ export function summaryFigures(summary: FullStockSummary): Array<{ label: string
     { label: 'Hiç Gönderilmemiş', value: count(summary.neverSent) },
     { label: 'Tahmini Süre', value: durationText(summary.expectedMinutes) }
   ]
+}
+
+/** What Devam Et will still send: the run's remaining offers, from the run itself. */
+export function resumeText(run: Pick<FullStockRun, 'planned' | 'processed' | 'remainingMinutes'>): string {
+  const left = Math.max(0, run.planned - run.processed)
+  return `Kalan ${count(left)} teklifin panel stoğu gönderilecek (yaklaşık ${durationText(run.remainingMinutes)}). Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.`
 }
 
 /** "Her 15 dakikada 500 teklif" (PTT AVM: ürün). */

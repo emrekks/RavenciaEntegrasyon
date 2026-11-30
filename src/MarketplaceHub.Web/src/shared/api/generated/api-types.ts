@@ -1035,6 +1035,7 @@ export type FullStockReconcileRunView = {
   applied: number
   rejected: number
   unknown: number
+  skipped: number
   remainingMinutes: number
   pauseReason?: null | string
   createdAt: string

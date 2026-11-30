@@ -146,6 +146,8 @@ public sealed class FullStockReconcileRun
     public int AppliedCount { get; set; }
     public int RejectedCount { get; set; }
     public int UnknownCount { get; set; }
+    // Lines of a batch that dropped out when it was sent (changed or refused by the build at that moment): neither sent nor refused.
+    public int SkippedCount { get; set; }
     public int BatchSize { get; set; }
     public Guid? CurrentJobId { get; set; }
     public int CurrentJobLines { get; set; }

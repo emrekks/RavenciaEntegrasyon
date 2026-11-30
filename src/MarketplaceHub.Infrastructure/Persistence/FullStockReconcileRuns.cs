@@ -158,13 +158,15 @@ internal static class FullStockReconcileRuns
     internal static IReadOnlyList<IReadOnlyList<Guid>> Units(FullStockReconcileRun run) =>
         JsonSerializer.Deserialize<List<List<Guid>>>(run.PlannedJson) ?? [];
 
-    // The run's round (a STOCK_RECONCILIATION job of the connection) at the given time, unless one with the key exists.
-    internal static async Task QueueRoundAsync(AppDbContext db, FullStockReconcileRun run, string correlationId, DateTimeOffset availableAt, DateTimeOffset now, CancellationToken cancellationToken)
+    // The run's next round (a STOCK_RECONCILIATION job of the connection whose key names the run) at the given time. A run
+    // holds at most one waiting round: none is added while another one (not the calling round itself) is still open.
+    internal static async Task QueueRoundAsync(AppDbContext db, FullStockReconcileRun run, string correlationId, DateTimeOffset availableAt, DateTimeOffset now, Guid? callingRoundId, CancellationToken cancellationToken)
     {
-        var key = FullStockReconcilePolicy.RoundDedupKey(run.Id, run.Cursor);
-        if (await Jobs.JobEnqueuer.KeyTakenAsync(db, run.TenantId, MarketplaceJobTypes.StockReconciliation, key, cancellationToken)) key = $"{key}:{run.Version}";
-        if (await Jobs.JobEnqueuer.KeyTakenAsync(db, run.TenantId, MarketplaceJobTypes.StockReconciliation, key, cancellationToken)) return;
-        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(run.TenantId, run.ConnectionId, MarketplaceJobTypes.StockReconciliation, JsonSerializer.Serialize(new { connectionId = run.ConnectionId, fullStockRunId = run.Id }), key, correlationId, availableAt)
+        var prefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
+        if (await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.StockReconciliation && x.JobDedupKey.StartsWith(prefix)
+                && (callingRoundId == null || x.Id != callingRoundId) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken)) return;
+        if (db.ChangeTracker.Entries<IntegrationJob>().Any(entry => entry.State == EntityState.Added && entry.Entity.JobDedupKey.StartsWith(prefix, StringComparison.Ordinal))) return;
+        Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(run.TenantId, run.ConnectionId, MarketplaceJobTypes.StockReconciliation, JsonSerializer.Serialize(new { connectionId = run.ConnectionId, fullStockRunId = run.Id }), FullStockReconcilePolicy.RoundDedupKey(run.Id), correlationId, availableAt)
         {
             Priority = JobPriorityPolicy.For(MarketplaceJobTypes.StockReconciliation, userInitiated: false),
             MaxAttempts = 10,
@@ -172,8 +174,93 @@ internal static class FullStockReconcileRuns
         });
     }
 
+    internal static string IneligibleReason(string skip) => $"{skip} Tam stok uzlaştırması duraklatıldı; koşul düzelince Devam Et ile sürdürün.";
+
+    // Paused with its reason and its bell notice in one transaction: the state and the notice are written together.
+    internal static async Task<JobExecutionResult> PauseAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string? message = null)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = reason.Length > 500 ? reason[..500] : reason; run.UpdatedAt = now; run.Version++;
+        await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(db, run, connection, FullStockReconcilePolicy.PausedKey(run.Id, run.Cursor), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PausedTitle,
+            message ?? $"{connection?.DisplayName ?? "Bağlantı"}: {run.PauseReason}", now, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_PAUSED", run.PauseReason);
+    }
+
+    internal static async Task<JobExecutionResult> CompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        run.Status = FullStockReconcilePolicy.Completed; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
+        await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(db, run, connection, FullStockReconcilePolicy.DoneKey(run.Id), PanelNotificationSeverities.Success, FullStockReconcilePolicy.DoneTitle,
+            FullStockReconcilePolicy.DoneMessage(connection?.DisplayName ?? "Bağlantı", run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount), now, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_COMPLETED", "Tam stok uzlaştırması tamamlandı.");
+    }
+
+    // The scheduler's pass (ScheduledJobProducer), independent of the reconciliation policies: (1) a schedule whose slot is
+    // due starts a run once, after the same checks as Başlat (a slot that finds the connection not eligible or a run open is
+    // used up); (2) a running run whose connection is no longer eligible is paused; (3) a running run without a waiting or
+    // running round gets one now, so no chain is ever stranded (a cancelled or removed job included).
+    internal static async Task<int> SweepAsync(AppDbContext db, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var changed = 0;
+        var global = GlobalWritesEnabled(configuration);
+        var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
+        foreach (var due in schedules)
+        {
+            if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now) is not { } slot) continue;
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            await LockTenantAsync(db, due.TenantId, cancellationToken);
+            var schedule = await db.FullStockReconcileSchedules.SingleAsync(x => x.Id == due.Id, cancellationToken);
+            if (FullStockReconcilePolicy.DueSlot(schedule.Frequency, schedule.Hour, schedule.DayOfWeek, schedule.LastStartedAt, now) is null) { await transaction.RollbackAsync(cancellationToken); continue; }
+            schedule.LastStartedAt = slot; schedule.Version++;
+            var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == schedule.TenantId && x.Id == schedule.ConnectionId, cancellationToken);
+            var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
+            if (connection is not null && Platforms.Contains(connection.PlatformCode) && SkipReason(connection, open, global) is null
+                && !await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
+            {
+                var plan = await PlanAsync(db, schedule.TenantId, connection, cancellationToken);
+                await RecordDraftHeldAsync(db, schedule.TenantId, connection.Id, plan, now, cancellationToken);
+                if (plan.Units.Count > 0)
+                {
+                    var run = NewRun(schedule.TenantId, connection.Id, plan, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHH}", BatchSize(configuration, connection.PlatformCode), now);
+                    db.FullStockReconcileRuns.Add(run);
+                    await QueueRoundAsync(db, run, "full-stock-schedule", now, now, null, cancellationToken);
+                }
+            }
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            db.ChangeTracker.Clear();
+            changed++;
+        }
+        var running = await db.FullStockReconcileRuns.Where(x => x.Status == FullStockReconcilePolicy.Running).ToListAsync(cancellationToken);
+        foreach (var run in running)
+        {
+            var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId, cancellationToken);
+            var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, run.TenantId, run.ConnectionId, cancellationToken);
+            var skip = connection is null ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
+            if (skip is not null)
+            {
+                await PauseAsync(db, run, connection, IneligibleReason(skip), now, cancellationToken);
+                changed++;
+                continue;
+            }
+            var before = db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added);
+            await QueueRoundAsync(db, run, "full-stock-watchdog", now, now, null, cancellationToken);
+            if (db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added) > before)
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                changed++;
+            }
+        }
+        db.ChangeTracker.Clear();
+        return changed;
+    }
+
     internal static FullStockReconcileRunView View(FullStockReconcileRun run, int paceMinutes) => new(run.Id, run.ConnectionId, run.Status, run.Trigger, run.PlannedCount, run.ZeroCount, run.NeverSentCount, run.UnitCount,
-        run.ProcessedCount, run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount,
+        run.ProcessedCount, run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount, run.SkippedCount,
         run.Status is FullStockReconcilePolicy.Running or FullStockReconcilePolicy.Paused ? FullStockReconcilePolicy.ExpectedMinutes(run.UnitCount - run.Cursor, run.BatchSize, paceMinutes) : 0,
         run.PauseReason, run.CreatedAt, run.CompletedAt);
 

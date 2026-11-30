@@ -34,6 +34,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     AppliedCount = table.Column<int>(type: "integer", nullable: false),
                     RejectedCount = table.Column<int>(type: "integer", nullable: false),
                     UnknownCount = table.Column<int>(type: "integer", nullable: false),
+                    SkippedCount = table.Column<int>(type: "integer", nullable: false),
                     BatchSize = table.Column<int>(type: "integer", nullable: false),
                     CurrentJobId = table.Column<Guid>(type: "uuid", nullable: true),
                     CurrentJobLines = table.Column<int>(type: "integer", nullable: false),
