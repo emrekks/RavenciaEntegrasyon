@@ -10,9 +10,33 @@ export type ShippingLabelValues = Record<ShippingLabelField, string>
 export type ShippingLabelBarcodeField = 'trackingNumber' | 'packageNumber'
 
 const fieldLabels = new Map(shippingLabelFields.map(field => [field.id, field.label]))
-// The text sizes a fitted block can take: never below what a thermal printer prints sharply, never a shout.
-export const shippingLabelFitMinimumPx = 10
-export const shippingLabelFitMaximumPx = 24
+// The text sizes a fitted block can take. Never a shout: 18 px is the largest a framed address or name grows to, so it
+// stays in proportion to the 14 px order lines under it. The floor is what a thermal printer (8 dots a millimetre)
+// still prints sharply, about 2 mm; text only goes that low when the address would otherwise be cut.
+export const shippingLabelFitMinimumPx = 8
+export const shippingLabelFitMaximumPx = 18
+
+// The size range a block's text may take. A block with Yazıyı Kutuya Sığdır on grows up to the maximum; a framed block
+// with it off stays at the size the settings give but still shrinks when that would cut the text at the frame (a
+// frame makes a cut visible and a label with a clipped address is no use). A block that is neither is left as set.
+export function shippingLabelFitRange(block: Pick<ShippingLabelBlock, 'fitText' | 'boxed' | 'fontSize'>) {
+  if (shippingLabelFitsText(block)) return { min: shippingLabelFitMinimumPx, max: Math.max(shippingLabelFitMaximumPx, shippingLabelTextSize(block.fontSize)) }
+  if (block.boxed) return { min: shippingLabelFitMinimumPx, max: shippingLabelTextSize(block.fontSize) }
+  return null
+}
+
+// The largest whole size from min to max that holds; min when none does. holds is true for small sizes, false for big.
+export function largestHoldingSize(holds: (size: number) => boolean, min: number, max: number) {
+  if (!holds(min)) return min
+  let low = min
+  let high = max
+  while (high - low > 0) {
+    const middle = Math.ceil((low + high) / 2)
+    if (holds(middle)) low = middle
+    else high = middle - 1
+  }
+  return low
+}
 const mmToPx = 96 / 25.4
 
 export function ShippingLabelBarcode({ value, showText = true }: { value: string; showText?: boolean }) {
@@ -45,28 +69,20 @@ export function ShippingLabelBlockBody({ block, values, barcodes, showCustomerPh
   const perRow = shippingLabelFieldsPerRow(block)
   // Capitals are made in the text itself, in Turkish casing (i to İ), so no page style can undo them on screen or paper.
   const cased = (text: string) => block.uppercase ? text.toLocaleUpperCase('tr-TR') : text
+  const range = shippingLabelFitRange(block)
   const fits = shippingLabelFitsText(block)
   const ref = useRef<HTMLDivElement>(null)
   // Yazıyı Kutuya Sığdır: before paint, the largest text size (in whole pixels) that the block holds without cutting.
   useLayoutEffect(() => {
     const body = ref.current
-    if (!fits || !body || !body.clientHeight) return
-    const base = shippingLabelTextSize(block.fontSize)
+    if (!range || !body || !body.clientHeight) return
     const holds = (size: number) => {
       body.style.setProperty('--lbl-size', `${size}px`)
       const last = body.lastElementChild as HTMLElement | null
       const paddingBottom = parseFloat(getComputedStyle(body).paddingBottom || '0')
       return !last || (last.offsetTop + last.offsetHeight <= body.clientHeight - paddingBottom + 0.5 && body.scrollWidth <= body.clientWidth + 1)
     }
-    let low = shippingLabelFitMinimumPx
-    let high = shippingLabelFitMaximumPx
-    if (!holds(low)) { body.style.setProperty('--lbl-size', `${low}px`); return }
-    while (high - low > 0) {
-      const middle = Math.ceil((low + high) / 2)
-      if (holds(middle)) low = middle
-      else high = middle - 1
-    }
-    body.style.setProperty('--lbl-size', `${low || base}px`)
+    body.style.setProperty('--lbl-size', `${largestHoldingSize(holds, range.min, range.max)}px`)
   })
   const drawn: Array<{ field: boolean; node: ReactNode }> = parts.map((part, index) => {
     if (part.type === 'barcode') return { field: false, node: <ShippingLabelBarcode key={index} value={barcodes?.[part.field] ?? values[part.field]} showText={shippingLabelShowsBarcodeText(block)} /> }
