@@ -1275,7 +1275,10 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-pline small:not(.rr-card-only) { white
 :root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl tbody td:first-child { background: var(--rr-surface); }
 /* the pinned first column stays opaque in every row state (hover and selection tints are layered over the surface colour, never see-through), above the scrolled cells */
 :root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl tbody tr:hover td:first-child { background: linear-gradient(var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent)), var(--rv-hover, color-mix(in srgb, var(--rv-color-surface-soft) 55%, transparent))), var(--rr-surface); }
-:root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl tbody tr.rr-sel td:first-child { background: linear-gradient(var(--rr-primary-soft), var(--rr-primary-soft)), var(--rr-surface); }
+/* 1 Dec: the selection tint covers every cell of the row, not the first one only (the later "tr.rr-sel td { var(--rr-hover) }"
+   left the rest near white: a half-selected row). Painted as an image, so the hover colour (!important background-color in
+   design-system.css) stays under it: a selected row keeps its tint while hovered. .rr-sel twice keeps the old first-cell weight. */
+:root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl tbody tr.rr-sel.rr-sel td { background: linear-gradient(var(--rr-primary-soft), var(--rr-primary-soft)), var(--rr-surface); }
 :root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl thead th:first-child { z-index: 3; }
 /* owner, 14 Nov evening: every head and body cell has the same 18px gap on its left and right (owner, 18 Nov: "hepsini 18 px yap"); a head's filter button
    follows its label instead of holding 26-38px free on the right. */
