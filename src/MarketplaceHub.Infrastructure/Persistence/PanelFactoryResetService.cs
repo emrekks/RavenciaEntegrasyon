@@ -292,7 +292,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
     // The settings tables a connection keeps; a deleted connection's rows in them go with it.
     private static readonly string[] ConnectionSettingTables =
     [
-        "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.webhook_subscriptions",
+        "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules", "integration.webhook_subscriptions",
         "integration.sync_cursors", "integration.marketplace_question_sync_states", "integration.marketplace_finance_sync_states",
         "sales.cargo_provider_mappings", "inventory.connection_inventory_policies", "inventory.connection_location_mappings",
         "catalog.connection_attribute_defaults", "catalog.attribute_mapping_templates", "catalog.attribute_value_mapping_templates", "catalog.mapping_template_dismissals",

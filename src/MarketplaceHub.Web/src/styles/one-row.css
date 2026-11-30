@@ -33,8 +33,8 @@
   :root:root:root body .app-shell.stitch-shell main .rr.rr-dashboard .rr-opgrid,
   :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics.rr-metrics-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@container rr-opcards (min-width: 1560px) {
-  :root:root:root:root body .app-shell.stitch-shell main .rr.rr-dashboard .rr-opgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@container rr-opcards (min-width: 1080px) { /* Genel Bakış: 4 × 2 once "107 Bekleyen | 11 Yaklaşan" fits (dashboard-sade.css) */
+  :root:root:root:root body .app-shell.stitch-shell main .rr.rr-dashboard .rr-opgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container rr-ordercards (min-width: 1560px) {
   :root:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics.rr-metrics-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }

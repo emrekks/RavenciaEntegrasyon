@@ -16,7 +16,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // record through the processor's ExternalEffectGuard and checks the same write switches (JobWriteSwitches). Automatic
 // price and stock writes are off on every live connection by the owner's choice; nothing here changes a switch or its
 // default. It works for one run of one job (run) on the job's AppDbContext.
-internal sealed class PriceStockService(
+internal sealed partial class PriceStockService(
     AppDbContext db,
     IssueRecorder issues,
     IProductPort products,
@@ -678,6 +678,9 @@ internal sealed class PriceStockService(
     // started after the pass was queued has finished. Offers it cannot send are reported, not a reason to stop.
     internal async Task<JobExecutionResult> ReconcileStock(Guid tenantId, Guid connectionId, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
+        // A round of a full stock run (its own chain, FullStockReconcilePolicy) does only the run's work, never the incremental one.
+        if (await FullStockRunOfJobAsync(tenantId, jobId, cancellationToken) is { } fullRunId)
+            return await FullStockChainAsync(tenantId, connectionId, fullRunId, jobId, correlationId, cancellationToken);
         var (blocked, decision) = await StockProjectionGateAsync(tenantId, connectionId, cancellationToken);
         if (blocked is not null || decision == StockProjectionDispatchDecision.Skip)
             return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; stok uzlaştırması gönderim yapmadı.");

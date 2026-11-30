@@ -127,6 +127,11 @@ async function renderPage() {
   await settle()
 }
 
+// The date picker opens on the months around today: a test that picks days in it starts the clock at a fixed moment
+// (Date only, timers stay real, it keeps ticking) so its days do not depend on the day the suite runs (picking 1–5 Ekim
+// 2026 failed once the clock reached 1 Dec 2026 in Istanbul). Only there: the other tests keep the real clock.
+const pinClock = () => { vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true }); vi.setSystemTime(new Date('2026-10-20T09:30:00+03:00')) }
+
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.calls = []
@@ -149,6 +154,7 @@ afterEach(() => {
   client?.clear()
   container.remove()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 function chooseStatus(label: string) {
@@ -219,6 +225,7 @@ describe('QuestionsPage workspace flows', () => {
   })
 
   it('covers workspace tabs, every status filter, store filter, date range, and search', async () => {
+    pinClock()
     await renderPage()
     expect(lastQuestionRequest().get('kind')).toBe('PRODUCT')
     expect(lastQuestionRequest().get('status')).toBe('WAITING')

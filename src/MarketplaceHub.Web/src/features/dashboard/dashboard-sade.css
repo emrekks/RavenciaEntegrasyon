@@ -481,6 +481,19 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
 }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard:is(:hover, :focus-within, .rr-bd-open) { z-index: 3; }
 
+/* Gelecek Hakediş (owner, 1 Dec 2026): the seventh card, two columns wide where the grid is four wide (one-row.css: once
+   four cards fit), else a full row under the six; its note is the payout's day, then the marketplace's logo(s) and name,
+   on the figure's line. */
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-op-payout { grid-column: 1 / -1; }
+@container rr-opcards (min-width: 1080px) {
+  :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-op-payout { grid-column: span 2; }
+}
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp { display: inline-flex; align-items: center; gap: 6px; vertical-align: -4px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp > .rr-logo { width: 18px; height: 18px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp > .rr-logo + .rr-logo { margin-left: -2px; }
+/* Phones: several marketplaces paying that day read as their logos alone ("2 Pazaryeri" did not fit; the "i" lists them). */
+@media (max-width: 760px) { :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp > .rr-op-mp-n { display: none; } }
+
 /* İptal card (owner, 9 Nov 2026): no dot before the title; "N Kısmi İptal" sits beside the red number. */
 :root:root body :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard.rr-bad .rr-op-t small::before { display: none; }
 /* "Sipariş | N Kısmi İptal" reads like the other cards' "Paket | N Adet Ürün" line (owner, 9 Nov 2026). */
