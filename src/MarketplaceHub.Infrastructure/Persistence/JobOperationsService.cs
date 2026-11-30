@@ -1117,7 +1117,6 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (dedupKey.StartsWith("scheduled:reference:", StringComparison.Ordinal)) return "REFERENCE_DATA";
         if (dedupKey.StartsWith("scheduled:finance:", StringComparison.Ordinal)) return "FINANCE";
         if (dedupKey.StartsWith("scheduled:listing-verify:", StringComparison.Ordinal)) return ListingVerificationPolicy.ResourceType;
-        if (dedupKey.StartsWith("scheduled:stock-check:", StringComparison.Ordinal)) return StockCheckPolicy.ResourceType;
         return null;
     }
 

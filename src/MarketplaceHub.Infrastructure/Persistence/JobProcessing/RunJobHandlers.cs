@@ -104,15 +104,15 @@ internal sealed class ListingVerificationRunHandler(Func<JobRunContext, JobRunSe
     };
 }
 
-// The stock difference read (StockCheckService): a slice that continues, a wait for the order read or the run's summary.
-internal sealed class StockCheckRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
+// The marketplace comparison the owner starts (MarketplaceComparisonJob): a slice that continues or the run's summary.
+internal sealed class MarketplaceComparisonRunHandler(Func<JobRunContext, JobRunServices> services) : IRunDirectJobHandler
 {
-    public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.StockCheck];
+    public static readonly IReadOnlyCollection<string> Types = [MarketplaceJobTypes.MarketplaceComparison];
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
     public Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        services(run).StockCheck.CheckStock(request.TenantId, request.ConnectionId, request.CorrelationId, request.JobId, cancellationToken);
+        services(run).MarketplaceComparison.RunAsync(request.TenantId, request.ConnectionId, request.PayloadJson, request.JobId, request.CorrelationId, cancellationToken);
 }
 
 // The check of an unclear marketplace answer (ExternalEffectReconcileService); its result names a wait or a slice of its own.

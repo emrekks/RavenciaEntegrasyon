@@ -884,7 +884,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
 
         var connectionIds = operationalConnections.Select(x => x.ConnectionId).ToArray();
         var existing = await db.ConnectionSyncPolicies
-            .Where(x => connectionIds.Contains(x.ConnectionId) && (x.ResourceType == "ORDERS" || x.ResourceType == "ORDER_RECOVERY" || x.ResourceType == "ORDER_LIFECYCLE" || x.ResourceType == "ORDER_CARGO_INFO" || x.ResourceType == "ORDER_RECONCILE_SHORT" || x.ResourceType == "ORDER_RECONCILE_MEDIUM" || x.ResourceType == "ORDER_RECONCILE_DAILY" || x.ResourceType == "ORDER_INVOICE_RECONCILIATION" || x.ResourceType == "RETURNS" || x.ResourceType == "RETURN_LIFECYCLE" || x.ResourceType == "RETURN_RECONCILE_SHORT" || x.ResourceType == "RETURN_RECONCILE_MEDIUM" || x.ResourceType == "RETURN_RECONCILE_DAILY" || x.ResourceType == "REFERENCE_DATA" || x.ResourceType == "QUESTIONS" || x.ResourceType == "FINANCE" || x.ResourceType == "STOCK_RECONCILE_SHORT" || x.ResourceType == "STOCK_RECONCILE_MEDIUM" || x.ResourceType == "STOCK_RECONCILE_DAILY" || x.ResourceType == MarketplaceExternalWritePolicies.Price || x.ResourceType == MarketplaceExternalWritePolicies.Stock || x.ResourceType == MarketplaceExternalWritePolicies.Shipment || x.ResourceType == MarketplaceExternalWritePolicies.Return || x.ResourceType == MarketplaceExternalWritePolicies.Manual || x.ResourceType == ListingVerificationPolicy.ResourceType || x.ResourceType == StockCheckPolicy.ResourceType))
+            .Where(x => connectionIds.Contains(x.ConnectionId) && (x.ResourceType == "ORDERS" || x.ResourceType == "ORDER_RECOVERY" || x.ResourceType == "ORDER_LIFECYCLE" || x.ResourceType == "ORDER_CARGO_INFO" || x.ResourceType == "ORDER_RECONCILE_SHORT" || x.ResourceType == "ORDER_RECONCILE_MEDIUM" || x.ResourceType == "ORDER_RECONCILE_DAILY" || x.ResourceType == "ORDER_INVOICE_RECONCILIATION" || x.ResourceType == "RETURNS" || x.ResourceType == "RETURN_LIFECYCLE" || x.ResourceType == "RETURN_RECONCILE_SHORT" || x.ResourceType == "RETURN_RECONCILE_MEDIUM" || x.ResourceType == "RETURN_RECONCILE_DAILY" || x.ResourceType == "REFERENCE_DATA" || x.ResourceType == "QUESTIONS" || x.ResourceType == "FINANCE" || x.ResourceType == "STOCK_RECONCILE_SHORT" || x.ResourceType == "STOCK_RECONCILE_MEDIUM" || x.ResourceType == "STOCK_RECONCILE_DAILY" || x.ResourceType == MarketplaceExternalWritePolicies.Price || x.ResourceType == MarketplaceExternalWritePolicies.Stock || x.ResourceType == MarketplaceExternalWritePolicies.Shipment || x.ResourceType == MarketplaceExternalWritePolicies.Return || x.ResourceType == MarketplaceExternalWritePolicies.Manual || x.ResourceType == ListingVerificationPolicy.ResourceType))
             .ToListAsync(cancellationToken);
         var obsoleteProductPolicies = await (from policy in db.ConnectionSyncPolicies
                                              join connection in db.PlatformConnections
@@ -984,8 +984,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         new("STOCK_RECONCILE_DAILY", configuration.GetValue("MarketplaceSync:StockReconciliation:DailyIntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:StockReconciliation:DailyJitterSeconds", 900)),
         // The nightly link verification of every connection (03:00-06:00 Istanbul, ListingVerificationPolicy).
         new(ListingVerificationPolicy.ResourceType, ListingVerificationPolicy.DefaultIntervalSeconds, 0, configuration.GetValue("MarketplaceSync:ListingVerify:JitterSeconds", ListingVerificationPolicy.DefaultJitterSeconds)),
-        // The stock difference read of every connection (StockCheckPolicy): every four hours, a stable offset per connection.
-        new(StockCheckPolicy.ResourceType, configuration.GetValue("MarketplaceSync:StockCheck:IntervalSeconds", StockCheckPolicy.DefaultIntervalSeconds), 0, configuration.GetValue("MarketplaceSync:StockCheck:JitterSeconds", StockCheckPolicy.DefaultJitterSeconds)),
         new(MarketplaceExternalWritePolicies.Price, 0, 0, 0),
         new(MarketplaceExternalWritePolicies.Stock, 0, 0, 0),
         new(MarketplaceExternalWritePolicies.Shipment, 0, 0, 0),
@@ -1050,7 +1048,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             "REFERENCE_DATA" => current.IntervalSeconds == 86_400 && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 60),
             "FINANCE" => (current.IntervalSeconds == 86_400 || current.IntervalSeconds == 21_600) && current.OverlapSeconds == 0 && (current.JitterSeconds == 0 || current.JitterSeconds == 900),
             ListingVerificationPolicy.ResourceType => current.IntervalSeconds == ListingVerificationPolicy.DefaultIntervalSeconds && current.OverlapSeconds == 0 && current.JitterSeconds == ListingVerificationPolicy.DefaultJitterSeconds,
-            StockCheckPolicy.ResourceType => current.IntervalSeconds == StockCheckPolicy.DefaultIntervalSeconds && current.OverlapSeconds == 0 && current.JitterSeconds == StockCheckPolicy.DefaultJitterSeconds,
             _ => false
         };
     }
@@ -1083,7 +1080,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         "STOCK_RECONCILE_DAILY" => 72,
         "FINANCE" => 80,
         ListingVerificationPolicy.ResourceType => 90,
-        StockCheckPolicy.ResourceType => 95,
         _ => 100
     };
 
@@ -1109,14 +1105,13 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         or "ORDER_RECONCILE_DAILY"
         or "ORDER_INVOICE_RECONCILIATION"
         or "RETURNS"
-        or ListingVerificationPolicy.ResourceType
-        or StockCheckPolicy.ResourceType;
+        or ListingVerificationPolicy.ResourceType;
 
     internal static bool SupportsShopifyPolicy(string resourceType) =>
         IsShopifyReadPolicy(resourceType) || IsStockReconcilePolicy(resourceType) || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
 
     // FINANCE reads the accounting records (muhasebe, mpfinance-external) of production stores, read only.
-    internal static bool SupportsHepsiburadaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "ORDER_INVOICE_RECONCILIATION" or "RETURNS" or "RETURN_LIFECYCLE" or "REFERENCE_DATA" or "QUESTIONS" or "FINANCE" or ListingVerificationPolicy.ResourceType or StockCheckPolicy.ResourceType
+    internal static bool SupportsHepsiburadaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "ORDER_INVOICE_RECONCILIATION" or "RETURNS" or "RETURN_LIFECYCLE" or "REFERENCE_DATA" or "QUESTIONS" or "FINANCE" or ListingVerificationPolicy.ResourceType
         || IsStockReconcilePolicy(resourceType)
         || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
 
@@ -1127,14 +1122,14 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
     // RETURNS reads claims through the SOAP ReturnService; RETURN_WRITE sends approvals only.
     internal static bool SupportsN11ScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "REFERENCE_DATA"
             or "ORDER_RECONCILE_SHORT" or "ORDER_RECONCILE_MEDIUM" or "ORDER_RECONCILE_DAILY" or "RETURNS" or "QUESTIONS" or "FINANCE"
-            or "STOCK_RECONCILE_SHORT" or "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY" or ListingVerificationPolicy.ResourceType or StockCheckPolicy.ResourceType
+            or "STOCK_RECONCILE_SHORT" or "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY" or ListingVerificationPolicy.ResourceType
         || resourceType is MarketplaceExternalWritePolicies.Price or MarketplaceExternalWritePolicies.Stock or MarketplaceExternalWritePolicies.Shipment or MarketplaceExternalWritePolicies.Return;
 
     // Pazarama runs the order reads: new orders (ORDERS), the history scan (ORDER_RECOVERY) and the
     // open-order status scan (ORDER_LIFECYCLE), because the order list has no change filter, plus the
     // category/attribute/brand references and the daily money movements of the recent orders (FINANCE, production
     // stores only). The write flows are listed so the policies exist (and stay off) for the later phases.
-    internal static bool SupportsPazaramaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "REFERENCE_DATA" or "RETURNS" or "QUESTIONS" or "FINANCE" or ListingVerificationPolicy.ResourceType or StockCheckPolicy.ResourceType
+    internal static bool SupportsPazaramaScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "REFERENCE_DATA" or "RETURNS" or "QUESTIONS" or "FINANCE" or ListingVerificationPolicy.ResourceType
         || IsStockReconcilePolicy(resourceType)
         || MarketplaceExternalWritePolicies.IsPolicy(resourceType);
 
@@ -1142,7 +1137,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
     // status scan (ORDER_LIFECYCLE), because the order list has no change filter, plus the daily category tree
     // (REFERENCE_DATA) and the returned order lines (RETURNS, read only). The write flows are listed so the
     // policies exist (and stay off) for the later phases.
-    internal static bool SupportsPttAvmScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "REFERENCE_DATA" or "RETURNS" or ListingVerificationPolicy.ResourceType or StockCheckPolicy.ResourceType
+    internal static bool SupportsPttAvmScheduledPolicy(string resourceType) => resourceType is "ORDERS" or "ORDER_RECOVERY" or "ORDER_LIFECYCLE" or "REFERENCE_DATA" or "RETURNS" or ListingVerificationPolicy.ResourceType
         || IsStockReconcilePolicy(resourceType)
         || MarketplaceExternalWritePolicies.IsPermissionPolicy(resourceType);
 
@@ -1200,7 +1195,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         "QUESTIONS" => (MarketplaceJobTypes.QuestionSync, $"scheduled:questions:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, kind = (string?)null })),
         "FINANCE" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.TrendyolFinanceSync, $"scheduled:finance:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
         ListingVerificationPolicy.ResourceType => (MarketplaceJobTypes.ListingVerify, $"scheduled:listing-verify:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
-        StockCheckPolicy.ResourceType => (MarketplaceJobTypes.StockCheck, $"scheduled:stock-check:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
         "FINANCE" when platformCode == "PAZARAMA" => (MarketplaceJobTypes.PazaramaFinanceSync, $"scheduled:finance:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
         "FINANCE" when platformCode == "N11" => (MarketplaceJobTypes.N11SettlementSync, $"scheduled:finance:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
         "FINANCE" when platformCode == "HEPSIBURADA" => (MarketplaceJobTypes.HepsiburadaFinanceSync, $"scheduled:finance:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),

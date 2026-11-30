@@ -50,6 +50,7 @@ const catalogue: Record<string, JobPresentation> = {
   PRODUCT_ARCHIVE: job('Ürünü Satıştan Kaldırma', 'product', SEND, 'Ürünü Satışa Kapatma', 'Ürün platformda satışa kapatılır veya arşive alınır.'),
   PRODUCT_APPROVAL_RECONCILE: job('Ürün Onay Durumu', 'product', READ, 'Ürün Onay Durumu Kontrolü', 'Platforma gönderilen ürünlerin onay ve yayın durumu okunarak panelde güncellenir.'),
   LISTING_VERIFY: job('Yayın Doğrulaması', 'product', READ, 'Günlük Yayın Doğrulaması', 'Mağazadaki bütün ürünler okunur; paneldeki varyantların pazaryerinde hâlâ durup durmadığı kontrol edilir. Ürün bilgisi, fiyat ve stok değiştirilmez.'),
+  MARKETPLACE_COMPARISON: job('Pazaryeri Karşılaştırması', 'product', READ, 'Elle Başlatılan Karşılaştırma', 'Mağazadaki bütün ürünler bir kez okunur ve seçilen alanlar (stok) panelin göndereceği değerle karşılaştırılır. Hiçbir şey gönderilmez, panelde hiçbir şey değişmez.'),
   LISTING_LOOKUP: job('Varyant Arama', 'product', READ, 'Varyant Pazaryerinde Aranıyor', 'Görülmeyen ya da stok gönderiminde tanınmayan varyantlar barkodla aranır; pazaryeri yok derse Bulunamadı olarak işaretlenir.'),
   PRICE_INVENTORY_SYNC: job('Fiyat ve Stok Gönderimi', 'price', SEND, 'Fiyat ve Stok Gönderme', 'Güncel fiyat ve stok bilgileri platforma iletilir. Dış yazma kapalıysa gönderim yapılmaz.'),
   STOCK_PROJECTION_DISPATCH: job('Stok Gönderim Hazırlığı', 'price', PANEL, 'Stok Gönderim Hazırlığı', 'Stok değişiklikleri gönderilmek üzere sıraya alınır. Bu adım platforma veri göndermez; gönderimi ayrı bir Fiyat ve Stok Gönderme işi yapar.'),

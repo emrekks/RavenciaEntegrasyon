@@ -116,7 +116,6 @@ public static class PanelFactoryResetInventory
 
         // inventory
         D("inventory.channel_inventory_observations", Stock), D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
-        D("inventory.channel_stock_comparisons", Stock), D("inventory.channel_unmatched_listings", Stock),
         D("inventory.inventory_items", Stock), D("inventory.stock_ledger_entries", Stock), D("inventory.stock_reservations", Stock),
         K("inventory.inventory_locations", "depo tanımları (ayar)"),
         K("inventory.connection_inventory_policies", "bağlantının stok kuralları (bağlantı ayarı)"),
@@ -151,6 +150,7 @@ public static class PanelFactoryResetInventory
 
         // integration: jobs and sync state
         D("integration.jobs", Jobs, "çalışan sıfırlama işi kalır"), D("integration.job_attempts", Jobs, "çalışan sıfırlama işininki kalır"),
+        D("catalog.marketplace_comparison_runs", Jobs), D("catalog.marketplace_comparison_rows", Jobs),
         D("integration.job_read_summaries", Jobs), D("integration.job_variant_results", Jobs),
         D("integration.external_effect_records", Jobs), D("integration.reconciliation_runs", Jobs), D("integration.reconciliation_differences", Jobs),
         D("integration.sync_cursors", Jobs, "eşitleme imleçleri: yeniden çekim baştan başlar"),

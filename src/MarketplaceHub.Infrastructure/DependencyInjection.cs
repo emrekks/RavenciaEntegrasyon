@@ -72,7 +72,7 @@ public static class DependencyInjection
         services.AddScoped<OperationalIssueRetentionService>();
         services.AddScoped<IJobOperationsService, JobOperationsService>();
         services.AddScoped<IPriceStockSendLogService, PriceStockSendLogService>();
-        services.AddScoped<IStockDifferenceService, StockDifferenceService>();
+        services.AddScoped<IMarketplaceComparisonService, MarketplaceComparisonService>();
         services.AddScoped<IJobChangesService, JobChangesService>();
         services.AddScoped<IJobReadRecordsService, JobReadRecordsService>();
         services.AddScoped<IProductActivityService, ProductActivityService>();

@@ -1,0 +1,227 @@
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Imports;
+using MarketplaceHub.Infrastructure.Jobs;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// İşlem Takibi › Pazaryeri Karşılaştırması: the start window's choices, the start (one run and one background job per
+// chosen marketplace, only by the owner's action), the runs and a run's stored result. Tenant-scoped on every query; the
+// start writes only the run and its job, never anything a marketplace or the panel's stock would see.
+public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider timeProvider) : IMarketplaceComparisonService
+{
+    private static readonly string[] DefaultOutcomes = [MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
+
+    public async Task<IReadOnlyList<MarketplaceComparisonConnectionOption>> OptionsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var connections = await ActiveConnections(tenantId).ToListAsync(cancellationToken);
+        var open = await OpenRunConnectionsAsync(tenantId, cancellationToken);
+        return connections.Select(connection => new MarketplaceComparisonConnectionOption(connection.Id, connection.DisplayName, connection.PlatformCode,
+            MarketplaceComparisonFields.All.Select(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)
+                ? new MarketplaceComparisonFieldOption(field, MarketplaceComparisonFields.Label(field), true, null)
+                : new MarketplaceComparisonFieldOption(field, MarketplaceComparisonFields.Label(field), false, MarketplaceComparisonFields.UnavailableText)).ToList(),
+            open.Contains(connection.Id))).ToList();
+    }
+
+    public async Task<ServiceResult<MarketplaceComparisonStarted>> StartAsync(Guid tenantId, Guid? userId, StartMarketplaceComparisonCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
+    {
+        var connectionIds = (command.ConnectionIds ?? []).Distinct().ToArray();
+        var fields = (command.Fields ?? []).Select(field => field.Trim().ToUpperInvariant()).Where(field => field.Length > 0).Distinct().ToArray();
+        if (connectionIds.Length == 0) return Invalid("connectionIds", "En az bir pazaryeri seçin.");
+        if (fields.Length == 0) return Invalid("fields", "Karşılaştırılacak en az bir alan seçin.");
+        if (fields.FirstOrDefault(field => !MarketplaceComparisonFields.All.Contains(field)) is { } unknown) return Invalid("fields", $"'{unknown}' karşılaştırılabilen bir alan değil.");
+        var connections = await ActiveConnections(tenantId).Where(x => connectionIds.Contains(x.Id)).ToListAsync(cancellationToken);
+        if (connections.Count != connectionIds.Length) return ServiceResult<MarketplaceComparisonStarted>.Fail("RESOURCE_NOT_FOUND", "Seçilen pazaryeri bağlantılarından biri bulunamadı ya da etkin değil.", 404);
+        foreach (var connection in connections)
+            if (!fields.Any(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)))
+                return Invalid("fields", $"{connection.DisplayName}: {MarketplaceComparisonFields.UnavailableText}");
+        // A repeat of the same request (the same idempotency key) answers the runs it started.
+        var batchId = BatchIdOf(tenantId, idempotencyKey);
+        var repeated = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.BatchId == batchId).ToListAsync(cancellationToken);
+        if (repeated.Count > 0) return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, repeated, cancellationToken)));
+        var open = await OpenRunConnectionsAsync(tenantId, cancellationToken);
+        if (connections.FirstOrDefault(connection => open.Contains(connection.Id)) is { } busy)
+            return ServiceResult<MarketplaceComparisonStarted>.Fail("MARKETPLACE_COMPARISON_RUNNING", $"{busy.DisplayName} için bir karşılaştırma zaten sürüyor; bitmesini bekleyin ya da durdurun.", 409);
+
+        var now = timeProvider.GetUtcNow().ToUniversalTime();
+        var runs = new List<MarketplaceComparisonRun>();
+        foreach (var connection in connections)
+        {
+            await DropOldRunsAsync(tenantId, connection.Id, cancellationToken);
+            var runId = Guid.CreateVersion7();
+            var available = fields.Where(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)).ToArray();
+            var enqueued = await JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.MarketplaceComparison,
+                JsonSerializer.Serialize(new MarketplaceComparisonJob.Payload(runId), new JsonSerializerOptions(JsonSerializerDefaults.Web)), $"comparison:{runId:N}", correlationId, now)
+            {
+                Priority = JobPriorityPolicy.For(MarketplaceJobTypes.MarketplaceComparison, userInitiated: false),
+                TriggerType = MarketplaceComparisonPolicy.Trigger,
+                CreatedAt = now
+            }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
+            var comparison = new MarketplaceComparisonRun
+            {
+                Id = runId,
+                TenantId = tenantId,
+                ConnectionId = connection.Id,
+                BatchId = batchId,
+                RequestedByUserId = userId,
+                Scope = MarketplaceComparisonPolicy.ScopeAll,
+                Fields = string.Join(',', available),
+                Status = MarketplaceComparisonStatuses.Pending,
+                JobId = enqueued.JobId,
+                CreatedAt = now,
+                Version = 1
+            };
+            db.MarketplaceComparisonRuns.Add(comparison);
+            runs.Add(comparison);
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, runs, cancellationToken)));
+    }
+
+    public async Task<IReadOnlyList<MarketplaceComparisonRunView>> RunsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var runs = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId).OrderByDescending(x => x.CreatedAt).Take(60).ToListAsync(cancellationToken);
+        return await ViewsAsync(tenantId, runs, cancellationToken);
+    }
+
+    public async Task<ServiceResult<MarketplaceComparisonRunView>> RunAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
+    {
+        var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        return comparison is null ? NotFound<MarketplaceComparisonRunView>() : ServiceResult<MarketplaceComparisonRunView>.Ok((await ViewsAsync(tenantId, [comparison], cancellationToken))[0]);
+    }
+
+    // Durdur: the job ends at its next page; a run still waiting for its job ends now.
+    public async Task<ServiceResult<MarketplaceComparisonRunView>> CancelAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
+    {
+        var comparison = await db.MarketplaceComparisonRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        if (comparison is null) return NotFound<MarketplaceComparisonRunView>();
+        if (MarketplaceComparisonStatuses.Open(comparison.Status) && !comparison.CancelRequested)
+        {
+            comparison.CancelRequested = true;
+            if (comparison.Status == MarketplaceComparisonStatuses.Pending)
+            {
+                comparison.Status = MarketplaceComparisonStatuses.Cancelled;
+                comparison.CompletedAt = timeProvider.GetUtcNow().ToUniversalTime();
+            }
+            comparison.Version++;
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        return ServiceResult<MarketplaceComparisonRunView>.Ok((await ViewsAsync(tenantId, [comparison], cancellationToken))[0]);
+    }
+
+    public async Task<ServiceResult<MarketplaceComparisonRowPage>> RowsAsync(Guid tenantId, Guid runId, MarketplaceComparisonRowQuery query, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        if (!await db.MarketplaceComparisonRuns.AnyAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken)) return NotFound<MarketplaceComparisonRowPage>();
+        var rows = Rows(tenantId, runId, query);
+        var total = await rows.CountAsync(cancellationToken);
+        var items = await Ordered(rows).Skip((Math.Max(1, page) - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
+        return ServiceResult<MarketplaceComparisonRowPage>.Ok(new(items.Select(View).ToList(), page, pageSize, total));
+    }
+
+    public async Task<ServiceResult<MarketplaceComparisonExport>> ExportAsync(Guid tenantId, Guid runId, MarketplaceComparisonRowQuery query, CancellationToken cancellationToken)
+    {
+        var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        if (comparison is null) return NotFound<MarketplaceComparisonExport>();
+        var rows = (await Ordered(Rows(tenantId, runId, query)).Take(100_000).ToListAsync(cancellationToken)).Select(View).ToList();
+        var sheet = new List<IReadOnlyList<object?>> { new object?[] { "Sonuç", "Alan", "Model Kodu", "Stok Kodu", "Barkod", "Ürün", "Panel", "Pazaryeri", "Fark", "Not", "Pazaryeri Kodu" } };
+        sheet.AddRange(rows.Select(row => (IReadOnlyList<object?>)new object?[] { row.OutcomeLabel, row.FieldLabel, row.ModelCode, row.Sku, row.Barcode, row.Title, row.PanelValue, row.MarketplaceValue, row.Difference, row.Note, row.ExternalCode }));
+        var content = SimpleXlsxWriter.Write([new SimpleXlsxSheet("Karşılaştırma", sheet, [24, 10, 16, 18, 16, 36, 10, 10, 10, 40, 22])]);
+        return ServiceResult<MarketplaceComparisonExport>.Ok(new(content, $"pazaryeri-karsilastirma-{comparison.CreatedAt.ToOffset(TurkeyClock.Offset):yyyyMMdd-HHmm}.xlsx"));
+    }
+
+    private IQueryable<PlatformConnection> ActiveConnections(Guid tenantId) => db.PlatformConnections.AsNoTracking()
+        .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED")
+            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM" || x.PlatformCode == "SHOPIFY"))
+        .OrderBy(x => x.PlatformCode).ThenBy(x => x.DisplayName);
+
+    // The connections with a run still under way: open, and its job not ended (a job that died leaves the run as it was;
+    // it no longer blocks a new start and reads as failed).
+    private async Task<HashSet<Guid>> OpenRunConnectionsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var open = await (from comparison in db.MarketplaceComparisonRuns.AsNoTracking()
+                          where comparison.TenantId == tenantId && (comparison.Status == MarketplaceComparisonStatuses.Pending || comparison.Status == MarketplaceComparisonStatuses.Running)
+                          select new { comparison.ConnectionId, comparison.JobId }).ToListAsync(cancellationToken);
+        var ended = await EndedJobsAsync(tenantId, open.Select(x => x.JobId), cancellationToken);
+        return open.Where(x => x.JobId is not { } job || !ended.Contains(job)).Select(x => x.ConnectionId).ToHashSet();
+    }
+
+    private async Task<HashSet<Guid>> EndedJobsAsync(Guid tenantId, IEnumerable<Guid?> jobIds, CancellationToken cancellationToken)
+    {
+        var ids = jobIds.Where(x => x is not null).Select(x => x!.Value).Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        return (await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.Status != JobStatus.Pending && x.Status != JobStatus.Leased && x.Status != JobStatus.RetryScheduled)
+            .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet();
+    }
+
+    // Keeps the newest RunsKept - 1 finished runs of the connection, so with the new one there are RunsKept.
+    private async Task DropOldRunsAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var old = await db.MarketplaceComparisonRuns.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status != MarketplaceComparisonStatuses.Pending && x.Status != MarketplaceComparisonStatuses.Running)
+            .OrderByDescending(x => x.CreatedAt).Skip(MarketplaceComparisonPolicy.RunsKept - 1).Select(x => x.Id).ToListAsync(cancellationToken);
+        if (old.Count == 0) return;
+        await db.MarketplaceComparisonRows.Where(x => x.TenantId == tenantId && old.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
+        await db.MarketplaceComparisonRuns.Where(x => x.TenantId == tenantId && old.Contains(x.Id)).ExecuteDeleteAsync(cancellationToken);
+    }
+
+    private async Task<List<MarketplaceComparisonRunView>> ViewsAsync(Guid tenantId, IReadOnlyList<MarketplaceComparisonRun> runs, CancellationToken cancellationToken)
+    {
+        var connectionIds = runs.Select(x => x.ConnectionId).Distinct().ToArray();
+        var names = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.DisplayName, x.PlatformCode }).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var ended = await EndedJobsAsync(tenantId, runs.Where(x => MarketplaceComparisonStatuses.Open(x.Status)).Select(x => x.JobId), cancellationToken);
+        return runs.Select(x =>
+        {
+            names.TryGetValue(x.ConnectionId, out var connection);
+            // An open run whose job ended without finishing it reads as failed (never as still reading).
+            var dead = MarketplaceComparisonStatuses.Open(x.Status) && x.JobId is { } job && ended.Contains(job);
+            var status = dead ? MarketplaceComparisonStatuses.Failed : x.Status;
+            return new MarketplaceComparisonRunView(x.Id, x.BatchId, x.ConnectionId, connection?.DisplayName ?? "", connection?.PlatformCode ?? "", x.Scope,
+                x.Fields.Split(',', StringSplitOptions.RemoveEmptyEntries), status, MarketplaceComparisonPolicy.StatusLabel(status), x.JobId, x.PagesRead, x.TotalListings, x.ListingsRead,
+                x.Same, x.Different, x.Unmatched, x.Missing, x.Unreadable, dead ? "İş yarıda kaldı; karşılaştırmayı yeniden başlatın." : x.Error, x.CancelRequested, x.CreatedAt, x.StartedAt, x.CompletedAt);
+        }).ToList();
+    }
+
+    private IQueryable<MarketplaceComparisonRow> Rows(Guid tenantId, Guid runId, MarketplaceComparisonRowQuery query)
+    {
+        var outcomes = query.Outcomes is { Count: > 0 } given ? given.Select(x => x.Trim().ToUpperInvariant()).ToArray() : DefaultOutcomes;
+        var rows = db.MarketplaceComparisonRows.AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId && outcomes.Contains(x.Outcome));
+        if (!string.IsNullOrWhiteSpace(query.Direction)) { var direction = query.Direction.Trim().ToUpperInvariant(); rows = rows.Where(x => x.Direction == direction); }
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = $"%{EscapeLike(query.Search.Trim())}%";
+            rows = rows.Where(x => x.Sku != null && EF.Functions.ILike(x.Sku, pattern, "\\") || x.ModelCode != null && EF.Functions.ILike(x.ModelCode, pattern, "\\")
+                || x.Barcode != null && EF.Functions.ILike(x.Barcode, pattern, "\\") || x.Title != null && EF.Functions.ILike(x.Title, pattern, "\\"));
+        }
+        return rows;
+    }
+
+    // Differences first (the marketplace selling more than the panel holds before the rest), the largest first, then by
+    // model and stock code; the id keeps pages stable.
+    private static IQueryable<MarketplaceComparisonRow> Ordered(IQueryable<MarketplaceComparisonRow> rows) => rows
+        .OrderBy(x => x.Outcome == MarketplaceComparisonOutcomes.Different ? 0 : x.Outcome == MarketplaceComparisonOutcomes.Unreadable ? 1 : x.Outcome == MarketplaceComparisonOutcomes.Unmatched ? 2 : x.Outcome == MarketplaceComparisonOutcomes.Missing ? 3 : 4)
+        .ThenBy(x => x.Direction == MarketplaceComparisonDirections.MarketplaceHigher ? 0 : 1)
+        .ThenByDescending(x => x.Difference == null ? 0 : x.Difference < 0 ? -x.Difference : x.Difference)
+        .ThenBy(x => x.ModelCode).ThenBy(x => x.Sku).ThenBy(x => x.Id);
+
+    private static MarketplaceComparisonRowView View(MarketplaceComparisonRow row) => new(row.Id, row.Outcome, MarketplaceComparisonPolicy.OutcomeLabel(row.Outcome), row.Field,
+        row.Field is null ? null : MarketplaceComparisonFields.Label(row.Field), row.Direction, row.VariantId, row.ProductId, row.ModelCode, row.Sku, row.Barcode, row.Title,
+        row.PanelValue, row.MarketplaceValue, row.Difference, row.Note, row.ExternalCode);
+
+    // The same idempotency key gives the same batch (and so the same answer) without a lookup table.
+    private static Guid BatchIdOf(Guid tenantId, string idempotencyKey)
+    {
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"comparison:{tenantId:N}:{idempotencyKey}"));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+
+    private static ServiceResult<MarketplaceComparisonStarted> Invalid(string field, string message) =>
+        ServiceResult<MarketplaceComparisonStarted>.Fail("VALIDATION_FAILED", message, 422, new Dictionary<string, string[]> { [field] = [message] });
+
+    private static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Karşılaştırma bulunamadı.", 404);
+
+    private static string EscapeLike(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
+}

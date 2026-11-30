@@ -1,0 +1,267 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Pazaryeri Karşılaştırması, slice 1 (stock on Trendyol), against the real schema with a scripted marketplace (no
+// marketplace is called): the owner's start, the background read and its stored result, and that nothing is written that
+// a marketplace or the panel's stock would see.
+[Collection("postgres-integration")]
+public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>, IAsyncLifetime
+{
+    private static readonly System.Collections.Concurrent.ConcurrentBag<Guid> CreatedTenants = [];
+    private static readonly DateTimeOffset Start = new(2026, 11, 30, 9, 0, 0, TimeSpan.Zero);
+
+    public Task InitializeAsync() => Task.CompletedTask;
+
+    public async Task DisposeAsync()
+    {
+        var tenantIds = CreatedTenants.ToArray();
+        if (tenantIds.Length == 0) return;
+        await using var db = fixture.CreateContext();
+        await db.MarketplaceComparisonRows.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
+        await db.MarketplaceComparisonRuns.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
+        await db.JobAttempts.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
+        await db.IntegrationJobs.Where(x => tenantIds.Contains(x.TenantId)).ExecuteDeleteAsync();
+    }
+
+    [PostgreSqlFact]
+    public async Task A_started_comparison_reads_the_stock_and_stores_same_different_unreadable_unmatched_and_missing()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var started = await StartAsync(seed, clock);
+        var runId = Assert.Single(started.Runs).Id;
+        Assert.Equal(MarketplaceComparisonStatuses.Pending, started.Runs[0].Status);
+
+        var result = await RunJob(seed, runId, new ScriptedProductPort { Catalog = seed.Catalog() }, clock);
+        Assert.True(result.Succeeded, result.ErrorSummary);
+        Assert.Equal("MARKETPLACE_COMPARISON_COMPLETED", result.ErrorCode);
+
+        await using var db = fixture.CreateContext();
+        var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((MarketplaceComparisonStatuses.Completed, 1, 2, 1, 1, 1, 5), (comparison.Status, comparison.Same, comparison.Different, comparison.Unreadable, comparison.Unmatched, comparison.Missing, comparison.ListingsRead));
+        var rows = await db.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        var higher = rows.Single(x => x.VariantId == seed.Higher.Id);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, MarketplaceComparisonDirections.MarketplaceHigher, "0", "2", 2m), (higher.Outcome, higher.Direction, higher.PanelValue, higher.MarketplaceValue, higher.Difference));
+        // Panel 5 less safety stock 1: the panel would send 4, Trendyol holds 4.
+        Assert.Equal(MarketplaceComparisonOutcomes.Same, rows.Single(x => x.VariantId == seed.Safety.Id).Outcome);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, -7m), (rows.Single(x => x.VariantId == seed.Lower.Id).Outcome, rows.Single(x => x.VariantId == seed.Lower.Id).Difference!.Value));
+        // An answer without a stock is unreadable, never 0.
+        var noStock = rows.Single(x => x.VariantId == seed.NoStock.Id);
+        Assert.Equal((MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonNotes.NoStockInAnswer, (string?)null), (noStock.Outcome, noStock.Note, noStock.MarketplaceValue));
+        var unmatched = rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.Unmatched);
+        Assert.Equal(("869199999999", MarketplaceComparisonNotes.NoLink, "9"), (unmatched.ExternalCode, unmatched.Note, unmatched.MarketplaceValue));
+        var missing = rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.Missing);
+        Assert.Equal((seed.Missing.Id, "SC-MISSING"), (missing.VariantId!.Value, missing.Sku));
+        // Nothing a marketplace or the panel's stock would see: no other job, offers and stock untouched.
+        Assert.Equal([MarketplaceJobTypes.MarketplaceComparison], await db.IntegrationJobs.Where(x => x.TenantId == seed.Tenant.Id).Select(x => x.JobType).ToArrayAsync());
+        var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Higher.Id);
+        Assert.Equal((1L, (DateTimeOffset?)null), (offer.Version, offer.LastSentAt));
+        Assert.Equal(0m, (await db.InventoryItems.AsNoTracking().SingleAsync(x => x.VariantId == seed.Higher.Id)).OnHand);
+        Assert.False(await db.StockLedgerEntries.AnyAsync(x => x.TenantId == seed.Tenant.Id));
+    }
+
+    [PostgreSqlFact]
+    public async Task The_start_is_refused_while_a_run_of_the_marketplace_is_under_way_and_a_repeat_answers_the_same_runs()
+    {
+        var seed = await Seed();
+        await using var db = fixture.CreateContext();
+        var service = new MarketplaceComparisonService(db, new MovableClock(Start));
+        var command = new StartMarketplaceComparisonCommand([seed.Connection.Id], [MarketplaceComparisonFields.Stock]);
+        var first = await service.StartAsync(seed.Tenant.Id, null, command, "key-1", "test", CancellationToken.None);
+        Assert.True(first.Succeeded);
+        var repeat = await service.StartAsync(seed.Tenant.Id, null, command, "key-1", "test", CancellationToken.None);
+        Assert.Equal(first.Value!.Runs[0].Id, repeat.Value!.Runs[0].Id);
+        var second = await service.StartAsync(seed.Tenant.Id, null, command, "key-2", "test", CancellationToken.None);
+        Assert.Equal(("MARKETPLACE_COMPARISON_RUNNING", 409), (second.Error!.Code, second.Error.Status));
+        Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id);
+        Assert.Equal((JobPriorityPolicy.Recovery, MarketplaceComparisonPolicy.Trigger), (job.Priority, job.TriggerType));
+        // A field the marketplace cannot give is refused, never guessed.
+        var hepsiburada = await Seed("HEPSIBURADA");
+        var refused = await new MarketplaceComparisonService(db, new MovableClock(Start)).StartAsync(hepsiburada.Tenant.Id, null, new([hepsiburada.Connection.Id], [MarketplaceComparisonFields.Stock]), "key-3", "test", CancellationToken.None);
+        Assert.Equal("VALIDATION_FAILED", refused.Error!.Code);
+    }
+
+    [PostgreSqlFact]
+    public async Task Durdur_ends_a_waiting_run_at_once_and_a_running_one_at_its_next_page()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(MarketplaceComparisonStatuses.Cancelled, (await new MarketplaceComparisonService(db, clock).CancelAsync(seed.Tenant.Id, runId, CancellationToken.None)).Value!.Status);
+        var port = new ScriptedProductPort { Catalog = seed.Catalog() };
+        var result = await RunJob(seed, runId, port, clock);
+        Assert.Equal("MARKETPLACE_COMPARISON_ALREADY_DONE", result.ErrorCode);
+        Assert.Equal(0, port.Reads);
+    }
+
+    [PostgreSqlFact]
+    public async Task The_result_lists_differences_filters_and_exports_and_another_tenant_sees_none_of_it()
+    {
+        var seed = await Seed();
+        var other = await Seed();
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = seed.Catalog() }, clock)).Succeeded);
+
+        await using var db = fixture.CreateContext();
+        var service = new MarketplaceComparisonService(db, clock);
+        var page = (await service.RowsAsync(seed.Tenant.Id, runId, new MarketplaceComparisonRowQuery(), 1, 50, CancellationToken.None)).Value!;
+        // Every outcome but the same ones, differences first and the marketplace selling more than the panel holds first.
+        Assert.Equal(5, page.TotalCount);
+        Assert.Equal(seed.Higher.Id, page.Items[0].VariantId);
+        Assert.Equal(seed.Lower.Id, page.Items[1].VariantId);
+        var higherOnly = (await service.RowsAsync(seed.Tenant.Id, runId, new([MarketplaceComparisonOutcomes.Different], MarketplaceComparisonDirections.MarketplaceHigher), 1, 50, CancellationToken.None)).Value!;
+        Assert.Equal([seed.Higher.Id], higherOnly.Items.Select(x => x.VariantId!.Value).ToArray());
+        var same = (await service.RowsAsync(seed.Tenant.Id, runId, new([MarketplaceComparisonOutcomes.Same]), 1, 50, CancellationToken.None)).Value!;
+        Assert.Equal([seed.Safety.Id], same.Items.Select(x => x.VariantId!.Value).ToArray());
+        Assert.Equal("RESOURCE_NOT_FOUND", (await service.RowsAsync(other.Tenant.Id, runId, new(), 1, 50, CancellationToken.None)).Error!.Code);
+        Assert.Equal("RESOURCE_NOT_FOUND", (await service.CancelAsync(other.Tenant.Id, runId, CancellationToken.None)).Error!.Code);
+        Assert.Empty(await service.RunsAsync(other.Tenant.Id, CancellationToken.None));
+
+        var export = (await service.ExportAsync(seed.Tenant.Id, runId, new([MarketplaceComparisonOutcomes.Different]), CancellationToken.None)).Value!;
+        using var stream = new MemoryStream(export.Content);
+        var sheet = MarketplaceHub.Infrastructure.Imports.ImportFileReader.ReadXlsxTable(stream, 10_000_000);
+        Assert.Equal("Stok Kodu", sheet.Headers[3]);
+        Assert.Equal(["SC-HIGHER", "SC-LOWER"], sheet.Rows.Select(row => row.Cells[3]).ToArray());
+    }
+
+    [PostgreSqlFact]
+    public async Task A_connection_keeps_its_last_five_runs()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var first = (await StartAsync(seed, clock, "k0")).Runs[0].Id;
+        Assert.True((await RunJob(seed, first, new ScriptedProductPort { Catalog = seed.Catalog() }, clock)).Succeeded);
+        for (var index = 1; index <= 5; index++)
+        {
+            clock.Advance(TimeSpan.FromMinutes(10));
+            var runId = (await StartAsync(seed, clock, $"k{index}")).Runs[0].Id;
+            Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = seed.Catalog() }, clock)).Succeeded);
+        }
+        await using var db = fixture.CreateContext();
+        Assert.Equal(5, await db.MarketplaceComparisonRuns.CountAsync(x => x.TenantId == seed.Tenant.Id));
+        Assert.False(await db.MarketplaceComparisonRuns.AnyAsync(x => x.Id == first));
+        Assert.False(await db.MarketplaceComparisonRows.AnyAsync(x => x.RunId == first));
+    }
+
+    private sealed record Seeded(Tenant Tenant, PlatformConnection Connection, ProductVariant Higher, ProductVariant Safety, ProductVariant Lower, ProductVariant NoStock, ProductVariant Missing)
+    {
+        // Higher: panel 0, Trendyol 2. Safety: panel 5 less safety 1, Trendyol 4. Lower: panel 10, Trendyol 3. NoStock: no stock
+        // in the answer. A listing no panel variant carries. Missing is linked but not listed.
+        public List<RemoteCatalogProduct> Catalog() =>
+        [
+            Remote(Higher.Barcode!, 2m), Remote(Safety.Barcode!, 4m), Remote(Lower.Barcode!, 3m), Remote(NoStock.Barcode!, null), Remote("869199999999", 9m),
+            // A product waiting for approval is not on sale and is not read as a listing.
+            Remote("869188888888", 1m) with { IsPendingApproval = true }
+        ];
+    }
+
+    private async Task<Seeded> Seed(string platform = "TRENDYOL")
+    {
+        var tenant = NewTenant($"comparison-{platform.ToLowerInvariant()}");
+        var connection = new PlatformConnection
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = platform,
+            Environment = "PRODUCTION",
+            DisplayName = $"{platform} mağaza",
+            ExternalStoreId = $"store-{Guid.NewGuid():N}",
+            Status = "ACTIVE",
+            ApiVersion = "V1",
+            SettingsJson = "{}"
+        };
+        var variants = new[] { ("SC-HIGHER", "869100000001", 0m, 0m), ("SC-SAFETY", "869100000002", 5m, 1m), ("SC-LOWER", "869100000003", 10m, 0m), ("SC-NOSTOCK", "869100000004", 6m, 0m), ("SC-MISSING", "869100000005", 2m, 0m) }
+            .Select(x => (Pair: NewVariant(tenant, x.Item1, x.Item2), OnHand: x.Item3, Safety: x.Item4)).ToList();
+        await using var db = fixture.CreateContext();
+        db.Tenants.Add(tenant);
+        db.PlatformConnections.Add(connection);
+        foreach (var (pair, onHand, safety) in variants)
+        {
+            db.Products.Add(pair.Product);
+            db.ProductVariants.Add(pair.Variant);
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = pair.Variant.Id, LocationCode = "MAIN", OnHand = onHand, Available = onHand });
+            db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = pair.Variant.Id, ListPrice = 150m, SalePrice = 120m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", SafetyStock = safety, Status = "ACTIVE" });
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = pair.Variant.Id, ExternalId = pair.Variant.Barcode!, ExternalBarcode = pair.Variant.Barcode, ExternalSku = pair.Variant.Sku, Version = 1 });
+        }
+        await db.SaveChangesAsync();
+        return new(tenant, connection, variants[0].Pair.Variant, variants[1].Pair.Variant, variants[2].Pair.Variant, variants[3].Pair.Variant, variants[4].Pair.Variant);
+    }
+
+    private async Task<MarketplaceComparisonStarted> StartAsync(Seeded seed, TimeProvider clock, string key = "start")
+    {
+        await using var db = fixture.CreateContext();
+        var started = await new MarketplaceComparisonService(db, clock).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], [MarketplaceComparisonFields.Stock]), key, "test", CancellationToken.None);
+        Assert.True(started.Succeeded, started.Error?.Message);
+        return started.Value!;
+    }
+
+    // The run's job through the processor, as the worker runs it.
+    private async Task<JobExecutionResult> RunJob(Seeded seed, Guid runId, ScriptedProductPort port, TimeProvider clock)
+    {
+        await using var db = fixture.CreateContext();
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.JobDedupKey == $"comparison:{runId:N}");
+        var processor = new MarketplaceJobProcessor(db, null!, null!, port, null!, null!, null!, null!, null!, null!, null!,
+            new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), clock);
+        var result = await processor.ProcessAsync(seed.Tenant.Id, seed.Connection.Id, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None, job.Id);
+        await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, result.Succeeded ? JobStatus.Succeeded : JobStatus.Blocked));
+        return result;
+    }
+
+    private static RemoteCatalogProduct Remote(string barcode, decimal? stock) =>
+        new($"P-{barcode}", $"M-{barcode}", $"İlan {barcode}", "", null, null, null, null, [],
+            [new RemoteCatalogVariant(barcode, barcode, barcode, $"M-{barcode}", new Dictionary<string, string>(), false, 120m, 150m, 20m, stock, "TRY", "{}")], "{}");
+
+    private static Tenant NewTenant(string code)
+    {
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"{code}-{Guid.NewGuid():N}", DisplayName = code, Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = Start, UpdatedAt = Start, Version = 1 };
+        CreatedTenants.Add(tenant.Id);
+        return tenant;
+    }
+
+    private static (Product Product, ProductVariant Variant) NewVariant(Tenant tenant, string sku, string barcode)
+    {
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = $"Ürün {sku}", Description = "Karşılaştırma testi", Status = ProductStatus.Active, CreatedAt = Start, UpdatedAt = Start };
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = sku, SkuNormalized = sku.ToUpperInvariant(), Barcode = barcode, BarcodeNormalized = barcode, OptionSignature = sku, CreatedAt = Start, UpdatedAt = Start };
+        return (product, variant);
+    }
+
+    private sealed class MovableClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset now = start;
+        public void Advance(TimeSpan by) => now = now.Add(by);
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    // The marketplace: a whole-catalog read answers Catalog in one page; every other call is refused, so a run that
+    // reached a write would fail.
+    private sealed class ScriptedProductPort : IProductPort
+    {
+        public IReadOnlyList<RemoteCatalogProduct> Catalog { get; init; } = [];
+        public int Reads { get; private set; }
+
+        public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(Catalog, null, false, Catalog.Count)));
+        }
+
+        public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<AdapterPageResult<RemoteProduct>>> ListAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> CreateAsync(AdapterContext context, ProductPublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateUnapprovedAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedContentAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedVariantsAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> UpdateApprovedDeliveryAsync(AdapterContext context, ProductUpdatePublication publication, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

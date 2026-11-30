@@ -7,9 +7,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 // The quantity the stock send would put on a marketplace now, by the same rules its composer uses
 // (PriceInventoryComposer and the platform composers): the MAIN location's available stock less the offer's safety
-// stock, never below 0, whole units, and the platform's cap (Trendyol 20,000, PTT AVM's maximum). The stock check
-// compares the marketplace's number with this, so a difference means "a send would change it", never a rounding.
-public static class StockCheckExpectation
+// stock, never below 0, whole units, and the platform's cap (Trendyol 20,000, PTT AVM's maximum). The marketplace
+// comparison compares the marketplace's number with this, so a difference means "a send would change it", never a rounding.
+public static class PanelStockExpectation
 {
     public static decimal Quantity(string platformCode, decimal available, decimal safetyStock) => platformCode switch
     {

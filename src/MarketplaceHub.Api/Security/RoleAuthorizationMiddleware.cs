@@ -114,6 +114,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // The "Doldur" preview reads the whole catalogue on every call; it is for those who may run Doldur (scan
             // 23 Nov 2026), the same gate as POST channel-offers/panel-price-fill.
             "channel-offers" when last == "panel-price-fill-preview" => ElevatedRoles,
+            // Pazaryeri Karşılaştırması (its runs, results and Excel) is the owner's and administrators', like starting it.
+            "marketplace-comparisons" => ElevatedRoles,
             _ => null
         };
     }
@@ -131,6 +133,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return ElevatedRoles;
             // The hand-added re-shipments of Siparişler › Yeniden Gönderimler and their "Kargoya Verildi" mark (owner, 23 Nov 2026).
             case "manual-resends":
+                return ElevatedRoles;
+            // Starting and stopping a Pazaryeri Karşılaştırması (a whole-catalog read of a marketplace) is the owner's and administrators'.
+            case "marketplace-comparisons":
                 return ElevatedRoles;
             // No invoice goes out without the owner's approval (6 Nov): issuing an e-invoice, cancelling it, and sending
             // or removing its link at the marketplace are for the owner and administrators. Drafts, validation,

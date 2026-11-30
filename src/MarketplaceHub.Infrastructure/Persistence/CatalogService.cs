@@ -998,9 +998,6 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             DELETE FROM inventory.channel_inventory_observations o
             USING catalog.product_variants v, purge_product_ids p
             WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id" AND v."ProductId"=p."Id";
-            DELETE FROM inventory.channel_stock_comparisons o
-            USING catalog.product_variants v, purge_product_ids p
-            WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id" AND v."ProductId"=p."Id";
             DELETE FROM inventory.stock_reservations r
             USING inventory.inventory_items i, catalog.product_variants v, purge_product_ids p
             WHERE r."TenantId"={{tenantId}} AND r."InventoryItemId"=i."Id" AND i."VariantId"=v."Id" AND v."ProductId"=p."Id";
@@ -1954,9 +1951,6 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 USING purge_variant_ids v
                 WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id";
                 DELETE FROM inventory.channel_inventory_observations o
-                USING purge_variant_ids v
-                WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id";
-                DELETE FROM inventory.channel_stock_comparisons o
                 USING purge_variant_ids v
                 WHERE o."TenantId"={{tenantId}} AND o."VariantId"=v."Id";
                 DELETE FROM inventory.stock_reservations r

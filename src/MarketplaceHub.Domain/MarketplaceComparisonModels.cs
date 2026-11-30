@@ -1,0 +1,61 @@
+namespace MarketplaceHub.Domain;
+
+// Pazaryeri Karşılaştırması (owner, 30 Nov 2026): a comparison the owner starts by hand for one marketplace and the fields
+// he picks. One run reads the marketplace's catalog once and stores what it found; nothing is sent to a marketplace and
+// nothing in the panel changes. The last runs of a connection are kept (MarketplaceComparisonPolicy.RunsKept).
+public sealed class MarketplaceComparisonRun
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    // The runs started together (one window, several marketplaces) share this.
+    public Guid BatchId { get; set; }
+    public Guid? RequestedByUserId { get; set; }
+    // ALL (every product); a later slice adds chosen models.
+    public required string Scope { get; set; }
+    // The fields compared, a comma list of MarketplaceComparisonFields.
+    public required string Fields { get; set; }
+    // PENDING, RUNNING, COMPLETED, FAILED, CANCELLED.
+    public required string Status { get; set; }
+    public Guid? JobId { get; set; }
+    public string? NextCursor { get; set; }
+    public int PagesRead { get; set; }
+    public int? TotalListings { get; set; }
+    public int ListingsRead { get; set; }
+    public int Same { get; set; }
+    public int Different { get; set; }
+    public int Unmatched { get; set; }
+    public int Missing { get; set; }
+    public int Unreadable { get; set; }
+    public string? Error { get; set; }
+    public bool CancelRequested { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public long Version { get; set; } = 1;
+}
+
+// One result line of a run: a compared field of a panel variant (Outcome SAME, DIFFERENT or UNREADABLE), a listing no
+// panel variant carries (UNMATCHED) or a linked panel variant the marketplace did not list (MISSING).
+public sealed class MarketplaceComparisonRow
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid RunId { get; set; }
+    public required string Outcome { get; set; }
+    public string? Field { get; set; }
+    // Stock only: MARKETPLACE_HIGHER or MARKETPLACE_LOWER.
+    public string? Direction { get; set; }
+    // No foreign key: a variant deleted later leaves its stored result as it was read.
+    public Guid? VariantId { get; set; }
+    public Guid? ProductId { get; set; }
+    public string? ModelCode { get; set; }
+    public string? Sku { get; set; }
+    public string? Barcode { get; set; }
+    public string? Title { get; set; }
+    public string? PanelValue { get; set; }
+    public string? MarketplaceValue { get; set; }
+    public decimal? Difference { get; set; }
+    public string? Note { get; set; }
+    public string? ExternalCode { get; set; }
+}

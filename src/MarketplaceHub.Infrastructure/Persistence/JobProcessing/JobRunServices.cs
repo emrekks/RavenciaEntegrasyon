@@ -63,9 +63,9 @@ internal sealed class JobRunServices(
 
     public ConnectionTestService ConnectionTest => connectionTest ??= new(db, connections, timeProvider, run);
 
-    private StockCheckService? stockCheck;
+    private MarketplaceComparisonJob? marketplaceComparison;
 
-    public StockCheckService StockCheck => stockCheck ??= new(db, cursors, products, timeProvider, run);
+    public MarketplaceComparisonJob MarketplaceComparison => marketplaceComparison ??= new(db, products, timeProvider, run);
 
     private ExternalEffectReconcileService? externalEffectReconcile;
 

@@ -43,10 +43,10 @@ public sealed partial class MarketplaceJobProcessor
 
     private ConnectionTestRunHandler ConnectionTestHandler => connectionTestHandler ??= new(ServicesFor);
 
-    // The stock difference read (Stok Farkı Kontrolü, phase A).
-    private StockCheckRunHandler? stockCheckHandler;
+    // The marketplace comparison the owner starts (Pazaryeri Karşılaştırması).
+    private MarketplaceComparisonRunHandler? marketplaceComparisonHandler;
 
-    private StockCheckRunHandler StockCheckHandler => stockCheckHandler ??= new(ServicesFor);
+    private MarketplaceComparisonRunHandler MarketplaceComparisonHandler => marketplaceComparisonHandler ??= new(ServicesFor);
 
     // ISLEYICI-9 stage 5 step 2: the effect check.
     private ExternalEffectReconcileRunHandler? externalEffectReconcileHandler;
@@ -81,7 +81,7 @@ public sealed partial class MarketplaceJobProcessor
     // The run handlers the dispatch tables use, for the dispatch tests.
     internal IReadOnlyList<IRunJobHandler> RunJobHandlers => [ProductSyncHandler, CatalogStructureImportHandler, ReferenceSyncHandler, OrderReadHandler, ReturnReadHandler,
         OrderInvoiceReconciliationHandler, TrendyolCargoInfoHandler, ListingVerificationHandler, ConnectionTestHandler, ExternalEffectReconcileHandler,
-        ActionJobHandler, LabelJobHandler, PriceStockHandler, ProductJobHandler, WebhookIngestHandler, StockCheckHandler];
+        ActionJobHandler, LabelJobHandler, PriceStockHandler, ProductJobHandler, WebhookIngestHandler, MarketplaceComparisonHandler];
 
     // The request a run handler gets: the job as the processor got it, with the run's read recorder when it keeps records.
     private JobRequest RunRequest(JobDispatchArgs a) =>
@@ -119,7 +119,7 @@ public sealed partial class MarketplaceJobProcessor
         [MarketplaceJobTypes.ExternalEffectReconcile] = RunDirect(p => p.ExternalEffectReconcileHandler),
         [MarketplaceJobTypes.ListingVerify] = RunDirect(p => p.ListingVerificationHandler),
         [MarketplaceJobTypes.ListingLookup] = RunDirect(p => p.ListingVerificationHandler),
-        [MarketplaceJobTypes.StockCheck] = RunDirect(p => p.StockCheckHandler),
+        [MarketplaceJobTypes.MarketplaceComparison] = RunDirect(p => p.MarketplaceComparisonHandler),
         [MarketplaceJobTypes.OrderInvoiceReconciliation] = RunDirectOnTrendyol(p => p.OrderInvoiceReconciliationHandler),
         // J1 (15 Nov 2026): the cargo-info check reads Trendyol packages only. On another store it has nothing to do and
         // succeeds with a note, instead of ending Blocked F3_JOB_REJECTED as if something had been refused.

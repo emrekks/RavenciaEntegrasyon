@@ -276,7 +276,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
         MarketplaceJobTypes.StageTestOrder => "STAGE_TEST_ORDER",
         MarketplaceJobTypes.ListingVerify => ListingVerificationPolicy.ResourceType,
         MarketplaceJobTypes.ListingLookup => "LISTING_LOOKUP",
-        MarketplaceJobTypes.StockCheck => StockCheckPolicy.ResourceType,
+        MarketplaceJobTypes.MarketplaceComparison => "MARKETPLACE_COMPARISON",
         _ => null
     };
 
