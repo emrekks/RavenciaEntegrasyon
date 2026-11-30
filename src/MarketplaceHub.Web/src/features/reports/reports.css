@@ -1202,14 +1202,32 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: auto; }
 }
-/* Stok: one group of thirteen boxes, all one size, each row as tall as its fullest box, the last row left-aligned. The
-   widest label ("Envanter Satış Değeri", "Kalan Günü 7'den Az") needs a ~195px box: five across from a 1050px strip,
-   four from 840px, three from 640px, two below, one on a phone. */
-.app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 5; gap: 20px; }
-@container (max-width: 1049px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 4; } }
-@container (max-width: 839px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 3; } }
-@container (max-width: 639px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 2; } }
-@media (max-width: 760px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 1; gap: var(--reports-gap-m, 12px); } }
+/* Stok: one group of thirteen boxes, every row full and its boxes equal (owner, 1 Dec 2026: no empty slot, no stretched lone
+   box), each row as tall as its fullest box. A fine grid splits 13 by width, the widest label ("Envanter Satış Değeri",
+   "Kalan Günü 7'den Az") needing a ~195px box: from a 1050px strip 5 + 4 + 4 (20 columns), from 840px 4 + 3 + 3 + 3
+   (12 columns), from 640px 3 + 3 + 3 + 2 + 2 (6 columns), below 2 per row and the last one whole, one on a phone. */
+.app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 20px; }
+.app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div { grid-column: span 4; }
+.app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6) { grid-column: span 5; }
+@container (max-width: 1049px) {
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6) { grid-column: span 4; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(-n + 4) { grid-column: span 3; }
+}
+@container (max-width: 839px) {
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(-n + 4) { grid-column: span 2; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 10) { grid-column: span 3; }
+}
+@container (max-width: 639px) {
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(-n + 4), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 10) { grid-column: span 1; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: minmax(0, 1fr); gap: var(--reports-gap-m, 12px); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:last-child { grid-column: auto; }
+}
 /* Ödeme Özeti: every marketplace card is as tall as the tallest one at every width (owner, 9 Nov 2026: a card on the
    second row was shorter), its content at the top. */
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul { grid-auto-rows: 1fr; }
