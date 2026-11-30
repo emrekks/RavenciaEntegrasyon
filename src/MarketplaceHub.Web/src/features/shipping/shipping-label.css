@@ -18,6 +18,11 @@
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+/* No transition anywhere on the label. Yazıyı Kutuya Sığdır sets a text size and measures the block in the same tick;
+   with "reduce motion" on, the app's global rule (transition-duration: .01ms on everything) turns that size change into
+   a transition, the measurement reads the old size, every size "fits" and the largest one is kept: a long address was
+   cut at its frame (live, 30 Nov 2026). */
+.lbl-sheet.lbl-sheet, .lbl-sheet.lbl-sheet * { transition: none; }
 .lbl-sheet.lbl-sheet .lbl-block { position: absolute; box-sizing: border-box; transform-origin: center; }
 .lbl-sheet.lbl-sheet .lbl-body {
   position: relative;
