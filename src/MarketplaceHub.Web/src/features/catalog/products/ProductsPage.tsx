@@ -2,7 +2,7 @@
 import type { ApiResponse } from '../../../shared/api/generated/api-types'
 import { readProductListPage, type ProductListItem } from '../product-list-item'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { platformDisplayNames, platformDisplayOrder } from '../../../shared/platform-names'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -135,7 +135,21 @@ function productVariantDisplayGroups(variants: Variant[]) {
 // The editor's publish step, loaded only when a row's "Platformlarda Yayınla" opens it in a popup.
 const ProductPublishPopup = lazy(() => import('../product-editor/ProductEditorPages').then(module => ({ default: module.ProductPublishPopup })))
 
-function ProductColorRows({ group, priority, selected, onSelect, onQuickEdit, onImageClick, onDelete, onDuplicate, onSetStatus, onPublish }: { group: ProductGroup; priority?: boolean; selected: boolean; onSelect: () => void; onQuickEdit: (mode: QuickEditMode) => void; onImageClick: (url: string, title: string, modelCode?: string) => void; onDelete: () => void; onDuplicate: () => void; onSetStatus: (status: 'ACTIVE' | 'ARCHIVED') => void; onPublish: (productId: string) => void }) {
+// What a row's buttons do, given its group: one object for the page's life (ProductsPage keeps it pointing at the
+// latest handlers), so a row draws again only when its own group, picture priority or selection changes, not on every
+// render of the page (a keystroke in a window the page holds, a window opening, a toast).
+type ProductRowActions = {
+  select: (group: ProductGroup) => void
+  quickEdit: (group: ProductGroup, mode: QuickEditMode) => void
+  imageClick: (url: string, title: string, modelCode?: string) => void
+  remove: (group: ProductGroup) => void
+  duplicate: (group: ProductGroup) => void
+  setStatus: (group: ProductGroup, status: 'ACTIVE' | 'ARCHIVED') => void
+  publish: (productId: string) => void
+}
+const ProductColorRows = memo(function ProductColorRows({ group, priority, selected, actions }: { group: ProductGroup; priority?: boolean; selected: boolean; actions: ProductRowActions }) {
+  const onSelect = () => actions.select(group); const onQuickEdit = (mode: QuickEditMode) => actions.quickEdit(group, mode); const onImageClick = actions.imageClick
+  const onDelete = () => actions.remove(group); const onDuplicate = () => actions.duplicate(group); const onSetStatus = (status: 'ACTIVE' | 'ARCHIVED') => actions.setStatus(group, status); const onPublish = actions.publish
   const navigate = useNavigate()
   const product = group.primary
   const platformStatuses = group.products.flatMap(item => item.platformStatuses ?? [])
@@ -222,7 +236,7 @@ function ProductColorRows({ group, priority, selected, onSelect, onQuickEdit, on
     <td className="rr-mid" data-l="Durum"><RrRing tone={ringTone} progress={ringProgress} label={statusLabelText} /></td>
     <td className="rr-mid" data-l="İşlemler"><div className="rr-actcell"><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}><span>İşlemler</span><RrIcon name="chev" /></button>}>{close => <div className="rr-menu" role="menu" aria-label={`${product.title} işlemleri`}>{menuItems.map((entry, index) => entry === 'hr' ? <hr key={`hr-${index}`} /> : <button key={entry[1]} type="button" role="menuitem" className={entry[3] || undefined} onClick={() => { close(); entry[2]() }}><RrIcon name={entry[0]} />{entry[1]}</button>)}</div>}</RrAnchor><Link className="rr-btn rr-link" to={`/products/${product.id}`}>Düzenle <RrIcon name="open" /></Link></div></td>
   </tr>
-}
+})
 type ProductDeleteRequest = {
   productIds: string[]
   product?: Product
@@ -325,9 +339,10 @@ export function ProductsPage() {
   // Product, not ApiAnswer<'getProductsById'>: the card type the editor shares says a variant's options and mediaUrls are
   // absent or set (?:), where GET /products/{id} writes null; every read of them uses ?. or ??.
   const quickEditQuery = useQuery({ queryKey: queryKeys.products('by-ids', quickEditIds), queryFn: ({ signal }) => loadProductsByIds(quickEditIds, id => hubApi<Product>(`/products/${id}`, { cache: 'no-store', signal }), pageCopyOf), enabled: quickEditIds.length > 0, staleTime: 0, gcTime: 0 })
-  const quickEditProducts = quickEdit
-    ? quickEditQuery.data ?? quickEdit.productIds.map(pageCopyOf).filter((product): product is Product => Boolean(product))
-    : []
+  // The page's copies as one array per change of the window, the list or the cache, not a new one on every render of this
+  // page: the window lays out its matrix again whenever its products array changes (quickEditLayout).
+  const quickEditPageCopies = useMemo(() => (quickEdit?.productIds ?? []).map(id => products.find(product => product.id === id) ?? selectedProductCache[id]).filter((product): product is Product => Boolean(product)), [products, quickEdit, selectedProductCache])
+  const quickEditProducts = quickEdit ? quickEditQuery.data ?? quickEditPageCopies : []
   const selectedProductCardCount = useMemo(() => productRowsAsCards(Object.values(selectedProductCache)).length, [selectedProductCache])
   const nextPageCursor = query.data?.nextCursor ?? null
   const productListRef = useRef<HTMLDivElement>(null)
@@ -380,6 +395,34 @@ export function ProductsPage() {
   const allVisibleSelected = pageProductGroups.length > 0 && pageProductGroups.every(group => group.products.every(product => selectedProductIds.includes(product.id)))
   const hasMoreProductsToSelect = totalCount > pageProductGroups.length
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.products() })
+  // A row's window keeps its cards in the cache as it opens (the effect above does the same one render later, which would
+  // draw the whole page and the window's matrix a second time before the first answer).
+  function openQuickEdit(cards: Product[], mode: QuickEditMode) {
+    setSelectedProductCache(current => { const missing = cards.filter(product => !current[product.id]); return missing.length ? { ...current, ...Object.fromEntries(missing.map(product => [product.id, product])) } : current })
+    setQuickEdit({ productIds: cards.map(product => product.id), mode })
+  }
+  // The rows' handlers as this render has them; the rows call them through rowActions, which never changes (ProductColorRows).
+  const latestRowActions = useRef<ProductRowActions | null>(null)
+  useLayoutEffect(() => {
+    latestRowActions.current = {
+      select: group => toggleProductGroup(group),
+      quickEdit: (group, mode) => openQuickEdit(group.products, mode),
+      imageClick: (url, title, modelCode) => setLightboxImage({ url, title, modelCode }),
+      remove: group => requestDeleteProductGroup(group),
+      duplicate: group => navigate('/products/new', { state: { duplicateProductId: group.primary.id } }),
+      setStatus: (group, next) => { const plan = bulkStatusPlan(group.products.map(product => product.id), id => group.products.find(product => product.id === id)?.status, next); if (!plan.targetIds.length) return; setSelectedProductCache(current => ({ ...current, ...Object.fromEntries(group.products.map(product => [product.id, product])) })); setStatusRequest({ productIds: plan.targetIds, status: next, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length }) },
+      publish: productId => setPublishProductId(productId)
+    }
+  })
+  const rowActions = useMemo<ProductRowActions>(() => ({
+    select: group => latestRowActions.current?.select(group),
+    quickEdit: (group, mode) => latestRowActions.current?.quickEdit(group, mode),
+    imageClick: (url, title, modelCode) => latestRowActions.current?.imageClick(url, title, modelCode),
+    remove: group => latestRowActions.current?.remove(group),
+    duplicate: group => latestRowActions.current?.duplicate(group),
+    setStatus: (group, next) => latestRowActions.current?.setStatus(group, next),
+    publish: productId => latestRowActions.current?.publish(productId)
+  }), [])
   // A quick edit changes what the product editor shows too (panel price, channel prices, stock): both refresh.
   const refreshQuickEdit = () => Promise.all(QUICK_EDIT_SYNC_KEYS.map(queryKey => client.invalidateQueries({ queryKey })))
   // Each result lands below the toasts already shown and goes to the notification history.
@@ -693,7 +736,7 @@ export function ProductsPage() {
           <RrHeadCell label="Durum" active={Boolean(status)} pop={columnPop('Ürün Durumu', statusOptions, status, setStatus, true)} />
           <RrHeadCell label="İşlemler" />
         </tr></thead>
-        <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} onSelect={() => toggleProductGroup(group)} onQuickEdit={mode => setQuickEdit({ productIds: group.products.map(product => product.id), mode })} onImageClick={(url, title, modelCode) => setLightboxImage({ url, title, modelCode })} onDelete={() => requestDeleteProductGroup(group)} onDuplicate={() => navigate('/products/new', { state: { duplicateProductId: group.primary.id } })} onSetStatus={next => { const plan = bulkStatusPlan(group.products.map(product => product.id), id => group.products.find(product => product.id === id)?.status, next); if (!plan.targetIds.length) return; setSelectedProductCache(current => ({ ...current, ...Object.fromEntries(group.products.map(product => [product.id, product])) })); setStatusRequest({ productIds: plan.targetIds, status: next, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length }) }} onPublish={setPublishProductId} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
+        <tbody ref={progressiveProducts.containerRef}>{!pageProducts.length ? <tr><td className="rr-empty-row" colSpan={7}><ListEmptyState icon="products" noun="Ürün" hasActiveFilters={Boolean(search || status || platform || stock)} filteredHint="Filtrelerle eşleşen ürün yok." emptyHint="Ürünler pazaryerlerinden çekilir ya da elle eklenir." onClear={() => { setSearch(''); setStatus(''); setPlatform(''); setStock('') }} /></td></tr> : progressiveProducts.rows.map((group, rowIndex) => <ProductColorRows priority={rowIndex < 6} key={group.id} group={group} selected={group.products.every(product => selectedProductIds.includes(product.id))} actions={rowActions} />)}{pageProducts.length > 0 && <PendingRows height={progressiveProducts.pendingHeight} colSpan={7} />}</tbody>
       </table>}</div>
       {totalCount > 0 && <div ref={productPagerRef} className="rr-pager"><span>Toplam <b style={{ color: 'var(--rr-ink)' }}>{totalCount.toLocaleString('tr-TR')}</b> adet</span><div className="rr-pages"><button type="button" aria-label="Önceki" disabled={currentPage <= 1 || query.isFetching || pageJumping} onClick={() => setPageNumber(value => Math.max(1, value - 1))}><RrIcon name="left" /></button>{pageList.map(value => <button key={value} type="button" className={value === currentPage ? 'rr-on' : undefined} data-of={value === currentPage ? totalPages : undefined} aria-current={value === currentPage ? 'page' : undefined} disabled={query.isFetching || pageJumping} onClick={() => void goToPage(value)}>{value}</button>)}<button type="button" aria-label="Sonraki" disabled={!(currentPage < totalPages && Boolean(nextPageCursor)) || query.isFetching || pageJumping} onClick={goToNextPage}><RrIcon name="right" /></button></div><label className="rr-jump"><span className="rr-jump-label">Sayfaya Git</span><input className="rr-in" type="number" min={1} max={totalPages} placeholder={String(currentPage)} aria-label="Sayfa numarası" value={jumpPage} onChange={event => setJumpPage(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && Number(jumpPage) >= 1) { void goToPage(Math.floor(Number(jumpPage))); setJumpPage('') } }} /><button type="button" className="rr-btn" onClick={() => { if (Number(jumpPage) >= 1) { void goToPage(Math.floor(Number(jumpPage))); setJumpPage('') } }}>Git</button></label></div>}
     </div>
