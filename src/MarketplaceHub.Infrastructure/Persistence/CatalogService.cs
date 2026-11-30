@@ -419,7 +419,12 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     {
         var hasPlatformStatusFilter = TryProductPlatformFilter(platform?.Trim() ?? string.Empty, out var platformFilterCode, out var platformFilterState);
         var query = VisibleProducts(tenantId);
-        ApplyProductFilters(ref query, tenantId, status, search, platform);
+        ApplyProductFilters(ref query, tenantId, status, platform);
+        // The search keeps whole models: a card matched by one variant's stock code or barcode, one colour's code or its
+        // title brings every card of its model the other filters keep, so the card shows all its colours and sizes and the
+        // count counts models, not matches.
+        var searchText = search?.Trim();
+        var searchMatches = string.IsNullOrEmpty(searchText) ? null : ProductSearchMatches(query, tenantId, searchText);
         var countKey = $"catalog:product-family-count:v3:{tenantId:N}:{status?.Trim()}:{search?.Trim()}:{platform?.Trim()}:{stock?.Trim()}";
         var cachedCount = hasPlatformStatusFilter ? null : countCache.Get(countKey);
         var catalogSort = ProductCatalogSort.Parse(sort);
@@ -441,6 +446,12 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // (ApplyPlatformStateFilterInSqlAsync); the in-memory path below keeps them compiled as the reference.
         if (sqlPaging && await FamilyIdMatchesModelCodeRuleCachedAsync(tenantId, cancellationToken))
         {
+            if (searchMatches is not null)
+            {
+                // The matched models are read once (the list composes count, heads and pages over the query).
+                var matchedFamilies = await searchMatches.Select(product => product.FamilyId ?? product.Id).Distinct().ToArrayAsync(cancellationToken);
+                query = query.Where(product => matchedFamilies.Contains(product.FamilyId ?? product.Id));
+            }
             if (!string.IsNullOrWhiteSpace(stock)) query = await ApplyStockFilterInSqlAsync(tenantId, query, stock, cancellationToken);
             if (hasPlatformStatusFilter) query = await ApplyPlatformStateFilterInSqlAsync(tenantId, query, platformFilterCode, platformFilterState, cancellationToken);
             return catalogSort is null
@@ -461,6 +472,20 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .GroupBy(x => x.VariantId)
             .Select(group => new { VariantId = group.Key, TotalStock = group.Sum(x => x.OnHand) })
             .ToDictionaryAsync(x => x.VariantId, x => x.TotalStock, cancellationToken);
+        if (searchMatches is not null)
+        {
+            // The models of the matched cards by the model-code rule, every card of them kept.
+            var matchedIds = (await searchMatches.Select(product => product.Id).ToArrayAsync(cancellationToken)).ToHashSet();
+            var variantsByProductForSearch = allVariants
+                .GroupBy(x => x.ProductId)
+                .ToDictionary(group => group.Key, group => (IReadOnlyList<ProductVariant>)group.ToList());
+            string FamilyKeyOf(CatalogCard product) => ProductFamilyKey(product, variantsByProductForSearch.GetValueOrDefault(product.Id) ?? []);
+            var matchedFamilyKeys = allProducts.Where(product => matchedIds.Contains(product.Id)).Select(FamilyKeyOf).ToHashSet(StringComparer.Ordinal);
+            allProducts = allProducts.Where(product => matchedFamilyKeys.Contains(FamilyKeyOf(product))).ToList();
+            allProductIds = allProducts.Select(x => x.Id).ToArray();
+            var keptIds = allProductIds.ToHashSet();
+            allVariants = allVariants.Where(x => keptIds.Contains(x.ProductId)).ToList();
+        }
         if (!string.IsNullOrWhiteSpace(stock))
         {
             var variantsByProductForFilter = allVariants
@@ -3547,22 +3572,11 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             || db.MarketplaceProductLinks.Any(link => link.TenantId == tenantId && link.ProductId == product.Id
                 && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == link.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")))));
 
-    private void ApplyProductFilters(ref IQueryable<CatalogCard> query, Guid tenantId, string? status, string? search, string? platform)
+    // The search is not applied here: it picks models, not cards (ProductSearchMatches, ListProductsAsync).
+    private void ApplyProductFilters(ref IQueryable<CatalogCard> query, Guid tenantId, string? status, string? platform)
     {
         if (!string.IsNullOrWhiteSpace(status) && TryProductStatus(status, out var parsed))
             query = query.Where(x => x.Status == parsed);
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            // K23: "%" and "_" typed by the user are literal characters, not wildcards.
-            var pattern = $"%{EscapeLike(search.Trim())}%";
-            query = query.Where(product =>
-                EF.Functions.ILike(product.Title, pattern, LikeEscape) ||
-                db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.ProductId == product.Id &&
-                    (EF.Functions.ILike(variant.Sku, pattern, LikeEscape) ||
-                     (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, LikeEscape)) ||
-                     (variant.ModelCode != null && EF.Functions.ILike(variant.ModelCode, pattern, LikeEscape)))));
-        }
 
         if (!string.IsNullOrWhiteSpace(platform))
         {
@@ -3575,6 +3589,21 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                     db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == profile.ConnectionId && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED") && connection.DisplayName == platformName)));
             }
         }
+    }
+
+    // The cards of the query whose title, or one of whose variants' stock code, barcode or model code, holds the search text.
+    // The list shows the whole model of every such card (owner 30 Nov 2026: a stock code search brings the card with all its
+    // colours and sizes, as the unfiltered list shows it), so these cards name the models, never the cards shown.
+    private IQueryable<CatalogCard> ProductSearchMatches(IQueryable<CatalogCard> query, Guid tenantId, string search)
+    {
+        // K23: "%" and "_" typed by the user are literal characters, not wildcards.
+        var pattern = $"%{EscapeLike(search)}%";
+        return query.Where(product =>
+            EF.Functions.ILike(product.Title, pattern, LikeEscape) ||
+            db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.ProductId == product.Id &&
+                (EF.Functions.ILike(variant.Sku, pattern, LikeEscape) ||
+                 (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, LikeEscape)) ||
+                 (variant.ModelCode != null && EF.Functions.ILike(variant.ModelCode, pattern, LikeEscape)))));
     }
 
     // The catalog's variants matched on a marketplace (a variant link or a listing on one of its active connections) and
