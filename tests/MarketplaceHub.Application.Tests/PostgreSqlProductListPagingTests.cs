@@ -107,12 +107,12 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
-        // The grey colour of MZ100 (its other colours: Siyah as MZ100, Mavi as mz-100).
+        // The grey colour of MZ100, whose other colour is Siyah (the Mavi card's "mz-100" keys as MZ-100, another model).
         var variant = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.Sku.StartsWith("MZ100-Gri-")).OrderBy(x => x.SortOrder).FirstAsync();
         var gri = await db.Products.AsNoTracking().SingleAsync(x => x.Id == variant.ProductId);
         await db.ProductVariants.Where(x => x.Id == variant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Barcode, "8680000000017"));
         var family = await db.Products.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.FamilyId == gri.FamilyId).Select(x => x.Id).ToListAsync();
-        Assert.Equal(3, family.Count);
+        Assert.Equal(2, family.Count);
         var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
         foreach (var sqlPaging in new[] { true, false })
         {
