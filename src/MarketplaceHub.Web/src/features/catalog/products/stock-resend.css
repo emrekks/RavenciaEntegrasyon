@@ -1,0 +1,54 @@
+/* Ürünler › "Stoğu Pazaryerlerine Yeniden Gönder" (StockResendDialog). Scoped to the window's own classes. */
+.rr-layer .srs-modal .rr-m-body { display: flex; flex-direction: column; gap: 12px; }
+.rr-layer .srs-modal .rr-m-body > * { min-width: 0; max-width: 100%; }
+.rr-layer .srs-warn span { line-height: 1.5; }
+.rr-layer .srs-skipped { display: flex; flex-wrap: wrap; gap: 8px; }
+.rr-layer .srs-skip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 10px; color: var(--rr-muted); background: var(--rr-raised); border: 1px dashed var(--rr-line-strong); border-radius: 7px; font-size: 12.5px; }
+.rr-layer .srs-skip b { color: var(--rr-ink); font-weight: 600; }
+.rr-layer .srs-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rr-layer .srs-bar .rr-seg button { flex: 0 0 auto; height: 34px; min-height: 0; }
+.rr-layer .srs-count { min-width: 20px; padding: 0 6px; color: var(--rr-ink); text-align: center; background: var(--rr-bg); border-radius: 7px; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.rr-layer .srs-zero { display: inline-flex; align-items: center; gap: 8px; height: 36px; color: var(--rr-ink); white-space: nowrap; font-size: 13px; cursor: pointer; }
+.rr-layer .srs-price { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rr-muted); font-size: 12.5px; }
+.rr-layer .srs-ride > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rr-layer .srs-ride ul { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rr-layer .srs-ride li { display: flex; flex-direction: column; gap: 2px; }
+.rr-layer .srs-ride li small { color: var(--rr-muted); font-size: 12px; overflow-wrap: anywhere; }
+.rr-layer .srs-ride-card { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--rr-ink); }
+.rr-layer .srs-tag { display: inline-flex; align-items: center; height: 20px; margin-left: 6px; padding: 0 7px; color: var(--rr-muted); white-space: nowrap; background: var(--rr-bg); border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 11px; font-weight: 600; }
+.rr-layer .srs-ride-card .srs-tag { margin-left: 0; }
+.rr-layer .srs-tag-warn { color: var(--rr-warn); border-color: color-mix(in srgb, var(--rr-warn) 45%, var(--rr-line-strong)); }
+.rr-layer .srs-ack { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--rr-ink); font-weight: 600; cursor: pointer; }
+.rr-layer .srs-tblwrap { max-height: 46vh; overflow: auto; border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+.rr-layer .srs-tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.rr-layer .srs-tbl th { position: sticky; top: 0; z-index: 1; padding: 9px 12px; color: var(--rr-muted); text-align: left; white-space: nowrap; background: var(--rr-raised); border-bottom: 1px solid var(--rr-line-strong); font-size: 12px; font-weight: 600; }
+.rr-layer .srs-tbl td { padding: 9px 12px; color: var(--rr-ink); vertical-align: top; border-bottom: 1px solid var(--rr-line); }
+.rr-layer .srs-tbl tr:last-child td { border-bottom: 0; }
+.rr-layer .srs-tbl td:not(:last-child) { white-space: nowrap; }
+.rr-layer .srs-tbl td small { display: block; margin-top: 2px; color: var(--rr-muted); font-size: 11.5px; }
+.rr-layer .srs-tbl .srs-num { text-align: right; font-variant-numeric: tabular-nums; }
+.rr-layer .srs-tbl .srs-zero-val { color: var(--rr-bad); font-weight: 600; }
+.rr-layer .srs-tbl .srs-never { color: var(--rr-warn); }
+.rr-layer .srs-tbl tr.srs-off td { color: var(--rr-muted); }
+.rr-layer .srs-empty { margin: 0; padding: 16px; color: var(--rr-muted); text-align: center; }
+.rr-layer .srs-result ul { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rr-layer .srs-result li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--rr-raised); border: 1px solid var(--rr-line-strong); border-radius: 12px; }
+.rr-layer .srs-result li > span:nth-child(2) { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.rr-layer .srs-result li small { color: var(--rr-muted); font-size: 12px; }
+.rr-layer .srs-result li.srs-r-done { border-color: color-mix(in srgb, var(--rr-ok) 45%, var(--rr-line-strong)); }
+.rr-layer .srs-result li.srs-r-partial, .rr-layer .srs-result li.srs-r-review { border-color: color-mix(in srgb, var(--rr-warn) 45%, var(--rr-line-strong)); }
+.rr-layer .srs-result li.srs-r-failed { border-color: color-mix(in srgb, var(--rr-bad) 45%, var(--rr-line-strong)); }
+.rr-layer .srs-figs { display: flex; gap: 12px; color: var(--rr-muted); white-space: nowrap; font-size: 12.5px; }
+.rr-layer .srs-figs b { color: var(--rr-ink); }
+
+@media (max-width: 760px) {
+  .rr-layer .srs-bar { align-items: stretch; }
+  .rr-layer .srs-bar .rr-seg { flex: 1 1 100%; }
+  .rr-layer .srs-skip { flex: 1 1 100%; flex-wrap: wrap; }
+  .rr-layer .srs-tbl th:nth-child(4), .rr-layer .srs-tbl td:nth-child(4) { display: none; }
+  .rr-layer .srs-tbl th, .rr-layer .srs-tbl td { padding: 8px; }
+  .rr-layer .srs-tbl th { white-space: normal; }
+  .rr-layer .srs-tbl td:first-child { white-space: nowrap; }
+  .rr-layer .srs-result li { flex-wrap: wrap; }
+  .rr-layer .srs-figs { flex-basis: 100%; }
+}

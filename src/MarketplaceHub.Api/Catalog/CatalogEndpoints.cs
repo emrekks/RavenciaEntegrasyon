@@ -318,6 +318,14 @@ public static partial class CatalogEndpoints
         // The body may name the parts to send ({"price": true, "stock": false}); an empty body sends both, as before.
         api.MapPost("/products/{productId:guid}/connections/{connectionId:guid}/price-inventory-sync-jobs", async (Guid productId, Guid connectionId, PriceInventoryFieldsRequest? command, HttpContext http, IInventoryService service) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Accepted(await service.EnqueueProductPriceInventorySyncAsync(tenant.TenantId, productId, connectionId, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted, command?.Price ?? true, command?.Stock ?? true)) : MissingContext(http)).RequireIdempotencyKey().Produces<JobAccepted>(StatusCodes.Status202Accepted);
+        // "Stoğu Pazaryerlerine Yeniden Gönder" (StockResendPolicy): the owner and administrators only. The preview reads
+        // what would go per marketplace (no job, no write, no marketplace call); the send queues one job per marketplace.
+        api.MapPost("/products/stock-resend/preview", async (StockResendRequest command, HttpContext http, IInventoryService service) =>
+            Tenant(http) is { } tenant ? Result(await service.PreviewStockResendAsync(tenant.TenantId, command, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<StockResendPreview>().Idempotent(WriteReasons.ReadOnly);
+        api.MapPost("/products/stock-resend", async (StockResendRequest command, HttpContext http, IInventoryService service) =>
+            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.EnqueueStockResendAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => Results.Accepted("/api/v1/jobs", value)) : MissingContext(http))
+            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<StockResendQueued>(StatusCodes.Status202Accepted);
 
         MapReferenceEndpoints(api);
         return endpoints;
