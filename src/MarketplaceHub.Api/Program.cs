@@ -168,6 +168,7 @@ app.MapDashboardEndpoints();
 app.MapReportsEndpoints();
 app.MapJobEndpoints();
 app.MapPriceStockSendLogEndpoints();
+app.MapStockDifferenceEndpoints();
 app.MapNotificationEndpoints();
 app.MapProductActivityEndpoints();
 app.MapMarketplaceEndpoints();

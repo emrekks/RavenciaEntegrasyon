@@ -83,6 +83,9 @@ public static class MarketplaceJobTypes
     // Single-variant lookups at the marketplace by barcode (or the platform's own key) for codes a price/stock send
     // refused as unknown or a verification scan did not see.
     public const string ListingLookup = "LISTING_LOOKUP";
+    // The stock difference control's read (StockCheckPolicy): the whole catalog's stock per listing, compared with what
+    // the panel would send; read only, it never writes to a marketplace or the panel's stock.
+    public const string StockCheck = "STOCK_CHECK";
     // Removes every operational record of one connection (Entegrasyonlar › Verileri Sıfırla › Tam Sıfırlama) while it
     // holds all of the connection's sync locks; the connection's settings stay.
     public const string ConnectionFullReset = "CONNECTION_FULL_RESET";
@@ -106,7 +109,7 @@ public static class MarketplaceJobTypes
         StockReconciliation,
         WebhookIngest, ShopifyWebhookIngest, HepsiburadaWebhookIngest,
         QuestionSync, CatalogStructureImport, TrendyolFinanceSync, PazaramaFinanceSync, N11SettlementSync, HepsiburadaFinanceSync,
-        ListingVerify, ListingLookup, ConnectionFullReset
+        ListingVerify, ListingLookup, StockCheck, ConnectionFullReset
     ];
 
     public static bool IsMarketplaceProcessorJob(string? jobType) => jobType is not null && ProcessorJobTypes.Contains(jobType);

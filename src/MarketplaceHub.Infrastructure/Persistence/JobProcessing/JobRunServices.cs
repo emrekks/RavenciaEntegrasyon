@@ -63,6 +63,10 @@ internal sealed class JobRunServices(
 
     public ConnectionTestService ConnectionTest => connectionTest ??= new(db, connections, timeProvider, run);
 
+    private StockCheckService? stockCheck;
+
+    public StockCheckService StockCheck => stockCheck ??= new(db, cursors, products, timeProvider, run);
+
     private ExternalEffectReconcileService? externalEffectReconcile;
 
     public ExternalEffectReconcileService ExternalEffectReconcile => externalEffectReconcile ??= new(db, issues, orders, returns, timeProvider, OrderIngestion, ReturnIngestion, run);

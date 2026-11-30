@@ -75,6 +75,9 @@ public static class JobPriorityPolicy
         MarketplaceJobTypes.OrderRecoverySync or MarketplaceJobTypes.ShopifyOrderRecoverySync
             or MarketplaceJobTypes.ListingVerify or MarketplaceJobTypes.ListingLookup => Recovery,
 
+        // The stock difference read: a background read (the Arka Plan lane), after everything a user waits for.
+        MarketplaceJobTypes.StockCheck => Recovery,
+
         _ => Default
     };
 }

@@ -116,6 +116,7 @@ public static class PanelFactoryResetInventory
 
         // inventory
         D("inventory.channel_inventory_observations", Stock), D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
+        D("inventory.channel_stock_comparisons", Stock), D("inventory.channel_unmatched_listings", Stock),
         D("inventory.inventory_items", Stock), D("inventory.stock_ledger_entries", Stock), D("inventory.stock_reservations", Stock),
         K("inventory.inventory_locations", "depo tanımları (ayar)"),
         K("inventory.connection_inventory_policies", "bağlantının stok kuralları (bağlantı ayarı)"),

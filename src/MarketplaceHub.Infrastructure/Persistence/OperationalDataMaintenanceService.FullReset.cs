@@ -93,6 +93,8 @@ public sealed partial class OperationalDataMaintenanceService
                 await db.Database.ExecuteSqlInterpolatedAsync($$"""
                     DELETE FROM inventory.channel_offers WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
                     DELETE FROM inventory.channel_inventory_observations WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+                    DELETE FROM inventory.channel_stock_comparisons WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+                    DELETE FROM inventory.channel_unmatched_listings WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
                     """, cancellationToken);
                 await ReportFullResetProgressAsync(tenantId, jobId, 3, "Finans hareketleri ve kargo faturası kalemleri siliniyor", cancellationToken);
                 await DeleteInBatchesAsync($"""DELETE FROM sales.marketplace_finance_transactions WHERE "Id" IN (SELECT "Id" FROM sales.marketplace_finance_transactions WHERE "TenantId"={tenantId} AND "ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""", cancellationToken);

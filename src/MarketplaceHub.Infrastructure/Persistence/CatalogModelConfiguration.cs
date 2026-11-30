@@ -377,7 +377,25 @@ internal static class CatalogModelConfiguration
         });
         builder.Entity<ChannelInventoryObservation>(entity =>
         {
-            entity.ToTable("channel_inventory_observations", "inventory"); entity.HasKey(x => x.Id); entity.Property(x => x.ExternalLocationId).HasMaxLength(256); entity.Property(x => x.Quantity).HasPrecision(19, 4); entity.Property(x => x.Version).IsConcurrencyToken(); entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId, x.ExternalLocationId }).IsUnique(); entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ObservedAt }); entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => new { x.TenantId, x.VariantId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict); entity.HasOne<InventoryLocation>().WithMany().HasForeignKey(x => new { x.TenantId, x.LocationId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.ToTable("channel_inventory_observations", "inventory"); entity.HasKey(x => x.Id); entity.Property(x => x.ExternalLocationId).HasMaxLength(256); entity.Property(x => x.Quantity).HasPrecision(19, 4); entity.Property(x => x.PreviousQuantity).HasPrecision(19, 4); entity.Property(x => x.Version).IsConcurrencyToken(); entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId, x.ExternalLocationId }).IsUnique(); entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ObservedAt }); entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => new { x.TenantId, x.VariantId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict); entity.HasOne<InventoryLocation>().WithMany().HasForeignKey(x => new { x.TenantId, x.LocationId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ChannelStockComparison>(entity =>
+        {
+            entity.ToTable("channel_stock_comparisons", "inventory"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.State).HasMaxLength(32); entity.Property(x => x.Direction).HasMaxLength(32); entity.Property(x => x.Reason).HasMaxLength(64); entity.Property(x => x.ReadNote).HasMaxLength(64);
+            entity.Property(x => x.MarketplaceQuantity).HasPrecision(19, 4); entity.Property(x => x.PanelQuantity).HasPrecision(19, 4); entity.Property(x => x.Difference).HasPrecision(19, 4);
+            entity.Property(x => x.ExternalCode).HasMaxLength(256); entity.Property(x => x.SaleState).HasMaxLength(32); entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId }).IsUnique();
+            // The list and its summary read by tenant, state and direction.
+            entity.HasIndex(x => new { x.TenantId, x.State, x.Direction, x.ConnectionId });
+            entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => new { x.TenantId, x.VariantId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ChannelUnmatchedListing>(entity =>
+        {
+            entity.ToTable("channel_unmatched_listings", "inventory"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.ExternalCode).HasMaxLength(256); entity.Property(x => x.Barcode).HasMaxLength(160); entity.Property(x => x.Sku).HasMaxLength(160);
+            entity.Property(x => x.Title).HasMaxLength(512); entity.Property(x => x.Quantity).HasPrecision(19, 4); entity.Property(x => x.Reason).HasMaxLength(32); entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ExternalCode }).IsUnique();
         });
         builder.Entity<ChannelPriceHistory>(entity =>
         {
