@@ -27,8 +27,6 @@ type TipFamily = {
 }
 
 export const touchTipFamilies: TipFamily[] = [
-  // Products list: a product card's marketplace logos ("Trendyol'da yayında: tüm varyantlar (28/28)").
-  { trigger: '.rr-pm[data-tip]', attr: 'data-tip' },
   // Products list: the variant stock table of a card (its tap shows the table, not the quick edit).
   { trigger: '.rr-vhover:not(.rr-vhover-none)', tip: ':scope > .rr-vtip' },
   // Orders list: the marks beside an order number (delivery point, fast delivery, micro export).

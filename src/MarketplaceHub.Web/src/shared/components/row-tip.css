@@ -1,5 +1,5 @@
 /* The card of a row's mark, tag or status chip (RowTip): fixed on the page body, so no table or scroll box cuts it. */
-.rr-omark-tip { position: fixed; z-index: 2000; box-sizing: border-box; width: max-content; max-width: min(260px, calc(100vw - 24px)); padding: 6px 10px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); font-size: 12px; font-weight: 500; line-height: 1.4; text-align: left; white-space: normal; overflow-wrap: anywhere; pointer-events: auto; }
+.rr-omark-tip { position: fixed; z-index: 2000; box-sizing: border-box; width: max-content; max-width: min(260px, calc(100vw - 24px)); padding: 6px 10px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); font-size: 12px; font-weight: 500; line-height: 1.4; text-align: left; white-space: pre-line; overflow-wrap: anywhere; pointer-events: auto; }
 .rr-omark-tip.is-above { transform: translateY(-100%); }
 .rr-omark-tip[hidden] { display: none; }
 /* A tag or status ring that is a RowTip trigger is focusable: a thin outline for keyboard focus, like the marks. */
