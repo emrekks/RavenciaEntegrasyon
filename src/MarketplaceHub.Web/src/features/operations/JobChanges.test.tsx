@@ -190,6 +190,8 @@ describe('job-changes helpers', () => {
   it('shows a refusal with the marketplace’s reason and the difference with its sign', () => {
     expect(jobChangeResult({ result: 'REJECTED', errorCode: 'X', errorMessage: 'Stok negatif' })).toMatchObject({ label: 'Reddedildi', tone: 'danger', detail: 'Stok negatif' })
     expect(jobChangeResult({ result: 'APPLIED', errorCode: null, errorMessage: null }).detail).toBeNull()
+    expect(jobChangeResult({ result: 'UNKNOWN', errorCode: 'X', errorMessage: null }).label).toBe('Belirsiz · Yeniden Denenecek')
+    expect(jobChangeResult({ result: 'UNKNOWN', errorCode: 'PRICE_INVENTORY_RESULT_UNRECORDED', errorMessage: 'Sonuç kaydı tamamlanamadı' })).toMatchObject({ label: 'Belirsiz · Sonuç Kaydı Tamamlanamadı', detail: 'Sonuç kaydı tamamlanamadı' })
     expect(jobChangeDifference(130, 120, true)).toBe('−₺10')
     expect(jobChangeDifference(799, 749.9, true)).toBe('−₺49,10')
     expect(jobChangeDifference(null, 5)).toBeNull()

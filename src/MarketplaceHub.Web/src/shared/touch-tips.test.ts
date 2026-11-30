@@ -45,8 +45,8 @@ afterEach(() => {
 })
 
 function platformMark(left = 4, top = 300) {
-  document.body.innerHTML = '<div class="rr-pmarks"><span class="rr-pm rr-on" tabindex="0" data-tip="Trendyol\'da yayında: tüm varyantlar (28/28)"><i></i></span></div><p class="elsewhere">x</p>'
-  const mark = document.querySelector('.rr-pm')!
+  document.body.innerHTML = '<div class="rr-pmarks"><span class="rr-omark rr-on" tabindex="0" data-tip="Trendyol\'da yayında: tüm varyantlar (28/28)"><i></i></span></div><p class="elsewhere">x</p>'
+  const mark = document.querySelector('.rr-omark')!
   setRect(mark, { left, top, width: 24, height: 24 })
   return mark
 }

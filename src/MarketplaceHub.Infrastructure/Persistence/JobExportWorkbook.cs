@@ -92,7 +92,9 @@ internal static class JobChangesExportRows
     {
         var source = line.Result == JobChangeResults.Changed ? Sources.GetValueOrDefault(line.Source, line.Source) : Triggers.GetValueOrDefault(line.Source, line.Source);
         if (string.IsNullOrWhiteSpace(source)) source = jobType;
-        var result = Results.GetValueOrDefault(line.Result, line.Result);
+        var result = line.Result == PriceStockSendResults.Unknown && line.ErrorCode == PriceStockSendResults.UnrecordedCode
+            ? "Belirsiz · Sonuç Kaydı Tamamlanamadı"
+            : Results.GetValueOrDefault(line.Result, line.Result);
         var refused = line.Result is PriceStockSendResults.Rejected or PriceStockSendResults.Failed or PriceStockSendResults.Unknown;
         var reason = refused ? line.ErrorMessage ?? line.ErrorCode : null;
         if (!string.IsNullOrWhiteSpace(reason)) result = $"{result}: {reason}";

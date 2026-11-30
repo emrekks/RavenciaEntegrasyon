@@ -90,6 +90,46 @@ describe('ProductsPage on the slim list answer', () => {
     expect(row.querySelector('img')?.getAttribute('src')).toBe('/api/v1/files/product-media/a/content')
   })
 
+  // The platform logos' tip is the shared body-level card (RowTip), so the list's scroll box cannot cut it.
+  describe('platform logo tips', () => {
+    const logo = () => Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!.querySelector<HTMLElement>('.rr-pm[aria-label^="Trendyol"]')!
+    const tip = () => document.body.querySelector<HTMLElement>(':scope > [role="tooltip"]')!
+    const enter = () => act(() => { logo().dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); logo().dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' })) })
+
+    it('draws the card on the page body, hidden until the logo is hovered, with the former text and line break', async () => {
+      await render()
+      expect(tip().hidden).toBe(true)
+      expect(container.contains(tip())).toBe(false)
+      expect(logo().hasAttribute('data-tip')).toBe(false)
+      enter()
+      expect(tip().hidden).toBe(false)
+      const lines = tip().textContent ?? ''
+      expect(lines).toMatch(/^Trendyol · /)
+      // the accessible name still reads the same text on one line
+      expect(logo().getAttribute('aria-label')).toMatch(/^Trendyol/)
+      expect(logo().getAttribute('aria-label')?.endsWith(`. ${lines.replaceAll('\n', ', ')}`)).toBe(true)
+      expect(logo().getAttribute('aria-describedby')).toBe(tip().id)
+    })
+    it('opens on keyboard focus and on a tap, and Esc closes it', async () => {
+      await render()
+      vi.spyOn(logo(), 'matches').mockReturnValue(true) // :focus-visible
+      act(() => { logo().dispatchEvent(new FocusEvent('focusin', { bubbles: true })); logo().focus() })
+      expect(tip().hidden).toBe(false)
+      act(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+      expect(tip().hidden).toBe(true)
+      act(() => { logo().click() })
+      expect(tip().hidden).toBe(false)
+    })
+    it('flips above the logo when there is no room below it', async () => {
+      await render()
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 })
+      vi.spyOn(logo(), 'getBoundingClientRect').mockReturnValue({ left: 400, right: 424, top: 740, bottom: 764, width: 24, height: 24, x: 400, y: 740, toJSON: () => ({}) })
+      enter()
+      expect(tip().classList.contains('is-above')).toBe(true)
+      expect(tip().style.top).toBe('732px')
+    })
+  })
+
   it('shows an unknown price as a dash, never as 0,00 TL', async () => {
     fixture.startingPrice = null
     await render()

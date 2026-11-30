@@ -90,7 +90,9 @@ const resultLabels: Record<string, string> = {
 
 export function jobChangeResult(line: Pick<JobChangeLine, 'result' | 'errorCode' | 'errorMessage'>): JobChangeResult {
   if (line.result === 'CHANGED') return { label: 'Panelde Güncellendi', tone: 'success', detail: null }
-  const label = resultLabels[line.result] ?? sendLogResultLabel(line.result)
+  // A row the repair left UNKNOWN because the finished job stored no answer: it is not sent again, so it is not "Yeniden Denenecek".
+  const unrecorded = line.result === 'UNKNOWN' && line.errorCode === 'PRICE_INVENTORY_RESULT_UNRECORDED'
+  const label = unrecorded ? 'Belirsiz · Sonuç Kaydı Tamamlanamadı' : resultLabels[line.result] ?? sendLogResultLabel(line.result)
   const refused = line.result === 'REJECTED' || line.result === 'FAILED' || line.result === 'UNKNOWN'
   return { label, tone: sendLogResultTone(line.result), detail: refused ? line.errorMessage ?? line.errorCode ?? null : null }
 }
