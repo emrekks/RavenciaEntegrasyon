@@ -82,7 +82,8 @@ describe('label scaled to the space', () => {
     const inner = container.querySelector<HTMLElement>('.lbl-fit-inner')!
     const scaled = container.querySelector<HTMLElement>('.lbl-fit-scaled')!
     expect(inner.style.zoom).toBe('')
-    expect(scaled.style.transform).toContain('scale')
+    expect(scaled.style.zoom).toBe('')
+    expect(inner.style.getPropertyValue('--lbl-fit-scale')).not.toBe('')
     expect(scaled.textContent).toBe('x')
   })
 })

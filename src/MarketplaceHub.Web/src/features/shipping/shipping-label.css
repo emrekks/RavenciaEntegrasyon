@@ -61,14 +61,14 @@
 
 /* the screen: the label as a sheet of paper, scaled to the space */
 .lbl-fit { display: grid; width: 100%; min-width: 0; justify-self: stretch; justify-items: center; }
-.lbl-fit-inner { flex: none; }
-.lbl-fit-scaled { transform-origin: 0 0; }
+.lbl-fit-inner { flex: none; width: calc(var(--lbl-fit-width) * var(--lbl-fit-scale, 1)); height: calc(var(--lbl-fit-height) * var(--lbl-fit-scale, 1)); }
+.lbl-fit-scaled { width: var(--lbl-fit-width); height: var(--lbl-fit-height); transform: scale(var(--lbl-fit-scale, 1)); transform-origin: 0 0; }
 .shipping-label-print-surface.lbl-sheet { flex: none; margin: 0; box-shadow: 0 0 0 1px rgb(0 0 0 / 18%), 0 6px 18px rgb(0 0 0 / 14%); border-radius: 2px; }
 
 @media print {
   .lbl-fit { display: block; }
-  .lbl-fit-inner { width: auto !important; height: auto !important; }
-  .lbl-fit-scaled { width: auto !important; height: auto !important; transform: none !important; }
+  .lbl-fit-inner, .lbl-fit-scaled { width: auto; height: auto; }
+  .lbl-fit-scaled { transform: none; }
   .shipping-label-print-surface.lbl-sheet { box-shadow: none; border-radius: 0; break-inside: avoid; page-break-inside: avoid; }
   /* a batch prints page by page: one sticker a page, or the A4 labels that share a page side by side and down */
   .shipping-label-page { display: grid; grid-template-columns: repeat(var(--labels-across, 1), max-content); align-content: start; break-after: page; page-break-after: always; }
