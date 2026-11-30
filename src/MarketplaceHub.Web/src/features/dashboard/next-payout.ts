@@ -24,3 +24,5 @@ export function nearestPayout(data: Pick<Payouts, 'next' | 'regions' | 'platform
 
 // "3 Aralık Çarşamba": a calendar day (yyyy-MM-dd) read as such; noon keeps its name in any clock.
 export const payoutDayText = (day: string) => formatIstanbul(`${day}T12:00:00Z`, { day: 'numeric', month: 'long', weekday: 'long' }).replace(',', '')
+// "3 Ara Çar": the same day where the card is narrow.
+export const payoutDayShort = (day: string) => formatIstanbul(`${day}T12:00:00Z`, { day: 'numeric', month: 'short', weekday: 'short' }).replace(',', '')
