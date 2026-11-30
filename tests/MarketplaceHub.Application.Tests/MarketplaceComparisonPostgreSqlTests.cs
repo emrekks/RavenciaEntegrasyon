@@ -54,7 +54,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         var noStock = rows.Single(x => x.VariantId == seed.NoStock.Id);
         Assert.Equal((MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonNotes.NoStockInAnswer, (string?)null), (noStock.Outcome, noStock.Note, noStock.MarketplaceValue));
         var unmatched = rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.Unmatched);
-        Assert.Equal(("869199999999", MarketplaceComparisonNotes.NoLink, "9"), (unmatched.ExternalCode, unmatched.Note, unmatched.MarketplaceValue));
+        Assert.Equal(("869199999999", MarketplaceComparisonNotes.NoLink, "9", MarketplaceComparisonDirections.MarketplaceOnSale), (unmatched.ExternalCode, unmatched.Note, unmatched.MarketplaceValue, unmatched.Direction));
         var missing = rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.Missing);
         Assert.Equal((seed.Missing.Id, "SC-MISSING"), (missing.VariantId!.Value, missing.Sku));
         // Nothing a marketplace or the panel's stock would see: no other job, offers and stock untouched.
@@ -128,8 +128,8 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         var export = (await service.ExportAsync(seed.Tenant.Id, runId, new([MarketplaceComparisonOutcomes.Different]), CancellationToken.None)).Value!;
         using var stream = new MemoryStream(export.Content);
         var sheet = MarketplaceHub.Infrastructure.Imports.ImportFileReader.ReadXlsxTable(stream, 10_000_000);
-        Assert.Equal("Stok Kodu", sheet.Headers[3]);
-        Assert.Equal(["SC-HIGHER", "SC-LOWER"], sheet.Rows.Select(row => row.Cells[3]).ToArray());
+        Assert.Equal(("Renk", "Stok Kodu"), (sheet.Headers[4], sheet.Headers[6]));
+        Assert.Equal(["SC-HIGHER", "SC-LOWER"], sheet.Rows.Select(row => row.Cells[6]).ToArray());
     }
 
     [PostgreSqlFact]
@@ -174,7 +174,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         await using var check = fixture.CreateContext();
         var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
         Assert.Equal((MarketplaceComparisonStatuses.Completed, 3, 1, 2, 1, 1, (int?)1), (comparison.Status, comparison.PagesRead, comparison.Same, comparison.Different, comparison.Unreadable, comparison.Unmatched, comparison.Missing));
-        Assert.False(await check.MarketplaceComparisonRows.AnyAsync(x => x.RunId == runId && x.Note == MarketplaceComparisonNotes.Duplicate));
+        Assert.False(await check.MarketplaceComparisonRows.AnyAsync(x => x.RunId == runId && x.Outcome == MarketplaceComparisonOutcomes.SecondListing));
     }
 
     [PostgreSqlFact]
@@ -251,7 +251,10 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
         var higher = rows.Single(x => x.VariantId == seed.Higher.Id);
         Assert.Equal((MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonNotes.LinkSkipped), (higher.Outcome, higher.Note));
-        Assert.Equal(MarketplaceComparisonNotes.Duplicate, rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.Unmatched && x.MarketplaceValue == "9").Note);
+        // The second listing of the Safety variant is named beside it with the compared listing's code.
+        var second = rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal((seed.Safety.Id, "9"), (second.VariantId!.Value, second.MarketplaceValue));
+        Assert.EndsWith($"asıl ilan: {seed.Safety.Barcode}", second.Note);
         Assert.Equal((MarketplaceComparisonOutcomes.Different, -7m), (rows.Single(x => x.VariantId == seed.Lower.Id).Outcome, rows.Single(x => x.VariantId == seed.Lower.Id).Difference!.Value));
         Assert.Equal(MarketplaceComparisonNotes.Ambiguous, rows.Single(x => x.ExternalCode == "X-1").Note);
         // The variant the ambiguous listing could be is not counted as missing on the marketplace.
@@ -261,9 +264,44 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal((1, 2, (int?)0), (comparison.Skipped, comparison.Different, comparison.Missing));
     }
 
-    private static RemoteCatalogProduct RemoteCoded(string id, string sku, string? barcode, decimal? stock) =>
+    [PostgreSqlFact]
+    public async Task A_passive_offer_shows_both_values_and_the_listing_the_send_addresses_is_the_compared_one()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.VariantId == seed.Lower.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "PASSIVE"));
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        // Two pages: the Higher variant is first listed under another code (archived, an old content), then under its own
+        // barcode, the code the send addresses: that one is compared, the first becomes the second listing.
+        var pages = new List<IReadOnlyList<RemoteCatalogProduct>>
+        {
+            new List<RemoteCatalogProduct> { RemoteCoded("OLD-1", "SC-HIGHER", null, 7m, archived: true), Remote(seed.Lower.Barcode!, 3m) },
+            new List<RemoteCatalogProduct> { Remote(seed.Higher.Barcode!, 2m) }
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Pages = pages }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        var passive = rows.Single(x => x.VariantId == seed.Lower.Id);
+        Assert.Equal((MarketplaceComparisonOutcomes.PassiveOffer, "10", "3", MarketplaceComparisonNotes.PassiveOfferNote), (passive.Outcome, passive.PanelValue, passive.MarketplaceValue, passive.Note));
+        var compared = rows.Single(x => x.VariantId == seed.Higher.Id && x.Outcome != MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, "2", seed.Higher.Barcode), (compared.Outcome, compared.MarketplaceValue, compared.ExternalCode));
+        var second = rows.Single(x => x.VariantId == seed.Higher.Id && x.Outcome == MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal(("OLD-1", "7"), (second.ExternalCode, second.MarketplaceValue));
+        Assert.EndsWith($"asıl ilan: {seed.Higher.Barcode}", second.Note);
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((1, 1, 1), (comparison.PassiveOffer, comparison.SecondListing, comparison.Different));
+
+        // The grouped list: the Higher model (a difference) first and open, its second listing beside it.
+        var groups = (await new MarketplaceComparisonService(check, clock).GroupsAsync(seed.Tenant.Id, runId, new MarketplaceComparisonRowQuery(), CancellationToken.None)).Value!;
+        Assert.True(groups.Models[0].HasDifference);
+        Assert.Contains(groups.Models[0].Colours.SelectMany(x => x.Rows), x => x.VariantId == seed.Higher.Id);
+        Assert.Equal((0m, 2m), (groups.Models[0].PanelTotal, groups.Models[0].MarketplaceTotal));
+    }
+
+    private static RemoteCatalogProduct RemoteCoded(string id, string sku, string? barcode, decimal? stock, bool archived = false) =>
         new($"P-{id}", $"M-{id}", $"İlan {id}", "", null, null, null, null, [],
-            [new RemoteCatalogVariant(id, sku, barcode, $"M-{id}", new Dictionary<string, string>(), false, 120m, 150m, 20m, stock, "TRY", "{}")], "{}");
+            [new RemoteCatalogVariant(id, sku, barcode, $"M-{id}", new Dictionary<string, string>(), archived, 120m, 150m, 20m, stock, "TRY", "{}")], "{}");
 
     private sealed record Seeded(Tenant Tenant, PlatformConnection Connection, ProductVariant Higher, ProductVariant Safety, ProductVariant Lower, ProductVariant NoStock, ProductVariant Missing)
     {

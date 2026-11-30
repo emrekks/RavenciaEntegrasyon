@@ -7,10 +7,14 @@ export type ComparisonRun = ApiAnswer<'getMarketplaceComparisons'>[number]
 export type ComparisonRowPage = ApiAnswer<'getMarketplaceComparisonsByRunIdRows'>
 export type ComparisonRow = ComparisonRowPage['items'][number]
 export type ComparisonStarted = ApiAnswer<'postMarketplaceComparisons'>
+export type ComparisonGroups = ApiAnswer<'getMarketplaceComparisonsByRunIdGroups'>
+export type ComparisonModelGroup = ComparisonGroups['models'][number]
+export type ComparisonColourGroup = ComparisonModelGroup['colours'][number]
+export type ComparisonCounts = ComparisonModelGroup['counts']
 
-export type ComparisonOutcomeFilter = 'differences' | 'DIFFERENT' | 'SKIPPED' | 'SAME' | 'UNREADABLE' | 'UNMATCHED' | 'MISSING'
+export type ComparisonOutcomeFilter = 'differences' | 'DIFFERENT' | 'SKIPPED' | 'SAME' | 'UNREADABLE' | 'UNMATCHED' | 'MISSING' | 'PASSIVE_OFFER' | 'SECOND_LISTING'
 
-export type ComparisonFilters = { outcome: ComparisonOutcomeFilter; direction: '' | 'MARKETPLACE_HIGHER' | 'MARKETPLACE_LOWER'; search: string }
+export type ComparisonFilters = { outcome: ComparisonOutcomeFilter; direction: '' | 'MARKETPLACE_HIGHER' | 'MARKETPLACE_LOWER' | 'MARKETPLACE_ON_SALE'; search: string }
 
 export const emptyComparisonFilters: ComparisonFilters = { outcome: 'differences', direction: '', search: '' }
 
@@ -18,12 +22,14 @@ const count = (value: number) => value.toLocaleString('tr-TR')
 
 /** The result chips: each outcome with its count, the same ones last. */
 /** missing is null when the run did not read every page: what the marketplace lacks is then not known. */
-export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable'>): Array<{ value: ComparisonOutcomeFilter; label: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
+export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing'>): Array<{ value: ComparisonOutcomeFilter; label: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
   return [
     { value: 'DIFFERENT', label: 'Farklı', count: run.different, tone: 'danger' },
     { value: 'SKIPPED', label: 'Farklı, Gönderim Atlıyor', count: run.skipped, tone: 'muted' },
     { value: 'UNMATCHED', label: 'Pazaryerinde Var, Panelde Eşleşme Yok', count: run.unmatched, tone: 'warning' },
     { value: 'MISSING', label: 'Panelde Var, Pazaryerinde Yok', count: run.missing ?? null, tone: 'warning' },
+    { value: 'PASSIVE_OFFER', label: 'Pasif Teklif', count: run.passiveOffer, tone: 'muted' },
+    { value: 'SECOND_LISTING', label: 'İkinci İlan', count: run.secondListing, tone: 'muted' },
     { value: 'UNREADABLE', label: 'Okunamadı', count: run.unreadable, tone: 'muted' },
     { value: 'SAME', label: 'Aynı', count: run.same, tone: 'success' }
   ]
@@ -34,7 +40,7 @@ export function comparisonRowQuery(filters: ComparisonFilters, page?: number, pa
   return {
     ...(page ? { page: String(page), pageSize: String(pageSize) } : {}),
     outcomes: filters.outcome === 'differences' ? '' : filters.outcome,
-    direction: filters.outcome === 'DIFFERENT' || filters.outcome === 'differences' ? filters.direction : '',
+    direction: filters.outcome === 'DIFFERENT' || filters.outcome === 'differences' || filters.outcome === 'UNMATCHED' ? filters.direction : '',
     search: filters.search.trim()
   }
 }
@@ -66,8 +72,9 @@ export function directionTone(direction: string | null | undefined): 'danger' | 
 /** "3 / 31 sayfa · 290 ilan" while reading; the totals line once done. */
 export function progressText(run: Pick<ComparisonRun, 'status' | 'pagesRead' | 'listingsRead' | 'totalListings'>): string {
   if (run.status === 'PENDING') return 'Sırada bekliyor'
-  const listings = run.totalListings ? `${count(run.listingsRead)} / ${count(run.totalListings)} kayıt` : `${count(run.listingsRead)} ilan`
-  return `${count(run.pagesRead)} sayfa · ${listings}`
+  // The marketplace's own total counts its items (Trendyol: contents, each with several variants), not the listings read:
+  // it is not shown beside them.
+  return `${count(run.pagesRead)} sayfa · ${count(run.listingsRead)} ilan`
 }
 
 export function isOpen(run: Pick<ComparisonRun, 'status'>): boolean {
@@ -92,11 +99,50 @@ export function startableConnections(options: ReadonlyArray<ComparisonOption>): 
 /** A row's outcome in the table, short: the direction for a stock difference, the group for the rest. */
 export function outcomeShortLabel(outcome: string, direction: string | null | undefined): string {
   if (outcome === 'SKIPPED') return 'Gönderim Atlıyor'
+  if (outcome === 'UNMATCHED' && direction === 'MARKETPLACE_ON_SALE') return 'Pazaryerinde Satışta, Panelde Yok'
   if (outcome === 'DIFFERENT') return direction === 'MARKETPLACE_HIGHER' ? 'Pazaryeri Fazla' : direction === 'MARKETPLACE_LOWER' ? 'Pazaryeri Az' : 'Farklı'
-  return ({ SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok' } as Record<string, string>)[outcome] ?? outcome
+  return ({ SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok', PASSIVE_OFFER: 'Pasif Teklif', SECOND_LISTING: 'İkinci İlan' } as Record<string, string>)[outcome] ?? outcome
 }
 
 /** A count, or "—" when it was not computed. */
 export function countText(value: number | null | undefined): string {
   return value == null ? '—' : count(value)
+}
+
+export function quantityText(value: number | null | undefined): string {
+  return value == null ? '—' : count(value)
+}
+
+/** The colour of a row: the marketplace selling more (or selling what the panel lacks) is the dangerous one. */
+export function rowTone(row: Pick<ComparisonRow, 'outcome' | 'direction'>): 'danger' | 'warning' | 'muted' | 'success' {
+  if (row.direction === 'MARKETPLACE_ON_SALE') return 'danger'
+  if (row.outcome === 'DIFFERENT') return directionTone(row.direction)
+  if (row.outcome === 'MISSING') return 'warning'
+  if (row.outcome === 'SAME') return 'success'
+  return 'muted'
+}
+
+/** A group's counts, the ones present only, the difference kinds first. */
+export function countParts(counts: ComparisonCounts): Array<{ label: string; count: number; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
+  const parts: Array<{ label: string; count: number; tone: 'danger' | 'warning' | 'muted' | 'success' }> = [
+    { label: 'Satışta, Panelde Yok', count: counts.onSale, tone: 'danger' },
+    { label: 'Farklı', count: counts.different, tone: 'danger' },
+    { label: 'Gönderim Atlıyor', count: counts.skipped, tone: 'muted' },
+    { label: 'Pazaryerinde Yok', count: counts.missing, tone: 'warning' },
+    { label: 'Eşleşmeyen', count: counts.unmatched - counts.onSale, tone: 'muted' },
+    { label: 'Pasif Teklif', count: counts.passiveOffer, tone: 'muted' },
+    { label: 'İkinci İlan', count: counts.secondListing, tone: 'muted' },
+    { label: 'Okunamadı', count: counts.unreadable, tone: 'muted' },
+    { label: 'Aynı', count: counts.same, tone: 'success' }
+  ]
+  return parts.filter(part => part.count > 0)
+}
+
+/** The sections in the order they are read: unmatched listings that sell first, then the models, then the other unmatched. */
+export function orderedSections(groups: Pick<ComparisonGroups, 'models' | 'unmatched'>): Array<{ group: ComparisonModelGroup; unmatched: boolean }> {
+  return [
+    ...groups.unmatched.filter(group => group.hasDifference).map(group => ({ group, unmatched: true })),
+    ...groups.models.map(group => ({ group, unmatched: false })),
+    ...groups.unmatched.filter(group => !group.hasDifference).map(group => ({ group, unmatched: true }))
+  ]
 }

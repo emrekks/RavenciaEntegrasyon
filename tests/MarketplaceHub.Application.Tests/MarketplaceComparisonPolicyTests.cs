@@ -84,4 +84,64 @@ public sealed class MarketplaceComparisonPolicyTests
         // No sync policy queues it: it exists only when the owner starts it.
         Assert.DoesNotContain(ScheduledJobProducer.DefaultPolicies(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build()), policy => policy.ResourceType.Contains("COMPARISON", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Option_values_give_the_colour_and_the_size()
+    {
+        Assert.Equal(("Siyah", "M"), MarketplaceComparisonPolicy.ColourAndSize("Renk: Siyah | Beden: M"));
+        Assert.Equal(((string?)null, "42"), MarketplaceComparisonPolicy.ColourAndSize("Beden: 42"));
+        Assert.Equal(("Kırmızı", (string?)null), MarketplaceComparisonPolicy.ColourAndSize(new Dictionary<string, string> { ["Web Color"] = "Kırmızı" }));
+    }
+
+    [Fact]
+    public void The_compared_listing_is_the_one_the_send_addresses_then_one_not_archived()
+    {
+        var own = new RemoteCatalogVariant("869", "SKU", "869", null, new Dictionary<string, string>(), false, 1, 1, 20, 1, "TRY", "{}");
+        Assert.Equal(3, MarketplaceComparisonJob.PrimaryRank(own, ("869", "869")));
+        Assert.Equal(2, MarketplaceComparisonJob.PrimaryRank(own with { Archived = true }, ("869", "869")));
+        Assert.Equal(1, MarketplaceComparisonJob.PrimaryRank(own with { ExternalVariantId = "OLD", Barcode = null }, ("869", "869")));
+        Assert.Equal(0, MarketplaceComparisonJob.PrimaryRank(own with { ExternalVariantId = "OLD", Barcode = null, Archived = true }, ("869", "869")));
+    }
+
+    [Fact]
+    public void Passive_offers_show_both_values_in_their_own_group()
+    {
+        var cell = MarketplaceComparisonPolicy.PassiveOfferCell(5, 3, offerExists: true);
+        Assert.Equal((MarketplaceComparisonOutcomes.PassiveOffer, (decimal?)-2, MarketplaceComparisonNotes.PassiveOfferNote), (cell.Outcome, cell.Difference, cell.Note));
+        Assert.Equal(MarketplaceComparisonNotes.NoOfferNote, MarketplaceComparisonPolicy.PassiveOfferCell(null, 3, offerExists: false).Note);
+    }
+
+    private static MarketplaceComparisonRowView Row(string outcome, string model, Guid product, string? size, string? panel, string? marketplace, string? direction = null, Guid? modelId = null) =>
+        new(Guid.NewGuid(), outcome, outcome, outcome is MarketplaceComparisonOutcomes.Unmatched or MarketplaceComparisonOutcomes.Missing or MarketplaceComparisonOutcomes.SecondListing ? null : MarketplaceComparisonFields.Stock, null, direction,
+            Guid.NewGuid(), outcome == MarketplaceComparisonOutcomes.Unmatched ? null : product, model, $"{model}-{size}", null, $"Ürün {model}", panel, marketplace, null, null, null, modelId, "Marka", outcome == MarketplaceComparisonOutcomes.Unmatched ? "Siyah" : null, size);
+
+    [Fact]
+    public void The_result_groups_by_model_and_colour_with_the_differences_first_and_totals_of_the_compared_listings()
+    {
+        var calm = Guid.NewGuid();
+        var busy = Guid.NewGuid();
+        var busyColour = Guid.NewGuid();
+        var rows = new List<MarketplaceComparisonRowView>
+        {
+            Row(MarketplaceComparisonOutcomes.Same, "AAA", calm, "M", "3", "3", modelId: Guid.NewGuid()),
+            Row(MarketplaceComparisonOutcomes.Same, "ZZZ", busy, "S", "4", "4", modelId: busyColour),
+            Row(MarketplaceComparisonOutcomes.Different, "ZZZ", busy, "M", "0", "2", MarketplaceComparisonDirections.MarketplaceHigher, busyColour),
+            Row(MarketplaceComparisonOutcomes.SecondListing, "ZZZ", busy, "M", null, "5", modelId: busyColour),
+            Row(MarketplaceComparisonOutcomes.Unmatched, "XX9", Guid.Empty, "L", null, "1", MarketplaceComparisonDirections.MarketplaceOnSale),
+            Row(MarketplaceComparisonOutcomes.Unmatched, "XX1", Guid.Empty, "L", null, "0")
+        };
+        var groups = MarketplaceComparisonGrouping.Group(rows, _ => true, truncated: false);
+        Assert.Equal("ZZZ,AAA", string.Join(",", groups.Models.Select(x => x.ModelCode)));
+        var zzz = groups.Models[0];
+        Assert.True(zzz.HasDifference);
+        // Totals of the compared listings only: the second listing adds nothing.
+        Assert.Equal((4m, 6m, 1, 1, 1), (zzz.PanelTotal, zzz.MarketplaceTotal, zzz.Counts.Same, zzz.Counts.Different, zzz.Counts.SecondListing));
+        Assert.Equal("S,M,M", string.Join(",", zzz.Colours.Single().Rows.Select(x => x.Size)));
+        // The listing the marketplace sells without a panel match comes first among the unmatched, and first in the file.
+        Assert.Equal("XX9,XX1", string.Join(",", groups.Unmatched.Select(x => x.ModelCode)));
+        Assert.Equal("XX9", MarketplaceComparisonGrouping.Ordered(groups).First().ModelCode);
+        // A filter keeps the counts and totals of the whole group and lists only its rows.
+        var differencesOnly = MarketplaceComparisonGrouping.Group(rows, row => row.Outcome == MarketplaceComparisonOutcomes.Different, truncated: false);
+        Assert.Equal((1, 1), (differencesOnly.Models.Count, differencesOnly.Models[0].Counts.Same));
+    }
 }

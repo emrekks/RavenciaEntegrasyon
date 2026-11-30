@@ -39,6 +39,10 @@ public static class MarketplaceComparisonEndpoints
             var request = NumberedPageRequest.From(page, pageSize);
             return Result(await service.RowsAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search), request.Page, request.PageSize, http.RequestAborted), Results.Ok);
         }).Produces<MarketplaceComparisonRowPage>();
+        // The same rows grouped by model (brand + model code) and colour, the listings without a panel match apart.
+        api.MapGet("/{runId:guid}/groups", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, string? outcomes, string? direction, string? search) =>
+            Tenant(http) is { } tenant ? Result(await service.GroupsAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search), http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .Produces<MarketplaceComparisonGroups>();
         api.MapGet("/{runId:guid}/export.xlsx", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, string? outcomes, string? direction, string? search) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

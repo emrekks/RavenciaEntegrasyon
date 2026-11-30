@@ -274,6 +274,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/marketplace-comparisons/{runId:guid} Elevated",
         "POST   /api/v1/marketplace-comparisons/{runId:guid}/cancel Elevated",
         "GET    /api/v1/marketplace-comparisons/{runId:guid}/export.xlsx Elevated",
+        "GET    /api/v1/marketplace-comparisons/{runId:guid}/groups Elevated",
         "GET    /api/v1/marketplace-comparisons/{runId:guid}/rows Elevated",
         "POST   /api/v1/products/stock-resend/preview Elevated",
         "POST   /api/v1/products/delete-preview Operations",
