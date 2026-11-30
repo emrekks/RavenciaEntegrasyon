@@ -68,7 +68,7 @@ export function summaryFigures(summary: FullStockSummary): Array<{ label: string
     { label: 'Gönderilecek Teklif', value: count(summary.toSend) },
     { label: '0 Yazılacak', value: count(summary.zero), tone: summary.zero > 0 ? 'warn' : undefined },
     { label: '0’dan Büyük', value: count(summary.positive) },
-    { label: 'Daha Önce Hiç Gönderilmemiş', value: count(summary.neverSent) },
+    { label: 'Hiç Gönderilmemiş', value: count(summary.neverSent) },
     { label: 'Tahmini Süre', value: durationText(summary.expectedMinutes) }
   ]
 }

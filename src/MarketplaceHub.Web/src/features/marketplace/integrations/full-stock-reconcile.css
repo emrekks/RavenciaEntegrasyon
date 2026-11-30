@@ -18,7 +18,7 @@
 .fsr-figs, .fsr-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; }
 .fsr-figs div, .fsr-summary div { padding: 8px 10px; background: var(--rr-raised, transparent); border: 1px solid var(--rr-line, #eee); border-radius: 7px; }
 .fsr-figs dt, .fsr-summary dt { color: var(--rr-muted, var(--muted)); white-space: nowrap; font-size: 12px; }
-.fsr-figs dd, .fsr-summary dd { margin: 2px 0 0; color: var(--rr-ink, inherit); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fsr-figs dd, .fsr-summary dd { margin: 2px 0 0; white-space: nowrap; color: var(--rr-ink, inherit); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fsr-summary .fsr-warn dd { color: var(--rr-bad, #c0392b); }
 .fsr-schedule { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .fsr-schedule label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
