@@ -327,6 +327,36 @@ public static partial class CatalogEndpoints
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.EnqueueStockResendAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => Results.Accepted("/api/v1/jobs", value)) : MissingContext(http))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<StockResendQueued>(StatusCodes.Status202Accepted);
 
+        // "Tam Stok Uzlaştırma" (FullStockReconcilePolicy): owner and administrators only (RoleAuthorizationMiddleware). The
+        // overview and the preview read; Başlat queues the runs' first rounds; nothing here calls a marketplace.
+        api.MapGet("/connections/full-stock-reconcile", async (Guid? connectionId, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.OverviewAsync(tenant.TenantId, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<IReadOnlyList<FullStockReconcileConnectionView>>();
+        api.MapPost("/connections/full-stock-reconcile/preview", async (FullStockReconcileRequest command, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.PreviewAsync(tenant.TenantId, command, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcilePreview>().Idempotent(WriteReasons.ReadOnly);
+        api.MapGet("/connections/full-stock-reconcile/preview.xlsx", async (string? connectionIds, HttpContext http, IFullStockReconcileService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var ids = (connectionIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(x => Guid.TryParse(x, out var id) ? id : Guid.Empty).Where(x => x != Guid.Empty).ToArray();
+            var file = await service.ExportPreviewAsync(tenant.TenantId, new(ids), http.RequestAborted);
+            if (!file.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, file.Error!);
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.File(file.Value!.Content, ProductTransferEndpoints.XlsxMediaType, file.Value.FileName);
+        }).RequireGate(ApiGate.Elevated).WithExportLimit().ProducesFile(ProductTransferEndpoints.XlsxMediaType);
+        api.MapPost("/connections/full-stock-reconcile/runs", async (FullStockReconcileRequest command, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.StartAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => Results.Accepted("/api/v1/connections/full-stock-reconcile", value)) : MissingContext(http))
+            .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<FullStockReconcileStarted>(StatusCodes.Status202Accepted);
+        api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/stop", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.StopAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("pauses a running run; a repeat finds it paused");
+        api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/resume", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.ResumeAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("resumes a paused run; a repeat is refused as not paused (409)");
+        api.MapPut("/connections/{connectionId:guid}/full-stock-reconcile/schedule", async (Guid connectionId, FullStockReconcileScheduleCommand command, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.SetScheduleAsync(tenant.TenantId, tenant.UserId, connectionId, command, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileScheduleView>().Idempotent(WriteReasons.Replaces);
+
         MapReferenceEndpoints(api);
         return endpoints;
     }
