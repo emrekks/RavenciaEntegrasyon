@@ -135,6 +135,8 @@ internal sealed class MarketplaceSyncExecutionLock : IAsyncDisposable
         // The link verification reads the whole catalog: it shares the product imports' lane so the two never read it
         // together. Its single-code lookups are short and keep a lane of their own.
         if (type == MarketplaceJobTypes.ListingVerify) return "products";
+        // The owner's marketplace comparison walks the whole catalog too: never beside an import or the link verification.
+        if (type == MarketplaceJobTypes.MarketplaceComparison) return "products";
         if (type == MarketplaceJobTypes.ListingLookup) return "listing-lookup";
         // Interactive shipment changes must not wait behind the recurring order
         // synchronization lane. They still serialize with other shipment

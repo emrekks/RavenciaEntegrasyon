@@ -379,6 +379,27 @@ internal static class CatalogModelConfiguration
         {
             entity.ToTable("channel_inventory_observations", "inventory"); entity.HasKey(x => x.Id); entity.Property(x => x.ExternalLocationId).HasMaxLength(256); entity.Property(x => x.Quantity).HasPrecision(19, 4); entity.Property(x => x.Version).IsConcurrencyToken(); entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId, x.ExternalLocationId }).IsUnique(); entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ObservedAt }); entity.HasOne<ProductVariant>().WithMany().HasForeignKey(x => new { x.TenantId, x.VariantId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict); entity.HasOne<InventoryLocation>().WithMany().HasForeignKey(x => new { x.TenantId, x.LocationId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+        builder.Entity<MarketplaceComparisonRun>(entity =>
+        {
+            entity.ToTable("marketplace_comparison_runs", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
+            entity.Property(x => x.Scope).HasMaxLength(16); entity.Property(x => x.Fields).HasMaxLength(512);
+            entity.Property(x => x.Status).HasMaxLength(16); entity.Property(x => x.NextCursor).HasMaxLength(2048); entity.Property(x => x.Error).HasMaxLength(1000);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            // The runs of a connection, newest first (the screen's list, the "one at a time" check and the retention).
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.CreatedAt });
+            // One open run per connection: a second start that slipped past the service's check fails here.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique().HasFilter("\"Status\" IN ('PENDING', 'RUNNING')").HasDatabaseName("ux_marketplace_comparison_runs_open");
+        });
+        builder.Entity<MarketplaceComparisonRow>(entity =>
+        {
+            entity.ToTable("marketplace_comparison_rows", "catalog"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.Outcome).HasMaxLength(32); entity.Property(x => x.Field).HasMaxLength(32); entity.Property(x => x.Direction).HasMaxLength(32);
+            entity.Property(x => x.ModelCode).HasMaxLength(256); entity.Property(x => x.Sku).HasMaxLength(256); entity.Property(x => x.Barcode).HasMaxLength(256);
+            entity.Property(x => x.Title).HasMaxLength(512); entity.Property(x => x.PanelValue).HasMaxLength(4000); entity.Property(x => x.MarketplaceValue).HasMaxLength(4000);
+            entity.Property(x => x.Difference).HasPrecision(19, 4); entity.Property(x => x.Note).HasMaxLength(512); entity.Property(x => x.ExternalCode).HasMaxLength(256); entity.Property(x => x.RelatedVariantIds).HasMaxLength(4000);
+            entity.HasIndex(x => new { x.TenantId, x.RunId, x.Outcome, x.Field });
+            entity.HasOne<MarketplaceComparisonRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.RunId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
         builder.Entity<ChannelPriceHistory>(entity =>
         {
             entity.ToTable("channel_price_history", "inventory"); entity.HasKey(x => x.Id); entity.Property(x => x.ListPrice).HasPrecision(19, 4); entity.Property(x => x.SalePrice).HasPrecision(19, 4); entity.Property(x => x.Currency).HasColumnType("char(3)"); entity.HasIndex(x => new { x.TenantId, x.OfferId, x.PriceVersion }).IsUnique(); entity.HasIndex(x => new { x.TenantId, x.EffectiveAt, x.Id }).IsDescending(false, true, true); entity.HasOne<ChannelOffer>().WithMany().HasForeignKey(x => new { x.TenantId, x.OfferId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Restrict);

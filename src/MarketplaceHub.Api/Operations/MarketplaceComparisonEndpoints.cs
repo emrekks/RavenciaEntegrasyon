@@ -1,0 +1,52 @@
+using MarketplaceHub.Api.Catalog;
+using MarketplaceHub.Api.Common;
+using MarketplaceHub.Api.Security;
+using MarketplaceHub.Application;
+using static MarketplaceHub.Api.Common.EndpointHelpers;
+
+namespace MarketplaceHub.Api.Operations;
+
+// İşlem Takibi › Pazaryeri Karşılaştırması: started by hand only (the owner and administrators). The start queues one
+// background read per chosen marketplace; nothing here writes to a marketplace or to the panel's stock.
+public static class MarketplaceComparisonEndpoints
+{
+    public static IEndpointRouteBuilder MapMarketplaceComparisonEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var api = endpoints.MapGroup("/api/v1/marketplace-comparisons").WithGates(ApiGate.Elevated, ApiGate.Elevated);
+        // The start window: the active connections, each with the fields its read can give and whether a run is under way.
+        api.MapGet("/options", async (HttpContext http, IMarketplaceComparisonService service) =>
+            Tenant(http) is { } tenant ? Results.Ok(await service.OptionsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .Produces<IReadOnlyList<MarketplaceComparisonConnectionOption>>();
+        // The latest runs, newest first, with their progress and totals.
+        api.MapGet("", async (HttpContext http, IMarketplaceComparisonService service) =>
+            Tenant(http) is { } tenant ? Results.Ok(await service.RunsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .Produces<IReadOnlyList<MarketplaceComparisonRunView>>();
+        api.MapPost("", async (StartMarketplaceComparisonCommand command, HttpContext http, IMarketplaceComparisonService service) =>
+            Tenant(http) is { } tenant && RequireIdempotency(http) is null
+                ? Result(await service.StartAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => Results.Accepted("/api/v1/marketplace-comparisons", value))
+                : MissingContext(http))
+            .RequireIdempotencyKey().Produces<MarketplaceComparisonStarted>(StatusCodes.Status202Accepted);
+        api.MapGet("/{runId:guid}", async (Guid runId, HttpContext http, IMarketplaceComparisonService service) =>
+            Tenant(http) is { } tenant ? Result(await service.RunAsync(tenant.TenantId, runId, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .Produces<MarketplaceComparisonRunView>();
+        api.MapPost("/{runId:guid}/cancel", async (Guid runId, HttpContext http, IMarketplaceComparisonService service) =>
+            Tenant(http) is { } tenant ? Result(await service.CancelAsync(tenant.TenantId, runId, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .Idempotent("asks the run to stop; asking again changes nothing").Produces<MarketplaceComparisonRunView>();
+        // The run's rows: outcomes a comma list (default: everything but SAME), direction for the stock, search a code or title.
+        api.MapGet("/{runId:guid}/rows", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, int? page, int? pageSize, string? outcomes, string? direction, string? search) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var request = NumberedPageRequest.From(page, pageSize);
+            return Result(await service.RowsAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search), request.Page, request.PageSize, http.RequestAborted), Results.Ok);
+        }).Produces<MarketplaceComparisonRowPage>();
+        api.MapGet("/{runId:guid}/export.xlsx", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, string? outcomes, string? direction, string? search) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var result = await service.ExportAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search), http.RequestAborted);
+            if (!result.Succeeded) return ApiProblems.Of(http, result.Error!);
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.File(result.Value!.Content, ProductTransferEndpoints.XlsxMediaType, result.Value.FileName);
+        }).WithExportLimit().ProducesFile(ProductTransferEndpoints.XlsxMediaType);
+        return endpoints;
+    }
+}

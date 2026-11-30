@@ -108,6 +108,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<StockReservation> StockReservations => Set<StockReservation>();
     public DbSet<ChannelOffer> ChannelOffers => Set<ChannelOffer>();
     public DbSet<ChannelInventoryObservation> ChannelInventoryObservations => Set<ChannelInventoryObservation>();
+    public DbSet<MarketplaceComparisonRun> MarketplaceComparisonRuns => Set<MarketplaceComparisonRun>();
+    public DbSet<MarketplaceComparisonRow> MarketplaceComparisonRows => Set<MarketplaceComparisonRow>();
     public DbSet<ChannelPriceHistory> ChannelPriceHistory => Set<ChannelPriceHistory>();
     public DbSet<PlatformCredential> PlatformCredentials => Set<PlatformCredential>();
     public DbSet<PlatformCapability> PlatformCapabilities => Set<PlatformCapability>();

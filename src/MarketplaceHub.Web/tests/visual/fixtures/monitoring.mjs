@@ -156,4 +156,41 @@ export const monitoring = [
   ['GET /price-stock-monitor', priceStockMonitor],
   ['GET /price-stock-send-log/counts', []],
   ['GET /settings/platform-update', { settings: null, version: 0 }],
+  // İşlem Takibi › Pazaryeri Karşılaştırması: a finished Trendyol stock comparison, one still reading, and its rows.
+  ['GET /marketplace-comparisons', () => comparisonRuns],
+  ['GET /marketplace-comparisons/options', () => comparisonOptions],
+  ['^/marketplace-comparisons/[^/]+/rows$', () => comparisonRows],
 ]
+
+// Pazaryeri Karşılaştırması (slice 1: the stock on Trendyol).
+const comparisonRun = (id, platformCode, status, counts) => ({
+  id, batchId: `batch-${id}`, connectionId: connectionIds[platformCode], connectionName: names[platformCode], platformCode, scope: 'ALL', fields: ['STOCK'], status,
+  statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
+  listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0,
+  error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null
+})
+const comparisonRuns = [
+  comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 2951, different: 112, skipped: 10, unmatched: 9, missing: 14, unreadable: 22 }),
+  comparisonRun('cmp-ty-old', 'TRENDYOL', 'RUNNING', { pages: 4, total: 1013, read: 1180 })
+]
+const comparisonOptions = Object.keys(names).map(code => ({ connectionId: connectionIds[code], connectionName: names[code], platformCode: code, running: false,
+  fields: [{ field: 'STOCK', label: 'Stok', available: code === 'TRENDYOL', unavailableText: code === 'TRENDYOL' ? null : 'Bu pazaryeri bu alan için henüz karşılaştırılamıyor.' }] }))
+const comparisonRow = (index, outcome, panel, marketplace, extra = {}) => {
+  const difference = panel != null && marketplace != null ? marketplace - panel : null
+  return {
+    id: `row-${index}`, outcome, outcomeLabel: { DIFFERENT: 'Farklı', SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Pazaryerinde Var, Panelde Eşleşme Yok', MISSING: 'Panelde Var, Pazaryerinde Yok' }[outcome],
+    field: outcome === 'UNMATCHED' || outcome === 'MISSING' ? null : 'STOCK', fieldLabel: outcome === 'UNMATCHED' || outcome === 'MISSING' ? null : 'Stok',
+    direction: outcome === 'DIFFERENT' ? (difference > 0 ? 'MARKETPLACE_HIGHER' : 'MARKETPLACE_LOWER') : null, variantId: `v-${index}`, productId: `p-${index % 4}`,
+    modelCode: `RVN-ELB-0${410 + index}`, sku: `RVN-ELB-0${410 + index}-SYH-${['S', 'M', 'L', 'XL'][index % 4]}`, barcode: `86900104${String(100 + index).padStart(5, '0')}`,
+    title: ['Keten Gömlek Elbise', 'Saten Midi Etek', 'Örme Kazak', 'Kruvaze Ceket'][index % 4], panelValue: panel == null ? null : String(panel), marketplaceValue: marketplace == null ? null : String(marketplace),
+    difference: outcome === 'DIFFERENT' ? difference : null, note: null, externalCode: `86900104${String(100 + index).padStart(5, '0')}`, ...extra
+  }
+}
+const comparisonRows = {
+  items: [
+    comparisonRow(1, 'DIFFERENT', 0, 2), comparisonRow(2, 'DIFFERENT', 0, 1, { note: 'Okuma sırasında sipariş veya iptal var: fark geçici olabilir' }), comparisonRow(3, 'DIFFERENT', 4, 9),
+    comparisonRow(4, 'DIFFERENT', 12, 5), comparisonRow(5, 'DIFFERENT', 8, 6), comparisonRow(6, 'UNREADABLE', 3, null, { note: 'Pazaryeri yanıtında stok yok' }),
+    comparisonRow(7, 'UNMATCHED', null, 4, { note: 'Panelde eşleşen varyant yok', variantId: null, productId: null }), comparisonRow(8, 'MISSING', null, null, { note: 'Bağlı, ama okumada pazaryerinde görülmedi' })
+  ],
+  page: 1, pageSize: 25, totalCount: 8
+}

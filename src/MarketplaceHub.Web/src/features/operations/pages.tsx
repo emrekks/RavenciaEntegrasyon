@@ -37,6 +37,7 @@ const OperationLogs = lazy(() => import('./OperationLogs'))
 const ApiHealthView = lazy(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
 const QueueQuotaView = lazy(() => import('./QueueQuotaView'))
 const NotificationCenter = lazy(() => import('./NotificationCenter'))
+const MarketplaceComparison = lazy(() => import('./MarketplaceComparison'))
 // İş detayı › Gidenler ve Değişenler, loaded when a price/stock or product import job is opened.
 const JobChanges = lazy(() => import('./JobChanges'))
 // A model's colour cards of one send as one row (JobModelGroupRows), loaded the first time the list holds one.
@@ -57,9 +58,10 @@ import { isContinuingJob, isWaitingJob, queuedWait, jobAttemptOutcome, jobAttemp
 import { JobStateGlyph } from './job-state-glyph'
 import { rowJobs } from './job-model-rows'
 import { useTabSlide } from '../../shared/tab-slide'
+import { useLacksElevatedRole } from '../elevated-role'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
 
-const jobsMainTabOrder = ['jobs', 'logs', 'health', 'queue', 'notifications']
+const jobsMainTabOrder = ['jobs', 'logs', 'health', 'queue', 'comparison', 'notifications']
 // CONTINUING is the server's own name, in counts and filters, for a job that continues in windows (isContinuingJob).
 type JobStatus = 'PENDING' | 'LEASED' | 'RETRY_SCHEDULED' | 'CONTINUING' | 'BLOCKED' | 'MANUAL_REVIEW' | 'SUCCEEDED' | 'DEAD' | 'CANCELLED'
 // CONTRACT: the API declares a job's status as a string; JobOperationsService.JobStatusText writes one of JobStatus.
@@ -387,7 +389,10 @@ export function JobsPage({ me }: { me: Me }) {
   // Three main tabs sit above the page body: İşler (the job list with its category tabs), Loglar (the price/stock
   // send log) and API Sağlık (the price/stock sending health per connection, with the emergency stop). Going back to İş
   // Takibi reopens the category the address still holds; the job list is not read while another tab is open.
-  const mainTab = jobsMainTab(searchParams)
+  // Pazaryeri Karşılaştırması is the owner's and administrators' (the API refuses the other roles): hidden for them.
+  const lacksElevatedRole = useLacksElevatedRole()
+  const requestedTab = jobsMainTab(searchParams)
+  const mainTab = requestedTab === 'comparison' && lacksElevatedRole ? 'jobs' : requestedTab
   const listHidden = mainTab !== 'jobs'
   const setMainTab = (next: string) => setSearchParams(current => withJobsMainTab(current, next as JobsMainTab), { replace: true })
   const showPanelFeedback = (next: IntegrationFeedback) => setFeedback({ message: next.message, tone: next.kind === 'error' ? 'danger' : next.kind, context: { ...next.context, title: next.title ?? next.context?.title } })
@@ -621,12 +626,13 @@ export function JobsPage({ me }: { me: Me }) {
         <h1>İşlem Takibi</h1>
       </div>
     </div>
-    <Tabs className="rv-view-tabs jobs-reference-main-tabs" ariaLabel="İşlem Takibi görünümü" value={mainTab} onChange={setMainTab} items={[{ value: 'jobs', label: viewTabLabel('processing', 'İşler') }, { value: 'logs', label: viewTabLabel('log', 'Loglar') }, { value: 'health', label: viewTabLabel('connected', 'API Sağlık') }, { value: 'queue', label: viewTabLabel('waiting', 'Kuyruk ve Kota') }, { value: 'notifications', label: viewTabLabel('unread', 'Bildirimler') }]} />
+    <Tabs className="rv-view-tabs jobs-reference-main-tabs" ariaLabel="İşlem Takibi görünümü" value={mainTab} onChange={setMainTab} items={[{ value: 'jobs', label: viewTabLabel('processing', 'İşler') }, { value: 'logs', label: viewTabLabel('log', 'Loglar') }, { value: 'health', label: viewTabLabel('connected', 'API Sağlık') }, { value: 'queue', label: viewTabLabel('waiting', 'Kuyruk ve Kota') }, ...(lacksElevatedRole ? [] : [{ value: 'comparison', label: viewTabLabel('product', 'Pazaryeri Karşılaştırması') }]), { value: 'notifications', label: viewTabLabel('unread', 'Bildirimler') }]} />
     <div key={mainSlide.key} className={`jobs-reference-canvas${mainSlide.className ? ` ${mainSlide.className}` : ''}`}>
       {!listHidden && <JobCategorySegment value={category} onChange={setCategory} items={jobCategoryTabs.filter(tab => tab.key === 'ALL' || tab.key === category || categoryCounts.get(tab.key) !== 0).map(tab => ({ value: tab.key, label: tab.label, title: tab.title, count: list.isLoading ? undefined : categoryCounts.get(tab.key) ?? 0 }))} />}
       {mainTab === 'logs' ? <Suspense fallback={<Busy text="Loglar yükleniyor…" />}><OperationLogs platformOptions={platformOptions} onOpenJob={setSelectedId} /></Suspense>
         : mainTab === 'health' ? <Suspense fallback={<Busy text="API sağlığı yükleniyor…" />}><ApiHealthView onFeedback={showPanelFeedback} onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
         : mainTab === 'queue' ? <Suspense fallback={<Busy text="Kuyruk ölçümleri yükleniyor…" />}><QueueQuotaView onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
+        : mainTab === 'comparison' ? <Suspense fallback={<Busy text="Karşılaştırmalar yükleniyor…" />}><MarketplaceComparison /></Suspense>
         : mainTab === 'notifications' ? <Suspense fallback={<Busy text="Bildirimler yükleniyor…" />}><NotificationCenter /></Suspense> : <>
       <OpsFilterCard label="İşlem filtreleri" active={cardFilterCount} clearCount={cardFilterCount + (search.trim() ? 1 : 0)} onClear={clearFilters} onApply={refreshJobs}>
         <SearchField label="İşlem Ara" ariaLabel="Correlation ID ile işlem ara" placeholder="Correlation ID, iş numarası veya hata kodu" value={search} onChange={setSearch} />

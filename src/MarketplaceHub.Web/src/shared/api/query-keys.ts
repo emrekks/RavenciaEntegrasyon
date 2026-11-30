@@ -112,6 +112,7 @@ export const queryKeys = {
   productMarketplaceCodes: queryRoot('product-marketplace-codes', []),
   productUpdatePreview: queryRoot('product-update-preview', []),
   stockResendPreview: queryRoot('stock-resend-preview', []),
+  marketplaceComparison: queryRoot('marketplace-comparison', []),
   promotionOffer: queryRoot('promotion-offer', []),
   promotionOffers: queryRoot('promotion-offers', []),
   publicationAttributeReadiness: queryRoot('publication-attribute-readiness', []),

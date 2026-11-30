@@ -22,6 +22,7 @@ public static class ConnectionDataInventory
         "catalog.import_sessions", "catalog.product_import_sessions", "catalog.product_import_staging_records", "catalog.catalog_structure_runs",
         "catalog.product_change_entries",
         "inventory.channel_offers", "inventory.channel_inventory_observations",
+        "catalog.marketplace_comparison_runs",
         "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs",
         "integration.sync_cursors", "integration.connection_backoffs",
         "integration.reference_snapshots", "integration.reference_items",

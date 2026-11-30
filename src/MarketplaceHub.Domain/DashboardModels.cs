@@ -141,6 +141,8 @@ public static class IntegrationJobMetadataPolicy
         "IMPORT_PREVIEW" or "IMPORT_APPLY" => new("products", "import", "manual"),
         "LISTING_VERIFY" or "LISTING_LOOKUP" => new("products", "verify", "scheduled"),
         "CONNECTION_FULL_RESET" => new("connections", "reset", "manual"),
+        // Pazaryeri Karşılaştırması: only ever started by the owner (never "user": the read keeps the quota's background share).
+        "MARKETPLACE_COMPARISON" => new("products", "compare", "manual"),
         _ => new("jobs", "execute", "system")
     };
 
