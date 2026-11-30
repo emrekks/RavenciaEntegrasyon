@@ -70,7 +70,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
     {
         var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
         string Position(string? cursor) => cursor is null ? "-" : codec.TryDecodeProduct(cursor, out var createdAt, out var id) ? $"{createdAt.UtcTicks}:{id}" : "invalid";
-        foreach (var (status, search) in new (string?, string?)[] { (null, null), ("ACTIVE", null), ("ARCHIVED", null), ("DRAFT", null), (null, "Etek"), (null, "Gri"), ("ACTIVE", "Kot") })
+        foreach (var (status, search) in new (string?, string?)[] { (null, null), ("ACTIVE", null), ("ARCHIVED", null), ("DRAFT", null), (null, "Etek"), (null, "Gri"), ("ACTIVE", "Kot"), (null, "-Gri-"), ("ACTIVE", "MZ200-Gri") })
             foreach (var limit in new[] { 1, 2, 3, 50 })
             {
                 // A fresh service per path: the count cache is the service's own.
@@ -98,6 +98,36 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
         Assert.True(await Service(db, codec).FamilyIdMatchesModelCodeRuleAsync(seed.TenantId, CancellationToken.None));
         await AssertSameListsAsync(db, seed.TenantId);
+    }
+
+    // Owner, 30 Nov 2026: a search by one variant's stock code (or barcode, or one colour's code) shows the model's card
+    // with all its colours and sizes, exactly as the unfiltered list shows it, once, on both paths.
+    [PostgreSqlFact]
+    public async Task ASearchByOneVariantsStockCode_ListsTheWholeCard_AsTheUnfilteredListShowsIt()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        // The grey colour of MZ100, whose other colour is Siyah (the Mavi card's "mz-100" keys as MZ-100, another model).
+        var variant = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.Sku.StartsWith("MZ100-Gri-")).OrderBy(x => x.SortOrder).FirstAsync();
+        var gri = await db.Products.AsNoTracking().SingleAsync(x => x.Id == variant.ProductId);
+        await db.ProductVariants.Where(x => x.Id == variant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Barcode, "8680000000017"));
+        var family = await db.Products.AsNoTracking().Where(x => x.TenantId == seed.TenantId && x.FamilyId == gri.FamilyId).Select(x => x.Id).ToListAsync();
+        Assert.Equal(2, family.Count);
+        var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
+        foreach (var sqlPaging in new[] { true, false })
+        {
+            var unfiltered = await Service(db, codec).ListProductsAsync(seed.TenantId, 50, null, null, null, null, null, null, sqlPaging, CancellationToken.None);
+            var card = JsonSerializer.Serialize(unfiltered.Items.Where(item => family.Contains(item.Id)).ToList());
+            // The stock code whole and in part (one size, one colour's code) and the barcode.
+            foreach (var search in new[] { variant.Sku, variant.Sku[..^3], $"{variant.Sku.Split('-')[0]}-{variant.Sku.Split('-')[1]}-", "8680000000017" })
+            {
+                var found = await Service(db, codec).ListProductsAsync(seed.TenantId, 50, null, null, search, null, null, null, sqlPaging, CancellationToken.None);
+                var label = $"sqlPaging {sqlPaging}, search {search}";
+                Assert.True(card == JsonSerializer.Serialize(found.Items), label);
+                Assert.True(found.TotalCount == 1, label);
+                Assert.False(found.HasMore, label);
+            }
+        }
     }
 
     // KATALOG-10 (round 7): the stock filters, the platform-state filters, the price and stock sorts and the summary read in
