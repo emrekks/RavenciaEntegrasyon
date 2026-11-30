@@ -91,37 +91,23 @@ describe('İş Takibi model rows', () => {
     expect(container.querySelector('.jobs-reference-pagination')!.textContent).toContain('Toplam 1 kayıt (3 iş)')
   })
 
-  it('the row opens one window with all its colour cards, no inline child rows, each card still opening its job detail', async () => {
-    const row = container.querySelector<HTMLElement>('.jobs-model-group-row')!
-    expect(row.getAttribute('aria-haspopup')).toBe('dialog')
-    expect(document.querySelector('.jgd-modal')).toBeNull()
-    row.focus()
-    await act(async () => { row.click() })
-    for (let tries = 0; tries < 100 && !document.querySelector('.jgd-modal'); tries++) await settle()
-    const dialog = document.querySelector('.jgd-modal')!
-    expect(dialog).not.toBeNull()
-    expect(dialog.querySelector('h2')!.textContent).toBe('Hepsiburada Ürün Oluşturma')
-    expect(dialog.textContent).toContain('MZ900 · 3 Renk · 9 Varyant · Örnek Elbise')
-    expect(dialog.querySelector('.jgd-state .jgd-status')!.textContent).toBe('Deneme Limiti Doldu')
-    const cardRows = Array.from(dialog.querySelectorAll('.jgd-row'))
-    expect(cardRows.map(item => item.querySelector('b')!.textContent)).toEqual(['Siyah', 'Beyaz', 'Mavi'])
+  it('Tümünü Aç lists the colour cards, each opening its own job detail', async () => {
+    const toggle = container.querySelector<HTMLButtonElement>('.jobs-model-group-toggle')!
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(toggle.title).toBe('Tümünü Aç')
+    await act(async () => { toggle.click() })
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.title).toBe('Tümünü Kapat')
+    const cardRows = Array.from(container.querySelectorAll('.jobs-model-card-row'))
+    expect(cardRows.map(row => row.querySelector('strong')!.textContent)).toEqual(['Siyah', 'Beyaz', 'Mavi'])
     expect(cardRows[1].textContent).toContain('3 Varyant · track-card-beyaz')
     expect(cardRows[1].textContent).toContain('Deneme Limiti Doldu')
-    expect(cardRows[1].querySelector('.jgd-copy')!.textContent).toBe('send-1')
-    // Nothing expands inside the list itself.
-    expect(container.querySelectorAll('.jobs-reference-row')).toHaveLength(1)
     await act(async () => { (cardRows[1] as HTMLElement).click() })
-    for (let tries = 0; tries < 100 && !document.querySelector('.job-detail-drawer'); tries++) await settle()
+    await settle()
     expect(calls).toContain('/jobs/card-beyaz')
     expect(document.querySelector('.job-detail-drawer')).not.toBeNull()
-    // Escape closes the detail first, then the window; focus goes back to the row.
-    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
-    for (let tries = 0; tries < 100 && document.querySelector('.job-detail-drawer'); tries++) await settle()
-    expect(document.querySelector('.job-detail-drawer')).toBeNull()
-    expect(document.querySelector('.jgd-modal')).not.toBeNull()
-    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
-    for (let tries = 0; tries < 100 && document.querySelector('.jgd-modal'); tries++) await settle()
-    expect(document.querySelector('.jgd-modal')).toBeNull()
-    expect(document.activeElement).toBe(row)
+    // Closing the row hides the cards again.
+    await act(async () => { toggle.click() })
+    expect(container.querySelectorAll('.jobs-model-card-row')).toHaveLength(0)
   })
 })
