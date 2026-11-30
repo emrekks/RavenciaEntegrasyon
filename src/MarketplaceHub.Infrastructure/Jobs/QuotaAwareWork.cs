@@ -220,6 +220,12 @@ public sealed class QuotaLines
         get { lock (gate) return lines.Count; }
     }
 
+    // How many requests wait in a bucket's line now (tests).
+    internal int WaitingIn(string key)
+    {
+        lock (gate) return lines.TryGetValue(key, out var line) ? line.Waiters.Count : 0;
+    }
+
     private sealed class Line
     {
         public SortedSet<Waiter> Waiters { get; } = new(WaiterOrder.Instance);
