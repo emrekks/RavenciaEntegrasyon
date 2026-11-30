@@ -21,6 +21,9 @@ import { useMetricSource } from '../marketplace/use-metric-source'
 import { IntegrationStatusPanel, knownCount, useIntegrationHealth } from './IntegrationStatusPanel'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
+import { readPayouts } from '../reports/payouts'
+import { formatTl, platformName } from '../reports/report-format'
+import { nearestPayout, payoutDayText, type NearestPayout } from './next-payout'
 
 // The overview page, as drawn in docs/tasarim-onerileri/genel-bakis-yeni.html.
 
@@ -176,6 +179,8 @@ export function DashboardPage() {
   const bootstrap = useQuery({ queryKey: queryKeys.dashboardBootstrap(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getDashboardBootstrap'>>('/dashboard/bootstrap', { ...poll, signal }), ...refresh })
   const invoiceSummary = useQuery({ queryKey: queryKeys.invoiceWorkspaceSummary(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getInvoiceWorkspaceSummary'>>('/invoice-workspace/summary', { ...poll, signal }), ...refresh })
   const productSummary = useQuery({ queryKey: queryKeys.products('summary'), queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsSummary'>>('/products/summary', { ...poll, signal }), ...refresh })
+  // The Hakediş tab's own read (same key, same reader, all marketplaces): the card and the tab show one figure.
+  const payouts = useQuery({ queryKey: queryKeys.reportsPayouts(''), queryFn: async ({ signal }) => readPayouts(await hubApi<ApiAnswer<'getReportsPayouts'>>('/reports/payouts?', { ...poll, signal })), refetchInterval: 300_000, refetchIntervalInBackground: false, refetchOnWindowFocus: true, staleTime: 60_000 })
   const integration = useIntegrationHealth()
   // No active connection (or not the chosen store) feeds the cards: their big numbers read a dash (shared rule, shared/metric-value.ts).
   const noSource = useMetricSource({ connectionId: channel }) === false
@@ -284,7 +289,8 @@ export function DashboardPage() {
     // Resends waiting for the carrier (exchanges included): the Siparişler card's count; it opens the Yeniden Gönderimler tab and turns orange while any wait.
     ['refresh', 'Yeniden Gönderim', knownCount(resentSummary.isPending, resentWaiting), (resentWaiting ?? 0) > 0 ? 'warn' : '', dashboardOperationalLinks.resentOrders, undefined, <span className="rr-op-unit">Paket</span>],
   ]
-  const ops = noSource ? opsRead.map(row => { const next = [...row] as typeof row; next[2] = null; next[6] = undefined; return next }) : opsRead
+  const payout: NearestPayout = noSource ? { state: 'unknown' } : nearestPayout(payouts.isError ? undefined : payouts.data)
+  const ops = noSource ?opsRead.map(row => { const next = [...row] as typeof row; next[2] = null; next[6] = undefined; return next }) : opsRead
   // The file is made from the data on screen only once it belongs to the chosen period and store.
   const reportReady = Boolean(data) && days !== null && !performance.isPlaceholderData && !performance.isFetching && data!.from === days.from && data!.to === days.to
   function downloadReport() {
@@ -313,7 +319,21 @@ export function DashboardPage() {
       // The İptal card is red when it counts any, but its pulsing dot only marks orders cancelled in part.
       const className = `rr-opcard${tone && value ? ` rr-${tone}` : ''}${kind === 'packageX' && !partialCancels ? ' rr-nodot' : ''}${breakdownOpen === kind ? ' rr-bd-open' : ''}`
       return <Link key={kind} className={className} to={to}>{body}</Link>
-    })}</div></section>
+    })}{(() => {
+      // Gelecek Hakediş: the nearest payout to come, as the Hakediş tab's Sıradaki Ödeme shows it; two columns wide.
+      const label = 'Gelecek Hakediş'
+      const rows: BreakdownRow[] = payout.state === 'known' && payout.platforms.length > 1 ? payout.platforms.map(item => ({ key: item.code, code: item.code, name: platformName(item.code), value: formatTl(item.amount) })) : []
+      const toggle = (event: ReactMouseEvent | ReactKeyboardEvent) => { event.preventDefault(); event.stopPropagation(); setBreakdownOpen(open => open === 'payout' ? null : 'payout') }
+      const mark = rows.length ? <span className="rr-op-q" role="button" tabIndex={0} aria-label={`${label}: pazaryerlerine göre`} aria-expanded={breakdownOpen === 'payout'} onClick={toggle} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') toggle(event) }}><UiIcon name="alert" size={14} /></span> : null
+      const note = payout.state === 'none' ? 'Bekleyen Hakediş Yok' : payout.state === 'unread' ? 'Hakediş Kayıtları Okunmadı' : null
+      return <Link key="payout" className={`rr-opcard rr-op-payout${breakdownOpen === 'payout' ? ' rr-bd-open' : ''}`} to="/reports?view=payouts">
+        <CardBackgroundIcon name="wallet" /><span className="rr-op-t"><small>{label}{mark}</small>
+          {payout.state === 'known'
+            ? <strong className="rr-num">{formatTl(payout.amount)}<span className="rr-op-x"><span className="rr-op-day">{payoutDayText(payout.day)}</span>{payout.platforms.length > 0 && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-mp">{payout.platforms.map(item => <RrLogo key={item.code} code={item.code} />)}{payout.platforms.length === 1 ? <span>{platformName(payout.platforms[0].code)}</span> : <span className="rr-op-mp-n">{payout.platforms.length} Pazaryeri</span>}</span></>}</span></strong>
+            : <strong className="rr-num rr-op-empty">—{note && <span className="rr-op-x">{note}</span>}</strong>}
+        </span><RrIcon name="arrowR" /><Breakdown rows={rows} />
+      </Link>
+    })()}</div></section>
     <section className="rr-panel rr-pf" style={selected ? { ['--pf-accent' as string]: platformColor(selected.platformCode, 0) } : undefined}>
       <div className="rr-pf-h"><div><h2>Performans</h2><p>{periodText} · {channel === 'ALL' ? 'Tüm Platformlar' : selectedName}</p></div><div className="rr-pf-tools">
         {range === 'custom' && <DateRangePicker className="rr-date" from={custom.from} to={custom.to} onChange={value => setCustom({ from: value.from, to: value.to })} label="Rapor Tarihi" placeholder="Başlangıç – Bitiş" chevron={<RrIcon name="chev" />} />}
