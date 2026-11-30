@@ -18,13 +18,23 @@ public static class StockResendPolicy
     public const int MaxVariants = 1000;
 
     public const string Warning = "Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.";
-    public const string PriceUnchanged = "Fiyatlar değişmez; yalnız stok gönderilir.";
-    public const string PttAvmPriceNote = "PttAVM stoğu fiyatsız almaz: stokla birlikte normal gönderimin göndereceği geçerli fiyat gider.";
+    public const string PttAvmPriceNote = "PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM'ye yazılır. PttAVM'de elle değiştirilmiş bir fiyat bu fiyatla değişir.";
 
     public const string InProgressCode = "STOCK_RESEND_IN_PROGRESS";
     public const string InProgressMessage = "Önceki stok yeniden gönderimi sürüyor; işler bitince yeniden deneyin. İşlem Takibi’nde izleyebilirsiniz.";
     public const string TooManyModelsCode = "STOCK_RESEND_TOO_MANY_MODELS";
     public const string NothingToSendCode = "STOCK_RESEND_NOTHING_TO_SEND";
+
+    // Review of 30 Nov 2026: a PTT AVM product may hold cards outside the selection (another brand's card of the same model
+    // code, a draft). A draft's variants are never sent by a resend; other cards ride along only with the owner's consent.
+    public const string PttAvmDraftSiblingCode = "PTTAVM_RESEND_DRAFT_SIBLING";
+    public const string PttAvmDraftSiblingMessage = "PttAVM ürünü taslak bir kartın varyantlarını da içeriyor; gönderilmedi.";
+    public const string PttAvmRideAlongCode = "PTTAVM_RESEND_RIDE_ALONG_UNCONFIRMED";
+    public const string PttAvmRideAlongMessage = "PttAVM ürünü seçmediğiniz kartların varyantlarını da içeriyor; onaylanmadığı için gönderilmedi.";
+    public const string PttAvmProductCodeMissingMessage = "PttAVM ürün kodu henüz eşleşmedi; PttAVM ürün eşleştirmesi bekleniyor, gönderilmedi.";
+
+    public static string PttAvmSiblingRefusedMessage(IReadOnlyCollection<string> refusedSkus) =>
+        $"Aynı PttAVM ürünündeki {string.Join(", ", refusedSkus.Take(3))}{(refusedSkus.Count > 3 ? $" ve {refusedSkus.Count - 3} varyant daha" : "")} gönderilemediği için PttAVM ürünü gönderilmedi.";
 
     // The dedup key of one request's job on one connection: the key names the request, so the same click again finds its
     // jobs and no other request's.
@@ -45,6 +55,22 @@ public static class StockResendPolicy
     // stock alone); n11 and Pazarama hold it inside the build.
     public static bool HoldsPriceInRequest(string platformCode) =>
         platformCode.ToUpperInvariant() is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY";
+
+    private static readonly (string Code, string Name)[] PlatformNames = [("TRENDYOL", "Trendyol"), ("HEPSIBURADA", "Hepsiburada"), ("N11", "N11"), ("PAZARAMA", "Pazarama"), ("SHOPIFY", "Shopify")];
+
+    // What the window says of prices for the marketplaces that will be written (review of 30 Nov 2026: "fiyatlar değişmez"
+    // is not true for PTT AVM, where the panel's price goes with the stock).
+    public static string PriceNote(IEnumerable<string> platformCodes)
+    {
+        var codes = platformCodes.Select(code => code.ToUpperInvariant()).ToHashSet();
+        var stockOnly = PlatformNames.Where(platform => codes.Contains(platform.Code)).Select(platform => platform.Name).ToList();
+        var ptt = codes.Contains("PTTAVM");
+        if (!ptt) return "Fiyatlar değişmez; yalnız stok gönderilir.";
+        var others = stockOnly.Count == 0 ? "" : $"{Join(stockOnly)} fiyatları değişmez, yalnız stok gönderilir. ";
+        return others + PttAvmPriceNote;
+    }
+
+    private static string Join(IReadOnlyList<string> names) => names.Count < 2 ? string.Concat(names) : $"{string.Join(", ", names.Take(names.Count - 1))} ve {names[^1]}";
 }
 
 // One variant row of a marketplace in the confirmation window. State: SEND (goes with Quantity), NOT_LINKED (no active
@@ -56,8 +82,12 @@ public static class StockResendRowStates
     public const string NotSent = "NOT_SENT";
 }
 
-public sealed record StockResendRequest(IReadOnlyList<Guid>? ProductIds);
+// AcknowledgeRideAlong: the owner ticked that the PTT AVM product may carry the cards he did not select that the window
+// listed; without it such a PTT AVM product is not sent.
+public sealed record StockResendRequest(IReadOnlyList<Guid>? ProductIds, bool AcknowledgeRideAlong = false);
 
+// SalePrice/ListPrice: the price the request writes (PTT AVM only; null where no price goes). LastSent*: what the
+// marketplace last confirmed. CardStatus: the colour card's status (ARCHIVED is sent too, as the automatic path does).
 public sealed record StockResendVariantRow(
     Guid VariantId,
     string Sku,
@@ -67,9 +97,18 @@ public sealed record StockResendVariantRow(
     decimal? LastSentQuantity,
     DateTimeOffset? LastSentAt,
     string State,
-    string? Reason);
+    string? Reason,
+    decimal? SalePrice = null,
+    decimal? ListPrice = null,
+    decimal? LastSentSalePrice = null,
+    decimal? LastSentListPrice = null,
+    string? CardStatus = null);
+
+// A card the owner did not select that goes with a selected one because PTT AVM keeps both as one product.
+public sealed record StockResendRideAlongCard(Guid ProductId, string Title, string? BrandName, bool OtherBrand, string? CardStatus, IReadOnlyList<StockResendVariantRow> Variants);
 
 // A marketplace of the window. Eligible false: skipped, SkipReason says why (passive, writes off, automatic writes off).
+// SendCount counts every line that goes, the ride-along cards' too.
 public sealed record StockResendConnectionPreview(
     Guid ConnectionId,
     string PlatformCode,
@@ -78,7 +117,8 @@ public sealed record StockResendConnectionPreview(
     string? SkipReason,
     string? PriceNote,
     int SendCount,
-    IReadOnlyList<StockResendVariantRow> Variants);
+    IReadOnlyList<StockResendVariantRow> Variants,
+    IReadOnlyList<StockResendRideAlongCard>? RideAlong = null);
 
 public sealed record StockResendPreview(
     int ModelCount,
@@ -87,7 +127,8 @@ public sealed record StockResendPreview(
     int MaxModels,
     string Warning,
     string PriceNote,
-    IReadOnlyList<StockResendConnectionPreview> Connections);
+    IReadOnlyList<StockResendConnectionPreview> Connections,
+    bool RequiresRideAlongAcknowledgement = false);
 
 public sealed record StockResendQueuedJob(Guid ConnectionId, string PlatformCode, string DisplayName, Guid JobId, int LineCount);
 

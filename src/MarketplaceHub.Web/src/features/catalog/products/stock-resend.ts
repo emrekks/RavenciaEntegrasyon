@@ -31,6 +31,21 @@ export function rowStateText(row: Pick<StockResendRow, 'state' | 'reason' | 'qua
   return 'Gönderilmez'
 }
 
+/** A price as the window shows it: "1.250,00 ₺", or "—" when none goes or none is known. */
+export function priceText(value: number | null | undefined): string {
+  return value == null ? '—' : value.toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })
+}
+
+/** The block above a PTT AVM table that names the cards the owner did not select but that go with the PTT AVM product. */
+export function rideAlongTitle(storeName: string): string {
+  return `Seçmediğiniz şu kartlar da aynı ${storeName} ürününde olduğu için gönderilecek:`
+}
+
+/** "MZ-DS 6 adet · 450,00 ₺, MZ-DM 6 adet · 450,00 ₺" */
+export function rideAlongVariantsText(rows: ReadonlyArray<Pick<StockResendRow, 'sku' | 'quantity' | 'salePrice'>>): string {
+  return rows.map(row => `${row.sku} ${count(row.quantity ?? 0)} adet${row.salePrice == null ? '' : ` · ${priceText(row.salePrice)}`}`).join(', ')
+}
+
 export const sendableConnections = (preview: StockResendPreview) => preview.connections.filter(connection => connection.eligible && connection.sendCount > 0)
 
 /** The primary button: how many marketplaces and lines go. */

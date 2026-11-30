@@ -45,6 +45,18 @@ public sealed class StockResendPolicyTests
         Assert.Contains("ResendVariantIds", JsonSerializer.Serialize(resend), StringComparison.Ordinal);
     }
 
+    // Review of 30 Nov 2026 (O2): "prices do not change" is not said when PTT AVM is written, where the panel's price goes.
+    [Theory]
+    [InlineData(new[] { "TRENDYOL", "N11" }, "Fiyatlar değişmez; yalnız stok gönderilir.")]
+    [InlineData(new[] { "PTTAVM" }, "PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM'ye yazılır. PttAVM'de elle değiştirilmiş bir fiyat bu fiyatla değişir.")]
+    [InlineData(new[] { "TRENDYOL", "PTTAVM", "HEPSIBURADA" }, "Trendyol ve Hepsiburada fiyatları değişmez, yalnız stok gönderilir. PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM'ye yazılır. PttAVM'de elle değiştirilmiş bir fiyat bu fiyatla değişir.")]
+    [InlineData(new[] { "SHOPIFY", "PAZARAMA", "N11", "PTTAVM", "TRENDYOL", "HEPSIBURADA" }, "Trendyol, Hepsiburada, N11, Pazarama ve Shopify fiyatları değişmez, yalnız stok gönderilir. PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM'ye yazılır. PttAVM'de elle değiştirilmiş bir fiyat bu fiyatla değişir.")]
+    public void ThePriceNoteNamesWherePricesStayAndThatPttAvmGetsThePanelPrice(string[] platforms, string expected)
+    {
+        Assert.Equal(expected, StockResendPolicy.PriceNote(platforms));
+        Assert.Equal(platforms.Contains("PTTAVM"), !StockResendPolicy.PriceNote(platforms).StartsWith("Fiyatlar değişmez", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void TheCapsAndTheWarningAreTheOnesTheOwnerWasShown()
     {

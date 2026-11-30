@@ -2,23 +2,25 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { lastSentText, rowStateText, sendButtonText, stockResendJobResult, stockResendOutcomeLines, stockResendRows, type StockResendPreview } from './stock-resend'
+import { lastSentText, priceText, rideAlongVariantsText, rowStateText, sendButtonText, stockResendJobResult, stockResendOutcomeLines, stockResendRows, type StockResendPreview } from './stock-resend'
 
 // Made-up codes and quantities; nothing reaches a marketplace.
+const noPrice = { salePrice: null, listPrice: null, lastSentSalePrice: null, lastSentListPrice: null, cardStatus: null }
 const preview: StockResendPreview = {
   modelCount: 1, cardCount: 2, variantCount: 3, maxModels: 50,
   warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.',
-  priceNote: 'Fiyatlar değişmez; yalnız stok gönderilir.',
+  priceNote: 'Trendyol fiyatları değişmez, yalnız stok gönderilir. PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM’ye yazılır.',
+  requiresRideAlongAcknowledgement: true,
   connections: [
-    { connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', eligible: true, skipReason: null, priceNote: null, sendCount: 2, variants: [
-      { variantId: 'v1', sku: 'MZ040RCY-AS', modelCode: 'MZ040RCY', available: 0, quantity: 0, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null },
-      { variantId: 'v2', sku: 'MZ040RCY-AM', modelCode: 'MZ040RCY', available: 3, quantity: 3, lastSentQuantity: 2, lastSentAt: '2026-11-30T11:05:00Z', state: 'SEND', reason: null },
-      { variantId: 'v3', sku: 'MZ040RCY-BS', modelCode: 'MZ040RCY', available: 2, quantity: null, lastSentQuantity: null, lastSentAt: null, state: 'NOT_LINKED', reason: 'Bağlı değil' }
+    { connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Trendyol', eligible: true, skipReason: null, priceNote: null, sendCount: 2, rideAlong: [], variants: [
+      { variantId: 'v1', sku: 'MZ040RCY-AS', modelCode: 'MZ040RCY', available: 0, quantity: 0, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null, ...noPrice },
+      { variantId: 'v2', sku: 'MZ040RCY-AM', modelCode: 'MZ040RCY', available: 3, quantity: 3, lastSentQuantity: 2, lastSentAt: '2026-11-30T11:05:00Z', state: 'SEND', reason: null, ...noPrice },
+      { variantId: 'v3', sku: 'MZ040RCY-BS', modelCode: 'MZ040RCY', available: 2, quantity: null, lastSentQuantity: null, lastSentAt: null, state: 'NOT_LINKED', reason: 'Bağlı değil', ...noPrice }
     ] },
     { connectionId: 'c-ptt', platformCode: 'PTTAVM', displayName: 'PttAVM', eligible: true, skipReason: null, priceNote: 'PttAVM stoğu fiyatsız almaz: stokla birlikte normal gönderimin göndereceği geçerli fiyat gider.', sendCount: 1, variants: [
-      { variantId: 'v1', sku: 'MZ040RCY-AS', modelCode: 'MZ040RCY', available: 0, quantity: 0, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null }
-    ] },
-    { connectionId: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, variants: [] }
+      { variantId: 'v1', sku: 'MZ040RCY-AS', modelCode: 'MZ040RCY', available: 0, quantity: 0, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null, salePrice: 500, listPrice: 500, lastSentSalePrice: 480, lastSentListPrice: 480, cardStatus: null }
+    ], rideAlong: [{ productId: 'pd', title: 'Kazak D', brandName: 'Başka Marka', otherBrand: true, cardStatus: null, variants: [{ variantId: 'vd', sku: 'MZ040RCY-DS', modelCode: 'MZ040RCY', available: 6, quantity: 6, lastSentQuantity: null, lastSentAt: null, state: 'SEND', reason: null, salePrice: 450, listPrice: 450, lastSentSalePrice: null, lastSentListPrice: null, cardStatus: null }] }] },
+    { connectionId: 'c-hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada', eligible: false, skipReason: 'Otomatik fiyat-stok yazması kapalı; atlandı.', priceNote: null, sendCount: 0, variants: [], rideAlong: null }
   ]
 }
 
@@ -48,6 +50,8 @@ describe('stock resend window text', () => {
     expect(rowStateText(preview.connections[0].variants[0])).toBe('0 adet gönderilecek')
     expect(rowStateText(preview.connections[0].variants[2])).toBe('Bağlı değil')
     expect(sendButtonText(preview)).toBe('Stoğu Gönder (2 pazaryeri, 3 satır)')
+    expect(rideAlongVariantsText([{ sku: 'X-1', quantity: 2, salePrice: null }])).toBe('X-1 2 adet')
+    expect(priceText(null)).toBe('—')
   })
 
   it('reads a job as applied, refused or unknown per marketplace', () => {
@@ -89,7 +93,7 @@ describe('StockResendDialog', () => {
     expect(apiState.calls.map(call => call.path)).toEqual(['/products/stock-resend/preview'])
     const text = document.body.textContent ?? ''
     expect(text).toContain('Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.')
-    expect(text).toContain('Fiyatlar değişmez; yalnız stok gönderilir.')
+    expect(text).toContain('Trendyol fiyatları değişmez, yalnız stok gönderilir. PttAVM stoğu fiyatsız almaz')
     expect(text).toContain('Hepsiburada')
     expect(text).toContain('Otomatik fiyat-stok yazması kapalı; atlandı.')
     expect(text).toContain('hiç gönderilmedi')
@@ -100,12 +104,24 @@ describe('StockResendDialog', () => {
     expect(document.querySelectorAll('.srs-tbl tbody tr')).toHaveLength(1)
 
     const send = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.startsWith('Stoğu Gönder'))!
+    // The PTT AVM tab names the card of another brand that rides along, with its price, and the button waits for the tick.
+    expect(send.disabled).toBe(true)
+    const pttTab = [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(button => button.textContent?.includes('PttAVM'))!
+    await act(async () => { pttTab.click() })
+    const ride = document.querySelector('.srs-ride')!
+    expect(ride.textContent).toContain('Seçmediğiniz şu kartlar da aynı PttAVM ürününde olduğu için gönderilecek:')
+    expect(ride.textContent).toContain('Farklı marka: Başka Marka')
+    expect(ride.textContent).toContain(`MZ040RCY-DS 6 adet · ${(450).toLocaleString('tr-TR', { style: 'currency', currency: 'TRY' })}`)
+    expect(document.querySelector('.srs-tbl thead')!.textContent).toContain('Gönderilecek Fiyat')
+    expect(document.querySelector('.srs-tbl tbody')!.textContent).toMatch(/500,00.*480,00/)
+    await act(async () => { document.querySelector<HTMLInputElement>('.srs-ack input')!.click() })
+    expect(send.disabled).toBe(false)
     await act(async () => { send.click() })
     await settle()
     const sends = apiState.calls.filter(call => call.path === '/products/stock-resend')
     expect(sends).toHaveLength(1)
     expect(sends[0].key).toMatch(/\S/)
-    expect(sends[0].body).toEqual({ productIds: ['p1', 'p2'] })
+    expect(sends[0].body).toEqual({ productIds: ['p1', 'p2'], acknowledgeRideAlong: true })
 
     apiState.jobStatus = 'SUCCEEDED'
     await settle(1_100)

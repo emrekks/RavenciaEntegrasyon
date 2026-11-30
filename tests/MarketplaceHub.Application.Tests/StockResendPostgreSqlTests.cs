@@ -421,6 +421,161 @@ public sealed class StockResendPostgreSqlTests(PostgreSqlTenantIsolationFixture 
         }
     }
 
+    // A card of the selected model's code added after the seed (another brand's, a draft, …) with offers and links on every
+    // seeded connection; on PTT AVM its product link names the same model code, so PTT AVM keeps it in the same product.
+    private async Task<Guid[]> AddCardAsync(Seed seed, string letter, string? brandName, ProductStatus status, decimal salePrice = 500m)
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var db = fixture.CreateContext();
+        Guid? brandId = null;
+        if (brandName is not null)
+        {
+            var brand = new Brand { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Name = brandName, NormalizedName = brandName.ToUpperInvariant(), IsActive = true, CreatedAt = now, UpdatedAt = now };
+            db.Brands.Add(brand);
+            brandId = brand.Id;
+        }
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, Title = $"Kazak {letter}", BrandId = brandId, Status = status, CreatedAt = now, UpdatedAt = now };
+        db.Products.Add(product);
+        var variantIds = new List<Guid>();
+        var platforms = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == seed.TenantId).Select(x => new { x.Id, x.PlatformCode }).ToListAsync();
+        foreach (var connection in platforms.Where(x => x.PlatformCode == "PTTAVM"))
+            db.MarketplaceProductLinks.Add(new MarketplaceProductLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = connection.Id, ProductId = product.Id, ExternalId = $"ptt-{letter}", ExternalCode = Model });
+        foreach (var size in new[] { "S", "M" })
+        {
+            var sku = $"{Model}-{letter}{size}";
+            var barcode = $"8691{letter[0] % 100:00}{(size == "S" ? 1 : 2):0000000}";
+            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = product.Id, Sku = sku, SkuNormalized = sku, Barcode = barcode, BarcodeNormalized = barcode, ModelCode = Model, OptionSignature = $"Renk=Renk{letter}|Beden={size}", SortOrder = size == "S" ? 0 : 1, CreatedAt = now, UpdatedAt = now };
+            variantIds.Add(variant.Id);
+            db.ProductVariants.Add(variant);
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 6, Available = 6, ProjectionVersion = 3, Version = 1 });
+            foreach (var connection in platforms)
+            {
+                db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = salePrice + 100m, SalePrice = salePrice, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+                db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = connection.Id, VariantId = variant.Id, ExternalId = barcode, ExternalBarcode = barcode, ExternalSku = sku, Version = 1 });
+            }
+        }
+        await db.SaveChangesAsync();
+        foreach (var connection in platforms)
+            await AutomaticPriceStockWrites.MarkCurrentValuesSentAsync(db, seed.TenantId, connection.Id, connection.PlatformCode, CancellationToken.None);
+        await db.SaveChangesAsync();
+        return [.. variantIds];
+    }
+
+    // Review of 30 Nov 2026 (O1): PTT AVM keeps another brand's card of the same model code in the same product. It rides
+    // along only when the owner ticked it in the window: shown as its own block, counted, and without the tick the PTT AVM
+    // product is not sent at all; Trendyol (selection only) is unaffected.
+    [PostgreSqlFact]
+    public async Task PttAvm_RideAlongCardOfAnotherBrand_IsShownCounted_AndSentOnlyWhenConfirmed()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"), new ConnectionSpec("PTTAVM"));
+        var other = await AddCardAsync(seed, "D", "Başka Marka", ProductStatus.Active, salePrice: 450m);
+        await using var db = fixture.CreateContext();
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA]), CancellationToken.None);
+
+        Assert.True(preview.Succeeded, preview.Error?.Message);
+        Assert.True(preview.Value!.RequiresRideAlongAcknowledgement);
+        var ptt = preview.Value.Connections.Single(x => x.PlatformCode == "PTTAVM");
+        var card = Assert.Single(ptt.RideAlong!);
+        Assert.True(card.OtherBrand);
+        Assert.Equal("Başka Marka", card.BrandName);
+        Assert.Equal(other.Order(), card.Variants.Select(x => x.VariantId).Order());
+        Assert.All(card.Variants, row => Assert.Equal(450m, row.SalePrice));
+        Assert.Equal(6, ptt.SendCount);
+        Assert.DoesNotContain(ptt.Variants, row => other.Contains(row.VariantId));
+        Assert.All(ptt.Variants, row => Assert.Equal(500m, row.SalePrice));
+        Assert.Empty(preview.Value.Connections.Single(x => x.PlatformCode == "TRENDYOL").RideAlong!);
+
+        var unconfirmed = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+        Assert.True(unconfirmed.Succeeded, unconfirmed.Error?.Message);
+        Assert.Equal("TRENDYOL", Assert.Single(unconfirmed.Value!.Jobs).PlatformCode);
+        Assert.Contains(unconfirmed.Value.Skipped, x => x.PlatformCode == "PTTAVM" && x.Reason == StockResendPolicy.PttAvmRideAlongMessage);
+
+        await db.IntegrationJobs.Where(x => x.TenantId == seed.TenantId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        var confirmed = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], AcknowledgeRideAlong: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+        var pttJob = Assert.Single(confirmed.Value!.Jobs, x => x.PlatformCode == "PTTAVM");
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == pttJob.JobId)).PayloadJson)!;
+        Assert.True(payload.ResendRideAlong);
+        Assert.Equal(seed.ModelVariants.Concat(other).Order(), payload.Lines.Select(x => x.VariantId).Order());
+        // The worker rebuilds the same request from the payload.
+        var again = await new PriceInventoryComposer(db).BuildAsync(seed.TenantId, seed.Connections["PTTAVM"], CancellationToken.None, automatic: true, resendVariantIds: payload.ResendVariantIds, resendRideAlong: payload.ResendRideAlong);
+        Assert.Equal(payload.PayloadHash, again.Value!.PayloadHash);
+    }
+
+    // O1 (a): a draft card's variants are never sent by a resend. The PTT AVM product that holds one is not sent, even
+    // with the tick, and the selected variants say why.
+    [PostgreSqlFact]
+    public async Task PttAvm_ProductHoldingADraftCard_IsNotSent_AndSaysWhy()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("PTTAVM"));
+        var draft = await AddCardAsync(seed, "E", null, ProductStatus.Draft);
+        await using var db = fixture.CreateContext();
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA], AcknowledgeRideAlong: true), CancellationToken.None);
+        var resend = await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA], AcknowledgeRideAlong: true), $"r-{Guid.NewGuid():N}", "test", CancellationToken.None);
+
+        var ptt = Assert.Single(preview.Value!.Connections);
+        Assert.Equal(0, ptt.SendCount);
+        Assert.Empty(ptt.RideAlong!);
+        Assert.All(ptt.Variants, row => Assert.Equal(StockResendRowStates.NotSent, row.State));
+        Assert.All(ptt.Variants, row => Assert.Equal(StockResendPolicy.PttAvmDraftSiblingMessage, row.Reason));
+        Assert.DoesNotContain(ptt.Variants, row => draft.Contains(row.VariantId));
+        Assert.Equal(StockResendPolicy.NothingToSendCode, resend.Error?.Code);
+        Assert.Contains(StockResendPolicy.PttAvmDraftSiblingMessage, resend.Error!.Message);
+        Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == seed.TenantId));
+    }
+
+    // D3: a selected PTT AVM variant held back by a sibling of the same PTT AVM product names that sibling.
+    [PostgreSqlFact]
+    public async Task PttAvm_SelectedVariantHeldBackByASibling_GetsTheSpecificReason()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("PTTAVM"));
+        await using var db = fixture.CreateContext();
+        await db.ChannelOffers.Where(x => x.TenantId == seed.TenantId && x.VariantId == seed.Variants["B-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 1m).SetProperty(x => x.ListPrice, 1m));
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA]), CancellationToken.None);
+
+        var rows = Assert.Single(preview.Value!.Connections).Variants;
+        Assert.Equal(StockResendPolicy.PttAvmSiblingRefusedMessage([$"{Model}-BM"]), rows.Single(x => x.VariantId == seed.Variants["A-S"]).Reason);
+        Assert.Contains("PttAVM", rows.Single(x => x.VariantId == seed.Variants["B-M"]).Reason);
+    }
+
+    // D2: an archived colour card of the model is sent like the others (as the automatic path does) and tagged in the window.
+    [PostgreSqlFact]
+    public async Task ArchivedColourCard_IsSent_AndTaggedInThePreview()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"));
+        await using var db = fixture.CreateContext();
+        await db.Products.Where(x => x.Id == seed.CardB).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, ProductStatus.Archived));
+
+        var preview = await Service(db).PreviewStockResendAsync(seed.TenantId, new([seed.CardA]), CancellationToken.None);
+
+        var rows = Assert.Single(preview.Value!.Connections).Variants;
+        Assert.All(rows.Where(x => x.VariantId == seed.Variants["B-S"] || x.VariantId == seed.Variants["B-M"]), row => { Assert.Equal("ARCHIVED", row.CardStatus); Assert.Equal(StockResendRowStates.Send, row.State); });
+        Assert.All(rows.Where(x => x.VariantId == seed.Variants["A-S"]), row => Assert.Null(row.CardStatus));
+    }
+
+    // D1: requests with different keys at the same moment queue one set of jobs; the others are refused as running.
+    [PostgreSqlFact]
+    public async Task ParallelRequests_QueueOneSet_TheOthersAreRefused()
+    {
+        var seed = await SeedAsync(new ConnectionSpec("TRENDYOL"), new ConnectionSpec("N11"));
+        using var start = new SemaphoreSlim(0);
+        var tasks = Enumerable.Range(0, 4).Select(index => Task.Run(async () =>
+        {
+            await using var db = fixture.CreateContext();
+            await start.WaitAsync();
+            return await Service(db).EnqueueStockResendAsync(seed.TenantId, null, new([seed.CardA]), $"p-{index}-{Guid.NewGuid():N}", "test", CancellationToken.None);
+        })).ToList();
+        start.Release(4);
+        var results = await Task.WhenAll(tasks);
+
+        Assert.Single(results, x => x.Succeeded);
+        Assert.All(results.Where(x => !x.Succeeded), x => Assert.Equal(StockResendPolicy.InProgressCode, x.Error!.Code));
+        await using var check = fixture.CreateContext();
+        Assert.Equal(2, await check.IntegrationJobs.CountAsync(x => x.TenantId == seed.TenantId));
+    }
+
     private async Task<JobExecutionResult> RunAsync(GoldenRun run, GoldenMarketplace port, Guid jobId, string label)
     {
         string payloadJson;

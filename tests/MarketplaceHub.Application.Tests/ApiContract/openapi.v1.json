@@ -46845,6 +46845,15 @@
             "items": {
               "$ref": "#/components/schemas/StockResendVariantRow"
             }
+          },
+          "rideAlong": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StockResendRideAlongCard"
+            }
           }
         }
       },
@@ -46856,7 +46865,8 @@
           "maxModels",
           "warning",
           "priceNote",
-          "connections"
+          "connections",
+          "requiresRideAlongAcknowledgement"
         ],
         "type": "object",
         "properties": {
@@ -46887,6 +46897,10 @@
             "items": {
               "$ref": "#/components/schemas/StockResendConnectionPreview"
             }
+          },
+          "requiresRideAlongAcknowledgement": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -46961,6 +46975,49 @@
             "items": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          "acknowledgeRideAlong": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "StockResendRideAlongCard": {
+        "required": [
+          "productId",
+          "title",
+          "otherBrand",
+          "variants"
+        ],
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "brandName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "otherBrand": {
+            "type": "boolean"
+          },
+          "cardStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StockResendVariantRow"
             }
           }
         }
@@ -47040,6 +47097,40 @@
             "type": "string"
           },
           "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "salePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "listPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lastSentSalePrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "lastSentListPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "cardStatus": {
             "type": [
               "null",
               "string"

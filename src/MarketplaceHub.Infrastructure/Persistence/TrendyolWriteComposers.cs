@@ -236,7 +236,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // without sending it); everything else is built as for a send that is due. The price goes only where the marketplace
     // takes no stock without it (PTT AVM); on n11 and Pazarama it is held like a part the user did not pick, and Trendyol,
     // Hepsiburada and Shopify are built with holdPrice by the caller. Nothing is settled without a request. Null: as before.
-    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null)
+    // resendRideAlong: the owner confirmed that a PTT AVM product may carry cards outside the selection (never a draft).
+    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false)
     {
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
@@ -246,7 +247,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         if (connection is null) return ServiceResult<PriceInventoryDraft>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
         var invalid = new List<InvalidPriceInventoryOffer>();
         var resend = resendVariantIds?.Distinct().ToArray();
-        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend);
+        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend, resendRideAlong);
         InvalidOffers = invalid;
         return WithInvalidOffers(result, invalid);
     }
@@ -296,7 +297,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         return [opened, .. siblings.Where(id => !drafts.Contains(id))];
     }
 
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildForPlatformAsync(string platformCode, string externalStoreId, Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool automatic, List<InvalidPriceInventoryOffer> invalid, bool holdPrice, bool holdStock, Guid[]? resend)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildForPlatformAsync(string platformCode, string externalStoreId, Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool automatic, List<InvalidPriceInventoryOffer> invalid, bool holdPrice, bool holdStock, Guid[]? resend, bool resendRideAlong)
     {
         var force = resend is not null;
         var connection = new { PlatformCode = platformCode, ExternalStoreId = externalStoreId };
@@ -309,7 +310,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_UNSUPPORTED", "Bu pazaryeri fiyatı ve stoğu ayrı ayrı göndermeyi desteklemiyor.", 422);
         // PTT AVM widens a product to its model family itself (its request is built per PTT AVM product).
         if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
-            return await BuildPttAvmAsync(tenantId, connectionId, cancellationToken, variantId, productId, variantScoped, automatic, invalid, resend);
+            return await BuildPttAvmAsync(tenantId, connectionId, cancellationToken, variantId, productId, variantScoped, automatic, invalid, resend, resendRideAlong);
         var productScope = await ProductFamilyScopeAsync(tenantId, productId, cancellationToken);
         if (string.Equals(connection.PlatformCode, "N11", StringComparison.OrdinalIgnoreCase))
             return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend);
@@ -764,7 +765,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // that changed, each named by its colour and size: the product price is the lowest variant price and each variant
     // carries its difference. PTT AVM keeps the difference of a variant not sent, so when any price of the product
     // changed every variant goes, and a stock-only change sends just the changed variants.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildPttAvmAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildPttAvmAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendRideAlong)
     {
         // One variant is priced against its whole product, so a single-variant send reads the product's offers.
         if (variantId is { } onlyVariant)
@@ -842,15 +843,35 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         var lines = new List<PriceInventoryPushLine>();
         var sentBarcodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
+        var resendDrafts = resend is null ? [] : (await db.Products.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && productIds.Contains(x.Id) && x.Status == ProductStatus.Draft)
+                .Select(x => x.Id).ToListAsync(cancellationToken))
+            .ToHashSet();
         foreach (var group in rows.Where(row => row.Inventory is not null).GroupBy(row => PttProductCode(row.Variant.ProductId, row.Variant.ModelCode) ?? $"panel:{row.Variant.ProductId:N}"))
         {
             // A resend sends only the PTT AVM products that hold one of its variants, each whole (with its price in force: PTT
             // AVM takes no stock without a price), whatever the marks say.
             if (resend is not null && !group.Any(row => resend.Contains(row.Variant.Id))) continue;
+            // Review of 30 Nov 2026: the PTT AVM product can hold cards the owner did not select (another brand's card of the
+            // same model code, a draft). A draft's variants are never sent by a resend, so such a product stays out; other
+            // cards ride along only when the owner confirmed them in the window.
+            if (resend is not null)
+            {
+                var outside = group.Where(row => !resend.Contains(row.Variant.Id)).ToList();
+                var reason = outside.Any(row => resendDrafts.Contains(row.Variant.ProductId)) ? (Code: StockResendPolicy.PttAvmDraftSiblingCode, Message: StockResendPolicy.PttAvmDraftSiblingMessage)
+                    : outside.Count > 0 && !resendRideAlong ? (Code: StockResendPolicy.PttAvmRideAlongCode, Message: StockResendPolicy.PttAvmRideAlongMessage)
+                    : default;
+                if (reason.Code is not null)
+                {
+                    foreach (var row in group.Where(row => resend.Contains(row.Variant.Id))) invalid.Add(new(row.Variant.Id, row.Variant.Sku, reason.Code, reason.Message));
+                    continue;
+                }
+            }
             var priced = new List<(PriceInventoryPushLine Line, decimal? VatRate, bool PriceChanged, bool Changed, string? OptionSignature)>();
             // An automatic send leaves a product with an offer it cannot send out whole: its variants are priced
             // against each other, so a product sent without one of them would carry wrong differences.
             var productRefused = false;
+            var refusedSkus = new List<string>();
             foreach (var row in group)
             {
                 // Owner rule of 18 Nov 2026: the price in force (Özel Fiyat: the offer's; else the saved panel price; else
@@ -861,6 +882,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 {
                     if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmPriceRefusal(row.Variant.Sku)) is { } refused) return refused;
                     productRefused = true;
+                    refusedSkus.Add(row.Variant.Sku);
                     continue;
                 }
                 var code = row.Code.Trim();
@@ -868,6 +890,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 {
                     if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PttAvmCodeRefusal(row.Variant.Sku)) is { } refused) return refused;
                     productRefused = true;
+                    refusedSkus.Add(row.Variant.Sku);
                     continue;
                 }
                 var vatRate = PttAvmPriceInventoryRules.VatRate(row.Offer.VatRate);
@@ -880,8 +903,13 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 // been changed by hand there); the panel is the source.
                 priced.Add((new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock), vatRate, priceChanged, changed, row.Variant.OptionSignature));
             }
+            // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
+            if (productRefused && resend is not null)
+                foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus)));
             if (productRefused || !priced.Any(x => x.Changed)) continue;
             var productCode = group.Key.StartsWith("panel:", StringComparison.Ordinal) ? null : group.Key;
+            if (resend is not null && productCode is null && priced.Count > 1)
+                foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmProductCodeMissingMessage));
             var only = priced.Count == 1 ? priced[0] : default;
             // A product without variants: PTT AVM keeps it by the variant's own code. An old option-id link
             // ("FK4530/7101") names no product; it waits for the next product mapping.
