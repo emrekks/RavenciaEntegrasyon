@@ -58,6 +58,18 @@ public static class DashboardIntegrationMatrix
         var successes = await SuccessQuery(db, tenantId, connectionIds, since).ToListAsync(cancellationToken);
         // The newest problem of every store and job type, however many other stores fail more often.
         var problems = await ProblemQuery(db, tenantId, connectionIds, now - ProblemWindow).ToListAsync(cancellationToken);
+        // "Görüldü Olarak İşaretle": a flow the owner marked is read again without the failures he saw (IsAcknowledged), so
+        // its cell shows what happened after them; one read per marked flow, only when there is a mark of the last week.
+        var acknowledgements = await db.IntegrationFailureAcknowledgements.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && plainIds.Contains(x.ConnectionId) && x.AcknowledgedUpTo >= now - ProblemWindow)
+            .ToListAsync(cancellationToken);
+        var acknowledgedProblems = new Dictionary<string, List<ProblemRow>>(StringComparer.Ordinal);
+        foreach (var flow in acknowledgements.Select(x => x.Flow).Distinct())
+        {
+            if (Kinds.FirstOrDefault(kind => kind.Key == flow) is not { Key: not null } kind) continue;
+            var flowConnections = acknowledgements.Where(x => x.Flow == flow).Select(x => (Guid?)x.ConnectionId).ToArray();
+            acknowledgedProblems[flow] = await ProblemQuery(db, tenantId, flowConnections, now - ProblemWindow, kind.JobTypes, flow).ToListAsync(cancellationToken);
+        }
         var policies = await db.ConnectionSyncPolicies.AsNoTracking()
             .Where(x => x.TenantId == tenantId && plainIds.Contains(x.ConnectionId))
             .Select(x => new PolicyRow(x.ConnectionId, x.ResourceType, x.IntervalSeconds, x.Enabled, x.IdleBackoffEnabled, x.IdleIntervalSeconds))
@@ -79,21 +91,28 @@ public static class DashboardIntegrationMatrix
             foreach (var (key, types, staleAfter) in Kinds)
             {
                 var state = "off";
-                DateTimeOffset? cellSuccess = null, cellProblem = null;
+                DateTimeOffset? cellSuccess = null, cellProblem = null, cellFailure = null;
+                var acknowledgement = acknowledgements.FirstOrDefault(x => x.ConnectionId == connection.Id && x.Flow == key);
+                var kindProblems = acknowledgement is not null && acknowledgedProblems.TryGetValue(key, out var unseen) ? unseen : problems;
                 foreach (var type in types.Distinct())
                 {
                     var success = successes.FirstOrDefault(x => x.ConnectionId == connection.Id && x.JobType == type)?.At;
-                    var problem = problems.FirstOrDefault(x => x.ConnectionId == connection.Id && x.JobType == type);
+                    var problem = kindProblems.FirstOrDefault(x => x.ConnectionId == connection.Id && x.JobType == type);
                     if (problem is not null && success is not null && problem.CreatedAt <= success) problem = null;
                     var (measuredFrom, period) = OpenPackageGate(type, success, Period(type, staleAfter, periods), openSince);
                     var typeState = TypeState(measuredFrom, problem?.Status, period, now);
                     if (success is { } at && (cellSuccess is null || at > cellSuccess)) cellSuccess = at;
                     if (problem is not null && (cellProblem is null || problem.CreatedAt > cellProblem)) cellProblem = problem.CreatedAt;
-                    if (problem is not null && Failed.Contains(problem.Status)) issue ??= JobErrorMessages.Display(problem.LastErrorCode, problem.LastErrorSummary);
+                    if (problem is not null && Failed.Contains(problem.Status))
+                    {
+                        issue ??= JobErrorMessages.Display(problem.LastErrorCode, problem.LastErrorSummary);
+                        if (cellFailure is null || problem.FailedAt > cellFailure) cellFailure = problem.FailedAt;
+                    }
                     if (typeState == "bad" && (problem is null || !Failed.Contains(problem.Status))) silent = true;
                     state = Worst(state, typeState);
                 }
-                cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem);
+                var seen = acknowledgement is null ? null : new DashboardIntegrationAcknowledgementView(acknowledgement.AcknowledgedUpTo, acknowledgement.AcknowledgedAt, acknowledgement.AcknowledgedByName);
+                cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem, cellFailure, seen);
             }
             if (issue is null && cells.Values.Any(x => x.State == "bad"))
                 issue = silent ? "Bazı akışlar beklenen sürenin iki katından uzun süredir çalışmadı." : "Bazı işlemler tamamlanamadı.";
@@ -169,7 +188,9 @@ public static class DashboardIntegrationMatrix
     };
 
     internal sealed record SuccessRow(Guid? ConnectionId, string JobType, DateTimeOffset At);
-    internal sealed record ProblemRow(Guid? ConnectionId, string JobType, JobStatus Status, DateTimeOffset CreatedAt, string? LastErrorSummary, string? LastErrorCode = null);
+    // FailedAt: when the job ended in its state (CompletedAt; its creation when none is recorded), the time a
+    // "Görüldü Olarak İşaretle" is compared with.
+    internal sealed record ProblemRow(Guid? ConnectionId, string JobType, JobStatus Status, DateTimeOffset CreatedAt, string? LastErrorSummary, string? LastErrorCode = null, DateTimeOffset FailedAt = default);
     internal sealed record PolicyRow(Guid ConnectionId, string ResourceType, int IntervalSeconds, bool Enabled, bool IdleBackoffEnabled, int? IdleIntervalSeconds);
 
     // A scheduled read folded into the same read already running (MarketplaceSyncExecutionLock.CoalescedCode) did
@@ -184,18 +205,24 @@ public static class DashboardIntegrationMatrix
             .Select(g => new SuccessRow(g.Key.ConnectionId, g.Key.JobType, g.Max(x => x.CompletedAt ?? x.CreatedAt)));
     }
 
-    // DISTINCT ON (connection, job type): one row each, the newest.
-    internal static IQueryable<ProblemRow> ProblemQuery(AppDbContext db, Guid tenantId, Guid?[] connectionIds, DateTimeOffset since)
+    // DISTINCT ON (connection, job type): one row each, the newest. With acknowledgedFlow, the failures the owner marked
+    // as seen for that flow (FailedAt at or before the mark) are left out: what remains is the newest problem after them,
+    // or a retry still running (a live state no mark hides).
+    internal static IQueryable<ProblemRow> ProblemQuery(AppDbContext db, Guid tenantId, Guid?[] connectionIds, DateTimeOffset since, IReadOnlyCollection<string>? onlyJobTypes = null, string? acknowledgedFlow = null)
     {
-        var jobTypes = Kinds.SelectMany(x => x.JobTypes).Distinct().ToArray();
+        var jobTypes = (onlyJobTypes ?? Kinds.SelectMany(x => x.JobTypes).ToArray()).Distinct().ToArray();
         var policyCodes = PolicyBlockCodes;
         // A retry that only waits for the marketplace to finish what it accepted (a batch, an approval) is no problem.
         var waitingCodes = JobWaitingPolicy.Codes.ToArray();
-        return db.IntegrationJobs.AsNoTracking()
+        var query = db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.CreatedAt >= since && jobTypes.Contains(x.JobType)
                 && (Failed.Contains(x.Status) || Retrying.Contains(x.Status) && (x.LastErrorCode == null || !waitingCodes.Contains(x.LastErrorCode)))
-                && !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && (policyCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_DISABLED"))))
+                && !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && (policyCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_DISABLED"))));
+        if (acknowledgedFlow is not null)
+            query = query.Where(x => !(Failed.Contains(x.Status) && db.IntegrationFailureAcknowledgements.Any(mark => mark.TenantId == tenantId && mark.Flow == acknowledgedFlow
+                && (Guid?)mark.ConnectionId == x.ConnectionId && (x.CompletedAt ?? x.CreatedAt) <= mark.AcknowledgedUpTo)));
+        return query
             .GroupBy(x => new { x.ConnectionId, x.JobType })
-            .Select(g => g.OrderByDescending(x => x.CreatedAt).Select(x => new ProblemRow(x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.LastErrorSummary, x.LastErrorCode)).First());
+            .Select(g => g.OrderByDescending(x => x.CreatedAt).Select(x => new ProblemRow(x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.LastErrorSummary, x.LastErrorCode, x.CompletedAt ?? x.CreatedAt)).First());
     }
 }

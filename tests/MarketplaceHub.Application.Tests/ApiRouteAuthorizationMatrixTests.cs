@@ -120,6 +120,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/connections/{id:guid}/test-jobs Operations",
         "GET    /api/v1/dashboard/bootstrap SignedIn",
         "GET    /api/v1/dashboard/cancellations SignedIn",
+        "POST   /api/v1/dashboard/integration-acknowledgements Elevated",
         "GET    /api/v1/dashboard/integration-matrix SignedIn",
         "GET    /api/v1/dashboard/performance SignedIn",
         "POST   /api/v1/files/product-media Operations",

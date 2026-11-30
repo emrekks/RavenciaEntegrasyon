@@ -165,6 +165,22 @@ public sealed class ExternalEffectRecord
     public DateTimeOffset? LastCheckedAt { get; set; }
 }
 
+// Genel Bakış › Entegrasyon Durumu: "Görüldü Olarak İşaretle" (owner, 1 Dec 2026). The owner's statement that he has seen
+// the failures of one data flow of one connection up to AcknowledgedUpTo (the occurrence time of the newest failure he
+// was shown): failures at or before it no longer make the cell "Hata Var", a later one does again. One row per
+// connection and flow; it never changes a job.
+public sealed class IntegrationFailureAcknowledgement
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    public required string Flow { get; set; }
+    public DateTimeOffset AcknowledgedUpTo { get; set; }
+    public Guid AcknowledgedByUserId { get; set; }
+    public string? AcknowledgedByName { get; set; }
+    public DateTimeOffset AcknowledgedAt { get; set; }
+}
+
 public sealed class AuditLog
 {
     public long Id { get; set; }

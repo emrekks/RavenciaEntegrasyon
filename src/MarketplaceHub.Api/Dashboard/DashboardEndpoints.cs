@@ -33,6 +33,16 @@ public static class DashboardEndpoints
         }).Produces<DashboardCancellationsView>();
         api.MapGet("/dashboard/integration-matrix", async (HttpContext http, AppDbContext db, TimeProvider timeProvider) =>
             Tenant(http) is { } tenant ? Results.Ok(await DashboardIntegrationMatrix.QueryAsync(db, tenant.TenantId, timeProvider.GetUtcNow(), http.RequestAborted)) : MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http)).Produces<IReadOnlyList<DashboardIntegrationRowView>>();
+        // Entegrasyon Durumu › "Görüldü Olarak İşaretle": the owner's mark that he has seen a flow's failures up to the newest
+        // one shown (IntegrationFailureAcknowledgements). Only a mark: no job is retried, cancelled or removed. The owner
+        // and administrators.
+        api.MapPost("/dashboard/integration-acknowledgements", async (HttpContext http, AppDbContext db, TimeProvider timeProvider, DashboardIntegrationAcknowledgeCommand command) =>
+        {
+            if (Tenant(http) is not { } tenant) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
+            if (RequireIdempotency(http) is { } missingKey) return missingKey;
+            var result = await IntegrationFailureAcknowledgements.AcknowledgeAsync(db, tenant.TenantId, tenant.UserId, command, timeProvider.GetUtcNow(), http.TraceIdentifier, http.RequestAborted);
+            return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
+        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<DashboardIntegrationAcknowledgeResult>();
         return endpoints;
     }
 

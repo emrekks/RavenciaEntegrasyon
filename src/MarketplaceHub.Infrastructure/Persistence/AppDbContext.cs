@@ -35,6 +35,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
     public DbSet<ExternalEffectRecord> ExternalEffectRecords => Set<ExternalEffectRecord>();
     public DbSet<PriceStockSendLog> PriceStockSendLogs => Set<PriceStockSendLog>();
+    public DbSet<IntegrationFailureAcknowledgement> IntegrationFailureAcknowledgements => Set<IntegrationFailureAcknowledgement>();
     public DbSet<ProductChangeEntry> ProductChangeEntries => Set<ProductChangeEntry>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<OperationalIssue> OperationalIssues => Set<OperationalIssue>();
@@ -882,6 +883,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.CreatedAt).HasDefaultValueSql("now()").ValueGeneratedOnAdd();
             entity.HasIndex(x => new { x.PublishedAt, x.NextAttemptAt, x.CreatedAt });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<IntegrationFailureAcknowledgement>(entity =>
+        {
+            entity.ToTable("failure_acknowledgements", "integration"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.Flow).HasMaxLength(16); entity.Property(x => x.AcknowledgedByName).HasMaxLength(160);
+            // One mark per connection and flow; a later mark moves it forward.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.Flow }).IsUnique();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<PriceStockSendLog>(entity =>
