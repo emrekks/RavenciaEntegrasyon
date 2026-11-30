@@ -122,6 +122,8 @@ describe('İş Takibi model rows', () => {
     await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
     for (let tries = 0; tries < 100 && document.querySelector('.jgd-modal'); tries++) await settle()
     expect(document.querySelector('.jgd-modal')).toBeNull()
+    // The window hands focus back after its closing frame; under a loaded run that is a few ticks later.
+    for (let tries = 0; tries < 100 && document.activeElement !== row; tries++) await settle()
     expect(document.activeElement).toBe(row)
   })
 })

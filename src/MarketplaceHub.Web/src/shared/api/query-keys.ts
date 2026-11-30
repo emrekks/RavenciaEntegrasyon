@@ -86,7 +86,8 @@ export const queryKeys = {
   commissionTariffSelection: queryRoot('commission-tariff-selection', []),
   commissionTariffs: queryRoot('commission-tariffs', []),
   connectionFullReset: queryRoot('connection-full-reset', []),
-  fullStockReconcile: queryRoot('full-stock-reconcile', ['jobs']),
+  // No realtime refresh: the panel polls the run itself (every 15 s while it runs).
+  fullStockReconcile: queryRoot('full-stock-reconcile', []),
   fullStockReconcilePreview: queryRoot('full-stock-reconcile-preview', []),
   import: queryRoot('import', []),
   imports: queryRoot('imports', []),
