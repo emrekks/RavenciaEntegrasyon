@@ -3424,12 +3424,12 @@
         }
       }
     },
-    "/api/v1/connections/full-stock-reconcile/runs/{runId}/cancel": {
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume": {
       "post": {
         "tags": [
           "connections"
         ],
-        "operationId": "postConnectionsFullStockReconcileRunsByRunIdCancel",
+        "operationId": "postConnectionsFullStockReconcileRunsByRunIdResume",
         "parameters": [
           {
             "name": "runId",
@@ -3496,12 +3496,12 @@
         }
       }
     },
-    "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume": {
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/stop": {
       "post": {
         "tags": [
           "connections"
         ],
-        "operationId": "postConnectionsFullStockReconcileRunsByRunIdResume",
+        "operationId": "postConnectionsFullStockReconcileRunsByRunIdStop",
         "parameters": [
           {
             "name": "runId",

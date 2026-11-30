@@ -42,7 +42,7 @@ function FullStockReconcileBody({ connectionId }: { connectionId: string }) {
   const item = overview.data?.[0]
   const refresh = () => client.invalidateQueries({ queryKey: queryKeys.fullStockReconcile(connectionId) })
   const act = useMutation({
-    mutationFn: ({ path }: { path: string }) => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRunsByRunIdCancel'>>(path, { method: 'POST', body: '{}' }),
+    mutationFn: ({ path }: { path: string }) => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRunsByRunIdStop'>>(path, { method: 'POST', body: '{}' }),
     onSuccess: () => { setError(''); void refresh() },
     onError: reason => setError(reason instanceof Error ? reason.message : 'İşlem yapılamadı.')
   })
@@ -56,7 +56,7 @@ function FullStockReconcileBody({ connectionId }: { connectionId: string }) {
       <button type="button" className="fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : undefined} onClick={() => setConfirmOpen(true)}>{fullStockStartLabel}</button>
     </div>
     {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken tam uzlaştırma başlamaz ve süren tur bekler.</p>}
-    {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/cancel` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} />}
+    {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} />}
     {error && <p className="fsr-error" role="alert">{error}</p>}
     <ScheduleForm connectionId={connectionId} schedule={item.schedule} onSaved={() => void refresh()} />
     {confirmOpen && <ConfirmDialog connectionId={connectionId} onClose={() => setConfirmOpen(false)} onStarted={() => { setConfirmOpen(false); void refresh() }} />}
@@ -74,6 +74,7 @@ function RunBlock({ run, busy, onCancel, onResume }: { run: NonNullable<FullStoc
     <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Tam stok uzlaştırma ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
     <dl className="fsr-figs">{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
+    {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir tam stok uzlaştırması başlatın.</p>}
     {confirmResume && <RrModal crumb="Tam Stok Uzlaştırma" title="Uzlaştırmayı Sürdür" size="sm" onClose={() => setConfirmResume(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmResume(false)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy} onClick={() => { setConfirmResume(false); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p></RrModal>}
     <p className="fsr-muted">Satır satır sonuçlar: <a className="fsr-link" href="/jobs">İşlem Takibi</a> › Loglar › Fiyat-Stok Gönderimleri, tetikleyici “Tam Uzlaştırma”.</p>
   </div>

@@ -139,20 +139,16 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         return ServiceResult<FullStockReconcileStarted>.Ok(new(started.Select(run => FullStockReconcileRuns.View(run, pace)).ToList(), skipped, false));
     }
 
-    public async Task<ServiceResult<FullStockReconcileRunView>> CancelAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
+    // Durdur: the owner's own stop pauses the run (Devam Et continues it); its waiting jobs go, a batch being sent finishes.
+    public async Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status is FullStockReconcilePolicy.Running or FullStockReconcilePolicy.Paused)
+        if (run.Status == FullStockReconcilePolicy.Running)
         {
-            run.Status = FullStockReconcilePolicy.Cancelled; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
-            // Its waiting jobs go too; a batch already being sent finishes and is logged as usual.
-            var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:";
-            foreach (var job in await db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.JobDedupKey.StartsWith(prefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken))
-            {
-                Jobs.JobStateMachine.Cancel(db, job, now, "FULL_STOCK_RECONCILE_CANCELLED", "Tam stok uzlaştırması durdurulduğu için bu iş çalıştırılmadı.", Jobs.JobEvent.Publish);
-            }
+            run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.UpdatedAt = now; run.Version++;
+            await FullStockReconcileRuns.CancelWaitingJobsAsync(db, run, now, cancellationToken);
             Audit(tenantId, actorUserId, run.ConnectionId, $"Durduruldu: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
             await db.SaveChangesAsync(cancellationToken);
         }

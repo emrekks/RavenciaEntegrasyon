@@ -93,7 +93,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/connections/full-stock-reconcile/preview Elevated",
         "GET    /api/v1/connections/full-stock-reconcile/preview.xlsx Elevated",
         "POST   /api/v1/connections/full-stock-reconcile/runs Elevated",
-        "POST   /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/cancel Elevated",
+        "POST   /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/stop Elevated",
         "POST   /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/resume Elevated",
         "POST   /api/v1/connections/{connectionId:guid}/product-sync-jobs Operations",
         "POST   /api/v1/connections/{connectionId:guid}/ad-reports Operations",

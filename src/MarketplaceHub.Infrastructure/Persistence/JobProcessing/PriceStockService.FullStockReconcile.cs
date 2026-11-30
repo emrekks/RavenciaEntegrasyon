@@ -34,7 +34,7 @@ internal sealed partial class PriceStockService
         var open = await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken);
         var skip = connection is null ? "Bağlantı bulunamadı." : FullStockReconcileRuns.SkipReason(connection, open, FullStockReconcileRuns.GlobalWritesEnabled(configuration));
         if (skip is not null)
-            return await FullStockReconcileRuns.PauseAsync(db, run, connection, FullStockReconcileRuns.IneligibleReason(skip), now, cancellationToken);
+            return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, skip, now, cancellationToken);
         var pace = TimeSpan.FromMinutes(FullStockReconcileRuns.PaceMinutes(configuration));
 
         // The previous batch, once it ended. A missing job (removed by the retention) counts as ended.
@@ -59,7 +59,7 @@ internal sealed partial class PriceStockService
             run.SentCount += sent - run.CurrentJobLines;
             run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
             if (job?.Status == JobStatus.Cancelled)
-                return await FullStockReconcileRuns.PauseAsync(db, run, connection, "Partinin işi iptal edildi; gönderilmeyen satırlar kaldı. Kontrol edip Devam Et ile sürdürün.", now, cancellationToken);
+                return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, "Partinin işi İşlem Takibi’nden iptal edildi.", now, cancellationToken);
             if (sent == 0 && job is not null && job.Status is not JobStatus.Succeeded)
                 return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Parti pazaryerine gönderilemedi: {job.LastErrorSummary ?? "neden kaydedilmedi"}", now, cancellationToken);
             if (FullStockReconcilePolicy.Paces(sent == 0 ? 0 : (rejected + unknown) / (double)sent, sent, FullStockReconcileRuns.PauseShare(configuration)))

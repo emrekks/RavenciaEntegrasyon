@@ -8848,9 +8848,9 @@ export interface ApiOperations {
     response: FullStockReconcileStarted
     errorStatus: 400 | 401 | 403 | 409 | 422 | 429 | 500
   }
-  postConnectionsFullStockReconcileRunsByRunIdCancel: {
+  postConnectionsFullStockReconcileRunsByRunIdResume: {
     method: "POST"
-    path: "/api/v1/connections/full-stock-reconcile/runs/{runId}/cancel"
+    path: "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume"
     pathParams: {
       runId: string
     }
@@ -8866,9 +8866,9 @@ export interface ApiOperations {
     response: FullStockReconcileRunView
     errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
   }
-  postConnectionsFullStockReconcileRunsByRunIdResume: {
+  postConnectionsFullStockReconcileRunsByRunIdStop: {
     method: "POST"
-    path: "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume"
+    path: "/api/v1/connections/full-stock-reconcile/runs/{runId}/stop"
     pathParams: {
       runId: string
     }

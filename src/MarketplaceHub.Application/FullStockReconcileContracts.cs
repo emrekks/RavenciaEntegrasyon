@@ -90,6 +90,13 @@ public static class FullStockReconcilePolicy
     public const string NoticeKeyPrefix = JobFailureAlertPolicy.KeyPrefix + "fullstock:";
     public static string DoneKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:done";
     public static string PausedKey(Guid runId, int cursor) => $"{NoticeKeyPrefix}{runId:N}:paused:{cursor}";
+    public static string CancelledKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:cancelled";
+    public const string CancelledTitle = "Tam Stok Uzlaştırma İptal Edildi";
+    public const string StoppedReason = "Sizin tarafınızdan durduruldu.";
+
+    public static string CancelledMessage(string store, string reason, int sent, int left) =>
+        $"{store}: tam stok uzlaştırma iptal edildi. Neden: {reason.TrimEnd('.')}. {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı. Yeniden göndermek için yeni bir tam stok uzlaştırması başlatın.";
+
     public const string DoneTitle = "Tam Stok Uzlaştırma Tamamlandı";
     public const string PausedTitle = "Tam Stok Uzlaştırma Duraklatıldı";
 
@@ -164,7 +171,7 @@ public interface IFullStockReconcileService
     Task<ServiceResult<FullStockReconcilePreview>> PreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<JobExportFile>> ExportPreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileStarted>> StartAsync(Guid tenantId, Guid? actorUserId, FullStockReconcileRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<FullStockReconcileRunView>> CancelAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileScheduleView>> SetScheduleAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, FullStockReconcileScheduleCommand command, CancellationToken cancellationToken);
 }

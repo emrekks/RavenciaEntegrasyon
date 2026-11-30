@@ -174,7 +174,31 @@ internal static class FullStockReconcileRuns
         });
     }
 
-    internal static string IneligibleReason(string skip) => $"{skip} Tam stok uzlaştırması duraklatıldı; koşul düzelince Devam Et ile sürdürün.";
+    // Owner decision of 1 Dec 2026: a run whose connection stops being eligible (automatic writes off, passive, writes off) or
+    // whose batch job was cancelled from the job list is cancelled outright, never resumed; the owner starts a new run with a
+    // fresh summary. Its waiting jobs go, and the state and its one bell notice are written in one transaction.
+    internal static async Task<JobExecutionResult> CancelRunAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        run.Status = FullStockReconcilePolicy.Cancelled; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
+        run.PauseReason = reason.Length > 500 ? reason[..500] : reason;
+        await CancelWaitingJobsAsync(db, run, now, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+        var left = Math.Max(0, run.PlannedCount - run.ProcessedCount);
+        await NotifyAsync(db, run, connection, FullStockReconcilePolicy.CancelledKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.CancelledTitle,
+            FullStockReconcilePolicy.CancelledMessage(connection?.DisplayName ?? "Bağlantı", run.PauseReason, run.SentCount, left), now, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_CANCELLED", run.PauseReason);
+    }
+
+    // The run's jobs that have not started (its next round, a batch not yet leased); a batch being sent finishes and is logged.
+    internal static async Task CancelWaitingJobsAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:";
+        foreach (var job in await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobDedupKey.StartsWith(prefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken))
+            Jobs.JobStateMachine.Cancel(db, job, now, "FULL_STOCK_RECONCILE_CANCELLED", "Tam stok uzlaştırması durduğu için bu iş çalıştırılmadı.", Jobs.JobEvent.Publish);
+    }
+
 
     // Paused with its reason and its bell notice in one transaction: the state and the notice are written together.
     internal static async Task<JobExecutionResult> PauseAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string? message = null)
@@ -243,7 +267,7 @@ internal static class FullStockReconcileRuns
             var skip = connection is null ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
             if (skip is not null)
             {
-                await PauseAsync(db, run, connection, IneligibleReason(skip), now, cancellationToken);
+                await CancelRunAsync(db, run, connection, skip, now, cancellationToken);
                 changed++;
                 continue;
             }

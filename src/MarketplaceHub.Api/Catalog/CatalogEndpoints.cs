@@ -347,9 +347,9 @@ public static partial class CatalogEndpoints
         api.MapPost("/connections/full-stock-reconcile/runs", async (FullStockReconcileRequest command, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.StartAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => Results.Accepted("/api/v1/connections/full-stock-reconcile", value)) : MissingContext(http))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<FullStockReconcileStarted>(StatusCodes.Status202Accepted);
-        api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/cancel", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
-            Tenant(http) is { } tenant ? Result(await service.CancelAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
-            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("sets the run cancelled; a repeat finds it cancelled");
+        api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/stop", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.StopAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("pauses a running run; a repeat finds it paused");
         api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/resume", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant ? Result(await service.ResumeAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("resumes a paused run; a repeat is refused as not paused (409)");

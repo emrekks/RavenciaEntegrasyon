@@ -41,8 +41,8 @@ export function runStatusText(run: Pick<FullStockRun, 'status' | 'trigger'>): st
   const how = run.trigger === 'SCHEDULED' ? 'Zamanlanmış' : 'Elle başlatılan'
   switch (run.status) {
     case 'RUNNING': return `${how} uzlaştırma sürüyor`
-    case 'PAUSED': return 'Duraklatıldı'
-    case 'CANCELLED': return 'Durduruldu'
+    case 'PAUSED': return 'Duraklatıldı; Devam Et ile sürer'
+    case 'CANCELLED': return 'İptal Edildi'
     case 'COMPLETED': return 'Tamamlandı'
     default: return run.status
   }

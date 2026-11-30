@@ -352,10 +352,10 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.NotNull((await check.FullStockReconcileSchedules.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id)).LastStartedAt);
     }
 
-    // Writes switched off mid-run pause the run with a reason; Devam Et is refused until the connection is eligible again,
-    // and only Devam Et continues it.
+    // Owner decision of 1 Dec 2026: automatic writes switched off mid-run cancel the run outright (reason, one notice); it is
+    // never resumed, and writes back on start nothing; a new run starts with a fresh summary.
     [PostgreSqlFact]
-    public async Task WritesOffMidRun_PausesTheRun_AndOnlyResumeContinuesIt()
+    public async Task WritesOffMidRun_CancelsTheRun_AndNothingContinuesIt()
     {
         var seed = await SeedAsync();
         var port = new Scripted().Port("TRENDYOL");
@@ -366,30 +366,30 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1");
         await using (var db = fixture.CreateContext())
             await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ResourceType == MarketplaceExternalWritePolicies.Stock).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Enabled, false));
-        Assert.Equal("FULL_STOCK_RECONCILE_PAUSED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
-        var paused = await RunRowAsync(runId);
-        Assert.Equal(FullStockReconcilePolicy.Paused, paused.Status);
-        Assert.Contains("Otomatik fiyat-stok yazması kapalı.", paused.PauseReason);
-        // Writes back on: nothing continues by itself.
+        Assert.Equal("FULL_STOCK_RECONCILE_CANCELLED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
+        var cancelled = await RunRowAsync(runId);
+        Assert.Equal(FullStockReconcilePolicy.Cancelled, cancelled.Status);
+        Assert.Equal("Otomatik fiyat-stok yazması kapalı.", cancelled.PauseReason);
         await using (var db = fixture.CreateContext())
         {
-            var refused = await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
-            Assert.Equal("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", refused.Error?.Code);
+            var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey == FullStockReconcilePolicy.CancelledKey(runId));
+            Assert.Contains("1 teklif gönderildi, 2 teklif kaldı", notice.Message);
+            Assert.Equal("FULL_STOCK_RECONCILE_NOT_PAUSED", (await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Error?.Code);
             await db.ConnectionSyncPolicies.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ResourceType == MarketplaceExternalWritePolicies.Stock).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Enabled, true));
         }
+        // Writes back on: nothing continues by itself.
         await SweepAsync();
         await AddRegularRoundAsync(seed);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "regular");
-        Assert.Equal((FullStockReconcilePolicy.Paused, 1), ((await RunRowAsync(runId)).Status, (await RunRowAsync(runId)).Cursor));
+        Assert.Equal((FullStockReconcilePolicy.Cancelled, 1), ((await RunRowAsync(runId)).Status, (await RunRowAsync(runId)).Cursor));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(FullStockReconcilePolicy.Running, (await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Value!.Status);
-        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+            Assert.True((await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None)).Succeeded);
     }
 
-    // A batch whose job was cancelled (here one row, under the refusal rule's five) pauses the run; a batch still on its way
+    // A batch whose job was cancelled from the job list (here one row, under the refusal rule's five) cancels the run; a batch still on its way
     // re-arms the run's own chain (one waiting round); a stranded chain gets its round back from the scheduler's pass.
     [PostgreSqlFact]
-    public async Task Chain_ReArmsWhileInFlight_PausesOnACancelledBatch_AndIsNeverStranded()
+    public async Task Chain_ReArmsWhileInFlight_CancelsOnACancelledBatch_AndIsNeverStranded()
     {
         var seed = await SeedAsync();
         var port = new Scripted().Port("TRENDYOL");
@@ -406,32 +406,37 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             await db.IntegrationJobs.Where(x => x.JobDedupKey.StartsWith(FullStockReconcilePolicy.RoundPrefix(runId))).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Cancelled));
         await SweepAsync();
         Assert.Equal(1, await OpenRoundsAsync(runId));
-        // The batch itself is cancelled: the next round pauses the run.
+        // The batch itself is cancelled: the next round cancels the run.
         await using (var db = fixture.CreateContext())
             await db.IntegrationJobs.Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Cancelled));
-        Assert.Equal("FULL_STOCK_RECONCILE_PAUSED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
-        var paused = await RunRowAsync(runId);
-        Assert.Equal(FullStockReconcilePolicy.Paused, paused.Status);
-        Assert.Equal(1, paused.SkippedCount);
-        Assert.Equal(0, paused.UnknownCount);
+        Assert.Equal("FULL_STOCK_RECONCILE_CANCELLED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        var cancelled = await RunRowAsync(runId);
+        Assert.Equal(FullStockReconcilePolicy.Cancelled, cancelled.Status);
+        Assert.Equal(1, cancelled.SkippedCount);
+        Assert.Equal(0, cancelled.UnknownCount);
     }
 
-    // Durdur: the run stops, its waiting round goes, and a later round sends nothing for it.
+    // Durdur (the owner's own stop): the run pauses, its waiting round goes, nothing is sent until Devam Et.
     [PostgreSqlFact]
-    public async Task Cancel_StopsTheRun_AndItsWaitingRound()
+    public async Task Stop_PausesTheRun_AndItsWaitingRound_UntilResume()
     {
         var seed = await SeedAsync();
         var port = new Scripted().Port("TRENDYOL");
+        Guid runId;
         await using (var db = fixture.CreateContext())
         {
-            var runId = Assert.Single((await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None)).Value!.Runs).Id;
-            var cancelled = await Service(db).CancelAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
-            Assert.Equal(FullStockReconcilePolicy.Cancelled, cancelled.Value!.Status);
+            runId = Assert.Single((await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None)).Value!.Runs).Id;
+            var stopped = await Service(db).StopAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
+            Assert.Equal((FullStockReconcilePolicy.Paused, FullStockReconcilePolicy.StoppedReason), (stopped.Value!.Status, stopped.Value.PauseReason));
             Assert.Equal(JobStatus.Cancelled, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id)).Status);
         }
+        await SweepAsync();
         Assert.Null(await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "after"));
-        await using var check = fixture.CreateContext();
-        Assert.False(await check.IntegrationJobs.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync));
+        await using (var check = fixture.CreateContext())
+            Assert.False(await check.IntegrationJobs.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync));
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(FullStockReconcilePolicy.Running, (await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Value!.Status);
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "resumed"))!.ErrorCode);
     }
 
     // A passive connection and one whose writes are off are shown as skipped and get no run.
