@@ -1,11 +1,11 @@
 // The variant table's rows: generating, clearing, removing, editing, bulk values and picture assignment.
-import { applyVariantBulkModes, variantBulkEditIssue, type VariantBulkEditField, type VariantBulkInputs } from '../variant-bulk-edit'
+import { applyVariantBulkModes, variantBulkEditIssue, type VariantBulkEditField, type VariantBulkInputs, type VariantBulkMode } from '../variant-bulk-edit'
 import { generatedRowsReplacePlaceholder, mergeGeneratedVariantRows } from '../variant-generation'
 import { filterVariantsByOptions } from '../variant-filtering'
 import { inheritAssignments } from './family-gallery-save'
 import { readVariantMediaAssignmentDraft, variantMediaAssignmentKey } from '../variant-media-assignments'
 import { normalizeVariantOptionName } from '../shared'
-import { VariantDraft } from './editor-types'
+import { VariantDraft, VariantFilterSelections } from './editor-types'
 import { sortVariantsAlphabetically, displayVariantOptionSignature, variantSignatureKey, variantBulkEditLabels, buildVariantMatrix, rowMatchesVariantMediaValue } from './editor-helpers'
 import type { EditorProps } from './editor-types'
 import type { EditorStateResult } from './use-editor-state'
@@ -22,7 +22,7 @@ import { editorCount } from './editor-number'
 import { priceInputNumber } from './card-prices'
 
 export function useVariantActions(c: EditorProps & EditorStateResult & EditorMediaPointerResult & EditorDirtyStateResult & VariantCodeMenusResult & EditorDataResult & EditorSeedResult & VariantRowDragResult & VariantMediaAutoSaveResult & EditorViewResult & AttributeActionsResult) {
-  const { editProductId, setNotice, form, attributeSelections, variantAttributeIds, variantRows, setVariantRows, automaticBarcodeGeneration, variantMediaModal, setVariantMediaModal, variantBulkEdit, setVariantBulkEdit, variantBulkEditFilterSelections, setVariantBulkEditFilterSelections, setRemovedVariantIds, setRemovedVariantRows, variantDeleteConfirmation, setVariantDeleteConfirmation, setReplacedPlaceholderIds, showFeedback, productToEdit, fallbackListPrice, fallbackSalePrice, fallbackCostPrice, mappedRequirements, requestVariantMediaSave, mediaStrip, rowSize, rowColour, mediaChoices, bulkMediaGroups, variantBulkEditFilterGroups, hasVariantBulkEditFilters } = c
+  const { editProductId, setNotice, form, attributeSelections, variantAttributeIds, variantRows, setVariantRows, automaticBarcodeGeneration, variantMediaModal, setVariantMediaModal, variantBulkEdit, setVariantBulkEdit,setRemovedVariantIds, setRemovedVariantRows, variantDeleteConfirmation, setVariantDeleteConfirmation, setReplacedPlaceholderIds, showFeedback, productToEdit, fallbackListPrice, fallbackSalePrice, fallbackCostPrice, mappedRequirements, requestVariantMediaSave, mediaStrip, rowSize, rowColour, mediaChoices, bulkMediaGroups, variantBulkEditFilterGroups } = c
   function generateVariants(attributeIds = variantAttributeIds, preserveExistingDetails = false) {
     try {
       if (automaticBarcodeGeneration && !form.modelCode.trim()) {
@@ -93,33 +93,27 @@ export function useVariantActions(c: EditorProps & EditorStateResult & EditorMed
   function updateVariantRow(keyValue: string, field: keyof VariantDraft, value: string) { setVariantRows(rows => rows.map(row => row.key !== keyValue ? row : { ...row, [field]: field === 'costPrice' ? (value.trim() === '' ? null : priceInputNumber(value)) : field === 'stock' ? editorCount(value) : field === 'salePrice' || field === 'listPrice' ? priceInputNumber(value) : value })) }
   function updateVariantMedia(keyValue: string, values: string[]) { setVariantRows(rows => rows.map(row => row.key !== keyValue ? row : { ...row, mediaRefs: values })) }
   function openVariantBulkEdit(field: VariantBulkEditField) {
-    setVariantBulkEditFilterSelections({})
-    setVariantBulkEdit({ field, mode: 'set', value: '', error: '' })
+    setVariantBulkEdit({ field })
   }
 
-  function applyVariantBulkEdit() {
-    if (!variantBulkEdit) return
-    if (!variantBulkEdit.value.trim()) {
-      setVariantBulkEdit(current => current ? { ...current, error: 'Uygulanacak değeri girin.' } : current)
-      return
-    }
-    const targetRows = filterVariantsByOptions(variantRows, variantBulkEditFilterGroups, variantBulkEditFilterSelections, rowMatchesVariantMediaValue)
-    if (!targetRows.length) {
-      setVariantBulkEdit(current => current ? { ...current, error: 'Seçili filtreyle eşleşen varyant bulunamadı.' } : current)
-      return
-    }
-    const value = variantBulkEdit.field === 'stock' ? editorCount(variantBulkEdit.value) : priceInputNumber(variantBulkEdit.value)
+  // The window (VariantBulkEditWindow) holds what was typed and picked and hands it over here; the answer is the
+  // message to show in the window, or null once the value is applied and the window closed.
+  function applyVariantBulkEdit(mode: VariantBulkMode, rawValue: string, filterSelections: VariantFilterSelections): string | null {
+    if (!variantBulkEdit) return null
+    if (!rawValue.trim()) return 'Uygulanacak değeri girin.'
+    const targetRows = filterVariantsByOptions(variantRows, variantBulkEditFilterGroups, filterSelections, rowMatchesVariantMediaValue)
+    if (!targetRows.length) return 'Seçili filtreyle eşleşen varyant bulunamadı.'
+    const value = variantBulkEdit.field === 'stock' ? editorCount(rawValue) : priceInputNumber(rawValue)
     const issue = variantBulkEditIssue(variantBulkEdit.field, value)
-    if (issue) {
-      setVariantBulkEdit(current => current ? { ...current, error: issue } : current)
-      return
-    }
+    if (issue) return issue
     const rowKeys = new Set(targetRows.map(row => row.key))
-    const modeInputs = Object.fromEntries((['stock', 'salePrice', 'costPrice', 'listPrice'] as const).map(field => [field, { mode: variantBulkEdit.mode, value: field === variantBulkEdit.field ? value : null }])) as VariantBulkInputs
+    const modeInputs = Object.fromEntries((['stock', 'salePrice', 'costPrice', 'listPrice'] as const).map(field => [field, { mode, value: field === variantBulkEdit.field ? value : null }])) as VariantBulkInputs
     const applied = applyVariantBulkModes(variantRows, rowKeys, modeInputs)
+    const hasFilters = Object.values(filterSelections).some(valueIds => valueIds.length > 0)
     setVariantRows(rows => applyVariantBulkModes(rows, rowKeys, modeInputs).rows)
-    showFeedback('Toplu Değer Uygulandı', `${variantBulkEditLabels[variantBulkEdit.field]} ${variantBulkEdit.mode === 'set' ? 'değeri' : variantBulkEdit.mode === 'increase' ? 'artışı' : 'azaltması'}${applied.clamped ? ` (${applied.clamped} varyant 0'da sınırlandı)` : ''} ${hasVariantBulkEditFilters ? `${targetRows.length} filtre eşleşen varyanta` : `tüm ${targetRows.length} varyanta`} uygulandı.`, 'success')
+    showFeedback('Toplu Değer Uygulandı', `${variantBulkEditLabels[variantBulkEdit.field]} ${mode === 'set' ? 'değeri' : mode === 'increase' ? 'artışı' : 'azaltması'}${applied.clamped ? ` (${applied.clamped} varyant 0'da sınırlandı)` : ''} ${hasFilters ? `${targetRows.length} filtre eşleşen varyanta` : `tüm ${targetRows.length} varyanta`} uygulandı.`, 'success')
     setVariantBulkEdit(null)
+    return null
   }
 
   function openVariantMediaPicker(rowKey: string) {
