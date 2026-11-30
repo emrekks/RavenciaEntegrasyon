@@ -174,5 +174,9 @@ export function ShippingLabelFit({ widthMm, heightMm, maxHeight, children }: { w
     observer.observe(element)
     return () => observer.disconnect()
   }, [widthMm, heightMm, maxHeight])
-  return <div ref={ref} className="lbl-fit"><div className="lbl-fit-inner" style={{ zoom: scale } as CSSProperties}>{children}</div></div>
+  // The scale is a transform, not CSS zoom: zoom re-lays the text out at the scaled font size, where glyph widths round
+  // differently, so a line wrapped at 100% (where the fitted size was measured and where the print is drawn) could wrap
+  // into one more line on screen and run past its frame. A transform scales the finished layout, so the preview breaks
+  // lines exactly where the print does. The outer box takes the scaled size so the page lays out around it.
+  return <div ref={ref} className="lbl-fit"><div className="lbl-fit-inner" style={{ width: widthMm * mmToPx * scale, height: heightMm * mmToPx * scale }}><div className="lbl-fit-scaled" style={{ width: widthMm * mmToPx, height: heightMm * mmToPx, transform: `scale(${scale})` }}>{children}</div></div></div>
 }

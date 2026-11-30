@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defaultShippingLabelSettings, normalizeShippingLabelSettings, type ShippingLabelBlock } from './shipping-label'
 import { shippingLabelLayoutIssues } from './shipping-label-layout'
-import { largestHoldingSize, shippingLabelFitMaximumPx, shippingLabelFitMinimumPx, shippingLabelFitRange, ShippingLabelBlockBody, ShippingLabelSurface, type ShippingLabelValues } from './ShippingLabelSurface'
+import { ShippingLabelFit, largestHoldingSize, shippingLabelFitMaximumPx, shippingLabelFitMinimumPx, shippingLabelFitRange, ShippingLabelBlockBody, ShippingLabelSurface, type ShippingLabelValues } from './ShippingLabelSurface'
 
 // Sample values only: no real order's data.
 const values: ShippingLabelValues = { trackingNumber: '73300000000000001', packageNumber: '4290000002', orderNumber: '11700000009', customerName: 'Örnek Alıcı', address: 'Örnek Mah. Deneme Sok. No:1\nMerkez / İzmir', cargoProvider: 'Trendyol Express', senderName: 'Ravencia', senderAddress: '', customerEmail: 'musteri@example.com' }
@@ -73,6 +73,17 @@ describe('shipping label block layout', () => {
     act(() => root.render(<ShippingLabelSurface settings={settings} format="sticker" values={values} />))
     const row = container.querySelector('.shipping-label-print-surface .lbl-body.is-inline .lbl-row')!
     expect(fieldTexts(row)).toEqual([['lbl-caption:Kargo Firması', 'lbl-value:Trendyol Express'], ['lbl-caption:Gönderici Adı', 'lbl-value:Ravencia']])
+  })
+})
+
+describe('label scaled to the space', () => {
+  it('scales with a transform on a box of the scaled size, never CSS zoom (zoom re-wraps the text the fit measured at 100%)', () => {
+    act(() => root.render(<ShippingLabelFit widthMm={100} heightMm={100}><span>x</span></ShippingLabelFit>))
+    const inner = container.querySelector<HTMLElement>('.lbl-fit-inner')!
+    const scaled = container.querySelector<HTMLElement>('.lbl-fit-scaled')!
+    expect(inner.style.zoom).toBe('')
+    expect(scaled.style.transform).toMatch(/^scale(/)
+    expect(scaled.textContent).toBe('x')
   })
 })
 
