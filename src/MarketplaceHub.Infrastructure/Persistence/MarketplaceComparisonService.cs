@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // start writes only the run and its job, never anything a marketplace or the panel's stock would see.
 public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider timeProvider) : IMarketplaceComparisonService
 {
-    private static readonly string[] DefaultOutcomes = [MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
+    private static readonly string[] DefaultOutcomes = [MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
 
     public async Task<IReadOnlyList<MarketplaceComparisonConnectionOption>> OptionsAsync(Guid tenantId, CancellationToken cancellationToken)
     {
@@ -41,6 +41,8 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         var batchId = BatchIdOf(tenantId, idempotencyKey);
         var repeated = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.BatchId == batchId).ToListAsync(cancellationToken);
         if (repeated.Count > 0) return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, repeated, cancellationToken)));
+        // A run whose job ended without closing it (dead, cancelled from the job list, or purged) is closed first.
+        await CloseEndedRunsAsync(tenantId, cancellationToken);
         var open = await OpenRunConnectionsAsync(tenantId, cancellationToken);
         if (connections.FirstOrDefault(connection => open.Contains(connection.Id)) is { } busy)
             return ServiceResult<MarketplaceComparisonStarted>.Fail("MARKETPLACE_COMPARISON_RUNNING", $"{busy.DisplayName} için bir karşılaştırma zaten sürüyor; bitmesini bekleyin ya da durdurun.", 409);
@@ -76,7 +78,12 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             db.MarketplaceComparisonRuns.Add(comparison);
             runs.Add(comparison);
         }
-        await db.SaveChangesAsync(cancellationToken);
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateException exception) when (exception.InnerException is Npgsql.PostgresException { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation })
+        {
+            // Another start of the same connection won the race (ux_marketplace_comparison_runs_open).
+            return ServiceResult<MarketplaceComparisonStarted>.Fail("MARKETPLACE_COMPARISON_RUNNING", "Bu pazaryeri için bir karşılaştırma zaten sürüyor; bitmesini bekleyin ya da durdurun.", 409);
+        }
         return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, runs, cancellationToken)));
     }
 
@@ -97,16 +104,22 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
     {
         var comparison = await db.MarketplaceComparisonRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (comparison is null) return NotFound<MarketplaceComparisonRunView>();
-        if (MarketplaceComparisonStatuses.Open(comparison.Status) && !comparison.CancelRequested)
+        if (MarketplaceComparisonStatuses.Open(comparison.Status))
         {
-            comparison.CancelRequested = true;
-            if (comparison.Status == MarketplaceComparisonStatuses.Pending)
+            // Waiting for its job, or its job already ended (dead, cancelled, purged): nothing will close it, so it closes now.
+            var jobEnded = comparison.JobId is { } jobId && (await EndedJobsAsync(tenantId, [jobId], cancellationToken)).Contains(jobId);
+            if (comparison.Status == MarketplaceComparisonStatuses.Pending || jobEnded)
             {
-                comparison.Status = MarketplaceComparisonStatuses.Cancelled;
-                comparison.CompletedAt = timeProvider.GetUtcNow().ToUniversalTime();
+                comparison.CancelRequested = true;
+                await CloseAsync(comparison, MarketplaceComparisonStatuses.Cancelled, null, cancellationToken);
             }
-            comparison.Version++;
-            await db.SaveChangesAsync(cancellationToken);
+            else
+            {
+                // A running job reads the flag between pages and closes the run itself. Set without the run's version: the
+                // job holds the row and saves its progress by that version.
+                await db.MarketplaceComparisonRuns.Where(x => x.TenantId == tenantId && x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CancelRequested, true), cancellationToken);
+                comparison.CancelRequested = true;
+            }
         }
         return ServiceResult<MarketplaceComparisonRunView>.Ok((await ViewsAsync(tenantId, [comparison], cancellationToken))[0]);
     }
@@ -147,13 +160,55 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         return open.Where(x => x.JobId is not { } job || !ended.Contains(job)).Select(x => x.ConnectionId).ToHashSet();
     }
 
+    // The jobs that will not run again: in a final state, or gone (the job retention removed it).
     private async Task<HashSet<Guid>> EndedJobsAsync(Guid tenantId, IEnumerable<Guid?> jobIds, CancellationToken cancellationToken)
     {
         var ids = jobIds.Where(x => x is not null).Select(x => x!.Value).Distinct().ToArray();
         if (ids.Length == 0) return [];
-        return (await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && x.Status != JobStatus.Pending && x.Status != JobStatus.Leased && x.Status != JobStatus.RetryScheduled)
+        var alive = (await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.Id) && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
             .Select(x => x.Id).ToListAsync(cancellationToken)).ToHashSet();
+        return ids.Where(id => !alive.Contains(id)).ToHashSet();
+    }
+
+    // Closes every open run whose job ended without closing it: failed, "Pazaryerinde Yok" not computed.
+    private async Task CloseEndedRunsAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var open = await db.MarketplaceComparisonRuns
+            .Where(x => x.TenantId == tenantId && (x.Status == MarketplaceComparisonStatuses.Pending || x.Status == MarketplaceComparisonStatuses.Running) && x.JobId != null)
+            .ToListAsync(cancellationToken);
+        if (open.Count == 0) return;
+        var ended = await EndedJobsAsync(tenantId, open.Select(x => x.JobId), cancellationToken);
+        foreach (var comparison in open.Where(x => ended.Contains(x.JobId!.Value)))
+            await CloseAsync(comparison, x => x.CancelRequested ? MarketplaceComparisonStatuses.Cancelled : MarketplaceComparisonStatuses.Failed, DeadRunError, cancellationToken);
+    }
+
+    private const string DeadRunError = "İş yarıda kaldı; karşılaştırmayı yeniden başlatın.";
+
+    private Task CloseAsync(MarketplaceComparisonRun comparison, string status, string? error, CancellationToken cancellationToken) =>
+        CloseAsync(comparison, _ => status, error, cancellationToken);
+
+    // Closes a run with the counts of the rows it stored; what the marketplace lacks stays unknown (not a complete read).
+    private async Task CloseAsync(MarketplaceComparisonRun comparison, Func<MarketplaceComparisonRun, string> status, string? error, CancellationToken cancellationToken)
+    {
+        var counts = await db.MarketplaceComparisonRows.AsNoTracking()
+            .Where(x => x.TenantId == comparison.TenantId && x.RunId == comparison.Id && x.Outcome != MarketplaceComparisonOutcomes.Missing)
+            .GroupBy(x => x.Outcome).Select(group => new { Outcome = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(x => x.Outcome, x => x.Count, cancellationToken);
+        var closedAs = status(comparison);
+        comparison.Same = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Same);
+        comparison.Different = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Different);
+        comparison.Skipped = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Skipped);
+        comparison.Unreadable = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unreadable);
+        comparison.Unmatched = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unmatched);
+        comparison.Missing = null;
+        comparison.Status = closedAs;
+        comparison.Error = closedAs == MarketplaceComparisonStatuses.Failed ? error : null;
+        comparison.NextCursor = null;
+        comparison.CompletedAt = timeProvider.GetUtcNow().ToUniversalTime();
+        comparison.Version++;
+        await db.MarketplaceComparisonRows.Where(x => x.TenantId == comparison.TenantId && x.RunId == comparison.Id && x.Outcome == MarketplaceComparisonOutcomes.Missing).ExecuteDeleteAsync(cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     // Keeps the newest RunsKept - 1 finished runs of the connection, so with the new one there are RunsKept.
@@ -181,7 +236,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             var status = dead ? MarketplaceComparisonStatuses.Failed : x.Status;
             return new MarketplaceComparisonRunView(x.Id, x.BatchId, x.ConnectionId, connection?.DisplayName ?? "", connection?.PlatformCode ?? "", x.Scope,
                 x.Fields.Split(',', StringSplitOptions.RemoveEmptyEntries), status, MarketplaceComparisonPolicy.StatusLabel(status), x.JobId, x.PagesRead, x.TotalListings, x.ListingsRead,
-                x.Same, x.Different, x.Unmatched, x.Missing, x.Unreadable, dead ? "İş yarıda kaldı; karşılaştırmayı yeniden başlatın." : x.Error, x.CancelRequested, x.CreatedAt, x.StartedAt, x.CompletedAt);
+                x.Same, x.Different, x.Unmatched, dead ? null : x.Missing, x.Unreadable, x.Skipped, dead ? DeadRunError : x.Error, x.CancelRequested, x.CreatedAt, x.StartedAt, x.CompletedAt);
         }).ToList();
     }
 

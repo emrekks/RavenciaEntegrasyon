@@ -71,10 +71,11 @@ public sealed class MarketplaceComparisonPolicyTests
     }
 
     [Fact]
-    public void The_comparison_is_a_background_read_on_the_products_lock_that_nothing_schedules()
+    public void The_comparison_is_a_catalog_lane_read_on_the_products_lock_that_nothing_schedules()
     {
         var priority = JobPriorityPolicy.For(MarketplaceJobTypes.MarketplaceComparison, userInitiated: false);
-        Assert.Equal("arka-plan", DispatcherLanes.LaneFor(MarketplaceJobTypes.MarketplaceComparison, priority));
+        Assert.Equal("katalog", DispatcherLanes.LaneFor(MarketplaceJobTypes.MarketplaceComparison, priority));
+        Assert.Equal("product-catalog", WorkerLanes.LaneFor(MarketplaceJobTypes.MarketplaceComparison, priority));
         Assert.Equal("products", MarketplaceSyncExecutionLock.GroupFor(MarketplaceJobTypes.MarketplaceComparison));
         Assert.Contains(MarketplaceJobTypes.MarketplaceComparison, MarketplaceJobTypes.ProcessorJobTypes);
         Assert.DoesNotContain(MarketplaceJobTypes.MarketplaceComparison, JobTypeRegistry.WritingJobTypes);

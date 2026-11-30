@@ -166,11 +166,11 @@ export const monitoring = [
 const comparisonRun = (id, platformCode, status, counts) => ({
   id, batchId: `batch-${id}`, connectionId: connectionIds[platformCode], connectionName: names[platformCode], platformCode, scope: 'ALL', fields: ['STOCK'], status,
   statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
-  listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: counts.missing ?? 0, unreadable: counts.unreadable ?? 0,
+  listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0,
   error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null
 })
 const comparisonRuns = [
-  comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 2961, different: 112, unmatched: 9, missing: 14, unreadable: 22 }),
+  comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 2951, different: 112, skipped: 10, unmatched: 9, missing: 14, unreadable: 22 }),
   comparisonRun('cmp-ty-old', 'TRENDYOL', 'RUNNING', { pages: 4, total: 1013, read: 1180 })
 ]
 const comparisonOptions = Object.keys(names).map(code => ({ connectionId: connectionIds[code], connectionName: names[code], platformCode: code, running: false,

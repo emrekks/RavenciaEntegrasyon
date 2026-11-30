@@ -31,6 +31,7 @@ public static class MarketplaceComparisonPolicy
     {
         MarketplaceComparisonOutcomes.Same => "Aynı",
         MarketplaceComparisonOutcomes.Different => "Farklı",
+        MarketplaceComparisonOutcomes.Skipped => "Farklı, Gönderim Atlıyor",
         MarketplaceComparisonOutcomes.Unreadable => "Okunamadı",
         MarketplaceComparisonOutcomes.Unmatched => "Pazaryerinde Var, Panelde Eşleşme Yok",
         MarketplaceComparisonOutcomes.Missing => "Panelde Var, Pazaryerinde Yok",
@@ -48,6 +49,18 @@ public static class MarketplaceComparisonPolicy
         if (difference == 0) return new(MarketplaceComparisonOutcomes.Same, null, 0, null);
         return new(MarketplaceComparisonOutcomes.Different, difference > 0 ? MarketplaceComparisonDirections.MarketplaceHigher : MarketplaceComparisonDirections.MarketplaceLower, difference, null);
     }
+
+    // Why the stock send skips this listing (MarketplaceVariantLinkHealth.SkipsPush for automatic sends; an archived or
+    // closed listing does not sell what it holds); null when the send reaches it.
+    public static string? SendSkipNote(bool linkSkipped, bool listingArchived, bool listingClosed) =>
+        linkSkipped ? MarketplaceComparisonNotes.LinkSkipped
+        : listingArchived ? MarketplaceComparisonNotes.ListingArchived
+        : listingClosed ? MarketplaceComparisonNotes.ListingClosed
+        : null;
+
+    // A stock cell on a listing the send skips: a difference there is its own group, never a plain "Farklı".
+    public static StockCellOutcome SkippedBySend(StockCellOutcome cell, string? skipNote) =>
+        skipNote is not null && cell.Outcome == MarketplaceComparisonOutcomes.Different ? cell with { Outcome = MarketplaceComparisonOutcomes.Skipped, Note = skipNote } : cell;
 
     // What may make a stock difference only momentary, written beside it (the row is kept as read, never hidden).
     public static string? StockNote(bool sendInFlight, bool sendPending, DateTimeOffset? lastSentAt, DateTimeOffset? lastOrderActivityAt, DateTimeOffset runStartedAt)
@@ -98,6 +111,8 @@ public static class MarketplaceComparisonOutcomes
 {
     public const string Same = "SAME";
     public const string Different = "DIFFERENT";
+    // A difference on a listing the stock send skips: sending again would not change it.
+    public const string Skipped = "SKIPPED";
     public const string Unreadable = "UNREADABLE";
     public const string Unmatched = "UNMATCHED";
     public const string Missing = "MISSING";
@@ -121,6 +136,9 @@ public static class MarketplaceComparisonNotes
     public const string Duplicate = "Aynı varyantın ikinci ilanı";
     public const string NoLink = "Panelde eşleşen varyant yok";
     public const string NotListed = "Bağlı, ama okumada pazaryerinde görülmedi";
+    public const string LinkSkipped = "Bağ pazaryerinde bulunamadı/reddedildi: stok gönderimi bu ilanı atlıyor";
+    public const string ListingArchived = "İlan pazaryerinde arşivde: stok gönderimi satışı açmaz";
+    public const string ListingClosed = "İlan pazaryerinde satışa kapalı: stok gönderimi satışı açmaz";
 }
 
 // İşlem Takibi › Pazaryeri Karşılaştırması: the start window, the runs and a run's result.
@@ -147,8 +165,9 @@ public sealed record MarketplaceComparisonRunView(
     int Same,
     int Different,
     int Unmatched,
-    int Missing,
+    int? Missing,
     int Unreadable,
+    int Skipped,
     string? Error,
     bool CancelRequested,
     DateTimeOffset CreatedAt,

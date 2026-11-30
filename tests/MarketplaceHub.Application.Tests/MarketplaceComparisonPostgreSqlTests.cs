@@ -43,7 +43,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
 
         await using var db = fixture.CreateContext();
         var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
-        Assert.Equal((MarketplaceComparisonStatuses.Completed, 1, 2, 1, 1, 1, 5), (comparison.Status, comparison.Same, comparison.Different, comparison.Unreadable, comparison.Unmatched, comparison.Missing, comparison.ListingsRead));
+        Assert.Equal((MarketplaceComparisonStatuses.Completed, 1, 2, 1, 1, (int?)1, 5), (comparison.Status, comparison.Same, comparison.Different, comparison.Unreadable, comparison.Unmatched, comparison.Missing, comparison.ListingsRead));
         var rows = await db.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
         var higher = rows.Single(x => x.VariantId == seed.Higher.Id);
         Assert.Equal((MarketplaceComparisonOutcomes.Different, MarketplaceComparisonDirections.MarketplaceHigher, "0", "2", 2m), (higher.Outcome, higher.Direction, higher.PanelValue, higher.MarketplaceValue, higher.Difference));
@@ -151,6 +151,120 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.False(await db.MarketplaceComparisonRows.AnyAsync(x => x.RunId == first));
     }
 
+    [PostgreSqlFact]
+    public async Task A_read_over_several_pages_resumes_after_a_cut_without_a_second_row_for_any_listing()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = seed.Catalog();
+        var pages = new List<IReadOnlyList<RemoteCatalogProduct>> { catalog.Take(2).ToList(), catalog.Skip(2).Take(2).ToList(), catalog.Skip(4).ToList() };
+        // The second page fails (a network fault): the first page is kept with its cursor, the job is retried.
+        var cut = await RunJob(seed, runId, new ScriptedProductPort { Pages = pages, FailAtPage1 = new AdapterError(AdapterErrorClass.TransientNetwork, "NET", "ağ", null, null, null) }, clock, markJob: false);
+        Assert.Equal(JobCompletionKind.Retry, cut.Kind);
+        await using (var db = fixture.CreateContext())
+        {
+            var halfway = await db.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+            Assert.Equal((MarketplaceComparisonStatuses.Running, 1, "1"), (halfway.Status, halfway.PagesRead, halfway.NextCursor));
+        }
+        var port = new ScriptedProductPort { Pages = pages };
+        Assert.True((await RunJob(seed, runId, port, clock)).Succeeded);
+        // It read on from the saved page, never from the start again.
+        Assert.Equal("1,2", string.Join(",", port.Cursors));
+        await using var check = fixture.CreateContext();
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((MarketplaceComparisonStatuses.Completed, 3, 1, 2, 1, 1, (int?)1), (comparison.Status, comparison.PagesRead, comparison.Same, comparison.Different, comparison.Unreadable, comparison.Unmatched, comparison.Missing));
+        Assert.False(await check.MarketplaceComparisonRows.AnyAsync(x => x.RunId == runId && x.Note == MarketplaceComparisonNotes.Duplicate));
+    }
+
+    [PostgreSqlFact]
+    public async Task A_run_stopped_halfway_computes_no_missing_listings()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = seed.Catalog();
+        var pages = new List<IReadOnlyList<RemoteCatalogProduct>> { catalog.Take(2).ToList(), catalog.Skip(2).ToList() };
+        var port = new ScriptedProductPort
+        {
+            Pages = pages,
+            // Durdur pressed while the first page is read: the run ends before the second.
+            BeforePage = async index => { if (index == 0) { await using var db = fixture.CreateContext(); await new MarketplaceComparisonService(db, clock).CancelAsync(seed.Tenant.Id, runId, CancellationToken.None); } }
+        };
+        var result = await RunJob(seed, runId, port, clock);
+        Assert.Equal("MARKETPLACE_COMPARISON_CANCELLED", result.ErrorCode);
+        await using var check = fixture.CreateContext();
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((MarketplaceComparisonStatuses.Cancelled, (int?)null, 1), (comparison.Status, comparison.Missing, comparison.PagesRead));
+        Assert.False(await check.MarketplaceComparisonRows.AnyAsync(x => x.RunId == runId && x.Outcome == MarketplaceComparisonOutcomes.Missing));
+    }
+
+    [PostgreSqlFact]
+    public async Task A_run_whose_job_died_or_was_purged_is_closed_and_never_blocks_a_new_start()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var first = (await StartAsync(seed, clock, "k-dead")).Runs[0];
+        // The job died while the run read (left RUNNING), then the job retention removed it.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceComparisonRuns.Where(x => x.Id == first.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, MarketplaceComparisonStatuses.Running));
+            await db.IntegrationJobs.Where(x => x.Id == first.JobId).ExecuteDeleteAsync();
+            var view = (await new MarketplaceComparisonService(db, clock).RunAsync(seed.Tenant.Id, first.Id, CancellationToken.None)).Value!;
+            Assert.Equal((MarketplaceComparisonStatuses.Failed, (int?)null), (view.Status, view.Missing));
+        }
+        var second = await StartAsync(seed, clock, "k-next");
+        Assert.Equal(MarketplaceComparisonStatuses.Pending, second.Runs[0].Status);
+        await using var check = fixture.CreateContext();
+        var closed = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == first.Id);
+        Assert.Equal((MarketplaceComparisonStatuses.Failed, (int?)null), (closed.Status, closed.Missing));
+        Assert.NotNull(closed.CompletedAt);
+        // Durdur on a run whose job is gone closes it at once.
+        await check.MarketplaceComparisonRuns.Where(x => x.Id == second.Runs[0].Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, MarketplaceComparisonStatuses.Running));
+        await check.IntegrationJobs.Where(x => x.Id == second.Runs[0].JobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead));
+        Assert.Equal(MarketplaceComparisonStatuses.Cancelled, (await new MarketplaceComparisonService(check, clock).CancelAsync(seed.Tenant.Id, second.Runs[0].Id, CancellationToken.None)).Value!.Status);
+    }
+
+    [PostgreSqlFact]
+    public async Task Ambiguous_duplicate_skipped_and_differently_cased_listings_are_read_as_such()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        await using (var db = fixture.CreateContext())
+        {
+            // The Lower variant's link is stored lower-case; the marketplace answers upper-case.
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.Lower.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalId, "sc-lower").SetProperty(x => x.ExternalBarcode, (string?)null).SetProperty(x => x.ExternalSku, "sc-lower"));
+            // The Higher variant's link was not found on the marketplace: the stock send skips it.
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.Higher.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound));
+            // The Missing variant's link shares its stock code with NoStock's link: a listing carrying it is ambiguous.
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.Missing.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalSku, "SHARED"));
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.NoStock.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalSku, "SHARED"));
+        }
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            Remote(seed.Higher.Barcode!, 2m), Remote(seed.Safety.Barcode!, 4m), Remote(seed.Safety.Barcode!, 9m),
+            RemoteCoded("SC-LOWER", "SC-LOWER", null, 3m), RemoteCoded("X-1", "SHARED", null, 5m), Remote(seed.NoStock.Barcode!, 1m)
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        var higher = rows.Single(x => x.VariantId == seed.Higher.Id);
+        Assert.Equal((MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonNotes.LinkSkipped), (higher.Outcome, higher.Note));
+        Assert.Equal(MarketplaceComparisonNotes.Duplicate, rows.Single(x => x.Outcome == MarketplaceComparisonOutcomes.Unmatched && x.MarketplaceValue == "9").Note);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, -7m), (rows.Single(x => x.VariantId == seed.Lower.Id).Outcome, rows.Single(x => x.VariantId == seed.Lower.Id).Difference!.Value));
+        Assert.Equal(MarketplaceComparisonNotes.Ambiguous, rows.Single(x => x.ExternalCode == "X-1").Note);
+        // The variant the ambiguous listing could be is not counted as missing on the marketplace.
+        Assert.DoesNotContain(rows, x => x.Outcome == MarketplaceComparisonOutcomes.Missing);
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        // Different: the lower-cased link's listing and the NoStock listing (1 against 6).
+        Assert.Equal((1, 2, (int?)0), (comparison.Skipped, comparison.Different, comparison.Missing));
+    }
+
+    private static RemoteCatalogProduct RemoteCoded(string id, string sku, string? barcode, decimal? stock) =>
+        new($"P-{id}", $"M-{id}", $"İlan {id}", "", null, null, null, null, [],
+            [new RemoteCatalogVariant(id, sku, barcode, $"M-{id}", new Dictionary<string, string>(), false, 120m, 150m, 20m, stock, "TRY", "{}")], "{}");
+
     private sealed record Seeded(Tenant Tenant, PlatformConnection Connection, ProductVariant Higher, ProductVariant Safety, ProductVariant Lower, ProductVariant NoStock, ProductVariant Missing)
     {
         // Higher: panel 0, Trendyol 2. Safety: panel 5 less safety 1, Trendyol 4. Lower: panel 10, Trendyol 3. NoStock: no stock
@@ -205,13 +319,14 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     // The run's job through the processor, as the worker runs it.
-    private async Task<JobExecutionResult> RunJob(Seeded seed, Guid runId, ScriptedProductPort port, TimeProvider clock)
+    private async Task<JobExecutionResult> RunJob(Seeded seed, Guid runId, ScriptedProductPort port, TimeProvider clock, bool markJob = true)
     {
         await using var db = fixture.CreateContext();
         var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.JobDedupKey == $"comparison:{runId:N}");
         var processor = new MarketplaceJobProcessor(db, null!, null!, port, null!, null!, null!, null!, null!, null!, null!,
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["FeatureFlags:ExternalWrites"] = "true" }).Build(), clock);
         var result = await processor.ProcessAsync(seed.Tenant.Id, seed.Connection.Id, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None, job.Id);
+        if (!markJob) return result;
         await db.IntegrationJobs.Where(x => x.Id == job.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, result.Succeeded ? JobStatus.Succeeded : JobStatus.Blocked));
         return result;
     }
@@ -245,13 +360,25 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
     // reached a write would fail.
     private sealed class ScriptedProductPort : IProductPort
     {
+        // One page (Catalog), or several (Pages): the cursor is the next page's index.
         public IReadOnlyList<RemoteCatalogProduct> Catalog { get; init; } = [];
+        public IReadOnlyList<IReadOnlyList<RemoteCatalogProduct>>? Pages { get; init; }
+        // Called before a page is answered (its index): a test stops the run there or cuts the read.
+        public Func<int, Task>? BeforePage { get; init; }
+        public AdapterError? FailAtPage1 { get; init; }
         public int Reads { get; private set; }
+        public List<string?> Cursors { get; } = [];
 
-        public Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
+        public async Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
         {
             Reads++;
-            return Task.FromResult(AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(Catalog, null, false, Catalog.Count)));
+            Cursors.Add(page.Cursor);
+            var pages = Pages ?? [Catalog];
+            var index = page.Cursor is null ? 0 : int.Parse(page.Cursor, System.Globalization.CultureInfo.InvariantCulture);
+            if (BeforePage is not null) await BeforePage(index);
+            if (index == 1 && FailAtPage1 is { } error) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(error);
+            var more = index + 1 < pages.Count;
+            return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Success(new(pages[index], more ? (index + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) : null, more, pages.Sum(x => x.Count)));
         }
 
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) => throw new NotSupportedException();

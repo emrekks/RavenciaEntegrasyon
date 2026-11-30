@@ -3625,6 +3625,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ProductId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("RelatedVariantIds")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid");
 
@@ -3688,7 +3692,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("ListingsRead")
                         .HasColumnType("integer");
 
-                    b.Property<int>("Missing")
+                    b.Property<int?>("Missing")
                         .HasColumnType("integer");
 
                     b.Property<string>("NextCursor")
@@ -3708,6 +3712,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Skipped")
+                        .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
@@ -3734,6 +3741,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ConnectionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_marketplace_comparison_runs_open")
+                        .HasFilter("\"Status\" IN ('PENDING', 'RUNNING')");
 
                     b.HasIndex("TenantId", "ConnectionId", "CreatedAt");
 

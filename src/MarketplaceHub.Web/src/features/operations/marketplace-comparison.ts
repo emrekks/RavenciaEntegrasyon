@@ -8,7 +8,7 @@ export type ComparisonRowPage = ApiAnswer<'getMarketplaceComparisonsByRunIdRows'
 export type ComparisonRow = ComparisonRowPage['items'][number]
 export type ComparisonStarted = ApiAnswer<'postMarketplaceComparisons'>
 
-export type ComparisonOutcomeFilter = 'differences' | 'DIFFERENT' | 'SAME' | 'UNREADABLE' | 'UNMATCHED' | 'MISSING'
+export type ComparisonOutcomeFilter = 'differences' | 'DIFFERENT' | 'SKIPPED' | 'SAME' | 'UNREADABLE' | 'UNMATCHED' | 'MISSING'
 
 export type ComparisonFilters = { outcome: ComparisonOutcomeFilter; direction: '' | 'MARKETPLACE_HIGHER' | 'MARKETPLACE_LOWER'; search: string }
 
@@ -17,11 +17,13 @@ export const emptyComparisonFilters: ComparisonFilters = { outcome: 'differences
 const count = (value: number) => value.toLocaleString('tr-TR')
 
 /** The result chips: each outcome with its count, the same ones last. */
-export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'unmatched' | 'missing' | 'unreadable'>): Array<{ value: ComparisonOutcomeFilter; label: string; count: number; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
+/** missing is null when the run did not read every page: what the marketplace lacks is then not known. */
+export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable'>): Array<{ value: ComparisonOutcomeFilter; label: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
   return [
     { value: 'DIFFERENT', label: 'Farklı', count: run.different, tone: 'danger' },
+    { value: 'SKIPPED', label: 'Farklı, Gönderim Atlıyor', count: run.skipped, tone: 'muted' },
     { value: 'UNMATCHED', label: 'Pazaryerinde Var, Panelde Eşleşme Yok', count: run.unmatched, tone: 'warning' },
-    { value: 'MISSING', label: 'Panelde Var, Pazaryerinde Yok', count: run.missing, tone: 'warning' },
+    { value: 'MISSING', label: 'Panelde Var, Pazaryerinde Yok', count: run.missing ?? null, tone: 'warning' },
     { value: 'UNREADABLE', label: 'Okunamadı', count: run.unreadable, tone: 'muted' },
     { value: 'SAME', label: 'Aynı', count: run.same, tone: 'success' }
   ]
@@ -89,6 +91,12 @@ export function startableConnections(options: ReadonlyArray<ComparisonOption>): 
 
 /** A row's outcome in the table, short: the direction for a stock difference, the group for the rest. */
 export function outcomeShortLabel(outcome: string, direction: string | null | undefined): string {
+  if (outcome === 'SKIPPED') return 'Gönderim Atlıyor'
   if (outcome === 'DIFFERENT') return direction === 'MARKETPLACE_HIGHER' ? 'Pazaryeri Fazla' : direction === 'MARKETPLACE_LOWER' ? 'Pazaryeri Az' : 'Farklı'
   return ({ SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok' } as Record<string, string>)[outcome] ?? outcome
+}
+
+/** A count, or "—" when it was not computed. */
+export function countText(value: number | null | undefined): string {
+  return value == null ? '—' : count(value)
 }

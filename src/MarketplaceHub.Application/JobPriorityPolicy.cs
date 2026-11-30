@@ -75,8 +75,8 @@ public static class JobPriorityPolicy
         MarketplaceJobTypes.OrderRecoverySync or MarketplaceJobTypes.ShopifyOrderRecoverySync
             or MarketplaceJobTypes.ListingVerify or MarketplaceJobTypes.ListingLookup => Recovery,
 
-        // The marketplace comparison the owner starts: a long background read (the Arka Plan lane), after every read a user
-        // waits for and the new orders.
+        // The marketplace comparison the owner starts: a long whole-catalog read in the product-catalog lane (Katalog), after
+        // every read a user waits for and the new orders.
         MarketplaceJobTypes.MarketplaceComparison => Recovery,
 
         _ => Default

@@ -34359,8 +34359,8 @@
           "same",
           "different",
           "unmatched",
-          "missing",
           "unreadable",
+          "skipped",
           "cancelRequested",
           "createdAt"
         ],
@@ -34434,10 +34434,17 @@
             "format": "int32"
           },
           "missing": {
-            "type": "integer",
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int32"
           },
           "unreadable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
             "type": "integer",
             "format": "int32"
           },

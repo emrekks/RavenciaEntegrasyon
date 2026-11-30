@@ -2002,8 +2002,9 @@ export type MarketplaceComparisonRunView = {
   same: number
   different: number
   unmatched: number
-  missing: number
+  missing?: null | number
   unreadable: number
+  skipped: number
   error?: null | string
   cancelRequested: boolean
   createdAt: string

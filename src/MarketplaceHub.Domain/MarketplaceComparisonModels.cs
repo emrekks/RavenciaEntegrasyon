@@ -25,7 +25,10 @@ public sealed class MarketplaceComparisonRun
     public int Same { get; set; }
     public int Different { get; set; }
     public int Unmatched { get; set; }
-    public int Missing { get; set; }
+    // Null when not computed: a run cancelled or failed before its last page cannot say what the marketplace lacks.
+    public int? Missing { get; set; }
+    // Differences on listings the stock send skips (a link the marketplace does not hold, an archived or closed listing).
+    public int Skipped { get; set; }
     public int Unreadable { get; set; }
     public string? Error { get; set; }
     public bool CancelRequested { get; set; }
@@ -35,7 +38,7 @@ public sealed class MarketplaceComparisonRun
     public long Version { get; set; } = 1;
 }
 
-// One result line of a run: a compared field of a panel variant (Outcome SAME, DIFFERENT or UNREADABLE), a listing no
+// One result line of a run: a compared field of a panel variant (Outcome SAME, DIFFERENT, SKIPPED or UNREADABLE), a listing no
 // panel variant carries (UNMATCHED) or a linked panel variant the marketplace did not list (MISSING).
 public sealed class MarketplaceComparisonRow
 {
@@ -58,4 +61,6 @@ public sealed class MarketplaceComparisonRow
     public decimal? Difference { get; set; }
     public string? Note { get; set; }
     public string? ExternalCode { get; set; }
+    // An ambiguous listing: the panel variants it could be (comma list); none of them counts as missing on the marketplace.
+    public string? RelatedVariantIds { get; set; }
 }

@@ -12,7 +12,7 @@ import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-su
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton, JobListPager, jobListPageSize } from './job-list-paging'
 import {
-  comparisonRowQuery, differenceText, outcomeShortLabel, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startableConnections, valueText,
+  comparisonRowQuery, countText, differenceText, outcomeShortLabel, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startableConnections, valueText,
   type ComparisonFilters, type ComparisonOption, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRowPage, type ComparisonRun, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
@@ -52,7 +52,7 @@ function RunCard({ run, onOpen }: { run: ComparisonRun; onOpen: () => void }) {
   return <button type="button" className="mpc-run" onClick={onOpen} title="Sonucu aç">
     <span className="mpc-run-head"><PlatformSquareMark code={run.platformCode} name={name} size="sm" /><strong>{name}</strong><span className={`mpc-status is-${run.status.toLowerCase()}`}>{run.statusLabel}</span></span>
     <span className="mpc-run-meta">{runTime(run.createdAt)} · Stok · {isOpen(run) ? progressText(run) : `${run.listingsRead.toLocaleString('tr-TR')} ilan okundu`}</span>
-    {!isOpen(run) && <span className="mpc-run-counts"><span className="is-danger">Farklı <b>{run.different.toLocaleString('tr-TR')}</b></span><span>Aynı <b>{run.same.toLocaleString('tr-TR')}</b></span><span>Eşleşmeyen <b>{run.unmatched.toLocaleString('tr-TR')}</b></span><span>Pazaryerinde Yok <b>{run.missing.toLocaleString('tr-TR')}</b></span><span>Okunamadı <b>{run.unreadable.toLocaleString('tr-TR')}</b></span></span>}
+    {!isOpen(run) && <span className="mpc-run-counts"><span className="is-danger">Farklı <b>{run.different.toLocaleString('tr-TR')}</b></span><span>Gönderim Atlıyor <b>{run.skipped.toLocaleString('tr-TR')}</b></span><span>Aynı <b>{run.same.toLocaleString('tr-TR')}</b></span><span>Eşleşmeyen <b>{run.unmatched.toLocaleString('tr-TR')}</b></span><span>Pazaryerinde Yok <b>{countText(run.missing)}</b></span><span>Okunamadı <b>{run.unreadable.toLocaleString('tr-TR')}</b></span></span>}
     {run.error && <span className="mpc-run-error">{run.error}</span>}
   </button>
 }
@@ -67,7 +67,13 @@ function StartDialog({ onClose, onStarted }: { onClose: () => void; onStarted: (
   const [error, setError] = useState('')
   const all = options.data ?? []
   const startable = startableConnections(all)
-  useEffect(() => { if (connections.length === 0 && startable.length > 0) setConnections(startable.filter(option => option.platformCode === 'TRENDYOL').map(option => option.connectionId)) }, [startable, connections.length])
+  // Trendyol is ticked once when the choices arrive; unticking it afterwards stays unticked.
+  const preselected = useRef(false)
+  useEffect(() => {
+    if (preselected.current || startable.length === 0) return
+    preselected.current = true
+    setConnections(startable.filter(option => option.platformCode === 'TRENDYOL').map(option => option.connectionId))
+  }, [startable])
   const fieldList = all[0]?.fields ?? []
   const toggle = (list: string[], value: string) => list.includes(value) ? list.filter(item => item !== value) : [...list, value]
   async function start() {
@@ -122,9 +128,13 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
   const items = rows.data?.items ?? []
   const chosenRows = Object.values(chosen)
   const resendIds = resendProductIds(chosenRows)
+  const [cancelError, setCancelError] = useState('')
   async function cancel() {
-    await hubApi(`/marketplace-comparisons/${run.id}/cancel`, { method: 'POST' })
-    await queryClient.invalidateQueries({ queryKey: queryKeys.marketplaceComparison('runs') })
+    setCancelError('')
+    try {
+      await hubApi(`/marketplace-comparisons/${run.id}/cancel`, { method: 'POST' })
+      await queryClient.invalidateQueries({ queryKey: queryKeys.marketplaceComparison('runs') })
+    } catch (reason) { setCancelError(reason instanceof Error ? reason.message : 'Karşılaştırma durdurulamadı.') }
   }
   return <div className="mpc">
     <div className="mpc-result-head">
@@ -133,10 +143,11 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
       <small>{runTime(run.createdAt)} · Tüm Ürünler · Alan: Stok · {progressText(run)}</small>
       {isOpen(run) && <Button variant="secondary" size="sm" onClick={() => void cancel()} disabled={run.cancelRequested}>{run.cancelRequested ? 'Durduruluyor…' : 'Durdur'}</Button>}
     </div>
+    {cancelError && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{cancelError}</div>}
     {run.error && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{run.error}</div>}
     <div className="mpc-chips" role="tablist" aria-label="Karşılaştırma sonucu">
       <button type="button" role="tab" aria-selected={filters.outcome === 'differences'} className={`mpc-chip${filters.outcome === 'differences' ? ' is-on' : ''}`} onClick={() => update({ outcome: 'differences' })}>Yalnız Farklılar</button>
-      {outcomeChips(run).map(chip => <button key={chip.value} type="button" role="tab" aria-selected={filters.outcome === chip.value} className={`mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`} onClick={() => update({ outcome: chip.value as ComparisonOutcomeFilter })}>{chip.label} <b>{chip.count.toLocaleString('tr-TR')}</b></button>)}
+      {outcomeChips(run).map(chip => <button key={chip.value} type="button" role="tab" aria-selected={filters.outcome === chip.value} className={`mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`} onClick={() => update({ outcome: chip.value as ComparisonOutcomeFilter })}>{chip.label} <b>{countText(chip.count)}</b></button>)}
     </div>
     <OpsFilterCard label="Karşılaştırma filtreleri" active={(filters.direction ? 1 : 0) + (filters.search.trim() ? 1 : 0)} clearCount={(filters.direction ? 1 : 0) + (searchText.trim() ? 1 : 0)} onClear={() => { setSearchText(''); update({ direction: '', search: '' }) }} onApply={() => update({ search: searchText })}>
       <SearchField label="Ürün Ara" ariaLabel="Karşılaştırmada ara" placeholder="Model kodu, stok kodu, barkod veya ürün adı" value={searchText} onChange={value => setSearchText(value.slice(0, 100))} onEnter={() => update({ search: searchText })} />

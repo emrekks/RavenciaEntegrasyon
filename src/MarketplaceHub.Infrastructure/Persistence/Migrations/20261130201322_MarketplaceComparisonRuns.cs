@@ -32,7 +32,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     Same = table.Column<int>(type: "integer", nullable: false),
                     Different = table.Column<int>(type: "integer", nullable: false),
                     Unmatched = table.Column<int>(type: "integer", nullable: false),
-                    Missing = table.Column<int>(type: "integer", nullable: false),
+                    Missing = table.Column<int>(type: "integer", nullable: true),
+                    Skipped = table.Column<int>(type: "integer", nullable: false),
                     Unreadable = table.Column<int>(type: "integer", nullable: false),
                     Error = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
                     CancelRequested = table.Column<bool>(type: "boolean", nullable: false),
@@ -68,7 +69,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     MarketplaceValue = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true),
                     Difference = table.Column<decimal>(type: "numeric(19,4)", precision: 19, scale: 4, nullable: true),
                     Note = table.Column<string>(type: "character varying(512)", maxLength: 512, nullable: true),
-                    ExternalCode = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true)
+                    ExternalCode = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: true),
+                    RelatedVariantIds = table.Column<string>(type: "character varying(4000)", maxLength: 4000, nullable: true)
                 },
                 constraints: table =>
                 {
@@ -93,6 +95,14 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 schema: "catalog",
                 table: "marketplace_comparison_runs",
                 columns: new[] { "TenantId", "ConnectionId", "CreatedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "ux_marketplace_comparison_runs_open",
+                schema: "catalog",
+                table: "marketplace_comparison_runs",
+                columns: new[] { "TenantId", "ConnectionId" },
+                unique: true,
+                filter: "\"Status\" IN ('PENDING', 'RUNNING')");
         }
 
         /// <inheritdoc />

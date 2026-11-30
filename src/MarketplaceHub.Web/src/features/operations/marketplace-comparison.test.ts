@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  comparisonRowQuery, differenceText, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startableConnections, valueText,
+  comparisonRowQuery, countText, differenceText, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startableConnections, valueText,
   type ComparisonOption
 } from './marketplace-comparison'
 import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
@@ -19,8 +19,11 @@ describe('marketplace comparison', () => {
   })
 
   it('lists the result groups with their counts and shows the read progress', () => {
-    expect(outcomeChips({ same: 7, different: 2, unmatched: 1, missing: 3, unreadable: 4 }).map(chip => `${chip.value}:${chip.count}`))
-      .toEqual(['DIFFERENT:2', 'UNMATCHED:1', 'MISSING:3', 'UNREADABLE:4', 'SAME:7'])
+    expect(outcomeChips({ same: 7, different: 2, skipped: 5, unmatched: 1, missing: 3, unreadable: 4 }).map(chip => `${chip.value}:${chip.count}`))
+      .toEqual(['DIFFERENT:2', 'SKIPPED:5', 'UNMATCHED:1', 'MISSING:3', 'UNREADABLE:4', 'SAME:7'])
+    // A run that did not read every page cannot say what the marketplace lacks.
+    expect(outcomeChips({ same: 7, different: 2, skipped: 0, unmatched: 1, missing: null, unreadable: 4 }).find(chip => chip.value === 'MISSING')?.count).toBeNull()
+    expect([countText(null), countText(1250)]).toEqual(['—', '1.250'])
     expect(progressText({ status: 'RUNNING', pagesRead: 3, listingsRead: 290, totalListings: 1013 })).toBe('3 sayfa · 290 / 1.013 kayıt')
     expect(progressText({ status: 'PENDING', pagesRead: 0, listingsRead: 0, totalListings: null })).toBe('Sırada bekliyor')
   })
