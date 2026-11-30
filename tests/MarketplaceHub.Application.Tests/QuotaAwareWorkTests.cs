@@ -352,10 +352,15 @@ public sealed class QuotaAwareWorkTests
         pressure.Learn(store, MarketplaceJobTypes.N11OrderSync, [key]);
         var lines = new QuotaLines { Settings = On };
         using var stop = new CancellationTokenSource();
-        var served = new List<(int, bool, DateTimeOffset)>();
-        // Three requests wait 30 s each for the bucket (real time, cancelled at the end): a new one would wait well past 10 s.
-        var waiting = Enumerable.Range(0, 3).Select(id => WaitOnSystemClockAsync(lines, key, pressure, served, id, stop.Token)).ToList();
-        while (lines.Asks == 0) await Task.Yield();
+        // Three requests wait for the bucket on a clock whose timers never fire, an hour ahead of the worker's own clock: each is
+        // queued and the first has asked (its token 30 s after that clock's now) before WaitAsync hands back its task, so the
+        // line is complete when the worker is asked, whatever the machine's speed (Validate, 30 Nov: the earlier version
+        // started them on the thread pool and waited only for the first ask, before the first's token time was known).
+        var lineClock = new NeverFiringClock(DateTimeOffset.UtcNow.AddHours(1));
+        var waiting = Enumerable.Range(0, 3).Select(_ => QueueAsync(lines, key, pressure, lineClock, stop.Token)).ToList();
+        Assert.Equal(3, lines.WaitingIn(key));
+        Assert.Equal(1, lines.Asks);
+        Assert.All(waiting, task => Assert.False(task.IsCompleted));
         try
         {
             LeasedJob Read(Guid id, string trigger = "scheduled") => new(id, Guid.NewGuid(), store, MarketplaceJobTypes.N11OrderSync, "{}", "test", "token",
@@ -392,12 +397,27 @@ public sealed class QuotaAwareWorkTests
         }
     }
 
-    private static async Task WaitOnSystemClockAsync(QuotaLines lines, string key, QuotaPressure pressure, List<(int, bool, DateTimeOffset)> served, int id, CancellationToken token)
+    // Runs synchronously until the request waits (queued, or after its ask, on a timer that never fires): the line is set when
+    // this returns.
+    private static async Task QueueAsync(QuotaLines lines, string key, QuotaPressure pressure, TimeProvider clock, CancellationToken token)
     {
-        await Task.Yield();
         using var scope = JobQuotaScope.Enter(Guid.NewGuid());
-        await SharedRateLimits.WaitAsync(new ScriptedWait(TimeSpan.FromSeconds(30)), key, (1, 0.5), TimeProvider.System, pressure, token, lines);
-        lock (served) served.Add((id, false, DateTimeOffset.UtcNow));
+        await SharedRateLimits.WaitAsync(new ScriptedWait(TimeSpan.FromSeconds(30)), key, (1, 0.5), clock, pressure, token, lines);
+    }
+
+    // A clock that stands still and whose timers never fire (a Task.Delay on it ends only by its cancellation).
+    private sealed class NeverFiringClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period) => new Silent();
+
+        private sealed class Silent : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
     }
 
     private static MarketplaceHub.Worker.Worker WorkerWith(ParkingLeases leases, QuotaLines lines, QuotaPressure pressure)

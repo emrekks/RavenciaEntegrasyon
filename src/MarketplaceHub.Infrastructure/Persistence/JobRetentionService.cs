@@ -245,6 +245,16 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         return deleted;
     }
 
+    // Settles the send log rows still "Gönderildi · Yanıt Bekleniyor" whose job is over (PriceStockSendLogRepair): only what
+    // stored data proves, otherwise UNKNOWN. Writes nothing but those rows; at most maximumBatches x 200 open rows per pass.
+    // Returns the rows settled per result.
+    public async Task<IReadOnlyDictionary<string, int>> SettleUnfinishedPriceStockSendLogsAsync(int maximumBatches, CancellationToken cancellationToken)
+    {
+        // A failed save leaves its rows tracked; the next steps of the pass share this context, so they are let go either way.
+        try { return await PriceStockSendLogRepair.RunAsync(db, timeProvider.GetUtcNow(), maximumBatches, cancellationToken); }
+        finally { db.ChangeTracker.Clear(); }
+    }
+
     // The notification center keeps a notification for a week after it was raised (PanelNotificationPolicy.Retention),
     // dismissed from the bell or not; then it is removed for good.
     public async Task<int> PurgePanelNotificationsAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
