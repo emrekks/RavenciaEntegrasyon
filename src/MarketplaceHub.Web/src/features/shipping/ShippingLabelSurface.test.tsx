@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { defaultShippingLabelSettings, normalizeShippingLabelSettings, type ShippingLabelBlock } from './shipping-label'
 import { shippingLabelLayoutIssues } from './shipping-label-layout'
-import { ShippingLabelBlockBody, ShippingLabelSurface, type ShippingLabelValues } from './ShippingLabelSurface'
+import { ShippingLabelFit, largestHoldingSize, shippingLabelFitMaximumPx, shippingLabelFitMinimumPx, shippingLabelFitRange, ShippingLabelBlockBody, ShippingLabelSurface, type ShippingLabelValues } from './ShippingLabelSurface'
 
 // Sample values only: no real order's data.
 const values: ShippingLabelValues = { trackingNumber: '73300000000000001', packageNumber: '4290000002', orderNumber: '11700000009', customerName: 'Örnek Alıcı', address: 'Örnek Mah. Deneme Sok. No:1\nMerkez / İzmir', cargoProvider: 'Trendyol Express', senderName: 'Ravencia', senderAddress: '', customerEmail: 'musteri@example.com' }
@@ -73,6 +73,35 @@ describe('shipping label block layout', () => {
     act(() => root.render(<ShippingLabelSurface settings={settings} format="sticker" values={values} />))
     const row = container.querySelector('.shipping-label-print-surface .lbl-body.is-inline .lbl-row')!
     expect(fieldTexts(row)).toEqual([['lbl-caption:Kargo Firması', 'lbl-value:Trendyol Express'], ['lbl-caption:Gönderici Adı', 'lbl-value:Ravencia']])
+  })
+})
+
+describe('label scaled to the space', () => {
+  it('scales with a transform on a box of the scaled size, never CSS zoom (zoom re-wraps the text the fit measured at 100%)', () => {
+    act(() => root.render(<ShippingLabelFit widthMm={100} heightMm={100}><span>x</span></ShippingLabelFit>))
+    const inner = container.querySelector<HTMLElement>('.lbl-fit-inner')!
+    const scaled = container.querySelector<HTMLElement>('.lbl-fit-scaled')!
+    expect(inner.style.zoom).toBe('')
+    expect(scaled.style.zoom).toBe('')
+    expect(inner.style.getPropertyValue('--lbl-fit-scale')).not.toBe('')
+    expect(scaled.textContent).toBe('x')
+  })
+})
+
+describe('text fitted to its frame', () => {
+  it('finds the largest whole size that holds, the floor when none does, and the ceiling when all do', () => {
+    expect(largestHoldingSize(size => size <= 15, 8, 18)).toBe(15)
+    expect(largestHoldingSize(() => false, 8, 18)).toBe(8)
+    expect(largestHoldingSize(() => true, 8, 18)).toBe(18)
+  })
+
+  it('a framed block shrinks to its frame even with Yazıyı Kutuya Sığdır off, never past the size set; an unframed one is left as set', () => {
+    const framed: ShippingLabelBlock = { ...sender, boxed: true }
+    expect(shippingLabelFitRange({ ...framed, fitText: false, fontSize: 17 })).toEqual({ min: shippingLabelFitMinimumPx, max: 17 })
+    expect(shippingLabelFitRange({ ...framed, fitText: false, fontSize: 12 })).toEqual({ min: shippingLabelFitMinimumPx, max: 12 })
+    expect(shippingLabelFitRange(framed)).toEqual({ min: shippingLabelFitMinimumPx, max: shippingLabelFitMaximumPx })
+    expect(shippingLabelFitRange({ ...sender, fitText: false })).toBeNull()
+    expect(shippingLabelFitRange({ ...sender, fitText: true })).toEqual({ min: shippingLabelFitMinimumPx, max: shippingLabelFitMaximumPx })
   })
 })
 
