@@ -11,8 +11,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // - Trendyol: amount (sale price per unit), discount (discount per unit), price (invoiced price per unit); the
 //   per-unit discountDetails are summed when the whole line is returned. A line built from a claim carries only
 //   price (getClaims orderLine), so only the invoiced amount is known there.
-// - Hepsiburada: the claim's refundAmount, kept with the claim (ReturnClaim.RefundAmount, see Line) or read from the
-//   snapshot when the order was built from that claim (number = claim number).
+// - Hepsiburada: merchantUnitPrice, hbDiscount and unitPrice of the line (sale, discount, invoiced per unit; see
+//   Hepsiburada), and the claim's refundAmount, kept with the claim (ReturnClaim.RefundAmount, see Line) or read from
+//   the snapshot when the order was built from that claim (number = claim number).
 // - n11: price (sale price per unit); for a single unit also sellerInvoiceAmount and totalSellerDiscountPrice.
 // - Pazarama, PTT AVM, Shopify: no amount is stored for the returned line, so every figure stays unknown.
 // A figure the marketplace did not write stays null: it is shown as unknown, never filled in from the order.
@@ -38,7 +39,7 @@ public static class ReturnMarketplaceAmounts
             var view = (platformCode ?? "").Trim().ToUpperInvariant() switch
             {
                 "TRENDYOL" => Trendyol(line, returnedQuantity),
-                "HEPSIBURADA" => Hepsiburada(line, externalClaimId),
+                "HEPSIBURADA" => Hepsiburada(line, returnedQuantity, externalClaimId),
                 "N11" => N11(line, returnedQuantity),
                 _ => null
             };
@@ -95,15 +96,47 @@ public static class ReturnMarketplaceAmounts
             price is { } unitPriceAmount ? MoneyRounding.Round(unitPriceAmount * quantity) : null, null);
     }
 
-    private static ReturnAmountsView? Hepsiburada(JsonElement line, string? externalClaimId)
+    // Hepsiburada's order line (and a claim's line) carries per unit: unitPrice (the price the customer paid, the panel's
+    // invoiced price), hbDiscount.unitPrice / unitHBDiscount (Hepsiburada's own campaign discount, "Hepsiburada tarafından
+    // uygulanan indirim tutarı") and merchantUnitPrice ("Merchant birim satış fiyatı", the seller's price before that
+    // discount; hepsiburada-api-son.md :9425-9437, claim line :25834). Live 1 Dec 2026: merchantUnitPrice = unitPrice +
+    // hbDiscount on every line carrying the three, and each refunded claim's refundAmount = unitPrice × quantity.
+    // Satış = merchantUnitPrice (else unitPrice + hbDiscount), İndirim = hbDiscount, Faturalanmış = unitPrice, each × the
+    // returned quantity; a figure whose field is missing, or in another currency than lira, stays unknown.
+    private static ReturnAmountsView? Hepsiburada(JsonElement line, decimal quantity, string? externalClaimId)
     {
-        // The snapshot is this claim's own record only when it names this claim; an order line or another claim says nothing here.
+        var paid = Money(line, "unitPrice");
+        var discount = Money(line, "hbDiscount", "unitPrice") ?? Money(line, "unitHBDiscount");
+        var sale = Money(line, "merchantUnitPrice") ?? (paid is { } p && discount is { } d ? p + d : null);
+        decimal? Times(decimal? unit) => unit is { } value ? MoneyRounding.Round(value * quantity) : null;
+        return new(Times(sale), Times(discount), Times(paid), ClaimRefund(line, externalClaimId));
+    }
+
+    // The claim's refundAmount, read only when the snapshot is this claim's own record (it names this claim); an order
+    // line or another claim says nothing about this refund.
+    private static decimal? ClaimRefund(JsonElement line, string? externalClaimId)
+    {
         var claimNumber = Text(line, "number") ?? Text(line, "claimNumber");
         if (claimNumber is null || externalClaimId is null || !string.Equals(claimNumber.Trim(), externalClaimId.Trim(), StringComparison.Ordinal)) return null;
         var refund = Number(line, "refundAmount");
         if (refund is null && line.TryGetProperty("refundAmount", out var refundObject) && refundObject.ValueKind == JsonValueKind.Object)
             refund = Number(refundObject, "amount");
-        return refund is { } amount ? new(null, null, null, MoneyRounding.Round(amount)) : null;
+        return refund is { } amount ? MoneyRounding.Round(amount) : null;
+    }
+
+    // A Hepsiburada money field: {amount, currency} (currency absent or TRY) or a plain number; path walks nested objects.
+    private static decimal? Money(JsonElement element, params string[] path)
+    {
+        var current = element;
+        foreach (var name in path)
+        {
+            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(name, out current)) return null;
+        }
+        if (current.ValueKind == JsonValueKind.Number) return current.TryGetDecimal(out var plain) ? plain : null;
+        if (current.ValueKind != JsonValueKind.Object) return null;
+        if (current.TryGetProperty("currency", out var currency) && currency.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(currency.GetString()) && !string.Equals(currency.GetString()!.Trim(), "TRY", StringComparison.OrdinalIgnoreCase)) return null;
+        return Number(current, "amount");
     }
 
     private static ReturnAmountsView? N11(JsonElement line, decimal quantity)

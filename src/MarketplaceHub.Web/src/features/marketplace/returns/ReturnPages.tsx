@@ -124,8 +124,8 @@ function ReturnLabelPreview({ item, lines, onClose }: { item: ReturnClaim; lines
     <div style={{ display: 'grid', placeItems: 'center' }}><div className="rr-rlabel"><div className="rr-hd"><div><small>{label.eyebrow}</small><h4>{label.title}</h4></div><b>{label.status}</b></div><div className="rr-mt">{label.fields.map(([name, value]) => <div key={name}><small>{name}</small><b>{value}</b></div>)}</div><div className="rr-bars" /><div className="rr-no">{label.barcodeValue}</div><ul>{label.products.length ? label.products.map(line => <li key={line.key}>{line.text}</li>) : <li>Ürün Ayrıntısı Yok</li>}</ul></div></div>
   </RrModal>
 }
-// The return's amounts as the marketplace wrote them for the returned lines (Trendyol: Satış, İndirim, Faturalanmış;
-// Hepsiburada: its own refund amount), never calculated from the order. An amount the marketplace did not write reads "—".
+// The return's amounts as the marketplace wrote them for the returned lines (Trendyol and Hepsiburada: Satış, İndirim,
+// Faturalanmış from the line's unit prices; Hepsiburada also its own refund amount), never calculated from the order's totals. An amount the marketplace did not write reads "—".
 type ReturnAmountRow = { label: string; value: number | null; pay?: boolean }
 const RETURN_AMOUNT_UNKNOWN = 'Pazaryeri iade tutarını bildirmedi.'
 function returnAmountRows(amounts: ReturnAmounts | null | undefined): ReturnAmountRow[] {
