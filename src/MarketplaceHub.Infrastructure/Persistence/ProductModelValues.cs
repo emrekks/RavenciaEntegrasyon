@@ -94,7 +94,7 @@ public static class ProductModelValues
         return differing;
     }
 
-    private sealed record Variant(Guid ProductId, int SortOrder, Guid Id, string OptionSignature, decimal? Desi);
+    private sealed record Variant(Guid ProductId, int SortOrder, Guid Id, string OptionSignature);
     private sealed record AttributeRow(Guid ProductId, Guid AttributeId, Guid? ValueId, string? TextValue, decimal? NumberValue, bool? BooleanValue, int SortOrder);
 
     // What the cards of the given models hold, read in a few set-based queries.
@@ -123,7 +123,7 @@ public static class ProductModelValues
             .ToListAsync(cancellationToken);
         var cardIds = cards.Select(x => x.Id).ToArray();
         var variants = (await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && cardIds.Contains(x.ProductId))
-                .Select(x => new Variant(x.ProductId, x.SortOrder, x.Id, x.OptionSignature, EF.Property<decimal?>(x, nameof(ProductVariant.Desi)))).ToListAsync(cancellationToken))
+                .Select(x => new Variant(x.ProductId, x.SortOrder, x.Id, x.OptionSignature)).ToListAsync(cancellationToken))
             .ToLookup(x => x.ProductId);
         var colorOf = cardIds.ToDictionary(id => id, id => variants[id].OrderBy(x => x.SortOrder).ThenBy(x => x.Id).Select(x => ProductFamilyColorOrder.ColorOf(x.OptionSignature)).FirstOrDefault(color => !string.IsNullOrWhiteSpace(color)));
         var attributes = (await db.ProductAttributeAssignments.AsNoTracking().Where(x => x.TenantId == tenantId && cardIds.Contains(x.ProductId) && x.VariantId == null)
@@ -200,9 +200,8 @@ public static class ProductModelValues
         (card.Title == ProductFamilySharedFields.TitleFor(modelTitle, modelTitleColor, card.Color) ? null : card.Title,
          card.Description == modelDescription ? null : card.Description);
 
-    // openDesi: a save's refresh opens a model's missing desi from its variants; the automatic paths (deploy, nightly
-    // scan) write none of the eight model fields (KATALOG-14 phase D5b review, 17 Nov 2026).
-    private static Target? Compute(Snapshot snapshot, ProductModel model, bool openDesi)
+    // No refresh writes any of the eight model fields (KATALOG-14 phase D5b review, 17 Nov 2026).
+    private static Target? Compute(Snapshot snapshot, ProductModel model)
     {
         var cards = snapshot.CardsByModel[model.Id].ToList();
         if (cards.Count == 0) return null;
@@ -215,15 +214,16 @@ public static class ProductModelValues
             ProductFamilySharedFields.TitleFor(model.Title, model.TitleColor, color) == ProductFamilySharedFields.TitleFor(cardsTitle, cardsTitleColor, color));
         // KATALOG-14 phase D5b (owner, 17 Nov 2026): the name, description, VAT, delivery days, warranty, brand, category
         // and desi are written to the model and the colours take them from it (ModelMirror): the refresh no longer votes
-        // on them and writes no override (the override columns are neither read nor written; phase C drops them). Only a
-        // model without a desi yet takes the one most of its variants hold.
+        // on them and writes no override (the override columns are neither read nor written; phase C drops them).
         _ = (cardsTitle, cardsTitleColor, keepTitle);
         var (title, titleColor) = (model.Title, model.TitleColor);
         var description = model.Description;
         List<CardOverride> overrides = [];
         fields = new ProductFamilySharedFields.ModelFields(title, description, model.BrandId, model.CategoryId, model.VatRate, model.VatInclusion, model.WarrantyMonths, model.DeliveryDays);
 
-        var desi = model.Desi ?? (openDesi ? ModelDesi(cards.SelectMany(card => snapshot.VariantsByCard[card.Id].OrderBy(x => x.SortOrder).ThenBy(x => x.Id)).Select(x => x.Desi)) : null);
+        // KATALOG-14 D5 step C (release 2a): the model's desi is the only one; a model without one stays without (unknown).
+        // A new variant brings its desi to its model through the save (ModelMirror), never through this refresh.
+        var desi = model.Desi;
 
         var sets = cards.Select(card => snapshot.AttributesByCard[card.Id].Where(row => !snapshot.ColorAttributeIds.Contains(row.AttributeId)).ToList()).ToList();
         var setKeys = sets.Select(AttributeSetKey).ToList();
@@ -277,7 +277,7 @@ public static class ProductModelValues
     // short transaction of its own that first locks the model row and only then reads its cards, so a save of the model
     // made meanwhile is either seen or waits (VERITABANI-DAGITIM-12's rule for the attribute recompute); the wait is
     // bounded by LockTimeout there, never in a caller's transaction.
-    public static async Task<Outcome> RefreshAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid>? modelIds, DateTimeOffset now, CancellationToken cancellationToken, bool openDesi = true)
+    public static async Task<Outcome> RefreshAsync(AppDbContext db, Guid tenantId, IReadOnlyCollection<Guid>? modelIds, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var ids = modelIds?.Distinct().Order().ToArray();
         if (ids is { Length: 0 }) return new(0, 0);
@@ -299,7 +299,7 @@ public static class ProductModelValues
             await db.Database.SqlQuery<string>($"""SELECT set_config('lock_timeout', {previous}, true) AS "Value" """).ToListAsync(cancellationToken);
             var snapshot = await ReadAsync(db, tenantId, ids, cancellationToken);
             foreach (var model in snapshot.Models)
-                if (Compute(snapshot, model, openDesi) is { } target)
+                if (Compute(snapshot, model) is { } target)
                 {
                     if (await WriteAsync(db, target, now, cancellationToken)) written++;
                     if (target.AttributesSpread) spread++;
@@ -325,7 +325,7 @@ public static class ProductModelValues
                 if (locked.Count == 1)
                 {
                     var snapshot = await ReadAsync(db, tenantId, [modelId], cancellationToken);
-                    if (snapshot.Models.Count == 1 && Compute(snapshot, snapshot.Models[0], openDesi) is { } computed)
+                    if (snapshot.Models.Count == 1 && Compute(snapshot, snapshot.Models[0]) is { } computed)
                     {
                         target = computed;
                         wrote = await WriteAsync(db, target, now, cancellationToken);
@@ -399,7 +399,7 @@ public static class ProductModelValues
     // KATALOG-14 phase D5b: run once when the Worker starts, before it takes a job. A card the previous release linked
     // during the deploy to a model of its own although it carries a code is linked to its code's model (the reconcile,
     // which never touches a model's brand). The automatic paths write none of the eight model fields and mark no link
-    // (review 17 Nov 2026). KATALOG-14 D5 step B2b: the colours hold no copy of the model fields (ModelFieldCopyHold), so
+    // (review 17 Nov 2026). KATALOG-14 D5 step B2b: the colours hold no copy of the model fields (not mapped), so
     // the copy-difference report (ModelMirror.ReportGapsAsync) is gone (29 Nov 2026).
     public static async Task AlignStaleAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -440,7 +440,7 @@ public static class ProductModelValues
     // model (a model skipped by a lock timeout leaves the tenant's warning as it is).
     public static async Task<Outcome> RefreshTenantAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var outcome = await RefreshAsync(db, tenantId, null, now, cancellationToken, openDesi: false);
+        var outcome = await RefreshAsync(db, tenantId, null, now, cancellationToken);
         var at = now.ToUniversalTime();
         if (outcome.Skipped == 0)
             await db.Database.ExecuteSqlInterpolatedAsync($"""

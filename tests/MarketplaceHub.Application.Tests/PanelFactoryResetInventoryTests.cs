@@ -39,7 +39,9 @@ public sealed class PanelFactoryResetInventoryTests
         var (tables, _, _) = Schema();
         Assert.Equal([], tables.Where(x => PanelFactoryResetInventory.Find(x) is null).ToList());
         Assert.Empty(PanelFactoryResetInventory.Tables.GroupBy(x => x.Name).Where(x => x.Count() > 1).Select(x => x.Key));
-        Assert.Empty(PanelFactoryResetInventory.Tables.Select(x => x.Name).Except(tables));
+        Assert.Empty(PanelFactoryResetInventory.Tables.Select(x => x.Name).Except(tables).Except(PanelFactoryResetInventory.CreatedByALaterRelease));
+        // A table a later release creates is not in this model yet (once it is, it leaves CreatedByALaterRelease).
+        Assert.Empty(PanelFactoryResetInventory.CreatedByALaterRelease.Intersect(tables));
         Assert.All(PanelFactoryResetInventory.Tables.Where(x => x.Action != PanelResetAction.Keep), x => Assert.NotNull(x.Group));
         Assert.All(PanelFactoryResetInventory.Groups, group => Assert.Contains(PanelFactoryResetInventory.Tables, x => x.Group == group && x.Action != PanelResetAction.Keep));
     }
@@ -48,7 +50,7 @@ public sealed class PanelFactoryResetInventoryTests
     public void TheCategoriesTogether_AreExactlyTheFullReset_EveryTenantTableButTheKeptOnes()
     {
         var (tables, tenant, keys) = Schema();
-        var byCategory = PanelFactoryResetInventory.Groups.SelectMany(group => PanelFactoryResetInventory.Tables.Where(x => x.Group == group && x.Action == PanelResetAction.Delete).Select(x => x.Name)).Order(StringComparer.Ordinal).ToList();
+        var byCategory = PanelFactoryResetInventory.Groups.SelectMany(group => PanelFactoryResetInventory.Tables.Where(x => x.Group == group && x.Action == PanelResetAction.Delete).Select(x => x.Name)).Except(PanelFactoryResetInventory.CreatedByALaterRelease).Order(StringComparer.Ordinal).ToList();
         var full = PanelFactoryResetService.BuildPlan(tables, tenant, keys, PanelFactoryResetInventory.Groups).Order.Select(x => x.Name).Order(StringComparer.Ordinal).ToList();
         var kept = PanelFactoryResetInventory.Tables.Where(x => x.Action != PanelResetAction.Delete).Select(x => x.Name).ToHashSet(StringComparer.Ordinal);
         var tenantTablesButKept = tenant.Where(x => !kept.Contains(x)).Order(StringComparer.Ordinal).ToList();
@@ -94,6 +96,26 @@ public sealed class PanelFactoryResetInventoryTests
         Assert.Contains(products.Detaches, x => x.Sql.Contains("sales.return_stock_dispositions", StringComparison.Ordinal));
         Assert.Empty(PanelFactoryResetService.BuildPlan(tables, tenant, keys, PanelFactoryResetInventory.Groups).Detaches);
         Assert.Contains("catalog.categories", products.SelfReferencing.Concat(PanelFactoryResetService.BuildPlan(tables, tenant, keys, PanelFactoryResetInventory.Groups).SelfReferencing));
+    }
+
+    // KATALOG-14 D5 step C (review of release 2a): this code on a database a later release migrated (the deploy overlap, a
+    // code-only rollback 2b -> 2a) knows the table that release adds: the reset plans and empties it with Ürünler, and a
+    // database without it plans as before.
+    [Fact]
+    public void ATableALaterReleaseCreates_IsResetWithItsCategory_WhetherOrNotItExistsYet()
+    {
+        var (tables, tenant, keys) = Schema();
+        var all = PanelFactoryResetInventory.Groups;
+        foreach (var later in PanelFactoryResetInventory.CreatedByALaterRelease)
+        {
+            var withIt = PanelFactoryResetService.BuildPlan([.. tables, later], tenant.Append(later).ToHashSet(StringComparer.Ordinal), keys, all);
+            Assert.Null(withIt.Problem);
+            Assert.Contains(withIt.Order, x => x.Name == later && x.Group == PanelFactoryResetInventory.Find("catalog.products")!.Group);
+            var without = PanelFactoryResetService.BuildPlan(tables, tenant, keys, all);
+            Assert.Null(without.Problem);
+            Assert.DoesNotContain(without.Order, x => x.Name == later);
+        }
+        Assert.Contains("catalog.product_field_copies_archive", PanelFactoryResetInventory.CreatedByALaterRelease);
     }
 
     [Fact]

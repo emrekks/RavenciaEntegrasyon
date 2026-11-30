@@ -249,11 +249,10 @@ public sealed class ProductVariant
     public decimal? Width { get; set; }
     public decimal? Height { get; set; }
     public decimal? Length { get; set; }
-    // KATALOG-14 D5 step C: the desi is the model's (catalog.product_models.Desi). On a new variant this is the desi it is
-    // created with (what it brings to its model, ModelMirror); on a loaded one, the old per-variant column, which no save
-    // writes any more and which only EffectiveCatalog reads while the model holds no desi (dropped in step C's second
-    // release). Never read directly (private getter; DesiOf is the one reader). A save gives a variant's model a desi
-    // through AppDbContext.GiveModelDesi; every reader reads EffectiveCatalog (CatalogVariant).
+    // KATALOG-14 D5 step C: the desi is the model's (catalog.product_models.Desi). This is only the desi a new variant is
+    // created with (what it brings to its model, ModelMirror); it is not mapped (a loaded variant holds none). Never read
+    // directly (private getter; DesiOf is the one reader). A save gives a variant's model a desi through
+    // AppDbContext.GiveModelDesi; every reader reads EffectiveCatalog (CatalogVariant).
     public decimal? Desi { private get; init; }
 
     public static decimal? DesiOf(ProductVariant variant) => variant.Desi;
