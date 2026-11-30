@@ -35,6 +35,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
     public DbSet<ExternalEffectRecord> ExternalEffectRecords => Set<ExternalEffectRecord>();
     public DbSet<PriceStockSendLog> PriceStockSendLogs => Set<PriceStockSendLog>();
+    public DbSet<FullStockReconcileRun> FullStockReconcileRuns => Set<FullStockReconcileRun>();
+    public DbSet<FullStockReconcileSchedule> FullStockReconcileSchedules => Set<FullStockReconcileSchedule>();
     public DbSet<ProductChangeEntry> ProductChangeEntries => Set<ProductChangeEntry>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<OperationalIssue> OperationalIssues => Set<OperationalIssue>();
@@ -880,6 +882,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.CreatedAt).HasDefaultValueSql("now()").ValueGeneratedOnAdd();
             entity.HasIndex(x => new { x.PublishedAt, x.NextAttemptAt, x.CreatedAt });
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<FullStockReconcileRun>(entity =>
+        {
+            entity.ToTable("full_stock_reconcile_runs", "integration"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.Status).HasMaxLength(16); entity.Property(x => x.Trigger).HasMaxLength(16);
+            entity.Property(x => x.RequestKey).HasMaxLength(100); entity.Property(x => x.PauseReason).HasMaxLength(500);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            // One running or paused run per connection; the same request key names one start.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique().HasFilter("\"Status\" IN ('RUNNING', 'PAUSED')").HasDatabaseName("ux_full_stock_reconcile_runs_open");
+            entity.HasIndex(x => new { x.TenantId, x.RequestKey });
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.CreatedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<FullStockReconcileSchedule>(entity =>
+        {
+            entity.ToTable("full_stock_reconcile_schedules", "integration", table => table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Frequency).HasMaxLength(8);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<PriceStockSendLog>(entity =>

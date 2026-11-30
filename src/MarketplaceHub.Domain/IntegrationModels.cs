@@ -123,6 +123,54 @@ public sealed class ConnectionSyncPolicy
     public long Version { get; set; } = 1;
 }
 
+// "Tam Stok Uzlaştırma" (FullStockReconcilePolicy): one run of a connection. PlannedJson is the ordered list of the units
+// it walks (each unit a list of variant ids: one variant, or a PTT AVM product with all its variants), zero-stock first;
+// Cursor is the next unit. The counts are the run's own (the send log keeps the lines). Operational data: a reset removes it.
+public sealed class FullStockReconcileRun
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    public required string Status { get; set; }
+    public required string Trigger { get; set; }
+    public Guid? RequestedByUserId { get; set; }
+    public required string RequestKey { get; set; }
+    public required string PlannedJson { get; set; }
+    public int PlannedCount { get; set; }
+    public int UnitCount { get; set; }
+    public int ZeroCount { get; set; }
+    public int NeverSentCount { get; set; }
+    public int Cursor { get; set; }
+    public int ProcessedCount { get; set; }
+    public int SentCount { get; set; }
+    public int AppliedCount { get; set; }
+    public int RejectedCount { get; set; }
+    public int UnknownCount { get; set; }
+    public int BatchSize { get; set; }
+    public Guid? CurrentJobId { get; set; }
+    public int CurrentJobLines { get; set; }
+    public string? PauseReason { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public long Version { get; set; } = 1;
+}
+
+// The connection's "Tam Stok Uzlaştırma" schedule: OFF (no row is OFF too), DAILY or WEEKLY at Hour (Istanbul), on
+// DayOfWeek (0 Sunday) for WEEKLY. Configuration: a reset keeps it.
+public sealed class FullStockReconcileSchedule
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    public required string Frequency { get; set; }
+    public int Hour { get; set; }
+    public int DayOfWeek { get; set; }
+    public DateTimeOffset? LastStartedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public long Version { get; set; } = 1;
+}
+
 public sealed class ReconciliationRun
 {
     public Guid Id { get; set; }

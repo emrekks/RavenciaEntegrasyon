@@ -86,6 +86,8 @@ export const queryKeys = {
   commissionTariffSelection: queryRoot('commission-tariff-selection', []),
   commissionTariffs: queryRoot('commission-tariffs', []),
   connectionFullReset: queryRoot('connection-full-reset', []),
+  fullStockReconcile: queryRoot('full-stock-reconcile', ['jobs']),
+  fullStockReconcilePreview: queryRoot('full-stock-reconcile-preview', []),
   import: queryRoot('import', []),
   imports: queryRoot('imports', []),
   instantNotifications: queryRoot('instant-notifications', []),

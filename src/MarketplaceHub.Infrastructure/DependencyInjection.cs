@@ -105,6 +105,7 @@ public static class DependencyInjection
         services.AddScoped<IAdReportService, AdReportService>();
         services.AddScoped<IProductTransferService, ProductTransferService>();
         services.AddScoped<IInventoryService, InventoryService>();
+        services.AddScoped<IFullStockReconcileService, FullStockReconcileService>();
         services.AddScoped<IPriceStockMonitorService, PriceStockMonitorService>();
         services.AddScoped<IApiHealthSignalsService, ApiHealthSignalsService>();
         services.AddScoped<IReferenceDataService, ReferenceDataService>();

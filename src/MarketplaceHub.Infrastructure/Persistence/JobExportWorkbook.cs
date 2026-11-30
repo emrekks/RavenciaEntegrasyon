@@ -70,6 +70,7 @@ internal static class JobChangesExportRows
         ["RECONCILE"] = "Uzlaştırma",
         ["PANEL_SEND"] = "Panelden Gönderim",
         ["RESEND"] = "Yeniden Gönderim",
+        ["FULL_RECONCILE"] = "Tam Uzlaştırma",
         ["AUTOMATIC"] = "Otomatik"
     };
 

@@ -44,13 +44,14 @@ const triggers: Record<string, string> = {
   RECONCILE: 'Kontrol Taraması',
   PANEL_SEND: 'Panelden Gönderim',
   AUTOMATIC: 'Otomatik',
-  RESEND: 'Yeniden Gönderim'
+  RESEND: 'Yeniden Gönderim',
+  FULL_RECONCILE: 'Tam Uzlaştırma'
 }
 
 // Otomatik: the panel sent it on its own after an order, a stock change or a check; Panelden: someone changed or sent
 // it by hand (Yeniden Gönderim: the owner sent the panel stock of chosen models again); Çekim: stock read from a marketplace and passed on.
 export const sendLogTriggerGroups: SendLogOptionGroup[] = [
-  { label: 'Otomatik', values: ['ORDER', 'STOCK_CHANGE', 'AUTOMATIC', 'RECONCILE'] },
+  { label: 'Otomatik', values: ['ORDER', 'STOCK_CHANGE', 'AUTOMATIC', 'RECONCILE', 'FULL_RECONCILE'] },
   { label: 'Panelden', values: ['PANEL_SEND', 'MANUAL_STOCK', 'PRICE_EDIT', 'RESEND'] },
   { label: 'Çekim', values: ['STOCK_IMPORT'] }
 ]

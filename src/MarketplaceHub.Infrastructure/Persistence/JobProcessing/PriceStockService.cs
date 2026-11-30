@@ -16,7 +16,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // record through the processor's ExternalEffectGuard and checks the same write switches (JobWriteSwitches). Automatic
 // price and stock writes are off on every live connection by the owner's choice; nothing here changes a switch or its
 // default. It works for one run of one job (run) on the job's AppDbContext.
-internal sealed class PriceStockService(
+internal sealed partial class PriceStockService(
     AppDbContext db,
     IssueRecorder issues,
     IProductPort products,
@@ -691,7 +691,9 @@ internal sealed class PriceStockService(
             return JobExecutionResult.Success();
         }
         if (await AutomaticPushInFlightAsync(tenantId, connectionId, cancellationToken))
-            return JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; uzlaştırma bir sonraki turda devam edecek.");
+            return await IsFullStockRoundAsync(jobId, cancellationToken)
+                ? JobExecutionResult.Deferred("FULL_STOCK_BATCH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; tam stok uzlaştırması onu bekliyor.", TimeSpan.FromMinutes(5))
+                : JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; uzlaştırma bir sonraki turda devam edecek.");
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
         var composer = new PriceInventoryComposer(db);
@@ -705,14 +707,20 @@ internal sealed class PriceStockService(
             foreach (var invalid in composer.InvalidOffers)
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            if (StockProjectionOutboxPolicy.IsSettledBuildFailure(code) || code == "INVENTORY_REQUIRED" || PriceInventoryOfferIssues.IsOfferProblem(code)) return JobExecutionResult.Success();
+            // Nothing of its own to send: the round takes the next batch of the connection's full stock run, if one runs.
+            if (StockProjectionOutboxPolicy.IsSettledBuildFailure(code) || code == "INVENTORY_REQUIRED" || PriceInventoryOfferIssues.IsOfferProblem(code))
+                return await FullStockRoundAsync(tenantId, connectionId, correlationId, cancellationToken) ?? JobExecutionResult.Success();
             return JobExecutionResult.Blocked(code, build.Error.Message);
         }
         if (build.Value!.MissingInventorySkus.Count > 0)
             await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", "INVENTORY_REQUIRED", PriceInventoryComposer.MissingInventoryMessage(build.Value.MissingInventorySkus), cancellationToken);
         // ReconciledAt is an observation watermark, not an enqueue timestamp. It is updated only when a remote catalog
         // read observes stock; a disabled, blocked, or merely queued write remains visible as stale until then.
-        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken);
+        var queued = await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken);
+        // A round of a full stock run that found incremental work first comes back after it.
+        if (await IsFullStockRoundAsync(jobId, cancellationToken))
+            return JobExecutionResult.Deferred("FULL_STOCK_BATCH_IN_FLIGHT", "Bağlantının fiyat-stok gönderimi sürüyor; tam stok uzlaştırması onu bekliyor.", TimeSpan.FromMinutes(5));
+        return queued;
     }
 
     // An automatic price/stock push of the connection that is queued, running or retrying.

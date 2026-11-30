@@ -101,6 +101,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // A connection's Tam Sıfırlama counts and progress are for those who may run it (Ayarlar › Veri lists every
             // connection with them).
             "connections" when last == "full-reset" => ElevatedRoles,
+            // Tam Stok Uzlaştırma: its runs, schedule and the Excel list of what a run would send (owner and administrators).
+            "connections" when IsFullStockReconcile(segments) => ElevatedRoles,
             // Who gets the operator alerts, and from which account, is for the owner and administrators.
             "settings" when last == "alert-email" => ElevatedRoles,
             // Sistem Ayarları › Google Drive Yedeği (the OAuth client, the Drive account, the copy status) is the owner's and administrators'.
@@ -157,6 +159,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return WorkingRoles;
             case "questions" or "question-templates":
                 return OperationalRoles;
+            // Tam Stok Uzlaştırma writes every panel stock of a connection to its marketplace: owner and administrators only.
+            case "connections" when IsFullStockReconcile(segments):
+                return ElevatedRoles;
             case "connections":
                 // Creating a connection stores the store's credentials, as rotating them does.
                 if (segments.Length == 3) return ElevatedRoles;
@@ -197,6 +202,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return ElevatedRoles;
         }
     }
+
+    private static bool IsFullStockReconcile(string[] segments) => segments.Skip(3).Any(segment => segment.Equals("full-stock-reconcile", StringComparison.OrdinalIgnoreCase) || segment.StartsWith("full-stock-reconcile", StringComparison.OrdinalIgnoreCase));
 
     // Owner or administrator: for the checks an endpoint makes on what a request changes, not only on its path (G5).
     internal static bool IsElevated(string? role) => Normalize(role) is { Length: > 0 } normalized && ElevatedRoles.Contains(normalized);
