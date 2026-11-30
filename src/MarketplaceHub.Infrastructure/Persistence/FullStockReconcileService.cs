@@ -151,7 +151,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:";
             foreach (var job in await db.IntegrationJobs.Where(x => x.TenantId == tenantId && x.JobDedupKey.StartsWith(prefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken))
             {
-                job.Status = JobStatus.Cancelled; job.CompletedAt = now; job.LastErrorCode = "FULL_STOCK_RECONCILE_CANCELLED"; job.LastErrorSummary = "Tam stok uzlaştırması durduruldu."; job.Version++;
+                Jobs.JobStateMachine.Cancel(db, job, now, "FULL_STOCK_RECONCILE_CANCELLED", "Tam stok uzlaştırması durdurulduğu için bu iş çalıştırılmadı.", Jobs.JobEvent.Publish);
             }
             Audit(tenantId, actorUserId, run.ConnectionId, $"Durduruldu: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
             await db.SaveChangesAsync(cancellationToken);

@@ -16,6 +16,12 @@ public static class JobErrorMessages
     {
         // Product update
         ["PRODUCT_UPDATE_STATE_INCOMPLETE"] = $"{MarketplaceRecordMissing}; güncelleme pazaryerine gönderilmedi. Ürün senkronizasyonu çalışınca düzelecek, sonra Platformlarda Güncelle'ye yeniden basın.",
+        ["FULL_STOCK_BATCH_QUEUED"] = "Tam stok uzlaştırmasının sıradaki partisi pazaryerine gönderilmek üzere kuyruğa alındı.",
+        ["FULL_STOCK_BATCH_IN_FLIGHT"] = "Tam stok uzlaştırmasının önceki partisi henüz bitmedi; sonraki tur onu bekleyip devam edecek.",
+        ["FULL_STOCK_BATCH_EMPTY"] = "Tam stok uzlaştırmasının bu partisinde gönderilecek satır kalmadı; sonraki tur devam edecek.",
+        ["FULL_STOCK_RECONCILE_PAUSED"] = "Tam stok uzlaştırması, pazaryeri son partinin çoğunu reddettiği ya da sonucunu bildirmediği için duraklatıldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.",
+        ["FULL_STOCK_RECONCILE_COMPLETED"] = "Tam stok uzlaştırması tamamlandı.",
+        ["FULL_STOCK_RECONCILE_CANCELLED"] = "Tam stok uzlaştırması durdurulduğu için bu iş çalıştırılmadı.",
         ["PRODUCT_UPDATE_STATE_MISSING"] = "Bu ürünün bu pazaryerindeki yayın bilgisi panelde bulunamadı; güncelleme gönderilmedi. Ürünün pazaryeri kartında durumu yenileyip yeniden deneyin.",
         ["PRODUCT_UPDATE_PAYLOAD_INVALID"] = "Güncelleme isteği eksik ya da hatalı hazırlandı; pazaryerine bir şey gönderilmedi. Ürünü kaydedip güncellemeyi yeniden başlatın.",
         ["PRODUCT_UPDATE_SUPERSEDED"] = "Bu ürün için daha yeni bir güncelleme başlatıldığı için bu eski güncelleme gönderilmedi; geçerli olan yenisidir.",
