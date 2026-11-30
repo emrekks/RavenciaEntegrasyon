@@ -279,7 +279,7 @@ public sealed partial class HepsiburadaHttpClient
                     // The ticket-api file names an attribute by its own id (renk_variant_property, malzeme), as the
                     // import file does; Hepsiburada's request sample carries no "attribute-" prefix.
                     foreach (var attribute in attributes.EnumerateObject())
-                        if (MarketplaceHub.Infrastructure.Persistence.HepsiburadaProductPublicationComposer.AttributeImportKey(attribute.Name) is null ||attribute.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)) return false;
+                        if (MarketplaceHub.Infrastructure.Persistence.HepsiburadaProductPublicationComposer.AttributeImportKey(attribute.Name) is null || attribute.Value.ValueKind is not (JsonValueKind.String or JsonValueKind.Number or JsonValueKind.True or JsonValueKind.False)) return false;
                 }
                 for (var imageIndex = 1; imageIndex <= 10; imageIndex++)
                 {
