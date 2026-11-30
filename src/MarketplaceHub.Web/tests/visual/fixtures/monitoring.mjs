@@ -175,7 +175,7 @@ const comparisonRuns = [
   comparisonRun('cmp-ty-old', 'TRENDYOL', 'RUNNING', { pages: 4, total: 1013, read: 1180 })
 ]
 const comparisonOptions = Object.keys(names).map(code => ({ connectionId: connectionIds[code], connectionName: names[code], platformCode: code, running: false,
-  fields: [{ field: 'STOCK', label: 'Stok', available: code === 'TRENDYOL', unavailableText: code === 'TRENDYOL' ? null : 'Bu pazaryeri bu alan için henüz karşılaştırılamıyor.' }] }))
+  fields: [{ field: 'STOCK', label: 'Stok', available: true, unavailableText: null }] }))
 const comparisonRow = (index, outcome, panel, marketplace, extra = {}) => {
   const difference = panel != null && marketplace != null ? marketplace - panel : null
   return {
