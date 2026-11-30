@@ -42,7 +42,6 @@ const MarketplaceComparison = lazy(() => import('./MarketplaceComparison'))
 const JobChanges = lazy(() => import('./JobChanges'))
 // A model's colour cards of one send as one row (JobModelGroupRows), loaded the first time the list holds one.
 const JobModelGroupRows = lazy(() => import('./JobModelGroupRows'))
-const JobModelGroupDialog = lazy(() => import('./JobModelGroupDialog'))
 
 // E-Faturam is the invoicing provider; every other code is a marketplace.
 const jobPlatformLabel = (code: string) => code === 'TRENDYOL_EFATURAM' ? platformDisplayNames.TRENDYOL_EFATURAM : marketplacePlatformLabel(code)
@@ -334,19 +333,16 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
   </DialogSurface></div></>
 }
 
-// What the model row's window shows of one colour card (JobModelGroupDialog): the list row's own state, attempts and time.
-function jobModelCardView(job: JobSummary) {
-  const time = formatJobTime(job.createdAt)
-  return { id: job.id, tone: jobStateTone(job), label: jobStateLabel(job), externalId: job.externalId, errorText: job.lastErrorSummary, attempts: jobAttemptsText(job), time: time.time, day: time.day, note: isContinuingJob(job) ? 'sıradaki pencere okunuyor' : queuedWait(job) ? queuedWait(job)!.line : job.attemptCount > 0 ? `son deneme ${jobAttemptDuration(job)}` : 'çalışma başlamadı', correlationId: job.correlationId }
-}
-
-// One job of the list.
-function JobListRow({ job, onOpen }: { job: JobSummary; onOpen: (id: string) => void }) {
+// One job of the list; a colour card inside a model row names its colour and variants instead of the job type.
+function JobListRow({ job, onOpen, card }: { job: JobSummary; onOpen: (id: string) => void; card?: { colour: string; variantCount: number | null | undefined } }) {
   const presentation = jobPresentation(job.jobType, job.resource)
   const time = formatJobTime(job.createdAt)
   const typeDescriptionId = `job-type-description-${job.id}`
-  return <tr className="jobs-reference-row" aria-describedby={typeDescriptionId} onClick={() => onOpen(job.id)} tabIndex={0} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen(job.id) } }}>
-    <td><div className="jobs-reference-type"><span className="jobs-reference-type-icon" aria-hidden="true"><JobsIcon name={presentation.icon} /></span><span className="jobs-reference-type-content"><strong>{jobTitle(job.jobType, job.marketplace, job.resource)}</strong><small>{jobSubtitle(job.jobType, job.resource)}{job.externalId ? ` · ${job.externalId}` : ''}{job.batchCount > 1 ? ` · ${job.batchCount} kayıt birlikte` : ''}</small><span id={typeDescriptionId} className="jobs-reference-type-tooltip" role="tooltip">{presentation.description}</span></span></div></td>
+  const cardLine = card ? [card.variantCount != null ? `${card.variantCount} Varyant` : null, job.externalId].filter(Boolean).join(' · ') : ''
+  return <tr className={`jobs-reference-row${card ? ' jobs-model-card-row' : ''}`} aria-describedby={typeDescriptionId} onClick={() => onOpen(job.id)} tabIndex={0} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onOpen(job.id) } }}>
+    <td><div className="jobs-reference-type"><span className="jobs-reference-type-icon" aria-hidden="true"><JobsIcon name={presentation.icon} /></span><span className="jobs-reference-type-content">{card
+      ? <><strong>{card.colour}</strong><small>{cardLine || jobSubtitle(job.jobType, job.resource)}</small></>
+      : <><strong>{jobTitle(job.jobType, job.marketplace, job.resource)}</strong><small>{jobSubtitle(job.jobType, job.resource)}{job.externalId ? ` · ${job.externalId}` : ''}{job.batchCount > 1 ? ` · ${job.batchCount} kayıt birlikte` : ''}</small></>}<span id={typeDescriptionId} className="jobs-reference-type-tooltip" role="tooltip">{presentation.description}</span></span></div></td>
     <td><span className={`jobs-reference-status ${jobStateTone(job)}`}><JobStateGlyph tone={jobStateTone(job)} />{jobStateLabel(job)}</span></td>
     <td className="jobs-reference-attempt">{jobAttemptsText(job)}</td>
     <td><div className="jobs-reference-time"><strong>{time.time}</strong><small>{time.day} · {isContinuingJob(job) ? 'sıradaki pencere okunuyor' : queuedWait(job) ? queuedWait(job)!.line : job.attemptCount > 0 ? `son deneme ${jobAttemptDuration(job)}` : 'çalışma başlamadı'}</small></div></td>
@@ -427,8 +423,8 @@ export function JobsPage({ me }: { me: Me }) {
   const cardFilterCount = [platforms.length > 0, Boolean(direction), Boolean(status), timeRange !== '24h'].filter(Boolean).length
   const [selectedId, setSelectedId] = useState<string | null>(null)
   // The model rows opened to list their cards (by group key): a refresh keeps them open.
-  // The model row whose window is open (one at a time); the window lists that row's colour cards.
-  const [openGroupKey, setOpenGroupKey] = useState<string | null>(null)
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set())
+  const toggleGroup = (key: string) => setOpenGroups(current => { const next = new Set(current); if (!next.delete(key)) next.add(key); return next })
   // A job opened from an API Sağlık detail window opens over that window, which stays open underneath.
   const [jobOverDialog, setJobOverDialog] = useState(false)
   const [feedback, setFeedback] = useState<{ message: string; tone: 'success' | 'danger' | 'info' | 'warning'; context?: NotificationContext } | null>(null)
@@ -581,7 +577,6 @@ export function JobsPage({ me }: { me: Me }) {
   const filteredJobCount = useMemo(() => filtered.reduce((total, row) => total + rowJobs(row).length, 0), [filtered])
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const currentPage = Math.min(pageNumber, totalPages)
-  const openGroup = openGroupKey ? filtered.find(row => row.modelGroup?.key === openGroupKey) : undefined
   const pageJobs = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize)
   const moreOnServer = Boolean(list.hasNextPage)
   // A ?sayfa=N link: read server pages until page N has rows (or the server has no more).
@@ -664,7 +659,7 @@ export function JobsPage({ me }: { me: Me }) {
         <div className="jobs-reference-table-scroll"><table className="jobs-reference-table"><thead><tr><th>İşlem Türü</th><th>Durum</th><th>Deneme</th><th>Zaman</th><th>Correlation ID</th></tr></thead><tbody>
           {pageJobs.map(row => row.modelGroup
             // Until the model row's code arrives, its newest job shows as a plain row.
-            ? <Suspense key={row.modelGroup.key} fallback={<JobListRow job={row} onOpen={setSelectedId} />}><JobModelGroupRows group={row.modelGroup} onOpen={setOpenGroupKey} title={jobTitle(row.jobType, row.marketplace, row.resource)} attempts={jobAttemptsText(row)} time={formatJobTime(row.createdAt)} correlationId={row.correlationId} /></Suspense>
+            ? <Suspense key={row.modelGroup.key} fallback={<JobListRow job={row} onOpen={setSelectedId} />}><JobModelGroupRows group={row.modelGroup} open={openGroups.has(row.modelGroup.key)} onToggle={toggleGroup} title={jobTitle(row.jobType, row.marketplace, row.resource)} attempts={jobAttemptsText(row)} time={formatJobTime(row.createdAt)} correlationId={row.correlationId} renderCard={(job, colour, variantCount) => <JobListRow key={job.id} job={job as JobSummary} onOpen={setSelectedId} card={{ colour, variantCount }} />} /></Suspense>
             : <JobListRow key={row.id} job={row} onOpen={setSelectedId} />)}
           {filtered.length === 0 && <tr><td className="jobs-reference-empty" colSpan={5}><ListEmptyState icon="jobs" noun="İşlem" hasActiveFilters={cardFilterCount > 0 || search.trim() !== '' || statusChips.length > 0 || moreOnServer} onClear={clearFilters} filteredHint={moreOnServer ? 'Yüklenen kayıtlarda eşleşen işlem yok. Daha eski işlemler için Daha Fazla Yükle’ye basın.' : 'Seçili kategori ve filtrelerle eşleşen işlem yok.'} emptyHint="Pazaryeriyle yapılan okuma ve gönderim işleri burada listelenir." /></td></tr>}
         </tbody></table></div>
@@ -672,7 +667,6 @@ export function JobsPage({ me }: { me: Me }) {
       </>}
       </>}
     </div>
-     {openGroup?.modelGroup && <Suspense fallback={null}><JobModelGroupDialog group={openGroup.modelGroup} title={jobTitle(openGroup.jobType, openGroup.marketplace, openGroup.resource)} describe={job => jobModelCardView(job as JobSummary)} onOpenJob={id => { setJobOverDialog(true); setSelectedId(id) }} onClose={() => setOpenGroupKey(null)} /></Suspense>}
      {selectedId && <JobDetailDrawer key={selectedId} selected={selected} detail={detail} selectedIsRunning={Boolean(selectedIsRunning)} elevated={elevated} retryable={retryable} cancellable={cancellable} action={action} oneTimeInvoiceDelivery={oneTimeInvoiceDelivery} overDialog={jobOverDialog} onClose={() => { setSelectedId(null); setJobOverDialog(false) }} onOpenJob={setSelectedId} />}
      {feedback && <NoticeToast key={`${feedback.tone}:${feedback.message}`} kind={feedback.tone === 'danger' ? 'error' : feedback.tone} title={feedback.context?.title} message={feedback.message} onClose={() => setFeedback(null)} durationMs={5500} />}
   </section>

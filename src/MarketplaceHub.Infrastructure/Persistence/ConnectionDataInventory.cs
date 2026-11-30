@@ -23,7 +23,7 @@ public static class ConnectionDataInventory
         "catalog.product_change_entries",
         "inventory.channel_offers", "inventory.channel_inventory_observations",
         "catalog.marketplace_comparison_runs",
-        "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs", "integration.price_stock_send_log",
+        "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs",
         "integration.sync_cursors", "integration.connection_backoffs",
         "integration.reference_snapshots", "integration.reference_items",
         "integration.marketplace_question_sync_states", "integration.marketplace_finance_sync_states",
@@ -31,7 +31,7 @@ public static class ConnectionDataInventory
 
     public static readonly IReadOnlyList<string> Kept =
     [
-        "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies",
+        "integration.platform_credentials", "integration.platform_capabilities", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules",
         "integration.webhook_subscriptions", "billing.invoice_policies",
         "inventory.connection_location_mappings", "inventory.connection_inventory_policies",
         "sales.cargo_provider_mappings",
