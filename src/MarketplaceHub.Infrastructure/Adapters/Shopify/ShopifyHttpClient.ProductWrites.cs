@@ -431,6 +431,16 @@ public sealed partial class ShopifyHttpClient
         "shopify-completed:" + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(lines))
         + (mediaIssue is null ? "" : "|" + Convert.ToBase64String(Encoding.UTF8.GetBytes(mediaIssue)));
 
+    // The line results a Shopify operation id carries (it holds the whole answer of the send); null when the id is not one of
+    // Shopify's or cannot be read. No call is made: the send log repair reads the answer the job stored.
+    internal static IReadOnlyList<RemoteOperationLine>? DecodeCompletedLines(string? externalOperationId)
+    {
+        const string prefix = "shopify-completed:";
+        if (externalOperationId is null || !externalOperationId.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        try { return JsonSerializer.Deserialize<List<RemoteOperationLine>>(Encoding.UTF8.GetString(Convert.FromBase64String(externalOperationId[prefix.Length..].Split('|')[0]))); }
+        catch (Exception exception) when (exception is FormatException or JsonException or ArgumentException) { return null; }
+    }
+
     internal static string? RequestedMetafield(JsonObject input, string key) => input["metafields"] is JsonArray metafields
         ? metafields.Where(item => string.Equals(item?["key"]?.GetValue<string>(), key, StringComparison.Ordinal))
             .Select(item => item?["value"]?.GetValue<string>())

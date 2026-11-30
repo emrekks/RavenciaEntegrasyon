@@ -56,23 +56,27 @@ internal static class PriceStockSendLogRecorder
     }
 
     // The open rows of a polled request, tracked, so the poll's own save writes their outcomes with the offers.
-    public static async Task<PendingSendLog> PendingAsync(AppDbContext db, Guid tenantId, Guid jobId, string externalRequestId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        new(await db.PriceStockSendLogs
-            .Where(x => x.TenantId == tenantId && x.JobId == jobId && x.ExternalRequestId == externalRequestId && x.Result == PriceStockSendResults.Submitted)
+    public static async Task<PendingSendLog> PendingAsync(AppDbContext db, Guid tenantId, Guid jobId, string externalRequestId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var key = PriceStockSendLogPolicy.RequestKey(externalRequestId); var legacy = PriceStockSendLogPolicy.LegacyRequestKey(externalRequestId);
+        return new(key is null ? new List<PriceStockSendLog>() : await db.PriceStockSendLogs
+            .Where(x => x.TenantId == tenantId && x.JobId == jobId && (x.ExternalRequestId == key && x.Result == PriceStockSendResults.Submitted || x.Result == PriceStockSendResults.Unknown && x.ErrorCode == PriceStockSendResults.UnrecordedCode && (x.ExternalRequestId == key || x.ExternalRequestId == legacy)))
             .ToListAsync(cancellationToken), now);
+    }
 
     // One outcome for every open row of a polled request, written at once (the poll ends without saving anything else).
     public static Task<int> SettleAllAsync(AppDbContext db, Guid tenantId, Guid jobId, string? externalRequestId, string result, string? errorCode, string? errorMessage, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(externalRequestId)) return Task.FromResult(0);
+        var key = PriceStockSendLogPolicy.RequestKey(externalRequestId); var legacy = PriceStockSendLogPolicy.LegacyRequestKey(externalRequestId);
+        if (key is null) return Task.FromResult(0);
         var settled = new PriceStockSendLog { PlatformCode = "", Barcode = "", Currency = "", Trigger = "", Result = PriceStockSendResults.Submitted };
         PriceStockSendLogPolicy.Settle(settled, result, errorCode, errorMessage, now);
         return db.PriceStockSendLogs
-            .Where(x => x.TenantId == tenantId && x.JobId == jobId && x.ExternalRequestId == externalRequestId && x.Result == PriceStockSendResults.Submitted)
+            .Where(x => x.TenantId == tenantId && x.JobId == jobId && (x.ExternalRequestId == key && x.Result == PriceStockSendResults.Submitted || x.Result == PriceStockSendResults.Unknown && x.ErrorCode == PriceStockSendResults.UnrecordedCode && (x.ExternalRequestId == key || x.ExternalRequestId == legacy)))
             .ExecuteUpdateAsync(set => set
                 .SetProperty(x => x.Result, settled.Result)
                 .SetProperty(x => x.ErrorCode, settled.ErrorCode)
-                .SetProperty(x => x.ErrorMessage, x => settled.ErrorMessage ?? x.ErrorMessage)
+                .SetProperty(x => x.ErrorMessage, x => settled.ErrorMessage ?? (x.Result == PriceStockSendResults.Submitted ? x.ErrorMessage : null))
                 .SetProperty(x => x.CompletedAt, settled.CompletedAt), cancellationToken);
     }
 }
