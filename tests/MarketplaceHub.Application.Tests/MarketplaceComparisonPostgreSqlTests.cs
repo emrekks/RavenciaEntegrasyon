@@ -81,10 +81,64 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id));
         var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id);
         Assert.Equal((JobPriorityPolicy.Recovery, MarketplaceComparisonPolicy.Trigger), (job.Priority, job.TriggerType));
-        // A field the marketplace cannot give is refused, never guessed.
-        var hepsiburada = await Seed("HEPSIBURADA");
-        var refused = await new MarketplaceComparisonService(db, new MovableClock(Start)).StartAsync(hepsiburada.Tenant.Id, null, new([hepsiburada.Connection.Id], [MarketplaceComparisonFields.Stock]), "key-3", "test", CancellationToken.None);
+        // A field no marketplace gives yet is refused, never guessed.
+        var refused = await new MarketplaceComparisonService(db, new MovableClock(Start)).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], ["SALE_PRICE"]), "key-3", "test", CancellationToken.None);
         Assert.Equal("VALIDATION_FAILED", refused.Error!.Code);
+    }
+
+    [PostgreSqlFact]
+    public async Task Several_marketplaces_selected_start_one_run_each()
+    {
+        var seed = await Seed("HEPSIBURADA");
+        var connectionIds = new List<Guid> { seed.Connection.Id };
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var platform in new[] { "N11", "PAZARAMA", "PTTAVM", "SHOPIFY" })
+            {
+                var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = $"{platform} mağaza", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+                db.PlatformConnections.Add(connection);
+                connectionIds.Add(connection.Id);
+            }
+            await db.SaveChangesAsync();
+        }
+        await using var check = fixture.CreateContext();
+        var started = await new MarketplaceComparisonService(check, new MovableClock(Start)).StartAsync(seed.Tenant.Id, null, new([.. connectionIds], [MarketplaceComparisonFields.Stock]), "multi", "test", CancellationToken.None);
+        Assert.True(started.Succeeded, started.Error?.Message);
+        Assert.Equal(connectionIds.Order().ToArray(), started.Value!.Runs.Select(x => x.ConnectionId).Order().ToArray());
+        Assert.Equal(5, await check.IntegrationJobs.CountAsync(x => x.TenantId == seed.Tenant.Id && x.JobType == MarketplaceJobTypes.MarketplaceComparison));
+    }
+
+    [PostgreSqlFact]
+    public async Task Hepsiburada_compares_the_hb_sku_listing_and_names_what_its_send_skips_or_cannot_see()
+    {
+        var seed = await Seed("HEPSIBURADA");
+        var clock = new MovableClock(Start);
+        await using (var db = fixture.CreateContext())
+        {
+            // Higher and Safety carry a verified merchantSku + hbSku pair; Safety is fulfilled by Hepsiburada. Lower's link has
+            // no hbSku (its id is the barcode): Hepsiburada's stock send skips it.
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.Higher.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalId, "HBCV0000HIGHER"));
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.Safety.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalId, "HBCV0000SAFETY").SetProperty(x => x.FulfilledByMarketplace, true));
+        }
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            // The same merchantSku also listed under another hbSku: the hbSku the send writes to is the compared one.
+            RemoteCoded("HBCV0000OTHER", "SC-HIGHER", null, 9m),
+            RemoteCoded("HBCV0000HIGHER", "SC-HIGHER", seed.Higher.Barcode, 2m),
+            RemoteCoded("HBCV0000SAFETY", "SC-SAFETY", seed.Safety.Barcode, 4m),
+            Remote(seed.Lower.Barcode!, 3m)
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        var higher = rows.Single(x => x.VariantId == seed.Higher.Id && x.Outcome != MarketplaceComparisonOutcomes.SecondListing);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, MarketplaceComparisonDirections.MarketplaceHigher, "HBCV0000HIGHER"), (higher.Outcome, higher.Direction, higher.ExternalCode));
+        Assert.Equal("HBCV0000OTHER", rows.Single(x => x.VariantId == seed.Higher.Id && x.Outcome == MarketplaceComparisonOutcomes.SecondListing).ExternalCode);
+        var safety = rows.Single(x => x.VariantId == seed.Safety.Id);
+        Assert.Equal((MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonNotes.MarketplaceFulfilled), (safety.Outcome, safety.Note));
+        var lower = rows.Single(x => x.VariantId == seed.Lower.Id);
+        Assert.Equal((MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonNotes.HepsiburadaLinkUnverified), (lower.Outcome, lower.Note));
     }
 
     [PostgreSqlFact]

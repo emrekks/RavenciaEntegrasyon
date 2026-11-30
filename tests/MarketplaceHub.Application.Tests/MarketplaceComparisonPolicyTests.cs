@@ -48,6 +48,19 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.Equal(MarketplaceComparisonNotes.MarketplaceFulfilled, MarketplaceComparisonJob.UnreadableStockNote("N11", plain, true, false));
         var twoLocations = plain with { InventoryLevels = [new("L1", null, 1, "{}"), new("L2", null, 2, "{}")] };
         Assert.Equal(MarketplaceComparisonNotes.MultiLocation, MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", twoLocations, null, false));
+        // Shopify's catalog total is compared only when the read names the single location the send writes to.
+        Assert.Equal(MarketplaceComparisonNotes.ShopifyLocationUnknown, MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", plain, null, false));
+        Assert.Null(MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", plain with { InventoryLevels = [new("L1", null, 10, "{}")] }, null, false));
+    }
+
+    [Fact]
+    public void Hepsiburada_skips_a_link_without_a_verified_merchant_sku_and_hb_sku()
+    {
+        Assert.Null(MarketplaceComparisonJob.PlatformSkipNote("HEPSIBURADA", ("HBC00001ABCDE", "MS-1")));
+        Assert.Equal(MarketplaceComparisonNotes.HepsiburadaLinkUnverified, MarketplaceComparisonJob.PlatformSkipNote("HEPSIBURADA", ("HBC00001ABCDE", null)));
+        Assert.Equal(MarketplaceComparisonNotes.HepsiburadaLinkUnverified, MarketplaceComparisonJob.PlatformSkipNote("HEPSIBURADA", ("MS-1", "MS-1")));
+        Assert.Null(MarketplaceComparisonJob.PlatformSkipNote("HEPSIBURADA", null));
+        Assert.Null(MarketplaceComparisonJob.PlatformSkipNote("N11", ("MS-1", null)));
     }
 
     [Theory]
@@ -63,11 +76,14 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.Equal((decimal)expected, PanelStockExpectation.Quantity(platform, (decimal)available, (decimal)safety));
 
     [Fact]
-    public void Slice_one_compares_the_stock_on_trendyol_only()
+    public void The_stock_compares_on_every_marketplace_and_nothing_else_yet()
     {
-        Assert.True(MarketplaceComparisonFields.Available("TRENDYOL", MarketplaceComparisonFields.Stock));
-        foreach (var platform in new[] { "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY" })
-            Assert.False(MarketplaceComparisonFields.Available(platform, MarketplaceComparisonFields.Stock));
+        foreach (var platform in new[] { "TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY" })
+        {
+            Assert.True(MarketplaceComparisonFields.Available(platform, MarketplaceComparisonFields.Stock));
+            Assert.False(MarketplaceComparisonFields.Available(platform, "SALE_PRICE"));
+        }
+        Assert.False(MarketplaceComparisonFields.Available("AMAZON", MarketplaceComparisonFields.Stock));
     }
 
     [Fact]
@@ -97,11 +113,25 @@ public sealed class MarketplaceComparisonPolicyTests
     public void The_compared_listing_is_the_one_the_send_addresses_then_one_not_archived()
     {
         var own = new RemoteCatalogVariant("869", "SKU", "869", null, new Dictionary<string, string>(), false, 1, 1, 20, 1, "TRY", "{}");
-        Assert.Equal(3, MarketplaceComparisonJob.PrimaryRank(own, ("869", "869")));
-        Assert.Equal(2, MarketplaceComparisonJob.PrimaryRank(own with { Archived = true }, ("869", "869")));
-        Assert.Equal(1, MarketplaceComparisonJob.PrimaryRank(own with { ExternalVariantId = "OLD", Barcode = null }, ("869", "869")));
-        Assert.Equal(0, MarketplaceComparisonJob.PrimaryRank(own with { ExternalVariantId = "OLD", Barcode = null, Archived = true }, ("869", "869")));
+        Assert.Equal(3, MarketplaceComparisonJob.PrimaryRank("TRENDYOL", own, ("869", null, "869")));
+        Assert.Equal(2, MarketplaceComparisonJob.PrimaryRank("TRENDYOL", own with { Archived = true }, ("869", null, "869")));
+        Assert.Equal(1, MarketplaceComparisonJob.PrimaryRank("TRENDYOL", own with { ExternalVariantId = "OLD", Barcode = null, Sku = "" }, ("869", null, "869")));
+        Assert.Equal(0, MarketplaceComparisonJob.PrimaryRank("TRENDYOL", own with { ExternalVariantId = "OLD", Barcode = null, Sku = "", Archived = true }, ("869", null, "869")));
     }
+
+    [Theory]
+    // Each send's address: Hepsiburada the hbSku (the link's id), n11 the stock code, PTT AVM and Shopify the link's id,
+    // Pazarama the barcode. A listing that shares only another code is not the send's.
+    [InlineData("HEPSIBURADA", "HBC1", "MS-1", "869", "HBC1", "MS-9", "000", 3)]
+    [InlineData("HEPSIBURADA", "HBC1", "MS-1", "869", "HBC9", "MS-1", "869", 1)]
+    [InlineData("N11", "555", "STK-1", null, "777", "stk-1", null, 3)]
+    [InlineData("N11", "555", "STK-1", null, "555", "STK-9", null, 1)]
+    [InlineData("PTTAVM", "PT1", null, "869", "PT1", "", "000", 3)]
+    [InlineData("PAZARAMA", "PZ1", null, "869", "PZ9", "", "869", 3)]
+    [InlineData("SHOPIFY", "gid://shopify/ProductVariant/1", "SKU", "869", "gid://shopify/ProductVariant/2", "SKU", "869", 1)]
+    public void Each_marketplace_compares_the_listing_its_stock_send_addresses(string platform, string linkId, string? linkSku, string? linkBarcode, string variantId, string sku, string? barcode, int expected) =>
+        Assert.Equal(expected, MarketplaceComparisonJob.PrimaryRank(platform,
+            new RemoteCatalogVariant(variantId, sku, barcode, null, new Dictionary<string, string>(), false, 1, 1, 20, 1, "TRY", "{}"), (linkId, linkSku, linkBarcode)));
 
     [Fact]
     public void Passive_offers_show_both_values_in_their_own_group()
