@@ -122,9 +122,13 @@ internal sealed class PriceStockService(
                 if (!policyOpen)
                     return JobExecutionResult.Blocked("EXTERNAL_WRITE_POLICY_DISABLED", writePolicy == MarketplaceExternalWritePolicies.Stock ? "Stok dış yazma akışı kapalı; pazar yeri isteği gönderilmedi." : "Fiyat dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.");
             }
+            // A stock resend the owner started (StockResendPolicy) takes the automatic send's order guard (decision C): an
+            // order placed before it is taken off the panel stock before the absolute number goes out.
+            var resend = payload.ResendVariantIds is { Count: > 0 } resendIds ? resendIds : null;
+            if (resend is not null && await OrderFreshnessWaitAsync(tenantId, connectionId, job.Id, cancellationToken) is { } orderWait) return orderWait;
             var current = hepsiburadaStageManual
                 ? await new PriceInventoryComposer(db).BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
-                : await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock);
+                : await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend);
             if (!current.Succeeded)
             {
                 if (current.Error!.Code == "NO_EXTERNAL_CHANGES") return JobExecutionResult.Success();
@@ -138,7 +142,14 @@ internal sealed class PriceStockService(
             // Offers without a MAIN stock row are left out of the request; they stay visible as an issue.
             if (current.Value!.MissingInventorySkus.Count > 0)
                 await RecordIssue(tenantId, $"price-inventory-inventory-required:{connectionId:N}", "INVENTORY_REQUIRED", PriceInventoryComposer.MissingInventoryMessage(current.Value.MissingInventorySkus), cancellationToken);
-            if (!string.Equals(current.Value!.PayloadHash, payload.PayloadHash, StringComparison.Ordinal)) return JobExecutionResult.Blocked("PRICE_INVENTORY_SUPERSEDED", "Fiyat veya stok yeni bir sürüme geçti; eski payload uzak sisteme gönderilmedi.");
+            if (!string.Equals(current.Value!.PayloadHash, payload.PayloadHash, StringComparison.Ordinal))
+            {
+                if (resend is null) return JobExecutionResult.Blocked("PRICE_INVENTORY_SUPERSEDED", "Fiyat veya stok yeni bir sürüme geçti; eski payload uzak sisteme gönderilmedi.");
+                // A resend sends the panel's stock as it is now: an order deducted while it waited changes the quantity, and
+                // the request is rebuilt for the same variants instead of being dropped.
+                payload = payload with { PayloadHash = current.Value.PayloadHash, PayloadJson = current.Value.PayloadJson, Lines = current.Value.Lines };
+                job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
+            }
             // Price and stock are sent as absolute values (Shopify sets stock against the quantity it reads
             // first), and the payload is the current one (checked above). A send whose outcome is unknown,
             // for example cut off by a deploy, is therefore sent again instead of waiting for review.
@@ -427,7 +438,8 @@ internal sealed class PriceStockService(
             // while it still names the version the line was built from.
             var priceStill = priceCurrent(line);
             var stockStill = stockCurrent(line);
-            if (priceOk && priceStill) offer.LastPriceHash = line.PriceHash;
+            // A price held back (a stock resend) was not sent: its mark stays.
+            if (priceOk && priceStill && !line.PriceHeld) offer.LastPriceHash = line.PriceHash;
             if (stockOk && stockStill) offer.LastStockProjectionVersion = line.ProjectionVersion;
             if (priceOk || stockOk) offer.Version++;
             var taken = line with { PriceOmitted = line.PriceOmitted || !priceOk, QuantityOmitted = line.QuantityOmitted || !stockOk };

@@ -176,6 +176,10 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // Toplu Değer Ata rewrites one field across whole models at once: the owner's and administrators'.
             case "products" when segments.Length == 4 && last == "bulk-field":
                 return ElevatedRoles;
+            // "Stoğu Pazaryerlerine Yeniden Gönder" writes the panel stock to every marketplace whatever was sent before:
+            // the owner's and administrators', its preview too (POST products/stock-resend, products/stock-resend/preview).
+            case "products" when segments.Length is 4 or 5 && segments[3].Equals("stock-resend", StringComparison.OrdinalIgnoreCase):
+                return ElevatedRoles;
             // Where the off-site backup goes (the age key, the Google account and OAuth client, the folder) decides who can
             // read a copy of the whole database and its encryption keys: the owner's alone. Testing the connection and
             // "Şimdi Gönder" change nothing of that and stay with the administrators.

@@ -69,6 +69,7 @@ internal static class JobChangesExportRows
         ["STOCK_CHANGE"] = "Stok Değişikliği",
         ["RECONCILE"] = "Uzlaştırma",
         ["PANEL_SEND"] = "Panelden Gönderim",
+        ["RESEND"] = "Yeniden Gönderim",
         ["AUTOMATIC"] = "Otomatik"
     };
 

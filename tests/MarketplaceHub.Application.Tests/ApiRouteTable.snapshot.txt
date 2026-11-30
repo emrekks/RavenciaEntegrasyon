@@ -233,6 +233,8 @@ POST   /api/v1/products/bulk-field | gate=Elevated | sameOrigin=no | anon=401 AU
 POST   /api/v1/products/bulk-publication-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/products/bulk-status | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/products/delete-preview | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 BULK_PRODUCT_LIMIT | ownerIfMatch=422 BULK_PRODUCT_LIMIT
+POST   /api/v1/products/stock-resend | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+POST   /api/v1/products/stock-resend/preview | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VALIDATION_FAILED | ownerIfMatch=422 VALIDATION_FAILED
 GET    /api/v1/products/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/products/transfer/apply | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/products/transfer/export.xlsx | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

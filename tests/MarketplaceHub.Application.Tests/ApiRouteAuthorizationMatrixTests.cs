@@ -267,6 +267,8 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/products/bulk-field Elevated",
         "POST   /api/v1/products/bulk-publication-jobs Operations",
         "POST   /api/v1/products/bulk-status Operations",
+        "POST   /api/v1/products/stock-resend Elevated",
+        "POST   /api/v1/products/stock-resend/preview Elevated",
         "POST   /api/v1/products/delete-preview Operations",
         "GET    /api/v1/products/summary SignedIn",
         "POST   /api/v1/products/update-preview Operations",

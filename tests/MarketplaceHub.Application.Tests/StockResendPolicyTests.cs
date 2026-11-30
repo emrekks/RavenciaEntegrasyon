@@ -1,0 +1,55 @@
+using System.Text.Json;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// The rules of "Stoğu Pazaryerlerine Yeniden Gönder" that need no database (StockResendPolicy).
+public sealed class StockResendPolicyTests
+{
+    [Theory]
+    [InlineData("TRENDYOL", false, true)]
+    [InlineData("HEPSIBURADA", false, true)]
+    [InlineData("SHOPIFY", false, true)]
+    [InlineData("N11", false, false)]
+    [InlineData("PAZARAMA", false, false)]
+    [InlineData("PTTAVM", true, false)]
+    public void OnlyPttAvmSendsThePriceWithTheStock(string platform, bool sendsPrice, bool holdsInRequest)
+    {
+        Assert.Equal(sendsPrice, StockResendPolicy.SendsPrice(platform));
+        Assert.Equal(holdsInRequest, StockResendPolicy.HoldsPriceInRequest(platform));
+    }
+
+    [Fact]
+    public void TheResendTriggerIsKnownAndKeptByTheSendLog()
+    {
+        Assert.Contains(PriceStockSendTriggers.Resend, PriceStockSendTriggers.All);
+        Assert.Equal(PriceStockSendTriggers.Resend, PriceStockSendTriggers.ForJob(PriceStockSendTriggers.Resend, manual: false, automatic: true, userTriggered: true, singleVariant: false));
+    }
+
+    [Fact]
+    public void ARequestsDedupKeysShareItsPrefixAndNoOtherRequestsOnes()
+    {
+        var connection = Guid.NewGuid();
+        Assert.StartsWith(StockResendPolicy.RequestPrefix("aaaa"), StockResendPolicy.DedupKey("aaaa", connection), StringComparison.Ordinal);
+        Assert.DoesNotContain(StockResendPolicy.RequestPrefix("aaab"), StockResendPolicy.DedupKey("aaaa", connection), StringComparison.Ordinal);
+        Assert.StartsWith(StockResendPolicy.DedupPrefix, StockResendPolicy.DedupKey("aaaa", connection), StringComparison.Ordinal);
+    }
+
+    // A job of every other send carries no resend list: its payload JSON stays as it was before the field existed.
+    [Fact]
+    public void AnOrdinaryJobPayloadCarriesNoResendField()
+    {
+        var payload = new PriceInventoryJobPayload(Guid.NewGuid(), Guid.NewGuid(), "SUBMIT", "h", "{}", [], null, null);
+        Assert.DoesNotContain("ResendVariantIds", JsonSerializer.Serialize(payload), StringComparison.Ordinal);
+        var resend = payload with { ResendVariantIds = [Guid.NewGuid()] };
+        Assert.Contains("ResendVariantIds", JsonSerializer.Serialize(resend), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheCapsAndTheWarningAreTheOnesTheOwnerWasShown()
+    {
+        Assert.Equal(50, StockResendPolicy.MaxModels);
+        Assert.Equal(1000, StockResendPolicy.MaxVariants);
+        Assert.Equal("Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur.", StockResendPolicy.Warning);
+    }
+}

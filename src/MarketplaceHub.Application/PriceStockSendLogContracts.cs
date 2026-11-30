@@ -34,8 +34,10 @@ public static partial class PriceStockSendTriggers
     public const string Reconcile = "RECONCILE";
     public const string PanelSend = "PANEL_SEND";
     public const string Automatic = "AUTOMATIC";
+    // "Stoğu Pazaryerlerine Yeniden Gönder": the owner sent the panel's stock of chosen models again (StockResendPolicy).
+    public const string Resend = "RESEND";
 
-    public static readonly IReadOnlyList<string> All = [Order, ManualStock, PriceEdit, StockImport, StockChange, Reconcile, PanelSend, Automatic];
+    public static readonly IReadOnlyList<string> All = [Order, ManualStock, PriceEdit, StockImport, StockChange, Reconcile, PanelSend, Automatic, Resend];
 
     // The trigger of an automatic dispatch, read from the source event id the outbox queued it with: "manual:" (a stock
     // edit or transfer), "price:" (a price edit), "catalog-stock:" (stock read from a marketplace catalog) and an order
