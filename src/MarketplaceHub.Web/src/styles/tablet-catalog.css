@@ -70,7 +70,7 @@
   html body .app-shell.stitch-shell main .product-add-page .product-basics-grid > * { grid-column: auto; min-width: 0; }
   html body .app-shell.stitch-shell main .product-add-page .product-basics-grid > .product-title-field { grid-column: span 3; }
   html body .app-shell.stitch-shell main .product-add-page .product-basics-grid > .product-category-field { grid-column: span 2; }
-  html body .app-shell.stitch-shell main .product-add-page .product-basics-grid > :is(.product-identifiers-grid, .wide, .product-description-field) { grid-column: 1 / -1; }
+  html body .app-shell.stitch-shell main .product-add-page .product-basics-grid > :is(.product-identifiers-grid) { grid-column: 1 / -1; }
 
   /* Variants: two lines per variant instead of a 1166px sideways table. Line one: number, the full option name and
      the row buttons; line two: Barkod, Stok Kodu, Stok, Fiyat, Maliyet, Liste Fiyatı under one header row. */

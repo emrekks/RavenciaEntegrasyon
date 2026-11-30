@@ -108,7 +108,7 @@ export function CategoryAttributeMappingPanel({
 
   return <section className="panel product-step-card product-category-mapping-card">
     <div className="editor-section-title">
-      <span>4</span>
+      <span>5</span>
       <div>
         <h2>Kategori Özellikleri</h2>
         {categoryLabel ? <p>Seçili kategori: {categoryLabel}</p> : null}

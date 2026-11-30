@@ -68,7 +68,7 @@ public sealed class HepsiburadaAdapterTests
     [Fact]
     public void ProductUpdateEndpointAndPayloadRequireUniqueMerchantAndHepsiburadaSkus()
     {
-        const string valid = """{"merchantId":"merchant-17","items":[{"hbSku":"HB-1","merchantSku":"SKU-ONE","productName":"Ürün","productDescription":"Açıklama","barcode":"4006381333931","attributes":{"attribute-11":"Mavi"},"image1":"https://cdn.example.com/new.jpg"}]}""";
+        const string valid = """{"merchantId":"merchant-17","items":[{"hbSku":"HB-1","merchantSku":"SKU-ONE","productName":"Ürün","productDescription":"Açıklama","barcode":"4006381333931","attributes":{"renk_variant_property":"Mavi","00000Z9":"Akrilik","Boy":"Standart"},"image1":"https://cdn.example.com/new.jpg"}]}""";
 
         Assert.Equal("/ticket-api/api/integrator/import?version=1", HepsiburadaHttpClient.ProductUpdateUpload());
         Assert.Equal("/ticket-api/api/integrator/status/trace%2F1?version=1&page=2&size=100", HepsiburadaHttpClient.ProductUpdateStatus("trace/1", 2, 100));
@@ -76,6 +76,8 @@ public sealed class HepsiburadaAdapterTests
         Assert.False(HepsiburadaHttpClient.ValidProductUpdatePayload(valid, "other-merchant"));
         Assert.False(HepsiburadaHttpClient.ValidProductUpdatePayload(valid.Replace("\"hbSku\":\"HB-1\"", "\"hbSku\":\" \"", StringComparison.Ordinal), "merchant-17"));
         Assert.False(HepsiburadaHttpClient.ValidProductUpdatePayload(valid.Replace("https://cdn.example.com/new.jpg", "http://cdn.example.com/new.jpg", StringComparison.Ordinal), "merchant-17"));
+        Assert.False(HepsiburadaHttpClient.ValidProductUpdatePayload(valid.Replace("\"Boy\":", "\"Boy Ölçüsü\":", StringComparison.Ordinal), "merchant-17"));
+        Assert.False(HepsiburadaHttpClient.ValidProductUpdatePayload(valid.Replace("\"Standart\"", "[\"Standart\"]", StringComparison.Ordinal), "merchant-17"));
         Assert.False(HepsiburadaHttpClient.ValidProductUpdatePayload("not-json", "merchant-17"));
     }
 

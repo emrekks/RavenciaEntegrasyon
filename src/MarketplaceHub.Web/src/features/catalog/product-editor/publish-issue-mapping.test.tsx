@@ -88,6 +88,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  generation += 1
   act(() => root.unmount())
   container.remove()
   fixture.connection.platformCode = 'HEPSIBURADA'
@@ -105,8 +106,12 @@ const marked = (tone: 'required' | 'optional') => [...document.querySelectorAll(
 const button = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.mapping-advanced-modal button')].find(item => item.textContent === label)!
 
 // The window's code loads on demand: wait (up to 5 s under a busy test run) until what is looked for is there.
+// A test that ran out of time stops at its next wait instead of acting on the next test's page.
+let generation = 0
 async function waitFor(check: () => boolean) {
+  const own = generation
   for (let index = 0; index < 250 && !check(); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  if (own !== generation) throw new Error('This test ended (timed out) while it was still running.')
 }
 
 async function openFromChip(section: 'required' | 'optional', title: string) {

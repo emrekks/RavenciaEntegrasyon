@@ -99,6 +99,8 @@ async function setTrendyolOwnPrice() {
   const open = container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')
   expect(open).not.toBeNull()
   act(() => open!.click())
+  // The Özel Fiyat window is loaded on its first open.
+  await settle(2)
   const toggle = container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')
   expect(toggle).not.toBeNull()
   act(() => toggle!.click())
@@ -185,5 +187,112 @@ describe('editor dirty state with marketplace prices', () => {
     await bumpVersion()
     expect(container.querySelector('.product-stale-banner')).not.toBeNull()
     expect(container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!.checked).toBe(true)
+  })
+})
+
+// Owner, 29 Nov 2026: Pazaryerlerine Özel Fiyat opens as a window. It opens on the editor's draft; Uygula keeps what was
+// changed in it (still unsaved until Kaydet); Vazgeç, Esc and the cross put back the draft it opened on, switch included.
+describe('the Pazaryerlerine Özel Fiyat window', () => {
+  const dialog = () => container.querySelector<HTMLElement>('.channel-pricing-modal')
+  const toggle = () => container.querySelector<HTMLInputElement>('input[aria-label="Trendyol Mağaza için özel fiyat"]')!
+  const fields = () => [...container.querySelectorAll<HTMLInputElement>('fieldset[aria-label="Trendyol Mağaza pazaryeri fiyatlandırması"] input[inputmode="decimal"]')]
+  const footButton = (text: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>('footer button')].find(button => button.textContent === text)!
+  const summary = () => container.querySelector('.marketplace-pricing-open small')?.textContent
+  async function open() {
+    act(() => container.querySelector<HTMLButtonElement>('button.marketplace-pricing-open')!.click())
+    await settle(2)
+    expect(dialog()).not.toBeNull()
+  }
+  async function press(element: HTMLElement) { act(() => element.click()); await settle(2) }
+
+  it('opens from the compact row in the price card, not inline, and Vazgeç takes back the switch and the prices', async () => {
+    await openEditor()
+    expect(summary()).toBe('Tüm pazaryerleri ana fiyatla satılır.')
+    expect(container.querySelector('.product-pricing-card fieldset')).toBeNull()
+    await open()
+    expect(dialog()!.closest('.product-pricing-card')).toBeNull()
+    expect(toggle().checked).toBe(false)
+    act(() => toggle().click())
+    setValue(fields()[0], '150')
+    setValue(fields()[1], '120')
+    await settle(2)
+    expect(unloadBlocked()).toBe(true)
+    await press(footButton('Vazgeç'))
+    expect(dialog()).toBeNull()
+    expect(summary()).toBe('Tüm pazaryerleri ana fiyatla satılır.')
+    expect(unloadBlocked()).toBe(false)
+    await open()
+    expect(toggle().checked).toBe(false)
+    expect(fields().map(input => input.disabled)).toEqual([true, true])
+  })
+
+  it('Uygula keeps the edits in the unsaved draft; a later Esc or cross takes back only what changed after that opening', async () => {
+    await openEditor()
+    await setTrendyolOwnPrice()
+    await press(footButton('Uygula'))
+    expect(dialog()).toBeNull()
+    expect(summary()).toBe('Tüm pazaryerleri özel fiyatla satılır (1).')
+    expect(unloadBlocked()).toBe(true)
+    expect(fixture.state.patches).toEqual([])
+    // Reopened on the kept draft; turning the switch off and pressing Esc puts it back on with its prices.
+    await open()
+    expect(toggle().checked).toBe(true)
+    expect(fields().map(input => input.value)).toEqual(['150', '120'])
+    act(() => toggle().click())
+    expect(toggle().checked).toBe(false)
+    act(() => { dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    await settle(2)
+    expect(dialog()).toBeNull()
+    await open()
+    expect(toggle().checked).toBe(true)
+    expect(fields().map(input => input.value)).toEqual(['150', '120'])
+    setValue(fields()[1], '99')
+    await press(dialog()!.querySelector<HTMLButtonElement>('button[aria-label="Pencereyi Kapat"]')!)
+    expect(dialog()).toBeNull()
+    await open()
+    expect(fields().map(input => input.value)).toEqual(['150', '120'])
+  })
+
+  it('shows the main prices greyed as placeholders on a closed row, never a 0 value', async () => {
+    await openEditor()
+    await open()
+    expect(fields().map(input => [input.value, input.placeholder, input.disabled])).toEqual([['', '100', true], ['', '90', true]])
+  })
+
+  it('a click outside closes the untouched window but never one holding changes', async () => {
+    const outside = () => act(() => { const overlay = container.querySelector<HTMLElement>('.rr-overlay')!; overlay.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+    await openEditor()
+    await open()
+    outside()
+    await settle(2)
+    expect(dialog()).toBeNull()
+    await open()
+    act(() => toggle().click())
+    setValue(fields()[1], '120')
+    outside()
+    await settle(2)
+    expect(dialog()).not.toBeNull()
+    expect(toggle().checked).toBe(true)
+    expect(fields()[1].value).toBe('120')
+  })
+
+  it('decides at the press: Uygula during the closing motion of Esc does not bring the edits back', async () => {
+    const original = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined, onchange: null, dispatchEvent: () => false })) as typeof window.matchMedia
+    try {
+      await openEditor()
+      await open()
+      act(() => toggle().click())
+      setValue(fields()[1], '120')
+      act(() => { dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+      // Still on screen (the closing motion), already put back.
+      expect(dialog()).not.toBeNull()
+      expect(toggle().checked).toBe(false)
+      act(() => footButton('Uygula').click())
+      await settle(25)
+      expect(dialog()).toBeNull()
+      expect(summary()).toBe('Tüm pazaryerleri ana fiyatla satılır.')
+      expect(unloadBlocked()).toBe(false)
+    } finally { window.matchMedia = original }
   })
 })

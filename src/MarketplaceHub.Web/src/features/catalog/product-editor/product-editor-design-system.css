@@ -104,14 +104,6 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
 }
 
 @layer features {
-  .product-top-sidebar .marketplace-pricing-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@layer features {
-  .product-top-sidebar .marketplace-pricing-bar > button { grid-column: 1 / -1; justify-self: start; }
-}
-
-@layer features {
   .product-category-mapping-card { grid-column: 1 / -1; }
 }
 

@@ -1,32 +1,20 @@
-// 2 Fiyat, Stok ve Vergi, with Pazaryerlerine Özel Fiyat.
+// 2 Fiyat, Stok ve Vergi, with the row that opens Pazaryerlerine Özel Fiyat (ChannelPricingDialog, a window).
 import { TitleHint, UiIcon } from '../../../shared/components'
-import { platformLogoClass, platformLogoSource } from '../../../shared/platform-logos'
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
 import { SizeChartButton } from './SizeChartDialog'
 import { TURKISH_VAT_RATES } from '../product-editor-state'
-import { channelPricingInputs } from './marketplace-channel-pricing'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { EditorFieldError, RequiredLabel } from './EditorBits'
 import type { EditorContext } from './editor-context'
 import { priceInputNumber } from './card-prices'
-import { channelFieldKey, readMoneyField } from './seeded-fields'
-import { customChannelFieldIssue, customChannelMissingSale } from './validate-editor'
-import { trEntryHelp } from '../../../shared/tr-number'
-import { channelFollowMix, priceFieldText } from '../quick-price-edit'
-import { formatMoney } from '../../../shared/format-money'
+import { priceFieldText } from '../quick-price-edit'
+import { channelPricingSummary } from './channel-pricing-summary'
+// In the editor's own chunk, not loaded on demand: a chunk lost to a deploy must never take the editor and its draft down.
+import { ChannelPricingDialog } from './ChannelPricingDialog'
 
 export function EditorPricingSection({ editor }: { editor: EditorContext }) {
-  const { editProductId, form, variantRows, setVariantRows, selectedChannelIds, channelPricing, fieldErrors, setFieldErrors, updateField, requiredError, requiredFieldInvalid, variantStockTotal, marketplacePricingOpen, setMarketplacePricingOpen, platformCards, sizeChartSizes, sizeChartDisabledReason, showVariantStockTotal, updateVariantRow, applySizeChart, toggleCustomChannelPrice, updateChannelPrice, channelPriceEdited, channelPriceDraft } = editor
-  // A card price saved for a marketplace becomes every variant's price there (a price typed in the variant table wins): said once
-  // in the title's hint and, when the card price was really changed, under its row. Text only; the save logic is untouched.
+  const { editProductId, form, variantRows, setVariantRows, channelPricing, fieldErrors, setFieldErrors, updateField, requiredError, requiredFieldInvalid, variantStockTotal, marketplacePricingOpen, setMarketplacePricingOpen, platformCards, sizeChartSizes, sizeChartDisabledReason, showVariantStockTotal, updateVariantRow, applySizeChart } = editor
   const manyVariants = variantRows.length > 1
-  const channelNote = (connectionId: string, name: string) => {
-    if (!manyVariants || !(connectionId in channelPricing) || !channelPriceEdited(connectionId)) return null
-    const sale = readMoneyField(channelFieldKey(connectionId, 'salePrice'), channelPriceDraft(connectionId).salePrice)
-    if (!(sale > 0)) return null
-    const known = new Set(variantRows.flatMap(row => (row.platformStatuses ?? []).filter(status => status.connectionId === connectionId && status.salePrice != null).map(status => status.salePrice)))
-    return <small className="marketplace-pricing-note" role="status">Kaydedince {name} pazaryerindeki {variantRows.length} varyantın fiyatı {formatMoney(sale)} olacak.{known.size > 1 && ' Şu an varyantlarda farklı fiyatlar var; bu fark silinir.'}</small>
-  }
   return <>
       <div className="product-top-sidebar">
         <section className="panel product-step-card product-pricing-card">
@@ -54,12 +42,12 @@ export function EditorPricingSection({ editor }: { editor: EditorContext }) {
             <label>Güvenlik Stoğu<input value={form.safetyStock} onChange={event => updateField('safetyStock', event.target.value)} type="text" inputMode="numeric" autoComplete="off" /></label>
             <SizeChartButton productId={editProductId ?? null} sizes={sizeChartSizes} disabledReason={sizeChartDisabledReason} onUse={applySizeChart} />
           </div>
-          {platformCards.length > 0 && <div className="marketplace-pricing-openrow"><button type="button" className={`marketplace-pricing-open${marketplacePricingOpen ? ' is-open' : ''}`} aria-expanded={marketplacePricingOpen} aria-controls="marketplace-pricing-panel" onClick={() => setMarketplacePricingOpen(open => !open)}>
-            <span className="marketplace-pricing-open-title"><strong>Pazaryerlerine Özel Fiyat</strong><UiIcon name="chevronDown" size={16} /></span>
-            {/* Only the marketplaces with their own price are named; the rest take the main price. */}
-            {(() => { const custom = platformCards.filter(card => card.connection.id in channelPricing); return custom.length ? <span className="marketplace-pricing-open-states">{custom.map(card => <span key={card.connection.id} className="marketplace-pricing-state is-on"><i aria-hidden="true" />{card.name}</span>)}</span> : <small>Tüm pazaryerleri ana fiyatla satılır.</small> })()}
+          {/* Pazaryerlerine Özel Fiyat opens as a window (ChannelPricingDialog); the row says in one line who has an own price. */}
+          {platformCards.length > 0 && <div className="marketplace-pricing-openrow"><button type="button" className="marketplace-pricing-open" aria-haspopup="dialog" onClick={() => setMarketplacePricingOpen(true)}>
+            <span className="marketplace-pricing-open-title"><strong>Pazaryerlerine Özel Fiyat</strong><UiIcon name="externalLink" size={16} /></span>
+            {(summary => <small title={summary}>{summary}</small>)(channelPricingSummary(platformCards, channelPricing))}
           </button>{manyVariants && <TitleHint label="Pazaryerlerine Özel Fiyat">Buraya yazdığınız fiyat, o pazaryerindeki tüm varyantlara uygulanır. Bedene ya da renge göre farklı fiyat için varyant fiyat tablosunu ya da Hızlı Fiyat’ı kullanın.</TitleHint>}</div>}
-          {marketplacePricingOpen && <div className="marketplace-pricing-inline" id="marketplace-pricing-panel"><div className="marketplace-pricing-bar-list">{platformCards.map(card => { const pricing = channelPricingInputs(channelPricing[card.connection.id]); const selected = selectedChannelIds.includes(card.connection.id); const customPrice = card.connection.id in channelPricing; const edited = customPrice && channelPriceEdited(card.connection.id); const listIssue = customPrice ? customChannelFieldIssue(card.connection.id, 'listPrice', pricing.listPrice, edited) : null; const saleIssue = customPrice ? customChannelFieldIssue(card.connection.id, 'salePrice', pricing.salePrice, edited) : null; const cardIssue = listIssue === 'unreadable' || saleIssue === 'unreadable' ? trEntryHelp : saleIssue === 'missing' ? customChannelMissingSale : undefined; return <fieldset className={`marketplace-pricing-bar${selected ? ' selected' : ''}`} key={card.connection.id} aria-label={`${card.name} pazaryeri fiyatlandırması`}><div className="marketplace-pricing-bar-heading"><span className={`publish-platform-mark ${card.tone}`}><img className={`publish-platform-logo ${platformLogoClass(card.connection.platformCode)}`} src={platformLogoSource(card.connection.platformCode) ?? '/platforms/trendyol.webp'} alt="" aria-hidden="true" /></span><span><strong>{card.name}</strong><small>{customPrice ? (mix => mix.mixed ? `Özel fiyat ${mix.own} varyantta açık, ${mix.follows} varyant ana fiyatla` : 'Özel fiyat açık')(channelFollowMix(variantRows, card.connection.id)) : 'Ana fiyatla satılır'}</small></span><label className="marketplace-pricing-switch" title="Bu pazaryeri için özel fiyat"><input type="checkbox" role="switch" aria-label={`${card.name} için özel fiyat`} checked={customPrice} onChange={() => toggleCustomChannelPrice(card.connection.id)} /></label></div><div className="marketplace-pricing-fields"><label>Liste Fiyatı<input value={pricing.listPrice} aria-invalid={listIssue !== null} disabled={!customPrice} onChange={event => updateChannelPrice(card.connection.id, 'listPrice', event.target.value)} type="text" inputMode="decimal" autoComplete="off" /></label><label>Satış Fiyatı<input value={pricing.salePrice} aria-invalid={saleIssue !== null} disabled={!customPrice} onChange={event => updateChannelPrice(card.connection.id, 'salePrice', event.target.value)} type="text" inputMode="decimal" autoComplete="off" /></label></div><EditorFieldError message={cardIssue} />{channelNote(card.connection.id, card.name)}</fieldset>})}</div></div>}
+          {marketplacePricingOpen && <ChannelPricingDialog editor={editor} />}
         </section>
       </div>
   </>
