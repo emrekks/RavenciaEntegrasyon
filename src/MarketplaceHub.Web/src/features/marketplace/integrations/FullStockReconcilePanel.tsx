@@ -67,7 +67,7 @@ function RunBlock({ run, busy, onCancel, onResume }: { run: NonNullable<FullStoc
   const open = run.status === 'RUNNING' || run.status === 'PAUSED'
   const percent = runPercent(run)
   return <div className={`fsr-run fsr-run-${run.status.toLowerCase()}`}>
-    <div className="fsr-run-head"><b>{runStatusText(run)}</b><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif 0 yazılıyor · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
+    <div className="fsr-run-head"><b>{runStatusText(run)}</b><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif {run.status === 'RUNNING' || run.status === 'PAUSED' ? '0 yazılıyor' : 'için 0 planlandı'} · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
       <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="secondary" disabled={busy} onClick={onResume}>Devam Et</button>}{open && <button type="button" className="secondary danger" disabled={busy} onClick={onCancel}>Durdur</button>}</span></div>
     <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Tam stok uzlaştırma ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
     <dl className="fsr-figs">{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
