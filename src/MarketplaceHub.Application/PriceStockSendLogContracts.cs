@@ -98,7 +98,7 @@ public static class PriceStockSendLogPolicy
             NewListPrice = line.PriceOmitted ? null : line.ListPrice,
             Currency = Cut(string.IsNullOrWhiteSpace(line.Currency) ? "TRY" : line.Currency.Trim().ToUpperInvariant(), 3)!,
             Trigger = trigger,
-            ExternalRequestId = Cut(externalRequestId, 256),
+            ExternalRequestId = RequestKey(externalRequestId),
             Result = PriceStockSendResults.Submitted,
             // Why the line carried no price (PriceInventoryPushLine.PriceNote); an outcome message of its own replaces it.
             ErrorMessage = Cut(line.PriceNote, MaxMessageLength),
@@ -117,6 +117,26 @@ public static class PriceStockSendLogPolicy
         row.ErrorMessage = Cut(errorMessage, MaxMessageLength) ?? row.ErrorMessage;
         row.CompletedAt = now.ToUniversalTime();
     }
+
+    public const int MaxRequestKeyLength = 256;
+
+    // The identity a log row keeps of its request. A request id that fits the column is kept as it is. A longer one (Shopify
+    // answers a send at once, and its id carries the whole result of every line: three lines already pass 256 characters)
+    // keeps its beginning and ends in the SHA-256 of the whole id, so two different ids never share a key and the poll, which
+    // looks its rows up by the same key, finds them. Cutting the id off at 256 characters, as before, left the poll looking
+    // for an id no row held: the rows stayed "Gönderildi · Yanıt Bekleniyor" for ever while the offers were already recorded.
+    public static string? RequestKey(string? externalRequestId)
+    {
+        if (string.IsNullOrWhiteSpace(externalRequestId)) return null;
+        var id = externalRequestId.Trim();
+        if (id.Length <= MaxRequestKeyLength) return id;
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id))).ToLowerInvariant();
+        return string.Concat(id.AsSpan(0, MaxRequestKeyLength - digest.Length - 1), "#", digest);
+    }
+
+    // The key the rows of a request were written with before RequestKey (the id cut off at 256 characters); only the repair
+    // reads it, to recognise such a row of its own job.
+    public static string? LegacyRequestKey(string? externalRequestId) => Cut(externalRequestId, MaxRequestKeyLength);
 
     private static string? Cut(string? value, int length)
     {
