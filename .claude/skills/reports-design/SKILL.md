@@ -30,6 +30,7 @@ asked for, in their words where it matters.
 8. **Show what the marketplaces show.** When asked to add reports, compare with the seller panels (Trendyol "Satış &
    Operasyon" reports) and add what our data can compute honestly; say what cannot be added and why.
 9. **Never duplicate a card.** A breakdown shown in a step's window is not repeated as another card.
+10. **Figure cards take their content's height (owner, 1 Dec 2026: "fazla büyük kalıyor").** No fixed minimum height on `.reports-kpis` cards: label, figure, note with 16px above and below, 6px between lines, the background icon scaled down (`--rv-card-bg-size`). Cards in one row are as tall as the row's fullest card (grid stretch); rows may differ. A group is one grid of equal-width cards (Stok: one group of 13); never stretch one card across the leftover columns. This replaces the older "every KPI box one height on every tab" rule; the audit's KPIBAND check flags a dead band.
 
 ## Workflow
 

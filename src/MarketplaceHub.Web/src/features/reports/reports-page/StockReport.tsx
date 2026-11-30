@@ -8,7 +8,7 @@ import { thumbnailUrl } from '../../../shared/product-thumbnail'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { RevealPanel, type Column, DataTable, Bars, type Kpi, KpiStrip } from './report-parts'
 import { Deferred } from './Deferred'
-import { barsEstimate, fixed, tableEstimate } from './deferred-estimates'
+import { barsEstimate, tableEstimate } from './deferred-estimates'
 import { BestSellerTables } from './SalesTables'
 
 // The best sellers' stock in the sales period (once Operasyon's Stok sub-tab; owner 7 Nov 2026 moved it to the Stok tab).
@@ -97,9 +97,7 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
     groups.slice(0, limit).map(group => ({ key: group.key, label: group.label, value: value(group), muted: !group.known }))
   const adet = (value: number) => `${formatNumber(value)} adet`
   return <div className="reports-summary">
-    <KpiStrip label="Stoğun parası" items={money} long />
-    <Deferred name="stockCounts" estimate={fixed.stockCounts}><KpiStrip label="Stoğun durumu" items={counts} long /></Deferred>
-    <Deferred name="stockBestSellerKpis" estimate={fixed.stockBestSellerKpis}><KpiStrip label="Çok satanların stoğu" items={bestSellerKpis(sales)} long /></Deferred>
+    <KpiStrip label="Stok özeti" items={[...money, ...counts, ...bestSellerKpis(sales)]} />
     <div className="reports-grid">
       <BestSellerTables data={sales} />
       <Deferred name="stockCategories" className="is-wide" estimate={tableEstimate(data.categories.length, 43)}><div className="is-wide"><DataTable title="Kategori Bazlı Stok" csvName="rapor-stok-kategori" rows={data.categories} rowKey={row => row.key} unknown={row => !row.known} initialSort="capital"
@@ -127,9 +125,9 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
 // The tab's shape while it loads, so nothing moves when the figures come in.
 function StockSkeleton() {
   return <div className="reports-summary reports-stock-skeleton" role="status" aria-label="Stok raporu hazırlanıyor">
-    {[5, 5, 3].map((cells, strip) => <div key={strip} className={`reports-kpis is-${cells}${strip < 2 ? ' is-long' : ''}`}>{Array.from({ length: cells }, (_, index) => <div key={index}>
+    <div className="reports-kpis is-13">{Array.from({ length: 13 }, (_, index) => <div key={index}>
       <span className="reports-skeleton is-label" /><span className="reports-skeleton is-figure" />
-    </div>)}</div>)}
+    </div>)}</div>
     <div className="reports-grid">{[0, 1].map(index => <div key={index} className="reports-panel"><span className="reports-skeleton is-label" /><span className="reports-skeleton is-block" /></div>)}</div>
   </div>
 }

@@ -1127,16 +1127,16 @@ describe('ReportsPage', () => {
     expect(figures[1]).toContain('Envanter Satış Değeri₺5.000')
     expect(figures[1]).toContain('ürün kartındaki satış fiyatıyla')
     // The cards keep their label and value only; what the notes said is in the explanations.
-    expect(page.querySelectorAll('.reports-kpis')[0].querySelectorAll('.reports-kpi-note')).toHaveLength(0)
-    expect(page.querySelectorAll('.reports-kpis')[1].querySelectorAll('.reports-kpi-note')).toHaveLength(0)
+    expect(page.querySelectorAll('.reports-kpis')).toHaveLength(1)
+    expect([...page.querySelectorAll('.reports-kpis > div')].slice(0, 10).flatMap(card => [...card.querySelectorAll('.reports-kpi-note')])).toHaveLength(0)
     // The capital at the average real profit on cost of the last three whole months (each month answers the same here).
     expect(figures[2]).toMatch(/^Tahmini Kâr₺1\.905₺1\.905Stok, .*Ağustos – Ekim: ortalama %158,8$/u)
     // One small request for the rate instead of three whole monthly reports.
     expect(requests).toContain('/reports/profit-rate')
     expect(requests.filter(path => /^\/reports\/sales\?dateFrom=\d{4}-\d{2}-01&dateTo=\d{4}-\d{2}-\d{2}$/.test(path))).toHaveLength(0)
     expect(figures[4]).toContain('60 gün')
-    // Ölü Stok is a table of the tab only, no box of the strip (owner, 7 Nov 2026): five boxes, as the second row.
-    expect(page.querySelector('.reports-kpis')?.children).toHaveLength(5)
+    // Ölü Stok is a table of the tab only, no box of the strip (owner, 7 Nov 2026): one group of thirteen boxes (money, state, best sellers; 1 Dec 2026).
+    expect(page.querySelector('.reports-kpis')?.children).toHaveLength(13)
     expect(figures.slice(0, 5).join(' ')).not.toContain('Ölü Stok')
     expect(figures[8]).toContain('Maliyeti Eksik1')
     expect(page.querySelector('.reports-stock-scope')).toBeNull()

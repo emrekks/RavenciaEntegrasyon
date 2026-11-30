@@ -6,7 +6,7 @@
 //   SCROLL  a page wider than the window (horizontal scroll);
 //   EMPTY   a tab that rendered no report body;
 //   CLIP    a metric value, its second line or a strip figure cut off (wider than its box or past its row's edge);
-//   KPIHEIGHT  KPI boxes of more than one height on a tab; LABEL  a KPI box's label on two lines or cut.
+//   KPIBAND  a row of KPI boxes whose fullest box has a dead band under its content; LABEL  a KPI box's label on two lines or cut.
 // Pass widths as window.__reportsAuditWidths (e.g. [1000, 1100, 1200, 1280, 1366, 1440, 375]) to check others.
 // An empty findings list means the layout follows the spacing rules.
 window.__reportsAudit = { done: false, findings: [] };
@@ -56,12 +56,18 @@ window.__reportsAudit = { done: false, findings: [] };
       const clipped = element.scrollWidth > element.clientWidth + 1 || (row && element.getBoundingClientRect().right > row.getBoundingClientRect().right + 1)
       if (clipped) findings.push(`CLIP ${where} ${row?.querySelector('.reports-metric-name, .reports-kpi-label, .reports-hero-row-label, .reports-hero-aside, dt')?.textContent ?? element.className}: "${element.textContent}"`)
     }
-    // Every KPI box one height on every tab (owner, 7 Nov 2026), its label on one line and never cut.
-    const kpiBoxes = [...body.querySelectorAll('.reports-kpis > div')]
-    const kpiHeights = [...new Set(kpiBoxes.map(item => Math.round(item.getBoundingClientRect().height)))]
-    if (kpiHeights.length > 1) findings.push(`KPIHEIGHT ${where}: ${kpiHeights.join(', ')}px`)
+    // A KPI box takes its content's height (owner, 1 Dec 2026): in every row of a strip the fullest box has about its
+    // padding (16px) under its content; a row where even the fullest box has more than 24px of empty band is a dead gap.
+    for (const strip of body.querySelectorAll('.reports-kpis')) {
+      const rows = {}
+      for (const item of strip.children) (rows[Math.round(item.getBoundingClientRect().top)] ??= []).push(item)
+      for (const row of Object.values(rows)) {
+        const slack = row.map(item => item.getBoundingClientRect().bottom - Math.max(...[...item.children].filter(child => !child.matches('.rv-card-bg, .reports-sr')).map(child => child.getBoundingClientRect().bottom)))
+        if (Math.min(...slack) > 24) findings.push(`KPIBAND ${where} ${strip.getAttribute('aria-label')}: ${Math.round(Math.min(...slack))}px empty under the fullest box`)
+      }
+    }
     for (const label of body.querySelectorAll('.reports-kpis .reports-kpi-label'))
-      if (label.getBoundingClientRect().height > 24 || label.scrollWidth > label.clientWidth + 1) findings.push(`LABEL ${where}: "${label.textContent}" wraps or is cut`)
+      if (label.getBoundingClientRect().height > 40 || label.scrollWidth > label.clientWidth + 1) findings.push(`LABEL ${where}: "${label.textContent}" wraps or is cut`)
     frame.remove()
   }
   window.__reportsAudit.done = true

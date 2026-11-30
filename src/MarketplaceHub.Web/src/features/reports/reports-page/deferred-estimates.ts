@@ -50,8 +50,6 @@ export const fixed = {
   platforms: [692, 716, 716],
   payoutList: [1201, 1322, 1100, 1027],
   productSubTabs: [48, 48, 48],
-  stockCounts: [608, 460, 300, 142],
-  stockBestSellerKpis: [360, 300, 140, 142],
   timeOfDay: [567, 637, 528],
   cities: [612, 652, 473]
 } satisfies Record<string, Tuple>

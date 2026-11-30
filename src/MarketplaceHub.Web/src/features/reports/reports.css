@@ -1143,10 +1143,9 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 /* A figure's change chip is a button when it hides the previous period's figure: a tap shows it under the chip. */
 .app-shell.stitch-shell main .reports-page .reports-kpi-delta-toggle { display: inline-flex; min-height: 0; height: auto; margin: 0; padding: 0; background: none; border: 0; border-radius: 999px; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-kpi-delta-toggle[aria-expanded="true"] .reports-delta { box-shadow: 0 0 0 1.5px currentColor; }
-/* Phones: every card of a row set the same height (the figures and the marketplace cards), and Trendyol's region button
+/* Phones: the marketplace cards of a row are one height, and Trendyol's region button
    is only its arrow, so it no longer runs over the marketplace's name. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .reports-page .reports-kpis { grid-auto-rows: 1fr; }
   .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul { grid-auto-rows: 1fr; }
   .app-shell.stitch-shell main .reports-page .reports-payout-region-more { width: 24px; padding: 0; justify-content: center; font-size: 0; }
   .app-shell.stitch-shell main .reports-page .reports-payout-region-more svg { width: 14px; height: 14px; }
@@ -1188,11 +1187,10 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 @container (max-width: 899px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long.is-4 { --kpi-columns: 2; gap: 20px; }
 }
-/* Every box of every strip is one height (owner, 7 Nov 2026), the height the fullest box needs: label, figure, change
-   and note (Genel Bakış's). 116px cannot hold those four lines at the strip's type sizes; this is the smallest that does. */
-.app-shell.stitch-shell main .reports-page { --kpi-box: 142px; }
-@media (max-width: 1440px) { .app-shell.stitch-shell main .reports-page { --kpi-box: 140px; } }
-.app-shell.stitch-shell main .reports-page .reports-kpis > div { min-height: var(--kpi-box); }
+/* Every box takes its content's height (owner, 1 Dec 2026: "fazla büyük kalıyor"; no fixed minimum, no empty band): one
+   rhythm on every tab, 16px above and below, 6px label to figure to note. Boxes in one row stay as tall as the row's
+   fullest box (the grid stretches them). The background icon is scaled to the shorter box. */
+.app-shell.stitch-shell main .reports-page .reports-kpis > div { --rv-card-bg-size: 92px; }
 /* (:nth-child(n) only weighs these over the strip-width rules above, whatever the strip's width.) */
 @media (max-width: 1100px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n):nth-child(n) { --kpi-columns: 2; gap: 20px; }
@@ -1200,11 +1198,18 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .reports-page { --kpi-box: 112px; }
   .app-shell.stitch-shell main .reports-page .reports-kpis:is(.is-long, .is-stack):nth-child(n):nth-child(n) { --kpi-columns: 1; gap: var(--reports-gap-m, 12px); }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: auto; }
 }
+/* Stok: one group of thirteen boxes, all one size, each row as tall as its fullest box, the last row left-aligned. The
+   widest label ("Envanter Satış Değeri", "Kalan Günü 7'den Az") needs a ~195px box: five across from a 1050px strip,
+   four from 840px, three from 640px, two below, one on a phone. */
+.app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 5; gap: 20px; }
+@container (max-width: 1049px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 4; } }
+@container (max-width: 839px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 3; } }
+@container (max-width: 639px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 2; } }
+@media (max-width: 760px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { --kpi-columns: 1; gap: var(--reports-gap-m, 12px); } }
 /* Ödeme Özeti: every marketplace card is as tall as the tallest one at every width (owner, 9 Nov 2026: a card on the
    second row was shorter), its content at the top. */
 .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul { grid-auto-rows: 1fr; }
