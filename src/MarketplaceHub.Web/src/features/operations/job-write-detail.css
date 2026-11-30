@@ -1,6 +1,10 @@
 /* A product job's detail on İşlemler: the product with its facts, one row per marketplace request (fields, attributes)
    and the per-variant answer. Flat inside the section card (owner, 7 Nov 2026): rows are split by hairlines, no box sits
    inside another box. */
+/* Heading, note and facts keep a 12 px gap; the Ürüne Git link is a 36 px control that never shrinks, the title wraps beside it. */
+.jobs-reference-drawer-body .jobs-write-product { display: grid; gap: 12px; min-width: 0; }
+.jobs-reference-drawer-body .jobs-write-heading .jobs-reference-related-links { flex: none; }
+.jobs-reference-drawer-body .jobs-write-heading a { min-height: 36px; box-sizing: border-box; }
 .jobs-reference-drawer-body .jobs-write-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .jobs-reference-drawer-body .jobs-write-heading h3 { min-width: 0; overflow-wrap: anywhere; }
 html body .jobs-reference-drawer-body .jobs-write-heading .jobs-reference-related-links { padding-top: 0; border-top: 0; }

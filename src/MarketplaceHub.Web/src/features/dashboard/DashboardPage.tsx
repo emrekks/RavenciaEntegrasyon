@@ -23,7 +23,7 @@ import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
 import { readPayouts } from '../reports/payouts'
 import { formatTl, platformName } from '../reports/report-format'
-import { nearestPayout, payoutDayText, type NearestPayout } from './next-payout'
+import { nearestPayout, payoutDayShort, payoutDayText, type NearestPayout } from './next-payout'
 
 // The overview page, as drawn in docs/tasarim-onerileri/genel-bakis-yeni.html.
 
@@ -277,15 +277,15 @@ export function DashboardPage() {
   const dueSoon = knownCount(invoiceSummary.isLoading, invoiceSummary.data?.dueSoonCount)
   const opsRead: Array<[CardIconName, string, number | null, 'warn' | 'bad' | '', string, Record<string, number> | BreakdownRow[] | undefined, ReactNode?]> = [
     // "N Paket | M Adet Ürün": the units are left out while they are not known (an older API), never shown as 0.
-    ['orders', 'Bekleyen Siparişler', knownCount(pendingSummary.isPending, pendingSummary.isError ? undefined : pending?.pending), 'warn', dashboardOperationalLinks.pendingOrders, pendingRows, <><span className="rr-op-unit">Paket</span>{pendingUnitTotal !== undefined && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}{count(pendingUnitTotal)} <span className="rr-op-adet">Adet </span>Ürün</>}</>],
+    ['orders', 'Bekleyen Siparişler', knownCount(pendingSummary.isPending, pendingSummary.isError ? undefined : pending?.pending), 'warn', dashboardOperationalLinks.pendingOrders, pendingRows, <><span className="rr-op-unit">Paket</span>{pendingUnitTotal !== undefined && <span className="rr-op-2nd">{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}{count(pendingUnitTotal)} <span className="rr-op-adet">Adet </span>Ürün</span>}</>],
     ['clock', 'Geciken Siparişler', knownCount(bootstrap.isLoading, metrics?.lateOrders), 'bad', dashboardOperationalLinks.lateOrders, metrics?.lateByConnection],
     ['returns', 'Bekleyen İadeler', knownCount(bootstrap.isLoading, metrics?.pendingReturns), 'warn', dashboardOperationalLinks.pendingReturns, metrics?.pendingReturnsByConnection],
     // "N Bekleyen | M Yaklaşan": M is the former Yaklaşan Faturalar count (delivered 4+ days ago, still awaiting an invoice;
     // DashboardMetricPolicy.InvoiceReminderStartDays),
     // left out while it is not known, never shown as 0. The card opens the pending list; the due list is a tab there.
-    ['invoicePending', 'Faturalar', knownCount(invoiceSummary.isLoading, invoiceSummary.data?.uninvoicedCount), '', dashboardOperationalLinks.pendingInvoices, undefined, <><span className="rr-op-x-part"><span className="rr-op-x-word rr-op-unit">Bekleyen</span>{dueSoon !== null && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span></>}</span>{dueSoon !== null && <>{' '}<span className="rr-op-x-part">{count(dueSoon)} Yaklaşan</span></>}</>],
+    ['invoicePending', 'Faturalar', knownCount(invoiceSummary.isLoading, invoiceSummary.data?.uninvoicedCount), '', dashboardOperationalLinks.pendingInvoices, undefined, <><span className="rr-op-x-part"><span className="rr-op-x-word rr-op-unit">Bekleyen</span>{dueSoon !== null && <span className="rr-op-2nd">{' '}<span className="rr-op-sep" aria-hidden="true">|</span></span>}</span>{dueSoon !== null && <span className="rr-op-2nd">{' '}<span className="rr-op-x-part">{count(dueSoon)} Yaklaşan</span></span>}</>],
     // Today's cancellations; the section is about today, so the label does not repeat it.
-    ['packageX', 'İptal', knownCount(cancellations.isLoading, cancelled ? cancelTotal(row => row.cancelledOrders + row.partialOrders) : undefined), 'bad', dayCancellationsLink(today), cancelRows, cancelled ? <><span className="rr-op-unit">Sipariş</span>{partialCancels ? <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-partial">{count(partialCancels)} Kısmi İptal</span></> : null}</> : undefined],
+    ['packageX', 'İptal', knownCount(cancellations.isLoading, cancelled ? cancelTotal(row => row.cancelledOrders + row.partialOrders) : undefined), 'bad', dayCancellationsLink(today), cancelRows, cancelled ? <><span className="rr-op-unit">Sipariş</span>{partialCancels ? <span className="rr-op-2nd">{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-partial">{count(partialCancels)} Kısmi İptal</span></span> : null}</> : undefined],
     // Resends waiting for the carrier (exchanges included): the Siparişler card's count; it opens the Yeniden Gönderimler tab and turns orange while any wait.
     ['refresh', 'Yeniden Gönderim', knownCount(resentSummary.isPending, resentWaiting), (resentWaiting ?? 0) > 0 ? 'warn' : '', dashboardOperationalLinks.resentOrders, undefined, <span className="rr-op-unit">Paket</span>],
   ]
@@ -318,7 +318,9 @@ export function DashboardPage() {
       const body = <><CardBackgroundIcon name={kind} tone={tone && value ? tone : undefined} /><span className="rr-op-t"><small>{label}{mark}</small><strong className={value == null ? 'rr-num rr-op-empty' : 'rr-num'}>{value == null ? '—' : count(value)}{value != null && detail && <span className="rr-op-x">{detail}</span>}</strong></span><RrIcon name="arrowR" /><Breakdown rows={breakdownRows} /></>
       // The İptal card is red when it counts any, but its pulsing dot only marks orders cancelled in part.
       const className = `rr-opcard${tone && value ? ` rr-${tone}` : ''}${kind === 'packageX' && !partialCancels ? ' rr-nodot' : ''}${breakdownOpen === kind ? ' rr-bd-open' : ''}`
-      return <Link key={kind} className={className} to={to}>{body}</Link>
+      // A narrow four-column grid leaves the second figure out (dashboard-sade.css); Faturalar keeps both under the pointer.
+      const title = kind === 'invoicePending' && value != null && dueSoon !== null ? `${count(value)} Bekleyen | ${count(dueSoon)} Yaklaşan` : undefined
+      return <Link key={kind} className={className} to={to} title={title}>{body}</Link>
     })}{(() => {
       // Gelecek Hakediş: the nearest payout to come, as the Hakediş tab's Sıradaki Ödeme shows it; two columns wide.
       const label = 'Gelecek Hakediş'
@@ -329,7 +331,7 @@ export function DashboardPage() {
       return <Link key="payout" className={`rr-opcard rr-op-payout${breakdownOpen === 'payout' ? ' rr-bd-open' : ''}`} to="/reports?view=payouts">
         <CardBackgroundIcon name="wallet" /><span className="rr-op-t"><small>{label}{mark}</small>
           {payout.state === 'known'
-            ? <strong className="rr-num">{formatTl(payout.amount)}<span className="rr-op-x"><span className="rr-op-day">{payoutDayText(payout.day)}</span>{payout.platforms.length > 0 && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-mp">{payout.platforms.map(item => <RrLogo key={item.code} code={item.code} />)}{payout.platforms.length === 1 ? <span>{platformName(payout.platforms[0].code)}</span> : <span className="rr-op-mp-n">{payout.platforms.length} Pazaryeri</span>}</span></>}</span></strong>
+            ? <strong className="rr-num">{formatTl(payout.amount)}<span className="rr-op-x"><span className="rr-op-day" data-short={payoutDayShort(payout.day)}><span>{payoutDayText(payout.day)}</span></span>{payout.platforms.length > 0 && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-mp">{payout.platforms.map(item => <RrLogo key={item.code} code={item.code} />)}{payout.platforms.length === 1 ? <span className="rr-op-mp-n">{platformName(payout.platforms[0].code)}</span> : <span className="rr-op-mp-n">{payout.platforms.length} Pazaryeri</span>}</span></>}</span></strong>
             : <strong className="rr-num rr-op-empty">—{note && <span className="rr-op-x">{note}</span>}</strong>}
         </span><RrIcon name="arrowR" /><Breakdown rows={rows} />
       </Link>
