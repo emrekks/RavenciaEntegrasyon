@@ -153,7 +153,7 @@ internal sealed class MarketplaceComparisonJob(
             var (variantId, note, related) = Match(variant, product, links, pttModels);
             if (variantId is not { } id) { db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
             var link = links.FirstOrDefault(item => item.VariantId == id);
-            var rank = PrimaryRank(variant, link);
+            var rank = PrimaryRank(connection.PlatformCode, variant, link);
             if (matched.TryGetValue(id, out var current))
             {
                 if (rank > current.Rank) { seconds.Add((id, current.Product, current.Variant)); matched[id] = (product, variant, link, rank); }
@@ -218,7 +218,7 @@ internal sealed class MarketplaceComparisonJob(
                     if (unreadable is null && !active && quantity is not null) cell = MarketplaceComparisonPolicy.PassiveOfferCell(expected, quantity, offer is not null);
                     else
                     {
-                        var skip = MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
+                        var skip = PlatformSkipNote(connection.PlatformCode, link) ?? MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
                             ListingSaleState.ClosedBeyondStock(remote.SaleState, remote.SaleStateReason));
                         cell = MarketplaceComparisonPolicy.SkippedBySend(MarketplaceComparisonPolicy.CompareStock(active ? expected : null, quantity, active ? unreadable : unreadable ?? MarketplaceComparisonNotes.NoActiveOffer), skip);
                     }
@@ -237,21 +237,39 @@ internal sealed class MarketplaceComparisonJob(
         return listings.Count;
     }
 
-    // How fit a listing is to be its variant's compared one: 2 for the listing the stock send addresses (the link's barcode,
-    // else its id), 1 more for one that is not archived.
-    internal static int PrimaryRank(RemoteCatalogVariant variant, (string ExternalId, string? ExternalBarcode)? link)
+    // How fit a listing is to be its variant's compared one: 2 for the listing the stock send addresses, 1 more for one that
+    // is not archived. The code each send addresses (the composers): Trendyol and Pazarama the barcode (else the link's id),
+    // Hepsiburada the hbSku (the link's id), n11 the stock code, PTT AVM the link's id, Shopify the variant id.
+    internal static int PrimaryRank(string platformCode, RemoteCatalogVariant variant, (string ExternalId, string? ExternalSku, string? ExternalBarcode)? link)
     {
-        var target = link is { } codes ? Key(codes.ExternalBarcode) ?? Key(codes.ExternalId) : null;
-        var isTarget = target is not null && (Key(variant.Barcode) == target || Key(variant.ExternalVariantId) == target);
+        var target = link is not { } codes ? null : platformCode switch
+        {
+            "TRENDYOL" or "PAZARAMA" => Key(codes.ExternalBarcode) ?? Key(codes.ExternalId),
+            "N11" => Key(codes.ExternalSku) ?? Key(codes.ExternalId),
+            _ => Key(codes.ExternalId)
+        };
+        var isTarget = target is not null && (Key(variant.ExternalVariantId) == target || Key(variant.Barcode) == target || Key(variant.Sku) == target);
         return (isTarget ? 2 : 0) + (variant.Archived ? 0 : 1);
     }
 
-    private static int PrimaryRank(RemoteCatalogVariant variant, LinkCodes? link) => PrimaryRank(variant, link is null ? null : (link.ExternalId, link.ExternalBarcode));
+    private static int PrimaryRank(string platformCode, RemoteCatalogVariant variant, LinkCodes? link) => PrimaryRank(platformCode, variant, link is null ? null : (link.ExternalId, link.ExternalSku, link.ExternalBarcode));
+
+    // A platform's own reason the stock send skips a linked listing: Hepsiburada sends only by a verified merchantSku and
+    // hbSku pair (PriceInventoryComposer, HEPSIBURADA_LISTING_LINK_REQUIRED).
+    internal static string? PlatformSkipNote(string platformCode, (string ExternalId, string? ExternalSku)? link) =>
+        platformCode == "HEPSIBURADA" && link is { } codes && (string.IsNullOrWhiteSpace(codes.ExternalSku) || !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(codes.ExternalId))
+            ? MarketplaceComparisonNotes.HepsiburadaLinkUnverified
+            : null;
+
+    private static string? PlatformSkipNote(string platformCode, LinkCodes? link) => PlatformSkipNote(platformCode, link is null ? null : (link.ExternalId, link.ExternalSku));
 
     // What makes a listing's stock not comparable at all. An inactive offer: the panel sends this marketplace nothing.
     internal static string? UnreadableStockNote(string platformCode, RemoteCatalogVariant variant, bool? linkFulfilled, bool noActiveOffer) =>
         (variant.FulfilledByMarketplace ?? linkFulfilled) == true ? MarketplaceComparisonNotes.MarketplaceFulfilled
+        // Shopify's send writes the one active location; its catalog read gives the total of every location and no levels,
+        // so a single location is never proven by it: unreadable unless the read named exactly one level.
         : platformCode == "SHOPIFY" && variant.InventoryLevels is { Count: > 1 } ? MarketplaceComparisonNotes.MultiLocation
+        : platformCode == "SHOPIFY" && variant.InventoryLevels is not { Count: 1 } ? MarketplaceComparisonNotes.ShopifyLocationUnknown
         : noActiveOffer ? MarketplaceComparisonNotes.NoActiveOffer
         : null;
 
