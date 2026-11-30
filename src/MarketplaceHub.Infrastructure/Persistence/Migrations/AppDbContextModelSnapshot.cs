@@ -3736,6 +3736,14 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<string>("Brand")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("Colour")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<decimal?>("Difference")
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)");
@@ -3760,6 +3768,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<Guid?>("ModelId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Note")
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
@@ -3773,6 +3784,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
+                    b.Property<int?>("PrimaryRank")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("ProductId")
                         .HasColumnType("uuid");
 
@@ -3782,6 +3796,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Size")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
 
                     b.Property<string>("Sku")
                         .HasMaxLength(256)
@@ -3853,6 +3871,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("PagesRead")
                         .HasColumnType("integer");
 
+                    b.Property<int>("PassiveOffer")
+                        .HasColumnType("integer");
+
                     b.Property<Guid?>("RequestedByUserId")
                         .HasColumnType("uuid");
 
@@ -3863,6 +3884,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<int>("SecondListing")
+                        .HasColumnType("integer");
 
                     b.Property<int>("Skipped")
                         .HasColumnType("integer");

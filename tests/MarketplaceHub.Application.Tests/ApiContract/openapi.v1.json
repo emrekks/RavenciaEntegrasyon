@@ -14877,6 +14877,76 @@
         }
       }
     },
+    "/api/v1/marketplace-comparisons/{runId}/groups": {
+      "get": {
+        "tags": [
+          "marketplace-comparisons"
+        ],
+        "operationId": "getMarketplaceComparisonsByRunIdGroups",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "outcomes",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketplaceComparisonGroups"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/marketplace-comparisons/{runId}/rows": {
       "get": {
         "tags": [
@@ -34979,6 +35049,54 @@
           }
         }
       },
+      "MarketplaceComparisonColourGroup": {
+        "required": [
+          "key",
+          "counts",
+          "panelTotal",
+          "marketplaceTotal",
+          "hasDifference",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "colour": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MarketplaceComparisonCounts"
+          },
+          "panelTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "marketplaceTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "hasDifference": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceComparisonRowView"
+            }
+          }
+        }
+      },
       "MarketplaceComparisonConnectionOption": {
         "required": [
           "connectionId",
@@ -35010,6 +35128,58 @@
           }
         }
       },
+      "MarketplaceComparisonCounts": {
+        "required": [
+          "same",
+          "different",
+          "skipped",
+          "unreadable",
+          "passiveOffer",
+          "secondListing",
+          "unmatched",
+          "missing",
+          "onSale"
+        ],
+        "type": "object",
+        "properties": {
+          "same": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "different": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passiveOffer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "secondListing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "onSale": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "MarketplaceComparisonFieldOption": {
         "required": [
           "field",
@@ -35032,6 +35202,84 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "MarketplaceComparisonGroups": {
+        "required": [
+          "models",
+          "unmatched",
+          "rowCount",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceComparisonModelGroup"
+            }
+          },
+          "unmatched": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceComparisonModelGroup"
+            }
+          },
+          "rowCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MarketplaceComparisonModelGroup": {
+        "required": [
+          "key",
+          "counts",
+          "panelTotal",
+          "marketplaceTotal",
+          "hasDifference",
+          "colours"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "modelCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "brand": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/MarketplaceComparisonCounts"
+          },
+          "panelTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "marketplaceTotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "hasDifference": {
+            "type": "boolean"
+          },
+          "colours": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceComparisonColourGroup"
+            }
           }
         }
       },
@@ -35168,6 +35416,31 @@
               "null",
               "string"
             ]
+          },
+          "modelId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "brand": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "colour": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "size": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -35189,6 +35462,8 @@
           "unmatched",
           "unreadable",
           "skipped",
+          "passiveOffer",
+          "secondListing",
           "cancelRequested",
           "createdAt"
         ],
@@ -35273,6 +35548,14 @@
             "format": "int32"
           },
           "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passiveOffer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "secondListing": {
             "type": "integer",
             "format": "int32"
           },

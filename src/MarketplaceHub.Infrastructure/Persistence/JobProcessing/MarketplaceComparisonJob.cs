@@ -101,6 +101,8 @@ internal sealed class MarketplaceComparisonJob(
         comparison.Unreadable = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unreadable);
         comparison.Unmatched = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unmatched);
         comparison.Skipped = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Skipped);
+        comparison.PassiveOffer = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.PassiveOffer);
+        comparison.SecondListing = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.SecondListing);
         // What the marketplace lacks is known only after a complete read.
         comparison.Missing = status == MarketplaceComparisonStatuses.Completed ? counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Missing) : null;
         comparison.Status = status;
@@ -134,28 +136,63 @@ internal sealed class MarketplaceComparisonJob(
             .ToListAsync(cancellationToken);
         var pttModels = connection.PlatformCode == "PTTAVM" ? await PttModelVariantsAsync(tenantId, connectionId, listings.Select(item => item.Product), cancellationToken) : new Dictionary<string, IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>>();
         var candidateIds = links.Select(link => link.VariantId).Concat(pttModels.Values.SelectMany(list => list.Select(item => item.Id))).Distinct().ToArray();
-        // A variant a previous page of this run already compared: a second listing of it is not taken as its value.
-        var taken = (await db.MarketplaceComparisonRows.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.RunId == comparison.Id && x.VariantId != null && candidateIds.Contains(x.VariantId.Value))
-            .Select(x => x.VariantId!.Value).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        // One listing per variant is compared (its "primary"); a further listing of the same variant is named beside it
+        // ("İkinci İlan"). The primary is the listing the stock send writes to: the one carrying the link's code (the
+        // barcode the send addresses, else the link's id); among equals one that is not archived; among equals the first
+        // read. A better listing read later takes the place of one an earlier page compared.
+        var earlier = await db.MarketplaceComparisonRows
+            .Where(x => x.TenantId == tenantId && x.RunId == comparison.Id && x.VariantId != null && candidateIds.Contains(x.VariantId.Value) && x.Outcome != MarketplaceComparisonOutcomes.SecondListing)
+            .ToListAsync(cancellationToken);
+        var primaries = earlier.GroupBy(x => x.VariantId!.Value).ToDictionary(group => group.Key, group => (Code: group.First().ExternalCode, Rank: group.First().PrimaryRank ?? 0, Rows: group.ToList(), Listing: ((RemoteCatalogProduct Product, RemoteCatalogVariant Variant)?)null));
 
-        var matched = new List<(Guid VariantId, RemoteCatalogProduct Product, RemoteCatalogVariant Variant, LinkCodes? Link)>();
+        var matched = new Dictionary<Guid, (RemoteCatalogProduct Product, RemoteCatalogVariant Variant, LinkCodes? Link, int Rank)>();
+        var seconds = new List<(Guid VariantId, RemoteCatalogProduct Product, RemoteCatalogVariant Variant)>();
+        var demoted = new List<(Guid VariantId, MarketplaceComparisonRow Row)>();
         foreach (var (product, variant) in listings)
         {
             var (variantId, note, related) = Match(variant, product, links, pttModels);
-            if (variantId is { } id && !taken.Add(id)) { db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, MarketplaceComparisonNotes.Duplicate, [id])); continue; }
-            if (variantId is { } matchedId) matched.Add((matchedId, product, variant, links.FirstOrDefault(link => link.VariantId == matchedId)));
-            else db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related));
+            if (variantId is not { } id) { db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
+            var link = links.FirstOrDefault(item => item.VariantId == id);
+            var rank = PrimaryRank(variant, link);
+            if (matched.TryGetValue(id, out var current))
+            {
+                if (rank > current.Rank) { seconds.Add((id, current.Product, current.Variant)); matched[id] = (product, variant, link, rank); }
+                else seconds.Add((id, product, variant));
+                continue;
+            }
+            if (primaries.TryGetValue(id, out var stored))
+            {
+                if (rank <= stored.Rank) { seconds.Add((id, product, variant)); continue; }
+                // The earlier page's listing was not the send's: it becomes the second listing, this one is compared.
+                foreach (var row in stored.Rows) demoted.Add((id, row));
+                primaries.Remove(id);
+            }
+            matched[id] = (product, variant, link, rank);
         }
 
-        if (matched.Count > 0)
+        if (matched.Count > 0 || seconds.Count > 0 || demoted.Count > 0)
         {
-            var ids = matched.Select(item => item.VariantId).ToArray();
-            var variants = await (from variant in db.ProductVariants.AsNoTracking()
-                                  join card in db.Products.AsNoTracking() on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
-                                  where variant.TenantId == tenantId && ids.Contains(variant.Id)
-                                  select new { variant.Id, variant.ProductId, variant.Sku, variant.Barcode, variant.ModelCode, card.Title })
-                .ToDictionaryAsync(x => x.Id, cancellationToken);
+            var ids = matched.Keys.Concat(seconds.Select(item => item.VariantId)).Concat(demoted.Select(item => item.VariantId)).Distinct().ToArray();
+            var variants = await PanelVariantsAsync(tenantId, ids, cancellationToken);
+            string? PrimaryCode(Guid variantId) => matched.TryGetValue(variantId, out var chosen) ? Optional(chosen.Variant.ExternalVariantId, 256) : primaries.TryGetValue(variantId, out var stored) ? stored.Code : null;
+            foreach (var group in demoted.GroupBy(item => item.VariantId))
+            {
+                var keep = group.First().Row;
+                keep.Outcome = MarketplaceComparisonOutcomes.SecondListing;
+                keep.Field = null; keep.Direction = null; keep.PanelValue = null; keep.Difference = null; keep.PrimaryRank = null;
+                keep.Note = $"{MarketplaceComparisonNotes.Duplicate}; asıl ilan: {PrimaryCode(group.Key) ?? "—"}";
+                keep.RelatedVariantIds = group.Key.ToString("N");
+                foreach (var (_, extra) in group.Skip(1)) db.MarketplaceComparisonRows.Remove(extra);
+            }
+            foreach (var (variantId, product, remote) in seconds)
+            {
+                if (!variants.TryGetValue(variantId, out var panel)) continue;
+                var row = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.SecondListing, remote);
+                row.MarketplaceValue = Number(remote.StockQuantity);
+                row.Note = $"{MarketplaceComparisonNotes.Duplicate}; asıl ilan: {PrimaryCode(variantId) ?? "—"}";
+                row.RelatedVariantIds = variantId.ToString("N");
+                db.MarketplaceComparisonRows.Add(row);
+            }
             var offers = await db.ChannelOffers.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId))
                 .Select(x => new { x.VariantId, x.Status, x.SafetyStock })
@@ -164,7 +201,7 @@ internal sealed class MarketplaceComparisonJob(
                 .Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && ids.Contains(x.VariantId))
                 .Select(x => new { x.VariantId, x.Available })
                 .ToDictionaryAsync(x => x.VariantId, cancellationToken);
-            foreach (var (variantId, product, remote, link) in matched)
+            foreach (var (variantId, (product, remote, link, rank)) in matched)
             {
                 if (!variants.TryGetValue(variantId, out var panel)) continue;
                 foreach (var field in fields)
@@ -173,36 +210,43 @@ internal sealed class MarketplaceComparisonJob(
                     offers.TryGetValue(variantId, out var offer);
                     inventory.TryGetValue(variantId, out var stock);
                     var quantity = remote.StockQuantity is { } read ? decimal.Round(Math.Max(0m, read), 4, MidpointRounding.ToEven) : (decimal?)null;
-                    var unreadable = UnreadableStockNote(connection.PlatformCode, remote, link?.FulfilledByMarketplace, offer is null || offer.Status != "ACTIVE");
-                    decimal? expected = offer is not null && stock is not null ? PanelStockExpectation.Quantity(connection.PlatformCode, stock.Available, offer.SafetyStock) : null;
-                    var skip = MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
-                        ListingSaleState.ClosedBeyondStock(remote.SaleState, remote.SaleStateReason));
-                    var cell = MarketplaceComparisonPolicy.SkippedBySend(MarketplaceComparisonPolicy.CompareStock(expected, quantity, unreadable), skip);
-                    db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow
+                    var unreadable = UnreadableStockNote(connection.PlatformCode, remote, link?.FulfilledByMarketplace, noActiveOffer: false);
+                    var active = offer is not null && offer.Status == "ACTIVE";
+                    // A passive (or missing) offer still shows what the panel holds for it (its safety stock, else none).
+                    decimal? expected = stock is not null && (active || unreadable is null) ? PanelStockExpectation.Quantity(connection.PlatformCode, stock.Available, offer?.SafetyStock ?? 0m) : null;
+                    StockCellOutcome cell;
+                    if (unreadable is null && !active && quantity is not null) cell = MarketplaceComparisonPolicy.PassiveOfferCell(expected, quantity, offer is not null);
+                    else
                     {
-                        Id = Guid.CreateVersion7(),
-                        TenantId = tenantId,
-                        RunId = comparison.Id,
-                        Outcome = cell.Outcome,
-                        Field = field,
-                        Direction = cell.Direction,
-                        VariantId = variantId,
-                        ProductId = panel.ProductId,
-                        ModelCode = Optional(panel.ModelCode, 256),
-                        Sku = Optional(panel.Sku, 256),
-                        Barcode = Optional(panel.Barcode, 256),
-                        Title = Optional(panel.Title, 512),
-                        PanelValue = Number(expected),
-                        MarketplaceValue = Number(quantity),
-                        Difference = cell.Difference,
-                        Note = cell.Note,
-                        ExternalCode = Optional(remote.ExternalVariantId, 256)
-                    });
+                        var skip = MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
+                            ListingSaleState.ClosedBeyondStock(remote.SaleState, remote.SaleStateReason));
+                        cell = MarketplaceComparisonPolicy.SkippedBySend(MarketplaceComparisonPolicy.CompareStock(active ? expected : null, quantity, active ? unreadable : unreadable ?? MarketplaceComparisonNotes.NoActiveOffer), skip);
+                    }
+                    var row = PanelRow(comparison, panel, cell.Outcome, remote);
+                    row.Field = field;
+                    row.Direction = cell.Direction;
+                    row.PanelValue = Number(expected);
+                    row.MarketplaceValue = Number(quantity);
+                    row.Difference = cell.Difference;
+                    row.Note = cell.Note;
+                    row.PrimaryRank = rank;
+                    db.MarketplaceComparisonRows.Add(row);
                 }
             }
         }
         return listings.Count;
     }
+
+    // How fit a listing is to be its variant's compared one: 2 for the listing the stock send addresses (the link's barcode,
+    // else its id), 1 more for one that is not archived.
+    internal static int PrimaryRank(RemoteCatalogVariant variant, (string ExternalId, string? ExternalBarcode)? link)
+    {
+        var target = link is { } codes ? Key(codes.ExternalBarcode) ?? Key(codes.ExternalId) : null;
+        var isTarget = target is not null && (Key(variant.Barcode) == target || Key(variant.ExternalVariantId) == target);
+        return (isTarget ? 2 : 0) + (variant.Archived ? 0 : 1);
+    }
+
+    private static int PrimaryRank(RemoteCatalogVariant variant, LinkCodes? link) => PrimaryRank(variant, link is null ? null : (link.ExternalId, link.ExternalBarcode));
 
     // What makes a listing's stock not comparable at all. An inactive offer: the panel sends this marketplace nothing.
     internal static string? UnreadableStockNote(string platformCode, RemoteCatalogVariant variant, bool? linkFulfilled, bool noActiveOffer) =>
@@ -211,21 +255,68 @@ internal sealed class MarketplaceComparisonJob(
         : noActiveOffer ? MarketplaceComparisonNotes.NoActiveOffer
         : null;
 
-    private static MarketplaceComparisonRow Unmatched(MarketplaceComparisonRun comparison, RemoteCatalogProduct product, RemoteCatalogVariant variant, string note, IReadOnlyCollection<Guid>? related) => new()
+    internal sealed record PanelVariant(Guid Id, Guid ProductId, string Sku, string? Barcode, string? ModelCode, string Title, string? OptionSignature, Guid? ModelId, string? Brand);
+
+    // The panel side of the rows: the variant, its colour card's name and its model (brand + model code).
+    private async Task<Dictionary<Guid, PanelVariant>> PanelVariantsAsync(Guid tenantId, Guid[] ids, CancellationToken cancellationToken) =>
+        await (from variant in db.ProductVariants.AsNoTracking()
+               join card in db.Products.AsNoTracking() on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
+               join model in db.ProductModels.AsNoTracking() on new { card.TenantId, Id = card.FamilyId } equals new { model.TenantId, Id = (Guid?)model.Id } into models
+               from model in models.DefaultIfEmpty()
+               join brand in db.Brands.AsNoTracking() on new { TenantId = model == null ? card.TenantId : model.TenantId, Id = model == null ? card.BrandId : model.BrandId } equals new { brand.TenantId, Id = (Guid?)brand.Id } into brands
+               from brand in brands.DefaultIfEmpty()
+               where variant.TenantId == tenantId && ids.Contains(variant.Id)
+               select new PanelVariant(variant.Id, variant.ProductId, variant.Sku, variant.Barcode, variant.ModelCode, card.Title, variant.OptionSignature, card.FamilyId, brand == null ? null : brand.Name))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+    private static MarketplaceComparisonRow PanelRow(MarketplaceComparisonRun comparison, PanelVariant panel, string outcome, RemoteCatalogVariant? remote)
     {
-        Id = Guid.CreateVersion7(),
-        TenantId = comparison.TenantId,
-        RunId = comparison.Id,
-        Outcome = MarketplaceComparisonOutcomes.Unmatched,
-        ModelCode = Optional(variant.ModelCode ?? product.ProductMainId, 256),
-        Sku = Optional(variant.Sku, 256),
-        Barcode = Optional(variant.Barcode, 256),
-        Title = Optional(product.Title, 512),
-        MarketplaceValue = Number(variant.StockQuantity),
-        Note = note,
-        ExternalCode = Optional(variant.ExternalVariantId, 256),
-        RelatedVariantIds = related is { Count: > 0 } ? Optional(string.Join(',', related.Select(id => id.ToString("N"))), 4000) : null
-    };
+        var (colour, size) = MarketplaceComparisonPolicy.ColourAndSize(panel.OptionSignature);
+        return new MarketplaceComparisonRow
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = comparison.TenantId,
+            RunId = comparison.Id,
+            Outcome = outcome,
+            VariantId = panel.Id,
+            ProductId = panel.ProductId,
+            ModelCode = Optional(panel.ModelCode, 256),
+            Sku = Optional(panel.Sku, 256),
+            Barcode = Optional(panel.Barcode, 256),
+            Title = Optional(panel.Title, 512),
+            ExternalCode = remote is null ? null : Optional(remote.ExternalVariantId, 256),
+            ModelId = panel.ModelId,
+            Brand = Optional(panel.Brand, 256),
+            Colour = Optional(colour, 256),
+            Size = Optional(size, 256)
+        };
+    }
+
+    private static MarketplaceComparisonRow Unmatched(MarketplaceComparisonRun comparison, RemoteCatalogProduct product, RemoteCatalogVariant variant, string note, IReadOnlyCollection<Guid>? related)
+    {
+        var (colour, size) = MarketplaceComparisonPolicy.ColourAndSize(variant.Options);
+        var onSale = variant.StockQuantity is > 0;
+        return new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = comparison.TenantId,
+            RunId = comparison.Id,
+            Outcome = MarketplaceComparisonOutcomes.Unmatched,
+            // Stock on a listing the panel does not know: the marketplace sells it (flagged, listed first).
+            Direction = onSale ? MarketplaceComparisonDirections.MarketplaceOnSale : null,
+            Brand = Optional(product.BrandName, 256),
+            Colour = Optional(colour, 256),
+            Size = Optional(size, 256),
+            ModelCode = Optional(variant.ModelCode ?? product.ProductMainId, 256),
+            Sku = Optional(variant.Sku, 256),
+            Barcode = Optional(variant.Barcode, 256),
+            Title = Optional(product.Title, 512),
+            MarketplaceValue = Number(variant.StockQuantity),
+            Note = note,
+            ExternalCode = Optional(variant.ExternalVariantId, 256),
+            RelatedVariantIds = related is { Count: > 0 } ? Optional(string.Join(',', related.Select(id => id.ToString("N"))), 4000) : null
+        };
+    }
 
     // A linked panel variant (not archived) the complete read never listed.
     private async Task RecordMissing(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, CancellationToken cancellationToken)
@@ -245,22 +336,16 @@ internal sealed class MarketplaceComparisonJob(
                                  && !db.MarketplaceComparisonRows.Any(row => row.TenantId == tenantId && row.RunId == runId && row.VariantId == variant.Id)
                              select new { variant.Id, variant.ProductId, variant.Sku, variant.Barcode, variant.ModelCode, card.Title, link.ExternalId })
             .ToListAsync(cancellationToken);
-        foreach (var row in missing.Where(row => !related.Contains(row.Id)))
-            db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = tenantId,
-                RunId = runId,
-                Outcome = MarketplaceComparisonOutcomes.Missing,
-                VariantId = row.Id,
-                ProductId = row.ProductId,
-                ModelCode = Optional(row.ModelCode, 256),
-                Sku = Optional(row.Sku, 256),
-                Barcode = Optional(row.Barcode, 256),
-                Title = Optional(row.Title, 512),
-                Note = MarketplaceComparisonNotes.NotListed,
-                ExternalCode = Optional(row.ExternalId, 256)
-            });
+        var absent = missing.Where(row => !related.Contains(row.Id)).ToList();
+        var panels = await PanelVariantsAsync(tenantId, absent.Select(row => row.Id).ToArray(), cancellationToken);
+        foreach (var row in absent)
+        {
+            if (!panels.TryGetValue(row.Id, out var panel)) continue;
+            var line = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.Missing, null);
+            line.Note = MarketplaceComparisonNotes.NotListed;
+            line.ExternalCode = Optional(row.ExternalId, 256);
+            db.MarketplaceComparisonRows.Add(line);
+        }
         await db.SaveChangesAsync(cancellationToken);
     }
 
