@@ -2414,6 +2414,44 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("inbox_messages", "integration");
                 });
 
+            modelBuilder.Entity("MarketplaceHub.Domain.IntegrationFailureAcknowledgement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AcknowledgedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("AcknowledgedByName")
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid>("AcknowledgedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AcknowledgedUpTo")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Flow")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ConnectionId", "Flow")
+                        .IsUnique();
+
+                    b.ToTable("failure_acknowledgements", "integration");
+                });
+
             modelBuilder.Entity("MarketplaceHub.Domain.IntegrationJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8647,6 +8685,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.InboxMessage", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.IntegrationFailureAcknowledgement", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
