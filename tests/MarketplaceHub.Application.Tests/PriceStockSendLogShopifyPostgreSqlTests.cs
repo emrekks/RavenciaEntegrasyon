@@ -99,6 +99,73 @@ public sealed class PriceStockSendLogShopifyPostgreSqlTests(PostgreSqlTenantIsol
         Assert.All(resent, row => Assert.Equal(PriceStockSendResults.Submitted, row.Result));
     }
 
+    // Live 30 Nov 2026: the rows were written with the id cut off at 256 characters (the old key) by a job that has since
+    // succeeded. The repair recognises them by that key and closes each from the job's stored answer, a Shopify id by its
+    // lines, a long Pazarama split id by the offer's marks. Without the legacy key matching, every row stays open.
+    [PostgreSqlFact]
+    public async Task Rows_written_with_the_old_truncated_key_of_a_succeeded_job_are_closed_by_the_repair()
+    {
+        var seed = await Seed(3);
+        var shopifyId = AnswerId(seed.Lines, line => line.OfferId != seed.Lines[2].OfferId);
+        Assert.True(shopifyId.Length > 256);
+        var shopifyJob = await AddJob(seed, JobStatus.Succeeded, shopifyId, seed.Lines);
+        var split = await Seed(2, "PAZARAMA");
+        var splitId = "pazarama-split:" + string.Join(",", Enumerable.Range(1, 24).Select(index => Guid.NewGuid().ToString("N")));
+        Assert.True(splitId.Length > 256);
+        var splitJob = await AddJob(split, JobStatus.Succeeded, splitId, split.Lines);
+        var submitted = JsonSerializer.Deserialize<PriceInventoryJobPayload>(splitJob.PayloadJson)!.SubmittedAt!.Value;
+        await using (var db = fixture.CreateContext())
+        {
+            // What this send's poll recorded on the offers: the values the lines carried, at the job's SubmittedAt.
+            await db.ChannelOffers.Where(x => x.TenantId == split.Tenant.Id).ExecuteUpdateAsync(set => set
+                .SetProperty(x => x.LastSentQuantity, 5m).SetProperty(x => x.LastSentSalePrice, 120m).SetProperty(x => x.LastSentListPrice, 150m).SetProperty(x => x.LastSentAt, submitted));
+            var old = DateTimeOffset.UtcNow.AddDays(-2);
+            foreach (var (s, job, id) in new[] { (seed, shopifyJob, shopifyId), (split, splitJob, splitId) })
+                foreach (var line in s.Lines)
+                {
+                    var row = PriceStockSendLogPolicy.Row(s.Tenant.Id, s.Connection.Id, s.Connection.PlatformCode, job.Id, line, null, PriceStockSendTriggers.Automatic, id, old);
+                    Assert.NotEqual(PriceStockSendLogPolicy.RequestKey(id), PriceStockSendLogPolicy.LegacyRequestKey(id));
+                    row.ExternalRequestId = PriceStockSendLogPolicy.LegacyRequestKey(id);
+                    db.PriceStockSendLogs.Add(row);
+                }
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await new JobRetentionService(db, fixture.TimeProvider).SettleUnfinishedPriceStockSendLogsAsync(5, CancellationToken.None);
+
+        await using var check = fixture.CreateContext();
+        var shopifyRows = await Rows(check, seed, shopifyJob.Id);
+        Assert.Equal(PriceStockSendResults.Applied, shopifyRows.Single(x => x.OfferId == seed.Lines[0].OfferId).Result);
+        Assert.Equal(PriceStockSendResults.Applied, shopifyRows.Single(x => x.OfferId == seed.Lines[1].OfferId).Result);
+        Assert.Equal(PriceStockSendResults.Rejected, shopifyRows.Single(x => x.OfferId == seed.Lines[2].OfferId).Result);
+        Assert.All(await Rows(check, split, splitJob.Id), row => Assert.Equal(PriceStockSendResults.Applied, row.Result));
+    }
+
+    // A poll job the repair marked UNKNOWN (no answer stored) and the owner retries by hand: the real answer replaces the
+    // placeholder instead of the rows staying UNKNOWN while the offers are recorded.
+    [PostgreSqlFact]
+    public async Task A_manual_retry_replaces_the_repairs_placeholder_with_the_real_answer()
+    {
+        var seed = await Seed(2);
+        var id = "opaque-" + new string('x', 300);
+        var job = await AddJob(seed, JobStatus.ManualReview, id, seed.Lines);
+        await Submit(seed, job, seed.Lines, id, DateTimeOffset.UtcNow.AddDays(-2));
+        await using (var db = fixture.CreateContext())
+            await new JobRetentionService(db, fixture.TimeProvider).SettleUnfinishedPriceStockSendLogsAsync(5, CancellationToken.None);
+        await using (var check = fixture.CreateContext())
+            Assert.All(await Rows(check, seed, job.Id), row => Assert.Equal((PriceStockSendResults.Unknown, PriceStockSendResults.UnrecordedCode), (row.Result, row.ErrorCode)));
+
+        var result = await Poll(seed, job, seed.Lines, id, seed.Lines.Select((line, index) => new RemoteOperationLine(line.Barcode, index == 0, null, index == 0 ? null : "SHOPIFY_INVENTORY_REJECTED", false, index == 0 ? "COMPLETED" : "stok reddedildi")).ToList());
+
+        Assert.NotNull(result);
+        await using var after = fixture.CreateContext();
+        var rows = await Rows(after, seed, job.Id);
+        var applied = rows.Single(x => x.OfferId == seed.Lines[0].OfferId);
+        Assert.Equal((PriceStockSendResults.Applied, (string?)null, (string?)null), (applied.Result, applied.ErrorCode, applied.ErrorMessage));
+        Assert.Equal((PriceStockSendResults.Rejected, "SHOPIFY_INVENTORY_REJECTED"), (rows.Single(x => x.OfferId == seed.Lines[1].OfferId).Result, rows.Single(x => x.OfferId == seed.Lines[1].OfferId).ErrorCode));
+    }
+
     [PostgreSqlFact]
     public async Task The_repair_settles_what_the_job_stored_leaves_the_rest_and_writes_nothing_else()
     {
@@ -149,7 +216,7 @@ public sealed class PriceStockSendLogShopifyPostgreSqlTests(PostgreSqlTenantIsol
 
     private sealed record Seeded(Tenant Tenant, PlatformConnection Connection, IReadOnlyList<PriceInventoryPushLine> Lines);
 
-    private async Task<Seeded> Seed(int count)
+    private async Task<Seeded> Seed(int count, string platform = "SHOPIFY")
     {
         var now = DateTimeOffset.UtcNow;
         var tag = Guid.NewGuid().ToString("N")[..8];
@@ -160,7 +227,7 @@ public sealed class PriceStockSendLogShopifyPostgreSqlTests(PostgreSqlTenantIsol
             Id = Guid.CreateVersion7(),
             TenantId = tenant.Id,
             PublicId = Guid.CreateVersion7(),
-            PlatformCode = "SHOPIFY",
+            PlatformCode = platform,
             Environment = "PRODUCTION",
             DisplayName = "Shopify",
             ExternalStoreId = $"shop-{Guid.NewGuid():N}",

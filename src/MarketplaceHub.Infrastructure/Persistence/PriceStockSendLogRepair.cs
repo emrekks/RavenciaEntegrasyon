@@ -30,7 +30,7 @@ internal static class PriceStockSendLogRepair
     public static readonly TimeSpan JobGrace = TimeSpan.FromMinutes(10);
     // A row whose job is gone (finished jobs are purged sooner than the log) is settled after this long.
     public static readonly TimeSpan GoneJobAfter = TimeSpan.FromHours(24);
-    public const string UnrecordedCode = "PRICE_INVENTORY_RESULT_UNRECORDED";
+    public const string UnrecordedCode = PriceStockSendResults.UnrecordedCode;
     public const string RepairedNote = "Sonuç, işin kayıtlı yanıtından sonradan tamamlandı.";
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 

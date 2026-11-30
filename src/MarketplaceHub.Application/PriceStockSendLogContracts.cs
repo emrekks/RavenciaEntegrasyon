@@ -19,6 +19,10 @@ public static class PriceStockSendResults
     // The answer never came or could not be read: the marketplace may or may not hold the values.
     public const string Unknown = "UNKNOWN";
 
+    // The code of an UNKNOWN row the repair wrote for a finished job whose answer was not stored: a placeholder, not a poll's
+    // answer, so a later poll of the same request (a manual retry) replaces it with the real one.
+    public const string UnrecordedCode = "PRICE_INVENTORY_RESULT_UNRECORDED";
+
     public static readonly IReadOnlyList<string> All = [Submitted, Applied, Unchanged, Rejected, Failed, Superseded, Unknown];
 }
 
@@ -108,13 +112,19 @@ public static class PriceStockSendLogPolicy
         return row;
     }
 
-    // The answer for a line. A row already settled keeps its outcome.
+    // The repair's placeholder (UNKNOWN with UnrecordedCode): the one settled row a poll still replaces.
+    public static bool IsPlaceholder(PriceStockSendLog row) =>
+        row.Result == PriceStockSendResults.Unknown && string.Equals(row.ErrorCode, PriceStockSendResults.UnrecordedCode, StringComparison.Ordinal);
+
+    // The answer for a line. A row already settled keeps its outcome, except the repair's placeholder, which the real
+    // answer replaces (its message goes with it: it said the result was not recorded).
     public static void Settle(PriceStockSendLog row, string result, string? errorCode, string? errorMessage, DateTimeOffset now)
     {
-        if (row.Result != PriceStockSendResults.Submitted) return;
+        var placeholder = IsPlaceholder(row);
+        if (row.Result != PriceStockSendResults.Submitted && !placeholder) return;
         row.Result = result;
         row.ErrorCode = Cut(errorCode, MaxCodeLength);
-        row.ErrorMessage = Cut(errorMessage, MaxMessageLength) ?? row.ErrorMessage;
+        row.ErrorMessage = Cut(errorMessage, MaxMessageLength) ?? (placeholder ? null : row.ErrorMessage);
         row.CompletedAt = now.ToUniversalTime();
     }
 

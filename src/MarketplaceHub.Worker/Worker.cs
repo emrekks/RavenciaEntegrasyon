@@ -1297,8 +1297,16 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             if (effects > 0) logger.LogInformation("Job retention removed {Count} settled marketplace action records", effects);
             var sendLog = await retention.PurgePriceStockSendLogAsync(PriceStockSendLogPolicy.Retention, maximumBatches: 25, token);
             if (sendLog > 0) logger.LogInformation("Job retention removed {Count} old price/stock send log rows", sendLog);
-            var unsettled = await retention.SettleUnfinishedPriceStockSendLogsAsync(maximumBatches: 10, token);
-            if (unsettled.Count > 0) logger.LogWarning("Send log repair settled {Count} price/stock send log row(s) of finished jobs a poll left open: {Results}", unsettled.Values.Sum(), string.Join(", ", unsettled.Select(x => $"{x.Key}={x.Value}")));
+            // The repair is its own step: a failure here is logged and never stops the cleanups below.
+            try
+            {
+                var unsettled = await retention.SettleUnfinishedPriceStockSendLogsAsync(maximumBatches: 10, token);
+                if (unsettled.Count > 0) logger.LogWarning("Send log repair settled {Count} price/stock send log row(s) of finished jobs a poll left open: {Results}", unsettled.Values.Sum(), string.Join(", ", unsettled.Select(x => $"{x.Key}={x.Value}")));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogError(exception, "Send log repair failed; the rest of the job retention pass goes on");
+            }
             var notifications = await retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token);
             if (notifications > 0) logger.LogInformation("Job retention removed {Count} notification center rows older than a week", notifications);
             var references = await retention.PurgeStaleReferenceSnapshotsAsync(maximumBatches: 50, token);
