@@ -376,19 +376,19 @@ public sealed class TrendyolResilienceHandlerTests
     [Fact]
     public async Task ClaimActionSlots_LetTheWholeLimitGoAtOnce_AndHoldTheNext()
     {
-        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse("2026-12-01T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var start = DateTimeOffset.Parse("2026-12-01T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var clock = new SteppingClock(start);
         var limiter = new SlotBucketLimiter(clock);
         for (var i = 0; i < 5; i++)
         {
             var taken = SharedRateLimits.WaitAnySlotAsync(limiter, "trendyol:claim-actions:h:s", 5, TimeSpan.FromMinutes(1), clock, CancellationToken.None);
             Assert.True(taken.IsCompletedSuccessfully, $"approval {i + 1} waited");
         }
-        var sixth = SharedRateLimits.WaitAnySlotAsync(limiter, "trendyol:claim-actions:h:s", 5, TimeSpan.FromMinutes(1), clock, CancellationToken.None);
-        Assert.False(sixth.IsCompleted);
-        Assert.Equal(5, limiter.Taken);
-        clock.Advance(TimeSpan.FromSeconds(61));
-        await sixth.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(start, clock.GetUtcNow());
+        // The sixth waits on the handler's clock until a slot frees: a window (+1 s) after the first went.
+        await SharedRateLimits.WaitAnySlotAsync(limiter, "trendyol:claim-actions:h:s", 5, TimeSpan.FromMinutes(1), clock, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(6, limiter.Taken);
+        Assert.True(clock.GetUtcNow() - start >= TimeSpan.FromSeconds(60), (clock.GetUtcNow() - start).ToString());
         Assert.Equal(["trendyol:claim-actions:h:s#0", "trendyol:claim-actions:h:s#1", "trendyol:claim-actions:h:s#2", "trendyol:claim-actions:h:s#3", "trendyol:claim-actions:h:s#4"], limiter.TakenKeys.Take(5));
     }
 
