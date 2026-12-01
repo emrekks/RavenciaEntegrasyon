@@ -196,8 +196,9 @@ public sealed record OrderFinanceView(DateTimeOffset ReadAt, IReadOnlyList<Marke
 /// <summary>202 of POST /products/{id}/publication-jobs: the job and what the send left out of a card already on the marketplace.</summary>
 public sealed record ProductPublicationQueuedView(Guid JobId, IReadOnlyList<MarketplaceHub.Application.PublicationSkippedVariant> SkippedVariants);
 
-/// <summary>202 of POST /products/{id}/update-jobs: the job and the notices the panel records in its notification center.</summary>
-public sealed record ProductUpdateQueuedView(Guid JobId, IReadOnlyList<string> Notices);
+/// <summary>202 of POST /products/{id}/update-jobs: the job, the notices the panel records in its notification center and
+/// the card's variants the update left out.</summary>
+public sealed record ProductUpdateQueuedView(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<MarketplaceHub.Application.ProductUpdateSkippedVariant> SkippedVariants);
 
 /// <summary>POST /settings/ai/test: the model that answered.</summary>
 public sealed record AiConnectionTestView(bool Ok, string Model, string Message);

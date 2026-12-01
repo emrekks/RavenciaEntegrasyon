@@ -19,7 +19,9 @@ export function updatesFamilyFromOneCard(platformCode: string | null | undefined
 
 type FamilyVariant = Pick<Variant, 'productId' | 'optionSignature' | 'options' | 'sku'> & { platformStatuses?: VariantPlatformStatus[] | null }
 
-export type FamilyUpdateCard = { productId: string; colour: string | null; variants: number }
+/** notListed: Hepsiburada only, the card's variants with no HB code link there: the server leaves them out of the update
+ *  (HepsiburadaProductUpdateComposer) and names them in its answer. */
+export type FamilyUpdateCard = { productId: string; colour: string | null; variants: number; notListed?: number }
 
 export type FamilyUpdatePlan = {
   /** Cards the update goes to, in the panel's colour order. */
@@ -56,12 +58,22 @@ export function familyUpdatePlan({ openedProductId, familyProductIds, variants, 
     const status = variant.platformStatuses?.find(item => item.connectionId === connectionId)
     return Boolean(status?.isLinked) && isTrendyolHeld(platformCode, status?.listingStatus)
   }
+  // Hepsiburada updates only the variants it holds (an HB code link, healthy or reported missing); a variant with no
+  // link at all is not on Hepsiburada yet and is left out of its card's update. The server's answer is what counts;
+  // this is the same test on the links the editor has, shown before Gönder.
+  const hepsiburada = platformCode?.trim().toUpperCase() === 'HEPSIBURADA'
+  const unlinked = (variant: FamilyVariant) => {
+    const status = variant.platformStatuses?.find(item => item.connectionId === connectionId)
+    // No status for the store is not known: it is not counted.
+    return status != null && !status.isMatched && !status.isMissing
+  }
   const cards = ids.map(productId => {
     const cardVariants = variants.filter(variant => (variant.productId ?? openedProductId) === productId)
-    return { productId, colour: cardColour(cardVariants), variants: cardVariants.length, present: publishCardVariantLinks(cardVariants, connectionId).linked > 0 || cardVariants.some(held) }
+    const notListed = hepsiburada ? cardVariants.filter(unlinked).length : 0
+    return { productId, colour: cardColour(cardVariants), variants: cardVariants.length, notListed, present: publishCardVariantLinks(cardVariants, connectionId).linked > 0 || cardVariants.some(held) }
   })
   const familyVariants = cards.reduce((sum, card) => sum + card.variants, 0)
-  const strip = ({ productId, colour, variants: count }: (typeof cards)[number]): FamilyUpdateCard => ({ productId, colour, variants: count })
+  const strip = ({ productId, colour, variants: count, notListed }: (typeof cards)[number]): FamilyUpdateCard => ({ productId, colour, variants: count, ...(notListed ? { notListed } : {}) })
   if (updatesFamilyFromOneCard(platformCode)) {
     const opened = cards.find(card => card.productId === openedProductId)
     return { send: opened ? [{ ...strip(opened), variants: familyVariants }] : [], absent: [], familyCards: cards.length, familyVariants }
@@ -96,13 +108,15 @@ export function familyCardName(card: FamilyUpdateCard) {
 
 /** The line the update window shows under a marketplace: which colours and variants the update reaches there. */
 export function familyUpdateReach(plan: FamilyUpdatePlan) {
-  if (plan.familyCards <= 1) return ''
-  const sentVariants = plan.send.reduce((sum, card) => sum + card.variants, 0)
+  const notListed = plan.send.reduce((sum, card) => sum + (card.notListed ?? 0), 0)
+  const notListedText = notListed ? `${notListed} varyant Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok), gönderilmez` : ''
+  if (plan.familyCards <= 1) return notListedText ? `${notListedText}.` : ''
+  const sentVariants = plan.send.reduce((sum, card) => sum + card.variants - (card.notListed ?? 0), 0)
   const reach = plan.absent.length === 0
     ? `${plan.familyCards} rengin tamamı (${sentVariants} varyant) güncellenir`
     : plan.send.length
       ? `${plan.familyCards} renkten ${plan.send.length} renk (${sentVariants} varyant) güncellenir`
       : 'Hiçbir renk güncellenmez'
   const absent = plan.absent.length ? `; bu mağazada olmayan ${plan.absent.length} renk gönderilmez: ${plan.absent.map(familyCardName).join(', ')}` : ''
-  return `${reach}${absent}.`
+  return `${reach}${absent}${notListedText ? `; ${notListedText}` : ''}.`
 }

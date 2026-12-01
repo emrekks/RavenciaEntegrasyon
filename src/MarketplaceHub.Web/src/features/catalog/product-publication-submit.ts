@@ -53,6 +53,31 @@ export type MarketplaceUpdateOutcome = {
   /** A model family's product information update (family-update-plan.ts): every colour card on the marketplace gets
    *  its own job; a card not there is named, never skipped silently. */
   family?: MarketplaceFamilyUpdate
+  /** Variants the server left out of the queued cards' updates (a Hepsiburada size not on Hepsiburada yet); the
+   *  card's other variants went. */
+  skippedVariants?: readonly ProductUpdateSkippedVariant[]
+}
+
+/** A variant "Platformlarda Güncelle" left out of its card's update (ProductUpdateSkippedVariant on the server). */
+export type ProductUpdateSkippedVariant = { sku: string; options?: string | null; code: string; message: string }
+
+const skippedNamesShown = 12
+
+/** One line per reason: how many variants were left out, which ones (their options, else the stock code) and why. */
+export function updateSkippedVariantLines(name: string, skipped: readonly ProductUpdateSkippedVariant[]) {
+  const byMessage = new Map<string, string[]>()
+  for (const item of skipped) {
+    const message = item.message.replace(/\s+$/u, '')
+    const label = item.options?.trim() || item.sku.trim()
+    const labels = byMessage.get(message) ?? []
+    if (!labels.includes(label)) labels.push(label)
+    byMessage.set(message, labels)
+  }
+  return [...byMessage].map(([message, labels]) => {
+    const shown = labels.slice(0, skippedNamesShown).join(', ')
+    const more = labels.length > skippedNamesShown ? ` ve ${labels.length - skippedNamesShown} varyant daha` : ''
+    return `${name}: ${labels.length} varyant güncellenmedi (${shown}${more}) — ${message}`
+  })
 }
 
 export type MarketplaceFamilyUpdate = {
@@ -215,8 +240,9 @@ function productInformationText(family: MarketplaceFamilyUpdate | undefined, lab
   return `${label} (${colours}, ${family.queuedVariants} varyant)`
 }
 
+// Part of the pick did not go: a colour refused or absent, or variants the server left out of a queued card.
 function familyUpdateFailed(outcome: MarketplaceUpdateOutcome) {
-  return Boolean(outcome.family && (outcome.family.failures.size > 0 || outcome.family.absent.length > 0))
+  return Boolean(outcome.family && (outcome.family.failures.size > 0 || outcome.family.absent.length > 0)) || Boolean(outcome.skippedVariants?.length)
 }
 
 function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
@@ -234,6 +260,7 @@ function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
   }
   const family = outcome.family
   if (family?.absent.length) lines.push(`${name}: ${family.absent.length} renk bu mağazada yok (${family.absent.join(', ')}); bu renkler güncellenmedi. Önce Yayınla ile gönderilmeleri gerekir.`)
+  lines.push(...updateSkippedVariantLines(name, outcome.skippedVariants ?? []))
   lines.push(...refusalLines(name, [...(family?.failures ?? [])].map(([message, colours]) => ({ message, cards: colours, note: ` (${colours.join(', ')})` }))))
   return lines
 }
