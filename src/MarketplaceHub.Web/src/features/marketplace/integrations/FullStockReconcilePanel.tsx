@@ -7,7 +7,7 @@ import { ApiRequestError, hubApi, hubFile, hubPoll } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { TitleHint } from '../../../shared/components'
-import { newIdempotencyKey } from '../../../shared/idempotency'
+import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
@@ -102,7 +102,8 @@ function ScheduleForm({ connectionId, schedule, onSaved }: { connectionId: strin
 }
 
 function ConfirmDialog({ connectionId, onClose, onStarted }: { connectionId: string; onClose: () => void; onStarted: () => void }) {
-  const key = useRef(newIdempotencyKey('full-stock-reconcile'))
+  // This opening of the window; a press after a refusal is a new request (sendWindowRequest).
+  const windowId = useRef(newIdempotencyKey())
   const [exporting, setExporting] = useState(false)
   const [error, setError] = useState('')
   const preview = useQuery({
@@ -111,7 +112,10 @@ function ConfirmDialog({ connectionId, onClose, onStarted }: { connectionId: str
     staleTime: 0, gcTime: 0, retry: false
   })
   const start = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRuns'>>('/connections/full-stock-reconcile/runs', { method: 'POST', headers: { 'Idempotency-Key': key.current }, body: JSON.stringify({ connectionIds: [connectionId] }) }),
+    mutationFn: () => {
+      const body = JSON.stringify({ connectionIds: [connectionId] })
+      return sendWindowRequest('full-stock-reconcile', windowId.current, body, key => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRuns'>>('/connections/full-stock-reconcile/runs', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
+    },
     onSuccess: onStarted,
     onError: reason => setError(reason instanceof Error ? reason.message : 'Başlatılamadı.')
   })

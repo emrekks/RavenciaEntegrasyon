@@ -38,6 +38,7 @@ public static class MarketplaceComparisonPolicy
         MarketplaceComparisonOutcomes.Unreadable => "Okunamadı",
         MarketplaceComparisonOutcomes.PassiveOffer => "Pasif Teklif",
         MarketplaceComparisonOutcomes.SecondListing => "İkinci İlan",
+        MarketplaceComparisonOutcomes.NotApproved => "Pazaryerinde Onaylanmamış",
         MarketplaceComparisonOutcomes.Unmatched => "Pazaryerinde Var, Panelde Eşleşme Yok",
         MarketplaceComparisonOutcomes.Missing => "Panelde Var, Pazaryerinde Yok",
         _ => ""
@@ -91,6 +92,14 @@ public static class MarketplaceComparisonPolicy
             .Select(part => part.Split(": ", 2))
             .Where(part => part.Length == 2)
             .Select(part => new KeyValuePair<string, string>(part[0], part[1])));
+
+    // The state of a variant whose only listing is not live: the approval state the marketplace named, never a guess.
+    public static string NotApprovedNote(string? approvalStatus, string? rejectionReason) => approvalStatus switch
+    {
+        "REJECTED" => string.IsNullOrWhiteSpace(rejectionReason) ? MarketplaceComparisonNotes.Rejected : $"{MarketplaceComparisonNotes.Rejected}: {rejectionReason.Trim()}",
+        "PENDING_APPROVAL" => MarketplaceComparisonNotes.PendingApproval,
+        _ => MarketplaceComparisonNotes.ApprovalUnknown
+    };
 
     // What may make a stock difference only momentary, written beside it (the row is kept as read, never hidden).
     public static string? StockNote(bool sendInFlight, bool sendPending, DateTimeOffset? lastSentAt, DateTimeOffset? lastOrderActivityAt, DateTimeOffset runStartedAt)
@@ -198,6 +207,9 @@ public static class MarketplaceComparisonOutcomes
     public const string PassiveOffer = "PASSIVE_OFFER";
     // A further listing of a variant whose first listing was compared: named beside it with that listing's code.
     public const string SecondListing = "SECOND_LISTING";
+    // A linked variant whose listing is awaiting approval or was rejected (and none of its listings is live): its state is
+    // named; it is not missing on the marketplace (scan O-4).
+    public const string NotApproved = "NOT_APPROVED";
     public const string Unmatched = "UNMATCHED";
     public const string Missing = "MISSING";
 }
@@ -230,6 +242,9 @@ public static class MarketplaceComparisonNotes
     public const string Duplicate = "Aynı varyantın ikinci ilanı";
     public const string NoLink = "Panelde eşleşen varyant yok";
     public const string NotListed = "Bağlı, ama okumada pazaryerinde görülmedi";
+    public const string PendingApproval = "Onay Bekliyor";
+    public const string Rejected = "Reddedildi";
+    public const string ApprovalUnknown = "Onaylanmamış ilan; pazaryeri onay durumunu belirtmedi";
     public const string LinkSkipped = "Bağ pazaryerinde bulunamadı/reddedildi: stok gönderimi bu ilanı atlıyor";
     public const string ListingArchived = "İlan pazaryerinde arşivde: stok gönderimi satışı açmaz";
     public const string ListingClosed = "İlan pazaryerinde satışa kapalı: stok gönderimi satışı açmaz";
@@ -266,6 +281,7 @@ public sealed record MarketplaceComparisonRunView(
     int Skipped,
     int PassiveOffer,
     int SecondListing,
+    int NotApproved,
     string? Error,
     int ScopeModelCount,
     bool CancelRequested,
@@ -304,7 +320,7 @@ public sealed record MarketplaceComparisonRowView(
 // model code), colours inside a model, variants (sizes) under their colour. Counts and stock totals cover every row of the
 // group; Rows only those the filter keeps. Groups with a difference come first and open. Listings without a panel match
 // are their own section (Unmatched), grouped by the marketplace's model code and colour.
-public sealed record MarketplaceComparisonCounts(int Same, int Different, int Skipped, int Unreadable, int PassiveOffer, int SecondListing, int Unmatched, int Missing, int OnSale);
+public sealed record MarketplaceComparisonCounts(int Same, int Different, int Skipped, int Unreadable, int PassiveOffer, int SecondListing, int Unmatched, int Missing, int OnSale, int NotApproved = 0);
 
 public sealed record MarketplaceComparisonColourGroup(string Key, string? Colour, string? Title, MarketplaceComparisonCounts Counts, decimal PanelTotal, decimal MarketplaceTotal, bool HasDifference, IReadOnlyList<MarketplaceComparisonRowView> Rows);
 

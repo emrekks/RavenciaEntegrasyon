@@ -1,7 +1,37 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { ApiRequestError } from './api/client'
-import { failedWithHttpAnswer, idempotencyKeyForAttempt, isStillRunning, newIdempotencyKey, resetAnsweredIdempotencyKeys, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from './idempotency'
+import { failedWithHttpAnswer, idempotencyKeyForAttempt, isStillRunning, newIdempotencyKey, resetAnsweredIdempotencyKeys, sendWindowRequest, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from './idempotency'
 import { httpsUrlProblem, safeExternalUrl } from './safe-url'
+
+describe("a window's submit (scan O-5)", () => {
+  beforeEach(() => resetAnsweredIdempotencyKeys())
+  const body = (connections: string[]) => JSON.stringify({ connectionIds: connections, fields: ['STOCK'] })
+
+  async function press(window: string, sent: string, outcome: 'ok' | 'network' | number) {
+    let used = ''
+    await sendWindowRequest('marketplace-comparison', window, sent, async key => {
+      used = key
+      if (outcome === 'network') throw new TypeError('Failed to fetch')
+      if (typeof outcome === 'number') throw new ApiRequestError('Karşılaştırma zaten sürüyor', outcome, 'MARKETPLACE_COMPARISON_RUNNING')
+      return 'started'
+    }).catch(() => undefined)
+    return used
+  }
+
+  it('starts once for a double click or a lost answer, and asks anew after a refusal or a changed choice', async () => {
+    const first = await press('w1', body(['ty']), 'network')
+    // The same press again (no answer came): the same key, so the server starts it once.
+    expect(await press('w1', body(['ty']), 'network')).toBe(first)
+    // Refused (a run under way): the next press is a new request, never the stored 409 again.
+    expect(await press('w1', body(['ty']), 409)).toBe(first)
+    const retry = await press('w1', body(['ty']), 'ok')
+    expect(retry).not.toBe(first)
+    // A changed choice is another request (never "key reused with another body").
+    expect(await press('w1', body(['hb']), 'ok')).not.toBe(first)
+    // Another opening of the window is another request.
+    expect(await press('w2', body(['ty']), 'network')).not.toBe(first)
+  })
+})
 
 describe('versioned key attempts (G4)', () => {
   const versioned = versionedIdempotencyKey('return-approve', 'claim-1', 7)

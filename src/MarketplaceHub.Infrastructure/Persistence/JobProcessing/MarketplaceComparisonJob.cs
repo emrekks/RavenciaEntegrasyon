@@ -107,6 +107,7 @@ internal sealed class MarketplaceComparisonJob(
         comparison.Skipped = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Skipped);
         comparison.PassiveOffer = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.PassiveOffer);
         comparison.SecondListing = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.SecondListing);
+        comparison.NotApproved = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.NotApproved);
         // What the marketplace lacks is known only after a complete read.
         comparison.Missing = status == MarketplaceComparisonStatuses.Completed ? counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Missing) : null;
         comparison.Status = status;
@@ -127,13 +128,20 @@ internal sealed class MarketplaceComparisonJob(
     // result of its own. Returns the listing variants read.
     private async Task<int> RecordPage(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, IReadOnlyList<string> fields, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken)
     {
-        // A product on the waiting-for-approval list is not on sale; its approved listing (if any) carries the values.
-        // Chosen models (Ürünler › Pazaryeriyle Karşılaştır): only their variants get rows; listings the panel does not know
+        // A listing awaiting approval or rejected (IsPendingApproval) is not on sale: it is compared with nothing, but a variant
+        // whose only listing it is, is named by its state ("Onay Bekliyor", "Reddedildi"), never "Pazaryerinde Yok" (scan O-4);
+        // a live listing of the variant always takes its place. Chosen models (Ürünler › Pazaryeriyle Karşılaştır): only their variants get rows; listings the panel does not know
         // belong to no chosen model and are left out.
         var scope = ScopeOf(comparison);
-        var listings = page.Where(product => !product.IsPendingApproval).SelectMany(product => product.Variants.Select(variant => (Product: product, Variant: variant))).ToList();
+        var listings = page.SelectMany(product => product.Variants.Select(variant => (Product: product, Variant: variant))).ToList();
         if (listings.Count == 0) return 0;
         var connectionId = connection.Id;
+        // A Shopify listing this run already read is not read again (scan D-1: Shopify pages by update time, so a product
+        // updated during the run comes back on a later page and would become its own "İkinci İlan"). The first read stays.
+        // Shopify's variant ids are its own and unique; elsewhere two listings may carry one code and stay two listings.
+        if (connection.PlatformCode == "SHOPIFY") listings = await NotReadBeforeAsync(tenantId, comparison.Id, listings, cancellationToken);
+        if (listings.Count == 0) return 0;
+        var liveListings = listings.Count(item => !item.Product.IsPendingApproval);
         // One key on both sides: trimmed and upper-cased, in SQL as in memory.
         var codes = listings.SelectMany(item => Codes(item.Variant)).Distinct(StringComparer.Ordinal).ToArray();
         var links = codes.Length == 0 ? [] : await db.MarketplaceVariantLinks.AsNoTracking()
@@ -157,21 +165,26 @@ internal sealed class MarketplaceComparisonJob(
         var demoted = new List<(Guid VariantId, MarketplaceComparisonRow Row)>();
         foreach (var (product, variant) in listings)
         {
+            var notLive = product.IsPendingApproval;
             var (variantId, note, related) = Match(variant, product, links, pttModels);
-            if (variantId is not { } id) { if (scope is null) db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
+            // A listing the panel does not know that is not on sale is not a result of its own.
+            if (variantId is not { } id) { if (scope is null && !notLive) db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
             var link = links.FirstOrDefault(item => item.VariantId == id);
-            var rank = PrimaryRank(connection.PlatformCode, variant, link);
+            var rank = notLive ? NotLiveRank : PrimaryRank(connection.PlatformCode, variant, link);
             if (matched.TryGetValue(id, out var current))
             {
-                if (rank > current.Rank) { seconds.Add((id, current.Product, current.Variant)); matched[id] = (product, variant, link, rank); }
-                else seconds.Add((id, product, variant));
+                // A not-live listing is never a second listing: it only stands for a variant that has no live one.
+                if (rank > current.Rank) { if (current.Rank != NotLiveRank) seconds.Add((id, current.Product, current.Variant)); matched[id] = (product, variant, link, rank); }
+                else if (!notLive) seconds.Add((id, product, variant));
                 continue;
             }
             if (primaries.TryGetValue(id, out var stored))
             {
-                if (rank <= stored.Rank) { seconds.Add((id, product, variant)); continue; }
-                // The earlier page's listing was not the send's: it becomes the second listing, this one is compared.
-                foreach (var row in stored.Rows) demoted.Add((id, row));
+                if (rank <= stored.Rank) { if (!notLive) seconds.Add((id, product, variant)); continue; }
+                // An earlier page's not-live row gives way to the live listing; a live one not the send's becomes the second
+                // listing, this one is compared.
+                if (stored.Rank == NotLiveRank) db.MarketplaceComparisonRows.RemoveRange(stored.Rows);
+                else foreach (var row in stored.Rows) demoted.Add((id, row));
                 primaries.Remove(id);
             }
             matched[id] = (product, variant, link, rank);
@@ -218,6 +231,14 @@ internal sealed class MarketplaceComparisonJob(
             foreach (var (variantId, (product, remote, link, rank)) in matched)
             {
                 if (!variants.TryGetValue(variantId, out var panel)) continue;
+                if (rank == NotLiveRank)
+                {
+                    var waiting = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.NotApproved, remote);
+                    waiting.PrimaryRank = NotLiveRank;
+                    waiting.Note = Optional(MarketplaceComparisonPolicy.NotApprovedNote(product.ApprovalStatus, product.RejectionReason), 512);
+                    db.MarketplaceComparisonRows.Add(waiting);
+                    continue;
+                }
                 offers.TryGetValue(variantId, out var offer);
                 inventory.TryGetValue(variantId, out var stock);
                 var active = offer is not null && offer.Status == "ACTIVE";
@@ -276,7 +297,18 @@ internal sealed class MarketplaceComparisonJob(
                 db.MarketplaceComparisonRows.Add(row);
             }
         }
-        return listings.Count;
+        // A listing awaiting approval is not counted as read (it is not on sale).
+        return liveListings;
+    }
+
+    private async Task<List<(RemoteCatalogProduct Product, RemoteCatalogVariant Variant)>> NotReadBeforeAsync(Guid tenantId, Guid runId, List<(RemoteCatalogProduct Product, RemoteCatalogVariant Variant)> listings, CancellationToken cancellationToken)
+    {
+        var codes = listings.Select(item => Optional(item.Variant.ExternalVariantId, 256)).Where(code => code is not null).Select(code => code!).Distinct(StringComparer.Ordinal).ToArray();
+        var readBefore = codes.Length == 0 ? [] : (await db.MarketplaceComparisonRows.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.RunId == runId && x.ExternalCode != null && codes.Contains(x.ExternalCode))
+            .Select(x => x.ExternalCode!).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
+        var readNow = new HashSet<string>(StringComparer.Ordinal);
+        return listings.Where(item => Optional(item.Variant.ExternalVariantId, 256) is not { } code || !readBefore.Contains(code) && readNow.Add(code)).ToList();
     }
 
     // How fit a listing is to be its variant's compared one: 2 for the listing the stock send addresses, 1 more for one that
@@ -506,6 +538,9 @@ internal sealed class MarketplaceComparisonJob(
     // The pause after the marketplace's limit: what it named, at least 30 s, at most 5 minutes.
     internal static TimeSpan ComparisonThrottleWait(TimeSpan? named) =>
         named is { } wait && wait > TimeSpan.FromSeconds(30) ? wait > TimeSpan.FromMinutes(5) ? TimeSpan.FromMinutes(5) : wait : TimeSpan.FromSeconds(30);
+
+    // The rank of a listing awaiting approval or rejected: below every live listing.
+    internal const int NotLiveRank = -1;
 
     private const string StockKey = "," + MarketplaceComparisonFields.Stock + ",";
     private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);

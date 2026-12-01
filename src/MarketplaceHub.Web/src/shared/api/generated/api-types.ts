@@ -2096,6 +2096,7 @@ export type MarketplaceComparisonCounts = {
   unmatched: number
   missing: number
   onSale: number
+  notApproved: number
 }
 
 export type MarketplaceComparisonFieldOption = {
@@ -2178,6 +2179,7 @@ export type MarketplaceComparisonRunView = {
   skipped: number
   passiveOffer: number
   secondListing: number
+  notApproved: number
   error?: null | string
   scopeModelCount: number
   cancelRequested: boolean

@@ -20,10 +20,12 @@ describe('marketplace comparison', () => {
   })
 
   it('lists the result groups with their counts and shows the read progress', () => {
-    expect(outcomeChips({ same: 7, different: 2, skipped: 5, unmatched: 1, missing: 3, unreadable: 4, passiveOffer: 6, secondListing: 8 }).map(chip => `${chip.value}:${chip.count}`))
-      .toEqual(['DIFFERENT:2', 'SKIPPED:5', 'UNMATCHED:1', 'MISSING:3', 'PASSIVE_OFFER:6', 'SECOND_LISTING:8', 'UNREADABLE:4', 'SAME:7'])
+    expect(outcomeChips({ same: 7, different: 2, skipped: 5, unmatched: 1, missing: 3, unreadable: 4, passiveOffer: 6, secondListing: 8, notApproved: 9 }).map(chip => `${chip.value}:${chip.count}`))
+      .toEqual(['DIFFERENT:2', 'SKIPPED:5', 'UNMATCHED:1', 'MISSING:3', 'PASSIVE_OFFER:6', 'SECOND_LISTING:8', 'NOT_APPROVED:9', 'UNREADABLE:4', 'SAME:7'])
+    // A listing awaiting approval or rejected is its own group (scan O-4).
+    expect(outcomeShortLabel('NOT_APPROVED', null)).toBe('Onaylanmamış')
     // A run that did not read every page cannot say what the marketplace lacks.
-    expect(outcomeChips({ same: 7, different: 2, skipped: 0, unmatched: 1, missing: null, unreadable: 4, passiveOffer: 0, secondListing: 0 }).find(chip => chip.value === 'MISSING')?.count).toBeNull()
+    expect(outcomeChips({ same: 7, different: 2, skipped: 0, unmatched: 1, missing: null, unreadable: 4, passiveOffer: 0, secondListing: 0, notApproved: 0 }).find(chip => chip.value === 'MISSING')?.count).toBeNull()
     expect([countText(null), countText(1250)]).toEqual(['—', '1.250'])
     // The marketplace's own total (Trendyol: contents) is not shown beside the listings read.
     expect(progressText({ status: 'RUNNING', pagesRead: 3, listingsRead: 290, totalListings: 1013 })).toBe('3 sayfa · 290 ilan')
@@ -78,8 +80,8 @@ describe('marketplace comparison', () => {
     expect(outcomeShortLabel('PASSIVE_OFFER', null)).toBe('Pasif Teklif')
     expect(outcomeShortLabel('SECOND_LISTING', null)).toBe('İkinci İlan')
     expect(rowTone({ outcome: 'UNMATCHED', direction: 'MARKETPLACE_ON_SALE' })).toBe('danger')
-    const counts = { same: 3, different: 1, skipped: 0, unreadable: 0, passiveOffer: 0, secondListing: 2, unmatched: 0, missing: 0, onSale: 0 }
-    expect(countParts(counts).map(part => part.label)).toEqual(['Farklı', 'İkinci İlan', 'Aynı'])
+    const counts = { same: 3, different: 1, skipped: 0, unreadable: 0, passiveOffer: 0, secondListing: 2, unmatched: 0, missing: 0, onSale: 0, notApproved: 1 }
+    expect(countParts(counts).map(part => part.label)).toEqual(['Farklı', 'İkinci İlan', 'Onaylanmamış', 'Aynı'])
     const group = (key: string, hasDifference: boolean) => ({ key, modelCode: key, brand: null, counts, panelTotal: 0, marketplaceTotal: 0, hasDifference, colours: [] })
     expect(orderedSections({ models: [group('M1', true)], unmatched: [group('U-calm', false), group('U-sells', true)] }).map(section => section.group.key)).toEqual(['U-sells', 'M1', 'U-calm'])
   })

@@ -4,10 +4,13 @@ import { hubApi, hubPoll } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
 import { Button, EmptyState, UiIcon } from '../../shared/components'
 import { Busy } from '../../shared/components/AsyncState'
-import { newIdempotencyKey } from '../../shared/idempotency'
+import { useToastStack } from '../../shared/components/toast-stack-context'
+import { appendNotification, noticeRecord } from '../../shared/notifications'
+import { newIdempotencyKey, sendWindowRequest } from '../../shared/idempotency'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { RrError, RrModal } from '../../shared/ui/rr-components'
-import { StockResendDialog } from '../catalog/products/StockResendDialog'
+import { StockResendDialog, type StockResendNotice } from '../catalog/products/StockResendDialog'
+import { stockResendMenuLabel } from '../catalog/products/stock-resend'
 import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-support'
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton } from './job-list-paging'
@@ -41,7 +44,7 @@ export function MarketplaceComparison() {
       <p>Pazaryerindeki ilanları panelle karşılaştırın: seçtiğiniz pazaryeri bir kez okunur, panelin göndereceği değerle yan yana konur. Karşılaştırma yalnız siz başlattığınızda yapılır; hiçbir şey göndermez, panelde hiçbir şeyi değiştirmez.</p>
       <Button onClick={() => setStarting(true)}><UiIcon name="refresh" size={14} />Karşılaştırma Başlat</Button>
     </div>
-    {runs.isLoading ? <Busy text="Karşılaştırmalar yükleniyor…" /> : list.length === 0
+    {runs.isLoading ? <Busy text="Karşılaştırmalar yükleniyor…" /> : runs.isError && list.length === 0 ? <RrError error={runs.error} onRetry={() => void runs.refetch()} /> : list.length === 0
       ? <EmptyState title="Henüz Karşılaştırma Yok">Karşılaştırma Başlat ile bir pazaryerinin ilanlarını panelle karşılaştırın.</EmptyState>
       : <div className="mpc-runs">{list.map(run => <RunCard key={run.id} run={run} onOpen={() => setSelected(run.id)} />)}</div>}
     {starting && <StartComparisonDialog onClose={() => setStarting(false)} onStarted={started => { setStarting(false); if (started.runs[0]) setSelected(started.runs[0].id) }} />}
@@ -62,7 +65,9 @@ const scopeText = (run: Pick<ComparisonRun, 'scope' | 'scopeModelCount'>) => run
 
 /** The start window. productIds: Ürünler › Pazaryeriyle Karşılaştır, the chosen products (their models are compared). */
 export function StartComparisonDialog({ onClose, onStarted, productIds }: { onClose: () => void; onStarted: (started: ComparisonStarted) => void; productIds?: string[] }) {
-  const requestKey = useRef(newIdempotencyKey('marketplace-comparison'))
+  // This opening of the window: a second press with the same choices starts nothing twice; changed choices or a press
+  // after a refusal (a run under way) is a new request (sendWindowRequest).
+  const windowId = useRef(newIdempotencyKey())
   const options = useQuery({ queryKey: queryKeys.marketplaceComparison('options'), queryFn: ({ signal }) => hubApi<ComparisonOption[]>('/marketplace-comparisons/options', { signal }), staleTime: 0 })
   const queryClient = useQueryClient()
   const [connections, setConnections] = useState<string[]>([])
@@ -86,7 +91,8 @@ export function StartComparisonDialog({ onClose, onStarted, productIds }: { onCl
   async function start() {
     setSending(true); setError('')
     try {
-      const started = await hubApi<ComparisonStarted>('/marketplace-comparisons', { method: 'POST', headers: { 'Idempotency-Key': requestKey.current }, body: JSON.stringify({ connectionIds: chosenUsable, fields, productIds: productIds?.length ? productIds : null }) })
+      const body = JSON.stringify({ connectionIds: chosenUsable, fields, productIds: productIds?.length ? productIds : null })
+      const started = await sendWindowRequest('marketplace-comparison', windowId.current, body, key => hubApi<ComparisonStarted>('/marketplace-comparisons', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
       await queryClient.invalidateQueries({ queryKey: queryKeys.marketplaceComparison('runs') })
       onStarted(started)
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Karşılaştırma başlatılamadı.') } finally { setSending(false) }
@@ -129,6 +135,12 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
   // Groups the owner opened or closed against their default (a group with a difference opens by itself).
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
   const queryClient = useQueryClient()
+  const toastStack = useToastStack()
+  // The resend's outcome stays in the history and as a toast, as on Ürünler (the window stays open on its result).
+  const reportResend = (notice: StockResendNotice) => {
+    appendNotification({ operation: stockResendMenuLabel, title: notice.title, message: notice.message, kind: notice.kind, record: noticeRecord(true, `${notice.title} ${notice.message}`, notice.kind, notice.kind !== 'success') })
+    toastStack.show({ kind: notice.kind, title: notice.title, message: notice.message, lines: notice.lines, durationMs: notice.kind !== 'success' ? undefined : notice.lines.length ? 8000 : 4000 })
+  }
   useEffect(() => {
     const timeout = window.setTimeout(() => setFilters(current => current.search === searchText ? current : { ...current, search: searchText }), searchDelayMs)
     return () => window.clearTimeout(timeout)
@@ -208,7 +220,7 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
       </table></div>
       {data && data.rowCount > 0 && <small className="mpc-count">Toplam {data.rowCount.toLocaleString('tr-TR')} satır · {sections.length.toLocaleString('tr-TR')} model</small>}
     </>}
-    {resend && <StockResendDialog productIds={resend} onClose={() => setResend(null)} onDone={() => setResend(null)} />}
+    {resend && <StockResendDialog productIds={resend} onClose={() => setResend(null)} onDone={reportResend} />}
   </div>
 }
 

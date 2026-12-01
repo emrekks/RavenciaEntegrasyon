@@ -12,7 +12,7 @@ export type ComparisonModelGroup = ComparisonGroups['models'][number]
 export type ComparisonColourGroup = ComparisonModelGroup['colours'][number]
 export type ComparisonCounts = ComparisonModelGroup['counts']
 
-export type ComparisonOutcomeFilter = 'differences' | 'DIFFERENT' | 'SKIPPED' | 'SAME' | 'UNREADABLE' | 'UNMATCHED' | 'MISSING' | 'PASSIVE_OFFER' | 'SECOND_LISTING'
+export type ComparisonOutcomeFilter = 'differences' | 'DIFFERENT' | 'SKIPPED' | 'SAME' | 'UNREADABLE' | 'UNMATCHED' | 'MISSING' | 'PASSIVE_OFFER' | 'SECOND_LISTING' | 'NOT_APPROVED'
 
 export type ComparisonCell = NonNullable<ComparisonRow['cells']>[number]
 
@@ -62,7 +62,7 @@ const count = (value: number) => value.toLocaleString('tr-TR')
 
 /** The result chips: each outcome with its count, the same ones last. */
 /** missing is null when the run did not read every page: what the marketplace lacks is then not known. */
-export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing'>): Array<{ value: ComparisonOutcomeFilter; label: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
+export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing' | 'notApproved'>): Array<{ value: ComparisonOutcomeFilter; label: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
   return [
     { value: 'DIFFERENT', label: 'Farklı', count: run.different, tone: 'danger' },
     { value: 'SKIPPED', label: 'Farklı, Gönderim Atlıyor', count: run.skipped, tone: 'muted' },
@@ -70,6 +70,8 @@ export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'sk
     { value: 'MISSING', label: 'Panelde Var, Pazaryerinde Yok', count: run.missing ?? null, tone: 'warning' },
     { value: 'PASSIVE_OFFER', label: 'Pasif Teklif', count: run.passiveOffer, tone: 'muted' },
     { value: 'SECOND_LISTING', label: 'İkinci İlan', count: run.secondListing, tone: 'muted' },
+    // A linked variant whose only listing awaits approval or was rejected: named by that state, never missing (scan O-4).
+    { value: 'NOT_APPROVED', label: 'Pazaryerinde Onaylanmamış', count: run.notApproved, tone: 'warning' },
     { value: 'UNREADABLE', label: 'Okunamadı', count: run.unreadable, tone: 'muted' },
     { value: 'SAME', label: 'Aynı', count: run.same, tone: 'success' }
   ]
@@ -144,7 +146,7 @@ export function outcomeShortLabel(outcome: string, direction: string | null | un
   if (outcome === 'SKIPPED') return 'Gönderim Atlıyor'
   if (outcome === 'UNMATCHED' && direction === 'MARKETPLACE_ON_SALE') return 'Pazaryerinde Satışta, Panelde Yok'
   if (outcome === 'DIFFERENT') return direction === 'MARKETPLACE_HIGHER' ? 'Pazaryeri Fazla' : direction === 'MARKETPLACE_LOWER' ? 'Pazaryeri Az' : 'Farklı'
-  return ({ SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok', PASSIVE_OFFER: 'Pasif Teklif', SECOND_LISTING: 'İkinci İlan' } as Record<string, string>)[outcome] ?? outcome
+  return ({ SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok', PASSIVE_OFFER: 'Pasif Teklif', SECOND_LISTING: 'İkinci İlan', NOT_APPROVED: 'Onaylanmamış' } as Record<string, string>)[outcome] ?? outcome
 }
 
 /** A count, or "—" when it was not computed. */
@@ -175,6 +177,7 @@ export function countParts(counts: ComparisonCounts): Array<{ label: string; cou
     { label: 'Eşleşmeyen', count: counts.unmatched - counts.onSale, tone: 'muted' },
     { label: 'Pasif Teklif', count: counts.passiveOffer, tone: 'muted' },
     { label: 'İkinci İlan', count: counts.secondListing, tone: 'muted' },
+    { label: 'Onaylanmamış', count: counts.notApproved, tone: 'warning' },
     { label: 'Okunamadı', count: counts.unreadable, tone: 'muted' },
     { label: 'Aynı', count: counts.same, tone: 'success' }
   ]
