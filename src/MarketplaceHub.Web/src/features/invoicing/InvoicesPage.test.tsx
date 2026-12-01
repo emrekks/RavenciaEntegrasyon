@@ -163,8 +163,10 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   })
 
   it('shows all seven tabs in the row, in order, with no Diğer when they fit', () => {
-    const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
-    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Fatura Bekleyen', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptaller', 'İadeler'])
+    const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"] .rv-tab-text:not(.rv-tab-short)')].map(text => text.textContent ?? '')
+    expect(labels).toEqual(['Tümü', 'İncelenecekler', 'Fatura Bekleyen', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptaller', 'İadeler'])
+    // The two long labels carry a shorter one the row shows only when nothing else makes the seven tabs fit.
+    expect([...container.querySelectorAll('.invoice-reference-tabs .rv-tab-short')].map(text => text.textContent)).toEqual(['Faturalandı', 'Süresi Yaklaşan'])
     expect(container.querySelector('.invoice-reference-tabs .rv-view-tabs-more')).toBeNull()
   })
 

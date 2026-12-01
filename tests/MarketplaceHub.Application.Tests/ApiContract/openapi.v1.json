@@ -12406,13 +12406,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "unseen",
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
           }
         ],
         "responses": {

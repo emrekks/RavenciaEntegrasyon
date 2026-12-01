@@ -46,6 +46,9 @@ public static class JobFailureAlerts
                        OR (job."Status" = 'BLOCKED' AND job."CompletedAt" <= {blockedBefore} AND job."CompletedAt" > {blockedSince}
                            AND (job."LastErrorCode" IS NULL OR NOT (job."LastErrorCode" = ANY({preSend})))))
                   AND (job."LastErrorCode" IS NULL OR (job."LastErrorCode" NOT LIKE '%SUPERSEDED%' AND NOT (job."LastErrorCode" = ANY({ownNotice}))))
+                  -- A failure the owner already marked as seen in İşlem Takibi (JobAcknowledgements.Holds) is not alerted: a
+                  -- blocked job's day-later alert does not come after its mark.
+                  AND NOT EXISTS (SELECT 1 FROM integration.job_acknowledgements mark WHERE mark."JobId" = job."Id" AND mark."AcknowledgedAt" >= coalesce(job."CompletedAt", job."CreatedAt"))
                   AND NOT (job."JobType" = ANY({invoiceJobTypes}) AND EXISTS (SELECT 1 FROM ops.panel_notifications n
                       WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL
                         AND n."Severity" = ANY({openSeverities}) AND n."CreatedAt" >= job."CreatedAt"
