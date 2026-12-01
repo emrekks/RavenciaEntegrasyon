@@ -97,7 +97,7 @@ public static class PanelFactoryResetInventory
     [
         // billing
         D("billing.invoice_documents", Invoices), D("billing.invoice_lines", Invoices), D("billing.invoice_party_snapshots", Invoices),
-        D("billing.invoice_submission_attempts", Invoices), D("billing.invoices", Invoices), D("billing.invoice_review_marks", Invoices),
+        D("billing.invoice_submission_attempts", Invoices), D("billing.invoices", Invoices), D("billing.invoice_review_marks", Invoices), D("billing.invoice_return_moves", Invoices),
         D("billing.manual_order_invoice_delivery_states", Invoices), D("billing.manual_order_invoice_documents", Invoices),
         D("billing.marketplace_deliveries", Invoices), D("billing.marketplace_delivery_states", Invoices),
         K("billing.invoice_policies", "e-fatura bağlantısının fatura kuralları (bağlantı ayarı)"),

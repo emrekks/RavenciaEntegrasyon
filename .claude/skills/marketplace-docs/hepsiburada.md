@@ -352,6 +352,15 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   summary) and the row is read from the rest; a row with nothing readable stays a contract error. A refused field's
   reason is its rejectReason, else its message, else its first rejectReasons text; without any, the field is named
   ("MEDIA: Hepsiburada reddetti, gerekçe yazmadı"). The update job's summary lists each refused size with that reason.
+- "Bu ürün satıcının envanterinde mevcut değil" (ticket-api update, live 20:11 UTC, RYP003T04/11/12): the product is
+  matched in Hepsiburada's catalog but the merchant has no listing for it yet. The docs: a new product goes through
+  catalog checks ("Katalog Sürecinde") and only then "listing yaratılmış olur" (status Yaratıldı / Satışa Hazır, :828);
+  "Satışa hazır olan listingleri envanter alanında görebilirsiniz. Satışa açmak için fiyat stok gönderilerek ürün
+  satışa açılmalıdır" (:136). The create answer MATCHED came before that listing existed. Since then a link whose
+  listing was never seen open (LISTING_PENDING, or SUSPECT/REJECTED ListingNotFound without any listing read, lookup
+  found or applied price/stock line) is left out of content updates with HEPSIBURADA_LISTING_NOT_OPEN ("ilan henüz
+  açılmadı"); once the listing exists, the nightly listing read heals the link and the automatic stock send (price
+  with it) opens the sale.
 - Hepsiburada approval checks match by stock code (merchantSku, or hbSku through the link): an imported card's listing
   rows carry no barcode, and the check used to require one (5 checks PRODUCT_APPROVAL_BARCODES_INVALID, 16:31 UTC).
 - A create's check sets aside the file lines of sizes a newer send now answers for (their state holds the newer hash;

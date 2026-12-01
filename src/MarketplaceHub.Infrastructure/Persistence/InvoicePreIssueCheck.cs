@@ -29,18 +29,30 @@ internal static class InvoicePreIssueCheck
         var tenantId = invoice.TenantId;
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.OrderId, cancellationToken);
         if (order is null) return Changed("Sipariş kaydı okunamadı.");
-        // Owner's rule of 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): an order whose every line was cancelled needs no sale invoice
-        // and has nothing left to invoice: it is never issued, whatever was approved.
-        if (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus)) return InvoiceIssuePolicy.OrderFullyCancelled;
+        var orderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == order.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        // Owner, 1 Dec 2026 evening (InvoiceNoInvoiceDuePolicy): an order whose every line was cancelled is issued only with the
+        // owner's "Yine de Kes" recorded on the invoice, and then exactly as the whole sale it was drafted for. No automatic path
+        // ever records it.
+        var currentPackages = await MarketplaceSalesService.CurrentShipmentPackages(db)
+            .Where(x => x.TenantId == tenantId && x.OrderId == order.Id)
+            .OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        var orderCancelled = !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus)
+            || currentPackages.All(x => x.Status == ShipmentPackageStatus.Cancelled)
+            || orderLines.Count > 0 && orderLines.All(x => x.OrderedQuantity - x.CancelledQuantity <= 0);
+        if (orderCancelled)
+        {
+            if (invoice.NoInvoiceDueAcknowledgedAt is null || invoice.PackageId is not null) return InvoiceIssuePolicy.OrderFullyCancelled;
+            if (currentPackages.Any(x => x.UnreadableLineCount > 0)) return InvoiceIssuePolicy.OrderLineUnreadableFor(platformCode);
+            return await CompareAsync(db, invoice, order, platformCode, InvoiceSaleReturns.WholeSaleLines(orderLines), new Dictionary<Guid, decimal>(),
+                InvoiceAmounts.ResolveOrderTotals(order.NetAmount, order.GrossAmount, order.DiscountAmount,
+                    currentPackages.Select(x => new InvoicePackageTotalSource(x.NetAmount, x.GrossAmount, x.DiscountAmount)).ToArray()), cancellationToken);
+        }
         if (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus))
             return Changed($"Sipariş artık {OrderStatusText(order.DerivedStatus)}.");
-        var packages = await MarketplaceSalesService.CurrentShipmentPackages(db)
-            .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status != ShipmentPackageStatus.Cancelled)
-            .OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (packages.Count == 0) return InvoiceIssuePolicy.OrderFullyCancelled;
+        var packages = currentPackages.Where(x => x.Status != ShipmentPackageStatus.Cancelled).ToList();
         if (packages.FirstOrDefault(x => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(x.Status)) is { } blocked)
             return Changed($"{blocked.ExternalPackageId} paketi artık {PackageStatusText(blocked.Status)}.");
-        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == order.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         // A package holding a product line that could not be read is incomplete: nothing is issued until a read fills it in.
         if (packages.Any(x => x.UnreadableLineCount > 0)) return InvoiceIssuePolicy.OrderLineUnreadableFor(platformCode);
         // A legacy invoice bound to one package was drafted from that package; only the status gates apply to it, a
@@ -50,8 +62,6 @@ internal static class InvoicePreIssueCheck
                 ? Changed($"{returnedPackage.ExternalPackageId} paketi artık {PackageStatusText(returnedPackage.Status)}.")
                 : null;
 
-        var orderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (orderLines.Count > 0 && orderLines.All(x => x.OrderedQuantity - x.CancelledQuantity <= 0)) return InvoiceIssuePolicy.OrderFullyCancelled;
         var packageIds = packages.Select(x => x.Id).ToArray();
         var allocations = await db.PackageLineAllocations.AsNoTracking().Where(x => x.TenantId == tenantId && packageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
         if (!InvoicingBillingService.TryResolveWholeOrderInvoiceLines(orderLines, allocations, packageIds, out var activeLines, out var allocationError))
@@ -68,16 +78,29 @@ internal static class InvoicePreIssueCheck
             returned = new Dictionary<Guid, decimal>();
             units = InvoiceSaleReturns.Units(activeLines, returned);
         }
-        var keptLines = activeLines.Zip(units).Where(pair => pair.Second.KeptQuantity > 0).Select(pair => pair.First).ToList();
-        var rates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, platformCode, order.ConnectionId, keptLines, cancellationToken);
-        if (!InvoiceLineVatRates.TryApply(keptLines, rates, out var vatRates)) return InvoiceIssuePolicy.LineVatRateUnknownFor(platformCode);
-        var totals = InvoiceAmounts.ResolveOrderTotals(order.NetAmount, order.GrossAmount, order.DiscountAmount,
+        // Cancelled units are left out of the amount (owner, 1 Dec 2026), as the draft did (InvoiceSaleReturns.WithoutCancelled);
+        // never with a guessed share of a discount (review 1 Dec 2026).
+        var resolved = InvoiceAmounts.ResolveOrderTotals(order.NetAmount, order.GrossAmount, order.DiscountAmount,
             packages.Select(x => new InvoicePackageTotalSource(x.NetAmount, x.GrossAmount, x.DiscountAmount)).ToArray());
+        if (InvoiceSaleReturns.CancelledAmbiguous(orderLines, resolved)) return InvoiceIssuePolicy.DiscountNotAllocatable;
+        var totals = InvoiceSaleReturns.WithoutCancelled(orderLines, resolved);
+        if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returned), totals)) return InvoiceIssuePolicy.DiscountNotAllocatable;
+        return await CompareAsync(db, invoice, order, platformCode, activeLines, returned, totals, cancellationToken);
+    }
+
+    // The amounts the order gives now for these lines, against the approved draft: null when they are the same.
+    private static async Task<InvoiceIssueRefusal?> CompareAsync(AppDbContext db, Invoice invoice, Order order, string? platformCode, IReadOnlyList<OrderLine> activeLines,
+        IReadOnlyDictionary<Guid, decimal> returned, InvoiceOrderTotals totals, CancellationToken cancellationToken)
+    {
+        var units = InvoiceSaleReturns.Units(activeLines, returned);
+        var keptLines = activeLines.Zip(units).Where(pair => pair.Second.KeptQuantity > 0).Select(pair => pair.First).ToList();
+        var rates = await InvoiceLineVatRates.ResolveAsync(db, invoice.TenantId, platformCode, order.ConnectionId, keptLines, cancellationToken);
+        if (!InvoiceLineVatRates.TryApply(keptLines, rates, out var vatRates)) return InvoiceIssuePolicy.LineVatRateUnknownFor(platformCode);
         var plan = InvoiceSaleReturns.Plan(activeLines, returned, line => vatRates[line.Id], totals);
         if (!InvoiceAmounts.TryCalculatePackage(plan.Lines, plan.Totals.GrossAmount, plan.Totals.DiscountAmount, plan.Totals.PayableAmount, out var calculated, out var calculationError))
             return Changed(calculationError ?? "Sipariş tutarı ürün satırlarıyla eşleşmiyor.");
 
-        var invoiceLines = await db.InvoiceLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id).OrderBy(x => x.LineSequence).ToListAsync(cancellationToken);
+        var invoiceLines = await db.InvoiceLines.AsNoTracking().Where(x => x.TenantId == invoice.TenantId && x.InvoiceId == invoice.Id).OrderBy(x => x.LineSequence).ToListAsync(cancellationToken);
         return Describe(invoice, invoiceLines, calculated!) is { } difference ? Changed(difference) : null;
     }
 

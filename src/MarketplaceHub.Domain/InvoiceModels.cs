@@ -283,6 +283,18 @@ public sealed class MarketplaceDeliveryState
 /// reason and code); once the row's reason differs the mark no longer applies and the row is listed again. One per package;
 /// removing the mark deletes the row. Both are audited (AuditLog).
 /// </summary>
+// Faturalar › İadeler: the owner moved this order there by hand (owner, 1 Dec 2026): a returned order with no invoice that
+// he wants listed with the returns. Only a list placement; it never changes an order or an invoice.
+public sealed class InvoiceReturnMove
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid OrderId { get; set; }
+    public Guid MovedByUserId { get; set; }
+    public string? MovedByName { get; set; }
+    public DateTimeOffset MovedAt { get; set; }
+}
+
 public sealed class InvoiceReviewMark
 {
     public Guid Id { get; set; }

@@ -7476,7 +7476,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
     }
 
     [PostgreSqlFact]
-    public async Task InvoiceWorkspace_ShowsOpenMarketplaceInvoiceReadFailureAndSummaryOmitsHiddenPackage()
+    public async Task InvoiceWorkspace_ShowsOpenMarketplaceInvoiceReadFailureAndSummaryCountsAOnceHiddenPackage()
     {
         var tenant = NewTenant("invoice-read-issue-workspace");
         var connection = NewQuestionConnection(tenant);
@@ -7539,7 +7539,7 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             Assert.Equal("REMOTE_5XX", item.MarketplaceInvoiceReadErrorCode);
             Assert.Equal(issue.Summary, item.MarketplaceInvoiceReadErrorSummary);
             Assert.True(item.IsDueSoon);
-            Assert.Equal(0, summary.DueSoonCount);
+            Assert.Equal(1, summary.DueSoonCount); // Gizlenenler removed (owner, 1 Dec 2026): a once hidden package counts again.
         }
         finally
         {
@@ -7655,7 +7655,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
     }
 
     [PostgreSqlFact]
-    public async Task InvoiceWorkspacePage_HiddenCountEqualsTheHiddenListWhenAHiddenPackageIsGone()
+    // Owner, 1 Dec 2026: "Gizlenenleri kaldır." The stored hidden ids are no longer read: every package once hidden is listed
+    // where it belongs again (nothing deleted), the old tab=HIDDEN opens Tümü and no count says "hidden" any more.
+    public async Task InvoiceWorkspacePage_OnceHiddenPackagesAreListedAgainAfterGizlenenlerWasRemoved()
     {
         var tenant = NewTenant("invoice-workspace-hidden");
         var connection = NewQuestionConnection(tenant);
@@ -7692,11 +7694,11 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             var hidden = await service.WorkspacePageAsync(tenant.Id, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 20, Tab: "HIDDEN"), CancellationToken.None);
             var all = await service.WorkspacePageAsync(tenant.Id, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 20, Tab: "ALL"), CancellationToken.None);
 
-            Assert.Equal(2, hidden.HiddenCount);
-            Assert.Equal(hidden.HiddenCount, hidden.TotalCount);
-            Assert.Equal(hidden.HiddenCount, hidden.Items.Count);
-            Assert.Equal(2, all.HiddenCount);
-            Assert.Equal(rows[2].package.Id, Assert.Single(all.Items).PackageId);
+            Assert.Equal((0, 0), (hidden.HiddenCount, all.HiddenCount));
+            Assert.Equal(3, all.Items.Count);
+            Assert.Equal(all.Items.Select(x => x.PackageId).Order(), hidden.Items.Select(x => x.PackageId).Order());
+            await using var check = fixture.CreateContext();
+            Assert.True(await check.TenantSettings.AnyAsync(x => x.TenantId == tenant.Id && x.Key == "invoice-workspace-hidden-packages"));
         }
         finally
         {

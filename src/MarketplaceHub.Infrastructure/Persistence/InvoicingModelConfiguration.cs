@@ -193,6 +193,17 @@ internal static class InvoicingModelConfiguration
             entity.HasOne<Invoice>().WithMany().HasForeignKey(x => new { x.TenantId, x.InvoiceId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });
 
+        // Faturalar › İadeler: an order without an invoice the owner moved there by hand (owner, 1 Dec 2026), one per order. It
+        // goes with its order and says nothing about any invoice.
+        builder.Entity<InvoiceReturnMove>(entity =>
+        {
+            entity.ToTable("invoice_return_moves", "billing");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.MovedByName).HasMaxLength(160);
+            entity.HasIndex(x => new { x.TenantId, x.OrderId }).IsUnique();
+            entity.HasOne<Order>().WithMany().HasForeignKey(x => new { x.TenantId, x.OrderId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+
         builder.Entity<InvoiceSubmissionAttempt>(entity =>
         {
             entity.ToTable("invoice_submission_attempts", "billing");

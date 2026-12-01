@@ -34,6 +34,7 @@ type PreviewItem = {
   // Every unit cancelled or returned and nothing issued (owner, 1 Dec 2026): the warning comes first.
   noInvoiceDue?: string | null
   noInvoiceDueAcknowledged?: boolean | null
+  noInvoiceDueMayBeTemporary?: boolean | null
 }
 type PreviewReturnedLine = { description: string; sku: string | null; quantity: number; returnedQuantity: number }
 type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string; errorCode?: string | null }> }
