@@ -135,6 +135,9 @@ internal sealed partial class ProductJobService
         }
         var status = operationResult.Value!;
         if (string.Equals(status.Status, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase)) return JobExecutionResult.Retry("PRODUCT_UPDATE_BATCH_PENDING", ProductUpdatePendingMessage(isHepsiburada, isN11), ProductUpdatePollDelay(payload.SubmittedAt.Value), payload.ExternalOperationId);
+        // Hepsiburada's product update result names each product by hbSku: read under the variant's own stock code.
+        if (isHepsiburada && phase is "POLL_UNAPPROVED" or "POLL_CONTENT")
+            status = status with { Lines = await HepsiburadaLinesByStockCodeAsync(tenantId, connectionId, status.Lines, listings, cancellationToken) };
         // Hepsiburada's dispatch time upload: an error state that names no SKU applied nothing.
         var hepsiburadaDispatch = isHepsiburada && phase == "POLL_DELIVERY";
         if (hepsiburadaDispatch && string.Equals(status.Status, "REJECTED", StringComparison.OrdinalIgnoreCase))
@@ -145,7 +148,7 @@ internal sealed partial class ProductJobService
         if (!string.Equals(status.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase)) return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_STATUS_UNKNOWN", "Ürün güncelleme batch servisi tanınmayan durum döndürdü.", payload.ExternalOperationId), cancellationToken, notSent);
 
         var failed = status.Lines.Where(x => !x.Succeeded).ToList();
-        if (phase == "POLL_CONTENT" && failed.Count > 0 && !isN11)
+        if (phase == "POLL_CONTENT" && failed.Count > 0 && !isN11 && !isHepsiburada)
             return await MarkUpdateResult(tenantId, connectionId, profile, "UPDATE_REJECTED", SafeCode(failed[0].ErrorCode) ?? "PRODUCT_UPDATE_CONTENT_REJECTED", JobExecutionResult.Blocked("PRODUCT_UPDATE_CONTENT_REJECTED", "Trendyol content güncellemesi reddedildi.", payload.ExternalOperationId), cancellationToken, notSent);
         if (hepsiburadaDispatch)
         {
@@ -165,7 +168,7 @@ internal sealed partial class ProductJobService
                 if (states.TryGetValue(listing.VariantId, out var state)) { state.ActualStatus = ListingSaleStatePolicy.AfterUpdate(state.ActualStatus, "UPDATE_REJECTED"); state.LastRejectionCode = code; state.Version++; }
             }
         }
-        else if (phase is "POLL_UNAPPROVED" or "POLL_VARIANTS" or "POLL_DELIVERY" || isN11 && phase == "POLL_CONTENT")
+        else if (phase is "POLL_UNAPPROVED" or "POLL_VARIANTS" or "POLL_DELIVERY" || (isN11 || isHepsiburada) && phase == "POLL_CONTENT")
         {
             if (status.Lines.Count == 0) return await MarkUpdateResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_UPDATE_BATCH_CONTRACT_INVALID", "Ürün güncelleme batch sonucu satır içermiyor.", payload.ExternalOperationId), cancellationToken, notSent);
             var updateKeys = status.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.Last(), StringComparer.OrdinalIgnoreCase);
@@ -210,6 +213,28 @@ internal sealed partial class ProductJobService
         var writes = MarketplaceKnownListingValueStore.Accepted(platformCode, TrendyolUpdateGroups.Part(phase), UpdatePayload(payload, phase), lines,
             [.. listings.Select(listing => new MarketplaceKnownListingValueStore.Listing(listing.VariantId, listing.ExternalBarcode, listing.ExternalSku))], payload.ContentNotFoundBarcodes);
         if (writes.Count > 0) await MarketplaceKnownListingValueStore.TryRecordAcceptedAsync(db, tenantId, connectionId, writes, acceptedAt, cancellationToken);
+    }
+
+    // Hepsiburada lines keyed by hbSku (the product update result) are put under the listing's stock code (merchantSku)
+    // through the variant's HB code link; a line already keyed by a stock code, or one no listing holds, stays as it came
+    // (the expected-key check then names it as a contract error).
+    internal async Task<IReadOnlyList<RemoteOperationLine>> HepsiburadaLinesByStockCodeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<RemoteOperationLine> lines, IReadOnlyList<ChannelListingVariant> listings, CancellationToken cancellationToken)
+    {
+        var variantIds = listings.Select(listing => listing.VariantId).ToArray();
+        var hbSkus = await db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId))
+            .Select(link => new { link.VariantId, link.ExternalId }).ToListAsync(cancellationToken);
+        return HepsiburadaLinesByStockCode(lines, listings, hbSkus.Where(link => !string.IsNullOrWhiteSpace(link.ExternalId)).GroupBy(link => link.VariantId).ToDictionary(group => group.Key, group => group.First().ExternalId.Trim()));
+    }
+
+    internal static IReadOnlyList<RemoteOperationLine> HepsiburadaLinesByStockCode(IReadOnlyList<RemoteOperationLine> lines, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, string> hbSkuByVariant)
+    {
+        var stockCodeByHbSku = listings.Where(listing => !string.IsNullOrWhiteSpace(listing.ExternalSku) && hbSkuByVariant.ContainsKey(listing.VariantId))
+            .GroupBy(listing => hbSkuByVariant[listing.VariantId], StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single().ExternalSku!.Trim(), StringComparer.OrdinalIgnoreCase);
+        var stockCodes = listings.Select(listing => listing.ExternalSku?.Trim()).Where(code => !string.IsNullOrWhiteSpace(code)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. lines.Select(line => stockCodes.Contains(line.ExternalKey.Trim()) || !stockCodeByHbSku.TryGetValue(line.ExternalKey.Trim(), out var stockCode) ? line : line with { ExternalKey = stockCode })];
     }
 
     private static string ProductUpdatePlatformName(bool isHepsiburada, bool isN11) => isHepsiburada ? "Hepsiburada" : isN11 ? "N11" : "Trendyol";
