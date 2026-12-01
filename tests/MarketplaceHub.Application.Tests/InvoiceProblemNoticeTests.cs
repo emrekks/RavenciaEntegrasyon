@@ -852,8 +852,9 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledCode, (await InvoicePreIssueCheck.CheckAsync(check, invoice, CancellationToken.None))?.Code);
             }
             // The job stores that refusal: no notice while the order looks cancelled; the row is in "İptal ve İade".
-            await MoveAsync(invoiceId, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceNoInvoiceDuePolicy.CancelledCode; });
-            Assert.Empty((await NoticesAsync(seed.TenantId)).Where(x => x.ClientKey.Contains(invoiceId.ToString("N"))));
+            // (An order-level invoice, as the panel drafts them: bound to the order, not to the old package.)
+            await MoveAsync(invoiceId, invoice => { invoice.PackageId = null; invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceNoInvoiceDuePolicy.CancelledCode; });
+            Assert.DoesNotContain(await NoticesAsync(seed.TenantId), x => x.ClientKey.Contains(invoiceId.ToString("N")));
             async Task<InvoiceWorkspacePageView> Page(string tab)
             {
                 await using var read = fixture.CreateContext();
@@ -869,7 +870,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 db.ShipmentPackages.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.MarketplaceId, OrderId = orderId, ExternalPackageId = "IPN-S-SPLIT-pkg2", GrossAmount = 120m, NetAmount = 120m, CargoProviderExternalId = "YKMP", Status = ShipmentPackageStatus.Delivered, RawStatus = "Delivered", StatusOccurredAt = now, MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 });
                 await db.SaveChangesAsync();
             }
-            var notice = Assert.Single((await NoticesAsync(seed.TenantId)).Where(x => x.ClientKey.Contains(invoiceId.ToString("N"))));
+            var notice = Assert.Single(await NoticesAsync(seed.TenantId), x => x.ClientKey.Contains(invoiceId.ToString("N")));
             Assert.Equal($"{InvoiceProblemNoticePolicy.KeyStem(invoiceId, InvoiceProblemNoticePolicy.State.CreationRefused)}1", notice.ClientKey);
             Assert.Equal("Fatura Oluşturulamadı", notice.Title);
             var review = await Page("REVIEW");
