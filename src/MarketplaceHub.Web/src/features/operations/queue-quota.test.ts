@@ -37,7 +37,7 @@ describe('Kuyruk ve Kota', () => {
   })
 
   it('adds the job counts up by state, open work first', () => {
-    expect(countsByStatus([{ status: 'SUCCEEDED', jobType: 'A', count: 5 }, { status: 'PENDING', jobType: 'A', count: 2 }, { status: 'SUCCEEDED', jobType: 'B', count: 1 }]))
+    expect(countsByStatus([{ status: 'SUCCEEDED', jobType: 'A', count: 5, acknowledged: false }, { status: 'PENDING', jobType: 'A', count: 2, acknowledged: false }, { status: 'SUCCEEDED', jobType: 'B', count: 1, acknowledged: false }]))
       .toEqual([{ status: 'PENDING', label: 'Bekliyor', count: 2 }, { status: 'SUCCEEDED', label: 'Başarılı', count: 6 }])
   })
 

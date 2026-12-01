@@ -165,10 +165,9 @@ public sealed class ExternalEffectRecord
     public DateTimeOffset? LastCheckedAt { get; set; }
 }
 
-// Genel Bakış › Entegrasyon Durumu: "Görüldü Olarak İşaretle" (owner, 1 Dec 2026). The owner's statement that he has seen
-// the failures of one data flow of one connection up to AcknowledgedUpTo (the occurrence time of the newest failure he
-// was shown): failures at or before it no longer make the cell "Hata Var", a later one does again. One row per
-// connection and flow; it never changes a job.
+// Superseded on 1 Dec 2026 by IntegrationJobAcknowledgement (the owner marks jobs in İşlem Takibi, not dashboard flows):
+// the table stays, unread and unwritten, until a later release drops it; the migration that added the per-job marks
+// carried its rows over.
 public sealed class IntegrationFailureAcknowledgement
 {
     public Guid Id { get; set; }
@@ -176,6 +175,19 @@ public sealed class IntegrationFailureAcknowledgement
     public Guid ConnectionId { get; set; }
     public required string Flow { get; set; }
     public DateTimeOffset AcknowledgedUpTo { get; set; }
+    public Guid AcknowledgedByUserId { get; set; }
+    public string? AcknowledgedByName { get; set; }
+    public DateTimeOffset AcknowledgedAt { get; set; }
+}
+
+// İşlem Takibi › "Görüldü Olarak İşaretle" (owner, 1 Dec 2026): the owner's statement that he has seen one failed job
+// (dead, blocked or awaiting review). The job itself is never changed and stays listed; Genel Bakış's Entegrasyon Durumu
+// counts only the failures nobody marked. One row per job; it goes with its job.
+public sealed class IntegrationJobAcknowledgement
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid JobId { get; set; }
     public Guid AcknowledgedByUserId { get; set; }
     public string? AcknowledgedByName { get; set; }
     public DateTimeOffset AcknowledgedAt { get; set; }
