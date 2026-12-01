@@ -100,6 +100,27 @@ public sealed class MarketplaceComparisonCellsTests
     }
 
     [Fact]
+    public void The_history_keeps_five_runs_none_older_than_30_days_the_newest_always_and_rows_for_the_newest_two()
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+        var settings = MarketplaceComparisonRetention.Settings.Default;
+        (Guid, DateTimeOffset, bool) Run(int daysAgo, bool purged = false) => (Guid.NewGuid(), now.AddDays(-daysAgo), purged);
+        var seven = Enumerable.Range(0, 7).Select(day => Run(day)).ToList();
+        var plan = MarketplaceComparisonRetention.Plan(seven, settings, now);
+        Assert.Equal(seven.Skip(5).Select(x => x.Item1), plan.Remove);
+        Assert.Equal(seven.Skip(2).Take(3).Select(x => x.Item1), plan.PurgeRows);
+        // Older than 30 days goes even inside the five; the newest stays whatever its age; purged rows are not purged again.
+        var aged = new List<(Guid, DateTimeOffset, bool)> { Run(40), Run(41, purged: true), Run(45) };
+        var agedPlan = MarketplaceComparisonRetention.Plan(aged, settings, now);
+        Assert.Equal(aged.Skip(1).Select(x => x.Item1), agedPlan.Remove);
+        Assert.Empty(agedPlan.PurgeRows);
+        var mixed = new List<(Guid, DateTimeOffset, bool)> { Run(1), Run(2), Run(3, purged: true), Run(31) };
+        var mixedPlan = MarketplaceComparisonRetention.Plan(mixed, settings, now);
+        Assert.Equal([mixed[3].Item1], mixedPlan.Remove);
+        Assert.Empty(mixedPlan.PurgeRows);
+    }
+
+    [Fact]
     public void A_row_is_different_when_one_field_differs_and_names_the_fields()
     {
         var cells = new[]

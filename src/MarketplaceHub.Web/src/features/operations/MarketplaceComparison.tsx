@@ -15,7 +15,7 @@ import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-su
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton } from './job-list-paging'
 import {
-  allGroupsOpen, cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
+  allGroupsOpen, cellText, rowsPurgedText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOption, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
@@ -204,7 +204,7 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
       </div>
     </div>
     {data?.truncated && <div role="status" className="jobs-reference-state">Sonuç çok büyük; ilk 50.000 satır gruplandı. Excel ile ya da arama ile daraltın.</div>}
-    {groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={groups.error} onRetry={() => void groups.refetch()} /> : <>
+    {run.rowsPurged ? <div role="status" className="jobs-reference-state">{rowsPurgedText}</div> : groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={groups.error} onRetry={() => void groups.refetch()} /> : <>
       <div className="mpc-table-scroll"><table className="mpc-table mpc-grouped">
         <thead><tr><th><span className="sr-only">Seç</span></th><th>Varyant</th><th>Barkod</th><th>Sonuç</th>{hasStock && <><th className="is-num">Panel Stok</th><th className="is-num">{marketplaceName} Stok</th><th className="is-num">Fark</th></>}<th>Farklı Alanlar</th></tr></thead>
         {sections.map(({ group, unmatched }) => {

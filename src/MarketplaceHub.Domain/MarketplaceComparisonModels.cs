@@ -2,7 +2,7 @@ namespace MarketplaceHub.Domain;
 
 // Pazaryeri Karşılaştırması (owner, 30 Nov 2026): a comparison the owner starts by hand for one marketplace and the fields
 // he picks. One run reads the marketplace's catalog once and stores what it found; nothing is sent to a marketplace and
-// nothing in the panel changes. The last runs of a connection are kept (MarketplaceComparisonPolicy.RunsKept).
+// nothing in the panel changes. A connection keeps its recent runs as history (MarketplaceComparisonRetention).
 public sealed class MarketplaceComparisonRun
 {
     public Guid Id { get; set; }
@@ -43,6 +43,8 @@ public sealed class MarketplaceComparisonRun
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    // When the retention removed this run's detailed rows (MarketplaceComparisonRetention); its summary figures stay.
+    public DateTimeOffset? RowsPurgedAt { get; set; }
     public long Version { get; set; } = 1;
 }
 

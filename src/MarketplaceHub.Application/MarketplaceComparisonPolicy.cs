@@ -14,8 +14,6 @@ public static class MarketplaceComparisonPolicy
     public const string ScopeModels = "MODELS";
     // A start for chosen models takes at most this many.
     public const int MaxScopeModels = 500;
-    // The runs a connection keeps; a new start removes the older ones.
-    public const int RunsKept = 5;
     // An order or cancellation of the variant on this marketplace from this long before the run started on: the stock
     // difference may be only the order the panel read after (or before) the marketplace counted it.
     public static readonly TimeSpan OrderActivityMargin = TimeSpan.FromMinutes(2);
@@ -298,7 +296,16 @@ public sealed record MarketplaceComparisonRunView(
     bool CancelRequested,
     DateTimeOffset CreatedAt,
     DateTimeOffset? StartedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    // The retention removed its detailed rows; the summary figures stay.
+    bool RowsPurged = false,
+    // The connection's previous completed run of the same scope and fields (the card's change figures); null when none.
+    MarketplaceComparisonPreviousRun? Previous = null,
+    // The retention in force: the runs a connection keeps, and how many of them keep their rows.
+    int RetentionRunsKept = 0,
+    int RetentionRowsKept = 0);
+
+public sealed record MarketplaceComparisonPreviousRun(Guid Id, DateTimeOffset CreatedAt, int Same, int Different, int Skipped, int Unmatched, int? Missing, int Unreadable, int PassiveOffer, int SecondListing, int NotApproved);
 
 public sealed record MarketplaceComparisonStarted(Guid BatchId, IReadOnlyList<MarketplaceComparisonRunView> Runs);
 

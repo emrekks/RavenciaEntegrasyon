@@ -1309,6 +1309,9 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             }
             var notifications = await retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token);
             if (notifications > 0) logger.LogInformation("Job retention removed {Count} notification center rows older than a week", notifications);
+            // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).
+            var comparisons = await MarketplaceComparisonRetention.ApplyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), MarketplaceComparisonRetention.Read(configuration), TimeProvider.System.GetUtcNow(), null, null, token);
+            if (comparisons.Removed + comparisons.RowsPurged > 0) logger.LogInformation("Comparison retention removed {Runs} old comparison run(s) and the detail rows of {Purged}", comparisons.Removed, comparisons.RowsPurged);
             var references = await retention.PurgeStaleReferenceSnapshotsAsync(maximumBatches: 50, token);
             if (references > 0) logger.LogInformation("Job retention removed {Count} rows of old marketplace reference lists", references);
             async Task PurgeHistoryAsync(HistoryRetentionPolicy.Table table, TimeSpan? period, Func<TimeSpan, Task<int>> purge)

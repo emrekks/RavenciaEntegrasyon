@@ -204,6 +204,40 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal(5, await db.MarketplaceComparisonRuns.CountAsync(x => x.TenantId == seed.Tenant.Id));
         Assert.False(await db.MarketplaceComparisonRuns.AnyAsync(x => x.Id == first));
         Assert.False(await db.MarketplaceComparisonRows.AnyAsync(x => x.RunId == first));
+        // Only the newest two keep their detailed rows; the older history keeps its summary figures.
+        var kept = await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).OrderByDescending(x => x.CreatedAt).ToListAsync();
+        Assert.Equal([false, false, true, true, true], kept.Select(x => x.RowsPurgedAt is not null).ToArray());
+        Assert.All(kept.Skip(2), run => Assert.Equal(1, run.Same));
+        var withRows = await db.MarketplaceComparisonRows.Where(x => kept.Select(run => run.Id).Contains(x.RunId)).Select(x => x.RunId).Distinct().ToListAsync();
+        Assert.Equal(kept.Take(2).Select(x => x.Id).Order().ToArray(), withRows.Order().ToArray());
+        var views = await new MarketplaceComparisonService(db, clock).RunsAsync(seed.Tenant.Id, CancellationToken.None);
+        Assert.Equal((true, 5, 2), (views[^1].RowsPurged, views[0].RetentionRunsKept, views[0].RetentionRowsKept));
+        // The newest run's change figures come from the previous run of the same fields.
+        Assert.Equal(kept[1].Id, views[0].Previous!.Id);
+    }
+
+    [PostgreSqlFact]
+    public async Task The_change_figures_compare_only_with_a_previous_run_of_the_same_scope_and_fields()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        async Task<Guid> Complete(string key, string[] fields)
+        {
+            await using var db = fixture.CreateContext();
+            var started = await new MarketplaceComparisonService(db, clock).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], fields), key, "test", CancellationToken.None);
+            Assert.True((await RunJob(seed, started.Value!.Runs[0].Id, new ScriptedProductPort { Catalog = seed.Catalog() }, clock)).Succeeded);
+            clock.Advance(TimeSpan.FromMinutes(5));
+            return started.Value.Runs[0].Id;
+        }
+        var stockOnly = await Complete("a", [MarketplaceComparisonFields.Stock]);
+        var stockAgain = await Complete("b", [MarketplaceComparisonFields.Stock]);
+        var withPrice = await Complete("c", [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice]);
+        await using var check = fixture.CreateContext();
+        var views = (await new MarketplaceComparisonService(check, clock).RunsAsync(seed.Tenant.Id, CancellationToken.None)).ToDictionary(x => x.Id);
+        Assert.Null(views[stockOnly].Previous);
+        Assert.Equal(stockOnly, views[stockAgain].Previous!.Id);
+        // Other fields: no comparable previous run, no change figures.
+        Assert.Null(views[withPrice].Previous);
     }
 
     [PostgreSqlFact]
@@ -333,7 +367,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         var seed = await Seed();
         await using (var db = fixture.CreateContext())
         {
-            for (var index = 0; index < MarketplaceComparisonPolicy.RunsKept; index++)
+            for (var index = 0; index < MarketplaceComparisonRetention.Settings.Default.RunsKept; index++)
                 db.MarketplaceComparisonRuns.Add(new MarketplaceComparisonRun { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, BatchId = Guid.NewGuid(), Scope = MarketplaceComparisonPolicy.ScopeAll, Fields = MarketplaceComparisonFields.Stock, Status = MarketplaceComparisonStatuses.Completed, CreatedAt = Start.AddHours(-10 + index), Version = 1 });
             await db.SaveChangesAsync();
         }
@@ -350,7 +384,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
             Assert.Equal(("MARKETPLACE_COMPARISON_RUNNING", 409), (lost.Error!.Code, lost.Error.Status));
         }
         await using var check = fixture.CreateContext();
-        Assert.Equal(MarketplaceComparisonPolicy.RunsKept, await check.MarketplaceComparisonRuns.CountAsync(x => x.TenantId == seed.Tenant.Id && x.Status == MarketplaceComparisonStatuses.Completed));
+        Assert.Equal(MarketplaceComparisonRetention.Settings.Default.RunsKept, await check.MarketplaceComparisonRuns.CountAsync(x => x.TenantId == seed.Tenant.Id && x.Status == MarketplaceComparisonStatuses.Completed));
     }
 
     [PostgreSqlFact]

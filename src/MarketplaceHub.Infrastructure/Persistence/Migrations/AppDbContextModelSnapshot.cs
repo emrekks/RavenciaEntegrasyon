@@ -3990,6 +3990,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("RequestedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("RowsPurgedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Same")
                         .HasColumnType("integer");
 

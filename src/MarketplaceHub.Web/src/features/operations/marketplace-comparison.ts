@@ -184,6 +184,9 @@ export function countParts(counts: ComparisonCounts): Array<{ label: string; cou
   return parts.filter(part => part.count > 0)
 }
 
+/** An older history entry whose detail rows the retention removed (MarketplaceComparisonRetention). */
+export const rowsPurgedText = 'Ayrıntı satırları saklama süresi nedeniyle silindi; özet duruyor.'
+
 /** Whether every listed group is open (the "Tümünü Aç / Tümünü Kapat" control); false with none listed. */
 export function allGroupsOpen(sections: ReadonlyArray<{ group: Pick<ComparisonModelGroup, 'key'> }>, opened: ReadonlySet<string>): boolean {
   return sections.length > 0 && sections.every(section => opened.has(section.group.key))
