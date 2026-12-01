@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261130235039_MarketplaceComparisonFields")]
+    [Migration("20261201133540_MarketplaceComparisonFields")]
     partial class MarketplaceComparisonFields
     {
         /// <inheritdoc />
@@ -2851,6 +2851,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("LegalEntityProfileId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("NoInvoiceDueAcknowledgedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Note")
                         .IsRequired()
