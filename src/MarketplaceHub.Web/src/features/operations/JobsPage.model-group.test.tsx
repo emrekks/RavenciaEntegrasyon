@@ -27,8 +27,9 @@ const cards = vi.hoisted(() => [
 ])
 
 vi.mock('../../shared/api', () => {
-  const hubApi = vi.fn(async (path: string) => {
-    calls.push(path)
+  const hubApi = vi.fn(async (path: string, init?: { body?: string }) => {
+    calls.push(init?.body ? `${path} ${init.body}` : path)
+    if (path === '/jobs/acknowledgements') return { marked: 1, unchanged: 0, skipped: 0 }
     if (path.startsWith('/jobs/counts')) return [{ status: 'SUCCEEDED', jobType: 'PRODUCT_CREATE', count: 2 }, { status: 'DEAD', jobType: 'PRODUCT_CREATE', count: 1 }]
     if (path.startsWith('/jobs/page?')) {
       const members = cards.map(card => ({ job: job(card.id, card.status, minutesAgo(card.minutes), `track-${card.id}`), productId: `product-${card.id}`, title: 'Örnek Elbise', optionSignature: `Renk: ${card.colour} | Beden: M`, variantCount: 3 }))
@@ -84,11 +85,23 @@ describe('İş Takibi model rows', () => {
     // One failed card: the row is the failure, with the counts; never the green "Başarılı".
     expect(row.querySelector('.jobs-reference-status')!.className).toContain('error')
     expect(row.querySelector('.jobs-reference-status')!.textContent).toBe('Deneme Limiti Doldu')
-    expect(row.textContent).toContain('2\u00a0Başarılı · 1\u00a0Başarısız')
+    // The counts sit in the state's title only (owner, 1 Dec 2026: no sub-line); the unseen failed card is marked from the row.
+    expect(row.querySelector<HTMLElement>('.jobs-reference-status')!.title).toContain('Başarısız')
+    expect(row.querySelector('.jobs-model-group-state small')).toBeNull()
+    expect(row.querySelector('.jobs-ack-mark')!.getAttribute('aria-label')).toBe('Görüldü Olarak İşaretle')
+    expect(row.querySelector<HTMLElement>('.jobs-reference-status')!.title).toContain('2\u00a0Başarılı · 1\u00a0Başarısız')
     // The marketplace tracking ids stay inside.
     expect(row.textContent).not.toContain('track-')
     // The footer counts rows and says how many jobs they are.
     expect(container.querySelector('.jobs-reference-pagination')!.textContent).toContain('Toplam 1 kayıt (3 iş)')
+  })
+
+  it('marks the group’s unseen failed cards as seen from its row, without opening it', async () => {
+    const mark = container.querySelector<HTMLButtonElement>('.jobs-model-group-row .jobs-ack-mark')!
+    await act(async () => { mark.click() })
+    await settle()
+    expect(calls).toContain('/jobs/acknowledgements {"jobIds":["card-beyaz"]}')
+    expect(container.querySelector('.jobs-model-group-toggle')!.getAttribute('aria-expanded')).toBe('false')
   })
 
   it('Tümünü Aç lists the colour cards, each opening its own job detail', async () => {

@@ -23,10 +23,10 @@ html body .date-range-picker-popover :is(.date-range-picker-calendars > header, 
 :root:root:root body .app-shell.stitch-shell main section.mapping-page .mapping-reference-card label.rr-jump { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; }
 
 /* İşlem Takibi table: the correlation id stays on one line (ellipsis, full id in the tooltip) and its column is wide
-   enough for a whole scheduler id; it wrapped into three lines in a 115 px cell. */
+   enough for a whole scheduler id; it wrapped into three lines in a 115 px cell. Durum fits "Deneme Limiti Doldu" and the
+   "Görüldü" control whole (1 Dec 2026: "İnceleme Bekliy…" was cut at 130 px); the id gives up the width, ellipsized. */
 @media (min-width: 761px) {
-  html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table :is(thead tr, tbody .jobs-reference-row, tbody > tr:not(.jobs-reference-row)) { grid-template-columns: minmax(330px, 1.3fr) minmax(130px, .8fr) 72px minmax(210px, 1fr) minmax(300px, 1.5fr); }
-  html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table.jobs-reference-table { min-width: 1042px; }
+  html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table :is(thead tr, tbody .jobs-reference-row, tbody > tr:not(.jobs-reference-row)) { grid-template-columns: minmax(330px, 1.3fr) minmax(232px, 1fr) 72px minmax(210px, 1fr) minmax(180px, 1fr); } html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table.jobs-reference-table { min-width: 1024px; }
   /* The job name stays on one line (owner, 10 Nov): its column fits the longest real name ("Trendyol E-Faturam Doğrulama
      İşlemi", 255 px) and a narrower page scrolls the table sideways instead of wrapping it. */
   html body .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-type-content strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

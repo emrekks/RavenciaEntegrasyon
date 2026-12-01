@@ -123,7 +123,10 @@ public sealed record JobSummaryView(
     string? Resource = null,
     // The grouped list (JobListQuery.GroupByModel) only: the model's colour cards one send queued to the connection
     // together, this row being the newest of them. Null for a job shown on its own.
-    JobModelGroupView? ModelGroup = null);
+    JobModelGroupView? ModelGroup = null,
+    // A failed job the owner marked as seen ("Görüldü Olarak İşaretle"): when and by whom; null when not marked.
+    DateTimeOffset? AcknowledgedAt = null,
+    string? AcknowledgedBy = null);
 
 // One model (brand + model code, ProductFamilyKeyPolicy) on one connection, one job type and one send (the correlation
 // id the requests of one user action share): the jobs of its colour cards. CardCount: the distinct cards. VariantCount:
@@ -209,7 +212,8 @@ public sealed record JobVariantResultView(string? Barcode, string? StockCode, st
 // payload (externalOrderId and the like), each matched whole (JobOperationsService.MatchingSearch).
 // GroupByModel (paged list only): a model's product jobs of one send come as one row (JobSummaryView.ModelGroup,
 // JobModelGroupPolicy); Limit then counts rows, a group being one, and a group is never split across pages.
-public sealed record JobListQuery(string? Status = null, DateTimeOffset? Since = null, IReadOnlyList<string>? JobTypes = null, int? Limit = null, string? After = null, IReadOnlyList<string>? Platforms = null, IReadOnlyList<Guid>? Ids = null, string? Search = null, bool GroupByModel = false)
+// Unseen: failed jobs the owner marked as seen (IntegrationJobAcknowledgement) are left out; other jobs are unaffected.
+public sealed record JobListQuery(string? Status = null, DateTimeOffset? Since = null, IReadOnlyList<string>? JobTypes = null, int? Limit = null, string? After = null, IReadOnlyList<string>? Platforms = null, IReadOnlyList<Guid>? Ids = null, string? Search = null, bool GroupByModel = false, bool Unseen = false)
 {
     public const int MaximumSearchLength = 200;
     // Shorter terms would match too many payload values; the job id and correlation id still match at any length.
@@ -284,7 +288,17 @@ public sealed record JobTypeFailuresView(string JobType, int TotalCount, int Gro
 
 // Job counts by status and type over the requested window. The job list returns only the newest jobs, so the tab and
 // status counts come from here to show real totals.
-public sealed record JobCountView(string Status, string JobType, int Count);
+// Acknowledged: failed jobs the owner marked as seen, counted apart (the Hata count shows the others).
+public sealed record JobCountView(string Status, string JobType, int Count, bool Acknowledged = false);
+
+// İşlem Takibi › "Görüldü Olarak İşaretle" / "Geri Al": the failed jobs (dead, blocked, awaiting review) to mark, at
+// most MaximumJobs. Marked: newly marked; Unchanged: already marked; Skipped: not a failed job of the tenant.
+public sealed record JobAcknowledgeCommand(IReadOnlyList<Guid>? JobIds)
+{
+    public const int MaximumJobs = 500;
+}
+public sealed record JobAcknowledgeResult(int Marked, int Unchanged, int Skipped);
+public sealed record JobAcknowledgeClearResult(int Cleared);
 
 // Lane is USER (actions a user started), INITIAL (first imports), HOT (new data) or BACKGROUND.
 // Slots: how many jobs the lane runs at once (the worker's Worker:LaneSlots:<lane>, else the lane's default).
