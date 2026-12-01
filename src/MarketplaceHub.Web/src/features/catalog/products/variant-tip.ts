@@ -17,6 +17,9 @@ import { fitTip, isTouchOnly, unfitTip } from '../../../shared/touch-tips'
 //   focus, and when another row's table opens.
 // A manual popover never closes by itself and its fixed place does not follow a scroll, so every one of these has to
 // close it here; before this, a focus without the pointer opened it and nothing but a blur closed it again.
+// A click (or Enter / Space) on the cell PINS the table (toggleVariantTipPin): it then stays open when the pointer leaves or the
+// cell loses focus, and closes only on a press outside it, Esc, another click on the cell or another row being pinned; a
+// scroll outside it moves it with its row. The pin lives here, not in the row's props, so no row re-renders for it.
 // Touch screens ((hover: none)) are left to touch-tips.ts: a tap toggles it, a tap elsewhere closes it.
 
 export const CLOSE_DELAY = 150
@@ -25,6 +28,7 @@ export const CLOSE_DELAY = 150
 export const SHUT_ATTR = 'data-vtip-shut'
 
 let open: HTMLElement | null = null
+let pinned: HTMLElement | null = null
 let hovered: HTMLElement | null = null
 let closeTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -42,7 +46,8 @@ function hidePopover(tip: HTMLElement) {
 function place(anchor: HTMLElement, tip: HTMLElement) {
   if (window.matchMedia('(max-width: 1024px)').matches) {
     hidePopover(tip)
-    for (const property of ['position', 'transform', 'top', 'left', 'right', 'bottom', 'max-height', 'margin']) tip.style.removeProperty(property)
+    // Everything written here is inline style; fitTip's own translate is taken off by its unfitTip, so the whole attribute can go.
+    tip.removeAttribute('style')
     anchor.removeAttribute('data-up')
     fitTip(anchor, tip)
     return
@@ -59,14 +64,19 @@ function place(anchor: HTMLElement, tip: HTMLElement) {
   const below = window.innerHeight - own.bottom - offset - edge
   const above = own.top - offset - edge
   const up = below < needed && above > below
-  const height = Math.max(96, Math.min(needed, up ? above : below))
+  // Whole content height (no inner scroll) whenever the window can hold it; only a really long list is cut, near the window height.
+  const height = Math.max(96, Math.min(needed, window.innerHeight - 2 * edge))
   anchor.toggleAttribute('data-up', up)
   tip.style.maxHeight = `${height}px`
-  tip.style.top = `${up ? own.top - offset - height : own.bottom + offset}px`
+  // Beside its row on the side with room; a table taller than both sides is slid over the row so it still stays inside the window.
+  const beside = up ? own.top - offset - height : own.bottom + offset
+  tip.style.top = `${Math.max(edge, Math.min(beside, window.innerHeight - edge - height))}px`
   tip.style.left = `${Math.max(edge, Math.min(own.left, window.innerWidth - tip.offsetWidth - edge))}px`
 }
 
 export function openVariantTip(anchor: HTMLElement) {
+  // Another row's pinned table is not taken over by a pointer or focus passing by (toggleVariantTipPin lets go of it first).
+  if (pinned && pinned !== anchor) return
   cancelClose()
   if (open && open !== anchor) closeVariantTip()
   const tip = tipOf(anchor)
@@ -74,6 +84,7 @@ export function openVariantTip(anchor: HTMLElement) {
   anchor.removeAttribute(SHUT_ATTR)
   if (open !== anchor) listen(true)
   open = anchor
+  anchor.ariaExpanded = 'true'
   place(anchor, tip)
 }
 
@@ -81,11 +92,22 @@ export function closeVariantTip() {
   cancelClose()
   const anchor = open
   open = null
+  pinned = null
   listen(false)
   if (!anchor) return
   const tip = tipOf(anchor)
   if (tip) hidePopover(tip)
+  anchor.ariaExpanded = 'false'
   anchor.setAttribute(SHUT_ATTR, '')
+}
+
+// A click or Enter / Space on the cell: pins its table open (another row's pin moves here), or lets go when it is pinned already.
+export function toggleVariantTipPin(anchor: HTMLElement) {
+  const wasPinned = pinned === anchor
+  closeVariantTip()
+  if (wasPinned) return
+  openVariantTip(anchor)
+  if (open === anchor) pinned = anchor
 }
 
 export const openVariantTipAnchor = () => open
@@ -98,6 +120,17 @@ export function variantTipPointerEnter(anchor: HTMLElement) {
   else openVariantTip(anchor)
 }
 
+// A click (or Enter / Space) on the cell. Phones and touch screens (touch-tips.ts toggles there) only drop the focus of a cell that
+// was open when pressed; elsewhere the click pins or unpins the table.
+export function variantCellActivate(anchor: HTMLElement) {
+  if (anchor.classList.contains('rr-vhover-none')) return
+  if (window.matchMedia('(max-width: 760px), (hover: none)').matches) { if (anchor.dataset.wasOpen) anchor.blur() } else toggleVariantTipPin(anchor)
+}
+
+// The same, as the row's mouse handlers on "N seçenek" and on the table (both sit inside the cell's anchor).
+export const variantTipEnter = (event: { currentTarget: HTMLElement }) => variantTipPointerEnter(event.currentTarget.parentElement as HTMLElement)
+export const variantTipLeave = (event: { currentTarget: HTMLElement }) => variantTipPointerLeave(event.currentTarget.parentElement as HTMLElement)
+
 // The pointer left "N seçenek" or the open table: it closes unless the pointer reaches either again in time, or the
 // keyboard focus holds it.
 export function variantTipPointerLeave(anchor: HTMLElement) {
@@ -106,7 +139,7 @@ export function variantTipPointerLeave(anchor: HTMLElement) {
   cancelClose()
   closeTimer = setTimeout(() => {
     closeTimer = null
-    if (open === anchor && hovered !== anchor && !anchor.matches(':focus-visible')) closeVariantTip()
+    if (open === anchor && pinned !== anchor && hovered !== anchor && !anchor.matches(':focus-visible')) closeVariantTip()
   }, CLOSE_DELAY)
 }
 
@@ -122,7 +155,7 @@ export function variantTipFocus(anchor: HTMLElement) {
 }
 
 export function variantTipBlur(anchor: HTMLElement) {
-  if (open === anchor && hovered !== anchor) closeVariantTip()
+  if (open === anchor && pinned !== anchor && hovered !== anchor) closeVariantTip()
 }
 
 function onKeyDown(event: KeyboardEvent) {
@@ -132,6 +165,9 @@ function onKeyDown(event: KeyboardEvent) {
 function onScroll(event: Event) {
   const tip = open && tipOf(open)
   if (tip && event.target instanceof Node && tip.contains(event.target)) return
+  // A pinned table follows its row (and goes when the row has left the window); an unpinned one closes.
+  const own = open?.getBoundingClientRect()
+  if (open && pinned === open && tip && own && own.bottom > 0 && own.top < window.innerHeight) { place(open, tip); return }
   closeVariantTip()
 }
 

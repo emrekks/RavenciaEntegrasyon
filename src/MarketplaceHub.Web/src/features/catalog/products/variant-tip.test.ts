@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CLOSE_DELAY, SHUT_ATTR, closeVariantTip, openVariantTipAnchor, variantTipBlur, variantTipFocus, variantTipPointerEnter, variantTipPointerLeave } from './variant-tip'
+import { CLOSE_DELAY, SHUT_ATTR, closeVariantTip, openVariantTipAnchor, toggleVariantTipPin, variantTipBlur, variantTipFocus, variantTipPointerEnter, variantTipPointerLeave } from './variant-tip'
 
 // jsdom has no popover API and no :focus-visible: the tips carry a fake one, and the focus-visible state is set by hand.
 const shown = new WeakSet<Element>()
@@ -117,6 +117,49 @@ describe('variant stock table open and close', () => {
     a.tip.dispatchEvent(new Event('scroll'))
     a.anchor.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
     expect(a.isOpen()).toBe(true)
+  })
+
+  it('a click pins the table: the pointer leaving or the focus going does not close it, and aria-expanded says so', () => {
+    const a = row()
+    variantTipPointerEnter(a.anchor)
+    toggleVariantTipPin(a.anchor)
+    expect(a.anchor.getAttribute('aria-expanded')).toBe('true')
+    variantTipPointerLeave(a.anchor)
+    variantTipBlur(a.anchor)
+    vi.advanceTimersByTime(CLOSE_DELAY * 4)
+    expect(a.isOpen()).toBe(true)
+    // text inside can be selected: a press on the table itself keeps it
+    a.tip.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    expect(a.isOpen()).toBe(true)
+  })
+
+  it('a press outside, Esc or a second click on the cell closes a pinned table', () => {
+    const a = row()
+    for (const close of [
+      () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })),
+      () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+      () => toggleVariantTipPin(a.anchor)
+    ]) {
+      toggleVariantTipPin(a.anchor)
+      expect(a.isOpen()).toBe(true)
+      close()
+      expect(a.isOpen()).toBe(false)
+      expect(a.anchor.getAttribute('aria-expanded')).toBe('false')
+    }
+  })
+
+  it('pins one row at a time: a pointer passing another row does not take the pin, a click on it moves it', () => {
+    const a = row(), b = row()
+    toggleVariantTipPin(a.anchor)
+    variantTipPointerEnter(b.anchor)
+    expect(a.isOpen()).toBe(true)
+    expect(b.isOpen()).toBe(false)
+    toggleVariantTipPin(b.anchor)
+    expect(a.isOpen()).toBe(false)
+    expect(b.isOpen()).toBe(true)
+    variantTipPointerLeave(b.anchor)
+    vi.advanceTimersByTime(CLOSE_DELAY * 4)
+    expect(b.isOpen()).toBe(true)
   })
 
   it('leaves touch screens to touch-tips (tap to toggle)', () => {

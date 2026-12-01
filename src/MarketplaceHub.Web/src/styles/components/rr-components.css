@@ -306,6 +306,7 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pages button { min-width: 36px; height: 36px; padding: 0 8px; color: var(--rr-muted); background: none; border: 1px solid transparent; border-radius: 7px; cursor: pointer; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pages button.rr-on { color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rr-primary) var(--rv-select-line), transparent); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pages button:hover:not(.rr-on) { color: var(--rr-ink); background: var(--rv-hover, var(--rr-raised)); }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-pages-gap { display: grid; place-items: center; min-width: 36px; height: 36px; color: var(--rr-muted); user-select: none; } /* the "…" takes a page button's box */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; } /* docking, surface and motion: StickyActionBar */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-bulk .rr-grow { flex: 1; font-weight: 500; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 24px; text-align: center; }
@@ -1334,10 +1335,4 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-pline small:not(.rr-card-only) { white
   html body main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-ordercell > div { column-gap: 6px; }
   html body main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-ordercell > div > .rr-on-no { column-gap: 2px; font-size: 13px; }
   html body main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-ordercell > div > .rr-on-no > .rr-buyer-tag { padding-inline: 5px; font-size: 11px; }
-}
-
-/* Phones: the current page of a pager reads "3/12" (the numbers around it are hidden, so the line stays one line). */
-@media (max-width: 760px) {
-  html body .rr-pager .rr-pages > .rr-on[data-of] { grid-auto-flow: column; column-gap: 0; white-space: nowrap; }
-  html body .rr-pager .rr-pages > .rr-on[data-of]::after { content: "/" attr(data-of); }
 }
