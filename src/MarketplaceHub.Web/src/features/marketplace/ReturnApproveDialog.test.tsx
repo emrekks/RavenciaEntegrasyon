@@ -52,11 +52,41 @@ describe('ReturnApproveDialog', () => {
   }
   const approveButton = () => Array.from(document.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Onayla')!
 
-  it('preselects Para İadesi / Değişim from the customer request of a Hepsiburada claim', () => {
+  // Owner, 1 Dec 2026: no Para İadesi / Değişim choice unless the customer asked for an exchange.
+  it('approves a refund request as a refund without offering an exchange', () => {
     renderHepsiburada('REFUND')
-    expect(choice().textContent).toBe('Para İadesi')
-    expect(document.body.textContent).toContain('Müşteri İsteği: Para İadesi')
+    expect(document.querySelector('.rr-finalized button.rr-trigger')).toBeNull()
+    expect(document.querySelector('.rr-finalized-fixed')?.textContent).toBe('Müşteri İsteği: Para İadesi')
     expect(approveButton().disabled).toBe(false)
+  })
+
+  it('preselects Değişim and keeps the choice when the customer asked for an exchange', () => {
+    renderHepsiburada('CHANGE')
+    expect(choice().textContent).toBe('Değişim')
+    expect(document.body.textContent).toContain('Müşteri İsteği: Değişim')
+    expect(approveButton().disabled).toBe(false)
+  })
+
+  // Owner, 1 Dec 2026: "Toplu Stoğa Ekle'yi açabilmem lazım" - one switch over every product's own Stoğa Ekle.
+  it('turns every mappable product to stock with Tümünü Stoğa Ekle and shows a mixed state', () => {
+    const mapped = [{ ...row('a', 'line-1', 'Gömlek'), hasInventoryMapping: true }, { ...row('b', 'line-2', 'Pantolon'), hasInventoryMapping: true }, row('c', 'line-3', 'Kemer')]
+    act(() => root.render(<QueryClientProvider client={client}>
+      <ReturnApproveDialog open claimId="stock-1" version={1} marketplaceName="Trendyol" order={order} rows={mapped} loading={false} error={null} onClose={() => {}} onDone={() => {}} />
+    </QueryClientProvider>))
+    const master = () => document.querySelector<HTMLButtonElement>('.rr-stock-all button')!
+    const productSwitches = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-apr-side button[role="switch"]'))
+    expect(master().getAttribute('aria-checked')).toBe('false')
+    expect(document.querySelector('.rr-stock-all')?.textContent).toContain('1 ürün yerel stok kaydıyla eşleşmediği için atlanır.')
+    act(() => master().click())
+    expect(master().getAttribute('aria-checked')).toBe('true')
+    expect(productSwitches().map(item => item.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false'])
+    expect(document.body.textContent).toContain('Stoğa Eklenecek: +2 adet')
+    act(() => productSwitches()[0]!.click())
+    expect(master().getAttribute('aria-checked')).toBe('mixed')
+    act(() => master().click())
+    expect(productSwitches().map(item => item.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false'])
+    act(() => master().click())
+    expect(productSwitches().map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
   })
 
   it('waits for the seller to choose when the claim does not say what the customer asked for', () => {

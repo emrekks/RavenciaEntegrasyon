@@ -43,6 +43,29 @@ public sealed class ReturnMarketplaceAmountsTests
         Assert.Equal(new ReturnAmountsView(null, null, 442.21m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", claimLine, 1, "c"));
     }
 
+    // Owner, 1 Dec 2026: "Hepsiburada iade tutarı yazmıyor". A claim awaiting action has no refund yet, but its order line
+    // carries the unit prices: Satış (merchantUnitPrice), İndirim (Hepsiburada's discount), Faturalanmış (unitPrice paid).
+    [Fact]
+    public void Hepsiburada_order_line_gives_sale_discount_and_invoiced_amounts_before_the_refund()
+    {
+        const string orderLine = """
+            {"lineItemId":"1","quantity":2,"unitPrice":{"amount":596.25,"currency":"TRY"},"totalPrice":{"amount":1192.5,"currency":"TRY"},
+             "merchantUnitPrice":{"amount":705,"currency":"TRY"},"hbDiscount":{"unitPrice":{"amount":108.75,"currency":"TRY"},"totalPrice":{"amount":217.5,"currency":"TRY"}},
+             "merchantDiscount":{"unitPrice":{"amount":20,"currency":"TRY"}}}
+            """;
+
+        Assert.Equal(new ReturnAmountsView(705m, 108.75m, 596.25m, null), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001"));
+        Assert.Equal(new ReturnAmountsView(1410m, 217.5m, 1192.5m, null), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 2, "714000001"));
+        // Without merchantUnitPrice the sale price is the paid price plus Hepsiburada's discount (equal on every live line).
+        const string older = """{"lineItemId":"1","unitPrice":{"amount":570,"currency":"TRY"},"hbDiscount":{"unitPrice":{"amount":145,"currency":"TRY"}}}""";
+        Assert.Equal(new ReturnAmountsView(715m, 145m, 570m, null), ReturnMarketplaceAmounts.Line("HEPSIBURADA", older, 1, "714000001"));
+        // A missing discount leaves the discount and the sale unknown; the paid price stays.
+        Assert.Equal(new ReturnAmountsView(null, null, 570m, null), ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"unitPrice":{"amount":570}}""", 1, "714000001"));
+        // Another currency, or no price at all: unknown, never guessed.
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"unitPrice":{"amount":30,"currency":"USD"}}""", 1, "714000001"));
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"lineItemId":"1"}""", 1, "714000001"));
+    }
+
     [Fact]
     public void Hepsiburada_reads_the_claims_refund_amount_only_from_that_claim()
     {
@@ -61,8 +84,8 @@ public sealed class ReturnMarketplaceAmountsTests
     {
         const string orderLine = """{"lineItemId":"1","unitPrice":{"amount":865.72},"totalPrice":{"amount":865.72}}""";
 
-        Assert.Equal(new ReturnAmountsView(null, null, null, 865.72m), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", 865.72m));
-        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", null));
+        Assert.Equal(new ReturnAmountsView(null, null, 865.72m, 865.72m), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", 865.72m));
+        Assert.Equal(new ReturnAmountsView(null, null, 865.72m, null), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", null));
         // A snapshot of the claim itself keeps its own figure.
         const string claim = """{"number":"714000001","refundAmount":500.00}""";
         Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", 865.72m)?.RefundAmount);

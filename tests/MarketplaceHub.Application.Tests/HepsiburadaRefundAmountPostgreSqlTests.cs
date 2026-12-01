@@ -38,7 +38,8 @@ public sealed class HepsiburadaRefundAmountPostgreSqlTests(PostgreSqlTenantIsola
             Assert.Equal(865.72m, (await db.ReturnClaims.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).RefundAmount);
             var page = await Service(db).ReturnsAsync(tenant.Id, 20, null, new ReturnListQuery(), false, CancellationToken.None);
             var row = Assert.Single(page.Items);
-            Assert.Equal(new ReturnAmountsView(null, null, null, 865.72m), row.ReturnAmounts);
+            // The order line's unitPrice gives Faturalanmış Tutar beside the claim's refund (1 Dec 2026).
+            Assert.Equal(new ReturnAmountsView(null, null, 865.72m, 865.72m), row.ReturnAmounts);
         }
 
         // An older snapshot of the claim as not refunded changes nothing.
@@ -55,7 +56,8 @@ public sealed class HepsiburadaRefundAmountPostgreSqlTests(PostgreSqlTenantIsola
         {
             Assert.Null((await db.ReturnClaims.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).RefundAmount);
             var page = await Service(db).ReturnsAsync(tenant.Id, 20, null, new ReturnListQuery(), false, CancellationToken.None);
-            Assert.Null(Assert.Single(page.Items).ReturnAmounts);
+            // The refund is gone; the order line's own invoiced price stays (1 Dec 2026).
+            Assert.Equal(new ReturnAmountsView(null, null, 865.72m, null), Assert.Single(page.Items).ReturnAmounts);
         }
     }
 
