@@ -67,6 +67,12 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
     return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış uzlaştırma iptal edildi.' }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
+  // A scheduled run holds prices: all of them when the guard tripped (the owner decides), first-ever ones every night until
+  // the owner starts a run by hand (no bell; the row says how many wait).
+  if (run?.trigger === 'SCHEDULED' && (run.priceHeld ?? 0) > 0 && run.priceHeldReason === 'PRICE_GUARD')
+    return { ...base, label: 'Fiyatlar Bekletildi', glyph: 'partial', issue: true, lastSuccessAt, detail: 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
+  const heldFirst = run?.trigger === 'SCHEDULED' && run.priceHeldReason === 'FIRST_PRICE' ? run.priceHeld ?? 0 : 0
+  if (heldFirst > 0) return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', waiting: true, detail: `${count(heldFirst)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
   if (!lastSuccessAt) return { ...base, label: 'İlk Çalışma Bekleniyor', waiting: true, detail: `İlk çalışma ${scheduleText(schedule)} saatinde.` }
   const period = (schedule.frequency === 'WEEKLY' ? 7 * 24 : 24) * 3_600_000
   if (now - Date.parse(lastSuccessAt) > period + 3 * 3_600_000) return { ...base, label: 'Gecikiyor', glyph: 'partial', issue: true, detail: 'Son başarılı çalışma beklenenden eski.' }
@@ -121,7 +127,7 @@ export function priceFigures(summary: FullStockSummary): Array<{ label: string; 
     { label: 'Artan / Azalan', value: `${count(summary.priceUp ?? 0)} / ${count(summary.priceDown ?? 0)}` },
     { label: 'Toplam Değişim', value: money(summary.priceChangeTotal ?? 0) },
     { label: 'En Büyük Değişim', value: changes > 0 ? `${money(summary.priceChangeLargest ?? 0)} · %${share}` : '—' },
-    { label: 'Pazaryeri Fiyatı Bilinmeyen', value: count(summary.priceUnknown ?? 0) }
+    { label: 'Fiyatı İlk Kez Gidecek', value: count(summary.priceUnknown ?? 0), tone: (summary.priceUnknown ?? 0) > 0 ? 'warn' : undefined }
   ]
 }
 

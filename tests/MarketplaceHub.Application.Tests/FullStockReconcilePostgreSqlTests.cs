@@ -86,10 +86,12 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
                     variants[key] = variant.Id;
                     db.ProductVariants.Add(variant);
                     db.InventoryItems.Add(new InventoryItem { Id = run.NewId(), TenantId = run.Tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = available, Available = available, ProjectionVersion = 4 });
-                    foreach (var (connectionId, _) in connections)
+                    foreach (var (connectionId, code) in connections)
                     {
                         db.ChannelOffers.Add(new ChannelOffer { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = connectionId, VariantId = variant.Id, ListPrice = 600m, SalePrice = 500m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" });
-                        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = barcode, ExternalBarcode = barcode, ExternalSku = variant.Sku, Version = 1 });
+                        // Hepsiburada addresses a listing by its hbSku (an "HB…" code) beside the merchant SKU; Shopify by its variant id.
+                        var externalId = code switch { "HEPSIBURADA" => $"HBCV{barcode}", "SHOPIFY" => $"gid://shopify/ProductVariant/{barcode}", _ => barcode };
+                        db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = connectionId, VariantId = variant.Id, ExternalId = externalId, ExternalBarcode = barcode, ExternalSku = variant.Sku, Version = 1 });
                     }
                 }
                 return product.Id;
@@ -707,11 +709,11 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "after"))!.ErrorCode);
     }
 
-    // A run started before the deploy of 2 Dec 2026: its round waits 15 minutes and its queued batch is stock only (no
-    // ResendPrice, price held). The scheduler's pass brings the round forward; the old batch goes as it was queued, stock
-    // only; the run's remaining batches follow the new rule, stock and price; cursor and counts stay exact.
+    // A run started before the deploy of 2 Dec 2026 (stock only, as the owner approved it): its round waits 15 minutes and
+    // its queued batch is stock only. The scheduler's pass brings the round forward; it finishes without a single price
+    // line, its remaining batches included (the run keeps the mode it was started with); cursor and counts stay exact.
     [PostgreSqlFact]
-    public async Task OldRun_ContinuesUnderTheNewPace_AndItsNextBatchesCarryThePrice()
+    public async Task OldRun_ContinuesUnderTheNewPace_AndFinishesStockOnly()
     {
         var seed = await SeedAsync();
         var script = new Scripted();
@@ -727,6 +729,7 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             old = old with { Lines = old.Lines.Select(line => line with { PriceOmitted = true, PriceHeld = true }).ToList() };
             batch.PayloadJson = JsonSerializer.Serialize(old);
             await db.SaveChangesAsync();
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PriceMode, FullStockReconcilePolicy.StockOnlyMode));
             var prefix = FullStockReconcilePolicy.RoundPrefix(runId);
             await db.IntegrationJobs.Where(x => x.JobDedupKey.StartsWith(prefix) && x.Status == JobStatus.Pending).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, now + TimeSpan.FromMinutes(15)));
         }
@@ -735,10 +738,16 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "old-batch");
         Assert.DoesNotContain("salePrice", script.Pushes[0], StringComparison.Ordinal);
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
-        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "new-batch");
-        Assert.Contains("salePrice", script.Pushes[1], StringComparison.Ordinal);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b2");
         var run = await RunRowAsync(runId);
         Assert.Equal((FullStockReconcilePolicy.Running, 2, 1, 2), (run.Status, run.Cursor, run.AppliedCount, run.ProcessedCount));
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b3");
+        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "end"))!.ErrorCode);
+        Assert.Equal(3, script.Pushes.Count);
+        Assert.All(script.Pushes, push => Assert.DoesNotContain("salePrice", push, StringComparison.Ordinal));
+        await using var check = fixture.CreateContext();
+        Assert.All(await check.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id).ToListAsync(), row => Assert.Null(row.NewSalePrice));
     }
 
     // Kalan Süre: from the assumed pace before two batches have finished, from the run's own pace after.
@@ -753,6 +762,12 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         row.Cursor = 2; row.CurrentJobId = null;
         // Two units in 10 minutes: the last one takes 5.
         Assert.Equal(5, FullStockReconcileRuns.View(row, row.CreatedAt.AddMinutes(10), 5).RemainingMinutes);
+        // 50 of those 60 minutes were paused: the time it ran is still 10 minutes.
+        row.PausedSeconds = 50 * 60;
+        Assert.Equal(5, FullStockReconcileRuns.View(row, row.CreatedAt.AddMinutes(60), 5).RemainingMinutes);
+        // Paused now (since minute 10): the time stops at the pause.
+        row.PausedSeconds = 0; row.Status = FullStockReconcilePolicy.Paused; row.PausedAt = row.CreatedAt.AddMinutes(10); row.UpdatedAt = row.CreatedAt.AddMinutes(90);
+        Assert.Equal(5, FullStockReconcileRuns.View(row, row.CreatedAt.AddMinutes(120), 5).RemainingMinutes);
     }
 
     // The full run's line is the normal automatic send's line, price included, on each marketplace the seed can build.
@@ -761,6 +776,8 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
     [InlineData("N11")]
     [InlineData("PAZARAMA")]
     [InlineData("PTTAVM")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("SHOPIFY")]
     public async Task FullRunLine_IsTheNormalAutomaticLine_PriceIncluded(string platform)
     {
         var seed = await SeedAsync(platform);
@@ -783,10 +800,10 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.All(plan.Lines, line => Assert.NotNull(line.SalePrice));
     }
 
-    // The nightly price guard: a scheduled run whose plan changes more prices than the limit sends nothing (no run, no
-    // batch, the stock neither), writes its reason on the schedule and rings the bell once; the owner's manual start still works.
+    // The nightly price guard: a scheduled run whose plan changes known prices beyond the bound sends every stock and holds
+    // every price (stock-only lines), and rings the bell once for the owner's decision.
     [PostgreSqlFact]
-    public async Task ScheduledRun_WithTooManyPriceChanges_SendsNothing_AndAsksTheOwner()
+    public async Task ScheduledRun_WithTooManyPriceChanges_SendsTheStock_HoldsEveryPrice_AndAsksTheOwner()
     {
         var seed = await SeedAsync();
         await using (var db = fixture.CreateContext())
@@ -798,17 +815,41 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         // 500 against 300 is a change of two thirds, above the 30 % bound.
         await SweepAsync();
         await SweepAsync(Start.AddMinutes(2));
-        await using (var check = fixture.CreateContext())
-        {
-            Assert.False(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
-            Assert.False(await check.IntegrationJobs.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
-            var schedule = await check.FullStockReconcileSchedules.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
-            Assert.Equal(FullStockReconcilePolicy.PriceGuardReason, schedule.LastSkipReason);
-            var notice = Assert.Single(await check.PanelNotifications.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id).ToListAsync());
-            Assert.Equal(FullStockReconcilePolicy.PriceGuardTitle, notice.Title);
-        }
+        var port = new Scripted().Port("TRENDYOL");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        await using var check = fixture.CreateContext();
+        var run = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+        Assert.Equal((FullStockReconcilePolicy.StockPriceMode, 3, FullStockReconcilePolicy.GuardHeld), (run.PriceMode, run.PriceHeldCount, run.PriceHeldReason));
+        var batch = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+        var lines = JsonSerializer.Deserialize<PriceInventoryJobPayload>(batch.PayloadJson)!.Lines;
+        Assert.Equal(3, lines.Count);
+        Assert.All(lines, line => Assert.True(line.PriceOmitted && !line.QuantityOmitted));
+        var notice = Assert.Single(await check.PanelNotifications.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id).ToListAsync());
+        Assert.Equal(FullStockReconcilePolicy.PriceGuardTitle, notice.Title);
+    }
+
+    // A scheduled run never sends a first-ever price by itself: offers whose price the marketplace never confirmed go stock
+    // only, the one with a known price goes with it; no bell rings for the held prices, the run counts them.
+    [PostgreSqlFact]
+    public async Task ScheduledRun_HoldsFirstEverPrices_AndSendsKnownOnes()
+    {
+        var seed = await SeedAsync();
         await using (var db = fixture.CreateContext())
-            Assert.True((await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id]), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None)).Succeeded);
+        {
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentSalePrice, 480m));
+            db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+        await SweepAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        await using var check = fixture.CreateContext();
+        var run = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+        Assert.Equal((2, FullStockReconcilePolicy.FirstPriceHeld), (run.PriceHeldCount, run.PriceHeldReason));
+        var lines = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync)).PayloadJson)!.Lines.ToDictionary(x => x.VariantId);
+        Assert.False(lines[seed.Variants["A-M"]].PriceOmitted);
+        Assert.True(lines[seed.Variants["A-S"]].PriceOmitted && lines[seed.Variants["B-S"]].PriceOmitted);
+        Assert.False(await check.PanelNotifications.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
     }
 
     // A scheduled start finds a manual run still open: it is skipped and says why; a clean scheduled run rings no bell.

@@ -97,6 +97,11 @@ internal sealed partial class PriceStockService
         }
 
         var units = FullStockReconcileRuns.Units(run);
+        // The run keeps the mode it was started with: a stock-only run (every run before 2 Dec 2026) stays stock only to its
+        // end, as the owner approved it; a stock-and-price run holds the prices it names (FullStockReconcileRuns.HeldPrices).
+        var withPrice = run.PriceMode == FullStockReconcilePolicy.StockPriceMode;
+        var holdPrice = !withPrice && StockResendPolicy.HoldsPriceInRequest(platformCode);
+        var heldPrices = withPrice ? FullStockReconcileRuns.HeldPrices(run).ToHashSet() : [];
         if (run.Cursor < units.Count)
         {
             // The answer is recorded above; the next batch keeps its gap and lets the connection's normal work go first.
@@ -122,7 +127,8 @@ internal sealed partial class PriceStockService
             var variantIds = batch.SelectMany(unit => unit).Distinct().ToArray();
             var composer = new PriceInventoryComposer(db);
             // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
-            var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: true);
+            var held = heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
+            var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held);
             foreach (var invalid in composer.InvalidOffers)
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
             run.Cursor += batch.Count; run.ProcessedCount += variantIds.Length; run.UpdatedAt = now; run.Version++;
@@ -130,7 +136,7 @@ internal sealed partial class PriceStockService
             var draft = build.Value;
             var id = Guid.CreateVersion7();
             var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null,
-                Automatic: true, Trigger: PriceStockSendTriggers.FullReconcile, ResendVariantIds: variantIds, ResendRideAlong: true, ResendPrice: true));
+                Automatic: true, Trigger: PriceStockSendTriggers.FullReconcile, HoldPrice: holdPrice, ResendVariantIds: variantIds, ResendRideAlong: true, ResendPrice: withPrice, PriceHeldVariantIds: held is { Length: > 0 } ? held : null));
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, FullStockReconcilePolicy.BatchDedupKey(run.Id, cursor), correlationId, now)
             {
                 Id = id,

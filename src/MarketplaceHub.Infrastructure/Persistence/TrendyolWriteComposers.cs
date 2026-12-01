@@ -249,7 +249,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // resendPrice: "Tam Stok ve Fiyat Uzlaştırma" (owner, 2 Dec 2026: "Stok fiyat bir olsun"): the resent stock carries the
     // price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
     // a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
-    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false)
+    // priceHeldVariantIds: of a full reconciliation with the price, the variants whose price is held (their stock-only line).
+    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false, IReadOnlyCollection<Guid>? priceHeldVariantIds = null)
     {
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
@@ -260,10 +261,13 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         var invalid = new List<InvalidPriceInventoryOffer>();
         listingPending.Clear();
         var resend = resendVariantIds?.Distinct().ToArray();
+        heldPrices = priceHeldVariantIds is { Count: > 0 } ? priceHeldVariantIds.ToHashSet() : [];
         var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend, resendRideAlong, resendPrice);
         InvalidOffers = invalid;
         return WithInvalidOffers(result, invalid);
     }
+
+    private HashSet<Guid> heldPrices = [];
 
     // The offers the last automatic build left out, also when it had nothing else to send.
     public IReadOnlyList<InvalidPriceInventoryOffer> InvalidOffers { get; private set; } = [];
@@ -477,7 +481,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             else priceOmitted = !priceKnown;
             // A part the user did not pick is held: left out of the request and not settled, so it still goes later.
             // A refused price is held the same way: not recorded as sent when the stock-only line is accepted.
-            var priceHeld = holdPrice && !priceOmitted || priceRefused;
+            var priceHeld = (holdPrice || heldPrices.Contains(row.Variant.Id)) && !priceOmitted || priceRefused;
             var stockHeld = holdStock && !quantityOmitted;
             if (priceHeld) priceOmitted = true;
             if (stockHeld) quantityOmitted = true;
@@ -675,7 +679,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             var depot = row.Depot == true;
             // A resend sends the stock alone (n11 takes a SKU with its quantity only); the price is held, its mark stays.
             // A full reconciliation (resendPrice) builds the line a due stock send builds: the price in force with the stock.
-            if (force && resendPrice)
+            if (force && resendPrice && !heldPrices.Contains(row.Variant.Id))
             {
                 if (depot && (row.Offer.LastPriceHash == priceHash || !priceKnown)) continue;
                 lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
@@ -749,10 +753,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             var priceHash = PazaramaPriceInventoryRules.PriceHash(storedList, storedSale, row.Offer.PriceVersion);
             var priceChanged = row.Offer.LastPriceHash != priceHash;
             // A full reconciliation (resendPrice) sends the stock whatever its mark says and the price by the rule below.
-            var stockChanged = force && resendPrice || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
+            var stockChanged = force || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
             // A resend sends the stock request alone (Pazarama takes price and stock in separate requests); the price is held.
             // A stock Pazarama already holds is refused as held and counts as sent (PazaramaBatchMapper.AlreadyHeldMarker).
-            if (force && !resendPrice)
+            if (force && (!resendPrice || heldPrices.Contains(row.Variant.Id)))
             {
                 lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true), false, true));
                 continue;

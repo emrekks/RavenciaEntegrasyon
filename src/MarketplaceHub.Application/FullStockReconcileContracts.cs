@@ -116,10 +116,18 @@ public static class FullStockReconcilePolicy
     public const int DefaultScheduledPriceChangeLimit = 50;
     public const double DefaultScheduledPriceChangeMaxShare = 0.30;
     public const string PriceGuardReason = "Fiyat değişikliği beklenenden fazla, onayınız gerekiyor.";
+    // A run keeps the mode it was started with (2 Dec 2026): runs before that day are stock only to their end.
+    public const string StockOnlyMode = "STOCK";
+    public const string StockPriceMode = "STOCK_PRICE";
+    // Why a run holds prices: a scheduled run never sends a first-ever price by itself (FIRST_PRICE); when the guard trips it
+    // sends every stock and holds every price (PRICE_GUARD).
+    public const string FirstPriceHeld = "FIRST_PRICE";
+    public const string GuardHeld = "PRICE_GUARD";
+    public static string FirstPriceHeldText(int count) => $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor.";
     public const string PriceGuardTitle = "Tam Stok ve Fiyat Uzlaştırma Onay Bekliyor";
     public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";
     public static string PriceGuardMessage(string store, int changes, double largestShare) =>
-        $"{store}: fiyat değişikliği beklenenden fazla, onayınız gerekiyor. Bu gecenin planında {Tr(changes)} teklifin fiyatı değişiyordu, en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}. Zamanlanmış çalışma hiçbir şey göndermedi; özeti görüp elle başlatabilirsiniz.";
+        $"{store}: fiyat değişikliği beklenenden fazla, onayınız gerekiyor. Bu gecenin planında {Tr(changes)} teklifin fiyatı değişiyordu, en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}. Zamanlanmış çalışma yalnız stokları gönderiyor, hiçbir fiyatı göndermiyor; fiyatlar için özeti görüp elle başlatabilirsiniz.";
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;
 
     public const string AlreadyRunningCode = "FULL_STOCK_RECONCILE_RUNNING";
@@ -257,7 +265,11 @@ public sealed record FullStockReconcileRunView(
     int RemainingMinutes,
     string? PauseReason,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? CompletedAt);
+    DateTimeOffset? CompletedAt,
+    // STOCK or STOCK_PRICE, kept from the start; prices the run holds and why (FIRST_PRICE, PRICE_GUARD).
+    string PriceMode = FullStockReconcilePolicy.StockOnlyMode,
+    int PriceHeld = 0,
+    string? PriceHeldReason = null);
 
 // LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
 public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null);

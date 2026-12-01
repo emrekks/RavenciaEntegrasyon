@@ -107,11 +107,12 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             foreach (var line in plan.Lines)
                 rows.Add([target.Connection.DisplayName, line.Sku, line.ModelCode, (double)line.Available, (double)line.SafetyStock, (double)line.Quantity,
                     line.PreviousSalePrice is null ? null : (double)line.PreviousSalePrice, line.SalePrice is null ? null : (double)line.SalePrice, line.PriceChange is null ? null : (double)line.PriceChange.Value,
+                    line.SalePrice is not null && line.PreviousSalePrice is null ? "Evet" : null,
                     line.LastSentQuantity is null ? null : (double)line.LastSentQuantity, line.LastSentAt?.ToOffset(TurkeyClock.Offset).ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "hiç gönderilmedi"]);
         }
         var file = await JobExportWorkbook.WriteAsync("Tam Stok ve Fiyat Uzlaştırma",
-            ["Mağaza", "Varyant Kodu", "Model Kodu", "Panelde Kullanılabilir", "Güvenlik Stoğu", "Gönderilecek Stok", "Pazaryerindeki Son Fiyat", "Gönderilecek Fiyat", "Fiyat Farkı", "Son Gönderilen Stok", "Son Gönderim"],
-            [22, 26, 18, 14, 12, 14, 16, 16, 12, 14, 18], Rows(rows), cancellationToken);
+            ["Mağaza", "Varyant Kodu", "Model Kodu", "Panelde Kullanılabilir", "Güvenlik Stoğu", "Gönderilecek Stok", "Pazaryerindeki Son Fiyat", "Gönderilecek Fiyat", "Fiyat Farkı", "Fiyat İlk Kez Gidecek", "Son Gönderilen Stok", "Son Gönderim"],
+            [22, 26, 18, 14, 12, 14, 16, 16, 12, 14, 14, 18], Rows(rows), cancellationToken);
         return ServiceResult<JobExportFile>.Ok(new($"tam-stok-fiyat-uzlastirma-{timeProvider.GetUtcNow().ToOffset(TurkeyClock.Offset):yyyyMMdd-HHmm}.xlsx", file));
     }
 
@@ -174,7 +175,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // Scan of 1 Dec 2026 (O-6): a stop of a run that is not running says so instead of answering "done".
         if (run.Status == FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.AlreadyPausedCode, FullStockReconcilePolicy.AlreadyPausedMessage, 409);
         if (run.Status != FullStockReconcilePolicy.Running) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu tam stok uzlaştırması bitmiş ya da iptal edilmiş.", 409);
-        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.PausedAt = now; run.UpdatedAt = now; run.Version++;
         await FullStockReconcileRuns.StopWaitingWorkAsync(db, run, now, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Durduruldu: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
@@ -204,7 +205,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // Devam Et goes through the same checks as Başlat: a connection still not eligible stays paused.
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
         if (target?.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
-        run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.UpdatedAt = now; run.Version++;
+        if (run.PausedAt is { } pausedAt) run.PausedSeconds += (int)Math.Max(0, (now - pausedAt).TotalSeconds);
+        run.Status = FullStockReconcilePolicy.Running; run.PauseReason = null; run.PausedAt = null; run.UpdatedAt = now; run.Version++;
         await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, null, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Sürdürüldü: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);

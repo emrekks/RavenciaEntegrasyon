@@ -152,6 +152,17 @@ public sealed class FullStockReconcileRun
     public Guid? CurrentJobId { get; set; }
     public int CurrentJobLines { get; set; }
     public string? PauseReason { get; set; }
+    // The mode the run was started with, kept to its end (2 Dec 2026): STOCK (stock only, every run before that day) or
+    // STOCK_PRICE (stock with the price in force).
+    public string PriceMode { get; set; } = "STOCK";
+    // Variants whose price this run holds back (stock-only lines): never confirmed on the marketplace in a scheduled run,
+    // or all of them when the nightly price guard tripped. PriceHeldReason says which (FIRST_PRICE, PRICE_GUARD).
+    public string? PriceHeldJson { get; set; }
+    public int PriceHeldCount { get; set; }
+    public string? PriceHeldReason { get; set; }
+    // Time spent paused, so Kalan Süre counts only the time the run ran.
+    public DateTimeOffset? PausedAt { get; set; }
+    public int PausedSeconds { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

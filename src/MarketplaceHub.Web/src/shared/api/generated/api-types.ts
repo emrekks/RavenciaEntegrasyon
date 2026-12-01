@@ -1050,6 +1050,9 @@ export type FullStockReconcileRunView = {
   pauseReason?: null | string
   createdAt: string
   completedAt?: null | string
+  priceMode: string
+  priceHeld: number
+  priceHeldReason?: null | string
 }
 
 export type FullStockReconcileScheduleCommand = {

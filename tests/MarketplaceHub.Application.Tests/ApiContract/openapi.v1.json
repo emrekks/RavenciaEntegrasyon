@@ -30914,7 +30914,9 @@
           "unknown",
           "skipped",
           "remainingMinutes",
-          "createdAt"
+          "createdAt",
+          "priceMode",
+          "priceHeld"
         ],
         "type": "object",
         "properties": {
@@ -30992,6 +30994,21 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "priceMode": {
+            "type": "string",
+            "default": "STOCK"
+          },
+          "priceHeld": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceHeldReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
