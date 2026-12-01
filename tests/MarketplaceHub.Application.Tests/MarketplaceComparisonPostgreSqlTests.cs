@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -275,6 +276,35 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal((2, (int?)0, 0), (comparison.NotApproved, comparison.Missing, comparison.SecondListing));
         var groups = (await new MarketplaceComparisonService(check, clock).GroupsAsync(seed.Tenant.Id, runId, new MarketplaceComparisonRowQuery(), CancellationToken.None)).Value!;
         Assert.Contains(groups.Models.SelectMany(model => model.Colours).SelectMany(colour => colour.Rows), row => row.VariantId == seed.Missing.Id && row.OutcomeLabel == "Pazaryerinde Onaylanmamış");
+    }
+
+    [PostgreSqlFact]
+    public async Task A_ptt_model_listed_by_its_colours_and_sizes_is_on_the_marketplace_never_missing_or_unmatched()
+    {
+        var seed = await Seed("PTTAVM");
+        var clock = new MovableClock(Start);
+        await using (var db = fixture.CreateContext())
+        {
+            // Higher and Lower are two variants of the model MZ-1 (Siyah M, Siyah L); their links carry the panel codes.
+            await db.ProductVariants.Where(x => x.Id == seed.Higher.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, "MZ-1").SetProperty(x => x.OptionSignature, "Renk: Siyah | Beden: M"));
+            await db.ProductVariants.Where(x => x.Id == seed.Lower.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, "MZ-1").SetProperty(x => x.OptionSignature, "Renk: Siyah | Beden: L"));
+        }
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        // PTT AVM lists the model's values as separate entries ("{model}/{id}", no barcode, no stock of their own), as live.
+        static RemoteCatalogVariant Value(string id, string value) => new($"MZ-1/{id}", $"MZ-1-{value}", null, "MZ-1", new Dictionary<string, string> { [PttAvmVariantMapper.VariantNameOption] = value }, false, 120m, null, 10m, 0m, "TRY", "{}");
+        var model = new RemoteCatalogProduct("MZ-1", "MZ-1", "Model", "", null, null, null, null, [], [Value("101", "Siyah"), Value("102", "M"), Value("103", "L")], "{}");
+        var catalog = new List<RemoteCatalogProduct> { model, Remote(seed.Safety.Barcode!, 4m), Remote(seed.NoStock.Barcode!, null) };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        foreach (var variant in new[] { seed.Higher.Id, seed.Lower.Id })
+        {
+            var row = Assert.Single(rows, x => x.VariantId == variant);
+            Assert.Equal((MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonNotes.PttModelValuesOnly, "MZ-1"), (row.Outcome, row.Note, row.ExternalCode));
+        }
+        // The value entries are not listings the panel lacks; only the variant truly not listed is missing.
+        Assert.DoesNotContain(rows, x => x.Outcome == MarketplaceComparisonOutcomes.Unmatched);
+        Assert.Equal([seed.Missing.Id], rows.Where(x => x.Outcome == MarketplaceComparisonOutcomes.Missing).Select(x => x.VariantId!.Value).ToArray());
     }
 
     [PostgreSqlFact]
