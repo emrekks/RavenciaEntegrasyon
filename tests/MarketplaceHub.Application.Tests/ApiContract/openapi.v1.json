@@ -30916,7 +30916,8 @@
           "remainingMinutes",
           "createdAt",
           "priceMode",
-          "priceHeld"
+          "priceHeld",
+          "paceHalved"
         ],
         "type": "object",
         "properties": {
@@ -31009,6 +31010,10 @@
               "null",
               "string"
             ]
+          },
+          "paceHalved": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

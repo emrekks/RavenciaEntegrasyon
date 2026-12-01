@@ -67,7 +67,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var remaining = FullStockReconcileRuns.Units(run).Skip(run.Cursor).SelectMany(unit => unit).Distinct().ToArray();
         var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, remaining);
         var summary = Summary(connection, plan, run.BatchSize, null);
-        return ServiceResult<FullStockReconcilePreview>.Ok(new(FullStockReconcilePolicy.Warning, summary.ToSend, summary.Zero, FullStockReconcilePolicy.ConfirmText(summary.ToSend, summary.Zero, summary.PriceChanges), [summary]));
+        return ServiceResult<FullStockReconcilePreview>.Ok(new(FullStockReconcilePolicy.Warning, summary.ToSend, summary.Zero, FullStockReconcilePolicy.ConfirmText(summary.ToSend, summary.Zero, summary.PriceUp, summary.PriceDown, summary.PriceUnknown), [summary]));
     }
 
     public async Task<ServiceResult<FullStockReconcilePreview>> PreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken)
@@ -93,8 +93,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         }
         var toSend = summaries.Where(x => x.Eligible && x.ActiveRunId is null).Sum(x => x.ToSend);
         var zero = summaries.Where(x => x.Eligible && x.ActiveRunId is null).Sum(x => x.Zero);
-        var priceChanges = summaries.Where(x => x.Eligible && x.ActiveRunId is null).Sum(x => x.PriceChanges);
-        return ServiceResult<FullStockReconcilePreview>.Ok(new(FullStockReconcilePolicy.Warning, toSend, zero, FullStockReconcilePolicy.ConfirmText(toSend, zero, priceChanges), summaries));
+        var counted = summaries.Where(x => x.Eligible && x.ActiveRunId is null).ToList();
+        return ServiceResult<FullStockReconcilePreview>.Ok(new(FullStockReconcilePolicy.Warning, toSend, zero, FullStockReconcilePolicy.ConfirmText(toSend, zero, counted.Sum(x => x.PriceUp), counted.Sum(x => x.PriceDown), counted.Sum(x => x.PriceUnknown)), summaries));
     }
 
     public async Task<ServiceResult<JobExportFile>> ExportPreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken)

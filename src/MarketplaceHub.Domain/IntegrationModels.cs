@@ -163,6 +163,8 @@ public sealed class FullStockReconcileRun
     // Time spent paused, so Kalan Süre counts only the time the run ran.
     public DateTimeOffset? PausedAt { get; set; }
     public int PausedSeconds { get; set; }
+    // A rate-limit answer during the run halved its pace for the rest of it.
+    public bool PaceHalved { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

@@ -63,7 +63,7 @@ internal sealed partial class PriceStockService
         if (skip is not null)
             return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, skip, now, cancellationToken);
         var platformCode = connection!.PlatformCode;
-        var gap = FullStockReconcileRuns.BatchGap(configuration, platformCode);
+        var gap = FullStockReconcileRuns.BatchGap(configuration, platformCode, run.PaceHalved);
 
         // The previous batch, once it ended. A missing job (removed by the retention) counts as ended.
         if (run.CurrentJobId is { } previous)
@@ -71,7 +71,7 @@ internal sealed partial class PriceStockService
             var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == previous).Select(x => new { x.Status, x.LastErrorSummary, x.CreatedAt }).SingleOrDefaultAsync(cancellationToken);
             if (job is not null && job.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled)
             {
-                var recheck = FullStockReconcileRuns.InFlightRecheck(now - job.CreatedAt, FullStockReconcileRuns.MinGapSeconds(configuration));
+                var recheck = FullStockReconcileRuns.InFlightRecheck(now - job.CreatedAt, FullStockReconcileRuns.MinGapSeconds(configuration, platformCode));
                 await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now + recheck, now, roundJobId, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_IN_FLIGHT", "Tam stok uzlaştırmasının partisi henüz bitmedi; sonraki tur devam edecek.");
@@ -87,6 +87,10 @@ internal sealed partial class PriceStockService
             run.AppliedCount += applied; run.RejectedCount += rejected; run.UnknownCount += unknown; run.SkippedCount += skipped;
             run.SentCount += sent - run.CurrentJobLines;
             run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
+            // The first rate-limit answer the batch met halves the run's pace for the rest of it; it never speeds up again.
+            if (!run.PaceHalved && (await db.JobAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous && x.ErrorCode != null).Select(x => x.ErrorCode).ToListAsync(cancellationToken))
+                    .Any(code => ApiHealthSignalPolicy.IsRateLimited(code) || LocalCircuitOpen.IsCode(code)))
+                run.PaceHalved = true;
             if (job?.Status == JobStatus.Cancelled)
                 return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, "Partinin işi İşlem Takibi’nden iptal edildi.", now, cancellationToken);
             if (sent == 0 && job is not null && job.Status is not JobStatus.Succeeded)
@@ -153,7 +157,7 @@ internal sealed partial class PriceStockService
         }
         if (run.Cursor < units.Count)
         {
-            await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now + TimeSpan.FromSeconds(FullStockReconcileRuns.MinGapSeconds(configuration)), now, roundJobId, cancellationToken);
+            await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now + TimeSpan.FromSeconds(FullStockReconcileRuns.MinGapSeconds(configuration, platformCode)), now, roundJobId, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_EMPTY", "Tam stok uzlaştırmasının bu partisinde gönderilecek satır kalmadı; sonraki tur devam edecek.");
         }

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261201225439_FullStockReconcileDailyDefault")]
+    [Migration("20261201232043_FullStockReconcileDailyDefault")]
     partial class FullStockReconcileDailyDefault
     {
         /// <inheritdoc />
@@ -1994,6 +1994,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("NeverSentCount")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("PaceHalved")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("PauseReason")
                         .HasMaxLength(500)

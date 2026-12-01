@@ -40,7 +40,7 @@ public sealed class FullStockReconcilePolicyTests
         Assert.Equal(TimeSpan.FromSeconds(180), FullStockReconcilePolicy.BatchGap(60, 20));
         Assert.Equal(TimeSpan.FromSeconds(300), FullStockReconcilePolicy.BatchGap(60, 12));
         Assert.Equal(TimeSpan.FromSeconds(600), FullStockReconcilePolicy.BatchGap(600, 60));
-        Assert.Equal(5, FullStockReconcilePolicy.MinutesPerBatch(TimeSpan.FromSeconds(60)));
+        Assert.Equal(4, FullStockReconcilePolicy.MinutesPerBatch(TimeSpan.FromSeconds(60)));
         // 3,100 offers in batches of 500 at five minutes a batch: 7 batches, 35 minutes (before: 7 x 15 = 105).
         Assert.Equal(35, FullStockReconcilePolicy.ExpectedMinutes(3100, 500, 5));
         // Before two batches have finished: the assumed pace for what is left.
@@ -48,8 +48,11 @@ public sealed class FullStockReconcilePolicyTests
         // After two: 1,000 units in 8 minutes leave 2,100 units, 16.8 minutes, 17.
         Assert.Equal(17, FullStockReconcilePolicy.RemainingMinutes(3100, 1000, 500, TimeSpan.FromMinutes(8), 5));
         Assert.Equal(0, FullStockReconcilePolicy.RemainingMinutes(3100, 3100, 500, TimeSpan.FromMinutes(8), 5));
-        Assert.Equal(60, FullStockReconcilePolicy.DefaultMaxBatchesPerHour("TRENDYOL"));
-        Assert.Equal(12, FullStockReconcilePolicy.DefaultMaxBatchesPerHour("PTTAVM"));
+        // Per marketplace (owner, 2 Dec 2026: "pazaryerine göre biraz daha pay bırakıp güvenli yap").
+        Assert.Equal((500, 30, 120), (FullStockReconcilePolicy.DefaultBatchSize("TRENDYOL"), FullStockReconcilePolicy.DefaultMinGapSecondsFor("TRENDYOL"), FullStockReconcilePolicy.DefaultMaxBatchesPerHour("TRENDYOL")));
+        Assert.Equal((1000, 60, 60), (FullStockReconcilePolicy.DefaultBatchSize("PAZARAMA"), FullStockReconcilePolicy.DefaultMinGapSecondsFor("PAZARAMA"), FullStockReconcilePolicy.DefaultMaxBatchesPerHour("PAZARAMA")));
+        Assert.Equal((200, 120, 30), (FullStockReconcilePolicy.DefaultBatchSize("PTTAVM"), FullStockReconcilePolicy.DefaultMinGapSecondsFor("PTTAVM"), FullStockReconcilePolicy.DefaultMaxBatchesPerHour("PTTAVM")));
+        Assert.Equal((250, 180, 20), (FullStockReconcilePolicy.DefaultBatchSize("SHOPIFY"), FullStockReconcilePolicy.DefaultMinGapSecondsFor("SHOPIFY"), FullStockReconcilePolicy.DefaultMaxBatchesPerHour("SHOPIFY")));
     }
 
     // The default daily times are staggered before the nightly listing check (03:00 Istanbul) and a slot missed by more than
@@ -83,7 +86,7 @@ public sealed class FullStockReconcilePolicyTests
         Assert.Equal(0, FullStockReconcilePolicy.ExpectedMinutes(0, 500, 15));
         Assert.Equal(500, FullStockReconcilePolicy.DefaultBatchSize("TRENDYOL"));
         Assert.Equal(250, FullStockReconcilePolicy.DefaultBatchSize("SHOPIFY"));
-        Assert.Equal(100, FullStockReconcilePolicy.DefaultBatchSize("PTTAVM"));
+        Assert.Equal(200, FullStockReconcilePolicy.DefaultBatchSize("PTTAVM"));
         Assert.True(FullStockReconcilePolicy.Paces(0.6, 5, 0.5));
         Assert.False(FullStockReconcilePolicy.Paces(0.6, 4, 0.5));
         Assert.False(FullStockReconcilePolicy.Paces(0.5, 10, 0.5));
@@ -94,6 +97,10 @@ public sealed class FullStockReconcilePolicyTests
     {
         Assert.Equal("Gönder: 3.140 teklif, 1.949 tanesi 0 stok", FullStockReconcilePolicy.ConfirmText(3140, 1949));
         Assert.Equal("Gönder: 3.099 teklif, 1.895 tanesi 0 stok, 167 fiyat değişiyor", FullStockReconcilePolicy.ConfirmText(3099, 1895, 167));
+        // "Panel doğru": the button says where prices go.
+        Assert.Equal("Gönder: 3.099 teklif, 1.895 tanesi 0 stok; 160 teklifin fiyatı panel fiyatına çıkacak, 7 teklifin fiyatı panel fiyatına inecek, ilk kez gönderilecek: 209",
+            FullStockReconcilePolicy.ConfirmText(3099, 1895, 160, 7, 209));
+        Assert.Equal("Gönder: 3 teklif, 0 tanesi 0 stok", FullStockReconcilePolicy.ConfirmText(3, 0, 0, 0, 0));
         Assert.Equal("Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.", FullStockReconcilePolicy.Warning);
         Assert.Contains(PriceStockSendTriggers.FullReconcile, PriceStockSendTriggers.All);
         Assert.StartsWith(JobFailureAlertPolicy.KeyPrefix, FullStockReconcilePolicy.DoneKey(Guid.NewGuid()), StringComparison.Ordinal);

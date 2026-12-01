@@ -59,38 +59,53 @@ public static class FullStockReconcilePolicy
     // for the incremental sends of the same connection. Shopify writes variant by variant.
     public static int DefaultBatchSize(string platformCode) => platformCode.ToUpperInvariant() switch
     {
+        // Shopify writes variant by variant against its cost bucket; 250 left the bucket free on the live run of 2 Dec 2026.
         "SHOPIFY" => 250,
-        "PTTAVM" => 100,
+        // PTT AVM: products, at most 1,000 a request; 100 products (1,976 lines) were answered in under a minute on 2 Dec.
+        "PTTAVM" => 200,
+        // Pazarama takes 3,000 items a request (documented); a third of it. 500 were applied in under two minutes on 2 Dec.
+        "PAZARAMA" => 1000,
+        // Trendyol, Hepsiburada and n11 take 1,000 lines a request; half of it.
         _ => 500
     };
 
-    // Pace (owner, 2 Dec 2026: "1,30 saat neden, hızlandıramıyor muyuz?"): the next batch is queued once the previous one's
-    // answer is recorded, never sooner than the minimum gap after the previous batch and never more than the platform's
-    // hourly cap (a safety valve far under each marketplace's documented write limit; see /marketplace-docs). Before, one
-    // batch went every 15 minutes whatever the answer took.
+    // Pace (owner, 2 Dec 2026: "1,30 saat neden, hızlandıramıyor muyuz?" and "Hızlandır bunu, pazaryerine göre biraz daha
+    // pay bırakıp güvenli yap"): the next batch is queued once the previous one's answer is recorded, never sooner than the
+    // platform's minimum gap after the previous batch and never above its hourly cap. Each platform's pace stays within about
+    // 60 % of a documented write limit and 50 % of an assumed one (/marketplace-docs); the order guard (every batch waits for
+    // the next order read, every 3 minutes) and the answer usually set the real pace below these bounds. A run that meets a
+    // rate-limit answer halves its pace for the rest of the run (PaceHalved).
     public const int DefaultMinGapSeconds = 60;
+    public static int DefaultMinGapSecondsFor(string platformCode) => platformCode.ToUpperInvariant() switch
+    {
+        "TRENDYOL" => 30,
+        "PTTAVM" => 120,
+        "SHOPIFY" => 180,
+        _ => DefaultMinGapSeconds
+    };
     public static int DefaultMaxBatchesPerHour(string platformCode) => platformCode.ToUpperInvariant() switch
     {
-        // Inventory & price write 350-2000/min; one request per batch.
-        "TRENDYOL" => 60,
-        // Listing bucket 100/min in code; one upload per batch.
-        "HEPSIBURADA" => 30,
-        // Task bucket 120/min in code; one task per batch.
-        "N11" => 30,
-        // Documented one price/stock request per 10 s (code keeps 12.5 s), shared with every other send of the seller.
-        "PAZARAMA" => 20,
-        // Product writes 15 s apart in code, at most 1,000 products a request; a batch of 100 products is one request.
-        "PTTAVM" => 12,
-        // GraphQL cost bucket; a batch of 250 variants is many calls.
+        // Documented Inventory & Price Write 350-2000/min: 120 one-request batches an hour is far under 60 % of it.
+        "TRENDYOL" => 120,
+        // No documented limit; the code's listing bucket is 100/min (assumed): 60 one-upload batches an hour.
+        "HEPSIBURADA" => 60,
+        // No documented limit; the code's task bucket is 120/min (assumed): 60 one-task batches an hour.
+        "N11" => 60,
+        // Documented one price/stock request per 10 s per seller (360/h, code 12.5 s): 60 batches of two requests use a third.
+        "PAZARAMA" => 60,
+        // No documented limit; the code spaces product writes 15 s (240/h, assumed): 30 one-request batches an hour, an eighth.
+        "PTTAVM" => 30,
+        // GraphQL cost bucket, no request limit: 20 batches an hour leaves well over 40 % of the bucket to orders and stock.
         "SHOPIFY" => 20,
         _ => 12
     };
+    public const string PaceHalvedNote = "Pazaryeri istek sınırı yanıtı verdi; bu çalışmanın hızı yarıya indirildi.";
     // The gap a batch keeps after the previous one: the minimum gap or the hourly cap's spacing, whichever is longer.
     public static TimeSpan BatchGap(int minGapSeconds, int maxBatchesPerHour) =>
         TimeSpan.FromSeconds(Math.Max(minGapSeconds, Math.Ceiling(3600d / Math.Max(1, maxBatchesPerHour))));
     // What a batch takes until two of this run have finished: the automatic send's order guard waits for the next order read
     // (every 3 minutes) and the marketplace's answer is polled after that. An assumption, replaced by the run's own pace.
-    public const int AssumedBatchMinutes = 5;
+    public const int AssumedBatchMinutes = 4;
     public static double MinutesPerBatch(TimeSpan gap) => Math.Max(gap.TotalMinutes, AssumedBatchMinutes);
 
     // A batch whose lines the marketplace refused or left unknown above this share pauses the run (at least MinimumLines).
@@ -138,6 +153,17 @@ public static class FullStockReconcilePolicy
 
     public static string ConfirmText(int offers, int zero, int priceChanges = 0) =>
         $"Gönder: {Tr(offers)} teklif, {Tr(zero)} tanesi 0 stok{(priceChanges > 0 ? $", {Tr(priceChanges)} fiyat değişiyor" : "")}";
+
+    // Owner, 2 Dec 2026: "Panel doğru". The confirm button says plainly where prices go: up or down to the panel's price, and
+    // how many go for the first time.
+    public static string ConfirmText(int offers, int zero, int up, int down, int firstEver)
+    {
+        var parts = new List<string>();
+        if (up > 0) parts.Add($"{Tr(up)} teklifin fiyatı panel fiyatına çıkacak");
+        if (down > 0) parts.Add($"{Tr(down)} teklifin fiyatı panel fiyatına inecek");
+        if (firstEver > 0) parts.Add($"ilk kez gönderilecek: {Tr(firstEver)}");
+        return $"Gönder: {Tr(offers)} teklif, {Tr(zero)} tanesi 0 stok{(parts.Count > 0 ? "; " + string.Join(", ", parts) : "")}";
+    }
 
     // Minutes a run of so many units (offers; PTT AVM products) takes at the assumed pace per batch.
     public static int ExpectedMinutes(int units, int batchSize, double minutesPerBatch) => units <= 0 ? 0 : (int)Math.Ceiling(Math.Ceiling(units / (double)Math.Max(1, batchSize)) * minutesPerBatch);
@@ -269,7 +295,9 @@ public sealed record FullStockReconcileRunView(
     // STOCK or STOCK_PRICE, kept from the start; prices the run holds and why (FIRST_PRICE, PRICE_GUARD).
     string PriceMode = FullStockReconcilePolicy.StockOnlyMode,
     int PriceHeld = 0,
-    string? PriceHeldReason = null);
+    string? PriceHeldReason = null,
+    // The run met a rate-limit answer and runs at half its pace (FullStockReconcilePolicy.PaceHalvedNote).
+    bool PaceHalved = false);
 
 // LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
 public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null);

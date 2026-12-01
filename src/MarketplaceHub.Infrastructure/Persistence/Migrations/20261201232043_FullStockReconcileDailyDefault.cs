@@ -7,7 +7,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     // Owner decisions of 2 Dec 2026 ("Tam uzlaştırmayı buraya ekle, günde 1 kere her platform göndersin"; "Stok fiyat bir
     // olsun"). Runs: the price mode they were started with (PriceMode; every existing run is STOCK, stock only, and stays so
-    // to its end), the prices a run holds (PriceHeld*) and its paused time (PausedAt, PausedSeconds). Schedules: the minute
+    // to its end), the prices a run holds (PriceHeld*) and its paused time (PausedAt, PausedSeconds) and whether a rate-limit answer halved its pace (PaceHalved). Schedules: the minute
     // and the reason of the last slot that started nothing; every marketplace connection without a stored schedule gets the
     // daily default at its marketplace's staggered Istanbul time (FullStockReconcilePolicy.DefaultTime). A schedule the owner
     // saved is never touched. A passive connection, or one whose automatic writes are off, gets the row too but stays
@@ -33,7 +33,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
             SELECT i."TenantId", NULL::uuid, 'FULL_STOCK_SCHEDULE_DEFAULTED', 'Marketplace', c."PlatformCode",
                    'Sahip kararı 2 Ara 2026: tam stok ve fiyat uzlaştırması günde bir açıldı; ' || count(*) || ' bağlantı.',
-                   'migration:20261201225439_FullStockReconcileDailyDefault', now()
+                   'migration:20261201232043_FullStockReconcileDailyDefault', now()
             FROM inserted i
             JOIN integration.platform_connections c ON c."TenantId" = i."TenantId" AND c."Id" = i."ConnectionId"
             GROUP BY i."TenantId", c."PlatformCode";
@@ -73,6 +73,14 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 type: "integer",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.AddColumn<bool>(
+                name: "PaceHalved",
+                schema: "integration",
+                table: "full_stock_reconcile_runs",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
 
             migrationBuilder.AddColumn<DateTimeOffset>(
                 name: "PausedAt",
@@ -155,6 +163,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 name: "Minute",
                 schema: "integration",
                 table: "full_stock_reconcile_schedules");
+
+            migrationBuilder.DropColumn(
+                name: "PaceHalved",
+                schema: "integration",
+                table: "full_stock_reconcile_runs");
 
             migrationBuilder.DropColumn(
                 name: "PausedAt",

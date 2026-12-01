@@ -1053,6 +1053,7 @@ export type FullStockReconcileRunView = {
   priceMode: string
   priceHeld: number
   priceHeldReason?: null | string
+  paceHalved: boolean
 }
 
 export type FullStockReconcileScheduleCommand = {

@@ -73,7 +73,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
     return { ...base, label: 'Fiyatlar Bekletildi', glyph: 'partial', issue: true, lastSuccessAt, detail: 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
   const heldFirst = run?.trigger === 'SCHEDULED' && run.priceHeldReason === 'FIRST_PRICE' ? run.priceHeld ?? 0 : 0
   if (heldFirst > 0) return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', waiting: true, detail: `${count(heldFirst)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
-  if (!lastSuccessAt) return { ...base, label: 'İlk Çalışma Bekleniyor', waiting: true, detail: `İlk çalışma ${scheduleText(schedule)} saatinde.` }
+  if (!lastSuccessAt) return { ...base, label: 'İlk Çalışma Bekleniyor', waiting: true, detail: 'İlk çalışma zamanlamadaki saatte.' }
   const period = (schedule.frequency === 'WEEKLY' ? 7 * 24 : 24) * 3_600_000
   if (now - Date.parse(lastSuccessAt) > period + 3 * 3_600_000) return { ...base, label: 'Gecikiyor', glyph: 'partial', issue: true, detail: 'Son başarılı çalışma beklenenden eski.' }
   return { ...base, label: 'Güncel', glyph: 'done', detail: 'Son çalışma tamamlandı.' }
@@ -116,6 +116,16 @@ export function summaryFigures(summary: FullStockSummary): Array<{ label: string
     { label: 'Hiç Gönderilmemiş', value: count(summary.neverSent) },
     { label: 'Tahmini Süre', value: durationText(summary.expectedMinutes) }
   ]
+}
+
+/** Owner, 2 Dec 2026: "Panel doğru". Where prices go, in one plain sentence; empty when no price changes. */
+export function priceSentence(summary: FullStockSummary): string {
+  const parts = [
+    (summary.priceUp ?? 0) > 0 ? `${count(summary.priceUp)} teklifin fiyatı panel fiyatına çıkacak` : '',
+    (summary.priceDown ?? 0) > 0 ? `${count(summary.priceDown)} teklifin fiyatı panel fiyatına inecek` : '',
+    (summary.priceUnknown ?? 0) > 0 ? `${count(summary.priceUnknown)} teklifin fiyatı ilk kez gönderilecek` : ''
+  ].filter(Boolean)
+  return parts.length ? `${parts.join(', ')}. Panel fiyatı doğru kabul edilir; pazaryeri ona göre güncellenir.` : ''
 }
 
 /** The prices the plan sends against the price the marketplace last confirmed. */

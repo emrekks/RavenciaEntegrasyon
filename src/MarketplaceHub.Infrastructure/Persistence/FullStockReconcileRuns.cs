@@ -47,14 +47,22 @@ internal static class FullStockReconcileRuns
 
     // The pace (FullStockReconcilePolicy.BatchGap): MarketplaceSync:FullStockReconcile:MinGapSeconds and
     // MarketplaceSync:FullStockReconcile:MaxBatchesPerHour:{PLATFORM}.
-    internal static int MinGapSeconds(IConfiguration configuration) =>
-        Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:MinGapSeconds", FullStockReconcilePolicy.DefaultMinGapSeconds), 10, 3600);
+    internal static int MinGapSeconds(IConfiguration configuration, string? platformCode = null)
+    {
+        var general = configuration.GetValue("MarketplaceSync:FullStockReconcile:MinGapSeconds", platformCode is null ? FullStockReconcilePolicy.DefaultMinGapSeconds : FullStockReconcilePolicy.DefaultMinGapSecondsFor(platformCode));
+        var value = platformCode is null ? general : configuration.GetValue($"MarketplaceSync:FullStockReconcile:MinGapSeconds:{platformCode.ToUpperInvariant()}", general);
+        return Math.Clamp(value, 10, 3600);
+    }
 
     internal static int MaxBatchesPerHour(IConfiguration configuration, string platformCode) =>
         Math.Clamp(configuration.GetValue($"MarketplaceSync:FullStockReconcile:MaxBatchesPerHour:{platformCode.ToUpperInvariant()}", FullStockReconcilePolicy.DefaultMaxBatchesPerHour(platformCode)), 1, 360);
 
-    internal static TimeSpan BatchGap(IConfiguration configuration, string platformCode) =>
-        FullStockReconcilePolicy.BatchGap(MinGapSeconds(configuration), MaxBatchesPerHour(configuration, platformCode));
+    // halved: the run met a rate-limit answer; its gap doubles and its hourly cap halves for the rest of it.
+    internal static TimeSpan BatchGap(IConfiguration configuration, string platformCode, bool halved = false)
+    {
+        var gap = FullStockReconcilePolicy.BatchGap(MinGapSeconds(configuration, platformCode), MaxBatchesPerHour(configuration, platformCode));
+        return halved ? gap * 2 : gap;
+    }
 
     internal static double MinutesPerBatch(IConfiguration configuration, string platformCode) =>
         FullStockReconcilePolicy.MinutesPerBatch(BatchGap(configuration, platformCode));
@@ -89,8 +97,8 @@ internal static class FullStockReconcileRuns
             .Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix) && !x.JobDedupKey.Contains(":retired:") && x.CreatedAt > hourAgo)
             .Select(x => x.CreatedAt).ToListAsync(cancellationToken);
         if (recent.Count == 0) return null;
-        var earliest = recent.Max() + BatchGap(configuration, platformCode);
-        var cap = MaxBatchesPerHour(configuration, platformCode);
+        var earliest = recent.Max() + BatchGap(configuration, platformCode, run.PaceHalved);
+        var cap = run.PaceHalved ? Math.Max(1, MaxBatchesPerHour(configuration, platformCode) / 2) : MaxBatchesPerHour(configuration, platformCode);
         if (recent.Count >= cap)
         {
             var freed = recent.Order().ElementAt(recent.Count - cap).AddHours(1);
@@ -444,7 +452,7 @@ internal static class FullStockReconcileRuns
         return new(run.Id, run.ConnectionId, run.Status, run.Trigger, run.PlannedCount, run.ZeroCount, run.NeverSentCount, run.UnitCount,
             run.ProcessedCount, run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount, run.SkippedCount,
             open ? FullStockReconcilePolicy.RemainingMinutes(run.UnitCount, done, run.BatchSize, elapsed, minutesPerBatch) : 0,
-            run.PauseReason, run.CreatedAt, run.CompletedAt, run.PriceMode, run.PriceHeldCount, run.PriceHeldReason);
+            run.PauseReason, run.CreatedAt, run.CompletedAt, run.PriceMode, run.PriceHeldCount, run.PriceHeldReason, run.PaceHalved);
     }
 
     // Owner decision of 2 Dec 2026: a marketplace connection without a stored schedule gets the daily default when its

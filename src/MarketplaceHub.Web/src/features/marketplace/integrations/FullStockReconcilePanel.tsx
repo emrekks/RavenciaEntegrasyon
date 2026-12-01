@@ -13,7 +13,7 @@ import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotenc
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  frequencyOptions, fullStockStartLabel, fullStockTitle, paceText, priceFigures, resumeText, endText, runFigures, runPercent, runStatusText, scheduleText, summaryFigures, weekdayOptions,
+  frequencyOptions, fullStockStartLabel, fullStockTitle, paceText, priceFigures, priceSentence, resumeText, endText, runFigures, runPercent, runStatusText, scheduleText, summaryFigures, weekdayOptions,
   type FullStockSummary,
   type FullStockOverview, type FullStockPreview
 } from './full-stock-reconcile'
@@ -67,7 +67,8 @@ function FullStockReconcileBody({ connectionId }: { connectionId: string }) {
 }
 
 function PriceBlock({ summary }: { summary: FullStockSummary }) {
-  return <section className="fsr-prices" aria-label="Fiyat değişiklikleri"><h3>Fiyat</h3><dl className="fsr-summary">{priceFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl></section>
+  const sentence = priceSentence(summary)
+  return <section className="fsr-prices" aria-label="Fiyat değişiklikleri"><h3>Fiyat</h3>{sentence && <p className="fsr-resume">{sentence}</p>}<dl className="fsr-summary">{priceFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl></section>
 }
 
 // Devam Et's summary: what the remaining units send now, prices included, read from the server when the window opens.
@@ -95,6 +96,9 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd }: { run: NonNullable<F
     <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Tam stok ve fiyat uzlaştırması ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
     <dl className="fsr-figs">{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
+    {run.paceHalved && <p className="fsr-note" role="note"><RrIcon name="info" />Pazaryeri istek sınırı yanıtı verdi; bu çalışmanın hızı yarıya indirildi.</p>}
+    {run.priceMode === 'STOCK' && (run.status === 'RUNNING' || run.status === 'PAUSED') && <p className="fsr-muted">Bu çalışma yalnız stok gönderir; başlatıldığı biçimde biter.</p>}
+    {(run.priceHeld ?? 0) > 0 && <p className="fsr-muted">{run.priceHeldReason === 'PRICE_GUARD' ? 'Fiyat değişikliği beklenenden fazla olduğu için bu çalışma stokları gönderdi, fiyatları bekletti.' : `${run.priceHeld.toLocaleString('tr-TR')} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.`}</p>}
     {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir uzlaştırma başlatın.</p>}
     {confirmResume && <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={() => setConfirmResume(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmResume(false)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy} onClick={() => { setConfirmResume(false); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p><ResumeSummary runId={run.id} /></RrModal>}
     {confirmEnd && <RrModal crumb={fullStockTitle} title="Çalışmayı Bitir" size="sm" onClose={() => setConfirmEnd(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmEnd(false)}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => { setConfirmEnd(false); onEnd() }}>Çalışmayı Bitir</button></>}><p className="fsr-resume">{endText(run)}</p></RrModal>}

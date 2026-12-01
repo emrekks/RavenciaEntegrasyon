@@ -1992,6 +1992,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("NeverSentCount")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("PaceHalved")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PauseReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

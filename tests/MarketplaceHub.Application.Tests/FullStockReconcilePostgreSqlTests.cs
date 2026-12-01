@@ -177,7 +177,7 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         var summary = Assert.Single(preview.Connections);
         Assert.Equal((3, 1, 2, 2), (summary.ToSend, summary.Zero, summary.Positive, summary.NeverSent));
         Assert.Equal((1, 1, 0, 2, 50m, 50m), (summary.PriceChanges, summary.PriceUp, summary.PriceDown, summary.PriceUnknown, summary.PriceChangeTotal, summary.PriceChangeLargest));
-        Assert.Equal("Gönder: 3 teklif, 1 tanesi 0 stok, 1 fiyat değişiyor", preview.ConfirmText);
+        Assert.Equal("Gönder: 3 teklif, 1 tanesi 0 stok; 1 teklifin fiyatı panel fiyatına çıkacak, ilk kez gönderilecek: 2", preview.ConfirmText);
 
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "round-1"))!.ErrorCode);
         string batchPayload;
@@ -684,6 +684,28 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(firstAt + TimeSpan.FromHours(1), await WaitingRoundAtAsync(runId));
         seed.Run.Clock.Advance(TimeSpan.FromHours(1));
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "after"))!.ErrorCode);
+    }
+
+    // The first rate-limit answer a batch met halves the run's pace for the rest of it: the gap doubles.
+    [PostgreSqlFact]
+    public async Task Pace_HalvesAfterARateLimitAnswer()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        seed.Run.Settings["MarketplaceSync:FullStockReconcile:MinGapSeconds:TRENDYOL"] = "600";
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        IntegrationJob batch;
+        await using (var db = fixture.CreateContext())
+        {
+            batch = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+            db.JobAttempts.Add(new JobAttempt { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, JobId = batch.Id, AttemptNumber = 1, StartedAt = Start, CompletedAt = Start, Succeeded = false, ErrorCode = "TRENDYOL_RATE_LIMITED" });
+            await db.SaveChangesAsync();
+        }
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1");
+        Assert.Equal("FULL_STOCK_BATCH_PACED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
+        Assert.True((await RunRowAsync(runId)).PaceHalved);
+        Assert.Equal(batch.CreatedAt + TimeSpan.FromSeconds(1200), await WaitingRoundAtAsync(runId));
     }
 
     // Normal work goes first: while an order read of the connection is due, the run's next batch waits and looks again.
