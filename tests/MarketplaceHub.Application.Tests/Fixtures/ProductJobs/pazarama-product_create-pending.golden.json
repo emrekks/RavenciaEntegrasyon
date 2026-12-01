@@ -3699,15 +3699,15 @@
       "Rows": [
         {
           "ConnectionId": "connection-PAZARAMA",
-          "ConsecutiveFailureCount": 1,
+          "ConsecutiveFailureCount": 0,
           "CursorStagnantSince": null,
           "Id": "id79",
           "LastAttemptAt": "T+00:06:14",
           "LastChangedCount": 0,
           "LastCursorAdvancedAt": null,
           "LastDurationMs": "<duration>",
-          "LastError": "PRODUCT_FAMILY_ORDER_WAIT",
-          "LastErrorAt": "T+00:00:03",
+          "LastError": null,
+          "LastErrorAt": null,
           "LastFailedCount": 1,
           "LastInsertedCount": 0,
           "LastModifiedWatermark": null,
