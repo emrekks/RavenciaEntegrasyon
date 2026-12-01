@@ -12,7 +12,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // start writes only the run and its job, never anything a marketplace or the panel's stock would see.
 public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider timeProvider) : IMarketplaceComparisonService
 {
-    private static readonly string[] DefaultOutcomes = [MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
+    private static readonly string[] DefaultOutcomes = [MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Skipped, MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
 
     public async Task<IReadOnlyList<MarketplaceComparisonConnectionOption>> OptionsAsync(Guid tenantId, CancellationToken cancellationToken)
     {
@@ -61,7 +61,6 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         var runs = new List<MarketplaceComparisonRun>();
         foreach (var connection in connections)
         {
-            await DropOldRunsAsync(tenantId, connection.Id, cancellationToken);
             var runId = Guid.CreateVersion7();
             var available = fields.Where(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)).ToArray();
             var enqueued = await JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connection.Id, MarketplaceJobTypes.MarketplaceComparison,
@@ -95,6 +94,9 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             // Another start of the same connection won the race (ux_marketplace_comparison_runs_open).
             return ServiceResult<MarketplaceComparisonStarted>.Fail("MARKETPLACE_COMPARISON_RUNNING", "Bu pazaryeri için bir karşılaştırma zaten sürüyor; bitmesini bekleyin ya da durdurun.", 409);
         }
+        // The older runs go only once the new ones are in (scan D-2: a start that lost the race deleted them before its
+        // refusal). The new runs are open, so they are never among those dropped.
+        foreach (var connection in connections) await DropOldRunsAsync(tenantId, connection.Id, cancellationToken);
         return ServiceResult<MarketplaceComparisonStarted>.Ok(new(batchId, await ViewsAsync(tenantId, runs, cancellationToken)));
     }
 
@@ -122,7 +124,15 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             if (comparison.Status == MarketplaceComparisonStatuses.Pending || jobEnded)
             {
                 comparison.CancelRequested = true;
-                await CloseAsync(comparison, MarketplaceComparisonStatuses.Cancelled, null, cancellationToken);
+                try { await CloseAsync(comparison, MarketplaceComparisonStatuses.Cancelled, null, cancellationToken); }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // Its job took the run in the meantime (scan D-3): the flag is set as for a running run, and the job
+                    // closes it at its next page.
+                    db.ChangeTracker.Clear();
+                    await db.MarketplaceComparisonRuns.Where(x => x.TenantId == tenantId && x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CancelRequested, true), cancellationToken);
+                    comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+                }
             }
             else
             {
@@ -258,6 +268,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         comparison.Skipped = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Skipped);
         comparison.PassiveOffer = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.PassiveOffer);
         comparison.SecondListing = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.SecondListing);
+        comparison.NotApproved = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.NotApproved);
         comparison.Unreadable = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unreadable);
         comparison.Unmatched = counts.GetValueOrDefault(MarketplaceComparisonOutcomes.Unmatched);
         comparison.Missing = null;
@@ -295,7 +306,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             var status = dead ? MarketplaceComparisonStatuses.Failed : x.Status;
             return new MarketplaceComparisonRunView(x.Id, x.BatchId, x.ConnectionId, connection?.DisplayName ?? "", connection?.PlatformCode ?? "", x.Scope,
                 x.Fields.Split(',', StringSplitOptions.RemoveEmptyEntries), status, MarketplaceComparisonPolicy.StatusLabel(status), x.JobId, x.PagesRead, x.TotalListings, x.ListingsRead,
-                x.Same, x.Different, x.Unmatched, dead ? null : x.Missing, x.Unreadable, x.Skipped, x.PassiveOffer, x.SecondListing, dead ? DeadRunError : x.Error,
+                x.Same, x.Different, x.Unmatched, dead ? null : x.Missing, x.Unreadable, x.Skipped, x.PassiveOffer, x.SecondListing, x.NotApproved, dead ? DeadRunError : x.Error,
                 MarketplaceComparisonJob.ScopeOf(x)?.Length ?? 0, x.CancelRequested, x.CreatedAt, x.StartedAt, x.CompletedAt);
         }).ToList();
     }

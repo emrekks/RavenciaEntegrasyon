@@ -182,7 +182,7 @@ internal static class FullStockReconcileRuns
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Cancelled; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
         run.PauseReason = reason.Length > 500 ? reason[..500] : reason;
-        await CancelWaitingJobsAsync(db, run, now, cancellationToken);
+        await StopWaitingWorkAsync(db, run, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         var left = Math.Max(0, run.PlannedCount - run.ProcessedCount);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.CancelledKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.CancelledTitle,
@@ -191,12 +191,34 @@ internal static class FullStockReconcileRuns
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_CANCELLED", run.PauseReason);
     }
 
-    // The run's jobs that have not started (its next round, a batch not yet leased); a batch being sent finishes and is logged.
-    internal static async Task CancelWaitingJobsAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
+    // Scan of 1 Dec 2026 (O-1): what a stop (Durdur) or the end of a run takes back. The run's waiting round goes. Its batch
+    // goes only while nothing of it can have reached the marketplace (not leased, still at SUBMIT, no send record): then the
+    // cursor and the counts return to the batch's start, so Devam Et sends those units again. A batch already submitted (in
+    // its poll, or sent with an unclear outcome) is left to finish: its answer is read and recorded as usual.
+    internal static async Task StopWaitingWorkAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:";
-        foreach (var job in await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobDedupKey.StartsWith(prefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken))
-            Jobs.JobStateMachine.Cancel(db, job, now, "FULL_STOCK_RECONCILE_CANCELLED", "Tam stok uzlaştırması durduğu için bu iş çalıştırılmadı.", Jobs.JobEvent.Publish);
+        var roundPrefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
+        foreach (var round in await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobDedupKey.StartsWith(roundPrefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken))
+            Jobs.JobStateMachine.Cancel(db, round, now, "FULL_STOCK_RECONCILE_CANCELLED", "Tam stok uzlaştırması durduğu için bu tur çalıştırılmadı.", Jobs.JobEvent.Publish);
+        if (run.CurrentJobId is not { } batchId) return;
+        var batch = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == batchId, cancellationToken);
+        if (batch is null || batch.Status is not (JobStatus.Pending or JobStatus.RetryScheduled) || !AtSubmit(batch.PayloadJson)) return;
+        if (await db.ExternalEffectRecords.AnyAsync(x => x.TenantId == run.TenantId && x.EffectType == MarketplaceJobTypes.PriceInventorySync && x.IdempotencyKey == batch.EffectIdempotencyKey, cancellationToken)) return;
+        Jobs.JobStateMachine.Cancel(db, batch, now, FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması durduruldu; parti pazaryerine gönderilmeden geri alındı.", Jobs.JobEvent.Publish);
+        var start = FullStockReconcilePolicy.CursorOfBatchKey(batch.JobDedupKey) ?? run.Cursor;
+        // The withdrawn job gives up its key, so the same units can be batched again from the same cursor.
+        batch.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(batch.JobDedupKey, batch.Id);
+        var withdrawn = Units(run).Skip(start).Take(Math.Max(0, run.Cursor - start)).SelectMany(unit => unit).Distinct().Count();
+        run.Cursor = start;
+        run.ProcessedCount = Math.Max(0, run.ProcessedCount - withdrawn);
+        run.SentCount = Math.Max(0, run.SentCount - run.CurrentJobLines);
+        run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
+    }
+
+    private static bool AtSubmit(string payloadJson)
+    {
+        try { return string.Equals(JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson)?.Phase, "SUBMIT", StringComparison.OrdinalIgnoreCase); }
+        catch (JsonException) { return false; }
     }
 
 

@@ -141,7 +141,13 @@ internal static class InvoiceProblemNotices
     private static async Task ExpireReviewMarksAsync(AppDbContext db, Change change)
     {
         if (change.EnteredProblem)
+        {
             await ExpireAsync(db, change.TenantId, change.InvoiceId, null, ProblemReasons, ProblemExpiryCause, CancellationToken.None);
+            // A problem mark another (earlier) invoice of the same order left on its packages no longer holds either (O-2):
+            // the listing already ignores it, this removes it with its audit row.
+            if (change.OrderId != Guid.Empty)
+                await ExpireOtherInvoiceMarksAsync(db, change.TenantId, change.InvoiceId, change.OrderId);
+        }
         if (change.RowMarkPackageId is { } packageId)
             await ExpireRowMarksAsync(db, change.TenantId, packageId, CancellationToken.None);
     }
@@ -169,6 +175,23 @@ internal static class InvoiceProblemNotices
                 'invoice-review-mark-expiry', now()
             FROM removed
             """, cancellationToken);
+
+    private static Task ExpireOtherInvoiceMarksAsync(AppDbContext db, Guid tenantId, Guid invoiceId, Guid orderId) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH removed AS (
+                DELETE FROM billing.invoice_review_marks m
+                WHERE m."TenantId" = {tenantId}
+                  AND m."InvoiceId" IS NOT NULL AND m."InvoiceId" <> {invoiceId}
+                  AND split_part(m."ReasonKey", ':', 1) = ANY({ProblemReasons})
+                  AND m."PackageId" IN (SELECT p."Id" FROM sales.shipment_packages p WHERE p."TenantId" = {tenantId} AND p."OrderId" = {orderId})
+                RETURNING m."TenantId", m."PackageId", m."ReasonKey", m."MarkedByName", m."MarkedAt")
+            INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
+            SELECT removed."TenantId", NULL, {MarkExpiredAction}, 'ShipmentPackage', removed."PackageId"::text,
+                left(removed."ReasonKey" || ' · işaretleyen: ' || coalesce(removed."MarkedByName", 'bilinmiyor')
+                    || ' (' || to_char(removed."MarkedAt" AT TIME ZONE 'Europe/Istanbul', 'DD.MM.YYYY HH24:MI') || ') · ' || {ProblemExpiryCause}, 512),
+                'invoice-review-mark-expiry', now()
+            FROM removed
+            """, CancellationToken.None);
 
     // The owner marked the situation handled (Faturalar › İncelenecekler, InvoiceReviewPolicy): its open notice closes as INFO
     // with the owner's statement, never as a solved problem. Never throws.
@@ -206,16 +229,27 @@ internal static class InvoiceProblemNotices
         catch (Exception) { return false; }
     }
 
-    // The orders whose packages or status just changed: an invoice of theirs stopped as "no invoice needed" whose order now
-    // needs one again is a new occurrence of its refusal (a notice, and the row is back in İncelenecekler by itself). Most
-    // saves touch orders without such an invoice: one read finds the few that have one.
+    // A refusal's notice closed because its order needs no invoice (any more): the stored mark of the last classification the
+    // bell acted on, so only a real move between "no invoice needed" and "needs an invoice" acts again.
+    internal const string NoInvoiceDueClosedTitle = "Fatura Gerekmiyor";
+    private const string NoInvoiceDueClosedText = "Siparişin bütün ürünleri iptal edildi veya iade edildi; satış faturası kesilmesi gerekmez.";
+    // The time of the stop is the invoice's save time (the application's clock); the notice's is the database's.
+    private static readonly TimeSpan StopClockTolerance = TimeSpan.FromMinutes(2);
+
+    // The orders whose packages or status just changed, with an invoice stopped as "no invoice needed" (InvoiceNoInvoiceDuePolicy
+    // codes). The bell acts only on a real move of the order's classification since that stop (review 1 Dec 2026, O-3):
+    // - it now needs an invoice and the stop was not announced yet (no notice since it, or the last one was closed as
+    //   "Fatura Gerekmiyor"): a new occurrence (a notice; the row is back in İncelenecekler and its mark expires);
+    // - it needs no invoice and the stop's notice is open: that notice closes as "Fatura Gerekmiyor";
+    // - otherwise (the classification did not move): nothing, no mark and no notice is touched.
+    // Most saves touch orders without such an invoice: one read finds the few that have one.
     private static async Task RecheckNoInvoiceDueAsync(AppDbContext db, Guid tenantId, Guid[] orderIds)
     {
         string[] codes = [InvoiceNoInvoiceDuePolicy.ReturnedCode, InvoiceNoInvoiceDuePolicy.CancelledCode];
         var stopped = (await db.Invoices.AsNoTracking()
                 .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null)
                 .OrderByDescending(invoice => invoice.CreatedAt)
-                .Select(invoice => new { invoice.Id, invoice.OrderId, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt })
+                .Select(invoice => new { invoice.Id, invoice.OrderId, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt, invoice.UpdatedAt })
                 .ToListAsync(CancellationToken.None))
             .GroupBy(invoice => invoice.OrderId).Select(group => group.First())
             .Where(invoice => invoice.LastErrorCode is { } code && codes.Contains(code)
@@ -223,11 +257,45 @@ internal static class InvoiceProblemNotices
             .ToList();
         if (stopped.Count == 0) return;
         var kinds = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, stopped.Select(invoice => invoice.OrderId).ToArray(), CancellationToken.None);
-        var raised = stopped.Where(invoice => kinds.GetValueOrDefault(invoice.OrderId) == NoInvoiceDueKind.None)
-            .Select(invoice => new Change(tenantId, invoice.Id, invoice.OrderId, State.CreationRefused, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, [], EnteredProblem: true))
-            .ToList();
+        var open = InvoiceProblemNoticePolicy.OpenSeverities.ToArray();
+        var raised = new List<Change>();
+        foreach (var invoice in stopped)
+        {
+            var since = invoice.UpdatedAt.ToUniversalTime() - StopClockTolerance;
+            var target = invoice.Id.ToString("D");
+            var stem = InvoiceProblemNoticePolicy.KeyStem(invoice.Id, State.CreationRefused);
+            // The classification the bell last acted on since this stop: its own audit row, else whether the stop itself was
+            // announced (a notice since it means the order needed its invoice then; none means it was silenced).
+            var seen = await db.AuditLogs.AsNoTracking()
+                .Where(row => row.TenantId == tenantId && row.Action == ClassificationAction && row.TargetType == "Invoice" && row.TargetId == target && row.CreatedAt >= since)
+                .OrderByDescending(row => row.CreatedAt).ThenByDescending(row => row.Id)
+                .Select(row => row.Reason)
+                .FirstOrDefaultAsync(CancellationToken.None);
+            var latest = await db.PanelNotifications.AsNoTracking()
+                .Where(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ClientKey.StartsWith(stem) && notice.CreatedAt >= since)
+                .OrderByDescending(notice => notice.CreatedAt)
+                .Select(notice => new { notice.Severity })
+                .FirstOrDefaultAsync(CancellationToken.None);
+            var neededBefore = seen is not null ? seen == NeedsInvoiceSeen : latest is not null;
+            var needsInvoice = kinds.GetValueOrDefault(invoice.OrderId) == NoInvoiceDueKind.None;
+            if (neededBefore == needsInvoice) continue;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
+                VALUES ({tenantId}, NULL, {ClassificationAction}, 'Invoice', {target}, {(needsInvoice ? NeedsInvoiceSeen : NoInvoiceDueSeen)}, 'invoice-no-invoice-due-recheck', now())
+                """, CancellationToken.None);
+            if (needsInvoice)
+                raised.Add(new Change(tenantId, invoice.Id, invoice.OrderId, State.CreationRefused, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, [], EnteredProblem: true));
+            else if (latest is not null && open.Contains(latest.Severity))
+                raised.Add(new Change(tenantId, invoice.Id, invoice.OrderId, null, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference,
+                    [(State.CreationRefused, new InvoiceProblemNoticePolicy.Closing(NoInvoiceDueClosedTitle, NoInvoiceDueClosedText, PanelNotificationSeverities.Info))]));
+        }
         if (raised.Count > 0) await RecordAsync(db, raised);
     }
+
+    // The audit row of a move of a stopped invoice's order between "no invoice needed" and "needs an invoice" (RecheckNoInvoiceDueAsync).
+    internal const string ClassificationAction = "INVOICE_NO_INVOICE_DUE_RECHECKED";
+    private const string NeedsInvoiceSeen = "Sipariş yeniden fatura gerektiriyor.";
+    private const string NoInvoiceDueSeen = "Siparişin bütün ürünleri iptal ya da iade edildi; fatura gerekmiyor.";
 
     private static async Task GuardedAsync(AppDbContext db, Func<Task> write)
     {

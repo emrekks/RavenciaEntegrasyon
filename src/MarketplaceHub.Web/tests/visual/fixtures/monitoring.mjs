@@ -167,7 +167,7 @@ export const monitoring = [
 const comparisonRun = (id, platformCode, status, counts) => ({
   id, batchId: `batch-${id}`, connectionId: connectionIds[platformCode], connectionName: names[platformCode], platformCode, scope: 'ALL', scopeModelCount: 0, fields: ['STOCK', 'SALE_PRICE', 'TITLE'], status,
   statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
-  listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0,
+  listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0, notApproved: counts.notApproved ?? 0,
   error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null
 })
 const comparisonRuns = [
@@ -203,7 +203,7 @@ const tally = rows => ({
   same: rows.filter(row => row.outcome === 'SAME').length, different: rows.filter(row => row.outcome === 'DIFFERENT').length, skipped: 0, unreadable: 0,
   passiveOffer: rows.filter(row => row.outcome === 'PASSIVE_OFFER').length, secondListing: rows.filter(row => row.outcome === 'SECOND_LISTING').length,
   unmatched: rows.filter(row => row.outcome === 'UNMATCHED').length, missing: rows.filter(row => row.outcome === 'MISSING').length,
-  onSale: rows.filter(row => row.direction === 'MARKETPLACE_ON_SALE').length
+  onSale: rows.filter(row => row.direction === 'MARKETPLACE_ON_SALE').length, notApproved: rows.filter(row => row.outcome === 'NOT_APPROVED').length
 })
 const sum = (rows, key) => rows.filter(row => ['SAME', 'DIFFERENT', 'UNMATCHED'].includes(row.outcome)).reduce((total, row) => total + Number(row[key] ?? 0), 0)
 const gRow = (index, outcome, size, panel, marketplace, extra = {}) => ({

@@ -145,13 +145,27 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status == FullStockReconcilePolicy.Running)
-        {
-            run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.UpdatedAt = now; run.Version++;
-            await FullStockReconcileRuns.CancelWaitingJobsAsync(db, run, now, cancellationToken);
-            Audit(tenantId, actorUserId, run.ConnectionId, $"Durduruldu: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
-            await db.SaveChangesAsync(cancellationToken);
-        }
+        // Scan of 1 Dec 2026 (O-6): a stop of a run that is not running says so instead of answering "done".
+        if (run.Status == FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.AlreadyPausedCode, FullStockReconcilePolicy.AlreadyPausedMessage, 409);
+        if (run.Status != FullStockReconcilePolicy.Running) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu tam stok uzlaştırması bitmiş ya da iptal edilmiş.", 409);
+        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.UpdatedAt = now; run.Version++;
+        await FullStockReconcileRuns.StopWaitingWorkAsync(db, run, now, cancellationToken);
+        Audit(tenantId, actorUserId, run.ConnectionId, $"Durduruldu: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
+        await db.SaveChangesAsync(cancellationToken);
+        return ServiceResult<FullStockReconcileRunView>.Ok(FullStockReconcileRuns.View(run, FullStockReconcileRuns.PaceMinutes(configuration)));
+    }
+
+    // Çalışmayı Bitir (O-6): the owner ends a running or paused run; it is cancelled with what was sent and what is left, and
+    // its one notice. A batch already submitted finishes on its own; one not yet sent is withdrawn.
+    public async Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
+        if (run.Status is not (FullStockReconcilePolicy.Running or FullStockReconcilePolicy.Paused)) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu tam stok uzlaştırması zaten bitmiş ya da iptal edilmiş.", 409);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == run.ConnectionId, cancellationToken);
+        Audit(tenantId, actorUserId, run.ConnectionId, $"Bitirildi: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
+        await FullStockReconcileRuns.CancelRunAsync(db, run, connection, FullStockReconcilePolicy.EndedReason, now, cancellationToken);
         return ServiceResult<FullStockReconcileRunView>.Ok(FullStockReconcileRuns.View(run, FullStockReconcileRuns.PaceMinutes(configuration)));
     }
 

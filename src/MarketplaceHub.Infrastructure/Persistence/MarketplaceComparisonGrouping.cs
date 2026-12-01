@@ -61,7 +61,7 @@ public static class MarketplaceComparisonGrouping
         int Count(string outcome) => rows.Count(row => row.Outcome == outcome);
         return new(Count(MarketplaceComparisonOutcomes.Same), Count(MarketplaceComparisonOutcomes.Different), Count(MarketplaceComparisonOutcomes.Skipped), Count(MarketplaceComparisonOutcomes.Unreadable),
             Count(MarketplaceComparisonOutcomes.PassiveOffer), Count(MarketplaceComparisonOutcomes.SecondListing), Count(MarketplaceComparisonOutcomes.Unmatched), Count(MarketplaceComparisonOutcomes.Missing),
-            rows.Count(row => row.Direction == MarketplaceComparisonDirections.MarketplaceOnSale));
+            rows.Count(row => row.Direction == MarketplaceComparisonDirections.MarketplaceOnSale), Count(MarketplaceComparisonOutcomes.NotApproved));
     }
 
     // The stock totals of the compared listings only (one per variant): a second listing or an unknown value adds nothing.

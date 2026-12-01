@@ -156,6 +156,18 @@ public sealed class PostgresSharedCircuitStore(NpgsqlDataSource dataSource, Time
             command.Parameters.AddWithValue("now", now.ToUniversalTime());
             command.Parameters.Add(new NpgsqlParameter("owner", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = (object?)probeOwner ?? DBNull.Value });
         }, now);
+        // Scan of 1 Dec 2026 (D-4): a probe claimed while another process had already closed the circuit is given back too;
+        // left, it kept the circuit shut for its whole lease if the circuit opened again.
+        if (probeOwner is not null)
+            await ExecuteAsync("release-probe", """
+                UPDATE integration.marketplace_circuits SET "ProbeUntil" = NULL, "ProbeOwner" = NULL, "UpdatedAt" = @now
+                WHERE "CircuitKey" = @key AND "ProbeOwner" = @owner AND "OpenUntil" IS NULL
+                """, command =>
+            {
+                command.Parameters.AddWithValue("key", key);
+                command.Parameters.AddWithValue("now", now.ToUniversalTime());
+                command.Parameters.Add(new NpgsqlParameter("owner", NpgsqlTypes.NpgsqlDbType.Uuid) { Value = probeOwner.Value });
+            }, now);
     }
 
     public async Task<bool> TryClaimProbeAsync(string circuitKey, string scope, Guid owner, TimeSpan lease)

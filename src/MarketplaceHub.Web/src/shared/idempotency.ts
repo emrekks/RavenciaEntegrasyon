@@ -110,6 +110,15 @@ export async function sendWithVersionedIdempotencyKey<T>(versionedKey: string, s
   }
 }
 
+/**
+ * A window's submit (scan O-5, 1 Dec 2026): one opening of the window (windowId) and this body keep one key while no HTTP
+ * answer came, so a double click or a resend after a lost answer starts it once; a changed body (the user changed a choice)
+ * is a new key, and after a refusal the next press gets a fresh key, so the stored 4xx is not replayed for 24 hours.
+ */
+export function sendWindowRequest<T>(scope: string, windowId: string, body: string, send: (key: string) => Promise<T>): Promise<T> {
+  return sendWithVersionedIdempotencyKey(versionedIdempotencyKey(scope, windowId, 1, body), send)
+}
+
 /** Test hook: forgets which versioned keys were answered. */
 export function resetAnsweredIdempotencyKeys() {
   answeredVersionedKeys.clear()

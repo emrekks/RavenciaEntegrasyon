@@ -3424,6 +3424,78 @@
         }
       }
     },
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/end": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "postConnectionsFullStockReconcileRunsByRunIdEnd",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullStockReconcileRunView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume": {
       "post": {
         "tags": [
@@ -35395,7 +35467,8 @@
           "secondListing",
           "unmatched",
           "missing",
-          "onSale"
+          "onSale",
+          "notApproved"
         ],
         "type": "object",
         "properties": {
@@ -35434,6 +35507,11 @@
           "onSale": {
             "type": "integer",
             "format": "int32"
+          },
+          "notApproved": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -35739,6 +35817,7 @@
           "skipped",
           "passiveOffer",
           "secondListing",
+          "notApproved",
           "scopeModelCount",
           "cancelRequested",
           "createdAt"
@@ -35832,6 +35911,10 @@
             "format": "int32"
           },
           "secondListing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notApproved": {
             "type": "integer",
             "format": "int32"
           },

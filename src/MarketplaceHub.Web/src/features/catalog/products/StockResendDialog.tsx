@@ -2,13 +2,14 @@
 // sent the window shows, per marketplace whose automatic price/stock writes are open, every variant of the selected
 // models with the panel stock that will be written, what the marketplace last confirmed, and why a variant does not go;
 // skipped marketplaces are named with their reason. Gönder queues one job per marketplace (POST /products/stock-resend,
-// one Idempotency-Key per window, so a second press answers with the same jobs); the window then follows the jobs and
+// sendWindowRequest: a second press with the same choices answers with the same jobs, a press after a refusal is a new
+// request); the window then follows the jobs and
 // says per marketplace what was applied, refused or is still unknown.
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
-import { newIdempotencyKey } from '../../../shared/idempotency'
+import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { RrError, RrIcon, RrLoading, RrLogo, RrModal } from '../../../shared/ui/rr-components'
 import {
@@ -24,8 +25,9 @@ type Followed = { jobId: string; name: string; platformCode: string; lineCount: 
 const pollMs = 5_000
 
 export function StockResendDialog({ productIds, onClose, onDone }: { productIds: string[]; onClose: () => void; onDone: (notice: StockResendNotice) => void }) {
-  // One request per window: pressing Gönder again (a slow answer, a double click) replays the same jobs.
-  const requestKey = useRef(newIdempotencyKey('stock-resend'))
+  // This opening of the window: pressing Gönder again with the same choices (a slow answer, a double click) replays the
+  // same jobs; after a refusal (jobs still running) the next press is a new request.
+  const windowId = useRef(newIdempotencyKey())
   const preview = useQuery({
     queryKey: queryKeys.stockResendPreview([...productIds].sort().join(',')),
     queryFn: ({ signal }) => hubApi<StockResendPreview>('/products/stock-resend/preview', { method: 'POST', body: JSON.stringify({ productIds }), signal }),
@@ -58,7 +60,8 @@ export function StockResendDialog({ productIds, onClose, onDone }: { productIds:
     setSending(true)
     setSendError('')
     try {
-      const queued = await hubApi<ApiAnswer<'postProductsStockResend'>>('/products/stock-resend', { method: 'POST', headers: { 'Idempotency-Key': requestKey.current }, body: JSON.stringify({ productIds, acknowledgeRideAlong: rideAlongConfirmed }) })
+      const body = JSON.stringify({ productIds, acknowledgeRideAlong: rideAlongConfirmed })
+      const queued = await sendWindowRequest('stock-resend', windowId.current, body, key => hubApi<ApiAnswer<'postProductsStockResend'>>('/products/stock-resend', { method: 'POST', headers: { 'Idempotency-Key': key }, body }))
       setSkipped(queued.skipped)
       setFollowed(queued.jobs.map(job => ({ jobId: job.jobId, name: job.displayName, platformCode: job.platformCode, lineCount: job.lineCount, result: null })))
     } catch (reason) {
