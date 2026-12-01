@@ -85,8 +85,11 @@ describe('İş Takibi model rows', () => {
     // One failed card: the row is the failure, with the counts; never the green "Başarılı".
     expect(row.querySelector('.jobs-reference-status')!.className).toContain('error')
     expect(row.querySelector('.jobs-reference-status')!.textContent).toBe('Deneme Limiti Doldu')
+    // The counts sit in the state's title only (owner, 1 Dec 2026: no sub-line); the unseen failed card is marked from the row.
+    expect(row.querySelector<HTMLElement>('.jobs-reference-status')!.title).toContain('Başarısız')
+    expect(row.querySelector('.jobs-model-group-state small')).toBeNull()
     expect(row.querySelector('.jobs-ack-mark')!.getAttribute('aria-label')).toBe('Görüldü Olarak İşaretle')
-    expect(row.textContent).toContain('2\u00a0Başarılı · 1\u00a0Başarısız')
+    expect(row.querySelector<HTMLElement>('.jobs-reference-status')!.title).toContain('2\u00a0Başarılı · 1\u00a0Başarısız')
     // The marketplace tracking ids stay inside.
     expect(row.textContent).not.toContain('track-')
     // The footer counts rows and says how many jobs they are.
