@@ -842,7 +842,7 @@ function IntegrationDetailWorkspace({ id, inline = false, onClose, onSwitch }: {
     const effectiveEnabled = policy.enabled && !externalWriteBlocked
     const health = syncPolicyHealthPresentation(policy, effectiveEnabled)
     const issue = effectiveEnabled && (health.tone === 'delayed' || health.tone === 'degraded' || health.tone === 'stalled' || (health.tone === 'offline' && !!policy.lastSuccessAt))
-    const waiting = effectiveEnabled && ((health.tone === 'offline' && !policy.lastSuccessAt) || policy.healthStatus?.trim().toUpperCase() === 'PAUSED_NO_OPEN_RETURNS')
+    const waiting = effectiveEnabled && ((health.tone === 'offline' && !policy.lastSuccessAt) || ['PAUSED_NO_OPEN_RETURNS', 'PAUSED_NO_OPEN_PACKAGES'].includes(policy.healthStatus?.trim().toUpperCase() ?? ''))
     // A flow held because the automatic price/stock writes are off reads "Kapalı" in the table, so it counts as closed too.
     const closed = !effectiveEnabled || policy.healthStatus?.trim().toUpperCase() === 'PAUSED_WRITES_OFF'
     const glyph: FieldState = health.tone === 'healthy' ? 'done' : issue ? 'partial' : 'none'

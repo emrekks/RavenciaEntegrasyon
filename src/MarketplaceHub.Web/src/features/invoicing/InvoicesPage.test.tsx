@@ -409,6 +409,23 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(apiState.pageRequests.length).toBeGreaterThan(pageReads)
   })
 
+  // 2 Dec 2026: a marketplace without a package number (Pazarama, PttAVM) keeps the internal key order:<number>; its Paket No
+  // line is left out, a real package number is shown as it is.
+  it('hides the Paket No line for a virtual order: key and shows a real package number', async () => {
+    invoiceFixtures.push({ ...invoiceFixtures[2], id: 'inv-5', orderId: 'order-5', packageId: 'pazarama-package-5', orderNumber: 'PZ-739518832', externalPackageNumber: 'order:PZ-739518832' } as typeof invoiceFixtures[number])
+    invoiceFixtures.push({ ...invoiceFixtures[2], id: 'inv-6', orderId: 'order-6', packageId: 'n11-package-6', orderNumber: 'N11-7001', externalPackageNumber: '3280000009' } as typeof invoiceFixtures[number])
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const rows = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
+      const virtual = rows.find(item => item.textContent?.includes('PZ-739518832'))!
+      const real = rows.find(item => item.textContent?.includes('N11-7001'))!
+      expect(virtual.querySelector('.invoice-package-no')).toBeNull()
+      expect(virtual.textContent).not.toContain('order:')
+      expect(real.querySelector('.invoice-package-no')?.textContent).toBe('3280000009')
+    } finally { invoiceFixtures.length = 3 }
+  })
+
   // G-4 (29 Oct 2026): n11, Pazarama and PTT AVM report no invoice state, so the same menu item sets it by hand and
   // "Fatura Bekliyor" reopens an order whose invoice was cancelled.
   it('sets an n11 invoice status by hand from the row menu instead of reading the marketplace', async () => {

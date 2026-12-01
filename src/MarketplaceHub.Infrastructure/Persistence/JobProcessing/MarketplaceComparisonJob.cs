@@ -89,9 +89,10 @@ internal sealed class MarketplaceComparisonJob(
                 return JobExecutionResult.Continue($"Pazaryeri karşılaştırması sürüyor: {comparison.PagesRead:N0} sayfa, {comparison.ListingsRead:N0} ilan okundu.");
         }
 
-        await RecordMissing(tenantId, connection, comparison, cancellationToken);
+        var (linked, missing) = await RecordMissing(tenantId, connection, comparison, cancellationToken);
         await NoteStockDifferences(tenantId, connection, comparison, cancellationToken);
-        return await Finish(comparison, MarketplaceComparisonStatuses.Completed, null, cancellationToken);
+        // A read that found almost none of the linked variants says its result cannot be trusted (never a quiet "Missing").
+        return await Finish(comparison, MarketplaceComparisonStatuses.Completed, MarketplaceComparisonPolicy.LowMatchWarning(linked - missing, linked), cancellationToken);
     }
 
     private async Task<JobExecutionResult> Finish(MarketplaceComparisonRun comparison, string status, string? error, CancellationToken cancellationToken, string? blocked = null)
@@ -163,31 +164,50 @@ internal sealed class MarketplaceComparisonJob(
         var matched = new Dictionary<Guid, (RemoteCatalogProduct Product, RemoteCatalogVariant Variant, LinkCodes? Link, int Rank)>();
         var seconds = new List<(Guid VariantId, RemoteCatalogProduct Product, RemoteCatalogVariant Variant)>();
         var demoted = new List<(Guid VariantId, MarketplaceComparisonRow Row)>();
+        // A listing that only stands for its variant (rank below 0: not live, or a PTT AVM model listed by its values) is
+        // never compared and never a second listing; any compared listing of the variant takes its place.
+        void Consider(Guid id, RemoteCatalogProduct product, RemoteCatalogVariant variant, LinkCodes? link, int rank)
+        {
+            var standIn = rank < 0;
+            if (matched.TryGetValue(id, out var current))
+            {
+                if (rank > current.Rank) { if (current.Rank >= 0) seconds.Add((id, current.Product, current.Variant)); matched[id] = (product, variant, link, rank); }
+                else if (!standIn) seconds.Add((id, product, variant));
+                return;
+            }
+            if (primaries.TryGetValue(id, out var stored))
+            {
+                if (rank <= stored.Rank) { if (!standIn) seconds.Add((id, product, variant)); return; }
+                // An earlier page's stand-in row gives way; a compared listing not the send's becomes the second listing.
+                if (stored.Rank < 0) db.MarketplaceComparisonRows.RemoveRange(stored.Rows);
+                else foreach (var row in stored.Rows) demoted.Add((id, row));
+                primaries.Remove(id);
+            }
+            matched[id] = (product, variant, link, rank);
+        }
+        // PTT AVM lists a model's colours and sizes as separate entries (each with its own id and no stock of its own),
+        // not its variants (live, 2 Dec 2026: 1,577 such entries of 183 models). Such a product is matched as a whole, by the
+        // rule its link verification uses (every value of the panel variant listed): its variants are on the marketplace,
+        // but their stock and price cannot be read one by one. Never "Pazaryerinde Yok", never "Panelde Eşleşme Yok".
+        var listedByValues = new HashSet<RemoteCatalogProduct>(ReferenceEqualityComparer.Instance);
+        if (connection.PlatformCode == "PTTAVM")
+            foreach (var product in listings.Select(item => item.Product).Distinct(ReferenceEqualityComparer.Instance).Cast<RemoteCatalogProduct>())
+            {
+                if (!ListedByValues(product) || product.ProductMainId?.Trim() is not { Length: > 0 } model || !pttModels.TryGetValue(model, out var panelVariants)) continue;
+                var seen = ListingVerificationService.PttAvmModelVariantsSeen(product, panelVariants);
+                if (seen.Count == 0) continue;
+                listedByValues.Add(product);
+                foreach (var id in seen) Consider(id, product, product.Variants[0], links.FirstOrDefault(item => item.VariantId == id), product.IsPendingApproval ? NotLiveRank : ValuesOnlyRank);
+            }
         foreach (var (product, variant) in listings)
         {
+            if (listedByValues.Contains(product)) continue;
             var notLive = product.IsPendingApproval;
             var (variantId, note, related) = Match(variant, product, links, pttModels);
             // A listing the panel does not know that is not on sale is not a result of its own.
             if (variantId is not { } id) { if (scope is null && !notLive) db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
             var link = links.FirstOrDefault(item => item.VariantId == id);
-            var rank = notLive ? NotLiveRank : PrimaryRank(connection.PlatformCode, variant, link);
-            if (matched.TryGetValue(id, out var current))
-            {
-                // A not-live listing is never a second listing: it only stands for a variant that has no live one.
-                if (rank > current.Rank) { if (current.Rank != NotLiveRank) seconds.Add((id, current.Product, current.Variant)); matched[id] = (product, variant, link, rank); }
-                else if (!notLive) seconds.Add((id, product, variant));
-                continue;
-            }
-            if (primaries.TryGetValue(id, out var stored))
-            {
-                if (rank <= stored.Rank) { if (!notLive) seconds.Add((id, product, variant)); continue; }
-                // An earlier page's not-live row gives way to the live listing; a live one not the send's becomes the second
-                // listing, this one is compared.
-                if (stored.Rank == NotLiveRank) db.MarketplaceComparisonRows.RemoveRange(stored.Rows);
-                else foreach (var row in stored.Rows) demoted.Add((id, row));
-                primaries.Remove(id);
-            }
-            matched[id] = (product, variant, link, rank);
+            Consider(id, product, variant, link, notLive ? NotLiveRank : PrimaryRank(connection.PlatformCode, variant, link));
         }
 
         if (matched.Count > 0 || seconds.Count > 0 || demoted.Count > 0)
@@ -231,6 +251,15 @@ internal sealed class MarketplaceComparisonJob(
             foreach (var (variantId, (product, remote, link, rank)) in matched)
             {
                 if (!variants.TryGetValue(variantId, out var panel)) continue;
+                if (rank == ValuesOnlyRank)
+                {
+                    var valuesOnly = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.Unreadable, remote);
+                    valuesOnly.PrimaryRank = ValuesOnlyRank;
+                    valuesOnly.ExternalCode = Optional(product.ProductMainId, 256);
+                    valuesOnly.Note = MarketplaceComparisonNotes.PttModelValuesOnly;
+                    db.MarketplaceComparisonRows.Add(valuesOnly);
+                    continue;
+                }
                 if (rank == NotLiveRank)
                 {
                     var waiting = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.NotApproved, remote);
@@ -412,7 +441,8 @@ internal sealed class MarketplaceComparisonJob(
     }
 
     // A linked panel variant (not archived) the complete read never listed.
-    private async Task RecordMissing(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, CancellationToken cancellationToken)
+    // Returns the linked variants (in scope) and how many of them the read missed.
+    private async Task<(int Linked, int Missing)> RecordMissing(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, CancellationToken cancellationToken)
     {
         var connectionId = connection.Id;
         var runId = comparison.Id;
@@ -442,6 +472,13 @@ internal sealed class MarketplaceComparisonJob(
             db.MarketplaceComparisonRows.Add(line);
         }
         await db.SaveChangesAsync(cancellationToken);
+        var linked = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
+                            join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
+                            join card in db.Products.AsNoTracking() on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
+                            where link.TenantId == tenantId && link.ConnectionId == connectionId && variant.Status != ProductStatus.Archived && card.Status != ProductStatus.Archived
+                                && (scope == null || card.FamilyId != null && scope.Contains(card.FamilyId.Value))
+                            select variant.Id).Distinct().CountAsync(cancellationToken);
+        return (linked, absent.Count(row => panels.ContainsKey(row.Id)));
     }
 
     // Beside each stock difference: what may make it momentary (a send on its way, an order during the read). The row stays.
@@ -541,6 +578,12 @@ internal sealed class MarketplaceComparisonJob(
 
     // The rank of a listing awaiting approval or rejected: below every live listing.
     internal const int NotLiveRank = -1;
+    // A PTT AVM model listed by its colours and sizes, not its variants: below every listing that carries the variant.
+    internal const int ValuesOnlyRank = -2;
+
+    // A PTT AVM product whose entries are only its option values (each linked as "{model}/{id}", no barcode).
+    internal static bool ListedByValues(RemoteCatalogProduct product) =>
+        product.Variants.Count > 0 && product.Variants.All(variant => PttAvmVariantMapper.IsModelVariantId(variant.ExternalVariantId) && string.IsNullOrWhiteSpace(variant.Barcode));
 
     private const string StockKey = "," + MarketplaceComparisonFields.Stock + ",";
     private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);

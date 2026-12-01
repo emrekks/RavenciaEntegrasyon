@@ -72,14 +72,19 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
   it('words the warning by what happened and says what an invoice anyway holds', () => {
     const returned = noInvoiceDueWarning([{ orderId: 'a', orderNumber: '1001', noInvoiceDue: 'RETURNED' }], 1)
     expect(returned.title).toBe('Bu Sipariş İçin Fatura Gerekmiyor')
-    expect(returned.text).toBe('#1001 siparişinin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez. Yine de keserseniz fatura, siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir. Yine de kesmek istiyor musunuz?')
+    expect(returned.state).toBe('Siparişin Tamamı İade Edildi')
+    expect(returned.lines).toEqual(['Sipariş #1001 için bütün ürünler iade edildi', 'Bu sipariş için satış faturası kesilmesi gerekmez', 'Yine de keserseniz fatura siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir'])
+    expect(returned.question).toBe('Yine de kesmek istiyor musunuz?')
     expect(returned.returnedIds).toEqual(['a'])
     const cancelled = noInvoiceDueWarning([{ orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED' }], 1)
-    expect(cancelled.text).toContain('#1002 siparişi iptal edildi (bütün ürünleri)')
+    expect(cancelled.state).toBe('Sipariş İptal Edildi')
+    expect(cancelled.lines[0]).toBe('Sipariş #1002 bütün ürünleriyle iptal edildi')
     expect(cancelled.text).toContain('ilk hâlindeki bütün ürünler için')
     expect(cancelled.returnedIds).toEqual(['b'])
     const bulk = noInvoiceDueWarning([{ orderId: 'a', orderNumber: '1001', noInvoiceDue: 'RETURNED' }, { orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED' }], 5)
-    expect(bulk.text).toBe('Seçilen 5 siparişten 2 tanesi için satış faturası kesilmesi gerekmez: 1 siparişin bütün ürünleri iade edildi, 1 sipariş iptal edildi. Yine de keserseniz fatura, siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir.')
+    expect(bulk.lines).toEqual(['Seçilen 5 siparişten 2 tanesi için satış faturası kesilmesi gerekmez', '1 siparişin bütün ürünleri iade edildi', '1 sipariş iptal edildi', 'Yine de keserseniz fatura siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir'])
+    expect(bulk.question).toBe('')
+    for (const copy of [returned, cancelled, bulk]) expect(copy.text).not.toMatch(/[();:]/u)
     expect(bulk.others).toBe(3)
     // A split package's new package not read yet: the warning says the cancellation may be temporary.
     expect(noInvoiceDueWarning([{ orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED', noInvoiceDueMayBeTemporary: true }], 1).text).toContain('bu durum geçici olabilir')
@@ -90,7 +95,8 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
   it('asks first for one fully returned order, Vazgeç focused, and Yine de Kes previews it with the acknowledgement', async () => {
     await open(['order-ret'])
     expect(dialogTitle()).toBe('Bu Sipariş İçin Fatura Gerekmiyor')
-    expect(document.body.textContent).toContain('#TY-RET siparişinin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez.')
+    expect(document.body.textContent).toContain('Sipariş #TY-RET için bütün ürünler iade edildi')
+    expect(document.body.textContent).toContain('Siparişin Tamamı İade Edildi')
     expect(button('Vazgeç')?.hasAttribute('data-autofocus')).toBe(true)
     expect(button('Onayla ve Faturayı Kes')).toBeUndefined()
     await act(async () => { button('Yine de Kes')!.click() })
@@ -105,7 +111,7 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
   // Owner, 1 Dec 2026 evening: a fully cancelled order can be invoiced too, after the warning; Vazgeç stays the default.
   it('warns before a fully cancelled order too, Vazgeç default, and Vazgeç closes', async () => {
     await open(['order-can'])
-    expect(document.body.textContent).toContain('#TY-CAN siparişi iptal edildi (bütün ürünleri)')
+    expect(document.body.textContent).toContain('Sipariş #TY-CAN bütün ürünleriyle iptal edildi')
     expect(button('Yine de Kes')).toBeDefined()
     expect(button('Vazgeç')?.hasAttribute('data-autofocus')).toBe(true)
     await act(async () => { button('Vazgeç')!.click() })

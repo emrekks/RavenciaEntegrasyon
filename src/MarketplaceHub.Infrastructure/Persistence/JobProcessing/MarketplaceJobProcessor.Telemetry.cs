@@ -71,10 +71,12 @@ public sealed partial class MarketplaceJobProcessor
 
     // The cursor is shared by every job of its resource (each card's checks), so a waiting answer of one job does not end
     // another's real failures: only a streak of superseded stops (jobs that made no call, counted before 1 Dec 2026, the
-    // false "Senkronizasyon Art Arda Başarısız") ends here. A genuinely failing sync keeps its streak and its alarm.
+    // false "Senkronizasyon Art Arda Başarısız") or of a marketplace's refusals of specific variants (counted before 2 Dec
+    // 2026, MarketplaceRejectionPolicy) ends here. A genuinely failing sync keeps its streak and its alarm.
     internal static void EndFailureStreak(SyncCursor cursor)
     {
-        if (cursor.ConsecutiveFailureCount == 0 || cursor.LastError is null || !JobLeaseService.SupersededStopCodes.Contains(cursor.LastError)) return;
+        if (cursor.ConsecutiveFailureCount == 0 || cursor.LastError is null
+            || !(JobLeaseService.SupersededStopCodes.Contains(cursor.LastError) || MarketplaceRejectionPolicy.IsItemRejection(cursor.LastError))) return;
         cursor.ConsecutiveFailureCount = 0;
         cursor.LastError = null;
         cursor.LastErrorAt = null;

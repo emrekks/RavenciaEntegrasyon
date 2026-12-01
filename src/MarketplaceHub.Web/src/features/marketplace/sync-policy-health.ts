@@ -34,6 +34,8 @@ export function syncPolicyHealthPresentation(
   if (health === 'PERMISSION') return { label: 'İzin açık', tone: 'healthy', stalled: false }
   // The open-return scan is not queued while no return is open.
   if (health === 'PAUSED_NO_OPEN_RETURNS') return { label: 'Beklemede · Açık iade yok', tone: 'paused', stalled: false }
+  // The open-order status scan of Pazarama, PTT AVM and Shopify is not queued while no package is open.
+  if (health === 'PAUSED_NO_OPEN_PACKAGES') return { label: 'Beklemede · Açık paket yok', tone: 'paused', stalled: false }
   // The server holds a stock reconciliation while the automatic price/stock writes are off: waiting, not late.
   if (health === 'PAUSED_WRITES_OFF') return { label: 'Otomatik Fiyat/Stok Yazma Kapalı', tone: 'paused', stalled: false }
   const stalled = policy.cursorProgressStatus?.trim().toUpperCase() === 'STALLED'
