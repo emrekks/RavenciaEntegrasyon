@@ -83,4 +83,7 @@
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a) { gap: 6px; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a) .rv-tab-label { gap: 6px; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-compact > :is(button, a).is-active::after { left: 4px; right: 4px; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs .rv-tab-text.rv-tab-short, .rv-view-tabs-menu .rv-tab-text.rv-tab-short { display: none; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-short-labels .rv-tab-text.rv-tab-short { display: inline-grid; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-short-labels .rv-tab-text.rv-tab-full { display: none; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-tab-label > svg:not(.rv-view-tabs-chevron), .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.is-no-icons > :is(button, a) .rv-view-tab-icon { display: none; }

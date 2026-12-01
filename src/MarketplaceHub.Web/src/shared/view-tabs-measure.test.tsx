@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { cleanup, render } from '../test/render'
-import { ViewTabsWithMore } from './view-tabs'
+import { ViewTabsWithMore, viewTabLabel } from './view-tabs'
 
 const items = (counts: Record<string, number> = {}) => ['a', 'b', 'c', 'd', 'e'].map(value => ({ value, label: value.toUpperCase(), count: counts[value] ?? 3 }))
 const names = () => [...document.querySelectorAll('[role=tablist] > [role=tab]:not(.rv-view-tabs-more)')].map(tab => tab.textContent)
@@ -17,7 +17,7 @@ function layout(row: { width: number }) {
   return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     if (this.getAttribute('role') !== 'tab') return original.call(this)
     const row = this.closest('[role=tablist]')
-    const base = row?.classList.contains('is-no-icons') ? 60 : row?.classList.contains('is-compact') ? 80 : 100
+    const base = row?.classList.contains('is-short-labels') ? 50 : row?.classList.contains('is-no-icons') ? 60 : row?.classList.contains('is-compact') ? 80 : 100
     return rect(base + ((this.querySelector('.rv-tab-count')?.textContent?.length ?? 1) - 1) * 10)
   })
 }
@@ -122,6 +122,17 @@ describe('ViewTabsWithMore measuring', () => {
       render(ui())
       expect(look()).toContain('is-no-icons')
       expect(names()).toEqual(['A3', 'B3', 'C3'])
+      expect(document.querySelector('.rv-view-tabs-more')).not.toBeNull()
+    })
+    it('shows a tab\'s shorter label as the last look, before Diğer, only when a tab carries one', () => {
+      layout({ width: 250 }) // no icons 300 > 250; shorter labels 250 <= 250
+      const shortItems = items().map(item => item.value === 'c' ? { ...item, label: viewTabLabel('all', 'LONG', 'S') } : item)
+      const view = render(<ViewTabsWithMore items={shortItems} value="a" onChange={() => undefined} ariaLabel="Kısa" />)
+      expect(look()).toContain('is-short-labels')
+      expect(document.querySelector('.rv-view-tabs-more')).toBeNull()
+      expect(document.querySelectorAll('.rv-tab-short')).toHaveLength(1)
+      view.rerender(ui())
+      expect(look()).not.toContain('is-short-labels')
       expect(document.querySelector('.rv-view-tabs-more')).not.toBeNull()
     })
     it('goes back to the normal look when the row grows', () => {
