@@ -81,9 +81,10 @@ function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onInvoiceA
   const warning = noInvoiceDueWarning(pending, total)
   const single = total === 1
   const skipFirst = !single && warning.others > 0
-  return <Modal open title={warning.title} description={warning.text} className="invoice-confirm-modal" onClose={onCancel} footer={single
+  return <Modal open title={warning.title} className="invoice-confirm-modal" onClose={onCancel} footer={single
     ? <>{warning.returnedIds.length > 0 && <button type="button" className="secondary" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Yine de Kes</button>}<button type="button" className="primary" data-autofocus onClick={onCancel}>Vazgeç</button></>
     : <><button type="button" className="secondary" data-autofocus={skipFirst ? undefined : true} onClick={onCancel}>Vazgeç</button>{warning.returnedIds.length > 0 && <button type="button" className="secondary" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Hepsini Kes</button>}{skipFirst && <button type="button" className="primary" data-autofocus onClick={onSkip}>Bunları Atla ve Diğerlerini Kes</button>}</>}>
+    <p>{warning.text}</p>
     {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber} · {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
   </Modal>
 }

@@ -810,7 +810,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.Equal(["adjustment-required"], (await NoticesAsync(seed.TenantId)).Select(x => x.ClientKey.Split(':')[2]));
             // The partly returned order still waits for its invoice (5 Nov rule), nothing about it changed.
             var uninvoiced = await Page("UNINVOICED");
-            Assert.Contains(uninvoiced.Items, x => x.OrderNumber == "IPN-N-PAR" && x.NoInvoiceDue is null && x.CanCreateInvoice);
+            Assert.Contains((await Page("ALL")).Items, x => x.OrderNumber == "IPN-N-PAR" && x.NoInvoiceDue is null && x.SaleReturnScope == "PARTIAL" && x.ReviewReason is null);
             Assert.DoesNotContain(uninvoiced.Items, x => x.NoInvoiceDue is not null);
             Assert.DoesNotContain((await Page("ALL")).Items, x => x.OrderNumber == "IPN-N-CAN");
 

@@ -1,6 +1,6 @@
 // The main screens of the panel (name, path), shared by the smoke check and the screenshot tool.
 export const routes = [
-  ['dashboard', '/dashboard'], ['orders', '/orders'], ['returns', '/returns'], ['invoices', '/invoices'],
+  ['dashboard', '/dashboard'], ['orders', '/orders'], ['returns', '/returns'], ['invoices', '/invoices'], ['invoices-cancelled-returned', '/invoices?tab=CANCELLED_RETURNED'],
   ['products', '/products'], ['product-editor', '/products/p1'], ['product-new', '/products/new'], ['questions', '/questions'],
   ['reports', '/reports'], ...['profit', 'payouts', 'orders', 'products', 'stock', 'ops', 'customers', 'geo'].map(view => [`reports-${view}`, `/reports?view=${view}`]),
   ['jobs', '/jobs'], ...['loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => [`jobs-${tab}`, `/jobs?sekme=${tab}`]),
