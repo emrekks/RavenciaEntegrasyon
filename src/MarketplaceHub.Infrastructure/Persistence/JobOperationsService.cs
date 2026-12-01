@@ -15,11 +15,21 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (since is { } from) query = InWindow(query, from);
         query = OfPlatforms(query, tenantId, platforms);
         // A job that only continues in windows (RETRY_SCHEDULED with SLICE_CONTINUES) is counted apart: it is running, not retrying.
+        // A failed job the owner marked as seen is counted apart too (JobCountView.Acknowledged).
         var groups = await query
-            .GroupBy(x => new { x.Status, x.JobType, Continuing = x.Status == JobStatus.RetryScheduled && x.LastErrorCode == JobExecutionResult.ContinueCode })
-            .Select(group => new { group.Key.Status, group.Key.JobType, group.Key.Continuing, Count = group.Count() })
+            .GroupBy(x => new
+            {
+                x.Status,
+                x.JobType,
+                Continuing = x.Status == JobStatus.RetryScheduled && x.LastErrorCode == JobExecutionResult.ContinueCode,
+                Acknowledged = db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt))
+            })
+            .Select(group => new { group.Key.Status, group.Key.JobType, group.Key.Continuing, group.Key.Acknowledged, Count = group.Count() })
             .ToListAsync(cancellationToken);
-        return groups.Select(group => new JobCountView(group.Continuing ? ContinuingStatus : JobStatusText(group.Status), group.JobType, group.Count)).ToList();
+        return groups
+            .GroupBy(group => (Status: group.Continuing ? ContinuingStatus : JobStatusText(group.Status), group.JobType, Acknowledged: group.Acknowledged && JobAcknowledgements.Acknowledgeable.Contains(group.Status)))
+            .Select(group => new JobCountView(group.Key.Status, group.Key.JobType, group.Sum(item => item.Count), group.Key.Acknowledged))
+            .ToList();
     }
 
     public async Task<IReadOnlyList<JobSummaryView>> ListAsync(Guid tenantId, JobListQuery listQuery, CancellationToken cancellationToken)
@@ -95,6 +105,11 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             query = query.Where(x => wanted.Contains(x.Id));
         }
         if (!string.IsNullOrWhiteSpace(listQuery.Search)) query = MatchingSearch(query, listQuery.Search);
+        if (listQuery.Unseen)
+        {
+            var failed = JobAcknowledgements.Acknowledgeable;
+            query = query.Where(x => !(failed.Contains(x.Status) && db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt))));
+        }
         return OfPlatforms(query, tenantId, listQuery.Platforms);
     }
 
@@ -150,15 +165,24 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         var batchCounts = jobs.GroupBy(job => job.CorrelationId, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
         var platforms = await ConnectionPlatformsAsync(jobs, cancellationToken);
+        var marks = jobIds.Length == 0
+            ? []
+            : await db.IntegrationJobAcknowledgements.AsNoTracking()
+                .Where(mark => mark.TenantId == tenantId && jobIds.Contains(mark.JobId))
+                .ToDictionaryAsync(mark => mark.JobId, cancellationToken);
         return jobs.Select(job =>
         {
             lastAttemptStarts.TryGetValue(job.Id, out var lastAttemptStartedAt);
-            return Summary(
+            var summary = Summary(
                 job,
                 failures.GetValueOrDefault(job.Id),
                 batchCounts.GetValueOrDefault(job.CorrelationId, 1),
                 lastAttemptStarts.ContainsKey(job.Id) ? lastAttemptStartedAt : null,
                 job.ConnectionId is Guid connectionId ? platforms.GetValueOrDefault(connectionId) : null);
+            // A mark holds only while the job is still the failure that was seen (JobAcknowledgements.Holds).
+            return marks.TryGetValue(job.Id, out var mark) && JobAcknowledgements.Holds(job, mark)
+                ? summary with { AcknowledgedAt = mark.AcknowledgedAt, AcknowledgedBy = mark.AcknowledgedByName }
+                : summary;
         }).ToList();
     }
 

@@ -47,6 +47,7 @@ const JobModelGroupRows = lazy(() => import('./JobModelGroupRows'))
 const jobPlatformLabel = (code: string) => code === 'TRENDYOL_EFATURAM' ? platformDisplayNames.TRENDYOL_EFATURAM : marketplacePlatformLabel(code)
 import './jobs-responsive.css'
 import './jobs-sade.css'
+import './job-acknowledgement.css'
 import { viewTabLabel } from '../../shared/view-tabs'
 import { useRememberedTabCounts } from '../../shared/tab-counts'
 import { formatDateTime, formatIstanbul, istanbulDateKey } from '../../shared/format-date'
@@ -57,6 +58,9 @@ import { jobAttemptDuration } from './job-duration'
 import { isContinuingJob, isWaitingJob, queuedWait, jobAttemptOutcome, jobAttemptResultLabel, jobAttemptsText, waitingJobDescription, waitingJobLabel } from './job-waiting'
 import { JobStateGlyph } from './job-state-glyph'
 import { rowJobs } from './job-model-rows'
+import { acknowledgedTitle, errorCounts, isAcknowledgeable, isUnseenFailure } from './job-acknowledgement'
+import { JobAckControl } from './JobAckControl'
+import type { JobAckActions } from './JobModelGroupRows'
 import { useTabSlide } from '../../shared/tab-slide'
 import { useLacksElevatedRole } from '../elevated-role'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
@@ -275,7 +279,7 @@ type JobDetailQueryState = { isLoading: boolean; isError: boolean; data: JobDeta
 type JobActionState = { isPending: boolean; isError: boolean; variables?: { id: string; verb: 'retry' | 'cancel' }; mutate: (variables: { id: string; verb: 'retry' | 'cancel' }) => void }
 type OneTimeInvoiceDeliveryActionState = { isPending: boolean; isError: boolean; mutate: (variables: { id: string; confirmed: boolean; orderNumber: string }) => void }
 
-function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retryable, cancellable, action, oneTimeInvoiceDelivery, onClose, onOpenJob, overDialog = false }: { overDialog?: boolean; selected: JobSummary | undefined; detail: JobDetailQueryState; selectedIsRunning: boolean; elevated: boolean; retryable: boolean | undefined; cancellable: boolean | undefined; action: JobActionState; oneTimeInvoiceDelivery: OneTimeInvoiceDeliveryActionState; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
+function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retryable, cancellable, action, ack, oneTimeInvoiceDelivery, onClose, onOpenJob, overDialog = false }: { overDialog?: boolean; selected: JobSummary | undefined; detail: JobDetailQueryState; selectedIsRunning: boolean; elevated: boolean; retryable: boolean | undefined; cancellable: boolean | undefined; action: JobActionState; ack: JobAckActions; oneTimeInvoiceDelivery: OneTimeInvoiceDeliveryActionState; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
   const [oneTimeDeliveryOpen, setOneTimeDeliveryOpen] = useState(false)
   const [oneTimeDeliveryConfirmed, setOneTimeDeliveryConfirmed] = useState(false)
   // Durdur, İptal Et and Manuel Yeniden Dene change a job at once: each one asks first (scan 25 Nov 2026, D-5).
@@ -325,7 +329,10 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
         {detail.data.scan && <JobScanSummary scan={detail.data.scan} />}
         {job.batchCount > 1 && !isProductLevelJob(job.jobType) ? <section className="jobs-reference-batch-context" aria-labelledby="job-batch-title"><div className="jobs-reference-batch-heading"><div><span className="jobs-reference-section-kicker">Toplu İşlem</span><h3 id="job-batch-title">{job.batchCount} İş · {detail.data.relatedOrders.length} Sipariş</h3></div><span className="jobs-reference-batch-note">Sonuçlar sipariş bazında</span></div><div className="jobs-reference-batch-list">{detail.data.relatedOrders.map(order => <article key={order.orderId}><div><strong>Sipariş #{order.orderNumber}</strong><small>{order.customerName ?? 'Müşteri bilgisi yok'} · {order.lineCount} ürün satırı</small></div><span>{order.cargoProvider ?? 'Kargo bilgisi yok'}</span><b>{statusLabel(order.status)}</b></article>)}{detail.data.relatedOrders.length === 0 && <p>Sipariş bağlantısı bulunamadı.</p>}</div></section> : detail.data.order && <section className="jobs-reference-order-context" aria-labelledby="job-order-context-title"><div><span className="jobs-reference-section-kicker">İlgili Sipariş</span><h3 id="job-order-context-title">Sipariş #{detail.data.order.orderNumber}</h3><p>{detail.data.order.customerName ?? 'Müşteri bilgisi yok'} · {detail.data.order.lineCount} ürün satırı</p></div><div className="jobs-reference-order-facts"><p><small>Dış Sipariş ID</small><strong>{detail.data.order.externalOrderId}</strong></p><p><small>Sipariş Durumu</small><strong>{statusLabel(detail.data.order.status)}</strong></p><p><small>Sipariş Tarihi</small><strong>{formatOptionalJobTime(detail.data.order.orderedAt)}</strong></p><p><small>Sipariş Tutarı</small><strong>{formatMoney(detail.data.order.netAmount, detail.data.order.currency)}</strong></p>{detail.data.order.externalPackageId && <p><small>Paket No</small><strong>{formatPackageLabel(detail.data.order.externalPackageId)}</strong></p>}{detail.data.order.cargoTrackingNumber && <p><small>Kargo Takip No</small><strong>{detail.data.order.cargoTrackingNumber}</strong></p>}</div></section>}
         <section className="jobs-reference-facts-section" aria-labelledby="job-facts-title"><div className="jobs-reference-section-heading"><div><span className="jobs-reference-section-kicker">Kayıt Ayrıntıları</span><h3 id="job-facts-title">Teknik Bilgiler</h3></div><span>İşlemin kimliği ve yürütme zamanları</span></div><div className="job-detail-facts"><p><small>Pazaryeri</small><strong><PlatformSquareMark code={platformCodeFromName(job.marketplace)} name={job.marketplace} size="sm" /> {job.marketplace}</strong></p><p><small>İşlem</small><strong>{jobTypeCode(job.jobType, job.marketplace)}</strong></p><p><small>Dış Kimlik</small><strong>{job.externalId ?? '—'}</strong></p><p><small>Deneme Sayısı</small><strong>{jobAttemptsText(job)}</strong></p>{(job.waitingChecks ?? 0) > 0 && <p><small>Durum Kontrolü</small><strong>{job.waitingChecks}</strong></p>}<p><small>Oluşturulma</small><strong>{formatOptionalJobTime(job.createdAt)}</strong></p><p><small>İlk Çalışma Başlangıcı</small><strong>{formatOptionalJobTime(job.startedAt)}</strong></p><p><small>Son Deneme Başlangıcı</small><strong>{formatOptionalJobTime(job.lastAttemptStartedAt ?? job.startedAt)}</strong></p>{job.status === 'LEASED' && <p><small>Son Worker Sinyali</small><strong>{formatOptionalJobTime(job.heartbeatAt)}</strong></p>}<p><small>Tamamlanma</small><strong>{formatOptionalJobTime(job.completedAt)}</strong></p><p><small>Son Deneme Süresi</small><strong>{jobAttemptDuration(job)}</strong></p><p><small>İlk Hata</small><strong>{formatOptionalJobTime(job.firstFailedAt)}</strong></p><p><small>Son Hata</small><strong>{formatOptionalJobTime(job.lastFailedAt)}</strong></p><p><small>{waiting ? 'Sonraki Kontrol' : 'Sonraki Deneme'}</small><strong>{formatOptionalJobTime(job.nextRetryAt)}</strong></p><p><small>Korelasyon No</small><strong>{job.correlationId}</strong></p></div></section>
-        {elevated && <div className="job-detail-actions">{retryable && <button type="button" disabled={actionPending} onClick={() => void confirmAction(job.id, 'retry')}>Manuel Yeniden Dene</button>}{cancellable && <button type="button" className="secondary" disabled={actionPending} onClick={() => void confirmAction(job.id, 'cancel')}>{actionPending ? selectedIsRunning ? 'Durduruluyor…' : 'İptal Ediliyor…' : selectedIsRunning ? 'Durdur' : 'İptal Et'}</button>}</div>}
+        {isAcknowledgeable(job) && (job.acknowledgedAt || ack.allowed) && <div className="jobs-ack-drawer">{job.acknowledgedAt ? <span className="jobs-ack-chip">{acknowledgedTitle(job)}</span> : <span>Bu hatayı gördüyseniz işaretleyin: iş değişmez ve listede kalır, Genel Bakış’taki hata sayımından çıkar.</span>}{ack.allowed && (job.acknowledgedAt
+          ? <button type="button" className="secondary" disabled={ack.pending} onClick={() => ack.onClear([job.id])}><UiIcon name="undo" size={16} />Geri Al</button>
+          : <button type="button" className="secondary" disabled={ack.pending} onClick={() => ack.onMark([job.id])}><UiIcon name="eye" size={16} />Görüldü Olarak İşaretle</button>)}</div>}
+        {elevated && <div className="job-detail-actions">{retryable &&<button type="button" disabled={actionPending} onClick={() => void confirmAction(job.id, 'retry')}>Manuel Yeniden Dene</button>}{cancellable && <button type="button" className="secondary" disabled={actionPending} onClick={() => void confirmAction(job.id, 'cancel')}>{actionPending ? selectedIsRunning ? 'Durduruluyor…' : 'İptal Ediliyor…' : selectedIsRunning ? 'Durdur' : 'İptal Et'}</button>}</div>}
         {action.isError && actionOnThisJob && <div role="alert" className="error">İşlem güncellenemedi.</div>}
         <section className="jobs-reference-attempts-section" aria-labelledby="job-attempts-title"><div className="jobs-reference-section-heading"><div><span className="jobs-reference-section-kicker">Yürütme Geçmişi</span><h3 id="job-attempts-title">Deneme Geçmişi</h3></div><span>{detail.data.attempts.length} kayıt</span></div><div className="table-wrap"><table><thead><tr><th>#</th><th>Başlangıç</th><th>Sonuç</th><th>Ayrıntı</th></tr></thead><tbody>{detail.data.attempts.map(attempt => <tr key={attempt.attemptNumber} data-outcome={jobAttemptOutcome(attempt).toLowerCase()}><td>{attempt.attemptNumber}</td><td>{formatDateTime(attempt.startedAt)}</td><td>{jobAttemptResultLabel(attempt)}</td><td>{attempt.errorCode ?? '—'}<small>{attempt.errorSummary ?? ''}</small></td></tr>)}{detail.data.attempts.length === 0 && <tr><td colSpan={4}>Henüz deneme yok.</td></tr>}</tbody></table></div></section>
       </div>
@@ -333,8 +340,9 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
   </DialogSurface></div></>
 }
 
-// One job of the list; a colour card inside a model row names its colour and variants instead of the job type.
-function JobListRow({ job, onOpen, card }: { job: JobSummary; onOpen: (id: string) => void; card?: { colour: string; variantCount: number | null | undefined } }) {
+// One job of the list; a colour card inside a model row names its colour and variants instead of the job type. A failed
+// job carries its "Görüldü" control beside its state (JobAckControl).
+function JobListRow({ job, onOpen, card, ack }: { job: JobSummary; onOpen: (id: string) => void; card?: { colour: string; variantCount: number | null | undefined }; ack?: JobAckActions }) {
   const presentation = jobPresentation(job.jobType, job.resource)
   const time = formatJobTime(job.createdAt)
   const typeDescriptionId = `job-type-description-${job.id}`
@@ -343,7 +351,7 @@ function JobListRow({ job, onOpen, card }: { job: JobSummary; onOpen: (id: strin
     <td><div className="jobs-reference-type"><span className="jobs-reference-type-icon" aria-hidden="true"><JobsIcon name={presentation.icon} /></span><span className="jobs-reference-type-content">{card
       ? <><strong>{card.colour}</strong><small>{cardLine || jobSubtitle(job.jobType, job.resource)}</small></>
       : <><strong>{jobTitle(job.jobType, job.marketplace, job.resource)}</strong><small>{jobSubtitle(job.jobType, job.resource)}{job.externalId ? ` · ${job.externalId}` : ''}{job.batchCount > 1 ? ` · ${job.batchCount} kayıt birlikte` : ''}</small></>}<span id={typeDescriptionId} className="jobs-reference-type-tooltip" role="tooltip">{presentation.description}</span></span></div></td>
-    <td><span className={`jobs-reference-status ${jobStateTone(job)}`}><JobStateGlyph tone={jobStateTone(job)} />{jobStateLabel(job)}</span></td>
+    <td><div className="jobs-model-group-state"><span className={`jobs-reference-status ${jobStateTone(job)}`}><JobStateGlyph tone={jobStateTone(job)} />{jobStateLabel(job)}</span>{ack && isAcknowledgeable(job) && <JobAckControl allowed={ack.allowed} pending={ack.pending} unseen={isUnseenFailure(job) ? [job.id] : []} seen={job.acknowledgedAt ? [job.id] : []} seenTitle={acknowledgedTitle(job)} onMark={ack.onMark} onClear={ack.onClear} />}</div></td>
     <td className="jobs-reference-attempt">{jobAttemptsText(job)}</td>
     <td><div className="jobs-reference-time"><strong>{time.time}</strong><small>{time.day} · {isContinuingJob(job) ? 'sıradaki pencere okunuyor' : queuedWait(job) ? queuedWait(job)!.line : job.attemptCount > 0 ? `son deneme ${jobAttemptDuration(job)}` : 'çalışma başlamadı'}</small></div></td>
     <td><span className="jobs-reference-correlation" title={job.correlationId}>{job.correlationId}</span></td>
@@ -382,6 +390,12 @@ export function JobsPage({ me }: { me: Me }) {
   const view = readJobsViewState(searchParams)
   const { category, direction, status, search, timeRange, pageSize, page: pageNumber } = view
   const statusChips = view.chips
+  // The Hata view (and the overview's İncele link, ?durum=hata) lists the failures nobody marked as seen; ?gorulen=goster
+  // ("Tümü") lists the marked ones too. Marked jobs are never hidden anywhere else.
+  const errorView = statusChips.includes('error') || status === 'BLOCKED' || status === 'MANUAL_REVIEW' || status === 'DEAD'
+  const showSeen = searchParams.get('gorulen') === 'goster'
+  const unseenOnly = errorView && !showSeen
+  const setShowSeen = (on: boolean) => setSearchParams(current => { const next = new URLSearchParams(current); if (on) next.set('gorulen', 'goster'); else next.delete('gorulen'); next.delete('sayfa'); return next }, { replace: true })
   const platforms = jobPlatformsFromSearch(searchParams.get('platform'))
   // The server's comma list, or null for every platform; it also keys the list and the counts.
   const platform = platforms.length ? platforms.join(',') : null
@@ -459,8 +473,8 @@ export function JobsPage({ me }: { me: Me }) {
   // 50 jobs per server page, or one screen page when a bigger one is chosen (job-list-query.ts).
   const serverPageSize = jobListServerPageSize(pageSize)
   const list = useInfiniteQuery({
-    queryKey: queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize),
-    queryFn: context => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, after: context.pageParam, platform, limit: serverPageSize, groupBy: 'model' })}`, { signal: context.signal }),
+    queryKey: queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly),
+    queryFn: context => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, after: context.pageParam, platform, limit: serverPageSize, groupBy: 'model', unseen: unseenOnly })}`, { signal: context.signal }),
     initialPageParam: null as string | null,
     getNextPageParam: lastPage => lastPage.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
     placeholderData: keepPreviousData,
@@ -471,14 +485,14 @@ export function JobsPage({ me }: { me: Me }) {
   // With older pages loaded the list itself stops polling; its first page is polled on its own and put in front.
   const loadedServerPages = list.data?.pages.length ?? 0
   const listHead = useQuery({
-    queryKey: queryKeys.jobs('page-head', serverStatus, timeRange, category, direction, platform, serverPageSize),
-    queryFn: ({ signal }) => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, platform, limit: serverPageSize, groupBy: 'model' })}`, { signal }),
+    queryKey: queryKeys.jobs('page-head', serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly),
+    queryFn: ({ signal }) => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, platform, limit: serverPageSize, groupBy: 'model', unseen: unseenOnly })}`, { signal }),
     enabled: loadedServerPages > 1 && !listHidden,
     refetchInterval: jobListHeadPollInterval(loadedServerPages)
   })
   useEffect(() => {
-    if (listHead.data) client.setQueryData<InfiniteData<JobPage, string | null>>(queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize), current => withFreshFirstPage(current, listHead.data))
-  }, [listHead.data, client, serverStatus, timeRange, category, direction, platform, serverPageSize])
+    if (listHead.data) client.setQueryData<InfiniteData<JobPage, string | null>>(queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly), current => withFreshFirstPage(current, listHead.data))
+  }, [listHead.data, client, serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly])
   const detail = useQuery({
     queryKey: queryKeys.job(selectedId),
     queryFn: ({ signal }) => hubPoll<JobDetail>(`/jobs/${selectedId}`, { signal }),
@@ -501,6 +515,22 @@ export function JobsPage({ me }: { me: Me }) {
       setFeedback({ message: failure.message, tone: 'danger', context: { ...(job ? jobNotificationContext(job) : { jobId: variables.id }), title: variables.verb === 'retry' ? 'İşlem Yeniden Denenemedi' : 'İşlem İptal Edilemedi', code: failure.code } })
     }
   })
+  // "Görüldü Olarak İşaretle" / "Geri Al" on failed jobs (a row, a model group's cards, the drawer's job): a mark only.
+  const acknowledge = useMutation({
+    mutationFn: ({ ids, clear }: { ids: string[]; clear: boolean }) => hubApi<ApiAnswer<'postJobsAcknowledgements'> | ApiAnswer<'postJobsAcknowledgementsClear'>>(clear ? '/jobs/acknowledgements/clear' : '/jobs/acknowledgements', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(clear ? 'job-ack-clear' : 'job-ack') }, body: JSON.stringify({ jobIds: ids }) }),
+    onSuccess: async (_result, { ids, clear }) => {
+      const what = ids.length > 1 ? `${ids.length} iş` : 'İş'
+      setFeedback(clear
+        ? { message: `${what} için görüldü işareti kaldırıldı; hata yeniden sayılır.`, tone: 'info', context: { title: 'İşaret Kaldırıldı', operation: 'İşlem Takibi' } }
+        : { message: `${what} görüldü olarak işaretlendi. İşler değişmez ve listede kalır; Genel Bakış’taki hata sayımından çıkar.`, tone: 'success', context: { title: 'Görüldü Olarak İşaretlendi', operation: 'İşlem Takibi' } })
+      await Promise.all([client.invalidateQueries({ queryKey: queryKeys.jobs() }), client.invalidateQueries({ queryKey: queryKeys.dashboard('integration-matrix') }), ...ids.map(id => client.invalidateQueries({ queryKey: queryKeys.job(id) }))])
+    },
+    onError: (error, { clear }) => {
+      const failure = notificationError(error, clear ? 'İşaret kaldırılamadı.' : 'İşler görüldü olarak işaretlenemedi.')
+      setFeedback({ message: failure.message, tone: 'danger', context: { title: clear ? 'İşaret Kaldırılamadı' : 'İşaretlenemedi', code: failure.code, operation: 'İşlem Takibi' } })
+    }
+  })
+  const ackActions: JobAckActions = { allowed: elevated, pending: acknowledge.isPending, onMark: ids => acknowledge.mutate({ ids, clear: false }), onClear: ids => acknowledge.mutate({ ids, clear: true }) }
   const oneTimeInvoiceDelivery = useMutation({
     mutationFn: ({ id, confirmed, orderNumber }: { id: string; confirmed: boolean; orderNumber: string }) => hubApi<ApiAnswer<'postJobsByIdInvoiceDeliveryOnce'>>(`/jobs/${id}/invoice-delivery-once`, {
       method: 'POST',
@@ -600,14 +630,16 @@ export function JobsPage({ me }: { me: Me }) {
   const cancellable = selected && !['SUCCEEDED', 'DEAD', 'CANCELLED'].includes(selected.status)
   const selectedIsRunning = selected?.status === 'LEASED'
   const countRows = useMemo(() => {
-    const rows = serverCounts.data ?? rangeFiltered.flatMap(rowJobs).map(job => ({ status: isContinuingJob(job) ? 'CONTINUING' as const : job.status, jobType: job.jobType, count: 1 }))
+    const rows = serverCounts.data ?? rangeFiltered.flatMap(rowJobs).map(job => ({ status: isContinuingJob(job) ? 'CONTINUING' as const : job.status, jobType: job.jobType, count: 1, acknowledged: Boolean(job.acknowledgedAt) }))
     return direction ? rows.filter(row => jobPresentation(row.jobType).direction === direction) : rows
   }, [serverCounts.data, rangeFiltered, direction])
   const statusSummary = useMemo(() => {
     const summary = { success: 0, running: 0, waiting: 0, error: 0, cancelled: 0 }
-    for (const row of countRows) summary[jobStatusChip(row.status)] += row.count
+    // The Hata count is the failures nobody marked as seen; the marked ones are told apart beside it.
+    for (const row of countRows) if (!(row.acknowledged && jobStatusChip(row.status) === 'error')) summary[jobStatusChip(row.status)] += row.count
     return summary
   }, [countRows])
+  const seenErrors = useMemo(() => errorCounts(countRows).seen, [countRows])
   const [successCount, runningCount, waitingCount, errorCount] = useRememberedTabCounts('İşlem durum özeti', (['success', 'running', 'waiting', 'error'] as const).map(key => ({ value: key, count: list.isLoading ? undefined : statusSummary[key] })))
   const categoryCounts = useMemo(() => new Map(jobCategoryTabs.map(tab => [tab.key, countRows.reduce((total, row) => total + (tab.match(row.jobType) ? row.count : 0), 0)])), [countRows])
   const refreshJobs = () => {
@@ -646,7 +678,9 @@ export function JobsPage({ me }: { me: Me }) {
           <span {...statusChipProps('success')}><JobStateGlyph tone="success" />Başarılı <strong>{successCount.count ?? 0}</strong></span>
           <span {...statusChipProps('running')}><JobStateGlyph tone="running" />Çalışıyor <strong>{runningCount.count ?? 0}</strong></span>
           <span {...statusChipProps('waiting')}><JobStateGlyph tone="waiting" />Bekliyor <strong>{waitingCount.count ?? 0}</strong></span>
-          <span {...statusChipProps('error')}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong></span>
+          <span {...statusChipProps('error')} title={seenErrors ? `Görülmemiş hatalar; ${seenErrors} hata görüldü olarak işaretli` : undefined}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong>{seenErrors > 0 && <small className="jobs-ack-count">+{seenErrors} Görüldü</small>}</span>
+          {/* The Hata view lists the unseen failures ("Görülmemiş Hatalar"); this switch adds the marked ones ("Tümü"). */}
+          {errorView && <button type="button" className={`jobs-ack-view${showSeen ? ' is-on' : ''}`} aria-pressed={showSeen} title={showSeen ? 'Görüldü işaretli hatalar da listeleniyor; yalnız görülmemiş hataları listelemek için basın.' : 'Yalnız görülmemiş hatalar listeleniyor; görüldü işaretli hataları da listelemek için basın.'} onClick={() => setShowSeen(!showSeen)}><UiIcon name="eye" size={14} />Görülenler</button>}
           {/* Always shown like the others: appearing once the counts arrive pushed the table down on phones. */}
           <span {...statusChipProps('cancelled')}><JobStateGlyph tone="cancelled" />İptal <strong>{statusSummary.cancelled}</strong></span>
         </div>
@@ -659,15 +693,15 @@ export function JobsPage({ me }: { me: Me }) {
         <div className="jobs-reference-table-scroll"><table className="jobs-reference-table"><thead><tr><th>İşlem Türü</th><th>Durum</th><th>Deneme</th><th>Zaman</th><th>Correlation ID</th></tr></thead><tbody>
           {pageJobs.map(row => row.modelGroup
             // Until the model row's code arrives, its newest job shows as a plain row.
-            ? <Suspense key={row.modelGroup.key} fallback={<JobListRow job={row} onOpen={setSelectedId} />}><JobModelGroupRows group={row.modelGroup} open={openGroups.has(row.modelGroup.key)} onToggle={toggleGroup} title={jobTitle(row.jobType, row.marketplace, row.resource)} attempts={jobAttemptsText(row)} time={formatJobTime(row.createdAt)} correlationId={row.correlationId} renderCard={(job, colour, variantCount) => <JobListRow key={job.id} job={job as JobSummary} onOpen={setSelectedId} card={{ colour, variantCount }} />} /></Suspense>
-            : <JobListRow key={row.id} job={row} onOpen={setSelectedId} />)}
+            ? <Suspense key={row.modelGroup.key} fallback={<JobListRow job={row} onOpen={setSelectedId} />}><JobModelGroupRows group={row.modelGroup} open={openGroups.has(row.modelGroup.key)} onToggle={toggleGroup} title={jobTitle(row.jobType, row.marketplace, row.resource)} attempts={jobAttemptsText(row)} time={formatJobTime(row.createdAt)} correlationId={row.correlationId} ack={ackActions} renderCard={(job, colour, variantCount) => <JobListRow key={job.id} job={job as JobSummary} onOpen={setSelectedId} card={{ colour, variantCount }} ack={ackActions} />} /></Suspense>
+            : <JobListRow key={row.id} job={row} onOpen={setSelectedId} ack={ackActions} />)}
           {filtered.length === 0 && <tr><td className="jobs-reference-empty" colSpan={5}><ListEmptyState icon="jobs" noun="İşlem" hasActiveFilters={cardFilterCount > 0 || search.trim() !== '' || statusChips.length > 0 || moreOnServer} onClear={clearFilters} filteredHint={moreOnServer ? 'Yüklenen kayıtlarda eşleşen işlem yok. Daha eski işlemler için Daha Fazla Yükle’ye basın.' : 'Seçili kategori ve filtrelerle eşleşen işlem yok.'} emptyHint="Pazaryeriyle yapılan okuma ve gönderim işleri burada listelenir." /></td></tr>}
         </tbody></table></div>
         {(filtered.length > 0 || moreOnServer) && <div className="jobs-reference-pagination"><strong>{moreOnServer ? `${filtered.length.toLocaleString('tr-TR')} kayıt yüklendi, daha eskileri var` : `Toplam ${filtered.length.toLocaleString('tr-TR')} kayıt`}{filteredJobCount > filtered.length ? ` (${filteredJobCount.toLocaleString('tr-TR')} iş)` : ''}</strong><div className="jobs-reference-pagination-actions">{moreOnServer && <Button variant="secondary" className="jobs-reference-load-more" loading={list.isFetchingNextPage} onClick={() => void loadMoreJobs()}>Daha Fazla Yükle</Button>}<Pagination className="jobs-reference-page-controls" page={currentPage} totalPages={totalPages} hasNext={currentPage < totalPages || moreOnServer} disabled={list.isFetchingNextPage} onPageChange={setPageNumber} onPrevious={() => setPageNumber(value => Math.max(1, value - 1))} onNext={goToNextPage} /></div></div>}
       </>}
       </>}
     </div>
-     {selectedId && <JobDetailDrawer key={selectedId} selected={selected} detail={detail} selectedIsRunning={Boolean(selectedIsRunning)} elevated={elevated} retryable={retryable} cancellable={cancellable} action={action} oneTimeInvoiceDelivery={oneTimeInvoiceDelivery} overDialog={jobOverDialog} onClose={() => { setSelectedId(null); setJobOverDialog(false) }} onOpenJob={setSelectedId} />}
+     {selectedId && <JobDetailDrawer key={selectedId} selected={selected} detail={detail} selectedIsRunning={Boolean(selectedIsRunning)} elevated={elevated} retryable={retryable} cancellable={cancellable} action={action} ack={ackActions} oneTimeInvoiceDelivery={oneTimeInvoiceDelivery} overDialog={jobOverDialog} onClose={() => { setSelectedId(null); setJobOverDialog(false) }} onOpenJob={setSelectedId} />}
      {feedback && <NoticeToast key={`${feedback.tone}:${feedback.message}`} kind={feedback.tone === 'danger' ? 'error' : feedback.tone} title={feedback.context?.title} message={feedback.message} onClose={() => setFeedback(null)} durationMs={5500} />}
   </section>
 }

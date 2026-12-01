@@ -7469,77 +7469,6 @@
         }
       }
     },
-    "/api/v1/dashboard/integration-acknowledgements": {
-      "post": {
-        "tags": [
-          "dashboard"
-        ],
-        "operationId": "postDashboardIntegrationAcknowledgements",
-        "parameters": [
-          {
-            "name": "X-CSRF-TOKEN",
-            "in": "header",
-            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DashboardIntegrationAcknowledgeCommand"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DashboardIntegrationAcknowledgeResult"
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/BadRequest"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthenticated"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "409": {
-            "$ref": "#/components/responses/Conflict"
-          },
-          "422": {
-            "$ref": "#/components/responses/UnprocessableContent"
-          },
-          "429": {
-            "$ref": "#/components/responses/TooManyRequests"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        }
-      }
-    },
     "/api/v1/dashboard/integration-matrix": {
       "get": {
         "tags": [
@@ -11721,6 +11650,148 @@
         }
       }
     },
+    "/api/v1/jobs/acknowledgements": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "operationId": "postJobsAcknowledgements",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobAcknowledgeCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAcknowledgeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/acknowledgements/clear": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "operationId": "postJobsAcknowledgementsClear",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobAcknowledgeCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobAcknowledgeClearResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/jobs/attention": {
       "get": {
         "tags": [
@@ -12192,6 +12263,13 @@
             "in": "query",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "unseen",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -29788,83 +29866,6 @@
           }
         }
       },
-      "DashboardIntegrationAcknowledgeCommand": {
-        "required": [
-          "connectionId"
-        ],
-        "type": "object",
-        "properties": {
-          "connectionId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "items": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/DashboardIntegrationAcknowledgeItem"
-            }
-          }
-        }
-      },
-      "DashboardIntegrationAcknowledgeItem": {
-        "required": [
-          "flow",
-          "upTo"
-        ],
-        "type": "object",
-        "properties": {
-          "flow": {
-            "type": "string"
-          },
-          "upTo": {
-            "type": "string",
-            "format": "date-time"
-          }
-        }
-      },
-      "DashboardIntegrationAcknowledgementView": {
-        "required": [
-          "upTo",
-          "at"
-        ],
-        "type": "object",
-        "properties": {
-          "upTo": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "by": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
-      "DashboardIntegrationAcknowledgeResult": {
-        "required": [
-          "acknowledged",
-          "unchanged"
-        ],
-        "type": "object",
-        "properties": {
-          "acknowledged": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "unchanged": {
-            "type": "integer",
-            "format": "int32"
-          }
-        }
-      },
       "DashboardIntegrationCellView": {
         "required": [
           "state"
@@ -29887,23 +29888,6 @@
               "string"
             ],
             "format": "date-time"
-          },
-          "lastFailureAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "acknowledged": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/DashboardIntegrationAcknowledgementView"
-              }
-            ]
           }
         }
       },
@@ -32847,6 +32831,55 @@
           }
         }
       },
+      "JobAcknowledgeClearResult": {
+        "required": [
+          "cleared"
+        ],
+        "type": "object",
+        "properties": {
+          "cleared": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "JobAcknowledgeCommand": {
+        "type": "object",
+        "properties": {
+          "jobIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "JobAcknowledgeResult": {
+        "required": [
+          "marked",
+          "unchanged",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "marked": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchanged": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "JobAttemptDetailView": {
         "required": [
           "attemptNumber",
@@ -33236,7 +33269,8 @@
         "required": [
           "status",
           "jobType",
-          "count"
+          "count",
+          "acknowledged"
         ],
         "type": "object",
         "properties": {
@@ -33249,6 +33283,10 @@
           "count": {
             "type": "integer",
             "format": "int32"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -34209,6 +34247,19 @@
               {
                 "$ref": "#/components/schemas/JobModelGroupView"
               }
+            ]
+          },
+          "acknowledgedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "acknowledgedBy": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }

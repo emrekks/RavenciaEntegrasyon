@@ -36,6 +36,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ExternalEffectRecord> ExternalEffectRecords => Set<ExternalEffectRecord>();
     public DbSet<PriceStockSendLog> PriceStockSendLogs => Set<PriceStockSendLog>();
     public DbSet<IntegrationFailureAcknowledgement> IntegrationFailureAcknowledgements => Set<IntegrationFailureAcknowledgement>();
+    public DbSet<IntegrationJobAcknowledgement> IntegrationJobAcknowledgements => Set<IntegrationJobAcknowledgement>();
     public DbSet<FullStockReconcileRun> FullStockReconcileRuns => Set<FullStockReconcileRun>();
     public DbSet<FullStockReconcileSchedule> FullStockReconcileSchedules => Set<FullStockReconcileSchedule>();
     public DbSet<ProductChangeEntry> ProductChangeEntries => Set<ProductChangeEntry>();
@@ -893,6 +894,16 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.Flow).HasMaxLength(16); entity.Property(x => x.AcknowledgedByName).HasMaxLength(160);
             // One mark per connection and flow; a later mark moves it forward.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.Flow }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<IntegrationJobAcknowledgement>(entity =>
+        {
+            entity.ToTable("job_acknowledgements", "integration"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.AcknowledgedByName).HasMaxLength(160);
+            // One mark per job; it goes with its job (the retention, a reset or a connection's deletion removing it).
+            entity.HasIndex(x => x.JobId).IsUnique();
+            entity.HasIndex(x => x.TenantId);
+            entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<FullStockReconcileRun>(entity =>

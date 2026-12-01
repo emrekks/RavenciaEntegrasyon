@@ -203,8 +203,6 @@ export const returns = [
     id: 'r-2002', platformCode: 'HEPSIBURADA', externalClaimId: 'HBR-77100001', orderNumber: '4280000001', status: 'ACTION_REQUIRED', rawStatus: 'AwaitingPreApproval',
     reasonCode: 'Ürünü almaktan vazgeçtim / beğenmedim', reasonText: 'Rengi fotoğraftakinden daha koyu geldi.', actionDueAt: '2026-10-23 17:00', estimated: true,
     customer: 'Oğuzhan Polat', orderedAt: '2026-10-09 20:44', cargo: SENDEO, tracking: 'SND2026101700981', packageNumber: '5430000002', discount: 40,
-    // Before the refund Hepsiburada's line gives merchantUnitPrice, hbDiscount and unitPrice (sale, discount, invoiced).
-    amounts: { saleAmount: 1899.9, discountAmount: 40, invoicedAmount: 1859.9, refundAmount: null },
     lines: [line('r-2002-l1', { sku: 'RVE-MNT-0148-HAK-L', barcode: '0RVE01480L', title: 'Erkek Şişme Mont', price: 1899.9, vat: 20, raw: 'AwaitingPreApproval', model: 'RVE-MNT-0148', options: 'Renk: Haki | Beden: L' })]
   }),
   claim({
@@ -354,8 +352,7 @@ function revenueSeries({ url }) {
   return points
 }
 
-// A cell in error carries the time of its newest failure (lastFailureAt), what "Görüldü Olarak İşaretle" marks as seen.
-const cell = (state, lastSuccessAt, lastProblemAt = null) => ({ state, lastSuccessAt: lastSuccessAt ? ist(lastSuccessAt) : null, lastProblemAt: lastProblemAt ? ist(lastProblemAt) : null, lastFailureAt: state === 'bad' && lastProblemAt ? ist(lastProblemAt) : null, acknowledged: null })
+const cell = (state, lastSuccessAt, lastProblemAt = null) => ({ state, lastSuccessAt: lastSuccessAt ? ist(lastSuccessAt) : null, lastProblemAt: lastProblemAt ? ist(lastProblemAt) : null })
 const integrationMatrix = [
   { connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Ravencia Moda Trendyol', externalStoreId: '784512', status: 'ACTIVE', issue: null, cells: {
     orders: cell('ok', '2026-10-20 09:28'), products: cell('ok', '2026-10-20 09:02'), stock: cell('ok', '2026-10-20 09:25'), price: cell('ok', '2026-10-20 08:47'), returns: cell('ok', '2026-10-20 09:12'), invoices: cell('ok', '2026-10-20 09:15') } },
