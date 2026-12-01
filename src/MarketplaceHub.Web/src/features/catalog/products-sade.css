@@ -317,10 +317,14 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pbulk .rr-lbl-short { display: inline; }
 }
 /* Wide screens: the select-all box in the head lines up with the row boxes (the head cell had 4px more padding) and the
-   stock value sits in the middle of its column like its heading. */
+   stock value sits in the middle of its column like its heading. Above 1024 px the quick buttons are centred by offset, not by auto margins: when a price is wider than
+   its cell the auto margins fall back to 0 and the button ran out of the cell on the right only. */
 @media (min-width: 761px) {
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl thead th:first-child { padding-left: 12px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl td.rr-mid > .rr-qbtn { margin-inline: auto; }
+}
+@media (min-width: 1025px) {
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl td.rr-mid > .rr-qbtn { width: max-content; margin-inline: 0; left: 50%; translate: -50% 0; }
 }
 /* the actions button sits in the middle of its column, over Düzenle */
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl .rr-actcell { align-items: center; justify-items: center; }
