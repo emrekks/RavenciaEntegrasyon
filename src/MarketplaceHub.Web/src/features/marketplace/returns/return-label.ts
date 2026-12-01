@@ -1,5 +1,5 @@
 import { cargoLabel } from '../../../shared/components'
-import { formatPackageLabel } from '../../../shared/package-label'
+import { formatPackageLabel, isVirtualPackage } from '../../../shared/package-label'
 import { statusLabel } from '../../../shared/status-labels'
 import { titleTr } from '../../../shared/ui/rr-components'
 import { displayOrderNumber, productLineQuantity, returnPlatformName, type OrderLine } from '../shared'
@@ -31,7 +31,7 @@ export function returnLabelContent(item: ReturnLabelSource, lines: OrderLine[]) 
       ['Müşteri', item.customerName || '—'],
       ['Kargo Firması', cargoLabel(item.cargoProviderName)],
       ['Kargo Takip No', trackingNumber || 'Henüz İletilmedi'],
-      ['Paket No', packageLabel || '—']
+      ...(isVirtualPackage(item.packageNumber) ? [] : [['Paket No', packageLabel || '—']])
     ] as Array<[string, string]>,
     barcodeValue,
     products: lines.map(line => ({ key: line.id, text: `${line.title} · ${productLineQuantity(line)} adet${line.sku ? ` · ${line.sku}` : ''}` }))

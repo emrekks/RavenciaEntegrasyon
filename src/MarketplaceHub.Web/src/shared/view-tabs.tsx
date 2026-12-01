@@ -66,8 +66,10 @@ export function ViewTabIcon({ name }: { name: ViewTabIconName }) {
 
 // Shorthand for a Tabs item: the label with its icon in front. A text label keeps the width of its selected (heavier)
 // weight, so picking a tab does not nudge the tabs after it.
-export function viewTabLabel(name: ViewTabIconName, label: ReactNode) {
-  return <><ViewTabIcon name={name} />{typeof label === 'string' ? <span className="rv-tab-text" data-text={label}>{label}</span> : label}</>
+// A tab may carry a shorter label: the row shows it only in its last look (is-short-labels), before the last tabs go to Diğer.
+export function viewTabLabel(name: ViewTabIconName, label: ReactNode, short?: string) {
+  if (typeof label !== 'string') return <><ViewTabIcon name={name} />{label}</>
+  return <><ViewTabIcon name={name} /><span className={short ? 'rv-tab-text rv-tab-full' : 'rv-tab-text'} data-text={label}>{label}</span>{short && <span className="rv-tab-text rv-tab-short" data-text={short}>{short}</span>}</>
 }
 
 type ViewTabItem = { value: string; label: ReactNode; count?: ReactNode; countTone?: 'warn' }
@@ -87,7 +89,7 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
   const [moved, setMoved] = useState<string[]>([])
   // true while the row shows every tab (and the Diğer button) so the layout effect can read their widths.
   const [measuring, setMeasuring] = useState(true)
-  // 0 normal, 1 compact, 2 compact without icons (see the measuring pass).
+  // 0 normal, 1 compact, 2 compact without icons, 3 shorter labels where a tab has one (see the measuring pass).
   const [look, setLook] = useState(0)
   const row = useRef<HTMLDivElement>(null)
   // On phones every tab stays in one strip that scrolls sideways; the Diğer menu is for wider screens.
@@ -125,6 +127,7 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
     const read = (stage: number) => {
       element.classList.toggle('is-compact', stage >= 1)
       element.classList.toggle('is-no-icons', stage >= 2)
+      element.classList.toggle('is-short-labels', stage >= 3)
       const buttons = Array.from(element.children).filter(child => child.getAttribute('role') === 'tab') as HTMLElement[]
       const moreButton = buttons.find(button => button.classList.contains('rv-view-tabs-more'))
       const widths = buttons.filter(button => button !== moreButton).map(button => button.getBoundingClientRect().width)
@@ -139,7 +142,7 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
     const naturalNeed = (reading: ReturnType<typeof read>, indexes: number[]) => indexes.reduce((sum, index) => sum + (reading.widths[index] ?? 0), 0) + reading.gap * Math.max(0, indexes.length - 1)
     let chosen = 0
     let reading = read(0)
-    while (naturalNeed(reading, everyIndex) > available + 1 && chosen < 2) { chosen += 1; reading = read(chosen) }
+    while (naturalNeed(reading, everyIndex) > available + 1 && chosen < (element.querySelector('.rv-tab-short') ? 3 : 2)) { chosen += 1; reading = read(chosen) }
     let next: string[] = []
     if (naturalNeed(reading, everyIndex) > available + 1) {
       let kept = 1
@@ -206,7 +209,7 @@ export function ViewTabsWithMore({ items: givenItems, value, onChange, ariaLabel
   }
   // The tabs inside take focus (roving tabindex); the tablist only listens for their arrow keys.
   // eslint-disable-next-line jsx-a11y/interactive-supports-focus
-  return <div ref={row} onKeyDown={onKeyDown} className={['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', !phone && look >= 1 ? 'is-compact' : '', !phone && look >= 2 ? 'is-no-icons' : '', className].filter(Boolean).join(' ')} role="tablist" aria-label={ariaLabel}>
+  return <div ref={row} onKeyDown={onKeyDown} className={['rv-tabs', 'rv-view-tabs', phone ? 'is-strip' : '', !phone && look >= 1 ? 'is-compact' : '', !phone && look >= 2 ? 'is-no-icons' : '', !phone && look >= 3 ? 'is-short-labels' : '', className].filter(Boolean).join(' ')} role="tablist" aria-label={ariaLabel}>
     {main.map(tab)}
     {(extra.length > 0 || (measuring && !phone)) && <button ref={trigger} type="button" role="tab" aria-selected={Boolean(selectedExtra)} aria-haspopup="menu" aria-expanded={open} tabIndex={selectedExtra ? 0 : -1} className={`rv-view-tabs-more${selectedExtra ? ' is-active' : ''}`} onClick={() => setOpen(current => !current)}>
       {selectedExtra ? <><span className="rv-tab-label">{selectedExtra.label}</span>{selectedExtra.count !== undefined && <span className="rv-tab-count">{selectedExtra.count}</span>}</> : <span className="rv-tab-label"><ViewTabIcon name="more" />Diğer{extra.some(item => item.countTone === 'warn') && <i className="rv-view-tabs-dot" role="img" aria-label="Dikkat gerektiren sekme var" />}</span>}

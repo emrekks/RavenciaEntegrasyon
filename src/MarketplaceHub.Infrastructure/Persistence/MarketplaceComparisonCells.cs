@@ -45,8 +45,8 @@ public static class MarketplaceComparisonCells
 
     public static MarketplaceComparisonCell Compare(string platformCode, string field, Panel panel, RemoteCatalogProduct product, RemoteCatalogVariant variant) => field switch
     {
-        MarketplaceComparisonFields.SalePrice => Numbers(field, panel.SalePrice, variant.SalePrice, 2),
-        MarketplaceComparisonFields.ListPrice => Numbers(field, panel.ListPrice, platformCode == "SHOPIFY" ? variant.ListPrice ?? variant.SalePrice : variant.ListPrice, 2),
+        MarketplaceComparisonFields.SalePrice => Numbers(field, panel.SalePrice, Price(variant.SalePrice), 2),
+        MarketplaceComparisonFields.ListPrice => Numbers(field, panel.ListPrice, Price(platformCode == "SHOPIFY" ? variant.ListPrice ?? variant.SalePrice : variant.ListPrice), 2),
         MarketplaceComparisonFields.Barcode => Codes(field, panel.Barcode, variant.Barcode),
         MarketplaceComparisonFields.StockCode => Codes(field, panel.Sku, variant.Sku),
         MarketplaceComparisonFields.SaleState => SaleState(panel.OfferActive, variant),
@@ -60,6 +60,10 @@ public static class MarketplaceComparisonCells
         MarketplaceComparisonFields.Description => Texts(field, panel.Description, product.Description, html: true),
         _ => Unknown(field, MarketplaceComparisonFields.UnavailableText)
     };
+
+    // A price the answer gave as 0 is not a price (live, 2 Dec 2026: 46 Hepsiburada listings read with 0 against panel
+    // prices of hundreds): unknown, never compared as 0.
+    private static decimal? Price(decimal? value) => value is > 0 ? value : null;
 
     // A row's outcome over its cells: a difference first, then an unknown, else the same.
     public static string RowOutcome(IReadOnlyCollection<MarketplaceComparisonCell> cells) =>

@@ -54,7 +54,7 @@ export function linkRevocationNote(item: Pick<InvoiceLinkRevocation, 'status'>):
 }
 
 export function linkRevocationConfirmCopy(item: InvoiceLinkRevocation, invoiceNumber: string | null) {
-  const packageName = item.packageNumber ? `${formatPackageLabel(item.packageNumber)} numaralı paketteki` : 'paketteki'
+  const packageName = formatPackageLabel(item.packageNumber) ? `${formatPackageLabel(item.packageNumber)} numaralı paketteki` : 'paketteki'
   const invoice = invoiceNumber?.trim() ? `${invoiceNumber.trim()} numaralı faturanın` : 'faturanın'
   if (item.mode === 'AUTOMATIC') return {
     title: 'Fatura Linkini Kaldır',

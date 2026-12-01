@@ -163,8 +163,10 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   })
 
   it('shows all seven tabs in the row, in order, with no Diğer when they fit', () => {
-    const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
-    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Fatura Bekleyen', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptaller', 'İadeler'])
+    const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"] .rv-tab-text:not(.rv-tab-short)')].map(text => text.textContent ?? '')
+    expect(labels).toEqual(['Tümü', 'İncelenecekler', 'Fatura Bekleyen', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptaller', 'İadeler'])
+    // The two long labels carry a shorter one the row shows only when nothing else makes the seven tabs fit.
+    expect([...container.querySelectorAll('.invoice-reference-tabs .rv-tab-short')].map(text => text.textContent)).toEqual(['Faturalandı', 'Süresi Yaklaşan'])
     expect(container.querySelector('.invoice-reference-tabs .rv-view-tabs-more')).toBeNull()
   })
 
@@ -405,6 +407,23 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(apiState.reconcileRequests).toEqual(['/invoice-workspace/orders/order-3/reconcile-jobs'])
     expect(apiState.orderSyncRequests).toEqual([])
     expect(apiState.pageRequests.length).toBeGreaterThan(pageReads)
+  })
+
+  // 2 Dec 2026: a marketplace without a package number (Pazarama, PttAVM) keeps the internal key order:<number>; its Paket No
+  // line is left out, a real package number is shown as it is.
+  it('hides the Paket No line for a virtual order: key and shows a real package number', async () => {
+    invoiceFixtures.push({ ...invoiceFixtures[2], id: 'inv-5', orderId: 'order-5', packageId: 'pazarama-package-5', orderNumber: 'PZ-739518832', externalPackageNumber: 'order:PZ-739518832' } as typeof invoiceFixtures[number])
+    invoiceFixtures.push({ ...invoiceFixtures[2], id: 'inv-6', orderId: 'order-6', packageId: 'n11-package-6', orderNumber: 'N11-7001', externalPackageNumber: '3280000009' } as typeof invoiceFixtures[number])
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const rows = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
+      const virtual = rows.find(item => item.textContent?.includes('PZ-739518832'))!
+      const real = rows.find(item => item.textContent?.includes('N11-7001'))!
+      expect(virtual.querySelector('.invoice-package-no')).toBeNull()
+      expect(virtual.textContent).not.toContain('order:')
+      expect(real.querySelector('.invoice-package-no')?.textContent).toBe('3280000009')
+    } finally { invoiceFixtures.length = 3 }
   })
 
   // G-4 (29 Oct 2026): n11, Pazarama and PTT AVM report no invoice state, so the same menu item sets it by hand and

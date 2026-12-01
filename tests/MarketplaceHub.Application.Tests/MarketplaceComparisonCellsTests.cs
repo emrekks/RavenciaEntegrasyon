@@ -89,6 +89,17 @@ public sealed class MarketplaceComparisonCellsTests
     }
 
     [Fact]
+    public void A_price_read_as_zero_is_unknown_and_a_read_finding_almost_nothing_is_flagged()
+    {
+        var zero = Cell(MarketplaceComparisonFields.SalePrice, variant: Variant() with { SalePrice = 0m });
+        Assert.Equal((MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonNotes.NoMarketplaceValue), (zero.Outcome, zero.Note));
+        // Live PTT AVM, 2 Dec 2026: 20 of 3,020 linked variants found.
+        Assert.Contains("güvenilir değil", MarketplaceComparisonPolicy.LowMatchWarning(20, 3020));
+        Assert.Null(MarketplaceComparisonPolicy.LowMatchWarning(20, 100));
+        Assert.Null(MarketplaceComparisonPolicy.LowMatchWarning(1, 10));
+    }
+
+    [Fact]
     public void A_row_is_different_when_one_field_differs_and_names_the_fields()
     {
         var cells = new[]

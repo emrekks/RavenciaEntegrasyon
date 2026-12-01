@@ -93,6 +93,16 @@ public static class MarketplaceComparisonPolicy
             .Where(part => part.Length == 2)
             .Select(part => new KeyValuePair<string, string>(part[0], part[1])));
 
+    // A complete read that found under a fifth of the linked variants (at least 20 linked): its result is not to be
+    // trusted (a read or matching fault, never thousands of quietly "missing" listings). Null when the share is plausible.
+    public const int LowMatchMinimumLinked = 20;
+    public const decimal LowMatchShare = 0.2m;
+
+    public static string? LowMatchWarning(int found, int linked) =>
+        linked >= LowMatchMinimumLinked && found < linked * LowMatchShare
+            ? $"Sonuç güvenilir değil: bağlı {linked:N0} varyantın yalnız {Math.Max(found, 0):N0} tanesi okumada bulundu (%{Math.Round(100m * Math.Max(found, 0) / linked):0}). Eşleştirme ya da okuma hatası olabilir; \"Pazaryerinde Yok\" satırlarını bu yüzden düzeltmeyin."
+            : null;
+
     // The state of a variant whose only listing is not live: the approval state the marketplace named, never a guess.
     public static string NotApprovedNote(string? approvalStatus, string? rejectionReason) => approvalStatus switch
     {
@@ -243,6 +253,7 @@ public static class MarketplaceComparisonNotes
     public const string NoLink = "Panelde eşleşen varyant yok";
     public const string NotListed = "Bağlı, ama okumada pazaryerinde görülmedi";
     public const string PendingApproval = "Onay Bekliyor";
+    public const string PttModelValuesOnly = "PTT AVM bu modelin renk ve bedenlerini ayrı listeliyor: model pazaryerinde var, varyant başına stok ve fiyat okunamıyor";
     public const string Rejected = "Reddedildi";
     public const string ApprovalUnknown = "Onaylanmamış ilan; pazaryeri onay durumunu belirtmedi";
     public const string LinkSkipped = "Bağ pazaryerinde bulunamadı/reddedildi: stok gönderimi bu ilanı atlıyor";

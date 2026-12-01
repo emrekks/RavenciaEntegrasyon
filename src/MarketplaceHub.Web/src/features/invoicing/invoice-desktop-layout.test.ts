@@ -44,8 +44,8 @@ describe('Faturalar desktop table keeps its 23 Nov cells', () => {
     expect(base?.body).toMatch(/display:\s*none/)
   })
 
-  it('the desktop column grid (from 1025 px): order column capped at 240 px, the other columns share the rest by weight', () => {
-    const rule = bodies(read('./invoices-sade.css')).find(item => item.body.includes('minmax(190px, 240px) minmax(130px, 1fr) minmax(144px, .8fr)'))
+  it('the desktop column grid (from 1025 px): order column capped at 200 px, Fatura Durumu the widest of the rest', () => {
+    const rule = bodies(read('./invoices-sade.css')).find(item => item.body.includes('minmax(190px, 200px) minmax(120px, 1fr) minmax(144px, .8fr)'))
     expect(rule?.media.join(' ')).toMatch(/min-width:\s*1025px/)
   })
 
