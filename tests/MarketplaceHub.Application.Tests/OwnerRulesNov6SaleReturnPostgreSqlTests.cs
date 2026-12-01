@@ -174,6 +174,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             Assert.Equal((InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, 422), (draft.Error?.Code, draft.Error?.Status));
             var item = Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED"), CancellationToken.None)).Items);
             Assert.Equal(225m, item.Amount);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, item.IssueBlockCode);
             Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
         }
         finally
@@ -200,6 +201,9 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
                 new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Error?.Code);
             Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, (await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-pcan-discount", CancellationToken.None)).Error?.Code);
+            // Fatura Bekleyen says why before anyone tries, and no record was created for it.
+            var row = Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED"), CancellationToken.None)).Items);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, row.IssueBlockCode);
             Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
         }
         finally
@@ -244,6 +248,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             Assert.Equal([1m, 0m], item.Lines!.OrderByDescending(line => line.UnitPrice).Select(line => line.ReturnedQuantity));
             // The amount column shows what the invoice will carry: the kept units' total, not the order's 250.
             Assert.Equal(150m, item.Amount);
+            Assert.Null(item.IssueBlockCode);
 
             var draft = await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "nov6-partial", CancellationToken.None);

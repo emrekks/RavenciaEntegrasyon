@@ -580,7 +580,10 @@ public sealed record InvoiceWorkspaceItemView(
     // KISMI_IPTAL with none; null without returns or while unknown.
     string? ReturnChip = null,
     // The owner moved the order to İadeler by hand ("İadeler'e Taşı"; "Geri Al" takes it back).
-    bool MovedToReturns = false);
+    bool MovedToReturns = false,
+    // Why the row cannot be invoiced as it stands, before anyone tries (review 1 Dec 2026): INVOICE_DISCOUNT_NOT_ALLOCATABLE
+    // when cancelled or returned units must leave totals holding a discount no line explains; null otherwise.
+    string? IssueBlockCode = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,

@@ -32414,6 +32414,12 @@
           "movedToReturns": {
             "type": "boolean",
             "default": false
+          },
+          "issueBlockCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

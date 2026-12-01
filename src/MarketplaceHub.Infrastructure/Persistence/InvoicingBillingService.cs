@@ -1104,7 +1104,10 @@ public sealed partial class InvoicingBillingService(
                         && deliveryRetries.GetValueOrDefault(candidate.Invoice.Id)?.View is { State: not "IN_PROGRESS" }),
                 InvoiceNoInvoiceDuePolicy.Wire(candidate.NoInvoiceDue),
                 candidate.OrderClass.ReturnChip,
-                candidate.OrderClass.MovedToReturns);
+                candidate.OrderClass.MovedToReturns,
+                candidate.Invoice is null && !HasMarketplaceInvoiceObservation(candidate) && keptShares.TryGetValue(candidate.Order.Id, out var check)
+                    && (saleReturnScope == "PARTIAL" ? check.ReturnUnverifiable : check.CancelUnverifiable)
+                    ? InvoiceSaleReturnPolicy.DiscountNotAllocatableCode : null);
         }).ToList();
     }
 
@@ -1115,13 +1118,13 @@ public sealed partial class InvoicingBillingService(
     // The share of the order's amount a row shows (owner, 1 Dec 2026: cancelled units are left out of the total; owner,
     // 6 Nov 2026: so are the returned units of an order not invoiced yet). WithoutCancelled: without the cancelled units;
     // WithReturns: without the returned units too. A fully cancelled order keeps its amount (what was sold).
-    private async Task<IReadOnlyDictionary<Guid, (decimal WithoutCancelled, decimal WithReturns)>> KeptAmountSharesAsync(Guid tenantId, IReadOnlyList<WorkspaceCandidate> candidates, IReadOnlyList<OrderLine> lines, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<Guid, (decimal WithoutCancelled, decimal WithReturns, bool CancelUnverifiable, bool ReturnUnverifiable)>> KeptAmountSharesAsync(Guid tenantId, IReadOnlyList<WorkspaceCandidate> candidates, IReadOnlyList<OrderLine> lines, CancellationToken cancellationToken)
     {
         var cancelledLineOrders = lines.Where(line => line.CancelledQuantity > 0).Select(line => line.OrderId).ToHashSet();
         var partial = candidates.Where(candidate => !candidate.OrderClass.OrderCancelled
                 && (candidate.ReturnState?.Scope == InvoiceSaleReturnScope.Partial || cancelledLineOrders.Contains(candidate.Order.Id)))
             .Select(candidate => candidate.Order.Id).Distinct().ToArray();
-        if (partial.Length == 0) return new Dictionary<Guid, (decimal, decimal)>();
+        if (partial.Length == 0) return new Dictionary<Guid, (decimal, decimal, bool, bool)>();
         var orders = await db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && partial.Contains(order.Id))
             .Select(order => new { order.Id, order.NetAmount, order.GrossAmount, order.DiscountAmount }).ToListAsync(cancellationToken);
         var packages = await MarketplaceSalesService.CurrentShipmentPackages(db)
@@ -1129,7 +1132,7 @@ public sealed partial class InvoicingBillingService(
             .Select(package => new { package.OrderId, package.NetAmount, package.GrossAmount, package.DiscountAmount }).ToListAsync(cancellationToken);
         var returnStates = candidates.Where(candidate => candidate.ReturnState is not null)
             .GroupBy(candidate => candidate.Order.Id).ToDictionary(group => group.Key, group => group.First().ReturnState!);
-        var shares = new Dictionary<Guid, (decimal, decimal)>();
+        var shares = new Dictionary<Guid, (decimal, decimal, bool, bool)>();
         foreach (var order in orders)
         {
             var totals = InvoiceAmounts.ResolveOrderTotals(order.NetAmount, order.GrossAmount, order.DiscountAmount,
@@ -1139,7 +1142,11 @@ public sealed partial class InvoicingBillingService(
             var withoutCancelled = InvoiceSaleReturns.WithoutCancelled(orderLines, totals);
             var units = InvoiceSaleReturns.Units(orderLines, returnStates.GetValueOrDefault(order.Id)?.ReturnedByLine ?? new Dictionary<Guid, decimal>());
             var withReturns = InvoiceSaleReturnPolicy.KeptTotals(units, withoutCancelled);
-            shares[order.Id] = (withoutCancelled.PayableAmount / totals.PayableAmount, withReturns.PayableAmount / totals.PayableAmount);
+            // The same refusal the preview, the draft and the last check give (INVOICE_DISCOUNT_NOT_ALLOCATABLE), shown on the
+            // row before anyone tries (review 1 Dec 2026); nothing is created for it.
+            var cancelUnverifiable = InvoiceSaleReturns.CancelledAmbiguous(orderLines, totals);
+            shares[order.Id] = (withoutCancelled.PayableAmount / totals.PayableAmount, withReturns.PayableAmount / totals.PayableAmount,
+                cancelUnverifiable, cancelUnverifiable || InvoiceSaleReturnPolicy.IsAmbiguous(units, withoutCancelled));
         }
         return shares;
     }
