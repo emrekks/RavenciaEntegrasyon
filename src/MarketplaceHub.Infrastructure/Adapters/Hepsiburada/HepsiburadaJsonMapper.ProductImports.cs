@@ -136,6 +136,105 @@ internal static partial class HepsiburadaJsonMapper
         return new(trackingId, status, lines);
     }
 
+    // Hepsiburada's product update (ticket-api) result, GET /ticket-api/api/integrator/status/{trackingId}: a page whose
+    // data[] are groups {merchantId, items[]}, each item {hbSku, message, productStatus COMPLETED | UNCOMPLETED,
+    // updateResults[] {fieldName, fieldResult APPROVED | REJECTED | IN_PROGRESS | PARTIAL_APPROVED, rejectReason,
+    // attributes[]}} (offline doc hepsiburada-api-son.md :2912 getTicketProductsStatusByTrackingId, schemas
+    // PageResponseIntegratorImportStatusDto / IntegratorImportStatusDto / IntegratorImportStatusItemDto :3148-3300). The
+    // item names its product by hbSku only; the job matches it to the variant through the HB code link. It is not the
+    // product import answer (flat ImportStatusDTO lines with merchantSku), which this endpoint was read with until 1 Dec
+    // 2026 (live: all 7 RYP003T update jobs, "satır alanları: merchantId,items").
+    // Per item: a REJECTED field refuses the variant's update (its rejectReason the reason, approved fields still named);
+    // a field IN_PROGRESS or the item UNCOMPLETED is the update in Hepsiburada's review (accepted for the job, followed
+    // by the approval check); COMPLETED with every field APPROVED or PARTIAL_APPROVED is applied. Anything else
+    // (no hbSku, another productStatus, COMPLETED without field results, an unknown fieldResult) is undocumented and
+    // read as a contract error (manual review), never guessed. No group yet (an empty data list) is no answer yet.
+    public static RemoteOperationStatus ProductUpdateStatus(JsonElement root, string trackingId)
+    {
+        var data = root.ValueKind == JsonValueKind.Object ? Find(root, "data") : default;
+        if (data.ValueKind != JsonValueKind.Array) throw new JsonException("Hepsiburada ürün güncelleme durumunda data listesi yok.");
+        if (data.GetArrayLength() == 0) return new(trackingId, "IN_PROGRESS", []);
+        var lines = new List<RemoteOperationLine>();
+        foreach (var group in data.EnumerateArray())
+        {
+            var items = group.ValueKind == JsonValueKind.Object ? Find(group, "items") : default;
+            if (items.ValueKind != JsonValueKind.Array) throw new JsonException("Hepsiburada ürün güncelleme grubunda items listesi yok.");
+            foreach (var item in items.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object) throw new JsonException("Hepsiburada ürün güncelleme satırı nesne değil.");
+                var hbSku = Text(item, "hbSku", "HbSku", "hepsiburadaSku");
+                if (string.IsNullOrWhiteSpace(hbSku)) throw new JsonException("Hepsiburada ürün güncelleme satırında hbSku yok.");
+                var productStatus = Text(item, "productStatus")?.Trim().ToUpperInvariant();
+                if (productStatus is not ("COMPLETED" or "UNCOMPLETED"))
+                    throw new JsonException($"Hepsiburada ürün güncelleme satırında tanınmayan productStatus: {(string.IsNullOrWhiteSpace(productStatus) ? "yok" : productStatus)}.");
+                var results = Find(item, "updateResults");
+                var fields = results.ValueKind == JsonValueKind.Array
+                    ? results.EnumerateArray().Where(result => result.ValueKind == JsonValueKind.Object).Select(result => (Field: Text(result, "fieldName")?.Trim().ToUpperInvariant(), Result: Text(result, "fieldResult")?.Trim().ToUpperInvariant(), Reason: Text(result, "rejectReason"), Element: result)).ToList()
+                    : [];
+                if (fields.Any(field => field.Result is not ("APPROVED" or "REJECTED" or "IN_PROGRESS" or "PARTIAL_APPROVED")))
+                    throw new JsonException("Hepsiburada ürün güncelleme satırında tanınmayan alan sonucu var.");
+                var reasons = fields.Where(field => field.Result == "REJECTED")
+                    .SelectMany(field => new[] { string.IsNullOrWhiteSpace(field.Reason) ? null : $"{field.Field}: {field.Reason.Trim()}" }.Concat(AttributeRejections(field.Element)))
+                    .Where(reason => !string.IsNullOrWhiteSpace(reason)).Select(reason => reason!).Distinct(StringComparer.Ordinal).ToList();
+                var approved = ApprovedUpdateFields(item);
+                if (fields.Any(field => field.Result == "REJECTED"))
+                {
+                    if (reasons.Count == 0 && Text(item, "message") is { } message && !string.IsNullOrWhiteSpace(message)) reasons.Add(message.Trim());
+                    lines.Add(new(hbSku.Trim(), false, hbSku.Trim(), reasons.FirstOrDefault() ?? "HEPSIBURADA_UPDATE_REJECTED", false, "UPDATE_REJECTED", reasons.Count > 0 ? reasons : null, approved));
+                    continue;
+                }
+                if (productStatus == "UNCOMPLETED" || fields.Any(field => field.Result == "IN_PROGRESS"))
+                {
+                    lines.Add(new(hbSku.Trim(), true, hbSku.Trim(), null, false, "UPDATE_IN_REVIEW", ApprovedFields: approved));
+                    continue;
+                }
+                if (fields.Count == 0) throw new JsonException("Hepsiburada ürün güncelleme satırı COMPLETED ama alan sonucu yok.");
+                lines.Add(new(hbSku.Trim(), true, hbSku.Trim(), null, false, "UPDATE_APPROVED", ApprovedFields: approved));
+            }
+        }
+        if (lines.GroupBy(line => line.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
+            throw new JsonException("Hepsiburada ürün güncelleme durumunda hbSku yineleniyor.");
+        return new(trackingId, "COMPLETED", lines);
+    }
+
+    private static IEnumerable<string?> AttributeRejections(JsonElement result)
+    {
+        var attributes = Find(result, "attributes");
+        if (attributes.ValueKind != JsonValueKind.Array) yield break;
+        foreach (var attribute in attributes.EnumerateArray().Where(attribute => attribute.ValueKind == JsonValueKind.Object))
+            if (string.Equals(Text(attribute, "fieldResult")?.Trim(), "REJECTED", StringComparison.OrdinalIgnoreCase) && Text(attribute, "rejectReason") is { } reason && !string.IsNullOrWhiteSpace(reason))
+                yield return $"{Text(attribute, "displayName") ?? Text(attribute, "attributeId") ?? "ATTRIBUTE"}: {reason.Trim()}";
+    }
+
+    // What an unreadable update answer looks like: the groups' and the first item's field names and the status values met
+    // (product data only), so a mismatch is told apart without the answer itself.
+    public static string ProductUpdateStatusShape(JsonElement root)
+    {
+        static string Safe(string? value) => new((value ?? "").Trim().Take(40).Select(character => char.IsLetterOrDigit(character) || character is '_' or '-' or ' ' ? character : '?').ToArray());
+        var parts = new List<string> { root.ValueKind == JsonValueKind.Object ? "alanlar: " + string.Join(",", root.EnumerateObject().Select(property => Safe(property.Name)).Take(12)) : "kök: " + root.ValueKind };
+        var data = root.ValueKind == JsonValueKind.Object ? Find(root, "data") : default;
+        if (data.ValueKind != JsonValueKind.Array) return string.Join("; ", parts);
+        parts.Add($"grup: {data.GetArrayLength()}");
+        var items = data.EnumerateArray().Where(group => group.ValueKind == JsonValueKind.Object).Select(group => Find(group, "items")).Where(list => list.ValueKind == JsonValueKind.Array).SelectMany(list => list.EnumerateArray()).Where(item => item.ValueKind == JsonValueKind.Object).ToList();
+        parts.Add($"ürün satırı: {items.Count}");
+        var statuses = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var item in items.Take(20))
+        {
+            if (Text(item, "productStatus") is { } status) statuses.Add("ürün=" + Safe(status));
+            var results = Find(item, "updateResults");
+            if (results.ValueKind == JsonValueKind.Array)
+                foreach (var result in results.EnumerateArray().Where(result => result.ValueKind == JsonValueKind.Object))
+                    if (Text(result, "fieldResult") is { } fieldResult) statuses.Add("alan=" + Safe(fieldResult));
+        }
+        if (statuses.Count > 0) parts.Add("durumlar: " + string.Join(",", statuses.Take(8)));
+        if (data.GetArrayLength() > 0 && data[0].ValueKind == JsonValueKind.Object)
+            parts.Add("grup alanları: " + string.Join(",", data[0].EnumerateObject().Take(10).Select(property => Safe(property.Name))));
+        if (items.Count > 0)
+            parts.Add("satır alanları: " + string.Join(",", items[0].EnumerateObject().Take(15).Select(property =>
+                Safe(property.Name) + (property.Value.ValueKind is JsonValueKind.Null || (property.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(property.Value.GetString())) ? "(boş)" : ""))));
+        return string.Join("; ", parts);
+    }
+
     // The fields a product update status line says were approved one by one (offline doc, IntegratorUpdateResultsDto:
     // updateResults[] { fieldName NAME | DESCRIPTION | DESI | …, fieldResult APPROVED | REJECTED | IN_PROGRESS |
     // PARTIAL_APPROVED }). Only APPROVED counts; null when the line carries no updateResults (a create's status, or an

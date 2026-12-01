@@ -803,7 +803,8 @@ internal sealed partial class ProductJobService
         var allListings = listings;
         listings = listings.Where(listing => !states.TryGetValue(listing.VariantId, out var held) || string.Equals(held.PayloadHash, payload.PayloadHash, StringComparison.Ordinal)).ToList();
         var expectedSkus = listings.Select(x => x.ExternalSku ?? "").ToArray();
-        var lines = operation.Value.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).ToList();
+        // A product update's trackingId answers by hbSku (ProductUpdateStatus): read under each variant's stock code.
+        var lines = (await HepsiburadaLinesByStockCodeAsync(tenantId, connectionId, operation.Value.Lines, listings, cancellationToken)).Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).ToList();
         if (listings.Count == 0
             || expectedSkus.Any(string.IsNullOrWhiteSpace)
             || expectedSkus.Distinct(StringComparer.OrdinalIgnoreCase).Count() != expectedSkus.Length
@@ -831,9 +832,9 @@ internal sealed partial class ProductJobService
                 ? "APPROVAL_PENDING"
                 : !line.Succeeded || remoteStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED"
                 ? "REJECTED"
-                : remoteStatus is "MATCHED" or "SATISA_HAZIR" or "SALE_READY"
+                : remoteStatus is "MATCHED" or "SATISA_HAZIR" or "SALE_READY" or "UPDATE_APPROVED"
                     ? "LIVE"
-                    : remoteStatus is "WAITING" or "INCELENECEK" or "GOREV_ACILMIS" or "ESLESEN" or "PRE_MATCHED" or "MATCHED_WITH_STAGED" or "ON_KATALOG_ESLESEN" or "CREATED" or "KATALOG_SURECINDE" or "APPROVAL_PENDING" or "WAITING_APPROVAL"
+                    : remoteStatus is "UPDATE_IN_REVIEW" or "WAITING" or "INCELENECEK" or "GOREV_ACILMIS" or "ESLESEN" or "PRE_MATCHED" or "MATCHED_WITH_STAGED" or "ON_KATALOG_ESLESEN" or "CREATED" or "KATALOG_SURECINDE" or "APPROVAL_PENDING" or "WAITING_APPROVAL"
                         ? "APPROVAL_PENDING"
                         : "MANUAL_REVIEW";
             var rejection = localStatus switch

@@ -165,6 +165,7 @@ public sealed partial class HepsiburadaHttpClient
         if (string.IsNullOrWhiteSpace(trackingId) || trackingId.Length > 200)
             return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada trackingId geçersiz.", HttpStatusCode.BadRequest);
 
+        if (isProductUpdate) return await GetProductUpdateStatusAsync(account, externalOperationId, operationId, cancellationToken);
         var allLines = new List<RemoteOperationLine>();
         var operationStatus = "IN_PROGRESS";
         RateLimitMetadata? rate = null;
@@ -197,6 +198,44 @@ public sealed partial class HepsiburadaHttpClient
             return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_DUPLICATE", "Hepsiburada ürün durum yanıtında satır sayısı sınırı aşıldı veya merchantSku yinelendi.", HttpStatusCode.BadGateway);
         return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, operationStatus, allLines), rate);
     }
+    // The product update (ticket-api) result is read with its own documented shape (HepsiburadaJsonMapper.ProductUpdateStatus):
+    // groups {merchantId, items[]} keyed by hbSku. Pages run until the answer says last (or a short page); totalElements is
+    // not compared, as the docs do not say whether it counts groups or items.
+    private async Task<AdapterResult<RemoteOperationStatus>> GetProductUpdateStatusAsync(HepsiburadaRequestContext account, string externalOperationId, string trackingId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(trackingId) || trackingId.Length > 200)
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada trackingId geçersiz.", HttpStatusCode.BadRequest);
+        var allLines = new List<RemoteOperationLine>();
+        RateLimitMetadata? rate = null;
+        for (var page = 0; page < 10; page++)
+        {
+            var response = await SendAsync(account, account.CatalogBaseAddress!, HttpMethod.Get, ProductUpdateStatus(trackingId, page, 100), cancellationToken);
+            using var responseDocument = response.Value;
+            if (!response.IsSuccess) return AdapterResult<RemoteOperationStatus>.Failure(response.Error!, response.RateLimit);
+            rate = response.RateLimit ?? rate;
+            try
+            {
+                var mapped = HepsiburadaJsonMapper.ProductUpdateStatus(response.Value!.RootElement, trackingId);
+                if (mapped.Status == "IN_PROGRESS")
+                {
+                    if (page == 0) return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "IN_PROGRESS", []), rate);
+                    break;
+                }
+                allLines.AddRange(mapped.Lines);
+                var root = response.Value.RootElement;
+                var groups = root.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array ? data.GetArrayLength() : 0;
+                if (root.TryGetProperty("last", out var last) && last.ValueKind == JsonValueKind.True || groups < 100) break;
+            }
+            catch (JsonException exception)
+            {
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", $"Hepsiburada ürün güncelleme durum yanıtı beklenen sözleşmeyle eşleşmiyor: {exception.Message} ({HepsiburadaJsonMapper.ProductUpdateStatusShape(response.Value!.RootElement)})", HttpStatusCode.BadGateway);
+            }
+        }
+        if (allLines.Count > 1000 || allLines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_PRODUCT_STATUS_DUPLICATE", "Hepsiburada ürün güncelleme durumunda satır sayısı sınırı aşıldı veya hbSku yinelendi.", HttpStatusCode.BadGateway);
+        return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", allLines), rate);
+    }
+
     public Task<AdapterResult<RemotePublicationStatus>> GetPublicationStatusAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => Unsupported<RemotePublicationStatus>("Hepsiburada ürün durum okuması bu aşamada desteklenmiyor.");
     public Task<AdapterResult<RemoteOperationRef>> ArchiveAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) => Unsupported<RemoteOperationRef>("Hepsiburada ürün yazması SIT kanıtı ve ayrı yetenek kapısı açılana kadar kapalıdır.");
     internal static string ProductImportUpload() => "api/products/import?version=1";

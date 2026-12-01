@@ -38,6 +38,58 @@ public sealed class HepsiburadaContractTests
         }
     }
 
+    // Live 1 Dec 2026: every RYP003T update job ended in manual review, the ticket-api result read with the product import
+    // parser ("satır alanları: merchantId,items"). The documented shape (PageResponseIntegratorImportStatusDto): data[]
+    // groups {merchantId, items[] {hbSku, productStatus COMPLETED|UNCOMPLETED, updateResults[]}}. Synthetic values.
+    [Fact]
+    public async Task AProductUpdateResultIsReadByItsGroupedShape_PerHbSku()
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = Json("""
+            { "success": true, "code": 0, "totalElements": 1, "totalPages": 1, "number": 0, "numberOfElements": 1, "first": true, "last": true,
+              "data": [ { "merchantId": "m-1", "items": [
+                { "hbSku": "HBV00000000A1", "message": "", "productStatus": "COMPLETED", "updateResults": [ { "fieldName": "NAME", "fieldResult": "APPROVED" }, { "fieldName": "DESCRIPTION", "fieldResult": "PARTIAL_APPROVED" } ] },
+                { "hbSku": "HBV00000000A2", "productStatus": "UNCOMPLETED", "updateResults": [ { "fieldName": "NAME", "fieldResult": "IN_PROGRESS" } ] },
+                { "hbSku": "HBV00000000A3", "productStatus": "COMPLETED", "updateResults": [ { "fieldName": "NAME", "fieldResult": "APPROVED" },
+                    { "fieldName": "ATTRIBUTE", "fieldResult": "REJECTED", "rejectReason": "Özellik değeri uygun değil", "attributes": [ { "attributeId": "renk", "displayName": "Renk", "fieldResult": "REJECTED", "rejectReason": "Renk listede yok" } ] } ] }
+              ] } ] }
+            """)
+        });
+
+        var result = await Client(handler).GetOperationAsync(Account() with { CatalogBaseAddress = new Uri("https://mpop.example/product/") }, "PRODUCT_UPDATE:track-2", CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error?.SafeMessage);
+        Assert.Equal("COMPLETED", result.Value!.Status);
+        Assert.Equal(["HBV00000000A1", "HBV00000000A2", "HBV00000000A3"], result.Value.Lines.Select(line => line.ExternalKey));
+        Assert.Equal(("UPDATE_APPROVED", true), (result.Value.Lines[0].Status, result.Value.Lines[0].Succeeded));
+        Assert.Equal(["NAME"], result.Value.Lines[0].ApprovedFields);
+        Assert.Equal(("UPDATE_IN_REVIEW", true), (result.Value.Lines[1].Status, result.Value.Lines[1].Succeeded));
+        var refused = result.Value.Lines[2];
+        Assert.Equal(("UPDATE_REJECTED", false, false), (refused.Status, refused.Succeeded, refused.Retryable));
+        Assert.Equal("ATTRIBUTE: Özellik değeri uygun değil", refused.ErrorCode);
+        Assert.Contains("Renk: Renk listede yok", refused.Reasons!);
+    }
+
+    [Theory]
+    [InlineData("""{ "success": true, "data": [] }""", "IN_PROGRESS", null)]
+    [InlineData("""{ "success": true, "data": [ { "merchantId": "m-1", "items": [ { "hbSku": "HBV1", "productStatus": "NEW_STATE" } ] } ] }""", null, "satır alanları: hbSku,productStatus")]
+    [InlineData("""{ "success": true, "data": [ { "merchantId": "m-1", "items": [ { "hbSku": "HBV1", "productStatus": "COMPLETED" } ] } ] }""", null, "grup alanları: merchantId,items")]
+    [InlineData("""{ "success": true, "data": [ { "merchantId": "m-1", "items": [ { "productStatus": "COMPLETED", "updateResults": [] } ] } ] }""", null, "ürün satırı: 1")]
+    public async Task AProductUpdateResultWithoutAnAnswerWaits_AndAnUndocumentedOneIsAContractError(string body, string? status, string? shapePart)
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK) { Content = Json(body) });
+
+        var result = await Client(handler).GetOperationAsync(Account() with { CatalogBaseAddress = new Uri("https://mpop.example/product/") }, "PRODUCT_UPDATE:track-3", CancellationToken.None);
+
+        if (status is not null) Assert.Equal(status, result.Value?.Status);
+        else
+        {
+            Assert.Equal("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", result.Error?.Code);
+            Assert.Contains(shapePart!, result.Error!.SafeMessage, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task AProductUpdate401IsToldApartFromAWrongServiceKey()
     {
