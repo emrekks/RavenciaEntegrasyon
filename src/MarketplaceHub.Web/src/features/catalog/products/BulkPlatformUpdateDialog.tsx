@@ -15,6 +15,7 @@ import { isProductUpdateConnection, productUpdateCapabilities } from '../platfor
 import type { MarketplaceConnection, Product } from '../shared'
 import { bulkPlatformUpdateRequests, bulkUpdateCardsOn, isOnMarketplace, onMarketplaceCount, productRequiredGaps, requiredGapText, type BulkUpdateRecord, type BulkUpdateRequest } from './bulk-platform-update'
 import { bulkPublishPlatformName } from './bulk-publish-status'
+import { updateSkippedVariantLines, type ProductUpdateSkippedVariant } from '../product-publication-submit'
 import '../product-editor/product-editor-design-system.css'
 import '../product-editor/product-editor-hydration.css'
 import './bulk-platform-update.css'
@@ -126,13 +127,21 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     const sendHeaders = sendCorrelationHeader(newSendCorrelationId())
     const followed: FollowedJob[] = []
     const failures = new Map<string, string[]>()
+    // The variants the server left out of a card's update (a Hepsiburada size not on Hepsiburada yet), by store.
+    const skipped = new Map<string, ProductUpdateSkippedVariant[]>()
     const platformOf = (connectionId: string) => bulkPublishPlatformName(updateConnections.find(connection => connection.id === connectionId)?.platformCode ?? '')
     const titleOf = (productId: string) => records.find(record => record.id === productId)?.title ?? 'Ürün kartı'
     await mapWithConcurrency(requests, sendConcurrency, async (request: BulkUpdateRequest) => {
       try {
-        const accepted = request.kind === 'product'
-          ? await hubApi<ApiAnswer<'postProductsByIdUpdateJobs'>>(`/products/${request.productId}/update-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId: request.connectionId, fields: request.fields, sendGroupId: request.sendGroupId }) })
-          : await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(`/products/${request.productId}/connections/${request.connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) })
+        let accepted: { jobId?: string | null } | null | undefined
+        if (request.kind === 'product') {
+          const answer = await hubApi<ApiAnswer<'postProductsByIdUpdateJobs'>>(`/products/${request.productId}/update-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId: request.connectionId, fields: request.fields, sendGroupId: request.sendGroupId }) })
+          if (answer?.skippedVariants?.length) {
+            const platformName = platformOf(request.connectionId)
+            skipped.set(platformName, [...(skipped.get(platformName) ?? []), ...answer.skippedVariants])
+          }
+          accepted = answer
+        } else accepted = await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(`/products/${request.productId}/connections/${request.connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) })
         const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
         if (accepted?.jobId) followed.push({ jobId: accepted.jobId, platformName: platformOf(request.connectionId), what, label: titleOf(request.productId), update: true })
       } catch (reason) {
@@ -147,14 +156,15 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
     const lines = [
       `${queuedCount.toLocaleString('tr-TR')} güncelleme işi kuyruğa alındı (${ready.length.toLocaleString('tr-TR')} ürün, ${pickedIds.length.toLocaleString('tr-TR')} mağaza).`,
       ...(heldBack.length ? [`${heldBack.length.toLocaleString('tr-TR')} ürün zorunlu eksik ya da taslak olduğu için gönderilmedi.`] : []),
-      ...(failedCount ? [`${failedCount.toLocaleString('tr-TR')} iş oluşturulamadı; nedenleri bildirimlerde.`] : [])
+      ...(failedCount ? [`${failedCount.toLocaleString('tr-TR')} iş oluşturulamadı; nedenleri bildirimlerde.`] : []),
+      ...[...skipped].flatMap(([platformName, items]) => updateSkippedVariantLines(platformName, items))
     ]
     onDone({
       title: !failedCount ? 'Toplu Güncelleme Başladı' : queuedCount ? 'Toplu Güncelleme Kısmen Başladı' : 'Toplu Güncelleme Gönderilemedi',
       message: lines.join(' '),
       lines,
-      kind: failedCount ? 'error' : 'info',
-      persistent: failedCount > 0,
+      kind: failedCount ? 'error' : skipped.size ? 'warning' : 'info',
+      persistent: failedCount > 0 || skipped.size > 0,
       details: failedCount ? bulkUpdateFailureDetails(failures) : undefined
     })
     onClose()

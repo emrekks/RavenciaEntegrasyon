@@ -369,7 +369,11 @@ internal sealed partial class ProductJobService
         var keyLabel = isN11 || isShopify ? "stok kodu" : "barkod";
         Func<ChannelListingVariant, string?> approvalKey = item => isN11 || isShopify ? item.ExternalSku : item.ExternalBarcode;
 
-        var listings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        // A variant the update behind this check left out (Hepsiburada: no HB code link) is not in the marketplace's answer:
+        // it is not checked and keeps its own state (and the hash of its own publication).
+        IReadOnlyCollection<Guid>? notSent = payload.NotSentVariantIds is { Count: > 0 } leftOut ? leftOut.ToHashSet() : null;
+        var listings = (await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken))
+            .Where(x => notSent is null || !notSent.Contains(x.VariantId)).ToList();
         var allVariantIds = listings.Select(x => x.VariantId).ToArray();
         var states = allVariantIds.Length == 0
             ? new Dictionary<Guid, MarketplaceListingState>()
@@ -379,13 +383,13 @@ internal sealed partial class ProductJobService
         if (states.Values.Any(x => !string.Equals(x.PayloadHash, payload.PayloadHash, StringComparison.Ordinal) && !string.Equals(x.ActualStatus, "LIVE", StringComparison.Ordinal)))
             return JobExecutionResult.Blocked("PRODUCT_APPROVAL_SUPERSEDED", "Daha yeni bir ürün yayınlama payload'ı bulundu; eski onay işi güncel listing durumunu değiştirmedi.");
         if (timeProvider.GetUtcNow() > payload.DeadlineAt)
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_DEADLINE_EXPIRED", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_DEADLINE_EXPIRED", ProductApprovalReconciliationPolicy.DeadlineExpiredMessage(marketplaceName, payload.StartedAt, payload.DeadlineAt)), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_DEADLINE_EXPIRED", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_DEADLINE_EXPIRED", ProductApprovalReconciliationPolicy.DeadlineExpiredMessage(marketplaceName, payload.StartedAt, payload.DeadlineAt)), cancellationToken, payload.NotSentVariantIds);
         if (listings.Count == 0 || states.Count != listings.Count)
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_STATE_INCOMPLETE", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_STATE_INCOMPLETE", "Onay uzlaştırması için listing state kayıtları eksik."), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_STATE_INCOMPLETE", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_STATE_INCOMPLETE", "Onay uzlaştırması için listing state kayıtları eksik."), cancellationToken, payload.NotSentVariantIds);
 
         var candidates = listings.Where(x => !string.Equals(x.ActualStatus, "CREATE_REJECTED", StringComparison.Ordinal) && !string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal)).ToList();
         if (candidates.Count == 0 || candidates.Any(x => string.IsNullOrWhiteSpace(approvalKey(x))) || candidates.Select(approvalKey).Distinct(StringComparer.OrdinalIgnoreCase).Count() != candidates.Count)
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_BARCODES_INVALID", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_BARCODES_INVALID", $"Onay uzlaştırması için kabul edilmiş ve benzersiz {keyLabel} listesi bulunamadı."), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_BARCODES_INVALID", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_BARCODES_INVALID", $"Onay uzlaştırması için kabul edilmiş ve benzersiz {keyLabel} listesi bulunamadı."), cancellationToken, payload.NotSentVariantIds);
 
         if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
             return await ReconcileHepsiburadaProductApproval(tenantId, connectionId, payload, profile, listings, states, correlationId, cancellationToken);
@@ -436,7 +440,7 @@ internal sealed partial class ProductJobService
                     TrackResultFailure(familyResult.Error);
                     var adapterResult = JobExecutionResult.FromAdapterError(familyResult.Error!);
                     if (adapterResult.Kind == JobCompletionKind.Retry) return adapterResult;
-                    return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", familyResult.Error!.Code, JobExecutionResult.ManualReview(familyResult.Error.Code, familyResult.Error.SafeMessage, familyResult.Error.RemoteRequestId), cancellationToken);
+                    return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", familyResult.Error!.Code, JobExecutionResult.ManualReview(familyResult.Error.Code, familyResult.Error.SafeMessage, familyResult.Error.RemoteRequestId), cancellationToken, payload.NotSentVariantIds);
                 }
                 foreach (var status in familyResult.Value!) familyStatuses.TryAdd(status.Barcode, status);
             }
@@ -452,7 +456,7 @@ internal sealed partial class ProductJobService
             if (familyStatuses is not null)
             {
                 if (!familyStatuses.TryGetValue(barcode, out var familyStatus))
-                    return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_CONTRACT_INVALID", $"{marketplaceName} ürün durum yanıtı istenen {keyLabel} için sonuç içermiyor."), cancellationToken);
+                    return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_CONTRACT_INVALID", $"{marketplaceName} ürün durum yanıtı istenen {keyLabel} için sonuç içermiyor."), cancellationToken, payload.NotSentVariantIds);
                 remoteByBarcode.Add(barcode, familyStatus);
                 continue;
             }
@@ -468,11 +472,11 @@ internal sealed partial class ProductJobService
                 TrackResultFailure(result.Error);
                 var adapterResult = JobExecutionResult.FromAdapterError(result.Error!);
                 if (adapterResult.Kind == JobCompletionKind.Retry) return adapterResult;
-                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", result.Error!.Code, JobExecutionResult.ManualReview(result.Error.Code, result.Error.SafeMessage, result.Error.RemoteRequestId), cancellationToken);
+                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", result.Error!.Code, JobExecutionResult.ManualReview(result.Error.Code, result.Error.SafeMessage, result.Error.RemoteRequestId), cancellationToken, payload.NotSentVariantIds);
             }
             var remoteStatus = result.Value!;
             if (!string.Equals(remoteStatus.Barcode, barcode, StringComparison.OrdinalIgnoreCase))
-                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_CONTRACT_INVALID", $"{marketplaceName} ürün durum yanıtı istenen {keyLabel} ile eşleşmedi."), cancellationToken);
+                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_CONTRACT_INVALID", $"{marketplaceName} ürün durum yanıtı istenen {keyLabel} ile eşleşmedi."), cancellationToken, payload.NotSentVariantIds);
             remoteByBarcode.Add(barcode, remoteStatus);
         }
 
@@ -485,12 +489,12 @@ internal sealed partial class ProductJobService
 
         var approvedStatuses = remoteByBarcode.Values.Where(x => x.Status == "APPROVED").ToList();
         if (approvedStatuses.Any(x => string.IsNullOrWhiteSpace(x.ExternalProductId) || string.IsNullOrWhiteSpace(x.ExternalVariantId)))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTIFIERS_MISSING", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTIFIERS_MISSING", "Onaylanan ürün yanıtında contentId veya variantId bulunamadı."), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTIFIERS_MISSING", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTIFIERS_MISSING", "Onaylanan ürün yanıtında contentId veya variantId bulunamadı."), cancellationToken, payload.NotSentVariantIds);
         var approvedContentIds = approvedStatuses.Select(x => x.ExternalProductId!).Distinct(StringComparer.Ordinal).ToList();
         var hasSplitApprovedContents = ProductApprovalReconciliationPolicy.HasSplitApprovedContents(remoteByBarcode.Values);
         var approvedVariantIds = approvedStatuses.Select(x => x.ExternalVariantId!).ToList();
         if (approvedVariantIds.Distinct(StringComparer.Ordinal).Count() != approvedVariantIds.Count)
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_VARIANT_ID_DUPLICATE", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_VARIANT_ID_DUPLICATE", $"{marketplaceName} onay yanıtı birden fazla {keyLabel} için aynı variantId değerini döndürdü."), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_VARIANT_ID_DUPLICATE", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_VARIANT_ID_DUPLICATE", $"{marketplaceName} onay yanıtı birden fazla {keyLabel} için aynı variantId değerini döndürdü."), cancellationToken, payload.NotSentVariantIds);
         // n11 groups a model's colour cards under one product (productMainId is the model code), so its id is held by the
         // family's first approved card; a sibling card is then not a conflict and goes live without a product link.
         // Pazarama does the same: the family's cards share one groupCode (from the model code), its product identity.
@@ -518,18 +522,18 @@ internal sealed partial class ProductJobService
             if (holders.Count > 0 && isPttAvm)
                 contentHeldByFamily = holders.All((await FamilyProductIdsAsync(tenantId, payload.ProductId, cancellationToken)).Contains);
             if (holders.Count > 0 && !contentHeldByFamily)
-                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"{marketplaceName} ürün kimliği başka bir yerel ürünle eşleşiyor."), cancellationToken);
+                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"{marketplaceName} ürün kimliği başka bir yerel ürünle eşleşiyor."), cancellationToken, payload.NotSentVariantIds);
             if (localProductLink is not null && placeholderProductLink is null && !approvedContentIds.Contains(localProductLink.ExternalId, StringComparer.Ordinal))
-                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"Yerel ürün daha önce farklı bir {marketplaceName} ürün kimliğiyle eşleştirilmiş."), cancellationToken);
+                return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"Yerel ürün daha önce farklı bir {marketplaceName} ürün kimliğiyle eşleştirilmiş."), cancellationToken, payload.NotSentVariantIds);
         }
         if (approvedVariantIds.Count > 0 && await db.MarketplaceVariantLinks.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && approvedVariantIds.Contains(x.ExternalId) && !localVariantIds.Contains(x.VariantId), cancellationToken))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"{marketplaceName} varyant kimliği başka bir yerel varyantla eşleşiyor."), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"{marketplaceName} varyant kimliği başka bir yerel varyantla eşleşiyor."), cancellationToken, payload.NotSentVariantIds);
         var approvedVariantByLocalId = candidates
             .Where(listing => remoteByBarcode[approvalKey(listing)!].Status == "APPROVED")
             .ToDictionary(listing => listing.VariantId, listing => remoteByBarcode[approvalKey(listing)!].ExternalVariantId!, EqualityComparer<Guid>.Default);
         var localVariantLinks = await db.MarketplaceVariantLinks.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && localVariantIds.Contains(x.VariantId)).ToListAsync(cancellationToken);
         if (localVariantLinks.Any(link => approvedVariantByLocalId.TryGetValue(link.VariantId, out var expectedExternalId) && !string.Equals(link.ExternalId, expectedExternalId, StringComparison.Ordinal) && !IsPlaceholder(link.ExternalId)))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"Yerel varyant daha önce farklı bir {marketplaceName} varyant kimliğiyle eşleştirilmiş."), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_APPROVAL_IDENTITY_CONFLICT", JobExecutionResult.ManualReview("PRODUCT_APPROVAL_IDENTITY_CONFLICT", $"Yerel varyant daha önce farklı bir {marketplaceName} varyant kimliğiyle eşleştirilmiş."), cancellationToken, payload.NotSentVariantIds);
 
         var live = 0;
         var rejected = listings.Count - candidates.Count;
@@ -771,7 +775,7 @@ internal sealed partial class ProductJobService
     private async Task<JobExecutionResult> ReconcileHepsiburadaProductApproval(Guid tenantId, Guid connectionId, ProductApprovalReconciliationJobPayload payload, ChannelListingProfile profile, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, MarketplaceListingState> states, string correlationId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(payload.ExternalOperationId))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_TRACKING_ID_REQUIRED", JobExecutionResult.ManualReview("HEPSIBURADA_TRACKING_ID_REQUIRED", "Hepsiburada ürün durumunu uzlaştırmak için import trackingId bulunamadı."), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_TRACKING_ID_REQUIRED", JobExecutionResult.ManualReview("HEPSIBURADA_TRACKING_ID_REQUIRED", "Hepsiburada ürün durumunu uzlaştırmak için import trackingId bulunamadı."), cancellationToken, payload.NotSentVariantIds);
 
         TrackRequest();
         var operation = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"hepsiburada-product-approval:{profile.Id:N}:{payload.ExternalOperationId}"), payload.ExternalOperationId, cancellationToken);
@@ -781,12 +785,12 @@ internal sealed partial class ProductJobService
             var mapped = JobExecutionResult.FromAdapterError(operation.Error!);
             return mapped.Kind == JobCompletionKind.Retry
                 ? mapped
-                : await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", operation.Error!.Code, JobExecutionResult.ManualReview(operation.Error.Code, operation.Error.SafeMessage, operation.Error.RemoteRequestId), cancellationToken);
+                : await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", operation.Error!.Code, JobExecutionResult.ManualReview(operation.Error.Code, operation.Error.SafeMessage, operation.Error.RemoteRequestId), cancellationToken, payload.NotSentVariantIds);
         }
         if (string.Equals(operation.Value!.Status, "IN_PROGRESS", StringComparison.OrdinalIgnoreCase))
             return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_IMPORT_PENDING", "Hepsiburada ürün dosyası hâlâ işleniyor.", TimeSpan.FromMinutes(1), payload.ExternalOperationId);
         if (!string.Equals(operation.Value.Status, "COMPLETED", StringComparison.OrdinalIgnoreCase))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_IMPORT_STATUS_UNKNOWN", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_IMPORT_STATUS_UNKNOWN", "Hepsiburada ürün dosyası tanınmayan terminal durum döndürdü.", payload.ExternalOperationId), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_IMPORT_STATUS_UNKNOWN", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_IMPORT_STATUS_UNKNOWN", "Hepsiburada ürün dosyası tanınmayan terminal durum döndürdü.", payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
 
         // The trackingId answers the variants this file carried: a send of only a card's new sizes (PublicationUnsentVariants,
         // 5-11 Nov) leaves the sizes already on sale out of the file. Those keep the earlier payload's hash and stay as
@@ -801,10 +805,10 @@ internal sealed partial class ProductJobService
             || expectedSkus.Distinct(StringComparer.OrdinalIgnoreCase).Count() != expectedSkus.Length
             || lines.Count != listings.Count
             || lines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", "Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor.", payload.ExternalOperationId), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", "Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor.", payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
         var byMerchantSku = lines.ToDictionary(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase);
         if (expectedSkus.Any(sku => !byMerchantSku.ContainsKey(sku)) || byMerchantSku.Keys.Any(sku => !expectedSkus.Contains(sku, StringComparer.OrdinalIgnoreCase)))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", "Hepsiburada trackingId sonucu eksik veya gönderilmemiş merchantSku içeriyor.", payload.ExternalOperationId), cancellationToken);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", "Hepsiburada trackingId sonucu eksik veya gönderilmemiş merchantSku içeriyor.", payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
 
         var variantIds = listings.Select(x => x.VariantId).ToArray();
         var existingLinks = await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
@@ -881,13 +885,15 @@ internal sealed partial class ProductJobService
         return JobExecutionResult.Success();
     }
 
-    private async Task<JobExecutionResult> MarkApprovalResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, string status, string? rejectionCode, JobExecutionResult result, CancellationToken cancellationToken)
+    // notSent: the variants the update behind the check left out (ProductApprovalReconciliationJobPayload); untouched.
+    private async Task<JobExecutionResult> MarkApprovalResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, string status, string? rejectionCode, JobExecutionResult result, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? notSent = null)
     {
         profile.ActualStatus = status;
         profile.LastRejectionCode = SafeCode(rejectionCode);
         profile.Version++;
         var listings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).ToListAsync(cancellationToken);
-        var candidates = listings.Where(x => !string.Equals(x.ActualStatus, "CREATE_REJECTED", StringComparison.Ordinal) && !string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal)).ToList();
+        var candidates = listings.Where(x => !string.Equals(x.ActualStatus, "CREATE_REJECTED", StringComparison.Ordinal) && !string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal)
+            && (notSent is null || !notSent.Contains(x.VariantId))).ToList();
         var variantIds = candidates.Select(x => x.VariantId).ToArray();
         var states = variantIds.Length == 0
             ? new Dictionary<Guid, MarketplaceListingState>()
@@ -1105,12 +1111,12 @@ internal sealed partial class ProductJobService
             x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken));
     }
 
-    private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash, string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null)
+    private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash, string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null, IReadOnlyList<Guid>? notSentVariantIds = null)
     {
         var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}";
         var now = timeProvider.GetUtcNow();
         var jobId = Guid.CreateVersion7();
-        var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId));
+        var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId, notSentVariantIds is { Count: > 0 } ? notSentVariantIds : null));
         // J4 (KUYRUK-8): a check with this key in any state is the check.
         await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductApprovalReconcile, payload, dedup, correlationId, now + (firstCheckDelay ?? TimeSpan.Zero))
         {

@@ -30,7 +30,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks);
         if (!composed.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(composed.Error!.Code, composed.Error.Message, composed.Error.Status);
         var (items, linked, unlinked) = composed.Value!;
-        IReadOnlyList<ProductUpdateSkippedVariant> skipped = unlinked.Count == 0 ? [] : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken);
+        var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken);
 
         var noItems = "{\"items\":[]}";
         var empty = "{}";
@@ -52,7 +52,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             mode == "UNAPPROVED" ? payloadJson ?? empty : empty, mode == "APPROVED" ? payloadJson ?? noItems : noItems, noItems, dispatchJson ?? noItems);
         // Variants holds the variants the update sends: the job settles and records only those, and the card's other
         // variants keep their state (CatalogService writes the payload hash to the sent ones alone).
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { SkippedVariants = skipped, SkippedVariantIds = [.. unlinked.Select(variant => variant.VariantId)] });
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { SkippedVariants = skipped, SkippedVariantIds = skipped is null ? null : unlinked.Select(variant => variant.VariantId).ToList() });
     }
 
     internal sealed record ComposedItems(IReadOnlyList<Dictionary<string, object?>> Items, IReadOnlyList<PublicationVariantDraft> Linked, IReadOnlyList<PublicationVariantDraft> Unlinked);
