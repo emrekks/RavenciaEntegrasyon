@@ -931,7 +931,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await MovePackage(ShipmentPackageStatus.Cancelled);
             await MovePackage(ShipmentPackageStatus.Cancelled);
             var closed = (await Mine()).Single(x => x.ClientKey.EndsWith(":2"));
-            Assert.Equal(("INFO", InvoiceProblemNotices.NoInvoiceDueClosedTitle), (closed.Severity, closed.Title));
+            Assert.Equal(("INFO", "Fatura Gerekmiyor"), (closed.Severity, closed.Title));
             Assert.Equal(2, (await Mine()).Count);
         }
         finally
