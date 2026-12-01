@@ -116,8 +116,8 @@ export type InvoiceStatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'da
 
 // The workspace label of a package whose order came back in full before it was invoiced (InvoicingBillingService.FullyReturnedNoInvoiceLabel).
 export const fullyReturnedNoInvoiceStatus = 'IADE_EDILDI_FATURA_KESILMEZ'
-// Every line cancelled and nothing issued (InvoiceNoInvoiceDuePolicy.CancelledLabel, owner's rule of 1 Dec 2026).
-export const fullyCancelledNoInvoiceStatus = 'IPTAL_EDILDI_FATURA_KESILMEZ'
+// Every line cancelled and nothing issued (InvoiceNoInvoiceDuePolicy.CancelledLabel, owner 1 Dec 2026): İptaller; it can still be invoiced after the warning.
+export const fullyCancelledNoInvoiceStatus = 'IPTAL_EDILDI'
 const noInvoiceDueStatuses = [fullyReturnedNoInvoiceStatus, fullyCancelledNoInvoiceStatus]
 
 export function invoiceStatusLabel(value: string | null | undefined) {
@@ -142,7 +142,7 @@ export function invoiceStatusLabel(value: string | null | undefined) {
   if (['ADJUSTMENT_REQUIRED', 'FATURA_DUZELTME_GEREKLI'].includes(normalized)) return 'Fatura Düzeltme Gerekli'
   // Every unit came back before an invoice was issued: no sale invoice is due (owner's rule of 6 Nov 2026).
   if (normalized === fullyReturnedNoInvoiceStatus) return 'İade Edildi, Fatura Kesilmez'
-  if (normalized === fullyCancelledNoInvoiceStatus) return 'İptal Edildi, Fatura Kesilmez'
+  if (normalized === fullyCancelledNoInvoiceStatus) return 'İptal Edildi'
   if (['FATURA_REDDEDILDI', 'REJECTED', 'VALIDATION_FAILED', 'MANUAL_REVIEW'].includes(normalized)) return 'Fatura Oluşturulamadı'
   if (['FATURA_IPTAL', 'CANCELLED', 'CANCELLED_LOCAL'].includes(normalized)) return 'Fatura İptal'
   return 'Fatura durumu bilinmiyor'

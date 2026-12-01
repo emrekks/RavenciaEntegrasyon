@@ -601,7 +601,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
     // A save of a stored invoice that moves it (a new version, the time it changed).
     private Task MoveAsync(Guid invoiceId, Action<Invoice> change) => UpdateAsync(invoiceId, change);
 
-    // The card's count follows the list's filters and hidden packages are in neither the card nor the tab.
+    // The card's count follows the list's filters; a once hidden package counts again (Gizlenenler removed, 1 Dec 2026).
     [PostgreSqlFact]
     public async Task TheProblemCardCountsExactlyTheRowsTheProblemTabListsUnderTheFilters()
     {
@@ -627,11 +627,11 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
 
             var all = await Page("ALL");
             var problems = await Page("PROBLEM");
-            Assert.Equal(4, all.ReviewCount);
+            Assert.Equal(5, all.ReviewCount);
             Assert.Equal(all.ReviewCount, problems.TotalCount);
             Assert.Equal(all.ReviewCount, problems.Items.Count);
             Assert.Equal(problems.ReviewCount, problems.Items.Count);
-            Assert.Equal(["FATURA_BELIRSIZ", "FATURA_DUZELTME_GEREKLI", "FATURA_PLATFORMA_AKTARILMADI", "FATURA_REDDEDILDI"], problems.Items.Select(x => x.InvoiceStatus).Order(StringComparer.Ordinal));
+            Assert.Equal(["FATURA_BELIRSIZ", "FATURA_DUZELTME_GEREKLI", "FATURA_PLATFORMA_AKTARILMADI", "FATURA_PLATFORMA_AKTARILMADI", "FATURA_REDDEDILDI"], problems.Items.Select(x => x.InvoiceStatus).Order(StringComparer.Ordinal));
             // The problems sit in both lists: the correction among the invoiced, the rest among the uninvoiced.
             Assert.Contains((await Page("INVOICED")).Items, x => x.InvoiceStatus == "FATURA_DUZELTME_GEREKLI");
             Assert.Contains((await Page("UNINVOICED")).Items, x => x.InvoiceStatus == "FATURA_PLATFORMA_AKTARILMADI");

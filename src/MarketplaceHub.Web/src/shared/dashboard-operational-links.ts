@@ -15,14 +15,15 @@ export const dashboardOperationalLinks = {
 export const dayCancellationsLink = (day: string) => `/orders?${new URLSearchParams({ status: 'CANCELLED', cancelFrom: day, cancelTo: day })}`
 
 const returnStatusValues = ['ALL', 'REQUESTED', 'SHIPPING', 'ACTION_REQUIRED', 'APPROVED', 'REJECTED', 'REVIEW', 'DISPUTED', 'SUSPENDED'] as const
-const invoiceTabValues = ['ALL', 'REVIEW', 'UNINVOICED', 'INVOICED', 'DUE_SOON', 'CANCELLED_RETURNED', 'HIDDEN'] as const
+const invoiceTabValues = ['ALL', 'REVIEW', 'UNINVOICED', 'INVOICED', 'DUE_SOON', 'CANCELLED', 'RETURNS'] as const
 
 export function resolveReturnStatus(value: string | null) {
   return returnStatusValues.find(status => status === value) ?? 'ALL'
 }
 
 export function resolveInvoiceTab(value: string | null) {
-  // İncelenecekler's first name ("Sorunlular", tab=PROBLEM) still opens it.
-  const requested = value === 'PROBLEM' ? 'REVIEW' : value
+  // İncelenecekler's first name ("Sorunlular", tab=PROBLEM) still opens it; the afternoon's single "İptal ve İade" opens
+  // İptaller and the removed Gizlenenler opens Tümü (owner, 1 Dec 2026).
+  const requested = value === 'PROBLEM' ? 'REVIEW' : value === 'CANCELLED_RETURNED' ? 'CANCELLED' : value === 'HIDDEN' ? 'ALL' : value
   return invoiceTabValues.find(tab => tab === requested) ?? 'UNINVOICED'
 }

@@ -118,7 +118,8 @@ public sealed class PostgreSqlInvoicingManualStatusTests(PostgreSqlTenantIsolati
                 db.TenantSettings.Add(new TenantSetting { TenantId = seed.Tenant.Id, Key = "invoice-workspace-hidden-packages", ValueJson = JsonSerializer.Serialize(new[] { seed.Package.Id }), UpdatedAt = fixture.Now, Version = 1 });
                 await db.SaveChangesAsync();
             }
-            Assert.Equal((0, 0), await SummaryAsync(new FixedClock(seed.Package.StatusOccurredAt.AddDays(DashboardMetricPolicy.InvoiceReminderStartDays))));
+            // Gizlenenler was removed (owner, 1 Dec 2026): a once hidden package is pending work again.
+            Assert.Equal((1, 1), await SummaryAsync(new FixedClock(seed.Package.StatusOccurredAt.AddDays(DashboardMetricPolicy.InvoiceReminderStartDays))));
         }
         finally
         {

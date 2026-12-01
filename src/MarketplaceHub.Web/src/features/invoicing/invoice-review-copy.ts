@@ -3,8 +3,23 @@ import { workspaceInvoiceStatusFilterLabel } from './invoice-copy'
 // Faturalar › İncelenecekler (InvoiceReviewPolicy): the tab's "Fatura Durumu" values are its reasons, and the marked rows.
 // Kept out of invoice-copy so the invoice preview's shared chunk does not carry the tab's words.
 export const reviewTab = 'REVIEW'
-// Faturalar › İptal ve İade (InvoiceNoInvoiceDuePolicy.Tab, owner 1 Dec 2026).
-export const noInvoiceDueTab = 'CANCELLED_RETURNED'
+// Faturalar › İptaller and İadeler (InvoiceNoInvoiceDuePolicy.CancelledTab / ReturnsTab, owner 1 Dec 2026 evening).
+export const cancelledTab = 'CANCELLED'
+export const returnsTab = 'RETURNS'
+
+// The row's return chip (InvoiceNoInvoiceDuePolicy.ReturnChip): with an invoice "Tam İade" / "Kısmi İade" (the order is in
+// İadeler); without one "Tam İptal" / "Kısmi İptal" (it stays in Fatura Bekliyor).
+const returnChipLabels: Record<string, string> = { TAM_IADE: 'Tam İade', KISMI_IADE: 'Kısmi İade', TAM_IPTAL: 'Tam İptal', KISMI_IPTAL: 'Kısmi İptal' }
+// A cancelled line's quantity text, in the Siparişler words ("İptal" whole, "2 → 1 adet · 1 iptal" in part); null otherwise.
+export function cancelledLineText(line: { quantity: number; cancelledQuantity?: number | null }) {
+  const cancelled = Math.max(0, line.cancelledQuantity ?? 0)
+  if (cancelled <= 0) return null
+  return line.quantity <= 0 ? `${cancelled} adet · İptal` : `${line.quantity + cancelled} → ${line.quantity} adet · ${cancelled} iptal`
+}
+
+export function returnChipLabel(chip: string | null | undefined) {
+  return chip ? returnChipLabels[chip] ?? null : null
+}
 export const reviewFilterPrefix = 'REVIEW:'
 export const reviewMarkedFilter = 'REVIEW_MARKED'
 export const reviewMarkConfirmationText = "Bu yalnız bir işarettir; fatura durumunu değiştirmez, pazaryerine ya da E-Faturam'a bir şey göndermez."
