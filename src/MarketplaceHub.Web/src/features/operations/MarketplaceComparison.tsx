@@ -41,7 +41,7 @@ export function MarketplaceComparison() {
       <p>Pazaryerindeki ilanları panelle karşılaştırın: seçtiğiniz pazaryeri bir kez okunur, panelin göndereceği değerle yan yana konur. Karşılaştırma yalnız siz başlattığınızda yapılır; hiçbir şey göndermez, panelde hiçbir şeyi değiştirmez.</p>
       <Button onClick={() => setStarting(true)}><UiIcon name="refresh" size={14} />Karşılaştırma Başlat</Button>
     </div>
-    {runs.isLoading ? <Busy text="Karşılaştırmalar yükleniyor…" /> : list.length === 0
+    {runs.isLoading ? <Busy text="Karşılaştırmalar yükleniyor…" /> : runs.isError && !runs.data ? <RrError error={runs.error} onRetry={() => void runs.refetch()} /> : list.length === 0
       ? <EmptyState title="Henüz Karşılaştırma Yok">Karşılaştırma Başlat ile bir pazaryerinin ilanlarını panelle karşılaştırın.</EmptyState>
       : <div className="mpc-runs">{list.map(run => <RunCard key={run.id} run={run} onOpen={() => setSelected(run.id)} />)}</div>}
     {starting && <StartComparisonDialog onClose={() => setStarting(false)} onStarted={started => { setStarting(false); if (started.runs[0]) setSelected(started.runs[0].id) }} />}

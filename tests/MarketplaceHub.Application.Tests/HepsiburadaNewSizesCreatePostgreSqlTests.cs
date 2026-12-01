@@ -35,6 +35,85 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal(("UNKNOWN", "H-OLD"), (kept.ActualStatus, kept.PayloadHash));
     }
 
+    // Scan 1 Dec 2026, live finding 2: a new size Hepsiburada answered MATCHED was linked and sent stock four minutes later,
+    // before its listing existed (ListingNotFound). The link now waits for the listing (LISTING_PENDING, no price or stock).
+    [PostgreSqlFact]
+    public async Task ANewSizeHepsiburadaMatched_IsLinkedAsWaitingForItsListing()
+    {
+        var seed = await SeedCardAsync("hb-new-matched");
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, "HBCV-NEW-1", null, false, "MATCHED")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        Guid approvalId;
+        await using (var db = fixture.CreateContext())
+            approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
+
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        await using var after = fixture.CreateContext();
+        var link = await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId);
+        Assert.Equal(("HBCV-NEW-1", MarketplaceVariantLinkHealth.ListingPending), (link.ExternalId, link.HealthStatus));
+        Assert.True(MarketplaceVariantLinkHealth.SkipsPush(link.HealthStatus, variantScoped: true));
+        Assert.False(MarketplaceVariantLinkHealth.IsBroken(link.HealthStatus));
+    }
+
+    // Live 1 Dec 2026: Hepsiburada answered the file line FAILED with its documented "Can not update product in matched or
+    // in catalog progress status": the product waits in Hepsiburada's catalog process. It is not refused, and its link that
+    // a ListingNotFound refusal made SUSPECT waits for the listing instead (the repair the next check makes on live).
+    [PostgreSqlFact]
+    public async Task AProductInHepsiburadasCatalogProcess_WaitsAndItsSuspectLinkWaitsForTheListing()
+    {
+        var seed = await SeedCardAsync("hb-new-catalog");
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, null, null, false, "WAITING")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        Guid approvalId;
+        await using (var db = fixture.CreateContext())
+        {
+            approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, VariantId = seed.NewVariantId, ExternalId = "HBCV-NEW-2", HealthStatus = MarketplaceVariantLinkHealth.Suspect, HealthReason = "ListingNotFound", Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        const string message = "Can not update product in matched or in catalog progress status";
+        port.Operation = new("trk", "COMPLETED", [new(seed.NewSku, false, null, message, false, "IMPORT_FAILED", [message])]);
+
+        var checkedOnce = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", checkedOnce.ErrorCode);
+        await using var after = fixture.CreateContext();
+        Assert.Equal("APPROVAL_PENDING", (await after.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.ProfileId == seed.ProfileId && x.VariantId == seed.NewVariantId)).ActualStatus);
+        Assert.Equal(MarketplaceVariantLinkHealth.ListingPending, (await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId)).HealthStatus);
+    }
+
+    // Scan 1 Dec 2026, live finding 1: approval checks that stopped as superseded counted as sync failures (a false
+    // "Senkronizasyon Art Arda Başarısız"); a check that waits on Hepsiburada ends a streak.
+    [PostgreSqlFact]
+    public async Task ASupersededCheckIsNoSyncFailure_AndAWaitingCheckEndsTheStreak()
+    {
+        var seed = await SeedCardAsync("hb-new-cursor");
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, null, null, false, "WAITING")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        Guid approvalId, staleId = Guid.CreateVersion7();
+        var now = fixture.TimeProvider.GetUtcNow();
+        await using (var db = fixture.CreateContext())
+        {
+            approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
+            var stale = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(staleId, seed.ProductId, seed.ProfileId, "H-STALE", now.AddMinutes(-5), now.AddDays(7), "trk"));
+            db.IntegrationJobs.Add(new IntegrationJob { Id = staleId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = stale, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"stale:{staleId:N}", EffectIdempotencyKey = $"stale:{staleId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 });
+            db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, ResourceType = "PRODUCT_APPROVAL", ConsecutiveFailureCount = 2, LastError = "OLD", LastErrorAt = now.AddHours(-1) });
+            await db.SaveChangesAsync();
+        }
+
+        var superseded = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, staleId);
+        Assert.Equal("PRODUCT_APPROVAL_SUPERSEDED", superseded.ErrorCode);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(2, (await db.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ResourceType == "PRODUCT_APPROVAL")).ConsecutiveFailureCount);
+
+        var waiting = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+        Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", waiting.ErrorCode);
+        await using var after = fixture.CreateContext();
+        var cursor = await after.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ResourceType == "PRODUCT_APPROVAL");
+        Assert.Equal((0, (string?)null), (cursor.ConsecutiveFailureCount, cursor.LastError));
+    }
+
     // Review of 1 Dec 2026: a line still PROCESSING (Retryable) reaching the approval check is not an answer: it waits,
     // never refused (a refusal would invite a second create) and never linked; a FAILED line there is refused with its reason.
     [PostgreSqlTheory]

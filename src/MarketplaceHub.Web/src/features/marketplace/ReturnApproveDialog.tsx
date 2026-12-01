@@ -183,7 +183,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     </section>
     {finalizedWithChoice ? <div className="rr-callout"><RrIcon name="info" /><span>Hepsiburada kararı bu talepteki tüm ürün satırlarına {finalizedWith ? finalizedWithLabels[finalizedWith].toLocaleLowerCase('tr-TR') : 'seçtiğiniz tür'} olarak uygulanır.</span></div> : wholeClaim && <div className="rr-callout"><RrIcon name="info" /><span>{marketplaceName} kararı bu talepteki tüm ürün satırlarına uygulanır.</span></div>}
     {finalizedWithChoice && <ReturnFinalizedWithChoice value={finalizedWith} customerRequest={customerRequest} disabled={approve.isPending} onChange={setFinalizedWith} />}
-    {!loading && !error && groups.length > 1 && <ReturnStockMasterSwitch eligibleKeys={stockEligibleKeys} onKeys={stockKeys} skipped={groups.length - stockEligibleKeys.length} disabled={approve.isPending} onChange={setStockKeys} />}
+    {!loading && !error && groups.length > 1 && <ReturnStockMasterSwitch eligibleKeys={stockEligibleKeys} onKeys={stockKeys} skipped={chosenByGroup.length - stockEligibleKeys.length} disabled={approve.isPending} onChange={setStockKeys} />}
     {loading ? <RrLoading text="İade ürünleri yükleniyor…" /> : error ? <RrError error={error} /> : groups.length === 0 ? <p className="rr-lead">Bu iadede işlem bekleyen ürün kalmadı.</p> : <div className="rr-apr" role="table">
       <div className="rr-apr-h" role="row">
         <span role="columnheader"><label><input type="checkbox" className="rr-cb" checked={allSelected} disabled={wholeClaim} onChange={() => setSelected(allSelected ? [] : groups.map(group => group.key))} aria-label="Tüm ürünleri seç" />Bilgiler</label></span>

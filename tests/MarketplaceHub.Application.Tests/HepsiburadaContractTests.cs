@@ -62,7 +62,7 @@ public sealed class HepsiburadaContractTests
         Assert.True(result.IsSuccess, result.Error?.SafeMessage);
         Assert.Equal("COMPLETED", result.Value!.Status);
         Assert.Equal(["HBV00000000A1", "HBV00000000A2", "HBV00000000A3"], result.Value.Lines.Select(line => line.ExternalKey));
-        Assert.Equal(("UPDATE_APPROVED", true), (result.Value.Lines[0].Status, result.Value.Lines[0].Succeeded));
+        Assert.Equal(("UPDATE_PARTIALLY_APPROVED", true), (result.Value.Lines[0].Status, result.Value.Lines[0].Succeeded));
         Assert.Equal(["NAME"], result.Value.Lines[0].ApprovedFields);
         Assert.Equal(("UPDATE_IN_REVIEW", true), (result.Value.Lines[1].Status, result.Value.Lines[1].Succeeded));
         var refused = result.Value.Lines[2];

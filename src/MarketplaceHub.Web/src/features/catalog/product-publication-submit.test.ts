@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   chosenGapSkipped,
+  isNoExternalChanges,
   marketplacePublishLines,
   productPublicationTargets,
   productSaveFeedback,
@@ -295,5 +296,17 @@ describe('missing value mappings of several colours', () => {
       'Trendyol: 2 renk gönderilmedi: Web Color eşlemesi eksik — İndigo, Mürdüm.',
       "Eşleştirmeler › Kategori Eşleme › Kategori Özellikleri'nden eşleyin."
     ])
+  })
+})
+
+// Live 30 Nov–1 Dec 2026: "nothing new to send" (NO_EXTERNAL_CHANGES) showed as a red "Aktarım Başlatılamadı".
+describe('a price/stock send with nothing new', () => {
+  it('is information, not a failure', () => {
+    const feedback = productSaveFeedback(save({ productChanged: false, updates: [{ platformName: 'Hepsiburada', queued: { productInformation: false, priceInventory: false }, priceInventoryUnchanged: { price: true, stock: true } }] }))
+    expect(feedback.title).toBe('Gönderilecek Değişiklik Yok')
+    expect(feedback.kind).toBe('info')
+    expect(feedback.lines).toEqual(['Hepsiburada: fiyat ve stok zaten güncel, gönderilecek değişiklik yok.'])
+    expect(isNoExternalChanges({ code: 'NO_EXTERNAL_CHANGES' })).toBe(true)
+    expect(isNoExternalChanges(new Error('x'))).toBe(false)
   })
 })

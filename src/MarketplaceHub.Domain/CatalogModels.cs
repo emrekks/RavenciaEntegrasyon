@@ -662,7 +662,15 @@ public static class MarketplaceVariantLinkHealth
     // in a bulk send or one for the variant alone, so a deleted listing does not fail every stock change; it is sent
     // again once a scan or lookup sees it. A twice-refused code (REJECTED) stays out of bulk sends only.
     public static bool SkipsPush(string? healthStatus, bool variantScoped) =>
-        healthStatus == NotFound || !variantScoped && healthStatus == Rejected;
+        healthStatus is NotFound or ListingPending || !variantScoped && healthStatus == Rejected;
+
+    // A Hepsiburada product the approval check took as matched (its import line MATCHED, or the documented "Can not update
+    // product in matched or in catalog progress status") whose listing the listing service has not shown yet: the code
+    // exists, the listing to sell on does not yet (live 1 Dec 2026: RYP003T04/11/12 refused as ListingNotFound four minutes
+    // after the check). No price or stock goes until a listing read sees it (MarkSeen clears it); never broken, never
+    // judged by a scan or a refusal meanwhile.
+    public const string ListingPending = "LISTING_PENDING";
+    public const string ListingPendingReason = "Hepsiburada onay bekliyor: ürün eşleşti, satış listesinde henüz görülmedi.";
 
     // A listing whose publication is still on its way (queued, sent, waiting for approval, being updated, archived or
     // unarchived, or waiting for a person) may not be on the marketplace's lists yet: no scan marks its code missing.
