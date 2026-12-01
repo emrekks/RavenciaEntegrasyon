@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byText, cleanup, click, render, waitFor } from '../../test/render'
 
-const api = vi.hoisted(() => ({ posts: [] as string[], bodies: {} as Record<string, unknown> }))
+const api = vi.hoisted(() => ({ posts: [] as string[], bodies: {} as Record<string, unknown>, keys: [] as string[] }))
 
 vi.mock('../../shared/api', async importOriginal => ({
   ...(await importOriginal<typeof import('../../shared/api')>()),
@@ -11,6 +11,7 @@ vi.mock('../../shared/api', async importOriginal => ({
     if (init?.method === 'POST') {
       api.posts.push(path)
       api.bodies[path] = JSON.parse(String(init.body))
+      api.keys.push(`${path} ${(init.headers as Record<string, string>)['Idempotency-Key']}`)
       if (path === '/returns/b/actions') throw new Error('Pazar yeri yanıt vermedi.')
       return { status: 'APPROVED', lines: [] }
     }
@@ -28,7 +29,7 @@ const items: BulkDecisionItem[] = [
   { id: 'b', connectionId: 'c1', version: 1, orderNumber: '#200', customerName: 'Mehmet', orderedAt: null, packageNumber: null, platformCode: 'TRENDYOL', platformName: 'Trendyol', reason: null, lines: [line('ol-b', 'Pantolon', 1)] }
 ]
 
-beforeEach(() => { api.posts = []; api.bodies = {} })
+beforeEach(() => { api.posts = []; api.bodies = {}; api.keys = [] })
 afterEach(cleanup)
 
 function renderDialog(onClose = vi.fn(), onDone = vi.fn()) {
@@ -83,6 +84,50 @@ describe('bulk return approval dialog', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['return', 'a'] })
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['return', 'b'] })
   })
+
+  // Owner, 1 Dec 2026: the decisions now go side by side; a second run of the same selection (a retry) sends each claim
+  // with the same idempotency key, so the server answers the first decision instead of deciding twice.
+  it('sends every claim once per run and the same idempotency key again on a retry', async () => {
+    const runOnce = async () => {
+      const { onClose } = renderDialog()
+      await waitFor(() => byText(document.body, '.rr-bcard-p', 'Gömlek').textContent?.includes('SKU-ol-a'))
+      click(byText(document.body, 'button', '2 İadeyi Onayla'))
+      await waitFor(() => document.querySelector('.rr-confirm-q'))
+      click(byText(document.querySelectorAll('.rr-modal')[1]!, 'button', 'Onayla'))
+      await waitFor(() => onClose.mock.calls.length === 1)
+      cleanup()
+    }
+    await runOnce()
+    const first = [...api.keys].sort()
+    expect(first).toHaveLength(2)
+    expect(new Set(api.posts).size).toBe(2)
+    api.keys = []
+    await runOnce()
+    expect([...api.keys].sort()).toEqual(first)
+  })
+
+  // Owner, 1 Dec 2026: "Toplu Stoğa Ekle'yi açabilmem lazım".
+  it('turns every mappable product to stock with Tümünü Stoğa Ekle, skipping the unmapped ones', async () => {
+    const mappedItems: BulkDecisionItem[] = [{ ...items[0]!, id: 'm1' }, { ...items[1]!, id: 'm2' }, { ...items[1]!, id: 'm3', orderNumber: '#300' }]
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(['return', 'm1'], { lines: [{ id: 'm1-1', orderLineId: 'ol-a', quantity: 2, remainingQuantity: 2, status: 'ACTION_REQUIRED', hasInventoryMapping: true, title: 'Gömlek', imageUrl: null }] })
+    client.setQueryData(['return', 'm2'], { lines: [{ id: 'm2-1', orderLineId: 'ol-b', quantity: 1, remainingQuantity: 1, status: 'ACTION_REQUIRED', hasInventoryMapping: true, title: 'Pantolon', imageUrl: null }] })
+    client.setQueryData(['return', 'm3'], { lines: [{ id: 'm3-1', orderLineId: 'ol-c', quantity: 1, remainingQuantity: 1, status: 'ACTION_REQUIRED', hasInventoryMapping: false, title: 'Kemer', imageUrl: null }] })
+    render(<QueryClientProvider client={client}><ReturnBulkDecisionDialog mode="APPROVE" items={mappedItems} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>)
+    const master = await waitFor(() => document.querySelector<HTMLButtonElement>('.rr-stock-all button'))
+    const switches = () => Array.from(document.querySelectorAll<HTMLButtonElement>('.rr-stockctl button[role="switch"]')).map(item => item.getAttribute('aria-checked'))
+    expect(document.querySelector('.rr-stock-all')?.textContent).toContain('1 ürün yerel stok kaydıyla eşleşmediği için atlanır.')
+    act(() => master.click())
+    expect(master.getAttribute('aria-checked')).toBe('true')
+    expect(switches()).toEqual(['true', 'true', 'false'])
+    expect(document.body.textContent).toContain('Stoğa Eklenecek: +3 adet')
+    act(() => document.querySelector<HTMLButtonElement>('.rr-stockctl button[role="switch"]')!.click())
+    expect(master.getAttribute('aria-checked')).toBe('mixed')
+    act(() => master.click())
+    expect(switches()).toEqual(['true', 'true', 'false'])
+    act(() => master.click())
+    expect(switches()).toEqual(['false', 'false', 'false'])
+  })
 })
 
 // T2-O1 (5 Nov 2026): each Hepsiburada claim is approved as the customer asked (Para İadesi or Değişim), never as a
@@ -90,7 +135,9 @@ describe('bulk return approval dialog', () => {
 describe('bulk Hepsiburada approval', () => {
   const hepsiburada: BulkDecisionItem[] = [
     { id: 'h1', connectionId: 'c2', version: 1, orderNumber: '#300', customerName: 'Zeynep', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line('ol-h1', 'Elbise', 1)], customerRequest: 'CHANGE' },
-    { id: 'h2', connectionId: 'c2', version: 1, orderNumber: '#400', customerName: 'Ali', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line('ol-h2', 'Etek', 1)], customerRequest: null }
+    { id: 'h2', connectionId: 'c2', version: 1, orderNumber: '#400', customerName: 'Ali', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line('ol-h2', 'Etek', 1)], customerRequest: null },
+    // Owner, 1 Dec 2026: a refund request offers no exchange; it is approved as a refund.
+    { id: 'h3', connectionId: 'c2', version: 1, orderNumber: '#500', customerName: 'Can', orderedAt: null, packageNumber: null, platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', reason: null, lines: [line('ol-h3', 'Ceket', 1)], customerRequest: 'REFUND' }
   ]
   const choice = (orderNumber: string) => document.querySelector<HTMLButtonElement>(`button[aria-label^="${orderNumber} için Para İadesi / Değişim"]`)!
 
@@ -102,7 +149,9 @@ describe('bulk Hepsiburada approval', () => {
     expect(document.body.textContent).toContain('Müşteri İsteği: Değişim')
     expect(choice('#400').textContent).toBe('Seçin')
     expect(document.body.textContent).toContain('Müşteri isteği bilinmiyor')
-    const submit = byText<HTMLButtonElement>(document.body, 'button', '2 İadeyi Onayla')
+    expect(document.querySelector('button[aria-label^="#500 için"]')).toBeNull()
+    expect(document.querySelector('.rr-finalized-fixed')?.textContent).toBe('Müşteri İsteği: Para İadesi')
+    const submit = byText<HTMLButtonElement>(document.body, 'button', '3 İadeyi Onayla')
     expect(submit.disabled).toBe(true)
 
     act(() => { choice('#400').click() })
@@ -114,5 +163,6 @@ describe('bulk Hepsiburada approval', () => {
     await waitFor(() => onClose.mock.calls.length === 1)
     expect(api.bodies['/returns/h1/actions']).toMatchObject({ action: 'APPROVE', finalizedWith: 'Change' })
     expect(api.bodies['/returns/h2/actions']).toMatchObject({ action: 'APPROVE', finalizedWith: 'Refund' })
+    expect(api.bodies['/returns/h3/actions']).toMatchObject({ action: 'APPROVE', finalizedWith: 'Refund' })
   })
 })

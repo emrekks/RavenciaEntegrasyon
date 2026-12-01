@@ -287,7 +287,9 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
             try
             {
                 await SharedRateLimits.WaitAsync(sharedLimiter, $"trendyol:{globalBucket}", SharedRateLimits.ForWindow(options.RequestsPerInterval, options.RequestInterval), timeProvider, cancellationToken);
-                if (groupQuota is { } group)
+                if (groupQuota is { SlidingSlots: true } slotted)
+                    await SharedRateLimits.WaitAnySlotAsync(sharedLimiter, $"trendyol:{slotted.Bucket}", slotted.Limit, slotted.Interval, timeProvider, cancellationToken);
+                else if (groupQuota is { } group)
                     await SharedRateLimits.WaitAsync(sharedLimiter, $"trendyol:{group.Bucket}", SharedRateLimits.ForWindow(group.Limit, group.Interval), timeProvider, cancellationToken);
                 if (orderQuota is { } quota)
                 {
@@ -394,7 +396,8 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
         return (foreground, total - foreground);
     }
 
-    internal sealed record GroupQuota(string Bucket, int Limit, TimeSpan Interval);
+    // SlidingSlots: kept as a true sliding window (SharedRateLimits.WaitAnySlotAsync), so the whole limit can go at once.
+    internal sealed record GroupQuota(string Bucket, int Limit, TimeSpan Interval, bool SlidingSlots = false);
 
     // Trendyol's per-seller group limits that are tighter than the general window: claim approve/reject
     // (5 a minute) and finance (100 a minute). Order reads have their own learned quota (OrderQuotaFor).
@@ -402,7 +405,9 @@ public sealed class TrendyolResilienceHandler : DelegatingHandler
     {
         if (request.RequestUri is not { } uri || SellerIdOf(uri.AbsolutePath) is not { } sellerId) return null;
         var interval = options.GroupRequestInterval <= TimeSpan.Zero ? TimeSpan.FromMinutes(1) : options.GroupRequestInterval;
-        if (IsClaimAction(request)) return new($"claim-actions:{uri.Host}:{sellerId}", Math.Max(1, options.ClaimActionRequestsPerInterval), interval);
+        // Claim approve/reject: 5 a minute as a sliding window, so a bulk approval of up to 5 returns goes at once
+        // instead of one every 15 s (owner, 1 Dec 2026: "İadeleri çok yavaş onaylıyor").
+        if (IsClaimAction(request)) return new($"claim-actions:{uri.Host}:{sellerId}", Math.Max(1, options.ClaimActionRequestsPerInterval), interval, SlidingSlots: true);
         if (uri.AbsolutePath.Contains("/finance/che/sellers/", StringComparison.OrdinalIgnoreCase))
             return new($"finance:{uri.Host}:{sellerId}", Math.Max(1, options.FinanceRequestsPerInterval), interval);
         return null;

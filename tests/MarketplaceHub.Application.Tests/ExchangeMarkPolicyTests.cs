@@ -33,4 +33,16 @@ public sealed class ExchangeMarkPolicyTests
     [InlineData(ReturnClaimStatus.Approved, "Accepted", false, true)]
     public void Stock_stays_open_on_an_exchange_made_and_a_plain_rejection_keeps_its_rule(ReturnClaimStatus status, string line, bool exchangeMade, bool allowed) =>
         Assert.Equal(allowed, ReturnCustomerRequestPolicy.StockDispositionAllowed(status, line, exchangeMade));
+
+    // Owner, 1 Dec 2026: "Değişim sebepli gelmediği sürece değişim / para iadesi diye seçtirmesin". A refund request is
+    // never approved as an exchange; an exchange request or an unknown one (never inferred) keeps both choices.
+    [Theory]
+    [InlineData("REFUND", "Change", true)]
+    [InlineData("REFUND", "Refund", false)]
+    [InlineData("CHANGE", "Change", false)]
+    [InlineData("CHANGE", "Refund", false)]
+    [InlineData(null, "Change", false)]
+    [InlineData(null, "Refund", false)]
+    public void An_exchange_approval_is_refused_only_for_a_refund_request(string? request, string finalizedWith, bool refused) =>
+        Assert.Equal(refused, ReturnCustomerRequestPolicy.ExchangeApprovalRefused(request, finalizedWith));
 }

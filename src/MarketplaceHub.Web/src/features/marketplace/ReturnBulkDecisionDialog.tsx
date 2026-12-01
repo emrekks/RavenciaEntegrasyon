@@ -10,7 +10,8 @@ import { formatIstanbul } from '../../shared/format-date'
 import { formatPackageLabel } from '../../shared/package-label'
 import { sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
 import type { ReturnReasonSummary } from './return-reference-presentation'
-import { bulkApproveConfirmText, bulkApproveFailureText } from './return-bulk-approve'
+import { bulkApproveConfirmText, bulkApproveFailureText, bulkDecisionParallelPerStore, runBoundedByGroup } from './return-bulk-approve'
+import { ReturnStockMasterSwitch } from './ReturnStockMasterSwitch'
 import { isActionableReturnLine } from './return-claim-visibility'
 import { finalizedWithFor, type FinalizedWith } from './return-finalized-with'
 import { ReturnFinalizedWithChoice } from './ReturnFinalizedWithChoice'
@@ -73,8 +74,13 @@ export function bulkDecisionTitle(mode: 'APPROVE' | 'REJECT', kind: 'success' | 
   return `${what} ${kind === 'success' ? 'İletildi' : kind === 'error' ? 'İletilemedi' : 'Kısmen Tamamlandı'}`
 }
 
-// Sends one decision per selected return, one after another. Every return keeps its own idempotency
-// key, so a retry can never decide the same claim twice, and one failure never stops the others.
+// The bulk decision's progress while it runs: n/N with a bar (the window stays locked until every return has its result).
+function RunProgress({ done, total }: { done: number; total: number }) {
+  return <div className="rr-bulk-progress" role="status"><progress value={done} max={Math.max(1, total)} aria-label="Gönderilen iadeler" /><span className="rr-num">{done.toLocaleString('tr-TR')} / {total.toLocaleString('tr-TR')}</span></div>
+}
+
+// Sends one decision per selected return, up to three of one store at a time and stores side by side. Every return keeps
+// its own idempotency key, so a retry can never decide the same claim twice, and one failure never stops the others.
 export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, onDone }: Props) {
   const client = useQueryClient()
   // The list refreshes while the decisions run; keep the cards that were confirmed.
@@ -140,7 +146,10 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
     const results: Outcome[] = []
     // Units the server reports as put back in stock, summed over the returns that went through.
     let stocked = 0
-    for (const [index, item] of items.entries()) {
+    // Up to three returns of one store at a time, stores side by side (bulkDecisionParallelPerStore); each keeps its own
+    // idempotency key, so a retry never decides a claim twice, and a failure is that return's own outcome.
+    await runBoundedByGroup(items, item => item.connectionId ?? item.platformCode.toUpperCase(), bulkDecisionParallelPerStore, async item => {
+      const index = items.indexOf(item)
       try {
         const stockLines = (allGroups[index] ?? []).filter(group => stockKeys.includes(group.key) && group.mapped).flatMap(group => allocateStock(group.lines, unitsFor(group)))
         const body = JSON.stringify(approving
@@ -152,12 +161,11 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
           body
         }))
         if (approving) stocked += stockedUnits(answer, stockLines.map(line => line.returnLineId))
-        results.push({ id: item.id, ok: true, message: approving ? 'Onaylandı' : 'Reddedildi' })
+        return { id: item.id, ok: true, message: approving ? 'Onaylandı' : 'Reddedildi' }
       } catch (reason) {
-        results.push({ id: item.id, ok: false, message: reason instanceof Error ? reason.message : approving ? 'İade onaylanamadı.' : 'İade reddedilemedi.' })
+        return { id: item.id, ok: false, message: reason instanceof Error ? reason.message : approving ? 'İade onaylanamadı.' : 'İade reddedilemedi.' }
       }
-      setOutcomes([...results])
-    }
+    }, (_, outcome) => { results.push(outcome); setOutcomes([...results]) })
     // An approval closes every popup when it ends and reports through the toast; a rejection keeps its result screen.
     if (!approving) setRunning(false)
     // ['returns'] does not reach the detail cache (['return', id]): each decided claim's detail is read again, or its
@@ -198,7 +206,7 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
   return <><RrModal
     crumb="Aksiyon Bekleyen İadeler"
     title={approving ? 'Toplu İade Onayı' : 'Toplu İade Reddi'}
-    desc={`${items.length} iade seçildi. ${approving ? 'Onayla' : 'Reddet'} dediğinizde her iade sırayla pazar yerine gönderilir.`}
+    desc={`${items.length} iade seçildi. ${approving ? 'Onayla' : 'Reddet'} dediğinizde her iade pazar yerine gönderilir; her iadenin sonucu ayrı bildirilir.`}
     hint={approving ? undefined : 'Kanıt dosyası gerektiren ret nedenleri toplu retle kullanılamaz, bu yüzden listede görünmez.'}
     size={mixedReject ? 'md' : 'lg'}
     locked={running}
@@ -223,6 +231,9 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
       {reasons.isError && <div className="rr-callout rr-danger"><RrIcon name="alert" /><span>Ret nedenleri alınamadı. Pencereyi kapatıp tekrar deneyin.</span></div>}
       {reasons.data && usableReasons.length === 0 && <div className="rr-callout rr-danger"><RrIcon name="alert" /><span>Bu iadeler için kanıt dosyası gerektirmeyen bir ret nedeni yok. Bu iadeleri tek tek reddedin.</span></div>}
     </>}
+    {approving && !finished && allGroups.flat().length > 1 && <ReturnStockMasterSwitch eligibleKeys={allGroups.flat().filter(group => group.mapped).map(group => group.key)} onKeys={stockKeys}
+      skipped={allGroups.flat().filter(group => !group.mapped).length} disabled={running} onChange={setStockKeys} />}
+    {running && <RunProgress done={outcomes.length} total={items.length} />}
     {!mixedReject && items.map((item, index) => {
       const outcome = outcomes.find(entry => entry.id === item.id)
       const groups = allGroups[index] ?? []
@@ -270,6 +281,7 @@ export function ReturnBulkDecisionDialog({ mode, items: selectedItems, onClose, 
     >
       <p className="rr-confirm-q">{confirmText}</p>
       {stockTotal > 0 && <p className="rr-lead">Stoğa Eklenecek: <b>+{stockTotal.toLocaleString('tr-TR')} adet</b></p>}
+      {running && <RunProgress done={outcomes.length} total={items.length} />}
     </RrModal>}
   </>
 }

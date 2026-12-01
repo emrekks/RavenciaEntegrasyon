@@ -44,6 +44,39 @@ public static class SharedRateLimits
     public static (double Capacity, double TokensPerSecond) ForSpacing(TimeSpan spacing) =>
         (1, 1 / Math.Max(0.001, spacing.TotalSeconds));
 
+    // A true sliding window of `limit` requests per `window` for a small limit, kept as `limit` slots that each allow one
+    // request per window (+1 s margin): a request takes any free slot, so up to `limit` go at once and never more than
+    // `limit` in any window. ForWindow's bucket allows only a fifth of the limit at once: Trendyol's claim approve/reject
+    // (5 a minute) let one approval through and then one every 15 s, so a bulk approval of 5 returns took a minute
+    // (live 30 Nov 2026: 14.3-14.8 s of quota wait before each approval after the first). Slot keys are "{key}#{n}".
+    public static async Task WaitAnySlotAsync(ISharedRateLimiter limiter, string key, int limit, TimeSpan window, TimeProvider timeProvider, CancellationToken cancellationToken)
+    {
+        var slots = Math.Max(1, limit);
+        var perSecond = 1 / Math.Max(0.001, (window + TimeSpan.FromSeconds(1)).TotalSeconds);
+        Jobs.JobQuotaScope.Current?.Record(key);
+        long? waitStarted = null;
+        try
+        {
+            while (true)
+            {
+                var shortest = TimeSpan.MaxValue;
+                for (var slot = 0; slot < slots; slot++)
+                {
+                    var wait = await limiter.TryTakeAsync($"{key}#{slot}", 1, perSecond, cancellationToken);
+                    if (wait <= TimeSpan.Zero) return;
+                    if (wait < shortest) shortest = wait;
+                }
+                waitStarted ??= timeProvider.GetTimestamp();
+                var bounded = shortest < TimeSpan.FromMilliseconds(10) ? TimeSpan.FromMilliseconds(10) : shortest > TimeSpan.FromMinutes(1) ? TimeSpan.FromMinutes(1) : shortest;
+                await Task.Delay(bounded, timeProvider, cancellationToken);
+            }
+        }
+        finally
+        {
+            if (waitStarted is { } started) Jobs.JobQuotaScope.RecordTokenWait(timeProvider.GetElapsedTime(started));
+        }
+    }
+
     // Worker lanes step 1: the bucket is recorded for the running job (JobQuotaScope), and a wait is registered with the
     // worker's QuotaPressure while it lasts, so jobs of a full bucket are not leased meanwhile. The wait itself is unchanged.
     // Queue phase 3: with quota-aware work on (the worker's QuotaLines.Shared), the wait goes through the bucket's line instead
