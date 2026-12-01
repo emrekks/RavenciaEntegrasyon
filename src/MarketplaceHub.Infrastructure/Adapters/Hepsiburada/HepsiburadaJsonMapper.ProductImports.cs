@@ -97,7 +97,28 @@ internal static partial class HepsiburadaJsonMapper
             {
                 var merchantSku = Text(item, "merchantSku", "MerchantSku", "sellerSku", "SellerSku");
                 var productStatus = Text(item, "productStatus", "status", "Status");
-                if (string.IsNullOrWhiteSpace(merchantSku) || string.IsNullOrWhiteSpace(productStatus)) throw new JsonException("Hepsiburada ürün aktarım satırında merchantSku veya productStatus yok.");
+                if (string.IsNullOrWhiteSpace(merchantSku)) throw new JsonException("Hepsiburada ürün aktarım satırında merchantSku yok.");
+                if (string.IsNullOrWhiteSpace(productStatus))
+                {
+                    // A line without a product status is read by its own importStatus (ImportStatusDTO: PROCESSING, SUCCESS,
+                    // FAILED; offline doc hepsiburada-api-son.md :612, :2084): still PROCESSING has no answer yet (waits),
+                    // FAILED is the line's import refused, with importMessages/validationResults as the reason (live 1 Dec
+                    // 2026: two RYP003T colour sends). SUCCESS or no importStatus without a product status is undocumented:
+                    // unknown, as before.
+                    var lineImport = Text(item, "importStatus")?.Trim().ToUpperInvariant();
+                    if (lineImport is "PROCESSING" or "IN_PROGRESS" or "PENDING")
+                    {
+                        lines.Add(new(merchantSku.Trim(), false, Text(item, "hbSku", "HBSku"), null, true, "PROCESSING"));
+                        continue;
+                    }
+                    if (lineImport == "FAILED")
+                    {
+                        var reasons = ProductImportReasons(item);
+                        lines.Add(new(merchantSku.Trim(), false, Text(item, "hbSku", "HBSku"), reasons.FirstOrDefault() ?? "PRODUCT_IMPORT_FAILED", false, "IMPORT_FAILED", reasons.Count > 0 ? reasons : null));
+                        continue;
+                    }
+                    throw new JsonException($"Hepsiburada ürün aktarım satırında productStatus yok (importStatus: {(string.IsNullOrWhiteSpace(lineImport) ? "yok" : lineImport)}).");
+                }
                 var normalizedProductStatus = NormalizeProductStatus(productStatus);
                 var succeeded = normalizedProductStatus is "SUCCESS" or "ACCEPTED" or "APPROVED" or "APPROVAL_PENDING" or "WAITING_APPROVAL" or "IN_REVIEW" or "PRODUCT_CREATED"
                     or "WAITING" or "INCELENECEK" or "GOREV_ACILMIS" or "KATALOG_SURECINDE" or "MATCHED" or "ESLESEN" or "PRE_MATCHED" or "MATCHED_WITH_STAGED" or "ON_KATALOG_ESLESEN" or "CREATED" or "SATISA_HAZIR" or "SALE_READY";
@@ -156,18 +177,23 @@ internal static partial class HepsiburadaJsonMapper
         var data = Unwrap(root);
         var items = data.ValueKind == JsonValueKind.Array ? data : Find(data, "items", "products", "productStatuses", "productList", "results");
         if (items.ValueKind == JsonValueKind.Array) parts.Add($"satır: {items.GetArrayLength()}");
+        // The status values come before the field list: the job keeps 512 characters, and live 1 Dec 2026 the field list
+        // used them up before the lines' importStatus could be read. Lines' own importStatus counts too.
+        var statuses = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var source in new[] { root, data })
+            if (source.ValueKind == JsonValueKind.Object && Text(source, "importStatus", "status") is { } value) statuses.Add("aktarım=" + Safe(value));
+        if (items.ValueKind == JsonValueKind.Array)
+            foreach (var item in items.EnumerateArray().Take(20).Where(item => item.ValueKind == JsonValueKind.Object))
+            {
+                if (Text(item, "importStatus") is { } lineImport) statuses.Add("aktarım=" + Safe(lineImport));
+                if (Text(item, "productStatus", "status", "Status") is { } value) statuses.Add("ürün=" + Safe(value));
+            }
+        if (statuses.Count > 0) parts.Add("durumlar: " + string.Join(",", statuses.Take(6)));
         // The first line's field names, a null or empty one marked, so a line that lacks merchantSku or productStatus
         // shows what it carries instead (live 27 Oct 2026: three lines, neither field found).
         if (items.ValueKind == JsonValueKind.Array && items.GetArrayLength() > 0 && items[0].ValueKind == JsonValueKind.Object)
             parts.Add("satır alanları: " + string.Join(",", items[0].EnumerateObject().Take(20).Select(property =>
                 Safe(property.Name) + (property.Value.ValueKind is JsonValueKind.Null || (property.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(property.Value.GetString())) ? "(boş)" : ""))));
-        var statuses = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var source in new[] { root, data })
-            if (source.ValueKind == JsonValueKind.Object && Text(source, "importStatus", "status") is { } value) statuses.Add("aktarım=" + Safe(value));
-        if (items.ValueKind == JsonValueKind.Array)
-            foreach (var item in items.EnumerateArray().Take(20))
-                if (item.ValueKind == JsonValueKind.Object && Text(item, "productStatus", "status", "Status") is { } value) statuses.Add("ürün=" + Safe(value));
-        if (statuses.Count > 0) parts.Add("durumlar: " + string.Join(",", statuses.Take(6)));
         return string.Join("; ", parts);
     }
 
@@ -175,6 +201,36 @@ internal static partial class HepsiburadaJsonMapper
     {
         var data = Unwrap(root);
         return Integer(root, "totalElements", "totalCount", "total") ?? Integer(data, "totalElements", "totalCount", "total");
+    }
+
+    // Why a line's import failed, as Hepsiburada wrote it: importMessages[].message (ERROR first), then
+    // validationResults[] ("attributeName: message") and taskDetails[].reason (offline doc :606-615).
+    internal static IReadOnlyList<string> ProductImportReasons(JsonElement item)
+    {
+        var reasons = new List<string>();
+        void Add(string? value)
+        {
+            if (!string.IsNullOrWhiteSpace(value) && !reasons.Contains(value.Trim(), StringComparer.Ordinal)) reasons.Add(value.Trim());
+        }
+        var messages = Find(item, "importMessages");
+        if (messages.ValueKind == JsonValueKind.Array)
+        {
+            var entries = messages.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object).ToList();
+            foreach (var entry in entries.Where(entry => string.Equals(Text(entry, "severity")?.Trim(), "ERROR", StringComparison.OrdinalIgnoreCase))) Add(Text(entry, "message"));
+            foreach (var entry in entries) Add(Text(entry, "message"));
+        }
+        var validations = Find(item, "validationResults");
+        if (validations.ValueKind == JsonValueKind.Array)
+            foreach (var entry in validations.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object))
+            {
+                var attribute = Text(entry, "attributeName");
+                var message = Text(entry, "message");
+                Add(string.IsNullOrWhiteSpace(attribute) ? message : string.IsNullOrWhiteSpace(message) ? attribute : $"{attribute}: {message}");
+            }
+        var tasks = Find(item, "taskDetails");
+        if (tasks.ValueKind == JsonValueKind.Array)
+            foreach (var entry in tasks.EnumerateArray().Where(entry => entry.ValueKind == JsonValueKind.Object)) Add(Text(entry, "reason"));
+        return reasons;
     }
 
     private static string ProductImportErrorCode(JsonElement item)

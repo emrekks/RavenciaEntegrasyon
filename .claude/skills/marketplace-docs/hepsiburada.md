@@ -314,3 +314,20 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
 - Panel: the update window's reach line counts them from the links it has ("N varyant Hepsiburada'da henüz ürün olarak
   yok …, gönderilmez", `familyUpdateReach`); after Gönder the result toast names them from the server's answer
   (`updateSkippedVariantLines`), as does the bulk update.
+
+## Import status line without productStatus (1 Dec 2026)
+- `GET api/products/status/{trackingId}` lines (`ImportStatusDTO`) carry `importStatus` per line, enum PROCESSING |
+  SUCCESS | FAILED ("Dosyanın işleme durumundaki statüsüdür"), `importMessages[] {severity INFORMATION|WARNING|ERROR,
+  message}`, `validationResults[] {attributeName, message}`, `taskDetails[] {reason, url}` (offline
+  `hepsiburada-api-son.md` :602-616, schema :2034-2100). `productStatus` is only "Ürünün mevcut durum bilgisi"; the docs
+  do not say when it is empty.
+- Live 1 Dec 2026 (Yayınla of RYP003T's new sizes, 7 colour files): 2 files answered lines with `productStatus` empty
+  beside `importStatus`, `importMessages`, `validationResults` (the stored summary was cut at 512 characters before
+  the value). Both files held the sizes coded without a dash (RYP003T04, RYP003T11, RYP003T12).
+- Since then (`HepsiburadaJsonMapper.ProductImportStatus`): such a line with importStatus PROCESSING waits (no answer
+  yet), FAILED is that size refused with importMessages (ERROR first) / validationResults / taskDetails as the
+  reason; SUCCESS or no importStatus with an empty productStatus stays unknown (manual review), never guessed. The
+  error summary lists the status values before the field names.
+- Yayınla of a card already on sale sends only its new sizes; the sizes on sale keep their earlier payload hash. The
+  approval check of that file now names them as not sent (`ProductApprovalReconciliationJobPayload.NotSentVariantIds`);
+  before, they made every check cancel itself at once as PRODUCT_APPROVAL_SUPERSEDED (live: 5 checks, 1 Dec 2026).
