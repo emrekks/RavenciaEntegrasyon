@@ -122,8 +122,9 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   (5530000001: barcode 62200000000001, tracking 6520000000001). So the panel keeps it apart
   (`ShipmentPackage.CargoBarcode`, never `CargoTrackingNumber`), shows it on the order row only while no tracking number
   exists, and tracking links keep using the tracking number. The panel's own cargo sticker (1 Dec 2026) scans the
-  tracking number, or the cargo barcode while none exists (live: hepsiJET barcode = tracking on 57/57 packages, Aras
-  3/3 differ). Hepsiburada's own label document (`.../labels`, read by the COMMON_LABEL job) is a separate path; none
+  tracking number; before it comes, the cargo barcode for hepsiJET only (live: barcode = tracking on 57/57 hepsiJET
+  packages). Aras is undecided (barcode and tracking differ on 3/3 and which one Aras scans is unknown), so Aras and
+  other carriers keep the "Takip Numarası Bekleniyor" placeholder (`cargo-number.ts` `labelCargoNumber`). Hepsiburada's own label document (`.../labels`, read by the COMMON_LABEL job) is a separate path; none
   has been read on live yet (0 `shipment_documents`).
 - Delivery address snapshot (1 Dec 2026, live key scan of 65 orders): `address` / `shippingAddressDetail` is the whole
   address text ending "... district town city"; `town` is the ilçe (53/65 equal a Trendyol `district`), `district` the

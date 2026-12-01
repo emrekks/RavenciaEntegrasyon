@@ -32,4 +32,12 @@ describe('the sticker of a Hepsiburada package waiting for the courier', () => {
     expect(text).toContain('Çiçekli'.toLocaleUpperCase('tr-TR'))
     expect(text).toContain('Yenimahalle / Ankara'.toLocaleUpperCase('tr-TR'))
   })
+
+  it('keeps the waiting placeholder for an Aras package with a barcode only', () => {
+    const aras = { ...order, cargoProviderName: 'Aras Kargo', packages: [{ ...order.packages![0], cargoProviderName: 'Aras Kargo', cargoBarcode: '62200000000001' }] } as Order
+    const { host } = render(<QueryClientProvider client={new QueryClient()}><ShippingLabelModal item={aras} settings={defaultShippingLabelSettings} format="sticker" onClose={() => undefined} inline detail={detail} /></QueryClientProvider>)
+    const text = (host.textContent ?? '').toLocaleUpperCase('tr-TR')
+    expect(text).toContain('Takip Numarası Bekleniyor'.toLocaleUpperCase('tr-TR'))
+    expect(text).not.toContain('62200000000001')
+  })
 })
