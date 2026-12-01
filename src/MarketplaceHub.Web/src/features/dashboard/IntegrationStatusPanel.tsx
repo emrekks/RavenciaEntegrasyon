@@ -33,7 +33,7 @@ type MatrixRowAnswer = ApiAnswer<'getDashboardIntegrationMatrix'>[number]
 // CONTRACT: the API declares a cell's state as a string; DashboardReadService writes ok, warn, bad or off.
 export type MatrixCell = Omit<MatrixRowAnswer['cells'][string], 'state'> & { state: 'ok' | 'warn' | 'bad' | 'off' }
 // What a cell's text and title read; lastFailureAt and acknowledged ("Görüldü Olarak İşaretle") may be missing.
-type CellView = Pick<MatrixCell, 'state' | 'lastSuccessAt' | 'lastProblemAt'> & Partial<Pick<MatrixCell, 'lastFailureAt' | 'acknowledged'>>
+type CellView = Pick<MatrixCell, 'state' | 'lastSuccessAt' | 'lastProblemAt'> & Partial<Pick<MatrixCell, 'lastFailureAt' | 'acknowledged' | 'nextAttemptAt'>>
 export type MatrixRow = Omit<MatrixRowAnswer, 'cells'> & { cells: Record<string, MatrixCell> }
 const cellStates: ReadonlySet<string> = new Set<MatrixCell['state']>(['ok', 'warn', 'bad', 'off'])
 const isMatrixCell = (cell: MatrixRowAnswer['cells'][string]): cell is MatrixCell => cellStates.has(cell.state)
@@ -92,9 +92,13 @@ export function acknowledgeableFlows(row: MatrixRow) {
   return DATA_KEYS.flatMap(([flow]) => { const upTo = row.cells[flow]?.lastFailureAt; return upTo ? [{ flow, upTo }] : [] })
 }
 
-/** A cell's hover title: its state, and the owner's mark when one covers an earlier failure of the week. */
+/** A cell's hover title: its state, why a late flow is late (its last success and its next try), and the owner's mark when
+ * one covers an earlier failure of the week. */
 export function matrixCellTitle(label: string, cell: CellView) {
-  const title = `${label} · ${CELL_STATE[cell.state]}`
+  const late = cell.state === 'warn'
+    ? `\nSon Başarılı: ${cell.lastSuccessAt ? minuteText(cell.lastSuccessAt) : 'Yok'} · ${cell.nextAttemptAt ? `Sıradaki Deneme: ${minuteText(cell.nextAttemptAt)}` : 'Beklenen aralıktan uzun süredir çalışmadı'}`
+    : ''
+  const title = `${label} · ${CELL_STATE[cell.state]}${late}`
   const seen = cell.acknowledged
   return seen ? `${title}\nSon Hata: ${minuteText(seen.upTo)} · Görüldü: ${seen.by ? `${seen.by}, ` : ''}${minuteText(seen.at)}` : title
 }
@@ -181,6 +185,6 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
         <td className="rr-mx-act">{link && <Link className="rr-btn rr-link" to={link}>İncele</Link>}{seenButton(false)}</td></tr> })}
     </tbody></table></div>
     {acknowledge.notice && <NoticeToast kind={acknowledge.notice.kind} title={acknowledge.notice.title} message={acknowledge.notice.message} onClose={acknowledge.dismiss} durationMs={5500} />}
-    <div className="rr-mx-foot"><span>Son 24 saatte <b className="rr-num">{loadingValue(metrics?.recentJobCount)}</b> istek · Açıkta kalan: <Link className="rr-mx-foot-link" to="/jobs?statu=DEAD&aralik=tum" title="Deneme hakkı dolan işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link" to="/jobs?statu=MANUAL_REVIEW&aralik=tum" title="Kararınızı bekleyen işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link></span><span className="rr-legend"><span><i className="rr-mx-l rr-ok" />Güncel</span><span><i className="rr-mx-l rr-warn" />Gecikiyor</span><span><i className="rr-mx-l rr-bad" />Hata Var</span><span><i className="rr-mx-l rr-off" />İşlem Yok</span></span></div>
+    <div className="rr-mx-foot"><span>Son 24 saatte <b className="rr-num">{loadingValue(metrics?.recentJobCount)}</b> istek · Açıkta kalan: <Link className="rr-mx-foot-link" to="/jobs?statu=DEAD&aralik=tum" title="Deneme hakkı dolan işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link" to="/jobs?statu=MANUAL_REVIEW&aralik=tum" title="Kararınızı bekleyen işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link></span><span className="rr-legend"><span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span><span title="Son başarılı iş beklenen aralıktan eski, ya da bir iş hatadan sonra yeniden denenmeyi bekliyor; sırasını bekleyen bir iş (sipariş okuması, kota) 15 dakikayı aşmadıkça sayılmaz"><i className="rr-mx-l rr-warn" />Gecikiyor</span><span title="Tamamlanamayan, engellenen ya da kararınızı bekleyen iş var"><i className="rr-mx-l rr-bad" />Hata Var</span><span title="Son 7 günde bu akışta iş yok"><i className="rr-mx-l rr-off" />İşlem Yok</span></span></div>
   </section>
 }

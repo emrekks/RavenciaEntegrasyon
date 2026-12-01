@@ -355,7 +355,7 @@ function revenueSeries({ url }) {
 }
 
 // A cell in error carries the time of its newest failure (lastFailureAt), what "Görüldü Olarak İşaretle" marks as seen.
-const cell = (state, lastSuccessAt, lastProblemAt = null) => ({ state, lastSuccessAt: lastSuccessAt ? ist(lastSuccessAt) : null, lastProblemAt: lastProblemAt ? ist(lastProblemAt) : null, lastFailureAt: state === 'bad' && lastProblemAt ? ist(lastProblemAt) : null, acknowledged: null })
+const cell = (state, lastSuccessAt, lastProblemAt = null) => ({ state, lastSuccessAt: lastSuccessAt ? ist(lastSuccessAt) : null, lastProblemAt: lastProblemAt ? ist(lastProblemAt) : null, lastFailureAt: state === 'bad' && lastProblemAt ? ist(lastProblemAt) : null, acknowledged: null, nextAttemptAt: null })
 const integrationMatrix = [
   { connectionId: 'c-ty', platformCode: 'TRENDYOL', displayName: 'Ravencia Moda Trendyol', externalStoreId: '784512', status: 'ACTIVE', issue: null, cells: {
     orders: cell('ok', '2026-10-20 09:28'), products: cell('ok', '2026-10-20 09:02'), stock: cell('ok', '2026-10-20 09:25'), price: cell('ok', '2026-10-20 08:47'), returns: cell('ok', '2026-10-20 09:12'), invoices: cell('ok', '2026-10-20 09:15') } },

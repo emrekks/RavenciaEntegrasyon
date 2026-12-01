@@ -17,8 +17,8 @@ public sealed record DashboardMetricsView(
 
 public sealed record DashboardChannelView(Guid ConnectionId, string PlatformCode, string DisplayName, string Status);
 // LastFailureAt: when the newest failure the cell shows as "Hata Var" happened (null when none does); it is what
-// "Görüldü Olarak İşaretle" acknowledges up to. Acknowledged: the owner's mark that still covers a failure of the last week.
-public sealed record DashboardIntegrationCellView(string State, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastProblemAt, DateTimeOffset? LastFailureAt = null, DashboardIntegrationAcknowledgementView? Acknowledged = null);
+// "Görüldü Olarak İşaretle" acknowledges up to. NextAttemptAt: when a retry the cell shows runs again (null when none). Acknowledged: the owner's mark that still covers a failure of the last week.
+public sealed record DashboardIntegrationCellView(string State, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastProblemAt, DateTimeOffset? LastFailureAt = null, DashboardIntegrationAcknowledgementView? Acknowledged = null, DateTimeOffset? NextAttemptAt = null);
 public sealed record DashboardIntegrationAcknowledgementView(DateTimeOffset UpTo, DateTimeOffset At, string? By);
 // "Görüldü Olarak İşaretle": the flows of one connection and, for each, the newest failure time the panel showed.
 public sealed record DashboardIntegrationAcknowledgeCommand(Guid ConnectionId, IReadOnlyList<DashboardIntegrationAcknowledgeItem>? Items);
