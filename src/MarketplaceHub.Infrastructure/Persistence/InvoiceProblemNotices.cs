@@ -232,7 +232,7 @@ internal static class InvoiceProblemNotices
     // A refusal's notice closed because its order needs no invoice (any more): the stored mark of the last classification the
     // bell acted on, so only a real move between "no invoice needed" and "needs an invoice" acts again.
     internal const string NoInvoiceDueClosedTitle = "Fatura Gerekmiyor";
-    private const string NoInvoiceDueClosedText = "Siparişin bütün ürünleri iptal edildi veya iade edildi; satış faturası kesilmesi gerekmez.";
+    private const string NoInvoiceDueClosedText = "Siparişin bütün ürünleri iptal edildi veya iade edildi. Satış faturası kesilmesi gerekmez.";
     // The time of the stop is the invoice's save time (the application's clock); the notice's is the database's.
     private static readonly TimeSpan StopClockTolerance = TimeSpan.FromMinutes(2);
 
@@ -295,7 +295,7 @@ internal static class InvoiceProblemNotices
     // The audit row of a move of a stopped invoice's order between "no invoice needed" and "needs an invoice" (RecheckNoInvoiceDueAsync).
     internal const string ClassificationAction = "INVOICE_NO_INVOICE_DUE_RECHECKED";
     private const string NeedsInvoiceSeen = "Sipariş yeniden fatura gerektiriyor.";
-    private const string NoInvoiceDueSeen = "Siparişin bütün ürünleri iptal ya da iade edildi; fatura gerekmiyor.";
+    private const string NoInvoiceDueSeen = "Siparişin bütün ürünleri iptal ya da iade edildi. Fatura gerekmiyor.";
 
     private static async Task GuardedAsync(AppDbContext db, Func<Task> write)
     {

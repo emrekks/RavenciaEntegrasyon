@@ -110,6 +110,17 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 /* Manual confirmations */
 .invoice-confirm-modal { width: min(480px, calc(100vw - 32px)); }
 .invoice-confirm-modal .rv-modal-body { display: grid; gap: 14px; }
+/* "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 2 Dec 2026): a cancelled / returned warning in the danger tone, short plain lines,
+   Yine de Kes as a red outline and Vazgeç the default action. */
+.invoice-no-due-modal { border-top: 3px solid var(--rv-color-danger); }
+.invoice-no-due-modal > header h2 { color: var(--rv-color-danger); }
+.invoice-no-due-state { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; color: var(--rv-color-danger); background: color-mix(in srgb, var(--rv-color-danger) 10%, var(--rv-color-surface)); border: 1px solid color-mix(in srgb, var(--rv-color-danger) 40%, var(--rv-color-border-strong)); border-radius: 7px; font-size: 13px; font-weight: 600; }
+.invoice-no-due-state .ui-icon { flex: none; }
+.invoice-no-due-lines { display: grid; gap: 6px; }
+.invoice-no-due-lines > p { margin: 0; color: var(--rv-color-muted); line-height: 1.45; }
+.invoice-no-due-lines > p.invoice-no-due-question { margin-top: 6px; color: var(--rv-color-ink); font-weight: 600; }
+.invoice-no-due-modal button.rv-button-danger { color: var(--rv-color-danger); background: transparent; border-color: color-mix(in srgb, var(--rv-color-danger) 55%, var(--rv-color-border-strong)); }
+.invoice-no-due-modal button.rv-button-danger:hover { background: color-mix(in srgb, var(--rv-color-danger) 10%, transparent); }
 .invoice-confirm-order { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .invoice-confirm-order span { display: grid; min-width: 0; }
 .invoice-confirm-order strong { font-weight: 600; }
