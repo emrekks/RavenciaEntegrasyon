@@ -22,7 +22,10 @@ export function noInvoiceDueWarning(pending: readonly NoInvoiceDueRow[], total: 
   const returnedIds = pending.map(row => row.orderId)
   const others = Math.max(0, total - pending.length)
   // What such an invoice holds, said plainly (InvoiceSaleReturns.WholeSaleLines on the server).
-  const whatIsIssued = 'Yine de keserseniz fatura, siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir.'
+  const temporary = pending.some(row => row.noInvoiceDueMayBeTemporary)
+    ? ' Dikkat: sipariş bir paket bölünmesi yüzünden iptal görünüyor olabilir; yeni paket henüz okunmadı, bu durum geçici olabilir.'
+    : ''
+  const whatIsIssued = `Yine de keserseniz fatura, siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir.${temporary}`
   if (total === 1 && pending.length === 1) {
     const order = `#${pending[0].orderNumber}`
     const text = returned.length

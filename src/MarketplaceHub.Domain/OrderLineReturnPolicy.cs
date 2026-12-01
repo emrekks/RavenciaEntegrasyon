@@ -54,11 +54,13 @@ public static class InvoiceSaleReturnPolicy
     }
 
     /// <summary>
-    /// The order totals for the kept units only. The marketplace's totals still hold the returned units, so the kept
-    /// units take their list price and the same share of the order discount that InvoiceAmounts.TryCalculatePackage
-    /// gives each line (proportional to its price). Totals that already left the returned units out (they match the kept
-    /// units, not all of them) are used as they are; totals that match neither are returned unchanged, so the
-    /// calculation refuses them as before.
+    /// The order totals for the kept units only, never a guess (review 1 Dec 2026). Totals that already left the removed
+    /// units out (they match the kept units) are used as they are: the marketplace's own figures. Totals that still hold
+    /// them lose them exactly only when nothing but the lines' own prices make them up (no discount, no other amount):
+    /// the kept gross is then the amount, to the kuruş. When they hold a discount (or any other amount) the panel does not
+    /// know which line it belongs to (no per-line seller discount is stored; OrderLine.PlatformDiscount is the
+    /// marketplace's own share, outside these totals), so a share of it would be a guess: the totals come back unchanged
+    /// and IsAmbiguous says why, and the invoice is refused instead of issued with a guessed amount.
     /// </summary>
     public static InvoiceOrderTotals KeptTotals(IReadOnlyCollection<InvoiceLineUnits> lines, InvoiceOrderTotals totals)
     {
@@ -69,10 +71,34 @@ public static class InvoiceSaleReturnPolicy
         if (gross <= 0 || Math.Abs(fullGross - gross) > 0.01m) return totals;
         var payable = MoneyRounding.Round(totals.PayableAmount);
         var discount = totals.DiscountAmount > 0 ? MoneyRounding.Round(totals.DiscountAmount) : Math.Max(0m, gross - payable);
-        if (discount > gross || Math.Abs(gross - discount - payable) > 0.01m) return totals;
-        var keptDiscount = MoneyRounding.Round(discount * keptGross / gross);
-        return new(keptGross, keptDiscount, keptGross - keptDiscount);
+        // Only the lines' own prices: the kept units' gross is exact. Anything else cannot be split without a guess.
+        if (discount != 0m || Math.Abs(gross - payable) > 0.01m) return totals;
+        return new(keptGross, 0m, keptGross);
     }
+
+    /// <summary>
+    /// True when units must leave totals that still hold them and those totals carry a discount or another amount the
+    /// lines do not explain: which line it belongs to is unknown, so the kept amount cannot be verified (KeptTotals).
+    /// </summary>
+    public static bool IsAmbiguous(IReadOnlyCollection<InvoiceLineUnits> lines, InvoiceOrderTotals totals)
+    {
+        var fullGross = lines.Sum(line => MoneyRounding.Round(Math.Max(0m, line.ActiveQuantity) * line.UnitPrice));
+        var keptGross = lines.Sum(line => MoneyRounding.Round(line.KeptQuantity * line.UnitPrice));
+        if (keptGross == fullGross) return false;
+        var gross = totals.GrossAmount > 0 ? MoneyRounding.Round(totals.GrossAmount) : fullGross;
+        // Totals that already match the kept units are the marketplace's own figures for them.
+        if (Math.Abs(keptGross - gross) <= 0.01m) return false;
+        if (gross <= 0 || Math.Abs(fullGross - gross) > 0.01m) return false;
+        var payable = MoneyRounding.Round(totals.PayableAmount);
+        var discount = totals.DiscountAmount > 0 ? MoneyRounding.Round(totals.DiscountAmount) : Math.Max(0m, gross - payable);
+        return discount != 0m || Math.Abs(gross - payable) > 0.01m;
+    }
+
+    public static bool CancelledAmbiguous(IEnumerable<(Guid LineId, decimal UnitPrice, decimal Ordered, decimal Cancelled)> lines, InvoiceOrderTotals totals) =>
+        IsAmbiguous(lines.Select(line => new InvoiceLineUnits(line.LineId, line.UnitPrice, Math.Max(0m, line.Ordered), Math.Max(0m, line.Cancelled))).ToList(), totals);
+
+    public const string DiscountNotAllocatableCode = "INVOICE_DISCOUNT_NOT_ALLOCATABLE";
+    public const string DiscountNotAllocatableMessage = "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor: iptal ya da iade edilen ürünler sipariş tutarından çıkarılmalı, ancak sipariş indiriminin hangi ürüne ait olduğu bilinmiyor. Fatura kesilmedi; tutarı pazaryeri panelinde kontrol edip faturayı E-Faturam portalında düzenleyin ya da pazaryeri tutarı güncelleyince yeniden deneyin.";
 
     /// <summary>
     /// The order totals without its cancelled units (owner, 1 Dec 2026: "İptal edilen ürünler hesaplamaya dahil edilmemeli"),

@@ -133,7 +133,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(card('invoice-metric-due').getAttribute('aria-pressed')).toBe('false')
     act(() => { card('invoice-metric-pending').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
     await settle()
-    expect(activeTab()).toContain('Faturalandırılmamışlar')
+    expect(activeTab()).toContain('Fatura Bekleyen')
     act(() => { card('invoice-metric-complete').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })) })
     await settle()
     expect(activeTab()).toContain('Faturalandırılmışlar')
@@ -164,7 +164,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
 
   it('shows all seven tabs in the row, in order, with no Diğer when they fit', () => {
     const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
-    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Faturalandırılmamışlar', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptaller', 'İadeler'])
+    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Fatura Bekleyen', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptaller', 'İadeler'])
     expect(container.querySelector('.invoice-reference-tabs .rv-view-tabs-more')).toBeNull()
   })
 

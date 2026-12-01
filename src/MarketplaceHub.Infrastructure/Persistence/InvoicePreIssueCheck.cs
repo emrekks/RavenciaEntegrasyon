@@ -78,9 +78,13 @@ internal static class InvoicePreIssueCheck
             returned = new Dictionary<Guid, decimal>();
             units = InvoiceSaleReturns.Units(activeLines, returned);
         }
-        // Cancelled units are left out of the amount (owner, 1 Dec 2026), as the draft did (InvoiceSaleReturns.WithoutCancelled).
-        var totals = InvoiceSaleReturns.WithoutCancelled(orderLines, InvoiceAmounts.ResolveOrderTotals(order.NetAmount, order.GrossAmount, order.DiscountAmount,
-            packages.Select(x => new InvoicePackageTotalSource(x.NetAmount, x.GrossAmount, x.DiscountAmount)).ToArray()));
+        // Cancelled units are left out of the amount (owner, 1 Dec 2026), as the draft did (InvoiceSaleReturns.WithoutCancelled);
+        // never with a guessed share of a discount (review 1 Dec 2026).
+        var resolved = InvoiceAmounts.ResolveOrderTotals(order.NetAmount, order.GrossAmount, order.DiscountAmount,
+            packages.Select(x => new InvoicePackageTotalSource(x.NetAmount, x.GrossAmount, x.DiscountAmount)).ToArray());
+        if (InvoiceSaleReturns.CancelledAmbiguous(orderLines, resolved)) return InvoiceIssuePolicy.DiscountNotAllocatable;
+        var totals = InvoiceSaleReturns.WithoutCancelled(orderLines, resolved);
+        if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returned), totals)) return InvoiceIssuePolicy.DiscountNotAllocatable;
         return await CompareAsync(db, invoice, order, platformCode, activeLines, returned, totals, cancellationToken);
     }
 

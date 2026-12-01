@@ -357,8 +357,10 @@ export function InvoicesPage() {
   // İncelenecekler (owner, 29 Nov 2026): every row that needs the owner's eyes (InvoiceReviewPolicy), opened by its card too;
   // Gizlenenler sits in "Diğer" so the strip keeps it on one line at 1280 px.
   // Owner, 1 Dec 2026 evening: İptaller (every line cancelled) and İadeler (an invoice and returns, or moved there by hand)
-  // are two tabs with neutral counts (InvoiceNoInvoiceDuePolicy); Gizlenenler is gone ("Gizlenenleri kaldır").
-  const tabs = [['ALL', 'Tümü'], ['REVIEW', 'İncelenecekler'], ['UNINVOICED', 'Faturalandırılmamışlar'], ['INVOICED', 'Faturalandırılmışlar'], ['DUE_SOON', 'Süresi Yaklaşanlar'], [cancelledTab, 'İptaller'], [returnsTab, 'İadeler']] as const
+  // are two tabs with neutral counts (InvoiceNoInvoiceDuePolicy); Gizlenenler is gone ("Gizlenenleri kaldır"). The
+  // pending tab reads "Fatura Bekleyen" (its card's name and the owner's "Fatura Bekliyor bölümü") so every tab fits in the
+  // row at 1181 px without "Diğer" (measured: 863 of 883 px in the compact look).
+  const tabs = [['ALL', 'Tümü'], ['REVIEW', 'İncelenecekler'], ['UNINVOICED', 'Fatura Bekleyen'], ['INVOICED', 'Faturalandırılmışlar'], ['DUE_SOON', 'Süresi Yaklaşanlar'], [cancelledTab, 'İptaller'], [returnsTab, 'İadeler']] as const
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const initialTab = resolveInvoiceTab(requestedTab)

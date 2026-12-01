@@ -81,6 +81,9 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
     const bulk = noInvoiceDueWarning([{ orderId: 'a', orderNumber: '1001', noInvoiceDue: 'RETURNED' }, { orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED' }], 5)
     expect(bulk.text).toBe('Seçilen 5 siparişten 2 tanesi için satış faturası kesilmesi gerekmez: 1 siparişin bütün ürünleri iade edildi, 1 sipariş iptal edildi. Yine de keserseniz fatura, siparişin ilk hâlindeki bütün ürünler için sipariş tutarıyla kesilir.')
     expect(bulk.others).toBe(3)
+    // A split package's new package not read yet: the warning says the cancellation may be temporary.
+    expect(noInvoiceDueWarning([{ orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED', noInvoiceDueMayBeTemporary: true }], 1).text).toContain('bu durum geçici olabilir')
+    expect(cancelled.text).not.toContain('geçici')
     expect(pendingNoInvoiceDue([{ orderId: 'a', orderNumber: '1', noInvoiceDue: 'RETURNED', noInvoiceDueAcknowledged: true }, { orderId: 'c', orderNumber: '3', noInvoiceDue: null }])).toEqual([])
   })
 

@@ -146,11 +146,73 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    // Review 1 Dec 2026 (money): a partly returned order whose totals still hold the returned unit and carry a discount no
+    // line explains is refused ("İndirim satırlara dağıtılamadı"): the share rule gave 135 for 250 − 25 with one 100 unit
+    // back, but which line carried the 25 is unknown. Nothing is drafted; the row shows the marketplace's own amount.
+    [PostgreSqlFact]
+    public async Task APartlyReturnedOrderWithAnUnplacedDiscountIsRefusedNotGuessed()
+    {
+        var seed = NewSeed("dec1-partial-discount", gross: 250m, discount: 25m);
+        var first = NewLine(seed, "Kısmi iade ürünü", 2m, 100m);
+        var second = NewLine(seed, "Kalan ürün", 1m, 50m);
+        var claim = NewClaim(seed, ReturnClaimStatus.Approved, "Accepted");
+        await SeedAsync(seed, db =>
+        {
+            db.OrderLines.AddRange(first, second);
+            db.ReturnClaims.Add(claim);
+            db.ReturnLines.Add(NewReturnLine(seed, claim, first, 1m, "Accepted"));
+        });
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db);
+            var previewed = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, previewed.Error?.Code);
+            var draft = await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-partial-discount", CancellationToken.None);
+            Assert.Equal((InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, 422), (draft.Error?.Code, draft.Error?.Status));
+            var item = Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED"), CancellationToken.None)).Items);
+            Assert.Equal(225m, item.Amount);
+            Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A cancelled line and a discount: A 100 with its own 20 discount, B 100 cancelled, the marketplace's totals still 200/20/180.
+    // The share rule issued 90; the truth is 80; the line data cannot tell, so nothing is issued.
+    [PostgreSqlFact]
+    public async Task APartlyCancelledOrderWithAnUnplacedDiscountIsRefusedNotGuessed()
+    {
+        var seed = NewSeed("dec1-pcan-discount", gross: 200m, discount: 20m);
+        var kept = NewLine(seed, "İndirimli kalan ürün", 1m, 100m);
+        var gone = NewLine(seed, "İptal edilen ürün", 1m, 100m);
+        gone.CancelledQuantity = 1m;
+        await SeedAsync(seed, db => db.OrderLines.AddRange(kept, gone));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, (await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Error?.Code);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, (await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-pcan-discount", CancellationToken.None)).Error?.Code);
+            Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task APartlyReturnedOrderIsDraftedForItsKeptUnitsOnly()
     {
-        // Three items: a line of 2 with 1 returned and kept 1, and a line of 1 kept; 250 less a 25 discount.
-        var seed = NewSeed("nov6-partial", gross: 250m, discount: 25m);
+        // Three items: a line of 2 with 1 returned and kept 1, and a line of 1 kept; 250, no discount: the kept units, exact.
+        var seed = NewSeed("nov6-partial", gross: 250m, discount: 0m);
         var first = NewLine(seed, "Kısmi iade ürünü", 2m, 100m);
         var second = NewLine(seed, "Kalan ürün", 1m, 50m);
         var claim = NewClaim(seed, ReturnClaimStatus.Approved, "Accepted");
@@ -169,7 +231,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
                 new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None);
             Assert.True(previewed.Succeeded, previewed.Error?.Message);
             var preview = Assert.Single(previewed.Value!);
-            Assert.Equal(135m, preview.PayableTotal);
+            Assert.Equal(150m, preview.PayableTotal);
             Assert.Equal([1m, 1m], preview.Lines.Select(line => line.Quantity));
             var returned = Assert.Single(preview.ReturnedLines!);
             Assert.Equal(("Kısmi iade ürünü", 2m, 1m), (returned.Description, returned.Quantity, returned.ReturnedQuantity));
@@ -180,8 +242,8 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             Assert.Equal("PARTIAL", item.SaleReturnScope);
             Assert.Equal("İade edilen ürünler faturaya girmez: Kısmi iade ürünü (1 adet).", item.SaleReturnNote);
             Assert.Equal([1m, 0m], item.Lines!.OrderByDescending(line => line.UnitPrice).Select(line => line.ReturnedQuantity));
-            // The amount column shows what the invoice will carry: the kept units' total, not the order's 225.
-            Assert.Equal(135m, item.Amount);
+            // The amount column shows what the invoice will carry: the kept units' total, not the order's 250.
+            Assert.Equal(150m, item.Amount);
 
             var draft = await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "nov6-partial", CancellationToken.None);
@@ -192,7 +254,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             var lines = await verification.InvoiceLines.Where(line => line.TenantId == seed.Tenant.Id).OrderBy(line => line.LineSequence).ToListAsync();
             // The lines follow the order lines' id order, which a version 7 id does not fix within one millisecond.
             Assert.Equal([(first.Id, 1m), (second.Id, 1m)], lines.Select(line => (line.OrderLineId!.Value, line.Quantity)).OrderBy(line => line.Value == second.Id));
-            Assert.Equal(135m, lines.Sum(line => line.LineTotal));
+            Assert.Equal(150m, lines.Sum(line => line.LineTotal));
         }
         finally
         {

@@ -111,6 +111,10 @@ public static class InvoiceIssuePolicy
     // drafted, approved or issued for it, and no return invoice either.
     public static readonly InvoiceIssueRefusal OrderFullyReturned = new(InvoiceSaleReturnPolicy.FullyReturnedCode, InvoiceSaleReturnPolicy.FullyReturnedMessage);
 
+    // Cancelled or returned units must leave totals that still hold them and carry a discount the lines do not explain:
+    // the kept amount cannot be verified, so nothing is issued (review 1 Dec 2026, InvoiceSaleReturnPolicy.IsAmbiguous).
+    public static readonly InvoiceIssueRefusal DiscountNotAllocatable = new(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, InvoiceSaleReturnPolicy.DiscountNotAllocatableMessage);
+
     // Every line of the order was cancelled (InvoiceNoInvoiceDuePolicy, owner's rule of 1 Dec 2026): nothing is left to invoice.
     public static readonly InvoiceIssueRefusal OrderFullyCancelled = new(InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledMessage);
 
@@ -223,6 +227,7 @@ public static class InvoiceIssuePolicy
         OrderLineUnreadableCode => OrderLineUnreadable.Message,
         InvoiceSaleReturnPolicy.FullyReturnedCode => OrderFullyReturned.Message,
         InvoiceNoInvoiceDuePolicy.CancelledCode => OrderFullyCancelled.Message,
+        InvoiceSaleReturnPolicy.DiscountNotAllocatableCode => DiscountNotAllocatable.Message,
         PreIssueChangedCode => "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, ya da tutar). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
         null or "" => "Fatura doğrulanamadı.",

@@ -1491,6 +1491,7 @@ export type InvoiceWorkspacePreviewItem = {
   returnedLines?: null | InvoiceWorkspacePreviewReturnedLine[]
   noInvoiceDue?: null | string
   noInvoiceDueAcknowledged: boolean
+  noInvoiceDueMayBeTemporary: boolean
 }
 
 export type InvoiceWorkspacePreviewLine = {

@@ -64,7 +64,19 @@ public sealed partial class InvoicingBillingService
             .FirstOrDefaultAsync(cancellationToken);
         return new InvoiceWorkspacePreviewItem(target.OrderId, target.PackageId, target.ProviderConnectionId, order?.OrderNumber ?? "—",
             order?.Platform?.PlatformCode ?? "", order?.Platform?.DisplayName ?? "", "", "", "", "", "{}", "", string.IsNullOrWhiteSpace(order?.Currency) ? "TRY" : order.Currency,
-            0m, 0m, 0m, 0m, [], false, error.Message, "", null, null, null, NoInvoiceDue: NoInvoiceDueOf(error.Code));
+            0m, 0m, 0m, 0m, [], false, error.Message, "", null, null, null, NoInvoiceDue: NoInvoiceDueOf(error.Code),
+            NoInvoiceDueMayBeTemporary: error.Code == InvoiceNoInvoiceDuePolicy.CancelledCode && await SplitChildPendingAsync(tenantId, target.OrderId, cancellationToken));
+    }
+
+    // The order holds a package the marketplace reports as a split parent (ShipmentPackageSupersession: Trendyol / n11
+    // "UnPacked", stored as Cancelled) that no read package names as its origin yet: the new package of the split is not
+    // synced, so "every line cancelled" may only be temporary. Read from the stored statuses only, never inferred.
+    private async Task<bool> SplitChildPendingAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken)
+    {
+        var packages = await db.ShipmentPackages.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == orderId)
+            .Select(x => new { x.ExternalPackageId, x.RawStatus, x.OriginExternalPackageId }).ToListAsync(cancellationToken);
+        return packages.Any(parent => ShipmentPackageSupersession.IsSplitParentRawStatus(parent.RawStatus)
+            && !packages.Any(child => child.OriginExternalPackageId == parent.ExternalPackageId && child.ExternalPackageId != parent.ExternalPackageId));
     }
 
     public async Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(
@@ -354,7 +366,12 @@ public sealed partial class InvoicingBillingService
             activePackages.Select(item => new InvoicePackageTotalSource(item.NetAmount, item.GrossAmount, item.DiscountAmount)).ToArray());
         // Owner, 1 Dec 2026: cancelled units are left out of the amount (totals that still hold them lose them at their share;
         // totals the marketplace already lowered stay); the whole sale of a cancelled order keeps the order's own totals.
+        // Never a guessed amount (review 1 Dec 2026): units that must leave totals holding a discount no line explains stop it.
+        if (!wholeSale && InvoiceSaleReturns.CancelledAmbiguous(sourceLines, resolvedTotals))
+            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
         var orderTotals = wholeSale ? resolvedTotals : InvoiceSaleReturns.WithoutCancelled(sourceLines, resolvedTotals);
+        if (InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(activeLines, returnedUnits), orderTotals))
+            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.DiscountNotAllocatable);
         // A line the marketplace reported no VAT rate for takes its product card's rate (InvoiceLineVatRates); with
         // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor"). A line returned
         // in full is not on the invoice, so its rate does not matter.
@@ -548,7 +565,8 @@ public sealed partial class InvoicingBillingService
             recipient.TaxpayerTitle, recipient.TargetAlias, internetSalesInfoBlockedReason,
             plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
             noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
-            noInvoiceDueAcknowledged);
+            noInvoiceDueAcknowledged,
+            wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken));
         return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
     }
 

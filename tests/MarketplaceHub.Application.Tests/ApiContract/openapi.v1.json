@@ -32722,7 +32722,8 @@
           "canConfirm",
           "previewDigest",
           "includeInternetSalesInfo",
-          "noInvoiceDueAcknowledged"
+          "noInvoiceDueAcknowledged",
+          "noInvoiceDueMayBeTemporary"
         ],
         "type": "object",
         "properties": {
@@ -32893,6 +32894,10 @@
             ]
           },
           "noInvoiceDueAcknowledged": {
+            "type": "boolean",
+            "default": false
+          },
+          "noInvoiceDueMayBeTemporary": {
             "type": "boolean",
             "default": false
           }

@@ -1580,7 +1580,12 @@ public sealed partial class InvoicingBillingService(
             activePackages.Select(item => new InvoicePackageTotalSource(item.NetAmount, item.GrossAmount, item.DiscountAmount)).ToArray());
         // Owner, 1 Dec 2026: cancelled units are left out of the amount (InvoiceSaleReturns.WithoutCancelled); the whole sale
         // of a cancelled order and an adjustment keep the totals as they are.
+        // Never a guessed amount (review 1 Dec 2026): removed units and a discount no line explains refuse the draft.
+        if (!wholeSale && command.OriginalInvoiceId is null && InvoiceSaleReturns.CancelledAmbiguous(allOrderLines, resolvedTotals))
+            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.DiscountNotAllocatable);
         var orderTotals = wholeSale || command.OriginalInvoiceId is not null ? resolvedTotals : InvoiceSaleReturns.WithoutCancelled(allOrderLines, resolvedTotals);
+        if (command.OriginalInvoiceId is null && InvoiceSaleReturnPolicy.IsAmbiguous(InvoiceSaleReturns.Units(orderLines, returnedUnits), orderTotals))
+            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.DiscountNotAllocatable);
         var remotePayable = orderTotals.PayableAmount;
         var packageGrossAmount = orderTotals.GrossAmount;
         var packageDiscountAmount = orderTotals.DiscountAmount;
@@ -2227,7 +2232,9 @@ public sealed partial class InvoicingBillingService(
                 or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode
                 or InvoiceIssuePolicy.EInvoiceTargetAliasUnresolvedCode or InvoiceIssuePolicy.EInvoiceTaxpayerConflictCode
                 // The same last check found every unit returned or cancelled (InvoiceNoInvoiceDuePolicy): nothing was sent.
-                or InvoiceNoInvoiceDuePolicy.ReturnedCode or InvoiceNoInvoiceDuePolicy.CancelledCode));
+                or InvoiceNoInvoiceDuePolicy.ReturnedCode or InvoiceNoInvoiceDuePolicy.CancelledCode
+                // Or found an amount it could not verify without a guess (a discount no line explains).
+                or InvoiceSaleReturnPolicy.DiscountNotAllocatableCode));
 
     // Submit leaves an invoice in Submitting with an error code only when the provider definitely did not
     // create it: a refusal before or at the fiscal request (authorization, capability, sign-in, quota, gate).

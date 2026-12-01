@@ -124,7 +124,42 @@ public sealed class InvoiceProblemNoticeTests
         var lines = new[] { (keptId, 100m, 1m, 0m), (Guid.NewGuid(), 200m, 1m, 1m) };
         Assert.Equal(new InvoiceOrderTotals(100m, 0m, 100m), InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, new(300m, 0m, 300m)));
         Assert.Equal(new InvoiceOrderTotals(100m, 0m, 100m), InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, new(100m, 0m, 100m)));
-        Assert.Equal(new InvoiceOrderTotals(100m, 10m, 90m), InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, new(300m, 30m, 270m)));
+        Assert.False(InvoiceSaleReturnPolicy.CancelledAmbiguous(lines, new(300m, 0m, 300m)));
+        Assert.False(InvoiceSaleReturnPolicy.CancelledAmbiguous(lines, new(100m, 0m, 100m)));
+    }
+
+    // Review 1 Dec 2026 (money): units leave totals that still hold them only when the lines' own prices make the totals up.
+    // A discount (or any other amount) the stored lines do not place is never split by share: the invoice is refused.
+    // Scenario: A 100 with its own 20 discount, B 100 cancelled, totals 200/20/180: the share rule gave 90, the truth is 80.
+    [Theory]
+    [InlineData(200, 20, 180, true)]   // the discount on the kept line (A) or on the cancelled one: unknown which: refused
+    [InlineData(200, 40, 160, true)]   // a discount on both lines: refused
+    [InlineData(200, 0, 190, true)]    // another order-level amount (no discount): refused
+    [InlineData(200, 0, 200, false)]   // only the lines' prices: exact 100
+    [InlineData(100, 20, 80, false)]   // the marketplace already left B out: its own figures (80) are used
+    public void AnAmountIsNeverGuessedWhenUnitsLeaveTheTotals(int gross, int discount, int payable, bool refused)
+    {
+        var lines = new[] { (Guid.NewGuid(), 100m, 1m, 0m), (Guid.NewGuid(), 100m, 1m, 1m) };
+        var totals = new InvoiceOrderTotals(gross, discount, payable);
+        Assert.Equal(refused, InvoiceSaleReturnPolicy.CancelledAmbiguous(lines, totals));
+        var kept = InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, totals);
+        if (refused) Assert.Equal(totals, kept); // unchanged: never 90
+        else Assert.Equal(discount == 20 ? new InvoiceOrderTotals(100m, 20m, 80m) : new InvoiceOrderTotals(100m, 0m, 100m), kept);
+        // The same rule for returns (6 Nov 2026): a returned unit is removed the same way.
+        var returned = new[] { new InvoiceLineUnits(Guid.NewGuid(), 100m, 1m, 0m), new InvoiceLineUnits(Guid.NewGuid(), 100m, 1m, 1m) };
+        Assert.Equal(refused, InvoiceSaleReturnPolicy.IsAmbiguous(returned, totals));
+    }
+
+    // A partly cancelled multi-unit line, prices to the kuruş: 3 × 33.335 with 1 cancelled keeps 2 × 33.335 = 66.67 (rounded
+    // per line as the invoice rounds it), no discount: exact.
+    [Fact]
+    public void APartlyCancelledMultiUnitLineKeepsItsExactAmount()
+    {
+        var lines = new[] { (Guid.NewGuid(), 33.335m, 3m, 1m), (Guid.NewGuid(), 10m, 1m, 0m) };
+        var full = new InvoiceOrderTotals(MoneyRounding.Round(3m * 33.335m) + 10m, 0m, MoneyRounding.Round(3m * 33.335m) + 10m);
+        Assert.False(InvoiceSaleReturnPolicy.CancelledAmbiguous(lines, full));
+        Assert.Equal(new InvoiceOrderTotals(MoneyRounding.Round(2m * 33.335m) + 10m, 0m, MoneyRounding.Round(2m * 33.335m) + 10m), InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, full));
+        Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableMessage, InvoiceIssuePolicy.DescribeValidationCode(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode));
     }
 
     // Review 29 Nov 2026: the server's status filter shows a refused/review label as the web row does (one rule, the web's

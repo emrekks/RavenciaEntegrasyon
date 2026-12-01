@@ -278,6 +278,7 @@ public static class InvoiceProblemNoticePolicy
         ["INVOICE_PRE_ISSUE_ORDER_CHANGED"] = "Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.",
         ["INVOICE_ORDER_FULLY_RETURNED"] = "Siparişin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.",
         ["INVOICE_ORDER_FULLY_CANCELLED"] = "Siparişin bütün ürünleri iptal edildi; yine de fatura kesmek için uyarıyı onaylamanız gerekir.",
+        ["INVOICE_DISCOUNT_NOT_ALLOCATABLE"] = "İndirim satırlara dağıtılamadı, tutar doğrulanamıyor; fatura kesilmedi.",
         ["HEPSIBURADA_INVOICE_INFO_MISSING"] = "Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi.",
         ["EFATURAM_RECIPIENT_TAX_ID_INVALID"] = "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).",
         ["EFATURAM_RECIPIENT_KIND_UNKNOWN"] = "Hepsiburada alıcının bireysel mi kurumsal mı olduğunu açıkça bildirmedi; alıcı türü belirsiz olduğu için fatura kesilmedi.",

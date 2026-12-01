@@ -487,7 +487,10 @@ public sealed record InvoiceWorkspacePreviewItem(
     // issued (the web shows "Bu Sipariş İçin Fatura Gerekmiyor" first); null otherwise. NoInvoiceDueAcknowledged: the
     // request carried the owner's "Yine de Kes", so a fully returned order is previewed for the whole sale.
     string? NoInvoiceDue = null,
-    bool NoInvoiceDueAcknowledged = false);
+    bool NoInvoiceDueAcknowledged = false,
+    // The order looks cancelled only because a package was split (its marketplace status says "split parent") and the new
+    // package is not read yet: the state may be temporary, and the warning says so.
+    bool NoInvoiceDueMayBeTemporary = false);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);

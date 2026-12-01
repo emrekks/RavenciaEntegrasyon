@@ -146,6 +146,10 @@ internal static class InvoiceSaleReturns
         Version = line.Version
     }).ToList();
 
+    /// <summary>The cancelled units cannot leave these totals without a guess (InvoiceSaleReturnPolicy.IsAmbiguous).</summary>
+    public static bool CancelledAmbiguous(IEnumerable<OrderLine> lines, InvoiceOrderTotals totals) =>
+        InvoiceSaleReturnPolicy.CancelledAmbiguous(lines.Select(line => (line.Id, line.UnitPrice, line.OrderedQuantity, line.CancelledQuantity)), totals);
+
     /// <summary>The order totals without the cancelled units of its lines (InvoiceSaleReturnPolicy.WithoutCancelledUnits).</summary>
     public static InvoiceOrderTotals WithoutCancelled(IEnumerable<OrderLine> lines, InvoiceOrderTotals totals) =>
         InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines.Select(line => (line.Id, line.UnitPrice, line.OrderedQuantity, line.CancelledQuantity)), totals);
