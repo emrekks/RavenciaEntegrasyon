@@ -55,7 +55,7 @@
   /* the variant stock table opens inside its card at the card's width */
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl :is(td.rr-mid, .rr-vhover) { position: static; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover { display: block; }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip { top: auto; right: 12px; left: 12px; width: auto; max-width: none; max-height: 280px; margin-top: 6px; transform: none; }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip { top: auto; right: 12px; left: 12px; width: auto; max-width: none; max-height: min(75dvh, 520px); margin-top: 6px; transform: none; }
 
   /* Summary cards: five in one row from 900px (as on desktop), three over two below it. */
 }

@@ -1191,6 +1191,13 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
    rhythm on every tab, 16px above and below, 6px label to figure to note. Boxes in one row stay as tall as the row's
    fullest box (the grid stretches them). The background icon is scaled to the shorter box. */
 .app-shell.stitch-shell main .reports-page .reports-kpis > div { --rv-card-bg-size: 92px; }
+/* One tab, one card height (owner, 1 Dec 2026): every row of a strip is as tall as the strip's tallest card
+   (grid-auto-rows: 1fr, so no pixel guess), and a card without a note line has its label and figure centred in it.
+   A tab's strips are one group each, so the tallest card is the tab's. Genel Bakış's locked cards keep their own rows. */
+.app-shell.stitch-shell main .reports-page .reports-kpis { grid-auto-rows: 1fr; }
+.app-shell.stitch-shell main .reports-page .reports-kpis > div { align-content: center; }
+.app-shell.stitch-shell main .reports-page .reports-overview > .reports-kpis-wrap > .reports-kpis { grid-auto-rows: auto; }
+.app-shell.stitch-shell main .reports-page .reports-overview > .reports-kpis-wrap > .reports-kpis > div { align-content: start; }
 /* (:nth-child(n) only weighs these over the strip-width rules above, whatever the strip's width.) */
 @media (max-width: 1100px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n):nth-child(n) { --kpi-columns: 2; gap: 20px; }
@@ -1202,10 +1209,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: auto; }
 }
-/* Stok: one group of thirteen boxes, every row full and its boxes equal (owner, 1 Dec 2026: no empty slot, no stretched lone
-   box), each row as tall as its fullest box. A fine grid splits 13 by width, the widest label ("Envanter Satış Değeri",
-   "Kalan Günü 7'den Az") needing a ~195px box: from a 1050px strip 5 + 4 + 4 (20 columns), from 840px 4 + 3 + 3 + 3
-   (12 columns), from 640px 3 + 3 + 3 + 2 + 2 (6 columns), below 2 per row and the last one whole, one on a phone. */
+/* Stok: thirteen boxes, every row full and equal: 5+4+4 (20 columns) from a 1050px strip, 4+3+3+3 (12) from 840px,
+   3+3+3+2+2 (6) from 640px, then 2 per row with the last whole, one on a phone. */
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 20px; }
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div { grid-column: span 4; }
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n + 6) { grid-column: span 5; }
@@ -1227,6 +1232,13 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: minmax(0, 1fr); gap: var(--reports-gap-m, 12px); }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:nth-child(n), .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 > div:last-child { grid-column: auto; }
+}
+/* One row whenever it fits (owner, 1 Dec 2026): 5 boxes stay in a line from the strip width where the widest box fits on one
+   line (equal columns, measured): Kârlılık 1250px, Ürünler 900, Müşteriler 980; four boxes already do from 900px. */
+@media (min-width: 761px) {
+  @container (min-width: 1250px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-5.is-long:nth-child(n) { --kpi-columns: 5; gap: 12px; } .app-shell.stitch-shell main .reports-page .reports-kpis.is-5.is-long:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; } }
+  @container (min-width: 900px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-5:not(.is-long):not(.is-stack):nth-child(n) { --kpi-columns: 5; gap: 12px; } .app-shell.stitch-shell main .reports-page .reports-kpis.is-5:not(.is-long):not(.is-stack):nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; } }
+  @container (min-width: 980px) { .app-shell.stitch-shell main .reports-page .reports-kpis.is-5.is-stack:nth-child(n) { --kpi-columns: 5; gap: 12px; } .app-shell.stitch-shell main .reports-page .reports-kpis.is-5.is-stack:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; } }
 }
 /* Ödeme Özeti: every marketplace card is as tall as the tallest one at every width (owner, 9 Nov 2026: a card on the
    second row was shorter), its content at the top. */

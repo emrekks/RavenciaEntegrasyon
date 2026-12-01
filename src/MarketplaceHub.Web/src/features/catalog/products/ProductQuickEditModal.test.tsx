@@ -66,6 +66,17 @@ afterEach(() => {
   container.remove()
 })
 
+describe('ProductQuickEditModal variant barcodes', () => {
+  // The barcode is what marketplaces match on: it is on screen under every variant, not only in the box's tooltip.
+  it('shows each variant barcode whole under its cell, and Barkod Yok when it has none', async () => {
+    const withCodes: Product = { ...product, variants: product.variants.map((item, index) => ({ ...item, barcode: index === 3 ? null : `86900000000${index}` })) }
+    await render([withCodes])
+    const lines = Array.from(document.body.querySelectorAll('.rr-cr-row:not(.rr-cr-hrow) .rr-cr-pair .rr-cr-bc')).map(line => line.textContent)
+    expect(lines).toEqual(['869000000000', '869000000001', '869000000002', 'Barkod Yok'])
+    expect(document.body.querySelector('.rr-cr-hrow .rr-cr-bc')).toBeNull()
+  })
+})
+
 describe('ProductQuickEditModal variant selection', () => {
   // The group checkbox read event.currentTarget inside the state updater; React has cleared it by then whenever the
   // update is not computed eagerly (any click after the first), and the modal crashed.

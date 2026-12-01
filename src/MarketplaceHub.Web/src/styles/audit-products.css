@@ -11,7 +11,7 @@
   :root:root:root body :is(main .rr, .rr-layer) .rr-menu > button:not(.rr-two) { min-height: 36px; padding: 6px 10px; gap: 10px; font-size: 13px; font-weight: 500 !important; }
   :root:root:root body :is(main .rr, .rr-layer) .rr-menu > button.rr-two { padding: 8px 10px; font-size: 13px; }
   :root:root:root body :is(main .rr, .rr-layer) .rr-pop .rr-opt { font-weight: 400 !important; }
-  :root:root:root body .app-shell.stitch-shell main .product-top-layout > .product-top-sidebar { align-self: start; align-content: start; }
+  :root:root:root body .app-shell.stitch-shell main .product-top-layout > .product-top-sidebar { align-self: stretch; align-content: stretch; }
 }
 
 /* Variant table header menus (Panodan Barkod, Barkoddan Doldur): the shared rr-pop shell (padding 6, strong border,
