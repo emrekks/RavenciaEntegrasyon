@@ -85,24 +85,39 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             var invoiced = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "INVOICED"), CancellationToken.None);
             var all = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "ALL"), CancellationToken.None);
             var summary = await service.WorkspaceSummaryAsync(seed.Tenant.Id, CancellationToken.None);
-            Assert.Empty(uninvoiced.Items);
+            // Owner, 1 Dec 2026 evening: without an invoice it stays in Fatura Bekliyor as "Tam İptal" (and can be invoiced
+            // after the warning); it is no review item and not in İadeler until the owner moves it there.
+            var item = Assert.Single(uninvoiced.Items);
             Assert.Empty(invoiced.Items);
-            var item = Assert.Single(all.Items);
-            Assert.False(item.CanCreateInvoice);
-            Assert.Equal(InvoicingBillingService.FullyReturnedNoInvoiceLabel, item.InvoiceStatus);
+            Assert.Equal(item.PackageId, Assert.Single(all.Items).PackageId);
+            Assert.True(item.CanCreateInvoice);
+            Assert.Equal(("FATURA_BEKLIYOR", "TAM_IPTAL", "RETURNED", false), (item.InvoiceStatus, item.ReturnChip, item.NoInvoiceDue, item.MovedToReturns));
             Assert.Equal("FULL", item.SaleReturnScope);
-            Assert.Equal("Tüm ürünler iade edildi, fatura kesilmez.", item.SaleReturnNote);
             Assert.Equal(3m, Assert.Single(item.Lines!).ReturnedQuantity);
-            Assert.DoesNotContain("CREATE_FISCAL_INVOICE", item.AllowedActions ?? []);
-            Assert.Equal(0, summary.UninvoicedCount);
-            // Owner, 1 Dec 2026: not a review item; listed in "İptal ve İade".
-            Assert.Equal("RETURNED", item.NoInvoiceDue);
+            Assert.Equal(1, summary.UninvoicedCount);
             Assert.Null(item.ReviewReason);
             var review = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "REVIEW"), CancellationToken.None);
             Assert.Empty(review.Items);
-            Assert.Equal(0, review.ReviewCount);
-            Assert.Equal(1, review.NoInvoiceDueCount);
-            Assert.Equal(seed.Order.OrderNumber, Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: InvoiceNoInvoiceDuePolicy.Tab), CancellationToken.None)).Items).OrderNumber);
+            Assert.Equal((0, 0, 0), (review.ReviewCount, review.ReturnsCount, review.CancelledCount));
+
+            // "İadeler'e Taşı": the owner moves it to İadeler by hand (audited); "Geri Al" brings it back.
+            async Task<InvoiceWorkspacePageView> Tab(string tab)
+            {
+                await using var read = fixture.CreateContext();
+                return await NewBillingService(read).WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: tab), CancellationToken.None);
+            }
+            var owner = Guid.CreateVersion7();
+            await using (var write = fixture.CreateContext())
+                Assert.Equal(new InvoiceReturnMoveResult(1, 0), (await NewBillingService(write).MoveToReturnsAsync(seed.Tenant.Id, owner, new([seed.Order.Id]), undo: false, "corr-move", CancellationToken.None)).Value);
+            var moved = Assert.Single((await Tab(InvoiceNoInvoiceDuePolicy.ReturnsTab)).Items);
+            Assert.Equal((true, "TAM_IPTAL"), (moved.MovedToReturns, moved.ReturnChip));
+            Assert.Empty((await Tab("UNINVOICED")).Items);
+            await using (var write = fixture.CreateContext())
+                Assert.Equal(new InvoiceReturnMoveResult(1, 0), (await NewBillingService(write).MoveToReturnsAsync(seed.Tenant.Id, owner, new([seed.Order.Id]), undo: true, "corr-undo", CancellationToken.None)).Value);
+            Assert.Empty((await Tab(InvoiceNoInvoiceDuePolicy.ReturnsTab)).Items);
+            Assert.Single((await Tab("UNINVOICED")).Items);
+            await using (var check = fixture.CreateContext())
+                Assert.Equal(["INVOICE_RETURN_MOVED", "INVOICE_RETURN_MOVE_UNDONE"], (await check.AuditLogs.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id && x.ActorUserId == owner).OrderBy(x => x.CreatedAt).Select(x => x.Action).ToListAsync()));
 
             await using (var verification = fixture.CreateContext())
                 Assert.False(await verification.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
@@ -131,11 +146,77 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
+    // Review 1 Dec 2026 (money): a partly returned order whose totals still hold the returned unit and carry a discount no
+    // line explains is refused ("İndirim satırlara dağıtılamadı"): the share rule gave 135 for 250 − 25 with one 100 unit
+    // back, but which line carried the 25 is unknown. Nothing is drafted; the row shows the marketplace's own amount.
+    [PostgreSqlFact]
+    public async Task APartlyReturnedOrderWithAnUnplacedDiscountIsRefusedNotGuessed()
+    {
+        var seed = NewSeed("dec1-partial-discount", gross: 250m, discount: 25m);
+        var first = NewLine(seed, "Kısmi iade ürünü", 2m, 100m);
+        var second = NewLine(seed, "Kalan ürün", 1m, 50m);
+        var claim = NewClaim(seed, ReturnClaimStatus.Approved, "Accepted");
+        await SeedAsync(seed, db =>
+        {
+            db.OrderLines.AddRange(first, second);
+            db.ReturnClaims.Add(claim);
+            db.ReturnLines.Add(NewReturnLine(seed, claim, first, 1m, "Accepted"));
+        });
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db);
+            var previewed = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, previewed.Error?.Code);
+            var draft = await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-partial-discount", CancellationToken.None);
+            Assert.Equal((InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, 422), (draft.Error?.Code, draft.Error?.Status));
+            var item = Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED"), CancellationToken.None)).Items);
+            Assert.Equal(225m, item.Amount);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, item.IssueBlockCode);
+            Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // A cancelled line and a discount: A 100 with its own 20 discount, B 100 cancelled, the marketplace's totals still 200/20/180.
+    // The share rule issued 90; the truth is 80; the line data cannot tell, so nothing is issued.
+    [PostgreSqlFact]
+    public async Task APartlyCancelledOrderWithAnUnplacedDiscountIsRefusedNotGuessed()
+    {
+        var seed = NewSeed("dec1-pcan-discount", gross: 200m, discount: 20m);
+        var kept = NewLine(seed, "İndirimli kalan ürün", 1m, 100m);
+        var gone = NewLine(seed, "İptal edilen ürün", 1m, 100m);
+        gone.CancelledQuantity = 1m;
+        await SeedAsync(seed, db => db.OrderLines.AddRange(kept, gone));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, (await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Error?.Code);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, (await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-pcan-discount", CancellationToken.None)).Error?.Code);
+            // Fatura Bekleyen says why before anyone tries, and no record was created for it.
+            var row = Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED"), CancellationToken.None)).Items);
+            Assert.Equal(InvoiceSaleReturnPolicy.DiscountNotAllocatableCode, row.IssueBlockCode);
+            Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task APartlyReturnedOrderIsDraftedForItsKeptUnitsOnly()
     {
-        // Three items: a line of 2 with 1 returned and kept 1, and a line of 1 kept; 250 less a 25 discount.
-        var seed = NewSeed("nov6-partial", gross: 250m, discount: 25m);
+        // Three items: a line of 2 with 1 returned and kept 1, and a line of 1 kept; 250, no discount: the kept units, exact.
+        var seed = NewSeed("nov6-partial", gross: 250m, discount: 0m);
         var first = NewLine(seed, "Kısmi iade ürünü", 2m, 100m);
         var second = NewLine(seed, "Kalan ürün", 1m, 50m);
         var claim = NewClaim(seed, ReturnClaimStatus.Approved, "Accepted");
@@ -154,7 +235,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
                 new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None);
             Assert.True(previewed.Succeeded, previewed.Error?.Message);
             var preview = Assert.Single(previewed.Value!);
-            Assert.Equal(135m, preview.PayableTotal);
+            Assert.Equal(150m, preview.PayableTotal);
             Assert.Equal([1m, 1m], preview.Lines.Select(line => line.Quantity));
             var returned = Assert.Single(preview.ReturnedLines!);
             Assert.Equal(("Kısmi iade ürünü", 2m, 1m), (returned.Description, returned.Quantity, returned.ReturnedQuantity));
@@ -165,8 +246,9 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             Assert.Equal("PARTIAL", item.SaleReturnScope);
             Assert.Equal("İade edilen ürünler faturaya girmez: Kısmi iade ürünü (1 adet).", item.SaleReturnNote);
             Assert.Equal([1m, 0m], item.Lines!.OrderByDescending(line => line.UnitPrice).Select(line => line.ReturnedQuantity));
-            // The amount column shows what the invoice will carry: the kept units' total, not the order's 225.
-            Assert.Equal(135m, item.Amount);
+            // The amount column shows what the invoice will carry: the kept units' total, not the order's 250.
+            Assert.Equal(150m, item.Amount);
+            Assert.Null(item.IssueBlockCode);
 
             var draft = await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "nov6-partial", CancellationToken.None);
@@ -177,7 +259,7 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             var lines = await verification.InvoiceLines.Where(line => line.TenantId == seed.Tenant.Id).OrderBy(line => line.LineSequence).ToListAsync();
             // The lines follow the order lines' id order, which a version 7 id does not fix within one millisecond.
             Assert.Equal([(first.Id, 1m), (second.Id, 1m)], lines.Select(line => (line.OrderLineId!.Value, line.Quantity)).OrderBy(line => line.Value == second.Id));
-            Assert.Equal(135m, lines.Sum(line => line.LineTotal));
+            Assert.Equal(150m, lines.Sum(line => line.LineTotal));
         }
         finally
         {
@@ -477,11 +559,46 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         }
     }
 
-    // Owner, 1 Dec 2026: an order whose every line was cancelled (cancelled, its packages cancelled, or each line's
-    // quantity cancelled) needs no invoice: it is listed in "İptal ve İade" only, never in İncelenecekler, and it is refused
-    // with its own code whether or not the request carries the owner's acknowledgement (nothing is left to invoice).
+    // Owner, 1 Dec 2026 evening: a partly cancelled order stays in Fatura Bekliyor; the cancelled line is listed (struck
+    // through on screen) but left out of the count and of every amount: the row, the preview and the invoice. Totals that
+    // still hold the cancelled line lose it; totals the marketplace already lowered are used as they are (never twice).
+    [PostgreSqlTheory]
+    [InlineData(300, 300)]
+    [InlineData(100, 100)]
+    public async Task APartlyCancelledOrderCountsOnlyTheLinesLeft(int orderGross, int packageGross)
+    {
+        var seed = NewSeed($"dec1-pcan-{orderGross}", gross: orderGross, discount: 0m, packageGross: packageGross);
+        var kept = NewLine(seed, "Kalan ürün", 1m, 100m);
+        var gone = NewLine(seed, "İptal edilen ürün", 1m, 200m);
+        gone.CancelledQuantity = 1m;
+        await SeedAsync(seed, db => db.OrderLines.AddRange(kept, gone));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db);
+            var row = Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED"), CancellationToken.None)).Items);
+            Assert.Equal((100m, 1, (string?)null), (row.Amount, row.ProductCount, row.ReturnChip));
+            Assert.Equal([(1m, 0m), (0m, 1m)], row.Lines!.Select(line => (line.Quantity, line.CancelledQuantity)));
+            var preview = Assert.Single((await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Value!);
+            Assert.Equal((100m, "Kalan ürün"), (preview.PayableTotal, Assert.Single(preview.Lines).Description));
+            var draft = await service.CreateDraftAsync(seed.Tenant.Id, new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), $"dec1-pcan-{orderGross}", CancellationToken.None);
+            Assert.True(draft.Succeeded, draft.Error?.Message);
+            Assert.Equal(100m, draft.Value!.PayableTotal);
+            await using var check = fixture.CreateContext();
+            Assert.Null(await InvoicePreIssueCheck.CheckAsync(check, await check.Invoices.AsNoTracking().SingleAsync(x => x.Id == draft.Value.Id), CancellationToken.None));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // Owner, 1 Dec 2026 evening: an order whose every line was cancelled is listed in İptaller only, never in İncelenecekler;
+    // it is refused without the owner's acknowledgement and, with it, invoiced for the whole original sale (every line at
+    // its ordered quantity, the order's own totals); the last check before issuing accepts it only with the stored one.
     [PostgreSqlFact]
-    public async Task AFullyCancelledOrderIsListedApartAndRefusedEvenWithTheAcknowledgement()
+    public async Task AFullyCancelledOrderIsListedInIptallerAndInvoicedOnlyWithTheAcknowledgement()
     {
         var seed = NewSeed("dec1-cancel", gross: 300m, discount: 0m);
         seed.Order.DerivedStatus = "CANCELLED";
@@ -493,30 +610,44 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
         {
             await using var db = fixture.CreateContext();
             var service = NewBillingService(db);
-            foreach (var acknowledge in new[] { false, true })
-            {
-                var preview = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
-                    new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id, acknowledge)], true), CancellationToken.None);
-                var blocked = Assert.Single(preview.Value!);
-                Assert.Equal(("CANCELLED", false), (blocked.NoInvoiceDue, blocked.CanConfirm));
-                Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledMessage, blocked.BlockedReason);
-                var draft = await service.CreateDraftAsync(seed.Tenant.Id,
-                    new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true, acknowledge), $"dec1-cancel-{acknowledge}", CancellationToken.None);
-                Assert.Equal((InvoiceNoInvoiceDuePolicy.CancelledCode, 422), (draft.Error?.Code, draft.Error?.Status));
-            }
+            var refused = Assert.Single((await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None)).Value!);
+            Assert.Equal(("CANCELLED", false, InvoiceNoInvoiceDuePolicy.CancelledMessage), (refused.NoInvoiceDue, refused.CanConfirm, refused.BlockedReason));
+            var refusedDraft = await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "dec1-cancel-no", CancellationToken.None);
+            Assert.Equal((InvoiceNoInvoiceDuePolicy.CancelledCode, 422), (refusedDraft.Error?.Code, refusedDraft.Error?.Status));
 
-            var tab = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: InvoiceNoInvoiceDuePolicy.Tab), CancellationToken.None);
+            var tab = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: InvoiceNoInvoiceDuePolicy.CancelledTab), CancellationToken.None);
             var row = Assert.Single(tab.Items);
             Assert.Equal(("CANCELLED", InvoiceNoInvoiceDuePolicy.CancelledLabel, (string?)null, (string?)null), (row.NoInvoiceDue, row.InvoiceStatus, row.ReviewReason, row.InvoiceProblem));
-            Assert.Equal(3m, Assert.Single(row.Lines!).Quantity);
-            Assert.Equal(1, tab.NoInvoiceDueCount);
+            var shownLine = Assert.Single(row.Lines!);
+            Assert.Equal((0m, 3m), (shownLine.Quantity, shownLine.CancelledQuantity));
+            Assert.Equal(300m, row.Amount);
+            Assert.Equal((1, 0), (tab.CancelledCount, tab.ReturnsCount));
             Assert.Equal([InvoiceNoInvoiceDuePolicy.CancelledLabel], tab.InvoiceStatuses);
             var review = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "REVIEW"), CancellationToken.None);
-            Assert.Equal((0, 0, 1), (review.Items.Count, review.ReviewCount, review.NoInvoiceDueCount));
-            // As before, a cancelled package is in no other list.
-            foreach (var other in new[] { "ALL", "UNINVOICED", "INVOICED", "DUE_SOON", "HIDDEN" })
+            Assert.Equal((0, 0), (review.Items.Count, review.ReviewCount));
+            // As before, a cancelled package is in no other list; the old tab names open İptaller / Tümü.
+            foreach (var other in new[] { "ALL", "UNINVOICED", "INVOICED", "DUE_SOON", InvoiceNoInvoiceDuePolicy.ReturnsTab, "HIDDEN" })
                 Assert.Empty((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: other), CancellationToken.None)).Items);
+            Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: InvoiceNoInvoiceDuePolicy.LegacyTab), CancellationToken.None)).Items);
             Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+
+            // With "Yine de Kes": the whole original sale, 3 units for 300.
+            var whole = Assert.Single((await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id, AcknowledgeNoInvoiceDue: true)], true), CancellationToken.None)).Value!);
+            Assert.Equal(("CANCELLED", true, 300m, 3m), (whole.NoInvoiceDue, whole.NoInvoiceDueAcknowledged, whole.PayableTotal, Assert.Single(whole.Lines).Quantity));
+            var draft = await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true, AcknowledgeNoInvoiceDue: true), "dec1-cancel-ack", CancellationToken.None);
+            Assert.True(draft.Succeeded, draft.Error?.Message);
+            Assert.Equal(300m, draft.Value!.PayableTotal);
+            await using var check = fixture.CreateContext();
+            var invoice = await check.Invoices.AsNoTracking().SingleAsync(x => x.Id == draft.Value.Id);
+            Assert.NotNull(invoice.NoInvoiceDueAcknowledgedAt);
+            Assert.Null(await InvoicePreIssueCheck.CheckAsync(check, invoice, CancellationToken.None));
+            // Without the stored acknowledgement (no automatic path writes it) the last check refuses it.
+            invoice.NoInvoiceDueAcknowledgedAt = null;
+            Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledCode, (await InvoicePreIssueCheck.CheckAsync(check, invoice, CancellationToken.None))?.Code);
         }
         finally
         {

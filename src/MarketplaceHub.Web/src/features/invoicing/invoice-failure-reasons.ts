@@ -54,7 +54,9 @@ export function invoiceFailureReason(code: string | null) {
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.',
     // InvoiceNoInvoiceDuePolicy (owner, 1 Dec 2026): every unit returned or cancelled before an invoice was issued.
     INVOICE_ORDER_FULLY_RETURNED: 'Siparişin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.',
-    INVOICE_ORDER_FULLY_CANCELLED: 'Siparişin bütün ürünleri iptal edildi; faturalanacak ürün kalmadığı için satış faturası kesilmez.',
+    INVOICE_ORDER_FULLY_CANCELLED: 'Siparişin bütün ürünleri iptal edildi; yine de fatura kesmek için uyarıyı onaylamanız gerekir.',
+    // InvoiceSaleReturnPolicy.IsAmbiguous (1 Dec 2026): removed units and an order discount no line explains.
+    INVOICE_DISCOUNT_NOT_ALLOCATABLE: 'İndirim satırlara dağıtılamadı, tutar doğrulanamıyor; fatura kesilmedi.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi.',
     INVOICE_RETURN_DOCUMENT_REQUIRED: 'Faturadaki ürünlerin bir kısmı iade edildi; iade edilen ürünler için iade belgesi gerekli.',
     EFATURAM_RECIPIENT_TAX_ID_INVALID: 'Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).',

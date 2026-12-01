@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const invoiceFixtures = [
   { id: 'inv-1', orderId: 'order-1', packageId: 'shopify-package-1', orderNumber: 'SH-1001', customerName: 'DSM IGA', orderedAt: '2026-10-04T10:00:00Z', shipmentStatus: 'NEW', deliveredAt: null, invoiceDueAt: null, isDueSoon: true, currency: 'TRY', amount: 899, productCount: 1, primaryImageUrl: null, cargoProviderName: 'Yurtiçi', cargoTrackingNumber: '7330000000007', invoiceId: 'invoice-1', invoiceStatus: 'FATURA_BEKLIYOR', invoiceNumber: null, canCreateInvoice: true, shipmentAddressJson: '{"addressLine1":"Yakacık mahallesi çeltik sokak 3/27","district":"Keçiören","city":"Ankara","postalCode":"06000"}', invoiceAddressJson: null, lines: [{ sku: 'SKU-1', barcode: '0012345678901', description: 'Ravencia test ürün', quantity: 1, unitPrice: 899, vatRate: 10, imageUrl: 'https://images.example.test/pants.jpg' }], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false, marketplaceInvoiceUrl: 'https://documents.example.test/current-invoice.pdf', platformInvoiceStatus: 'INVOICED', platformCode: 'SHOPIFY', platformDisplayName: 'Shopify', invoiceCreationEnabled: true, marketplaceConnectionId: 'shopify-connection', externalOrderId: 'gid://shopify/Order/1001' },
   { id: 'inv-2', orderId: 'order-2', packageId: 'shopify-package-2', orderNumber: 'SH-1002', customerName: 'Mehmet Kaya', orderedAt: '2026-10-04T11:00:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-04T12:30:00Z', invoiceDueAt: null, isDueSoon: true, currency: 'TRY', amount: 1250, productCount: 2, primaryImageUrl: null, cargoProviderName: 'Yurtiçi', cargoTrackingNumber: 'TRK-2', invoiceId: 'invoice-2', invoiceStatus: 'FATURA_BEKLIYOR', invoiceNumber: null, canCreateInvoice: true, shipmentAddressJson: null, invoiceAddressJson: null, lines: [], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false, marketplaceInvoiceUrl: 'https://documents.example.test/stale-invoice.pdf', platformInvoiceStatus: 'NOT_INVOICED', platformCode: 'SHOPIFY', platformDisplayName: 'Shopify', invoiceCreationEnabled: true, marketplaceConnectionId: 'shopify-connection', externalOrderId: 'gid://shopify/Order/1002', manualInvoiceDocumentId: 'manual-doc-2', manualInvoiceIssuedAt: '2026-10-04T11:00:00Z', manualInvoiceDeliveryStatus: null },
-  { id: 'inv-3', orderId: 'order-3', packageId: 'trendyol-package-3', orderNumber: 'TY-1003', customerName: 'Zeynep Demir', orderedAt: '2026-10-04T12:00:00Z', shipmentStatus: 'NEW', deliveredAt: null, invoiceDueAt: null, isDueSoon: true, currency: 'TRY', amount: 499, productCount: 1, primaryImageUrl: null, cargoProviderName: 'Aras', cargoTrackingNumber: 'TRK-3', invoiceId: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceNumber: null, canCreateInvoice: true, shipmentAddressJson: null, invoiceAddressJson: null, lines: [{ sku: 'TY-SKU-3', barcode: null, description: 'Kısmi iade ürünü', quantity: 2, unitPrice: 249.5, vatRate: 20, imageUrl: null, returnedQuantity: 1 }], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false, marketplaceInvoiceUrl: null, platformInvoiceStatus: 'NOT_INVOICED', allowedActions: ['CHECK_PLATFORM'], platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceConnectionId: 'trendyol-connection', externalOrderId: 'external-ty-1003', externalPackageNumber: 'package-ty-3', saleReturnScope: 'PARTIAL', saleReturnNote: 'İade edilen ürünler faturaya girmez: Kısmi iade ürünü (1 adet).' },
+  { id: 'inv-3', orderId: 'order-3', packageId: 'trendyol-package-3', orderNumber: 'TY-1003', customerName: 'Zeynep Demir', orderedAt: '2026-10-04T12:00:00Z', shipmentStatus: 'NEW', deliveredAt: null, invoiceDueAt: null, isDueSoon: true, currency: 'TRY', amount: 499, productCount: 1, primaryImageUrl: null, cargoProviderName: 'Aras', cargoTrackingNumber: 'TRK-3', invoiceId: null, invoiceStatus: 'FATURA_BEKLIYOR', invoiceNumber: null, canCreateInvoice: true, shipmentAddressJson: null, invoiceAddressJson: null, lines: [{ sku: 'TY-SKU-3', barcode: null, description: 'Kısmi iade ürünü', quantity: 2, unitPrice: 249.5, vatRate: 20, imageUrl: null, returnedQuantity: 1 }], invoiceErrorCode: null, invoiceDeliveryStatus: null, invoiceDeliveryReference: null, invoiceDocumentAvailable: false, marketplaceInvoiceUrl: null, platformInvoiceStatus: 'NOT_INVOICED', allowedActions: ['CHECK_PLATFORM'], platformCode: 'TRENDYOL', platformDisplayName: 'Trendyol', invoiceCreationEnabled: true, marketplaceConnectionId: 'trendyol-connection', externalOrderId: 'external-ty-1003', externalPackageNumber: 'package-ty-3', saleReturnScope: 'PARTIAL', saleReturnNote: 'İade edilen ürünler faturaya girmez: Kısmi iade ürünü (1 adet).', returnChip: 'KISMI_IPTAL', movedToReturns: false, issueBlockCode: 'INVOICE_DISCOUNT_NOT_ALLOCATABLE' },
 ]
 
 // The 1-based page a workspace request names: its offset cursor (after = base64url "o" + offset) over limit.
@@ -17,7 +17,7 @@ function pageOf(path: string) {
   return after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(params.get('limit') ?? 20) + 1 : 1
 }
 
-const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0 }))
+const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0 }))
 
 vi.mock('../../shared/api', () => ({
   // polling reads go through hubPoll; the fixture answers them like any read
@@ -35,6 +35,10 @@ vi.mock('../../shared/api', () => ({
       const body = JSON.parse(String(init?.body)) as { status: string; packageIds: string[] }
       apiState.statusUpdates.push({ path, status: body.status, packageIds: body.packageIds })
       return { updatedCount: body.packageIds.length }
+    }
+    if (path.startsWith('/invoice-workspace/return-moves')) {
+      apiState.returnMoves.push({ path, orderIds: (JSON.parse(String(init?.body)) as { orderIds: string[] }).orderIds })
+      return { changed: 1, skipped: 0 }
     }
     if (path === '/invoice-workspace/hidden') {
       const body = JSON.parse(String(init?.body)) as { packageIds: string[]; hidden: boolean }
@@ -88,6 +92,7 @@ beforeEach(async () => {
   apiState.orderSyncRequests = []
   apiState.reconcileRequests = []
   apiState.hiddenRequests = []
+  apiState.returnMoves = []
   apiState.reviewRequests = []
   apiState.reviewCount = 2
   apiState.totalPages = 1
@@ -128,7 +133,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(card('invoice-metric-due').getAttribute('aria-pressed')).toBe('false')
     act(() => { card('invoice-metric-pending').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
     await settle()
-    expect(activeTab()).toContain('Faturalandırılmamışlar')
+    expect(activeTab()).toContain('Fatura Bekleyen')
     act(() => { card('invoice-metric-complete').dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })) })
     await settle()
     expect(activeTab()).toContain('Faturalandırılmışlar')
@@ -159,7 +164,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
 
   it('shows all seven tabs in the row, in order, with no Diğer when they fit', () => {
     const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
-    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Faturalandırılmamışlar', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptal ve İade', 'Gizlenenler'])
+    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Fatura Bekleyen', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptaller', 'İadeler'])
     expect(container.querySelector('.invoice-reference-tabs .rv-view-tabs-more')).toBeNull()
   })
 
@@ -292,7 +297,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(addresses.textContent).toContain('İl: Ankara')
     expect(addresses.textContent).toContain('Posta kodu: 06000')
     expect(container.textContent).not.toContain('Manuel Fatura Belgesi Ekle')
-    expect(button('Siparişi Gizle')).toBeTruthy()
+    expect(Array.from(document.body.querySelectorAll('button')).some(item => item.textContent?.includes('Siparişi Gizle'))).toBe(false)
   })
 
   it('keeps the current marketplace invoice link inside the invoice details', async () => {
@@ -335,7 +340,11 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
   it('shows which returned units a partial invoice leaves out, on the row and in the details', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('TY-1003'))!
-    expect(row.querySelector('.invoice-reference-status')?.textContent).toContain('Kısmi İade · İadeler Faturaya Girmez')
+    expect(row.querySelector('.invoice-reference-status')?.textContent).toContain('Kısmi İptal')
+    // A discounted partial return that cannot be invoiced says why on the row before anyone tries (review 1 Dec 2026).
+    const block = row.querySelector<HTMLElement>('.invoice-issue-block')
+    expect(block?.textContent).toBe('İndirim Dağıtılamadı, Tutar Doğrulanamıyor')
+    expect(block?.title).toBe('İndirim satırlara dağıtılamadı, tutar doğrulanamıyor; fatura kesilmedi.')
 
     act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-details-trigger')!.click())
     await settle()
@@ -472,19 +481,28 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(refresh?.disabled).toBe(true)
   })
 
-  it('lets a Shopify order be hidden from its row menu instead of offering a status update', async () => {
+  // Owner, 1 Dec 2026: "Gizlenenleri kaldır." A Shopify row offers no hiding (and no order status update).
+  it('offers no hiding on a Shopify order and no status update', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))!
     act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
     await settle()
     const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
     expect(items.some(item => item.textContent?.includes('Sipariş Durumunu Güncelle'))).toBe(false)
-    const invalidated = vi.spyOn(client, 'invalidateQueries')
-    act(() => items.find(item => item.textContent?.includes('Siparişi Gizle'))!.click())
+    expect(items.some(item => /Gizle/u.test(item.textContent ?? ''))).toBe(false)
+    expect(apiState.hiddenRequests).toEqual([])
+  })
+
+  // Owner, 1 Dec 2026 evening: a returned order without an invoice ("Kısmi İptal") can be moved to İadeler by hand.
+  it('moves a returned order without an invoice to İadeler from its row menu', async () => {
+    const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
+      .find(item => item.textContent?.includes('TY-1003'))!
+    act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
     await settle()
-    expect(apiState.hiddenRequests).toEqual([{ packageIds: ['shopify-package-1'], hidden: true }])
-    expect(apiState.orderSyncRequests).toEqual([])
-    // The menu badge and the Orders/Dashboard cards read the summary: it refreshes with the list.
+    const invalidated = vi.spyOn(client, 'invalidateQueries')
+    act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('İadeler’e Taşı'))!.click())
+    await settle()
+    expect(apiState.returnMoves).toEqual([{ path: '/invoice-workspace/return-moves', orderIds: ['order-3'] }])
     expect(invalidated.mock.calls.some(([filters]) => JSON.stringify(filters?.queryKey) === '["invoice-workspace-summary"]')).toBe(true)
   })
 
@@ -559,7 +577,7 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(container.querySelector<HTMLInputElement>(`[aria-label$="#${item.orderNumber} siparişini seç"]`)?.checked).toBe(true)
     }
     expect(container.querySelector('.invoice-reference-bulk-toolbar')?.textContent).toContain('3 sipariş seçildi')
-    expect(button('Siparişleri Gizle').querySelector('.ui-icon-eyeOff')).not.toBeNull()
+    expect(Array.from(document.body.querySelectorAll('button')).some(item => item.textContent?.includes('Siparişleri Gizle'))).toBe(false)
   })
 
   it('moves to the next page while that page loads instead of falling back to the shown one', async () => {

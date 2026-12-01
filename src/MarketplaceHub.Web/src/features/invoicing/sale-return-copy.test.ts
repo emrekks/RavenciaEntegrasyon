@@ -11,8 +11,8 @@ describe('returns before an order is invoiced', () => {
     expect(invoiceGlyphKind(fullyReturnedNoInvoiceStatus)).toBe('cancelled')
     expect(invoiceStatusProgress(fullyReturnedNoInvoiceStatus)).toBe(1)
     // Owner, 1 Dec 2026: the cancelled twin reads plainly too (Faturalar › İptal ve İade).
-    expect(invoiceStatusLabel(fullyCancelledNoInvoiceStatus)).toBe('İptal Edildi, Fatura Kesilmez')
-    expect(workspaceInvoiceStatusFilterLabel(fullyCancelledNoInvoiceStatus)).toBe('İptal Edildi, Fatura Kesilmez')
+    expect(invoiceStatusLabel(fullyCancelledNoInvoiceStatus)).toBe('İptal Edildi')
+    expect(workspaceInvoiceStatusFilterLabel(fullyCancelledNoInvoiceStatus)).toBe('İptal Edildi')
     expect(invoiceGlyphKind(fullyCancelledNoInvoiceStatus)).toBe('cancelled')
     expect(invoiceStatusProgress(fullyCancelledNoInvoiceStatus)).toBe(1)
     expect(saleReturnTitle('FULL')).toBe('Fatura Kesilmez')

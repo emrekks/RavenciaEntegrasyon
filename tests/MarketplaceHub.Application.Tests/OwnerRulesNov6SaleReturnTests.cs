@@ -38,25 +38,20 @@ public sealed class OwnerRulesNov6SaleReturnTests
         Assert.Equal(InvoiceSaleReturnScope.None, InvoiceSaleReturnPolicy.Classify([new(a, 100m, 0m, 0m)]));
     }
 
+    // Review 1 Dec 2026 (money): a discount in totals that still hold a returned unit is not split by share any more;
+    // which line carried it is unknown, so the totals stay as they are and the issue paths refuse (IsAmbiguous).
     [Fact]
-    public void APartlyReturnedOrderIsInvoicedForTheKeptUnitsAtTheirShareOfTheDiscount()
+    public void APartlyReturnedOrderWithADiscountIsNotGuessedAtTheKeptUnitsShare()
     {
-        // Three items, one returned: a line of 3 at 100 with 1 back and a line of 1 at 50, order 350 less 35 discount.
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
         IReadOnlyCollection<InvoiceLineUnits> units = [new(a, 100m, 3m, 1m), new(b, 50m, 1m, 0m)];
-        var kept = InvoiceSaleReturnPolicy.KeptTotals(units, new InvoiceOrderTotals(350m, 35m, 315m));
-
-        Assert.Equal(new InvoiceOrderTotals(250m, 25m, 225m), kept);
-        Assert.True(InvoiceAmounts.TryCalculatePackage(
-            [new(a, "A", "A-SKU", 2m, 100m, 20m), new(b, "B", "B-SKU", 1m, 50m, 20m)],
-            kept.GrossAmount, kept.DiscountAmount, kept.PayableAmount, out var calculation, out var error), error);
-        Assert.Equal(225m, calculation!.PayableTotal);
-        Assert.Equal([2m, 1m], calculation.Lines.Select(line => line.Quantity));
-        // The kept lines carry exactly the discount the full invoice would have given them.
-        Assert.True(InvoiceAmounts.TryCalculatePackage(
-            [new(a, "A", "A-SKU", 3m, 100m, 20m), new(b, "B", "B-SKU", 1m, 50m, 20m)], 350m, 35m, 315m, out var full, out _));
-        Assert.Equal(full!.Lines[1].PayableAmount, calculation.Lines[1].PayableAmount);
+        var totals = new InvoiceOrderTotals(350m, 35m, 315m);
+        Assert.Same(totals, InvoiceSaleReturnPolicy.KeptTotals(units, totals));
+        Assert.True(InvoiceSaleReturnPolicy.IsAmbiguous(units, totals));
+        // Without a discount the kept units are exact: 2 × 100 + 50.
+        Assert.Equal(new InvoiceOrderTotals(250m, 0m, 250m), InvoiceSaleReturnPolicy.KeptTotals(units, new InvoiceOrderTotals(350m, 0m, 350m)));
+        Assert.False(InvoiceSaleReturnPolicy.IsAmbiguous(units, new InvoiceOrderTotals(350m, 0m, 350m)));
     }
 
     [Fact]
@@ -77,8 +72,11 @@ public sealed class OwnerRulesNov6SaleReturnTests
     public void TotalsWithoutAGrossAmountTakeTheLinesAsTheirGross()
     {
         var a = Guid.NewGuid();
-        var kept = InvoiceSaleReturnPolicy.KeptTotals([new(a, 100m, 4m, 1m)], new InvoiceOrderTotals(0m, 0m, 360m));
-        Assert.Equal(new InvoiceOrderTotals(300m, 30m, 270m), kept);
+        // 4 × 100 paid 360: the 40 off is not placed by guess when one unit came back.
+        var totals = new InvoiceOrderTotals(0m, 0m, 360m);
+        Assert.Same(totals, InvoiceSaleReturnPolicy.KeptTotals([new(a, 100m, 4m, 1m)], totals));
+        Assert.True(InvoiceSaleReturnPolicy.IsAmbiguous([new(a, 100m, 4m, 1m)], totals));
+        Assert.Equal(new InvoiceOrderTotals(300m, 0m, 300m), InvoiceSaleReturnPolicy.KeptTotals([new(a, 100m, 4m, 1m)], new InvoiceOrderTotals(0m, 0m, 400m)));
     }
 
     [Fact]

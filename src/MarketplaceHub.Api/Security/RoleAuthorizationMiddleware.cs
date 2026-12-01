@@ -152,8 +152,10 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // a hand-uploaded invoice's link to the marketplace (delivery-jobs); the rest of the workspace is invoice work.
             case "invoice-workspace":
                 // The owner's "Çözüldü Olarak İşaretle" on İncelenecekler (review-marks, review-marks/clear) is his statement too.
-                return last is "replace-cancelled-invoice" or "confirm-no-remote-invoice" or "confirm-marketplace-delivered" or "confirm" or "delivery-jobs" or "review-marks"
-                    || last == "clear" && segments.Length >= 2 && segments[^2].Equals("review-marks", StringComparison.OrdinalIgnoreCase) ? ElevatedRoles : InvoiceRoles;
+                // So is "İadeler'e Taşı" / "Geri Al" (return-moves, return-moves/undo), a list placement he decides.
+                return last is "replace-cancelled-invoice" or "confirm-no-remote-invoice" or "confirm-marketplace-delivered" or "confirm" or "delivery-jobs" or "review-marks" or "return-moves"
+                    || last == "clear" && segments.Length >= 2 && segments[^2].Equals("review-marks", StringComparison.OrdinalIgnoreCase)
+                    || last == "undo" && segments.Length >= 2 && segments[^2].Equals("return-moves", StringComparison.OrdinalIgnoreCase) ? ElevatedRoles : InvoiceRoles;
             // Order work (picking, packages, Shopify status, CSV import) is daily operational work; recording that a
             // label was printed is open to every role that works with orders (accounting prints labels too).
             case "orders":

@@ -121,6 +121,21 @@ public static partial class InvoicingEndpoints
             var result = await service.MarkReviewedAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted);
             return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
         }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceReviewMarkResult>();
+        // Faturalar › İadeler: "İadeler'e Taşı" and "Geri Al" (a list placement only, audited).
+        api.MapPost("/invoice-workspace/return-moves", async (HttpContext http, IInvoicingBillingService service, InvoiceReturnMoveCommand command) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            if (RequireIdempotency(http) is { } missingKey) return missingKey;
+            var result = await service.MoveToReturnsAsync(tenant.TenantId, tenant.UserId, command, undo: false, http.TraceIdentifier, http.RequestAborted);
+            return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceReturnMoveResult>();
+        api.MapPost("/invoice-workspace/return-moves/undo", async (HttpContext http, IInvoicingBillingService service, InvoiceReturnMoveCommand command) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            if (RequireIdempotency(http) is { } missingKey) return missingKey;
+            var result = await service.MoveToReturnsAsync(tenant.TenantId, tenant.UserId, command, undo: true, http.TraceIdentifier, http.RequestAborted);
+            return result.Succeeded ? Results.Ok(result.Value) : Problem(http, result.Error!);
+        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<InvoiceReturnMoveResult>();
         api.MapPost("/invoice-workspace/review-marks/clear", async (HttpContext http, IInvoicingBillingService service, InvoiceReviewClearCommand command) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

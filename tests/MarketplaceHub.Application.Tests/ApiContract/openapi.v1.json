@@ -10226,6 +10226,148 @@
         }
       }
     },
+    "/api/v1/invoice-workspace/return-moves": {
+      "post": {
+        "tags": [
+          "invoice-workspace"
+        ],
+        "operationId": "postInvoiceWorkspaceReturnMoves",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceReturnMoveCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceReturnMoveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/invoice-workspace/return-moves/undo": {
+      "post": {
+        "tags": [
+          "invoice-workspace"
+        ],
+        "operationId": "postInvoiceWorkspaceReturnMovesUndo",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Required: the write is refused without one (400 IDEMPOTENCY_KEY_REQUIRED); up to 256 characters. The same key replays the first answer.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceReturnMoveCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceReturnMoveResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/invoice-workspace/review-marks": {
       "post": {
         "tags": [
@@ -31643,6 +31785,38 @@
           }
         }
       },
+      "InvoiceReturnMoveCommand": {
+        "type": "object",
+        "properties": {
+          "orderIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "InvoiceReturnMoveResult": {
+        "required": [
+          "changed",
+          "skipped"
+        ],
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "InvoiceReviewClearCommand": {
         "type": "object",
         "properties": {
@@ -31883,7 +32057,8 @@
           "environment",
           "fiscalStatus",
           "platformInvoiceStatus",
-          "deliveryStatus"
+          "deliveryStatus",
+          "movedToReturns"
         ],
         "type": "object",
         "properties": {
@@ -32229,6 +32404,22 @@
               "null",
               "string"
             ]
+          },
+          "returnChip": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "movedToReturns": {
+            "type": "boolean",
+            "default": false
+          },
+          "issueBlockCode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -32239,7 +32430,8 @@
           "quantity",
           "unitPrice",
           "vatRate",
-          "returnedQuantity"
+          "returnedQuantity",
+          "cancelledQuantity"
         ],
         "type": "object",
         "properties": {
@@ -32274,6 +32466,11 @@
             ]
           },
           "returnedQuantity": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "cancelledQuantity": {
             "type": "number",
             "format": "double",
             "default": 0
@@ -32338,7 +32535,8 @@
           "invoiceStatuses",
           "hasMore",
           "reviewCount",
-          "noInvoiceDueCount",
+          "cancelledCount",
+          "returnsCount",
           "problemCount"
         ],
         "type": "object",
@@ -32429,7 +32627,11 @@
             "type": "integer",
             "format": "int32"
           },
-          "noInvoiceDueCount": {
+          "cancelledCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "returnsCount": {
             "type": "integer",
             "format": "int32"
           },
@@ -32510,7 +32712,8 @@
           "canConfirm",
           "previewDigest",
           "includeInternetSalesInfo",
-          "noInvoiceDueAcknowledged"
+          "noInvoiceDueAcknowledged",
+          "noInvoiceDueMayBeTemporary"
         ],
         "type": "object",
         "properties": {
@@ -32681,6 +32884,10 @@
             ]
           },
           "noInvoiceDueAcknowledged": {
+            "type": "boolean",
+            "default": false
+          },
+          "noInvoiceDueMayBeTemporary": {
             "type": "boolean",
             "default": false
           }

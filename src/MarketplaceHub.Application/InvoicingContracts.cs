@@ -487,7 +487,10 @@ public sealed record InvoiceWorkspacePreviewItem(
     // issued (the web shows "Bu Sipariş İçin Fatura Gerekmiyor" first); null otherwise. NoInvoiceDueAcknowledged: the
     // request carried the owner's "Yine de Kes", so a fully returned order is previewed for the whole sale.
     string? NoInvoiceDue = null,
-    bool NoInvoiceDueAcknowledged = false);
+    bool NoInvoiceDueAcknowledged = false,
+    // The order looks cancelled only because a package was split (its marketplace status says "split parent") and the new
+    // package is not read yet: the state may be temporary, and the warning says so.
+    bool NoInvoiceDueMayBeTemporary = false);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);
@@ -572,7 +575,15 @@ public sealed record InvoiceWorkspaceItemView(
     string? ReviewReasonHelp = null,
     // InvoiceNoInvoiceDuePolicy: CANCELLED or RETURNED when every unit of the order was cancelled or returned and nothing
     // was issued (the row is in "İptal ve İade", never in İncelenecekler); null otherwise.
-    string? NoInvoiceDue = null);
+    string? NoInvoiceDue = null,
+    // The row's return chip (InvoiceNoInvoiceDuePolicy.ReturnChip): TAM_IADE / KISMI_IADE with an invoice, TAM_IPTAL /
+    // KISMI_IPTAL with none; null without returns or while unknown.
+    string? ReturnChip = null,
+    // The owner moved the order to İadeler by hand ("İadeler'e Taşı"; "Geri Al" takes it back).
+    bool MovedToReturns = false,
+    // Why the row cannot be invoiced as it stands, before anyone tries (review 1 Dec 2026): INVOICE_DISCOUNT_NOT_ALLOCATABLE
+    // when cancelled or returned units must leave totals holding a discount no line explains; null otherwise.
+    string? IssueBlockCode = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,
@@ -619,7 +630,14 @@ public static class InvoiceWorkspaceActionPolicy
 }
 
 // ReturnedQuantity: the line's units that came back (InvoiceSaleReturns); a sale invoice not issued yet leaves them out.
-public sealed record InvoiceWorkspaceLineView(string Sku, string? Barcode, string Description, decimal Quantity, decimal UnitPrice, decimal VatRate, string? ImageUrl, decimal ReturnedQuantity = 0m);
+// CancelledQuantity (owner, 1 Dec 2026): the line's cancelled units, shown struck through and left out of Quantity and of
+// every amount; a line cancelled whole has Quantity 0.
+public sealed record InvoiceWorkspaceLineView(string Sku, string? Barcode, string Description, decimal Quantity, decimal UnitPrice, decimal VatRate, string? ImageUrl, decimal ReturnedQuantity = 0m, decimal CancelledQuantity = 0m);
+
+// Faturalar › İadeler: "İadeler'e Taşı" / "Geri Al" of orders (InvoiceReturnMove). Moved / Undone: orders changed; Skipped:
+// orders without returned units (nothing to move), already in that place, or not found.
+public sealed record InvoiceReturnMoveCommand(IReadOnlyList<Guid>? OrderIds);
+public sealed record InvoiceReturnMoveResult(int Changed, int Skipped);
 public sealed record InvoiceWorkspaceSummaryView(int DueSoonCount, int UninvoicedCount = 0);
 public sealed record InvoiceWorkspacePageQuery(
     int PageNumber = 1,
@@ -666,12 +684,13 @@ public sealed record InvoiceWorkspacePageView(
     /// </summary>
     public int ReviewCount { get; init; }
 
-    /// <summary>
-    /// "İptal ve İade": the packages (not hidden, under the list's other filters) whose order needs no sale invoice
-    /// (InvoiceNoInvoiceDuePolicy: every unit cancelled or returned, nothing issued). The CANCELLED_RETURNED tab lists exactly
-    /// these rows; they are never in ReviewCount.
-    /// </summary>
-    public int NoInvoiceDueCount { get; init; }
+    /// <summary>"İptaller" (InvoiceNoInvoiceDuePolicy.CancelledTab): packages of orders whose every line is cancelled, under the
+    /// list's other filters. The CANCELLED tab lists exactly these rows.</summary>
+    public int CancelledCount { get; init; }
+
+    /// <summary>"İadeler" (InvoiceNoInvoiceDuePolicy.ReturnsTab): packages of orders with an invoice and returned units, and of
+    /// orders the owner moved there by hand, under the list's other filters. The RETURNS tab lists exactly these rows.</summary>
+    public int ReturnsCount { get; init; }
 
     /// <summary>The count's name before İncelenecekler (same value as ReviewCount), kept one release for a web bundle still open in a tab.</summary>
     [Obsolete("Read ReviewCount; kept one release for web bundles still open in a tab.")]
@@ -701,6 +720,7 @@ public interface IInvoicingBillingService
     // "Çözüldü Olarak İşaretle" / "İşareti Kaldır" (InvoiceReviewPolicy): a mark only; nothing about the invoice changes.
     Task<ServiceResult<InvoiceReviewMarkResult>> MarkReviewedAsync(Guid tenantId, Guid userId, InvoiceReviewMarkCommand command, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<InvoiceReviewClearResult>> ClearReviewMarksAsync(Guid tenantId, Guid userId, InvoiceReviewClearCommand command, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<InvoiceReturnMoveResult>> MoveToReturnsAsync(Guid tenantId, Guid userId, InvoiceReturnMoveCommand command, bool undo, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ReplaceCancelledInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<bool>> ConfirmNoRemoteInvoiceAsync(Guid tenantId, Guid orderId, string correlationId, CancellationToken cancellationToken, bool searchedByOrderNumber = false);
     Task<ServiceResult<Guid>> EnqueueOrderInvoiceReconciliationAsync(Guid tenantId, Guid orderId, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
