@@ -399,6 +399,45 @@ public sealed class HepsiburadaAdapterTests
         Assert.Equal("IN_PROGRESS", HepsiburadaJsonMapper.ProductImportStatus(processing.RootElement, "trace-processing").Status);
     }
 
+    // Live 1 Dec 2026: two colour sends ended in manual review on a line with an empty productStatus but its importStatus,
+    // importMessages and validationResults present. The line is read by its documented importStatus (ImportStatusDTO).
+    [Fact]
+    public void ProductImportStatus_ReadsALineWithoutProductStatusByItsImportStatus()
+    {
+        using var failed = JsonDocument.Parse("""
+        { "success": true, "code": 0, "totalElements": 2, "data": [
+          { "itemOrderID": 1, "merchantSku": "SKU-ONE", "productStatus": "İncelenecek", "importStatus": "SUCCESS", "hbSku": "HB-1" },
+          { "itemOrderID": 2, "merchantSku": "SKU-TWO", "productStatus": "", "importStatus": "FAILED",
+            "importMessages": [{ "severity": "WARNING", "message": "Uyarı metni" }, { "severity": "ERROR", "message": "Barkod başka bir üründe kayıtlı" }],
+            "validationResults": [{ "attributeName": "Barcode", "message": "Geçersiz" }], "rejectReasonsMessages": [] }
+        ] }
+        """);
+        var mapped = HepsiburadaJsonMapper.ProductImportStatus(failed.RootElement, "trace-failed-line");
+        Assert.Equal("COMPLETED", mapped.Status);
+        Assert.True(mapped.Lines[0].Succeeded);
+        var refused = mapped.Lines[1];
+        Assert.False(refused.Succeeded);
+        Assert.False(refused.Retryable);
+        Assert.Equal("IMPORT_FAILED", refused.Status);
+        Assert.Equal("Barkod başka bir üründe kayıtlı", refused.ErrorCode);
+        Assert.Equal(["Barkod başka bir üründe kayıtlı", "Uyarı metni", "Barcode: Geçersiz"], refused.Reasons);
+
+        // Still processing: no answer yet, the whole file waits.
+        using var processing = JsonDocument.Parse("""{ "data": [ { "merchantSku": "SKU-ONE", "productStatus": null, "importStatus": "PROCESSING" } ] }""");
+        var waiting = HepsiburadaJsonMapper.ProductImportStatus(processing.RootElement, "trace-processing-line");
+        Assert.Equal("IN_PROGRESS", waiting.Status);
+        Assert.True(waiting.Lines[0].Retryable);
+
+        // SUCCESS without a product status, or no importStatus at all, is undocumented: unknown, never guessed.
+        using var success = JsonDocument.Parse("""{ "data": [ { "merchantSku": "SKU-ONE", "productStatus": "", "importStatus": "SUCCESS" }, { "merchantSku": "SKU-TWO", "productStatus": "WAITING", "importStatus": "SUCCESS" } ] }""");
+        var error = Assert.Throws<JsonException>(() => HepsiburadaJsonMapper.ProductImportStatus(success.RootElement, "trace-success-empty"));
+        Assert.Contains("importStatus: SUCCESS", error.Message, StringComparison.Ordinal);
+
+        // The stored summary names the status values before the long field list (the job keeps 512 characters).
+        var shape = HepsiburadaJsonMapper.ProductImportStatusShape(failed.RootElement);
+        Assert.True(shape.IndexOf("aktarım=FAILED", StringComparison.Ordinal) < shape.IndexOf("satır alanları", StringComparison.Ordinal), shape);
+    }
+
     [Fact]
     public void ProductImportStatus_ReadsDoneAndDescribesAnAnswerItCannotRead()
     {
