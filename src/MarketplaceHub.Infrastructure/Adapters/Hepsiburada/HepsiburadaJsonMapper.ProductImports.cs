@@ -169,10 +169,10 @@ internal static partial class HepsiburadaJsonMapper
                     throw new JsonException($"Hepsiburada ürün güncelleme satırında tanınmayan productStatus: {(string.IsNullOrWhiteSpace(productStatus) ? "yok" : productStatus)}.");
                 var results = Find(item, "updateResults");
                 var fields = results.ValueKind == JsonValueKind.Array
-                    ? results.EnumerateArray().Where(result => result.ValueKind == JsonValueKind.Object).Select(result => (Field: Text(result, "fieldName")?.Trim().ToUpperInvariant(), Result: Text(result, "fieldResult")?.Trim().ToUpperInvariant(), Reason: Text(result, "rejectReason"), Element: result)).ToList()
+                    ? results.EnumerateArray().Where(result => result.ValueKind == JsonValueKind.Object).SelectMany(UpdateFieldResults).ToList()
                     : [];
-                if (fields.Any(field => field.Result is not ("APPROVED" or "REJECTED" or "IN_PROGRESS" or "PARTIAL_APPROVED")))
-                    throw new JsonException("Hepsiburada ürün güncelleme satırında tanınmayan alan sonucu var.");
+                if (fields.FirstOrDefault(field => field.Result is not ("APPROVED" or "REJECTED" or "IN_PROGRESS" or "PARTIAL_APPROVED")) is { Element.ValueKind: JsonValueKind.Object } unknown)
+                    throw new JsonException($"Hepsiburada ürün güncelleme satırında tanınmayan alan sonucu var ({UpdateResultShape(unknown.Element)}).");
                 var reasons = fields.Where(field => field.Result == "REJECTED")
                     .SelectMany(field => new[] { string.IsNullOrWhiteSpace(field.Reason) ? null : $"{field.Field}: {field.Reason.Trim()}" }.Concat(AttributeRejections(field.Element)))
                     .Where(reason => !string.IsNullOrWhiteSpace(reason)).Select(reason => reason!).Distinct(StringComparer.Ordinal).ToList();
@@ -197,6 +197,35 @@ internal static partial class HepsiburadaJsonMapper
         if (lines.GroupBy(line => line.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
             throw new JsonException("Hepsiburada ürün güncelleme durumunda hbSku yineleniyor.");
         return new(trackingId, "COMPLETED", lines);
+    }
+
+    // One updateResults entry read per field. An entry with its own fieldResult is that field. An entry without one (live
+    // 1 Dec 2026: Lacivert and Taş Rengi, every value met documented, one entry carrying none) is read by its attributes[],
+    // each a field result of its own (IntegratorUpdateResultAttributeDto: fieldResult, rejectReason, displayName): no
+    // result is made up for the entry. An entry with neither stays unknown (its keys go into the error).
+    private static IEnumerable<(string? Field, string? Result, string? Reason, JsonElement Element)> UpdateFieldResults(JsonElement entry)
+    {
+        var field = Text(entry, "fieldName")?.Trim().ToUpperInvariant();
+        var result = Text(entry, "fieldResult")?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrWhiteSpace(result)) { yield return (field, result, Text(entry, "rejectReason"), entry); yield break; }
+        var attributes = Find(entry, "attributes");
+        var read = attributes.ValueKind == JsonValueKind.Array
+            ? attributes.EnumerateArray().Where(attribute => attribute.ValueKind == JsonValueKind.Object && !string.IsNullOrWhiteSpace(Text(attribute, "fieldResult"))).ToList()
+            : [];
+        if (read.Count == 0) { yield return (field, result, Text(entry, "rejectReason"), entry); yield break; }
+        foreach (var attribute in read)
+            yield return ($"{field ?? "ATTRIBUTE"} {Text(attribute, "displayName") ?? Text(attribute, "attributeId") ?? ""}".Trim(), Text(attribute, "fieldResult")!.Trim().ToUpperInvariant(), Text(attribute, "rejectReason"), attribute);
+    }
+
+    // An unreadable updateResults entry for the job's error: its keys (an empty one marked) and its raw field and result.
+    private static string UpdateResultShape(JsonElement entry)
+    {
+        static string Safe(string? value) => new((value ?? "").Trim().Take(40).Select(character => char.IsLetterOrDigit(character) || character is '_' or '-' or ' ' ? character : '?').ToArray());
+        var keys = string.Join(",", entry.EnumerateObject().Take(12).Select(property => Safe(property.Name)
+            + (property.Value.ValueKind is JsonValueKind.Null || property.Value.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(property.Value.GetString()) ? "(boş)" : "")));
+        var name = Safe(Text(entry, "fieldName"));
+        var raw = Safe(Text(entry, "fieldResult"));
+        return $"alan kayıt anahtarları: {keys}; fieldName={(name.Length > 0 ? name : "yok")}; fieldResult={(raw.Length > 0 ? raw : "yok")}";
     }
 
     private static IEnumerable<string?> AttributeRejections(JsonElement result)

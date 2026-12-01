@@ -68,6 +68,15 @@ internal sealed partial class ProductJobService
             return;
         }
         if (listingPending && variantLink.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) return;
+        // A link of this new product that price/stock refusals made SUSPECT or REJECTED (ListingNotFound before its listing
+        // existed: live 1 Dec 2026, three RYP003T sizes) and that was never seen live waits for its listing again instead of
+        // being sent and refused once more. A link ever seen live heals as before.
+        if (listingPending && variantLink.HealthStatus is MarketplaceVariantLinkHealth.Suspect or MarketplaceVariantLinkHealth.Rejected
+            && !await LinkEverConfirmedLiveAsync(variantLink, cancellationToken))
+        {
+            HepsiburadaListingPendingPolicy.MarkPending(variantLink, now);
+            return;
+        }
         if (replacePlaceholder && !string.Equals(variantLink.ExternalId, externalVariantId, StringComparison.Ordinal) && ProductApprovalReconciliationPolicy.IsTrendyolPlaceholderId(variantLink.ExternalId))
         {
             variantLink.ExternalId = externalVariantId;

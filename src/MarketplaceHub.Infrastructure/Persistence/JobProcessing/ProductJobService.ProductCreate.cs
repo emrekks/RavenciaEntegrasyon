@@ -370,8 +370,11 @@ internal sealed partial class ProductJobService
         var isPttAvm = string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
         var isShopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
         var marketplaceName = isN11 ? "N11" : isPazarama ? "Pazarama" : isPttAvm ? "PttAVM" : isShopify ? "Shopify" : "Trendyol";
-        var keyLabel = isN11 || isShopify ? "stok kodu" : "barkod";
-        Func<ChannelListingVariant, string?> approvalKey = item => isN11 || isShopify ? item.ExternalSku : item.ExternalBarcode;
+        // Hepsiburada answers by merchantSku (the listing stock code; ReconcileHepsiburadaProductApproval): its check needs stock
+        // codes, not barcodes (live 1 Dec 2026: an imported card's listing rows carry no barcode, 5 checks fell to review).
+        var isHepsiburadaCheck = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        var keyLabel = isN11 || isShopify || isHepsiburadaCheck ? "stok kodu" : "barkod";
+        Func<ChannelListingVariant, string?> approvalKey = item => isN11 || isShopify || isHepsiburadaCheck ? item.ExternalSku : item.ExternalBarcode;
 
         // A variant the update behind this check left out (Hepsiburada: no HB code link) is not in the marketplace's answer:
         // it is not checked and keeps its own state (and the hash of its own publication).
@@ -804,13 +807,20 @@ internal sealed partial class ProductJobService
         listings = listings.Where(listing => !states.TryGetValue(listing.VariantId, out var held) || string.Equals(held.PayloadHash, payload.PayloadHash, StringComparison.Ordinal)).ToList();
         var expectedSkus = listings.Select(x => x.ExternalSku ?? "").ToArray();
         // A product update's trackingId answers by hbSku (ProductUpdateStatus): read under each variant's stock code.
-        var lines = (await HepsiburadaLinesByStockCodeAsync(tenantId, connectionId, operation.Value.Lines, listings, cancellationToken)).Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).ToList();
+        var lines = (await HepsiburadaLinesByStockCodeAsync(tenantId, connectionId, operation.Value.Lines, allListings, cancellationToken)).Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).ToList();
+        // A line of this card's own size that a newer send now answers for (another payload's hash: live 1 Dec 2026, the
+        // 16:29 update took over two sizes of the 13:31 create file) or that this check leaves out is not this check's:
+        // it is set aside, not a broken answer. Only a code that is no size of the card breaks the contract.
+        var cardSkus = (await db.ChannelListingVariants.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).Select(x => x.ExternalSku).ToListAsync(cancellationToken))
+            .Where(sku => !string.IsNullOrWhiteSpace(sku)).Select(sku => sku!.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        lines = lines.Where(line => expectedSkus.Contains(line.ExternalKey.Trim(), StringComparer.OrdinalIgnoreCase) || !cardSkus.Contains(line.ExternalKey.Trim())).ToList();
         if (listings.Count == 0
             || expectedSkus.Any(string.IsNullOrWhiteSpace)
             || expectedSkus.Distinct(StringComparer.OrdinalIgnoreCase).Count() != expectedSkus.Length
             || lines.Count != listings.Count
             || lines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))
-            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", "Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor.", payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
+            return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID",
+                $"Hepsiburada trackingId satırları merchantSku üzerinden listing'lerle bire bir eşleşmiyor (beklenen: {string.Join(", ", expectedSkus.Take(10))}; gelen: {string.Join(", ", lines.Select(x => x.ExternalKey).Take(10))}).", payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
         var byMerchantSku = lines.ToDictionary(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase);
         if (expectedSkus.Any(sku => !byMerchantSku.ContainsKey(sku)) || byMerchantSku.Keys.Any(sku => !expectedSkus.Contains(sku, StringComparer.OrdinalIgnoreCase)))
             return await MarkApprovalResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", JobExecutionResult.ManualReview("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", "Hepsiburada trackingId sonucu eksik veya gönderilmemiş merchantSku içeriyor.", payload.ExternalOperationId), cancellationToken, payload.NotSentVariantIds);
@@ -911,7 +921,7 @@ internal sealed partial class ProductJobService
         await db.SaveChangesAsync(cancellationToken);
         if (manualReview > 0) return JobExecutionResult.ManualReview(firstCode ?? "HEPSIBURADA_PRODUCT_STATUS_UNKNOWN", "Hepsiburada ürün durum eşlemesi veya HB SKU kimliği belirsiz; manuel inceleme gerekir.", payload.ExternalOperationId);
         if (pending > 0) return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", "Hepsiburada ürün inceleme/eşleşme süreci henüz tamamlanmadı.", TimeSpan.FromMinutes(5), payload.ExternalOperationId);
-        if (rejected > 0) return JobExecutionResult.Blocked(rejected == allListings.Count ? "HEPSIBURADA_PRODUCT_REJECTED" : "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION", "Hepsiburada ürün import sonucu eksik bilgi veya ret içeriyor.", payload.ExternalOperationId);
+        if (rejected > 0) return JobExecutionResult.Blocked(rejected == allListings.Count ? "HEPSIBURADA_PRODUCT_REJECTED" : "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION", $"Hepsiburada ürün import sonucu eksik bilgi veya ret içeriyor.{RejectionReasons(listings.Where(x => x.ActualStatus == "REJECTED").Select(x => byMerchantSku[x.ExternalSku!]))}", payload.ExternalOperationId);
         if (partlyApproved > 0) return JobExecutionResult.SuccessWithNote("HEPSIBURADA_UPDATE_PARTIALLY_APPROVED", $"{partlyApproved} varyantın güncellemesi Hepsiburada'da kısmen onaylandı; yalnız onaylanan alanlar uygulandı.");
         return JobExecutionResult.Success();
     }

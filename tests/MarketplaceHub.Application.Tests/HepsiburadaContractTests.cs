@@ -71,6 +71,52 @@ public sealed class HepsiburadaContractTests
         Assert.Contains("Renk: Renk listede yok", refused.Reasons!);
     }
 
+    // Live 1 Dec 2026 (Lacivert, Taş Rengi): every value met documented, yet "tanınmayan alan sonucu": an ATTRIBUTE entry
+    // carried no fieldResult of its own, only its attributes[] did. Each attribute is read as a field result of its own.
+    [Fact]
+    public async Task AnUpdateResultEntryWithoutItsOwnResultIsReadByItsAttributes()
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = Json("""
+            { "success": true, "data": [ { "merchantId": "m-1", "items": [
+              { "hbSku": "HBV00000000B1", "message": "", "productStatus": "COMPLETED", "updateResults": [
+                { "fieldName": "NAME", "fieldResult": "APPROVED" },
+                { "fieldName": "ATTRIBUTE", "fieldResult": null, "attributes": [
+                  { "attributeId": "renk", "displayName": "Renk", "attributeType": "VARIANT_TYPE", "fieldResult": "APPROVED" },
+                  { "attributeId": "malzeme", "displayName": "Malzeme", "attributeType": "OPTIONAL", "fieldResult": "REJECTED", "rejectReason": "Değer listede yok" } ] } ] },
+              { "hbSku": "HBV00000000B2", "productStatus": "COMPLETED", "updateResults": [
+                { "fieldName": "DESCRIPTION", "fieldResult": "PARTIAL_APPROVED" },
+                { "fieldName": "ATTRIBUTE", "attributes": [ { "attributeId": "renk", "displayName": "Renk", "fieldResult": "APPROVED" } ] } ] }
+            ] } ] }
+            """)
+        });
+
+        var result = await Client(handler).GetOperationAsync(Account() with { CatalogBaseAddress = new Uri("https://mpop.example/product/") }, "PRODUCT_UPDATE:track-4", CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error?.SafeMessage);
+        var refused = result.Value!.Lines[0];
+        Assert.Equal(("UPDATE_REJECTED", false), (refused.Status, refused.Succeeded));
+        Assert.Equal("ATTRIBUTE Malzeme: Değer listede yok", refused.ErrorCode);
+        Assert.Equal(["NAME"], refused.ApprovedFields);
+        Assert.Equal(("UPDATE_PARTIALLY_APPROVED", true), (result.Value.Lines[1].Status, result.Value.Lines[1].Succeeded));
+    }
+
+    // An entry with neither its own result nor attribute results stays unknown, and the error names its keys and raw values.
+    [Fact]
+    public async Task AnUpdateResultEntryWithNoResultAtAllIsUnknownAndNamed()
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = Json("""{ "success": true, "data": [ { "merchantId": "m-1", "items": [ { "hbSku": "HBV1", "productStatus": "COMPLETED", "updateResults": [ { "fieldName": "MEDIA", "fieldResult": "", "attributes": [] } ] } ] } ] }""")
+        });
+
+        var result = await Client(handler).GetOperationAsync(Account() with { CatalogBaseAddress = new Uri("https://mpop.example/product/") }, "PRODUCT_UPDATE:track-5", CancellationToken.None);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", result.Error?.Code);
+        Assert.Contains("alan kayıt anahtarları: fieldName,fieldResult(boş),attributes; fieldName=MEDIA; fieldResult=yok", result.Error!.SafeMessage, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("""{ "success": true, "data": [] }""", "IN_PROGRESS", null)]
     [InlineData("""{ "success": true, "data": [ { "merchantId": "m-1", "items": [ { "hbSku": "HBV1", "productStatus": "NEW_STATE" } ] } ] }""", null, "satır alanları: hbSku,productStatus")]
