@@ -105,9 +105,9 @@ public static class ReturnMarketplaceAmounts
     // returned quantity; a figure whose field is missing, or in another currency than lira, stays unknown.
     private static ReturnAmountsView? Hepsiburada(JsonElement line, decimal quantity, string? externalClaimId)
     {
-        var paid = Money(line, "unitPrice");
-        var discount = Money(line, "hbDiscount", "unitPrice") ?? Money(line, "unitHBDiscount");
-        var sale = Money(line, "merchantUnitPrice") ?? (paid is { } p && discount is { } d ? p + d : null);
+        var paid = LiraAmount(line, "unitPrice");
+        var discount = LiraAmount(line, "hbDiscount", "unitPrice") ?? LiraAmount(line, "unitHBDiscount");
+        var sale = LiraAmount(line, "merchantUnitPrice") ?? (paid is { } p && discount is { } d ? p + d : null);
         decimal? Times(decimal? unit) => unit is { } value ? MoneyRounding.Round(value * quantity) : null;
         return new(Times(sale), Times(discount), Times(paid), ClaimRefund(line, externalClaimId));
     }
@@ -125,7 +125,7 @@ public static class ReturnMarketplaceAmounts
     }
 
     // A Hepsiburada money field: {amount, currency} (currency absent or TRY) or a plain number; path walks nested objects.
-    private static decimal? Money(JsonElement element, params string[] path)
+    private static decimal? LiraAmount(JsonElement element, params string[] path)
     {
         var current = element;
         foreach (var name in path)
