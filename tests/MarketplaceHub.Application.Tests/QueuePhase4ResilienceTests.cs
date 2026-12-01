@@ -92,6 +92,8 @@ public sealed class QueuePhase4ResilienceTests
         Assert.Equal(new QueueResilienceSettings(false, false, false, false, TimeSpan.FromSeconds(25)), rolledBack);
         // The hand-over always comes inside the host's 40 s shutdown window.
         Assert.Equal(TimeSpan.FromSeconds(35), QueueResilienceSettings.From(Json("""{ "Worker": { "Resilience": { "ShutdownHandoverAfterSeconds": 90 } } }""")).ShutdownHandoverAfter);
+        // Scan of 1 Dec 2026 (D-5): never before the lease closes (about 15 s into a stop).
+        Assert.Equal(TimeSpan.FromSeconds(15), QueueResilienceSettings.From(Json("""{ "Worker": { "Resilience": { "ShutdownHandoverAfterSeconds": 5 } } }""")).ShutdownHandoverAfter);
     }
 
     [Fact]

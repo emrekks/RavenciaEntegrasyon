@@ -21,11 +21,14 @@ public sealed record QueueResilienceSettings(bool WideRetryJitter, bool SharedCi
     public const string ShutdownHandoverKey = "Worker:Resilience:ShutdownHandover";
     public const string ShutdownHandoverAfterSecondsKey = "Worker:Resilience:ShutdownHandoverAfterSeconds";
     public const int DefaultShutdownHandoverAfterSeconds = 25;
+    // Scan of 1 Dec 2026 (D-5): a hand-over before the lease closes (about 15 s into a stop) turns a finished write into an
+    // "ambiguous" review; the setting cannot go below that.
+    public const int MinimumShutdownHandoverAfterSeconds = 15;
 
     public static QueueResilienceSettings From(IConfiguration configuration) => new(
         configuration.GetValue(WideRetryJitterKey, true),
         configuration.GetValue(SharedCircuitsKey, true),
         configuration.GetValue(LeaseControlPoolKey, true),
         configuration.GetValue(ShutdownHandoverKey, true),
-        TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue(ShutdownHandoverAfterSecondsKey, DefaultShutdownHandoverAfterSeconds), 5, 35)));
+        TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue(ShutdownHandoverAfterSecondsKey, DefaultShutdownHandoverAfterSeconds), MinimumShutdownHandoverAfterSeconds, 35)));
 }

@@ -67,6 +67,33 @@ public sealed class QueuePhase4ResiliencePostgreSqlTests(PostgreSqlTenantIsolati
         }
     }
 
+    // Scan of 1 Dec 2026 (D-4): a probe claimed while the circuit was already closed by another process is given back when
+    // its call succeeds, so a circuit that opens again is probed after its break, not after the probe's whole lease.
+    [PostgreSqlFact]
+    public async Task AProbeClaimedOnAClosedCircuitIsGivenBackOnSuccess()
+    {
+        await using var dataSource = NpgsqlDataSource.Create(ConnectionString());
+        var clock = new StepClock(DateTimeOffset.UtcNow);
+        var api = new PostgresSharedCircuitStore(dataSource, clock);
+        var worker = new PostgresSharedCircuitStore(dataSource, clock);
+        var key = $"phase4.test/release/{Guid.NewGuid():N}";
+        var stored = PostgresSharedCircuitStore.StoredKey(key);
+        try
+        {
+            var first = Guid.NewGuid();
+            Assert.True(await api.TryClaimProbeAsync(key, "s", first, TimeSpan.FromSeconds(60)));
+            await api.ClosedAsync(key, first);
+            Assert.Null((await RowAsync(stored)).Item3);
+            await worker.OpenedAsync(key, "s", clock.GetUtcNow().AddSeconds(30), forQuota: false, probeOwner: null);
+            clock.Advance(TimeSpan.FromSeconds(31));
+            Assert.True(await worker.TryClaimProbeAsync(key, "s", Guid.NewGuid(), TimeSpan.FromSeconds(60)));
+        }
+        finally
+        {
+            await DeleteAsync(stored);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task AQuotaOpenIsKeptUntilItsTimeWhateverSucceedsElsewhere()
     {

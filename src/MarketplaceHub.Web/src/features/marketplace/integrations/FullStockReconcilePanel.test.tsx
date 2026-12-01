@@ -23,6 +23,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path === '/connections/full-stock-reconcile/preview') return preview
     if (path === '/connections/full-stock-reconcile/runs') return { runs: [], skipped: [], replayed: false }
     if (path.endsWith('/resume')) return { ...(state.run as object), status: 'RUNNING' }
+    if (path.endsWith('/end')) return { ...(state.run as object), status: 'CANCELLED' }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
   return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer) }
@@ -92,6 +93,7 @@ describe('FullStockReconcilePanel', () => {
     expect(document.body.textContent).toContain('1.000 / 3.140')
     expect(document.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('32')
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Durdur')).toBe(true)
+    expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Çalışmayı Bitir')).toBe(false)
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok Uzlaştırmayı Başlat')!.disabled).toBe(true)
   })
 
@@ -105,5 +107,19 @@ describe('FullStockReconcilePanel', () => {
     await act(async () => { confirm.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(state.calls.filter(call => call.path.endsWith('/resume'))).toHaveLength(1)
+  })
+
+  // Scan of 1 Dec 2026 (O-6): a paused run has no Durdur; Çalışmayı Bitir ends it after saying what stays unsent.
+  it('ends a paused run only after Çalışmayı Bitir says what stays unsent, and offers no Durdur', async () => {
+    state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Sizin tarafınızdan durduruldu.', createdAt: '2026-11-30T12:00:00Z', completedAt: null }
+    await render()
+    expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Durdur')).toBe(false)
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Çalışmayı Bitir')!.click() })
+    expect(state.calls.some(call => call.path.endsWith('/end'))).toBe(false)
+    expect(document.body.textContent).toContain('1.000 teklif gönderildi; 2.140 teklif gönderilmeden kalır')
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Çalışmayı Bitir')!
+    await act(async () => { confirm.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/end')).toHaveLength(1)
   })
 })
