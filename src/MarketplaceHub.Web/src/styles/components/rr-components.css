@@ -317,6 +317,16 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-switch.rr-on i { background: var(--rr-primary); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-switch.rr-on i::after { left: 14px; background: #fff; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-switch:disabled { opacity: .5; cursor: not-allowed; }
+/* "Tümünü Stoğa Ekle" (1 Dec): some products on, some off - the knob sits in the middle on a half-tinted track. */
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-switch.rr-mixed { border-color: var(--rr-violet-line); }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-switch.rr-mixed i { background: color-mix(in srgb, var(--rr-primary) 45%, var(--rr-line-strong)); }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-switch.rr-mixed i::after { left: 8px; background: #fff; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-stock-all { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0 0 12px; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-stock-all small { color: var(--rr-muted); font-size: 12px; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-bulk-progress { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 12px; color: var(--rr-muted); }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-bulk-progress progress { flex: 1; height: 6px; accent-color: var(--rr-primary); }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-finalized-fixed { margin: 0; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-finalized-fixed em { color: var(--rr-muted); font-size: 12px; font-style: normal; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-osum { display: grid; gap: 12px; padding: 14px 16px; background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 12px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-osum > span { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-osum dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px 16px; margin: 0; font-size: 13px; }

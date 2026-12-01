@@ -306,7 +306,7 @@ public sealed class TrendyolResilienceHandlerTests
         Assert.Equal(TrendyolResilienceHandler.CircuitKeyFor(approve), TrendyolResilienceHandler.CircuitKeyFor(reject));
         Assert.Null(TrendyolResilienceHandler.GroupQuotaFor(read, options));
         Assert.Null(TrendyolResilienceHandler.GroupQuotaFor(audit, options));
-        Assert.Equal(new TrendyolResilienceHandler.GroupQuota("claim-actions:unit.test:seller-1", 5, TimeSpan.FromMinutes(1)), TrendyolResilienceHandler.GroupQuotaFor(approve, options));
+        Assert.Equal(new TrendyolResilienceHandler.GroupQuota("claim-actions:unit.test:seller-1", 5, TimeSpan.FromMinutes(1), SlidingSlots: true), TrendyolResilienceHandler.GroupQuotaFor(approve, options));
         Assert.Equal(TrendyolResilienceHandler.GroupQuotaFor(approve, options), TrendyolResilienceHandler.GroupQuotaFor(reject, options));
         Assert.Equal(new TrendyolResilienceHandler.GroupQuota("finance:unit.test:seller-1", 100, TimeSpan.FromMinutes(1)), TrendyolResilienceHandler.GroupQuotaFor(finance, options));
     }
@@ -366,7 +366,53 @@ public sealed class TrendyolResilienceHandlerTests
         using var response = await client.PutAsync("https://unit.test/integration/order/sellers/seller-1/claims/claim-1/items/approve", new StringContent("{}"));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["trendyol:global:unit.test:anonymous:order:claim-actions", "trendyol:claim-actions:unit.test:seller-1"], shared.Keys);
+        // The claim action quota is a sliding window kept as slots: the first free slot is taken.
+        Assert.Equal(["trendyol:global:unit.test:anonymous:order:claim-actions", "trendyol:claim-actions:unit.test:seller-1#0"], shared.Keys);
+    }
+
+    // Owner, 1 Dec 2026: "İadeleri çok yavaş onaylıyor". Live 30 Nov: the claim action bucket (ForWindow: 1 at once, then
+    // one every 15 s) held each Trendyol approval after the first 14.3-14.8 s. As slots, five go at once, the sixth waits
+    // for a slot to free (never more than five in a window), and no wall clock is read.
+    [Fact]
+    public async Task ClaimActionSlots_LetTheWholeLimitGoAtOnce_AndHoldTheNext()
+    {
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider(DateTimeOffset.Parse("2026-12-01T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture));
+        var limiter = new SlotBucketLimiter(clock);
+        for (var i = 0; i < 5; i++)
+        {
+            var taken = SharedRateLimits.WaitAnySlotAsync(limiter, "trendyol:claim-actions:h:s", 5, TimeSpan.FromMinutes(1), clock, CancellationToken.None);
+            Assert.True(taken.IsCompletedSuccessfully, $"approval {i + 1} waited");
+        }
+        var sixth = SharedRateLimits.WaitAnySlotAsync(limiter, "trendyol:claim-actions:h:s", 5, TimeSpan.FromMinutes(1), clock, CancellationToken.None);
+        Assert.False(sixth.IsCompleted);
+        Assert.Equal(5, limiter.Taken);
+        clock.Advance(TimeSpan.FromSeconds(61));
+        await sixth.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(6, limiter.Taken);
+        Assert.Equal(["trendyol:claim-actions:h:s#0", "trendyol:claim-actions:h:s#1", "trendyol:claim-actions:h:s#2", "trendyol:claim-actions:h:s#3", "trendyol:claim-actions:h:s#4"], limiter.TakenKeys.Take(5));
+    }
+
+    // integration.take_rate_token in memory: a bucket per key, a failed take consumes nothing.
+    private sealed class SlotBucketLimiter(TimeProvider clock) : ISharedRateLimiter
+    {
+        private readonly Dictionary<string, (double Tokens, DateTimeOffset At)> buckets = [];
+        public int Taken => TakenKeys.Count;
+        public List<string> TakenKeys { get; } = [];
+
+        public ValueTask<TimeSpan> TryTakeAsync(string key, double capacity, double tokensPerSecond, CancellationToken cancellationToken)
+        {
+            var now = clock.GetUtcNow();
+            var (tokens, at) = buckets.TryGetValue(key, out var bucket) ? bucket : (capacity, now);
+            tokens = Math.Min(capacity, tokens + (now - at).TotalSeconds * tokensPerSecond);
+            if (tokens >= 1)
+            {
+                buckets[key] = (tokens - 1, now);
+                TakenKeys.Add(key);
+                return ValueTask.FromResult(TimeSpan.Zero);
+            }
+            buckets[key] = (tokens, now);
+            return ValueTask.FromResult(TimeSpan.FromSeconds((1 - tokens) / tokensPerSecond));
+        }
     }
 
     private sealed class ApprovalThrottledHandler : HttpMessageHandler

@@ -27,7 +27,37 @@ export function bulkApproveFailureText(failures: ReadonlyArray<{ orderNumber: st
   return `Onaylanamayan ${failures.length === 1 ? 'sipariş' : 'siparişler'}: ${orders}.${reason}`
 }
 
-// One bulk decision sends one request per return, one after another, each a write on the marketplace. The selection
+/**
+ * How many decisions of one store go out at once (owner, 1 Dec 2026: "İadeleri çok yavaş onaylıyor"). Each is a write
+ * on the marketplace with its own idempotency key; the server's shared quota still holds what the marketplace allows
+ * (Trendyol claim approve/reject 5 a minute), so this only stops one store's returns from queueing behind each other
+ * and behind another store's. Different stores run side by side.
+ */
+export const bulkDecisionParallelPerStore = 3
+
+/**
+ * Runs task once for every item: up to `perGroup` at a time within a group (the store), every group side by side.
+ * One failure never stops the others (task reports its own outcome); onEach sees every outcome as it arrives.
+ */
+export async function runBoundedByGroup<T, R>(items: readonly T[], groupOf: (item: T) => string, perGroup: number, task: (item: T) => Promise<R>, onEach?: (item: T, result: R) => void): Promise<Map<T, R>> {
+  const results = new Map<T, R>()
+  const groups = new Map<string, T[]>()
+  for (const item of items) groups.set(groupOf(item), [...(groups.get(groupOf(item)) ?? []), item])
+  await Promise.all(Array.from(groups.values(), async group => {
+    const queue = [...group]
+    const worker = async () => {
+      for (let item = queue.shift(); item !== undefined; item = queue.shift()) {
+        const result = await task(item)
+        results.set(item, result)
+        onEach?.(item, result)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(perGroup, group.length)) }, worker))
+  }))
+  return results
+}
+
+// One bulk decision sends one request per return, each a write on the marketplace. The selection
 // follows the page size (up to 200); a decision is capped so a single click never sends hundreds of writes.
 export const bulkDecisionLimit = 50
 
