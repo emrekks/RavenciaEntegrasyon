@@ -11,6 +11,9 @@ public static class MarketplaceComparisonPolicy
     // leave the quota to new orders and user work (QuotaAwareWork's background share applies; "user" would take it out).
     public const string Trigger = "manual";
     public const string ScopeAll = "ALL";
+    public const string ScopeModels = "MODELS";
+    // A start for chosen models takes at most this many.
+    public const int MaxScopeModels = 500;
     // The runs a connection keeps; a new start removes the older ones.
     public const int RunsKept = 5;
     // An order or cancellation of the variant on this marketplace from this long before the run started on: the stock
@@ -103,27 +106,76 @@ public static class MarketplaceComparisonPolicy
 
 public sealed record StockCellOutcome(string Outcome, string? Direction, decimal? Difference, string? Note);
 
+// One compared field of a variant row (stored as JSON beside the row): its outcome (SAME, DIFFERENT or UNREADABLE), the
+// panel's value as the send would carry it, the marketplace's as read, and why it is unreadable when it is.
+public sealed record MarketplaceComparisonCell(string Field, string Outcome, string? Panel, string? Marketplace, string? Note);
+
+public sealed record MarketplaceComparisonCellView(string Field, string FieldLabel, string Outcome, string? Panel, string? Marketplace, string? Note);
+
 public static class MarketplaceComparisonFields
 {
     public const string Stock = "STOCK";
+    public const string SalePrice = "SALE_PRICE";
+    public const string ListPrice = "LIST_PRICE";
+    public const string Barcode = "BARCODE";
+    public const string StockCode = "STOCK_CODE";
+    public const string SaleState = "SALE_STATE";
+    public const string Title = "TITLE";
+    public const string Vat = "VAT";
+    public const string Brand = "BRAND";
+    public const string Category = "CATEGORY";
+    public const string VariantValues = "VARIANT_VALUES";
+    public const string ImageCount = "IMAGE_COUNT";
+    public const string Desi = "DESI";
+    public const string Description = "DESCRIPTION";
 
-    public static readonly IReadOnlyList<string> All = [Stock];
+    // The order of the start window, the chips and the Excel columns.
+    public static readonly IReadOnlyList<string> All = [Stock, SalePrice, ListPrice, Barcode, StockCode, SaleState, Title, Vat, Brand, Category, VariantValues, ImageCount, Desi, Description];
 
     public static string Label(string field) => field switch
     {
         Stock => "Stok",
+        SalePrice => "Satış Fiyatı",
+        ListPrice => "Liste Fiyatı",
+        Barcode => "Barkod",
+        StockCode => "Stok Kodu",
+        SaleState => "Satış Durumu",
+        Title => "Ürün Adı",
+        Vat => "KDV",
+        Brand => "Marka",
+        Category => "Kategori",
+        VariantValues => "Varyant Değerleri",
+        ImageCount => "Görsel Sayısı",
+        Desi => "Desi",
+        Description => "Açıklama",
         _ => field
     };
 
-    // The stock on every marketplace, each through its own catalog read: Trendyol quantity, Hepsiburada availableStock,
-    // n11 quantity, Pazarama stockCount, PTT AVM Miktar (a model's variants their own Quantity), Shopify inventoryQuantity
-    // (a total of every location: unreadable unless the read names a single level).
-    public static bool Available(string? platformCode, string field) =>
-        field == Stock && platformCode is "TRENDYOL" or "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM" or "SHOPIFY";
+    private static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
+
+    // The one table of what each marketplace's catalog read gives (the adapters' ListCatalogAsync mappers, 2 Dec 2026):
+    // null when the field compares there, else why not. Stock: Trendyol quantity, Hepsiburada availableStock, n11 quantity,
+    // Pazarama stockCount, PTT AVM Miktar, Shopify the "available" quantity of the variant's one active location (read per
+    // variant beside the catalog page, the location the stock send writes to).
+    public static string? Unavailable(string? platformCode, string field)
+    {
+        if (platformCode is null || !Platforms.Contains(platformCode) || !All.Contains(field)) return UnavailableText;
+        return (platformCode, field) switch
+        {
+            ("PTTAVM", ListPrice) => "PTT AVM tek fiyat tutar; okumada liste fiyatı yok.",
+            ("SHOPIFY", SaleState) => "Shopify okuması etkin ürünün satış kanalında yayında olup olmadığını vermiyor.",
+            ("SHOPIFY", Vat) => "Shopify okumasında KDV oranı yok.",
+            ("PTTAVM", Brand) => "PTT AVM okumasında marka yok.",
+            ("SHOPIFY", Category) => "Shopify kategorisi panel kategori eşlemesinden gönderilmiyor.",
+            ("SHOPIFY", Desi) => "Shopify okumasında desi yok.",
+            _ => null
+        };
+    }
+
+    public static bool Available(string? platformCode, string field) => Unavailable(platformCode, field) is null;
 
     public const string UnavailableText = "Bu pazaryeri bu alan için henüz karşılaştırılamıyor.";
 }
-
 public static class MarketplaceComparisonStatuses
 {
     public const string Pending = "PENDING";
@@ -169,7 +221,10 @@ public static class MarketplaceComparisonNotes
     public const string OnSaleNotInPanel = "Pazaryerinde satışta, panelde yok";
     public const string MarketplaceFulfilled = "Stok pazaryeri deposunda";
     public const string MultiLocation = "Pazaryerinde birden çok stok konumu var";
-    public const string ShopifyLocationUnknown = "Shopify okuması konum başına stok vermiyor; gönderimin yazdığı tek konum doğrulanamadı";
+    public const string ShopifyNoActiveLocation = "Shopify'da bu varyantın etkin stok konumu yok: stok gönderimi reddeder";
+    public const string NoPanelValue = "Panelde gönderilecek değer yok";
+    public const string NoMarketplaceValue = "Pazaryeri yanıtında bu değer yok";
+    public const string NoMapping = "Panelde bu pazaryeri için doğrulanmış eşleme yok";
     public const string HepsiburadaLinkUnverified = "Hepsiburada eşleşmesinde doğrulanmış merchantSku/hbSku yok: stok gönderimi bu ilanı atlıyor";
     public const string Ambiguous = "Birden çok panel varyantına uyuyor";
     public const string Duplicate = "Aynı varyantın ikinci ilanı";
@@ -185,7 +240,9 @@ public sealed record MarketplaceComparisonFieldOption(string Field, string Label
 
 public sealed record MarketplaceComparisonConnectionOption(Guid ConnectionId, string ConnectionName, string PlatformCode, IReadOnlyList<MarketplaceComparisonFieldOption> Fields, bool Running);
 
-public sealed record StartMarketplaceComparisonCommand(IReadOnlyList<Guid> ConnectionIds, IReadOnlyList<string> Fields);
+// ProductIds: Ürünler › Pazaryeriyle Karşılaştır, the chosen cards; the run compares their models (every colour of each)
+// only. Null or empty: every product.
+public sealed record StartMarketplaceComparisonCommand(IReadOnlyList<Guid> ConnectionIds, IReadOnlyList<string> Fields, IReadOnlyList<Guid>? ProductIds = null);
 
 public sealed record MarketplaceComparisonRunView(
     Guid Id,
@@ -210,6 +267,7 @@ public sealed record MarketplaceComparisonRunView(
     int PassiveOffer,
     int SecondListing,
     string? Error,
+    int ScopeModelCount,
     bool CancelRequested,
     DateTimeOffset CreatedAt,
     DateTimeOffset? StartedAt,
@@ -238,7 +296,9 @@ public sealed record MarketplaceComparisonRowView(
     Guid? ModelId = null,
     string? Brand = null,
     string? Colour = null,
-    string? Size = null);
+    string? Size = null,
+    IReadOnlyList<MarketplaceComparisonCellView>? Cells = null,
+    IReadOnlyList<string>? DifferingFields = null);
 
 // The result grouped as the owner reads it (1 Dec 2026: "aynı model kodlarını grupla, renkleri de grupla"): models (brand +
 // model code), colours inside a model, variants (sizes) under their colour. Counts and stock totals cover every row of the
@@ -254,7 +314,8 @@ public sealed record MarketplaceComparisonGroups(IReadOnlyList<MarketplaceCompar
 
 // The rows' filters: Outcomes a comma list of MarketplaceComparisonOutcomes (none: every outcome but SAME), Direction a
 // MarketplaceComparisonDirections value, Search a model code, stock code, barcode or title.
-public sealed record MarketplaceComparisonRowQuery(IReadOnlyList<string>? Outcomes = null, string? Direction = null, string? Search = null);
+// Field: only rows where that field differs.
+public sealed record MarketplaceComparisonRowQuery(IReadOnlyList<string>? Outcomes = null, string? Direction = null, string? Search = null, string? Field = null);
 
 public sealed record MarketplaceComparisonRowPage(IReadOnlyList<MarketplaceComparisonRowView> Items, int Page, int PageSize, int TotalCount);
 

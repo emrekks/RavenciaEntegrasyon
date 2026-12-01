@@ -48,8 +48,9 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.Equal(MarketplaceComparisonNotes.MarketplaceFulfilled, MarketplaceComparisonJob.UnreadableStockNote("N11", plain, true, false));
         var twoLocations = plain with { InventoryLevels = [new("L1", null, 1, "{}"), new("L2", null, 2, "{}")] };
         Assert.Equal(MarketplaceComparisonNotes.MultiLocation, MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", twoLocations, null, false));
-        // Shopify's catalog total is compared only when the read names the single location the send writes to.
-        Assert.Equal(MarketplaceComparisonNotes.ShopifyLocationUnknown, MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", plain, null, false));
+        // Shopify's stock is that of the one active location the send writes to; what the level read could not give says why.
+        Assert.Equal(MarketplaceComparisonNotes.ShopifyNoActiveLocation, MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", plain, null, false));
+        Assert.Equal("izlemiyor", MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", plain with { StockReadNote = "izlemiyor" }, null, false));
         Assert.Null(MarketplaceComparisonJob.UnreadableStockNote("SHOPIFY", plain with { InventoryLevels = [new("L1", null, 10, "{}")] }, null, false));
     }
 
@@ -76,14 +77,24 @@ public sealed class MarketplaceComparisonPolicyTests
         Assert.Equal((decimal)expected, PanelStockExpectation.Quantity(platform, (decimal)available, (decimal)safety));
 
     [Fact]
-    public void The_stock_compares_on_every_marketplace_and_nothing_else_yet()
+    public void Each_field_compares_where_the_marketplace_read_gives_it_and_says_why_not_elsewhere()
     {
-        foreach (var platform in new[] { "TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY" })
+        var platforms = new[] { "TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY" };
+        // Field × marketplace: the start window's table (2 Dec 2026).
+        var missing = new HashSet<(string, string)>
         {
-            Assert.True(MarketplaceComparisonFields.Available(platform, MarketplaceComparisonFields.Stock));
-            Assert.False(MarketplaceComparisonFields.Available(platform, "SALE_PRICE"));
-        }
+            ("PTTAVM", MarketplaceComparisonFields.ListPrice), ("SHOPIFY", MarketplaceComparisonFields.SaleState), ("SHOPIFY", MarketplaceComparisonFields.Vat),
+            ("PTTAVM", MarketplaceComparisonFields.Brand), ("SHOPIFY", MarketplaceComparisonFields.Category), ("SHOPIFY", MarketplaceComparisonFields.Desi)
+        };
+        Assert.Equal(14, MarketplaceComparisonFields.All.Count);
+        foreach (var platform in platforms)
+            foreach (var field in MarketplaceComparisonFields.All)
+            {
+                var reason = MarketplaceComparisonFields.Unavailable(platform, field);
+                Assert.Equal(missing.Contains((platform, field)), reason is not null);
+            }
         Assert.False(MarketplaceComparisonFields.Available("AMAZON", MarketplaceComparisonFields.Stock));
+        Assert.False(MarketplaceComparisonFields.Available("TRENDYOL", "COST"));
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  comparisonRowQuery, countParts, countText, differenceText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startableConnections, valueText,
+  cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
   type ComparisonOption
 } from './marketplace-comparison'
 import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
@@ -32,9 +32,34 @@ describe('marketplace comparison', () => {
 
   it('resends only the models of the chosen stock differences', () => {
     expect(resendProductIds([
-      { productId: 'p1', field: 'STOCK', outcome: 'DIFFERENT' }, { productId: 'p1', field: 'STOCK', outcome: 'DIFFERENT' },
-      { productId: 'p2', field: 'STOCK', outcome: 'SAME' }, { productId: null, field: null, outcome: 'UNMATCHED' }
+      { productId: 'p1', field: 'STOCK', outcome: 'DIFFERENT', differingFields: null }, { productId: 'p1', field: 'STOCK', outcome: 'DIFFERENT', differingFields: ['STOCK', 'SALE_PRICE'] },
+      { productId: 'p2', field: 'STOCK', outcome: 'SAME', differingFields: null }, { productId: null, field: null, outcome: 'UNMATCHED', differingFields: null },
+      // A row that differs in its price only: the stock is the same, nothing to resend.
+      { productId: 'p3', field: 'STOCK', outcome: 'DIFFERENT', differingFields: ['SALE_PRICE'] }
     ])).toEqual(['p1'])
+  })
+
+  it('offers a field when a chosen marketplace can compare it and names those that cannot', () => {
+    const field = (name: string, available: boolean, reason: string | null = null) => ({ field: name, label: comparisonFieldLabels[name], available, unavailableText: reason })
+    const options: ComparisonOption[] = [
+      { connectionId: 'ty', connectionName: 'Trendyol', platformCode: 'TRENDYOL', running: false, fields: [field('STOCK', true), field('LIST_PRICE', true), field('DESI', true)] },
+      { connectionId: 'ptt', connectionName: 'PttAVM', platformCode: 'PTTAVM', running: false, fields: [field('STOCK', true), field('LIST_PRICE', false, 'PTT AVM tek fiyat tutar.'), field('DESI', true)] },
+      { connectionId: 'sh', connectionName: 'Shopify', platformCode: 'SHOPIFY', running: false, fields: [field('STOCK', true), field('LIST_PRICE', true), field('DESI', false, 'Shopify okumasında desi yok.')] }
+    ]
+    const both = startFields(options, ['ty', 'ptt'])
+    expect(both.find(item => item.field === 'LIST_PRICE')).toMatchObject({ enabled: true, unavailable: [{ name: 'PttAVM', reason: 'PTT AVM tek fiyat tutar.' }] })
+    expect(startFields(options, ['sh']).find(item => item.field === 'DESI')).toMatchObject({ enabled: false })
+    expect(startFields(options, []).every(item => item.enabled)).toBe(true)
+    expect(fieldsText(['STOCK', 'SALE_PRICE'])).toBe('Stok, Satış Fiyatı')
+    expect(comparisonRowQuery({ ...emptyComparisonFilters, field: 'SALE_PRICE' })).toMatchObject({ field: 'SALE_PRICE' })
+  })
+
+  it('shows each differing field with both values, the stock in its own columns', () => {
+    const cell = (name: string, outcome: string, panel: string | null, marketplace: string | null) => ({ field: name, fieldLabel: comparisonFieldLabels[name], outcome, panel, marketplace, note: null })
+    const row = { cells: [cell('STOCK', 'DIFFERENT', '0', '2'), cell('SALE_PRICE', 'DIFFERENT', '120.00', '125.00'), cell('DESI', 'UNREADABLE', '1.50', null)] }
+    expect(differingCells(row, true).map(item => item.field)).toEqual(['SALE_PRICE'])
+    expect(differingCells(row, false).map(item => item.field)).toEqual(['STOCK', 'SALE_PRICE'])
+    expect([cellText('120.00'), cellText('3'), cellText(null), cellText('Satışta')]).toEqual(['120,00', '3', '—', 'Satışta'])
   })
 
   it('offers only the marketplaces with a field to compare and no run under way', () => {

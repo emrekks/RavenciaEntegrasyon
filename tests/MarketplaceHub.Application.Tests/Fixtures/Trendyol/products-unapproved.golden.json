@@ -30,7 +30,8 @@
             "Desi": null,
             "FulfilledByMarketplace": null,
             "SaleState": null,
-            "SaleStateReason": null
+            "SaleStateReason": null,
+            "StockReadNote": null
           }
         ],
         "RawJson": "<raw 457 chars sha256:f54859b8da26>",
@@ -68,7 +69,8 @@
             "Desi": null,
             "FulfilledByMarketplace": null,
             "SaleState": null,
-            "SaleStateReason": null
+            "SaleStateReason": null,
+            "StockReadNote": null
           }
         ],
         "RawJson": "<raw 224 chars sha256:3965573e655a>",
@@ -106,7 +108,8 @@
             "Desi": null,
             "FulfilledByMarketplace": null,
             "SaleState": null,
-            "SaleStateReason": null
+            "SaleStateReason": null,
+            "StockReadNote": null
           }
         ],
         "RawJson": "<raw 184 chars sha256:8f51bf6508cc>",

@@ -32,21 +32,22 @@ public static class MarketplaceComparisonEndpoints
         api.MapPost("/{runId:guid}/cancel", async (Guid runId, HttpContext http, IMarketplaceComparisonService service) =>
             Tenant(http) is { } tenant ? Result(await service.CancelAsync(tenant.TenantId, runId, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .Idempotent("asks the run to stop; asking again changes nothing").Produces<MarketplaceComparisonRunView>();
-        // The run's rows: outcomes a comma list (default: everything but SAME), direction for the stock, search a code or title.
-        api.MapGet("/{runId:guid}/rows", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, int? page, int? pageSize, string? outcomes, string? direction, string? search) =>
+        // The run's rows: outcomes a comma list (default: everything but SAME), direction for the stock, search a code or title,
+        // field only the rows where that field differs.
+        api.MapGet("/{runId:guid}/rows", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, int? page, int? pageSize, string? outcomes, string? direction, string? search, string? field) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var request = NumberedPageRequest.From(page, pageSize);
-            return Result(await service.RowsAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search), request.Page, request.PageSize, http.RequestAborted), Results.Ok);
+            return Result(await service.RowsAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search, field), request.Page, request.PageSize, http.RequestAborted), Results.Ok);
         }).Produces<MarketplaceComparisonRowPage>();
         // The same rows grouped by model (brand + model code) and colour, the listings without a panel match apart.
-        api.MapGet("/{runId:guid}/groups", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, string? outcomes, string? direction, string? search) =>
-            Tenant(http) is { } tenant ? Result(await service.GroupsAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search), http.RequestAborted), Results.Ok) : Unauthorized(http))
+        api.MapGet("/{runId:guid}/groups", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, string? outcomes, string? direction, string? search, string? field) =>
+            Tenant(http) is { } tenant ? Result(await service.GroupsAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search, field), http.RequestAborted), Results.Ok) : Unauthorized(http))
             .Produces<MarketplaceComparisonGroups>();
-        api.MapGet("/{runId:guid}/export.xlsx", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, string? outcomes, string? direction, string? search) =>
+        api.MapGet("/{runId:guid}/export.xlsx", async (Guid runId, HttpContext http, IMarketplaceComparisonService service, string? outcomes, string? direction, string? search, string? field) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
-            var result = await service.ExportAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search), http.RequestAborted);
+            var result = await service.ExportAsync(tenant.TenantId, runId, new MarketplaceComparisonRowQuery(List(outcomes), direction, search, field), http.RequestAborted);
             if (!result.Succeeded) return ApiProblems.Of(http, result.Error!);
             http.Response.Headers.CacheControl = "no-store";
             return Results.File(result.Value!.Content, ProductTransferEndpoints.XlsxMediaType, result.Value.FileName);

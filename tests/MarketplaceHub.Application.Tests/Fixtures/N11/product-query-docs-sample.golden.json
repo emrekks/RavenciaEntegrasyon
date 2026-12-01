@@ -36,7 +36,8 @@
           "Desi": null,
           "FulfilledByMarketplace": null,
           "SaleState": "ON_SALE",
-          "SaleStateReason": null
+          "SaleStateReason": null,
+          "StockReadNote": null
         }
       ],
       "RawJson": "<raw 915 chars sha256:711f3345c1d1>",
@@ -76,7 +77,8 @@
           "Desi": null,
           "FulfilledByMarketplace": null,
           "SaleState": null,
-          "SaleStateReason": null
+          "SaleStateReason": null,
+          "StockReadNote": null
         }
       ],
       "RawJson": "<raw 446 chars sha256:4bd5b8b71b38>",

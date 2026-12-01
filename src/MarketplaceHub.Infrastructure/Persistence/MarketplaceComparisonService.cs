@@ -19,9 +19,9 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         var connections = await ActiveConnections(tenantId).ToListAsync(cancellationToken);
         var open = await OpenRunConnectionsAsync(tenantId, cancellationToken);
         return connections.Select(connection => new MarketplaceComparisonConnectionOption(connection.Id, connection.DisplayName, connection.PlatformCode,
-            MarketplaceComparisonFields.All.Select(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)
-                ? new MarketplaceComparisonFieldOption(field, MarketplaceComparisonFields.Label(field), true, null)
-                : new MarketplaceComparisonFieldOption(field, MarketplaceComparisonFields.Label(field), false, MarketplaceComparisonFields.UnavailableText)).ToList(),
+            MarketplaceComparisonFields.All.Select(field => MarketplaceComparisonFields.Unavailable(connection.PlatformCode, field) is { } reason
+                ? new MarketplaceComparisonFieldOption(field, MarketplaceComparisonFields.Label(field), false, reason)
+                : new MarketplaceComparisonFieldOption(field, MarketplaceComparisonFields.Label(field), true, null)).ToList(),
             open.Contains(connection.Id))).ToList();
     }
 
@@ -32,6 +32,16 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         if (connectionIds.Length == 0) return Invalid("connectionIds", "En az bir pazaryeri seçin.");
         if (fields.Length == 0) return Invalid("fields", "Karşılaştırılacak en az bir alan seçin.");
         if (fields.FirstOrDefault(field => !MarketplaceComparisonFields.All.Contains(field)) is { } unknown) return Invalid("fields", $"'{unknown}' karşılaştırılabilen bir alan değil.");
+        // Chosen cards compare their models: every colour card of each.
+        var productIds = (command.ProductIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
+        Guid[] modelIds = [];
+        if (productIds.Length > 0)
+        {
+            var families = await db.Products.AsNoTracking().Where(x => x.TenantId == tenantId && productIds.Contains(x.Id)).Select(x => x.FamilyId).ToListAsync(cancellationToken);
+            if (families.Count != productIds.Length || families.Any(x => x is null)) return Invalid("productIds", "Seçilen ürünlerden biri bulunamadı ya da bir modele bağlı değil.");
+            modelIds = families.Select(x => x!.Value).Distinct().ToArray();
+            if (modelIds.Length > MarketplaceComparisonPolicy.MaxScopeModels) return Invalid("productIds", $"Bir karşılaştırma en fazla {MarketplaceComparisonPolicy.MaxScopeModels} model alır.");
+        }
         var connections = await ActiveConnections(tenantId).Where(x => connectionIds.Contains(x.Id)).ToListAsync(cancellationToken);
         if (connections.Count != connectionIds.Length) return ServiceResult<MarketplaceComparisonStarted>.Fail("RESOURCE_NOT_FOUND", "Seçilen pazaryeri bağlantılarından biri bulunamadı ya da etkin değil.", 404);
         foreach (var connection in connections)
@@ -68,7 +78,8 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
                 ConnectionId = connection.Id,
                 BatchId = batchId,
                 RequestedByUserId = userId,
-                Scope = MarketplaceComparisonPolicy.ScopeAll,
+                Scope = modelIds.Length > 0 ? MarketplaceComparisonPolicy.ScopeModels : MarketplaceComparisonPolicy.ScopeAll,
+                ScopeModelIds = modelIds.Length > 0 ? string.Join(',', modelIds.Select(id => id.ToString("N"))) : null,
                 Fields = string.Join(',', available),
                 Status = MarketplaceComparisonStatuses.Pending,
                 JobId = enqueued.JobId,
@@ -157,9 +168,36 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         if (comparison is null) return NotFound<MarketplaceComparisonExport>();
         // The same order as the grouped list: model, colour, size.
         var rows = MarketplaceComparisonGrouping.Ordered(await GroupedAsync(tenantId, runId, query, cancellationToken)).ToList();
-        var sheet = new List<IReadOnlyList<object?>> { new object?[] { "Sonuç", "Alan", "Marka", "Model Kodu", "Renk", "Beden", "Stok Kodu", "Barkod", "Ürün", "Panel", "Pazaryeri", "Fark", "Not", "Pazaryeri Kodu" } };
-        sheet.AddRange(rows.Select(row => (IReadOnlyList<object?>)new object?[] { row.Direction == MarketplaceComparisonDirections.MarketplaceOnSale ? MarketplaceComparisonNotes.OnSaleNotInPanel : row.OutcomeLabel, row.FieldLabel, row.Brand, row.ModelCode, row.Colour, row.Size, row.Sku, row.Barcode, row.Title, row.PanelValue, row.MarketplaceValue, row.Difference, row.Note, row.ExternalCode }));
-        var content = SimpleXlsxWriter.Write([new SimpleXlsxSheet("Karşılaştırma", sheet, [24, 10, 16, 16, 14, 10, 18, 16, 36, 10, 10, 10, 40, 22])]);
+        // Each compared field gets its panel and marketplace columns (the stock with its difference), in the start window's order.
+        var fields = MarketplaceComparisonFields.All.Where(field => comparison.Fields.Split(',').Contains(field)).ToList();
+        var header = new List<object?> { "Sonuç", "Farklı Alanlar", "Marka", "Model Kodu", "Renk", "Beden", "Stok Kodu", "Barkod", "Ürün" };
+        var widths = new List<double> { 24, 20, 16, 16, 14, 10, 18, 16, 36 };
+        foreach (var field in fields)
+        {
+            var label = MarketplaceComparisonFields.Label(field);
+            header.AddRange([$"{label} Panel", $"{label} Pazaryeri"]);
+            widths.AddRange(field is MarketplaceComparisonFields.Title or MarketplaceComparisonFields.Description ? [36, 36] : [12, 12]);
+            if (field == MarketplaceComparisonFields.Stock) { header.Add("Stok Farkı"); widths.Add(10); }
+        }
+        header.AddRange(["Not", "Pazaryeri Kodu"]);
+        widths.AddRange([40, 22]);
+        var sheet = new List<IReadOnlyList<object?>> { header };
+        foreach (var row in rows)
+        {
+            var line = new List<object?> { row.Direction == MarketplaceComparisonDirections.MarketplaceOnSale ? MarketplaceComparisonNotes.OnSaleNotInPanel : row.OutcomeLabel,
+                string.Join(", ", (row.DifferingFields ?? []).Select(MarketplaceComparisonFields.Label)), row.Brand, row.ModelCode, row.Colour, row.Size, row.Sku, row.Barcode, row.Title };
+            foreach (var field in fields)
+            {
+                var cell = row.Cells?.FirstOrDefault(item => item.Field == field);
+                // A row without cells (a second listing, an unmatched or missing one) keeps its stock values.
+                var stockOnly = cell is null && field == MarketplaceComparisonFields.Stock;
+                line.AddRange([stockOnly ? row.PanelValue : cell?.Panel, stockOnly ? row.MarketplaceValue : cell?.Marketplace]);
+                if (field == MarketplaceComparisonFields.Stock) line.Add(row.Difference);
+            }
+            line.AddRange([row.Note ?? row.Cells?.FirstOrDefault(cell => cell.Note is not null)?.Note, row.ExternalCode]);
+            sheet.Add(line);
+        }
+        var content = SimpleXlsxWriter.Write([new SimpleXlsxSheet("Karşılaştırma", sheet, widths.ToArray())]);
         return ServiceResult<MarketplaceComparisonExport>.Ok(new(content, $"pazaryeri-karsilastirma-{comparison.CreatedAt.ToOffset(TurkeyClock.Offset):yyyyMMdd-HHmm}.xlsx"));
     }
 
@@ -257,7 +295,8 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             var status = dead ? MarketplaceComparisonStatuses.Failed : x.Status;
             return new MarketplaceComparisonRunView(x.Id, x.BatchId, x.ConnectionId, connection?.DisplayName ?? "", connection?.PlatformCode ?? "", x.Scope,
                 x.Fields.Split(',', StringSplitOptions.RemoveEmptyEntries), status, MarketplaceComparisonPolicy.StatusLabel(status), x.JobId, x.PagesRead, x.TotalListings, x.ListingsRead,
-                x.Same, x.Different, x.Unmatched, dead ? null : x.Missing, x.Unreadable, x.Skipped, x.PassiveOffer, x.SecondListing, dead ? DeadRunError : x.Error, x.CancelRequested, x.CreatedAt, x.StartedAt, x.CompletedAt);
+                x.Same, x.Different, x.Unmatched, dead ? null : x.Missing, x.Unreadable, x.Skipped, x.PassiveOffer, x.SecondListing, dead ? DeadRunError : x.Error,
+                MarketplaceComparisonJob.ScopeOf(x)?.Length ?? 0, x.CancelRequested, x.CreatedAt, x.StartedAt, x.CompletedAt);
         }).ToList();
     }
 
@@ -265,6 +304,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
     {
         var outcomes = query.Outcomes is { Count: > 0 } given ? given.Select(x => x.Trim().ToUpperInvariant()).ToArray() : DefaultOutcomes;
         var rows = db.MarketplaceComparisonRows.AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == runId && outcomes.Contains(x.Outcome));
+        if (!string.IsNullOrWhiteSpace(query.Field)) { var differing = $",{query.Field.Trim().ToUpperInvariant()},"; rows = rows.Where(x => x.DifferingFields != null && x.DifferingFields.Contains(differing)); }
         if (!string.IsNullOrWhiteSpace(query.Direction)) { var direction = query.Direction.Trim().ToUpperInvariant(); rows = rows.Where(x => x.Direction == direction); }
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -285,7 +325,21 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
 
     private static MarketplaceComparisonRowView View(MarketplaceComparisonRow row) => new(row.Id, row.Outcome, MarketplaceComparisonPolicy.OutcomeLabel(row.Outcome), row.Field,
         row.Field is null ? null : MarketplaceComparisonFields.Label(row.Field), row.Direction, row.VariantId, row.ProductId, row.ModelCode, row.Sku, row.Barcode, row.Title,
-        row.PanelValue, row.MarketplaceValue, row.Difference, row.Note, row.ExternalCode, row.ModelId, row.Brand, row.Colour, row.Size);
+        row.PanelValue, row.MarketplaceValue, row.Difference, row.Note, row.ExternalCode, row.ModelId, row.Brand, row.Colour, row.Size, CellsOf(row.Cells),
+        row.DifferingFields?.Split(',', StringSplitOptions.RemoveEmptyEntries));
+
+    private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);
+
+    private static IReadOnlyList<MarketplaceComparisonCellView>? CellsOf(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<List<MarketplaceComparisonCell>>(json, CellJson)?
+                .Select(cell => new MarketplaceComparisonCellView(cell.Field, MarketplaceComparisonFields.Label(cell.Field), cell.Outcome, cell.Panel, cell.Marketplace, cell.Note)).ToList();
+        }
+        catch (JsonException) { return null; }
+    }
 
     // The same idempotency key gives the same batch (and so the same answer) without a lookup table.
     private static Guid BatchIdOf(Guid tenantId, string idempotencyKey)

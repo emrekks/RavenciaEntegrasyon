@@ -58,13 +58,17 @@ internal sealed class MarketplaceComparisonJob(
             run.TrackRequest();
             var result = await products.ListCatalogAsync(
                 new AdapterContext(tenantId, connectionId, correlationId, $"comparison:{comparison.Id:N}:{comparison.NextCursor ?? "0"}", timeProvider.GetUtcNow().AddMinutes(2)),
-                new(comparison.NextCursor, PageSize), new ProductReadFilter(null), cancellationToken);
+                new(comparison.NextCursor, PageSize), new ProductReadFilter(null, InventoryLevels: connection.PlatformCode == "SHOPIFY" && fields.Contains(MarketplaceComparisonFields.Stock)), cancellationToken);
             if (!result.IsSuccess)
             {
                 run.TrackResultFailure(result.Error);
                 // A refused sign-in does not pass by retrying: the run ends and says so. Anything else is retried by the job.
                 if (result.Error!.Class == AdapterErrorClass.Authentication)
                     return await Finish(comparison, MarketplaceComparisonStatuses.Failed, $"Pazaryeri okuması reddedildi: {result.Error.SafeMessage}", cancellationToken, blocked: result.Error.Code);
+                // The marketplace's limit: only the comparison pauses and goes on from its cursor after the wait. It never
+                // backs the connection off (a quota result would hold the store's other work in its lock group too).
+                if (result.Error.Class == AdapterErrorClass.RateLimit)
+                    return JobExecutionResult.Continue($"Pazaryeri sınırı: karşılaştırma bekliyor ({comparison.PagesRead:N0} sayfa okundu).", ComparisonThrottleWait(result.Error.RetryAfter));
                 throw JobProcessingException.FromAdapter(result.Error!);
             }
             var page = result.Value!;
@@ -124,6 +128,9 @@ internal sealed class MarketplaceComparisonJob(
     private async Task<int> RecordPage(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, IReadOnlyList<string> fields, IReadOnlyList<RemoteCatalogProduct> page, CancellationToken cancellationToken)
     {
         // A product on the waiting-for-approval list is not on sale; its approved listing (if any) carries the values.
+        // Chosen models (Ürünler › Pazaryeriyle Karşılaştır): only their variants get rows; listings the panel does not know
+        // belong to no chosen model and are left out.
+        var scope = ScopeOf(comparison);
         var listings = page.Where(product => !product.IsPendingApproval).SelectMany(product => product.Variants.Select(variant => (Product: product, Variant: variant))).ToList();
         if (listings.Count == 0) return 0;
         var connectionId = connection.Id;
@@ -151,7 +158,7 @@ internal sealed class MarketplaceComparisonJob(
         foreach (var (product, variant) in listings)
         {
             var (variantId, note, related) = Match(variant, product, links, pttModels);
-            if (variantId is not { } id) { db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
+            if (variantId is not { } id) { if (scope is null) db.MarketplaceComparisonRows.Add(Unmatched(comparison, product, variant, note!, related)); continue; }
             var link = links.FirstOrDefault(item => item.VariantId == id);
             var rank = PrimaryRank(connection.PlatformCode, variant, link);
             if (matched.TryGetValue(id, out var current))
@@ -174,6 +181,12 @@ internal sealed class MarketplaceComparisonJob(
         {
             var ids = matched.Keys.Concat(seconds.Select(item => item.VariantId)).Concat(demoted.Select(item => item.VariantId)).Distinct().ToArray();
             var variants = await PanelVariantsAsync(tenantId, ids, cancellationToken);
+            if (scope is not null)
+            {
+                bool Outside(Guid id) => !variants.TryGetValue(id, out var known) || known.ModelId is not { } model || !scope.Contains(model);
+                foreach (var id in matched.Keys.Where(Outside).ToList()) matched.Remove(id);
+                seconds.RemoveAll(item => Outside(item.VariantId));
+            }
             string? PrimaryCode(Guid variantId) => matched.TryGetValue(variantId, out var chosen) ? Optional(chosen.Variant.ExternalVariantId, 256) : primaries.TryGetValue(variantId, out var stored) ? stored.Code : null;
             foreach (var group in demoted.GroupBy(item => item.VariantId))
             {
@@ -195,43 +208,72 @@ internal sealed class MarketplaceComparisonJob(
             }
             var offers = await db.ChannelOffers.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId))
-                .Select(x => new { x.VariantId, x.Status, x.SafetyStock })
                 .ToDictionaryAsync(x => x.VariantId, cancellationToken);
             var inventory = await db.InventoryItems.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.LocationCode == "MAIN" && ids.Contains(x.VariantId))
                 .Select(x => new { x.VariantId, x.Available })
                 .ToDictionaryAsync(x => x.VariantId, cancellationToken);
+            var others = fields.Where(field => field != MarketplaceComparisonFields.Stock).ToList();
+            var facts = others.Count == 0 ? null : await PanelFactsAsync(tenantId, connection, matched.Keys.Where(variants.ContainsKey).Select(id => variants[id]).ToList(), offers, cancellationToken);
             foreach (var (variantId, (product, remote, link, rank)) in matched)
             {
                 if (!variants.TryGetValue(variantId, out var panel)) continue;
-                foreach (var field in fields)
+                offers.TryGetValue(variantId, out var offer);
+                inventory.TryGetValue(variantId, out var stock);
+                var active = offer is not null && offer.Status == "ACTIVE";
+                var cells = new List<MarketplaceComparisonCell>();
+                StockCellOutcome? stockCell = null;
+                decimal? expected = null, quantity = null;
+                string? unreadable = null;
+                if (fields.Contains(MarketplaceComparisonFields.Stock))
                 {
-                    if (field != MarketplaceComparisonFields.Stock) continue;
-                    offers.TryGetValue(variantId, out var offer);
-                    inventory.TryGetValue(variantId, out var stock);
-                    var quantity = remote.StockQuantity is { } read ? decimal.Round(Math.Max(0m, read), 4, MidpointRounding.ToEven) : (decimal?)null;
-                    var unreadable = UnreadableStockNote(connection.PlatformCode, remote, link?.FulfilledByMarketplace, noActiveOffer: false);
-                    var active = offer is not null && offer.Status == "ACTIVE";
+                    quantity = remote.StockQuantity is { } read ? decimal.Round(Math.Max(0m, read), 4, MidpointRounding.ToEven) : null;
+                    unreadable = UnreadableStockNote(connection.PlatformCode, remote, link?.FulfilledByMarketplace, noActiveOffer: false);
                     // A passive (or missing) offer still shows what the panel holds for it (its safety stock, else none).
-                    decimal? expected = stock is not null && (active || unreadable is null) ? PanelStockExpectation.Quantity(connection.PlatformCode, stock.Available, offer?.SafetyStock ?? 0m) : null;
-                    StockCellOutcome cell;
-                    if (unreadable is null && !active && quantity is not null) cell = MarketplaceComparisonPolicy.PassiveOfferCell(expected, quantity, offer is not null);
-                    else
-                    {
-                        var skip = PlatformSkipNote(connection.PlatformCode, link) ?? MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
-                            ListingSaleState.ClosedBeyondStock(remote.SaleState, remote.SaleStateReason));
-                        cell = MarketplaceComparisonPolicy.SkippedBySend(MarketplaceComparisonPolicy.CompareStock(active ? expected : null, quantity, active ? unreadable : unreadable ?? MarketplaceComparisonNotes.NoActiveOffer), skip);
-                    }
-                    var row = PanelRow(comparison, panel, cell.Outcome, remote);
-                    row.Field = field;
-                    row.Direction = cell.Direction;
+                    expected = stock is not null && (active || unreadable is null) ? PanelStockExpectation.Quantity(connection.PlatformCode, stock.Available, offer?.SafetyStock ?? 0m) : null;
+                    stockCell = MarketplaceComparisonPolicy.CompareStock(expected, quantity, unreadable);
+                    cells.Add(new(MarketplaceComparisonFields.Stock, stockCell.Outcome, Number(expected), Number(quantity), stockCell.Note));
+                }
+                if (facts is not null && facts.TryGetValue(variantId, out var panelFacts))
+                    cells.AddRange(others.Select(field => MarketplaceComparisonCells.Compare(connection.PlatformCode, field, panelFacts, product, remote)));
+
+                var row = PanelRow(comparison, panel, MarketplaceComparisonOutcomes.Same, remote);
+                row.PrimaryRank = rank;
+                row.Cells = JsonSerializer.Serialize(cells, CellJson);
+                row.DifferingFields = MarketplaceComparisonCells.DifferingFields(cells);
+                if (stockCell is not null)
+                {
+                    row.Field = MarketplaceComparisonFields.Stock;
                     row.PanelValue = Number(expected);
                     row.MarketplaceValue = Number(quantity);
-                    row.Difference = cell.Difference;
-                    row.Note = cell.Note;
-                    row.PrimaryRank = rank;
-                    db.MarketplaceComparisonRows.Add(row);
                 }
+                if (!active && (stockCell is null || unreadable is null && quantity is not null))
+                {
+                    // The panel sends nothing for an inactive (or missing) offer: both values, its own group.
+                    var passive = MarketplaceComparisonPolicy.PassiveOfferCell(expected, quantity, offer is not null);
+                    row.Outcome = passive.Outcome;
+                    row.Difference = stockCell is null ? null : passive.Difference;
+                    row.Note = passive.Note;
+                }
+                else if (!active)
+                {
+                    row.Outcome = MarketplaceComparisonOutcomes.Unreadable;
+                    row.Note = unreadable ?? MarketplaceComparisonNotes.NoActiveOffer;
+                    row.DifferingFields = null;
+                }
+                else
+                {
+                    var skip = PlatformSkipNote(connection.PlatformCode, link) ?? MarketplaceComparisonPolicy.SendSkipNote(MarketplaceVariantLinkHealth.SkipsPush(link?.HealthStatus, variantScoped: false), remote.Archived,
+                        ListingSaleState.ClosedBeyondStock(remote.SaleState, remote.SaleStateReason));
+                    var outcome = MarketplaceComparisonCells.RowOutcome(cells);
+                    row.Outcome = outcome == MarketplaceComparisonOutcomes.Different && skip is not null ? MarketplaceComparisonOutcomes.Skipped : outcome;
+                    row.Direction = stockCell?.Direction;
+                    row.Difference = stockCell?.Difference;
+                    row.Note = row.Outcome == MarketplaceComparisonOutcomes.Skipped ? skip
+                        : row.Outcome == MarketplaceComparisonOutcomes.Unreadable ? cells.First(cell => cell.Outcome == MarketplaceComparisonOutcomes.Unreadable).Note
+                        : null;
+                }
+                db.MarketplaceComparisonRows.Add(row);
             }
         }
         return listings.Count;
@@ -266,10 +308,11 @@ internal sealed class MarketplaceComparisonJob(
     // What makes a listing's stock not comparable at all. An inactive offer: the panel sends this marketplace nothing.
     internal static string? UnreadableStockNote(string platformCode, RemoteCatalogVariant variant, bool? linkFulfilled, bool noActiveOffer) =>
         (variant.FulfilledByMarketplace ?? linkFulfilled) == true ? MarketplaceComparisonNotes.MarketplaceFulfilled
-        // Shopify's send writes the one active location; its catalog read gives the total of every location and no levels,
-        // so a single location is never proven by it: unreadable unless the read named exactly one level.
+        // Shopify's send writes the variant's one active location: the read gives that location's stock (the levels read
+        // beside the page); anything the send would refuse there leaves it unknown with the reason.
+        : platformCode == "SHOPIFY" && variant.StockReadNote is { } shopifyNote ? shopifyNote
         : platformCode == "SHOPIFY" && variant.InventoryLevels is { Count: > 1 } ? MarketplaceComparisonNotes.MultiLocation
-        : platformCode == "SHOPIFY" && variant.InventoryLevels is not { Count: 1 } ? MarketplaceComparisonNotes.ShopifyLocationUnknown
+        : platformCode == "SHOPIFY" && variant.InventoryLevels is not { Count: 1 } ? MarketplaceComparisonNotes.ShopifyNoActiveLocation
         : noActiveOffer ? MarketplaceComparisonNotes.NoActiveOffer
         : null;
 
@@ -347,10 +390,12 @@ internal sealed class MarketplaceComparisonJob(
         var related = (await db.MarketplaceComparisonRows.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.RunId == runId && x.RelatedVariantIds != null).Select(x => x.RelatedVariantIds!).ToListAsync(cancellationToken))
             .SelectMany(text => text.Split(',', StringSplitOptions.RemoveEmptyEntries)).Select(Guid.Parse).ToHashSet();
+        var scope = ScopeOf(comparison);
         var missing = await (from link in db.MarketplaceVariantLinks.AsNoTracking()
                              join variant in db.ProductVariants.AsNoTracking() on new { link.TenantId, Id = link.VariantId } equals new { variant.TenantId, variant.Id }
                              join card in db.Products.AsNoTracking() on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
                              where link.TenantId == tenantId && link.ConnectionId == connectionId && variant.Status != ProductStatus.Archived && card.Status != ProductStatus.Archived
+                                 && (scope == null || card.FamilyId != null && scope.Contains(card.FamilyId.Value))
                                  && !db.MarketplaceComparisonRows.Any(row => row.TenantId == tenantId && row.RunId == runId && row.VariantId == variant.Id)
                              select new { variant.Id, variant.ProductId, variant.Sku, variant.Barcode, variant.ModelCode, card.Title, link.ExternalId })
             .ToListAsync(cancellationToken);
@@ -371,7 +416,7 @@ internal sealed class MarketplaceComparisonJob(
     private async Task NoteStockDifferences(Guid tenantId, PlatformConnection connection, MarketplaceComparisonRun comparison, CancellationToken cancellationToken)
     {
         var rows = await db.MarketplaceComparisonRows
-            .Where(x => x.TenantId == tenantId && x.RunId == comparison.Id && x.Field == MarketplaceComparisonFields.Stock && x.Outcome == MarketplaceComparisonOutcomes.Different && x.VariantId != null)
+            .Where(x => x.TenantId == tenantId && x.RunId == comparison.Id && x.DifferingFields != null && x.DifferingFields.Contains(StockKey) && x.Outcome == MarketplaceComparisonOutcomes.Different && x.VariantId != null)
             .ToListAsync(cancellationToken);
         if (rows.Count == 0) return;
         var connectionId = connection.Id;
@@ -450,6 +495,69 @@ internal sealed class MarketplaceComparisonJob(
             .ToListAsync(cancellationToken);
         return rows.GroupBy(row => row.ModelCode!.Trim(), StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => (IReadOnlyList<(Guid, string?, string?)>)group.Select(row => (row.Id, (string?)row.ModelCode, (string?)row.OptionSignature)).ToList(), StringComparer.Ordinal);
+    }
+
+    // The chosen models of a run started for them; null for every product.
+    internal static Guid[]? ScopeOf(MarketplaceComparisonRun comparison) =>
+        comparison.Scope == MarketplaceComparisonPolicy.ScopeModels
+            ? (comparison.ScopeModelIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(text => Guid.TryParse(text, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).ToArray()
+            : null;
+
+    // The pause after the marketplace's limit: what it named, at least 30 s, at most 5 minutes.
+    internal static TimeSpan ComparisonThrottleWait(TimeSpan? named) =>
+        named is { } wait && wait > TimeSpan.FromSeconds(30) ? wait > TimeSpan.FromMinutes(5) ? TimeSpan.FromMinutes(5) : wait : TimeSpan.FromSeconds(30);
+
+    private const string StockKey = "," + MarketplaceComparisonFields.Stock + ",";
+    private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);
+
+    // The panel side of the fields beside the stock, as the sends would carry it for this connection: the price in force,
+    // the codes, the card's (or the listing profile's) name and description, the model's VAT, brand, category and desi with
+    // this connection's verified mappings, the colour and size, and the card's active pictures.
+    private async Task<Dictionary<Guid, MarketplaceComparisonCells.Panel>> PanelFactsAsync(Guid tenantId, PlatformConnection connection, IReadOnlyList<PanelVariant> panels, IReadOnlyDictionary<Guid, ChannelOffer> offers, CancellationToken cancellationToken)
+    {
+        var connectionId = connection.Id;
+        var variantIds = panels.Select(x => x.Id).ToArray();
+        var productIds = panels.Select(x => x.ProductId).Distinct().ToArray();
+        var entities = await db.ProductVariants.AsNoTracking().Where(x => x.TenantId == tenantId && variantIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var cards = await EffectiveCatalog.CardsAsync(db, tenantId, productIds, cancellationToken);
+        var cardPrices = await PriceInventoryComposer.CardPanelPricesAsync(db, tenantId, productIds, cancellationToken);
+        var desi = await EffectiveCatalog.ModelDesiOfCardsAsync(db, tenantId, productIds, cancellationToken);
+        var profiles = await db.ChannelListingProfiles.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && productIds.Contains(x.ProductId))
+            .Select(x => new { x.ProductId, x.TitleOverride, x.DescriptionOverride }).ToDictionaryAsync(x => x.ProductId, cancellationToken);
+        var brandIds = cards.Values.Where(x => x.BrandId != null).Select(x => x.BrandId!.Value).Distinct().ToArray();
+        var categoryIds = cards.Values.Where(x => x.CategoryId != null).Select(x => x.CategoryId!.Value).Distinct().ToArray();
+        // A mapping counts when it is verified and names one marketplace id (two ids for one panel value: unknown).
+        static Dictionary<Guid, string> Single(IEnumerable<(Guid LocalId, string ExternalId)> rows) => rows.GroupBy(x => x.LocalId)
+            .Where(group => group.Select(x => x.ExternalId.Trim()).Distinct(StringComparer.Ordinal).Count() == 1)
+            .ToDictionary(group => group.Key, group => group.First().ExternalId.Trim());
+        var brandMappings = Single((await db.BrandMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == "VERIFIED" && brandIds.Contains(x.LocalId))
+            .Select(x => new { x.LocalId, x.ExternalId }).ToListAsync(cancellationToken)).Select(x => (x.LocalId, x.ExternalId)));
+        var categoryMappings = Single((await db.CategoryMappings.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Status == "VERIFIED" && categoryIds.Contains(x.LocalId))
+            .Join(db.ReferenceSnapshots.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "CATEGORIES" && x.IsCurrent), mapping => mapping.SnapshotId, snapshot => snapshot.Id, (mapping, _) => new { mapping.LocalId, mapping.ExternalId })
+            .ToListAsync(cancellationToken)).Select(x => (x.LocalId, x.ExternalId)));
+        // The card's pictures a publication would take (active, on an active asset).
+        var pictures = await (from media in db.ProductMedia.AsNoTracking()
+                              join asset in db.FileAssets.AsNoTracking() on media.FileAssetId equals asset.Id
+                              where media.TenantId == tenantId && productIds.Contains(media.ProductId) && media.Status == "ACTIVE" && asset.TenantId == tenantId && asset.Status == "ACTIVE" && asset.ArchivedAt == null
+                                  && (asset.Classification == "PRODUCT_MEDIA_URL" || asset.Classification == "PRODUCT_MEDIA")
+                              group media by media.ProductId into byCard
+                              select new { ProductId = byCard.Key, Count = byCard.Count() }).ToDictionaryAsync(x => x.ProductId, x => x.Count, cancellationToken);
+        var result = new Dictionary<Guid, MarketplaceComparisonCells.Panel>();
+        foreach (var panel in panels)
+        {
+            cards.TryGetValue(panel.ProductId, out var card);
+            offers.TryGetValue(panel.Id, out var offer);
+            profiles.TryGetValue(panel.ProductId, out var profile);
+            var (listPrice, salePrice) = offer is not null && entities.TryGetValue(panel.Id, out var entity) ? PriceInventoryComposer.ComparisonPrices(connection.PlatformCode, offer, entity, cardPrices) : (null, null);
+            var (colour, size) = MarketplaceComparisonPolicy.ColourAndSize(panel.OptionSignature);
+            result[panel.Id] = new(salePrice, listPrice, panel.Barcode, panel.Sku, offer is not null && offer.Status == "ACTIVE",
+                card is null ? null : (profile?.TitleOverride ?? card.Title).Trim(), card?.VatRate, panel.Brand,
+                card?.BrandId is { } brandId && brandMappings.TryGetValue(brandId, out var brandExternal) ? brandExternal : null,
+                card?.CategoryId is { } categoryId && categoryMappings.TryGetValue(categoryId, out var categoryExternal) ? categoryExternal : null,
+                colour, size, pictures.GetValueOrDefault(panel.ProductId), desi.GetValueOrDefault(panel.ProductId),
+                card is null ? null : (profile?.DescriptionOverride ?? card.Description).Trim());
+        }
+        return result;
     }
 
     private static string? Number(decimal? value) => value?.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);

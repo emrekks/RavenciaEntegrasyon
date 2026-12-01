@@ -64,7 +64,8 @@
             "Desi": null,
             "FulfilledByMarketplace": null,
             "SaleState": "ON_SALE",
-            "SaleStateReason": null
+            "SaleStateReason": null,
+            "StockReadNote": null
           },
           {
             "ExternalVariantId": "810002",
@@ -86,7 +87,8 @@
             "Desi": null,
             "FulfilledByMarketplace": null,
             "SaleState": "OFF_SALE",
-            "SaleStateReason": "LOCKED"
+            "SaleStateReason": "LOCKED",
+            "StockReadNote": null
           },
           {
             "ExternalVariantId": "810003",
@@ -108,7 +110,8 @@
             "Desi": null,
             "FulfilledByMarketplace": null,
             "SaleState": null,
-            "SaleStateReason": null
+            "SaleStateReason": null,
+            "StockReadNote": null
           }
         ],
         "RawJson": "<raw 2432 chars sha256:41f9df441d57>",

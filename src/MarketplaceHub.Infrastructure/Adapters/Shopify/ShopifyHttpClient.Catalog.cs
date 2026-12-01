@@ -64,7 +64,11 @@ public sealed partial class ShopifyHttpClient
         // every variant can exceed Shopify's single-query cost limit.
         const string gql = "query($first:Int!, $after:String, $query:String) { products(first:$first, after:$after, query:$query, sortKey:UPDATED_AT) { edges { cursor node { id title descriptionHtml vendor productType status updatedAt category { id name fullName } media(first:10) { nodes { ... on MediaImage { image { url } } } } priceRangeV2 { minVariantPrice { currencyCode } } variants(first:250) { nodes { " + CatalogVariantFields + " } pageInfo { hasNextPage endCursor } } } } pageInfo { hasNextPage endCursor } } }";
         var variables = new { first, after = page.Cursor, query };
-        var result = await QueryAsync(shop, gql, variables, cancellationToken);
+        // The comparison's read (InventoryLevels) is a background read: it waits out a throttle itself and never opens the
+        // store's circuit.
+        var result = filter.InventoryLevels
+            ? await WaitingOutThrottleAsync(() => QueryAsync(shop, gql, variables, cancellationToken, background: true), timeProvider, cancellationToken)
+            : await QueryAsync(shop, gql, variables, cancellationToken);
         if (!result.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(result.Error!, result.RateLimit);
         try
         {
@@ -77,6 +81,12 @@ public sealed partial class ShopifyHttpClient
                 if (!whole.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(whole.Error!, whole.RateLimit ?? result.RateLimit);
                 items.Add(MapProduct(whole.Value));
             }
+            if (filter.InventoryLevels)
+            {
+                var levelled = await WithInventoryLevelsAsync(shop, items, cancellationToken);
+                if (!levelled.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(levelled.Error!, levelled.RateLimit ?? result.RateLimit);
+                items = levelled.Value!;
+            }
             var info = products.GetProperty("pageInfo");
             var hasMore = info.GetProperty("hasNextPage").GetBoolean();
             var next = hasMore ? info.GetProperty("endCursor").GetString() : null;
@@ -87,6 +97,93 @@ public sealed partial class ShopifyHttpClient
             return Fail<AdapterPageResult<RemoteCatalogProduct>>(AdapterErrorClass.ContractViolation, "SHOPIFY_PRODUCT_CONTRACT_INVALID", "Shopify ürün yanıtı beklenen alanları içermiyor.", HttpStatusCode.BadGateway);
         }
     }
+
+    // Pazaryeri Karşılaştırması (ProductReadFilter.InventoryLevels): the variants' inventory levels, 25 variants a query.
+    // Each variant costs about 1 + its inventory item + a levels connection of 10 (2 + 10), so a query stays near 350 of the
+    // 1,000 a single query may cost. The fields are those the stock send reads (PriceInventoryVariantFields), so the level
+    // compared is the one it writes to: the variant's only active location.
+    internal const int InventoryLevelBatch = 25;
+    internal const string InventoryLevelsQuery = "query($ids:[ID!]!){nodes(ids:$ids){... on ProductVariant{id inventoryItem{tracked inventoryLevels(first:10){nodes{location{id name isActive} quantities(names:[\"available\"]){name quantity}} pageInfo{hasNextPage}}}}}}";
+
+    private async Task<AdapterResult<List<RemoteCatalogProduct>>> WithInventoryLevelsAsync(ShopifyRequestContext shop, List<RemoteCatalogProduct> items, CancellationToken cancellationToken)
+    {
+        var ids = items.SelectMany(product => product.Variants).Select(variant => VariantGid(variant.ExternalVariantId)).Where(id => id is not null).Select(id => id!).Distinct(StringComparer.Ordinal).ToList();
+        var nodes = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+        RateLimitMetadata? rateLimit = null;
+        foreach (var chunk in ids.Chunk(InventoryLevelBatch))
+        {
+            // Leaves the bucket to the store's order reads and sends: below a reserve it waits for the cost to restore first.
+            if (ReserveWait(rateLimit) is { } reserve) await Task.Delay(reserve, timeProvider, cancellationToken);
+            var result = await WaitingOutThrottleAsync(() => QueryAsync(shop, InventoryLevelsQuery, new { ids = chunk }, cancellationToken, background: true), timeProvider, cancellationToken);
+            if (!result.IsSuccess) return AdapterResult<List<RemoteCatalogProduct>>.Failure(result.Error!, result.RateLimit);
+            rateLimit = result.RateLimit ?? rateLimit;
+            foreach (var node in result.Value.GetProperty("nodes").EnumerateArray())
+                if (node.ValueKind == JsonValueKind.Object && TextValue(node, "id") is { } id) nodes[ShortId(id)] = node.Clone();
+        }
+        return AdapterResult<List<RemoteCatalogProduct>>.Success(items.Select(product => product with
+        {
+            Variants = product.Variants.Select(variant => WithInventoryLevels(variant, nodes.TryGetValue(ShortId(variant.ExternalVariantId), out var node) ? node : null)).ToList()
+        }).ToList(), rateLimit);
+    }
+
+    // A throttled background query (THROTTLED in the body, or a 429) waits for the cost to restore and asks again: each wait
+    // what Shopify named (at least 1 s, at most ThrottleWaitCap), at most ThrottleRetries times. Still throttled: the answer
+    // goes back as it is and the comparison pauses (it resumes from its cursor; MarketplaceComparisonJob).
+    internal const int ThrottleRetries = 4;
+    internal static readonly TimeSpan ThrottleWaitCap = TimeSpan.FromSeconds(30);
+
+    internal static async Task<AdapterResult<T>> WaitingOutThrottleAsync<T>(Func<Task<AdapterResult<T>>> send, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        var result = await send();
+        for (var retry = 0; retry < ThrottleRetries && result.Error is { Class: AdapterErrorClass.RateLimit } throttled; retry++)
+        {
+            var wait = throttled.RetryAfter is { } named && named > TimeSpan.Zero ? named : TimeSpan.FromSeconds(5);
+            await Task.Delay(wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > ThrottleWaitCap ? ThrottleWaitCap : wait, clock, cancellationToken);
+            result = await send();
+        }
+        return result;
+    }
+
+    // The points left for the store's other work: below this the comparison waits until the bucket refills (at most 20 s).
+    internal const int ReservePoints = 400;
+
+    internal static TimeSpan? ReserveWait(RateLimitMetadata? rate) =>
+        rate is { Remaining: { } left } && left < ReservePoints
+            ? rate.RetryAfter is { } refill && refill > TimeSpan.Zero ? refill > TimeSpan.FromSeconds(20) ? TimeSpan.FromSeconds(20) : refill : TimeSpan.FromSeconds(5)
+            : null;
+
+    // The variant with its active locations' "available" quantities (InventoryLevels). Its stock is that of its only active
+    // location, the one the stock send writes to; anything the send would refuse (not tracked, a cut location list, no
+    // active location, no quantity) leaves the stock unknown and says why (StockReadNote). Several active locations stay
+    // several (the comparison names them; the send refuses them too).
+    internal static RemoteCatalogVariant WithInventoryLevels(RemoteCatalogVariant variant, JsonElement? node)
+    {
+        if (node is not { ValueKind: JsonValueKind.Object } value || !value.TryGetProperty("inventoryItem", out var item) || item.ValueKind != JsonValueKind.Object)
+            return variant with { InventoryLevels = [], StockQuantity = null, StockReadNote = InventoryItemMissingNote };
+        if (!item.TryGetProperty("tracked", out var tracked) || tracked.ValueKind != JsonValueKind.True)
+            return variant with { InventoryLevels = [], StockQuantity = null, StockReadNote = InventoryNotTrackedNote };
+        if (!item.TryGetProperty("inventoryLevels", out var levels) || levels.ValueKind != JsonValueKind.Object
+            || !levels.TryGetProperty("nodes", out var levelNodes) || levelNodes.ValueKind != JsonValueKind.Array
+            || levels.TryGetProperty("pageInfo", out var pageInfo) && HasNextPageFlag(pageInfo))
+            return variant with { InventoryLevels = [], StockQuantity = null, StockReadNote = InventoryLevelsIncompleteNote };
+        var active = levelNodes.EnumerateArray()
+            .Where(level => level.TryGetProperty("location", out var location) && location.ValueKind == JsonValueKind.Object && location.TryGetProperty("isActive", out var isActive) && isActive.ValueKind == JsonValueKind.True)
+            .Select(level => (Location: level.GetProperty("location"), Quantity: AvailableQuantity(level), Raw: level.GetRawText()))
+            .ToList();
+        var mapped = active.Select(level => new RemoteInventoryLevel(ShortId(TextValue(level.Location, "id")), TextValue(level.Location, "name"), level.Quantity ?? 0m, level.Raw)).ToList();
+        if (active.Count == 0) return variant with { InventoryLevels = [], StockQuantity = null, StockReadNote = MarketplaceComparisonNotes.ShopifyNoActiveLocation };
+        if (active.Count > 1) return variant with { InventoryLevels = mapped, StockQuantity = null, StockReadNote = null };
+        return active[0].Quantity is { } quantity
+            ? variant with { InventoryLevels = mapped, StockQuantity = quantity, StockReadNote = null }
+            : variant with { InventoryLevels = mapped, StockQuantity = null, StockReadNote = InventoryQuantityMissingNote };
+    }
+
+    private static bool HasNextPageFlag(JsonElement pageInfo) => pageInfo.ValueKind == JsonValueKind.Object && pageInfo.TryGetProperty("hasNextPage", out var next) && next.ValueKind == JsonValueKind.True;
+
+    internal const string InventoryItemMissingNote = "Shopify varyantın stok kaydını vermedi";
+    internal const string InventoryNotTrackedNote = "Shopify bu varyantın stoğunu izlemiyor: stok gönderimi reddeder";
+    internal const string InventoryLevelsIncompleteNote = "Shopify stok konumu listesi tam okunamadı";
+    internal const string InventoryQuantityMissingNote = "Shopify konumun kullanılabilir miktarını vermedi";
 
     private const string CatalogVariantFields = "id sku barcodes(first:1) { nodes { value } } price compareAtPrice inventoryQuantity selectedOptions { name value } image { url }";
     // B-10: a product's variants beyond the first 250 are read on by the product's id and cursor.
