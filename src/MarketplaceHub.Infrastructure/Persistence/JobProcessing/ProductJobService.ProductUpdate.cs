@@ -215,6 +215,16 @@ internal sealed partial class ProductJobService
         if (writes.Count > 0) await MarketplaceKnownListingValueStore.TryRecordAcceptedAsync(db, tenantId, connectionId, writes, acceptedAt, cancellationToken);
     }
 
+    // " Reddedilen: SKU (reason); …" from the refused listings' own rejection text; empty when none was refused.
+    internal static string UpdateRejectionReasons(IEnumerable<ChannelListingVariant> listings)
+    {
+        var parts = listings.Where(listing => listing.ActualStatus == "UPDATE_REJECTED")
+            .Select(listing => $"{listing.ExternalSku ?? listing.ExternalBarcode ?? "?"} ({listing.RejectionCode ?? "gerekçe yok"})").ToList();
+        if (parts.Count == 0) return string.Empty;
+        var text = " Reddedilen: " + string.Join("; ", parts);
+        return text.Length <= 900 ? text : text[..897] + "…";
+    }
+
     // An update that left variants out (Hepsiburada: not on Hepsiburada yet) says so on its row instead of a plain success.
     internal static JobExecutionResult SucceededWithSkipped(ProductUpdateJobPayload payload) =>
         payload.NotSentVariantIds is { Count: > 0 } skipped
@@ -290,7 +300,9 @@ internal sealed partial class ProductJobService
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, null, cancellationToken, notSent: notSent.Count > 0 ? notSent : null);
         await db.SaveChangesAsync(cancellationToken);
         var platformName = ProductUpdatePlatformName(isHepsiburada, string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase));
-        return rejected == 0 ? SucceededWithSkipped(payload) : rejected == listings.Count ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", $"{platformName} ürün güncellemesindeki tüm varyantlar reddedildi.") : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE", $"{platformName} ürün güncellemesi bazı varyantlar için reddedildi.");
+        // Each refused size with the marketplace's own reason (the listing's rejection text), so the job row says which and why.
+        var refusedText = UpdateRejectionReasons(listings);
+        return rejected == 0 ? SucceededWithSkipped(payload) : rejected == listings.Count ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", $"{platformName} ürün güncellemesindeki tüm varyantlar reddedildi.{refusedText}") : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE", $"{platformName} ürün güncellemesi bazı varyantlar için reddedildi.{refusedText}");
     }
 
     // Pazarama answers a sale status change for each barcode at once, so one call carries the whole job.

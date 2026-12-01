@@ -346,6 +346,12 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   `fieldResult` of its own; its `attributes[]` (IntegratorUpdateResultAttributeDto, schema :3190-3215) did. Since then
   such an entry is read attribute by attribute ("ATTRIBUTE Malzeme: reason"), never given a result of its own; an entry
   with neither stays a contract error naming its keys and raw values.
+- Live 19:09 UTC the same two rows held an EMPTY `updateResults` entry (`{}`: no keys) beside real APPROVED/REJECTED
+  entries; the attributes-only guess above was not what failed. The schema (IntegratorUpdateResultsDto :3217-3250) does
+  not document an empty entry. Since then a null or key-less entry is set aside (counted as "boş kayıt: N" in an error
+  summary) and the row is read from the rest; a row with nothing readable stays a contract error. A refused field's
+  reason is its rejectReason, else its message, else its first rejectReasons text; without any, the field is named
+  ("MEDIA: Hepsiburada reddetti, gerekçe yazmadı"). The update job's summary lists each refused size with that reason.
 - Hepsiburada approval checks match by stock code (merchantSku, or hbSku through the link): an imported card's listing
   rows carry no barcode, and the check used to require one (5 checks PRODUCT_APPROVAL_BARCODES_INVALID, 16:31 UTC).
 - A create's check sets aside the file lines of sizes a newer send now answers for (their state holds the newer hash;

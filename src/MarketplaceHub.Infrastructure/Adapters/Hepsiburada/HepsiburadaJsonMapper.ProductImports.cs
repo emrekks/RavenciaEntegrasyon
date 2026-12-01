@@ -169,7 +169,7 @@ internal static partial class HepsiburadaJsonMapper
                     throw new JsonException($"Hepsiburada ürün güncelleme satırında tanınmayan productStatus: {(string.IsNullOrWhiteSpace(productStatus) ? "yok" : productStatus)}.");
                 var results = Find(item, "updateResults");
                 var fields = results.ValueKind == JsonValueKind.Array
-                    ? results.EnumerateArray().Where(result => result.ValueKind == JsonValueKind.Object).SelectMany(UpdateFieldResults).ToList()
+                    ? results.EnumerateArray().Where(IsInformativeEntry).SelectMany(UpdateFieldResults).ToList()
                     : [];
                 if (fields.FirstOrDefault(field => field.Result is not ("APPROVED" or "REJECTED" or "IN_PROGRESS" or "PARTIAL_APPROVED")) is { Element.ValueKind: JsonValueKind.Object } unknown)
                     throw new JsonException($"Hepsiburada ürün güncelleme satırında tanınmayan alan sonucu var ({UpdateResultShape(unknown.Element)}).");
@@ -180,6 +180,8 @@ internal static partial class HepsiburadaJsonMapper
                 if (fields.Any(field => field.Result == "REJECTED"))
                 {
                     if (reasons.Count == 0 && Text(item, "message") is { } message && !string.IsNullOrWhiteSpace(message)) reasons.Add(message.Trim());
+                    // A refused field Hepsiburada gave no reason for is still named, so the owner sees which field it was.
+                    if (reasons.Count == 0) reasons.AddRange(fields.Where(field => field.Result == "REJECTED").Select(field => $"{field.Field ?? "ALAN"}: Hepsiburada reddetti, gerekçe yazmadı").Distinct(StringComparer.Ordinal));
                     lines.Add(new(hbSku.Trim(), false, hbSku.Trim(), reasons.FirstOrDefault() ?? "HEPSIBURADA_UPDATE_REJECTED", false, "UPDATE_REJECTED", reasons.Count > 0 ? reasons : null, approved));
                     continue;
                 }
@@ -207,14 +209,36 @@ internal static partial class HepsiburadaJsonMapper
     {
         var field = Text(entry, "fieldName")?.Trim().ToUpperInvariant();
         var result = Text(entry, "fieldResult")?.Trim().ToUpperInvariant();
-        if (!string.IsNullOrWhiteSpace(result)) { yield return (field, result, Text(entry, "rejectReason"), entry); yield break; }
+        if (!string.IsNullOrWhiteSpace(result)) { yield return (field, result, FieldRejectReason(entry), entry); yield break; }
         var attributes = Find(entry, "attributes");
         var read = attributes.ValueKind == JsonValueKind.Array
             ? attributes.EnumerateArray().Where(attribute => attribute.ValueKind == JsonValueKind.Object && !string.IsNullOrWhiteSpace(Text(attribute, "fieldResult"))).ToList()
             : [];
-        if (read.Count == 0) { yield return (field, result, Text(entry, "rejectReason"), entry); yield break; }
+        if (read.Count == 0) { yield return (field, result, FieldRejectReason(entry), entry); yield break; }
         foreach (var attribute in read)
-            yield return ($"{field ?? "ATTRIBUTE"} {Text(attribute, "displayName") ?? Text(attribute, "attributeId") ?? ""}".Trim(), Text(attribute, "fieldResult")!.Trim().ToUpperInvariant(), Text(attribute, "rejectReason"), attribute);
+            yield return ($"{field ?? "ATTRIBUTE"} {Text(attribute, "displayName") ?? Text(attribute, "attributeId") ?? ""}".Trim(), Text(attribute, "fieldResult")!.Trim().ToUpperInvariant(), FieldRejectReason(attribute), attribute);
+    }
+
+    // An updateResults entry that says something: a JSON null or an object without any key (live 1 Dec 2026, 19:09 UTC:
+    // Lacivert and Taş Rengi, one "{}" beside real APPROVED/REJECTED entries) carries nothing and is set aside; the schema
+    // (IntegratorUpdateResultsDto) documents no such entry. An entry with keys but no readable result stays an error.
+    private static bool IsInformativeEntry(JsonElement entry) => entry.ValueKind == JsonValueKind.Object && entry.EnumerateObject().Any();
+
+    internal static int EmptyUpdateEntries(JsonElement item)
+    {
+        var results = Find(item, "updateResults");
+        return results.ValueKind == JsonValueKind.Array ? results.EnumerateArray().Count(entry => !IsInformativeEntry(entry)) : 0;
+    }
+
+    // Hepsiburada's reason for a refused field (or attribute): rejectReason, else a message, else the first rejectReasons
+    // text; null when it gave none.
+    private static string? FieldRejectReason(JsonElement entry)
+    {
+        if (Text(entry, "rejectReason", "message") is { } reason && !string.IsNullOrWhiteSpace(reason)) return reason.Trim();
+        var list = Find(entry, "rejectReasons", "rejectReasonsMessages");
+        return list.ValueKind == JsonValueKind.Array
+            ? list.EnumerateArray().Select(value => value.ValueKind == JsonValueKind.String ? value.GetString() : value.ValueKind == JsonValueKind.Object ? Text(value, "message", "reason") : null).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim()
+            : null;
     }
 
     // An unreadable updateResults entry for the job's error: its keys (an empty one marked) and its raw field and result.
@@ -248,6 +272,7 @@ internal static partial class HepsiburadaJsonMapper
         parts.Add($"grup: {data.GetArrayLength()}");
         var items = data.EnumerateArray().Where(group => group.ValueKind == JsonValueKind.Object).Select(group => Find(group, "items")).Where(list => list.ValueKind == JsonValueKind.Array).SelectMany(list => list.EnumerateArray()).Where(item => item.ValueKind == JsonValueKind.Object).ToList();
         parts.Add($"ürün satırı: {items.Count}");
+        if (items.Sum(EmptyUpdateEntries) is > 0 and var empty) parts.Add($"boş kayıt: {empty}");
         var statuses = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var item in items.Take(20))
         {

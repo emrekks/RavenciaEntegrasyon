@@ -58,6 +58,15 @@ public sealed class HepsiburadaListingPendingTests
 
     // Review 4a: an update that left variants out says how many on its row.
     [Fact]
+    public void A_refused_update_names_each_size_with_its_reason()
+    {
+        var refused = new ChannelListingVariant { ExternalSku = "SKU-A", ActualStatus = "UPDATE_REJECTED", RejectionCode = "DESCRIPTION: Açıklamada iletişim bilgisi var", DesiredStatus = "LIVE" };
+        var accepted = new ChannelListingVariant { ExternalSku = "SKU-B", ActualStatus = "IMPORT_ACCEPTED", DesiredStatus = "LIVE" };
+        Assert.Equal(" Reddedilen: SKU-A (DESCRIPTION: Açıklamada iletişim bilgisi var)", ProductJobService.UpdateRejectionReasons([refused, accepted]));
+        Assert.Equal(string.Empty, ProductJobService.UpdateRejectionReasons([accepted]));
+    }
+
+    [Fact]
     public void An_update_that_left_variants_out_says_so()
     {
         var payload = new ProductUpdateJobPayload(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "POLL_UNAPPROVED", "UNAPPROVED", "H", "{}", "{}", "{}", "{}", null, null, NotSentVariantIds: [Guid.NewGuid(), Guid.NewGuid()]);
