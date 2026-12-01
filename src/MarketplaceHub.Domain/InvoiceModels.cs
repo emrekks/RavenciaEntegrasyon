@@ -123,6 +123,10 @@ public sealed class Invoice
     // nor UpdatedAt.
     public int DeliveryRetryAttempts { get; set; }
     public DateTimeOffset? DeliveryRetryNextAt { get; set; }
+    // When the owner confirmed "Yine de Kes" on the warning "Bu Sipariş İçin Fatura Gerekmiyor" for an order whose every
+    // unit was returned (InvoiceNoInvoiceDuePolicy, 1 Dec 2026). Without it a sale invoice of such an order is never drafted,
+    // approved or issued; with it the invoice covers the whole sale and the last check before issuing lets it through.
+    public DateTimeOffset? NoInvoiceDueAcknowledgedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;

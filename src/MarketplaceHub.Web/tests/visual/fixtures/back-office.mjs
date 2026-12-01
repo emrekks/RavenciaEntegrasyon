@@ -84,6 +84,7 @@ function workspaceItem(item) {
     reviewReasonHelp: item.reviewReason ? reviewReasonHelps[item.reviewReason] ?? null : null,
     reviewKey: item.reviewReason ? `${item.reviewReason}:${item.invoiceErrorCode ?? ''}` : null,
     reviewMark: item.reviewMark ? { packageId: `pkg-${item.key}`, reasonKey: `${item.reviewReason}:${item.invoiceErrorCode ?? ''}`, ...item.reviewMark } : null,
+    noInvoiceDue: item.noInvoiceDue ?? null,
     tab: item.tab,
   }
 }
@@ -107,7 +108,9 @@ const invoiceRows = [
   workspaceItem({ tab: 'INVOICED', key: 'ty-10400000021', platformCode: 'TRENDYOL', orderNumber: '10400000021', packageNumber: '3280000021', customerName: 'Kerem Aksoy', orderedAt: '2026-10-09T08:10:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-11T10:00:00Z', amount: 559.9, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000021', invoiceId: 'inv-ty-0021', invoiceNumber: 'RVN2026000000321', invoiceStatus: 'FATURA_PLATFORMA_AKTARILMADI', invoiceErrorCode: 'INVOICE_DELIVERY_RECOVERY_EXHAUSTED', invoiceDocumentAvailable: true, reviewReason: 'retries-stopped', lines: [line('RV-SAL-011', '8690000000211', 'Şal · Bej', 1, 559.9, null)] }),
   workspaceItem({ tab: 'INVOICED', key: 'hb-4560000022', platformCode: 'HEPSIBURADA', orderNumber: '4560000022', packageNumber: 'HB4560000022', customerName: 'Nazlı Tan', orderedAt: '2026-10-08T12:20:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-10T09:30:00Z', amount: 749, cargoProviderName: 'Sendeo', cargoTrackingNumber: 'SND2026100800222', invoiceId: 'inv-hb-0022', invoiceNumber: 'RVN2026000000322', invoiceStatus: 'MANUAL_REVIEW', invoiceErrorCode: 'PLATFORM_INVOICE_ALREADY_PRESENT', invoiceDocumentAvailable: true, reviewReason: 'review-required', lines: [line('RV-HIR-004', '8690000000228', 'Hırka · Gri', 1, 749, null)] }),
   workspaceItem({ tab: 'INVOICED', key: 'ty-10400000023', platformCode: 'TRENDYOL', orderNumber: '10400000023', packageNumber: '3280000023', customerName: 'Sena Yurt', orderedAt: '2026-10-07T15:00:00Z', shipmentStatus: 'CANCELLED', amount: 399, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000023', invoiceId: 'inv-ty-0023', invoiceNumber: 'RVN2026000000323', invoiceStatus: 'FATURA_DUZELTME_GEREKLI', invoiceErrorCode: 'INVOICE_ADJUSTMENT_REQUIRED', invoiceDocumentAvailable: true, reviewReason: 'adjustment-required', lines: [line('RV-BOT-002', '8690000000235', 'Bot · Siyah · 38', 1, 399, null)] }),
-  workspaceItem({ tab: 'UNINVOICED', key: 'n11-221000024', platformCode: 'N11', orderNumber: '221000024', customerName: 'Tolga Er', orderedAt: '2026-10-06T11:00:00Z', shipmentStatus: 'RETURNED', amount: 289, cargoProviderName: 'UPS Kargo', cargoTrackingNumber: '1Z84A7F20024', invoiceStatus: 'IADE_EDILDI_FATURA_KESILMEZ', reviewReason: 'fully-returned', lines: [line('RV-KEP-009', '8690000000242', 'Kep · Lacivert', 1, 289, null)] }),
+  // "İptal ve İade" (owner, 1 Dec 2026): every unit returned / cancelled and no invoice; never in İncelenecekler.
+  workspaceItem({ tab: 'CANCELLED_RETURNED', key: 'n11-221000024', platformCode: 'N11', orderNumber: '221000024', customerName: 'Tolga Er', orderedAt: '2026-10-06T11:00:00Z', shipmentStatus: 'RETURNED', amount: 289, cargoProviderName: 'UPS Kargo', cargoTrackingNumber: '1Z84A7F20024', invoiceStatus: 'IADE_EDILDI_FATURA_KESILMEZ', noInvoiceDue: 'RETURNED', lines: [line('RV-KEP-009', '8690000000242', 'Kep · Lacivert', 1, 289, null)] }),
+  workspaceItem({ tab: 'CANCELLED_RETURNED', key: 'ty-10400000026', platformCode: 'TRENDYOL', orderNumber: '10400000026', packageNumber: '3280000026', customerName: 'Mert Uçar', orderedAt: '2026-10-05T16:30:00Z', shipmentStatus: 'CANCELLED', amount: 649.9, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000026', invoiceStatus: 'IPTAL_EDILDI_FATURA_KESILMEZ', noInvoiceDue: 'CANCELLED', lines: [line('RV-PNC-012-M', '8690000000266', 'Polar Ceket · Haki · M', 1, 649.9, null)] }),
   workspaceItem({ tab: 'INVOICED', key: 'pzr-PZ20261005', platformCode: 'PAZARAMA', orderNumber: 'PZ202610050712', customerName: 'İpek Gül', orderedAt: '2026-10-05T09:40:00Z', shipmentStatus: 'DELIVERED', deliveredAt: '2026-10-07T13:00:00Z', amount: 980, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000025', invoiceId: 'inv-pzr-0712', invoiceNumber: 'RVN2026000000325', invoiceStatus: 'FATURA_KESILDI', platformInvoiceStatus: 'INVOICED', deliveryStatus: 'CONFIRMED', invoiceDocumentAvailable: true, reviewReason: 'return-document', lines: [line('RV-ETK-071-38', '8690000000259', 'Etek · Bordo · 38', 2, 490, null)] }),
   workspaceItem({ tab: 'HIDDEN', key: 'ty-10400000008', platformCode: 'TRENDYOL', orderNumber: '10400000008', packageNumber: '3280000001', customerName: 'Ece Yalçın', orderedAt: '2026-10-07T14:20:00Z', shipmentStatus: 'RETURNED', amount: 549.9, cargoProviderName: 'MNG Kargo', cargoTrackingNumber: '7330000000002', invoiceStatus: 'FATURA_IPTAL', invoiceCreationEnabled: false, shipmentAddressJson: address('Çarşı Mah. Uzun Sk. No:21', 'Ortahisar', 'Trabzon'), lines: [line('RV-ETK-061-38', '8690000000154', 'Pileli Etek · Siyah · 38', 1, 549.9, null)] }),
 ]
@@ -121,6 +124,7 @@ const tabCounts = {
   invoicedCount: invoiceRows.filter(row => row.tab === 'INVOICED').length,
   dueSoonCount: invoiceRows.filter(row => row.isDueSoon && row.tab !== 'HIDDEN').length,
   reviewCount: invoiceRows.filter(isReview).length,
+  noInvoiceDueCount: invoiceRows.filter(row => row.tab === 'CANCELLED_RETURNED').length,
   hiddenCount: invoiceRows.filter(row => row.tab === 'HIDDEN').length,
   totalPackageCount: invoiceRows.length,
 }
@@ -132,7 +136,7 @@ function invoiceWorkspacePage({ url }) {
   const search = url.searchParams.get('search')?.toLocaleLowerCase('tr-TR') ?? ''
   const statusFilter = url.searchParams.get('invoiceStatus')
   const items = invoiceRows
-    .filter(row => tab === 'ALL' ? row.tab !== 'HIDDEN' : tab === 'DUE_SOON' ? row.isDueSoon && row.tab !== 'HIDDEN' : tab === 'REVIEW' ? isReviewListed(row, statusFilter) : row.tab === tab)
+    .filter(row => tab === 'ALL' ? row.tab !== 'HIDDEN' && row.noInvoiceDue !== 'CANCELLED' :tab === 'DUE_SOON' ? row.isDueSoon && row.tab !== 'HIDDEN' : tab === 'REVIEW' ? isReviewListed(row, statusFilter) : row.tab === tab)
     .filter(row => !platforms || platforms.includes(row.platformCode))
     .filter(row => !search || `${row.orderNumber} ${row.customerName} ${row.invoiceNumber ?? ''} ${row.cargoTrackingNumber ?? ''}`.toLocaleLowerCase('tr-TR').includes(search))
     .map(({ tab: _tab, ...row }) => row)
@@ -146,7 +150,7 @@ function invoiceWorkspacePage({ url }) {
     hasPendingMarketplaceInvoices: true,
     shipmentStatuses: ['CREATED', 'READY_TO_SHIP', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'RETURNED'],
     cargoProviders: ['Kargoist', 'MNG Kargo', 'Sendeo', 'UPS Kargo'],
-    invoiceStatuses: tab === 'REVIEW' ? [...new Set(invoiceRows.filter(isReview).map(row => `REVIEW:${row.reviewReason}`)), 'REVIEW_MARKED'] : ['FATURA_BEKLIYOR', 'FATURA_ISLENIYOR', 'FATURA_BELIRSIZ', 'FATURA_PLATFORMA_AKTARILMADI', 'FATURA_REDDEDILDI', 'FATURA_KESILDI', 'FATURA_YUKLENDI', 'FATURA_IPTAL'],
+    invoiceStatuses: tab === 'CANCELLED_RETURNED' ? ['IADE_EDILDI_FATURA_KESILMEZ', 'IPTAL_EDILDI_FATURA_KESILMEZ'] : tab === 'REVIEW' ?[...new Set(invoiceRows.filter(isReview).map(row => `REVIEW:${row.reviewReason}`)), 'REVIEW_MARKED'] : ['FATURA_BEKLIYOR', 'FATURA_ISLENIYOR', 'FATURA_BELIRSIZ', 'FATURA_PLATFORMA_AKTARILMADI', 'FATURA_REDDEDILDI', 'FATURA_KESILDI', 'FATURA_YUKLENDI', 'FATURA_IPTAL'],
   }
 }
 

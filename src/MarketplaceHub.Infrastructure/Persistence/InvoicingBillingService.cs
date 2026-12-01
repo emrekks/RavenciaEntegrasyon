@@ -339,7 +339,7 @@ public sealed partial class InvoicingBillingService(
         var requestedTab = request.Tab.Trim().ToUpperInvariant();
         // The first name of İncelenecekler ("Sorunlular", PROBLEM) still opens it.
         if (requestedTab == InvoiceReviewPolicy.LegacyTab) requestedTab = InvoiceReviewPolicy.Tab;
-        var normalizedTab = requestedTab is "ALL" or "INVOICED" or "DUE_SOON" or "HIDDEN" or InvoiceReviewPolicy.Tab ? requestedTab : "UNINVOICED";
+        var normalizedTab = requestedTab is "ALL" or "INVOICED" or "DUE_SOON" or "HIDDEN" or InvoiceReviewPolicy.Tab or InvoiceNoInvoiceDuePolicy.Tab ? requestedTab : "UNINVOICED";
         // The İncelenecekler reasons are that tab's own "Fatura Durumu" values: the badges and the card count without them.
         var reviewFilter = request.InvoiceStatus?.Trim() is { } statusValue && IsReviewFilter(statusValue);
         var statusFreeRequest = request with { InvoiceStatus = null, PlatformCodes = null };
@@ -367,6 +367,8 @@ public sealed partial class InvoicingBillingService(
         var selectedInvoiced = 0;
         var selectedDueSoon = 0;
         var selectedReview = 0;
+        // "İptal ve İade" (InvoiceNoInvoiceDuePolicy): its own count, never part of İncelenecekler.
+        var selectedNoInvoiceDue = 0;
         // Hidden packages the Gizlenenler list can show: an id the setting still holds for a package deleted or left
         // out of the workspace since (a reset, a resync, a disconnected store) is not counted.
         var selectedHidden = 0;
@@ -388,11 +390,13 @@ public sealed partial class InvoicingBillingService(
 
         while (true)
         {
-            var candidates = await ReadWorkspaceCandidateBatchAsync(tenantId, workspaceConnections, cursor, now, includeCustomerName: searchKey is not null, cancellationToken);
+            var candidates = await ReadWorkspaceCandidateBatchAsync(tenantId, workspaceConnections, cursor, now, includeCustomerName: searchKey is not null, cancellationToken, includeCancelled: true);
             if (candidates.Count == 0) break;
 
             foreach (var candidate in candidates)
             {
+                // A cancelled package or order of an order that still needs (or holds) an invoice: no list shows it, as before.
+                if (candidate.OutsideLists) continue;
                 var isHidden = hiddenPackageIds.Contains(candidate.Package.Id);
                 var platformSelected = selectedPlatforms.Count == 0 || selectedPlatforms.Contains(candidate.Connection.PlatformCode);
                 // The tab badges count with the list's own filters (search, dates, shipment, cargo, invoice, action,
@@ -403,16 +407,18 @@ public sealed partial class InvoicingBillingService(
                 var countMatch = reviewFilter ? MatchesWorkspaceFilters(candidate, statusFreeRequest, searchKey, from, to) : otherFiltersMatch;
                 if (countMatch && platformSelected)
                 {
-                    if (isHidden) selectedHidden++;
+                    if (candidate.CancelledRow) { if (!isHidden) selectedNoInvoiceDue++; }
+                    else if (isHidden) selectedHidden++;
                     else
                     {
-                        if (IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))) selectedUninvoiced++;
-                        else if (!candidate.FullyReturnedWithoutInvoice) selectedInvoiced++;
+                        if (candidate.NeedsNoInvoice) selectedNoInvoiceDue++;
+                        else if (IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))) selectedUninvoiced++;
+                        else selectedInvoiced++;
                         if (candidate.IsDueSoon) selectedDueSoon++;
                         if (IsWorkspaceReview(candidate)) selectedReview++;
                     }
                 }
-                if (platformSelected && !isHidden)
+                if (platformSelected && !isHidden && !candidate.CancelledRow)
                 {
                     selectedTotal++;
                     if (!string.Equals(candidate.Connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)
@@ -420,9 +426,12 @@ public sealed partial class InvoicingBillingService(
                         hasPendingMarketplaceInvoices = true;
                 }
 
-                shipmentStatuses.Add(candidate.Package.Status.ToString().ToUpperInvariant());
-                if (!string.IsNullOrWhiteSpace(candidate.Package.CargoProviderExternalId))
-                    cargoProviders.Add(candidate.Package.CargoProviderExternalId.Trim());
+                if (!candidate.CancelledRow || normalizedTab == InvoiceNoInvoiceDuePolicy.Tab)
+                {
+                    shipmentStatuses.Add(candidate.Package.Status.ToString().ToUpperInvariant());
+                    if (!string.IsNullOrWhiteSpace(candidate.Package.CargoProviderExternalId))
+                        cargoProviders.Add(candidate.Package.CargoProviderExternalId.Trim());
+                }
                 // The "Fatura Durumu" options are the values the current tab's rows hold under the list's other filters, so
                 // every option is reachable and none returns nothing by construction; İncelenecekler lists its reasons.
                 if (MatchesWorkspaceTab(candidate, normalizedTab, isHidden, includeMarked: true) && platformSelected
@@ -461,7 +470,7 @@ public sealed partial class InvoicingBillingService(
         return new(items, filteredCount, pageNumber, pageSize, totalPages, selectedUninvoiced, selectedInvoiced, selectedDueSoon, selectedHidden, selectedTotal, hasPendingMarketplaceInvoices,
             shipmentStatuses.Order(StringComparer.Ordinal).ToArray(), cargoProviders.Order(StringComparer.OrdinalIgnoreCase).ToArray(), invoiceStatuses.Order(StringComparer.Ordinal).ToArray(),
             platformCounts)
-        { ReviewCount = selectedReview };
+        { ReviewCount = selectedReview, NoInvoiceDueCount = selectedNoInvoiceDue };
     }
 
     // Faturalar › İncelenecekler (InvoiceReviewPolicy): the one definition of a row that needs the owner's eyes. A problem
@@ -469,9 +478,11 @@ public sealed partial class InvoicingBillingService(
     // for: "İncelenecek" (Shopify), "İade Edildi, Fatura Kesilmez" and "İade Belgesi Gerekli".
     private static string? WorkspaceReviewReason(WorkspaceCandidate candidate)
     {
+        // Owner's rule of 1 Dec 2026: an order that needs no sale invoice (every unit cancelled or returned, nothing issued)
+        // is never a review item; it is listed in "İptal ve İade" (InvoiceNoInvoiceDuePolicy).
+        if (candidate.NeedsNoInvoice) return null;
         if (WorkspaceProblem(candidate) is { } problem) return InvoiceProblemNoticePolicy.StateCode(problem);
         if (candidate.InvoiceStatus == InvoiceLabelPolicy.ShopifyUnconfirmedInvoiceLabel) return InvoiceReviewPolicy.ShopifyUnconfirmed;
-        if (candidate.FullyReturnedWithoutInvoice) return InvoiceReviewPolicy.FullyReturned;
         if (candidate.ReturnDocument is { } note && (note.Open || candidate.Mark?.ReasonKey == ReturnDocumentKey(note.Summary))) return InvoiceReviewPolicy.ReturnDocument;
         return null;
     }
@@ -539,7 +550,8 @@ public sealed partial class InvoicingBillingService(
         DateTimeOffset now,
         bool includeCustomerName,
         CancellationToken cancellationToken,
-        IReadOnlyCollection<Guid>? onlyPackageIds = null)
+        IReadOnlyCollection<Guid>? onlyPackageIds = null,
+        bool includeCancelled = false)
     {
         var operationalConnectionIds = workspaceConnections.Keys.ToArray();
         var shopifyConnectionIds = workspaceConnections.Values
@@ -556,8 +568,10 @@ public sealed partial class InvoicingBillingService(
                 on new { package.TenantId, package.OrderId } equals new { order.TenantId, OrderId = order.Id }
             where package.TenantId == tenantId
                 && operationalConnectionIds.Contains(package.ConnectionId)
-                && package.Status != ShipmentPackageStatus.Cancelled
-                && !DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains((order.DerivedStatus ?? string.Empty).Trim().ToUpper())
+                // The "İptal ve İade" tab also reads the cancelled packages and orders; only those of an order that needs no
+                // invoice are kept there (WorkspaceCandidate.OutsideLists), every other list leaves them out as before.
+                && (includeCancelled || package.Status != ShipmentPackageStatus.Cancelled
+                    && !DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains((order.DerivedStatus ?? string.Empty).Trim().ToUpper()))
                 && !(shopifyConnectionIds.Contains(package.ConnectionId)
                     && package.ExternalPackageId.StartsWith("order:")
                     && package.ExternalPackageId.EndsWith(":remainder"))
@@ -614,6 +628,7 @@ public sealed partial class InvoicingBillingService(
                 new WorkspaceOrderProjection(
                     source.order.Id,
                     includeCustomerName ? source.order.OrderNumber : string.Empty,
+                    source.order.DerivedStatus,
                     source.order.OrderedAt,
                     includeCustomerName || source.package.MarketplaceInvoiceStatus == MarketplaceInvoiceStatus.Unknown
                         ? source.order.CustomerSnapshotJson
@@ -663,6 +678,9 @@ public sealed partial class InvoicingBillingService(
         // Owner's rule of 6 Nov 2026: an order whose every unit came back gets no sale invoice and leaves the lists of
         // work; a partly returned one stays, invoiced for its kept units (InvoiceSaleReturns).
         var returnStates = await InvoiceSaleReturns.StatesAsync(db, tenantId, orderIds, cancellationToken);
+        // Owner's rule of 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): the orders of the batch whose every line was cancelled, or
+        // that keep no current package that is not cancelled. Most orders are neither, so only those are read back.
+        var cancelledOrderIds = await NoInvoiceDueCancelledOrderIdsAsync(tenantId, orderIds, cancellationToken);
         // İncelenecekler (InvoiceReviewPolicy): the owner's marks of these packages, and the "İade Belgesi Gerekli" notes of
         // their invoices (open, or resolved by a mark: the mark keeps the row findable while the note says the same).
         var marks = (await db.InvoiceReviewMarks.AsNoTracking()
@@ -694,7 +712,8 @@ public sealed partial class InvoicingBillingService(
                     && attempt.PackageId == package.Id && attempt.Status == "CONFIRMED")
             };
             var returnState = returnStates.GetValueOrDefault(order.Id);
-            var invoiceStatus = WorkspaceInvoiceStatus(package, order, invoice, connection, returnState?.Scope == InvoiceSaleReturnScope.Full);
+            var noInvoiceDue = WorkspaceNoInvoiceDue(package, order, invoice, returnState, cancelledOrderIds);
+            var invoiceStatus = InvoiceNoInvoiceDuePolicy.Label(noInvoiceDue) ?? WorkspaceInvoiceStatus(package, order, invoice, connection);
             var deliveredAt = package.Status == ShipmentPackageStatus.Delivered ? package.StatusOccurredAt : (DateTimeOffset?)null;
             var dueSoon = InvoiceLabelPolicy.IsAwaitingInvoiceLabel(invoiceStatus) && deliveredAt is not null
                 && now >= deliveredAt.Value.AddDays(DashboardMetricPolicy.InvoiceReminderStartDays);
@@ -713,14 +732,36 @@ public sealed partial class InvoicingBillingService(
                 connection.InvoiceCreationEnabled,
                 returnState,
                 marks.GetValueOrDefault(package.Id),
-                invoice is null ? null : returnDocuments.GetValueOrDefault(invoice.Id));
+                invoice is null ? null : returnDocuments.GetValueOrDefault(invoice.Id),
+                noInvoiceDue,
+                package.Status == ShipmentPackageStatus.Cancelled || !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus));
         }).ToList();
     }
 
     private sealed record ReturnDocumentNote(string Summary, bool Open);
 
+    // The orders (of the given ones) InvoiceNoInvoiceDuePolicy calls cancelled from their lines and packages.
+    private Task<HashSet<Guid>> NoInvoiceDueCancelledOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken) =>
+        InvoiceNoInvoiceDueReader.CancelledOrderIdsAsync(db, tenantId, orderIds, cancellationToken);
+
+    // InvoiceNoInvoiceDuePolicy for one workspace row: what the order says, then whether anything was issued for it.
+    private static NoInvoiceDueKind WorkspaceNoInvoiceDue(WorkspacePackageProjection package, WorkspaceOrderProjection order, WorkspaceInvoiceProjection? invoice,
+        InvoiceSaleReturnState? returnState, IReadOnlySet<Guid> cancelledOrderIds)
+    {
+        var cancelled = cancelledOrderIds.Contains(order.Id);
+        var orderKind = InvoiceNoInvoiceDuePolicy.OrderKind(order.DerivedStatus, hasCurrentActivePackage: !cancelled, everyLineCancelled: cancelled,
+            returnState?.Scope ?? InvoiceSaleReturnScope.None);
+        if (orderKind == NoInvoiceDueKind.None) return NoInvoiceDueKind.None;
+        var marketplaceHolds = InvoiceLabelPolicy.ManualInvoiceLabel(package.ManualInvoiceStatus) is { } manual
+            ? manual == "FATURA_KONTROLDE"
+            : package.MarketplaceInvoiceStatus is MarketplaceInvoiceStatus.Invoiced or MarketplaceInvoiceStatus.Received;
+        var nothingIssued = InvoiceNoInvoiceDuePolicy.NothingIssued(invoice?.Status, invoice?.ExternalReference, invoice?.InvoiceNumber,
+            invoice is not null && InvoiceProblemNotices.ProvenNotIssued(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference), marketplaceHolds);
+        return InvoiceNoInvoiceDuePolicy.Kind(orderKind, nothingIssued);
+    }
+
     // The label of a package whose order came back in full and holds no invoice: no sale invoice is due for it.
-    internal const string FullyReturnedNoInvoiceLabel = "IADE_EDILDI_FATURA_KESILMEZ";
+    internal const string FullyReturnedNoInvoiceLabel = InvoiceNoInvoiceDuePolicy.ReturnedLabel;
 
     private async Task<IReadOnlyDictionary<Guid, WorkspaceConnectionProjection>> ReadWorkspaceConnectionsAsync(
         Guid tenantId,
@@ -748,14 +789,18 @@ public sealed partial class InvoicingBillingService(
     private static bool MatchesWorkspaceTab(WorkspaceCandidate candidate, string normalizedTab, bool isHidden, bool includeMarked = false) =>
         normalizedTab switch
         {
+            // A cancelled package or order is only in "İptal ve İade" (no other list shows it, as before).
+            _ when candidate.CancelledRow => !isHidden && normalizedTab == InvoiceNoInvoiceDuePolicy.Tab,
             "ALL" => !isHidden,
             "HIDDEN" => isHidden,
-            // An order returned in full holds no invoice and needs none: it is in neither list of work, only under All.
-            "INVOICED" => !isHidden && !candidate.FullyReturnedWithoutInvoice
+            // An order that needs no invoice (every unit cancelled or returned, nothing issued) is in neither list of work:
+            // it is in "İptal ve İade" (and, returned, under All as before).
+            "INVOICED" => !isHidden && !candidate.NeedsNoInvoice
                 && !IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate)),
             "DUE_SOON" => !isHidden && candidate.IsDueSoon,
             InvoiceReviewPolicy.Tab => !isHidden && (includeMarked ? WorkspaceReviewReason(candidate) is not null : IsWorkspaceReview(candidate)),
-            _ => !isHidden && IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))
+            InvoiceNoInvoiceDuePolicy.Tab => !isHidden && candidate.NeedsNoInvoice,
+            _ => !isHidden && !candidate.NeedsNoInvoice && IsWorkspaceInvoiceUninvoiced(candidate.InvoiceStatus, candidate.CanCreateInvoice, HasMarketplaceInvoiceObservation(candidate))
         };
 
     // Every list filter except the tab.
@@ -915,15 +960,19 @@ public sealed partial class InvoicingBillingService(
             var customerName = orderSnapshotsForItem is null
                 ? candidate.CustomerName
                 : InvoiceWorkspaceCustomerName(orderSnapshotsForItem.CustomerSnapshotJson, orderSnapshotsForItem.InvoiceAddressSnapshotJson, orderSnapshotsForItem.ShipmentAddressSnapshotJson);
-            var orderLines = (linesByOrder.GetValueOrDefault(candidate.Order.Id) ?? [])
+            var allOrderLines = linesByOrder.GetValueOrDefault(candidate.Order.Id) ?? [];
+            var orderLines = allOrderLines
                 .Where(line => OrderLinePresentationPolicy.HasActiveQuantity(line.OrderedQuantity, line.CancelledQuantity))
                 .ToList();
+            // An order whose every line was cancelled ("İptal ve İade") still shows what was ordered.
+            var showOrdered = orderLines.Count == 0 && candidate.NoInvoiceDue == NoInvoiceDueKind.Cancelled;
+            if (showOrdered) orderLines = allOrderLines;
             var returnedByLine = candidate.ReturnState?.ReturnedByLine;
             var workspaceLines = orderLines.Select(line => new InvoiceWorkspaceLineView(
                 line.Sku,
                 line.Barcode,
                 line.TitleSnapshot,
-                OrderLinePresentationPolicy.ActiveQuantity(line.OrderedQuantity, line.CancelledQuantity),
+                showOrdered ? line.OrderedQuantity : OrderLinePresentationPolicy.ActiveQuantity(line.OrderedQuantity, line.CancelledQuantity),
                 line.UnitPrice,
                 line.VatRate,
                 WorkspaceLineImage(catalog, line),
@@ -1025,13 +1074,14 @@ public sealed partial class InvoicingBillingService(
                 InvoiceLabelPolicy.HandSetInvoiceStatus(candidate.Package.ManualInvoiceStatus),
                 saleReturnScope,
                 saleReturnNote,
-                WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null,
+                !candidate.NeedsNoInvoice && WorkspaceProblem(candidate) is { } problem ? InvoiceProblemNoticePolicy.StateCode(problem) : null,
                 WorkspaceReviewReason(candidate),
                 IsReviewMarked(candidate) && candidate.Mark is { } mark ? new InvoiceReviewMarkView(mark.PackageId, mark.ReasonKey, mark.Note, mark.MarkedByName, mark.MarkedAt) : null,
                 WorkspaceReviewKey(candidate),
                 InvoiceReviewReasonTexts.Help(WorkspaceReviewReason(candidate), candidate.Invoice?.Status, candidate.Invoice?.LastErrorCode, candidate.Invoice?.ExternalReference,
                     canResend: !string.Equals(candidate.Connection.PlatformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase) && candidate.Invoice is not null
-                        && deliveryRetries.GetValueOrDefault(candidate.Invoice.Id)?.View is { State: not "IN_PROGRESS" }));
+                        && deliveryRetries.GetValueOrDefault(candidate.Invoice.Id)?.View is { State: not "IN_PROGRESS" }),
+                InvoiceNoInvoiceDuePolicy.Wire(candidate.NoInvoiceDue));
         }).ToList();
     }
 
@@ -1134,17 +1184,14 @@ public sealed partial class InvoicingBillingService(
         WorkspacePackageProjection package,
         WorkspaceOrderProjection order,
         WorkspaceInvoiceProjection? invoice,
-        WorkspaceConnectionProjection connection,
-        bool fullyReturned = false)
+        WorkspaceConnectionProjection connection)
     {
+        // An order that needs no sale invoice (every unit cancelled or returned, nothing issued) takes its own label before
+        // this one is read (InvoiceNoInvoiceDuePolicy.Label, WorkspaceNoInvoiceDue).
         if (InvoiceLabelPolicy.ManualInvoiceLabel(package.ManualInvoiceStatus) is { } manual) return manual;
 
         if (invoice is null)
         {
-            // Every unit came back and nothing was invoiced: no sale invoice is due (owner's rule of 6 Nov 2026). An
-            // invoice the marketplace already holds keeps its own label.
-            if (fullyReturned && package.MarketplaceInvoiceStatus is not (MarketplaceInvoiceStatus.Invoiced or MarketplaceInvoiceStatus.Received))
-                return FullyReturnedNoInvoiceLabel;
             switch (package.MarketplaceInvoiceStatus)
             {
                 case MarketplaceInvoiceStatus.Invoiced: return "FATURA_KONTROLDE";
@@ -1232,7 +1279,7 @@ public sealed partial class InvoicingBillingService(
         MarketplaceInvoiceStatus MarketplaceInvoiceStatus, string? MarketplaceInvoiceNumber, string? MarketplaceInvoiceUrl,
         DateTimeOffset? MarketplaceInvoiceObservedAt, string? ManualInvoiceStatus);
     private sealed record WorkspaceOrderProjection(
-        Guid Id, string OrderNumber, DateTimeOffset OrderedAt,
+        Guid Id, string OrderNumber, string? DerivedStatus, DateTimeOffset OrderedAt,
         string CustomerSnapshotJson, string ShipmentAddressSnapshotJson, string InvoiceAddressSnapshotJson);
     private sealed record WorkspaceConnectionProjection(Guid Id, string PlatformCode, string DisplayName, bool InvoiceCreationEnabled, string Environment);
     private sealed record WorkspaceInvoiceProjection(Guid Id, Guid OrderId, Guid? PackageId, InvoiceStatus Status, string? InvoiceNumber, string? LastErrorCode, string? ExternalReference, DateTimeOffset CreatedAt, string? CurrentDeliveryStateStatus, bool HasConfirmedHistoricalAttempt, int DeliveryRetryAttempts = 0, DateTimeOffset? DeliveryRetryNextAt = null)
@@ -1245,10 +1292,15 @@ public sealed partial class InvoicingBillingService(
         WorkspacePackageProjection Package, WorkspaceOrderProjection Order, WorkspaceConnectionProjection Connection,
         WorkspaceInvoiceProjection? Invoice, string InvoiceStatus, bool CanCreateInvoice, bool IsDueSoon, DateTimeOffset? DeliveredAt,
         DateTimeOffset? InvoiceDueAt, decimal Amount, string CustomerName, bool InvoiceCreationEnabled, InvoiceSaleReturnState? ReturnState = null,
-        InvoiceReviewMark? Mark = null, ReturnDocumentNote? ReturnDocument = null)
+        InvoiceReviewMark? Mark = null, ReturnDocumentNote? ReturnDocument = null,
+        NoInvoiceDueKind NoInvoiceDue = NoInvoiceDueKind.None, bool CancelledRow = false)
     {
         public string? InvoiceNumber => ResolveInvoiceNumber(Invoice?.InvoiceNumber, Package.MarketplaceInvoiceNumber);
-        public bool FullyReturnedWithoutInvoice => InvoiceStatus == FullyReturnedNoInvoiceLabel;
+        // Every unit cancelled or returned and nothing issued (InvoiceNoInvoiceDuePolicy): listed in "İptal ve İade" only
+        // (a returned one also under All, as before), never in a list of work or in İncelenecekler.
+        public bool NeedsNoInvoice => NoInvoiceDue != NoInvoiceDueKind.None;
+        // A cancelled package or order the "İptal ve İade" scan read: kept for that tab only when its order needs no invoice.
+        public bool OutsideLists => CancelledRow && NoInvoiceDue != NoInvoiceDueKind.Cancelled;
     }
 
     // The order line's photo, found as on the order screens (OrderLineCatalog): the panel's own photo first, it does not
@@ -1358,16 +1410,15 @@ public sealed partial class InvoicingBillingService(
         {
             selectedPackage = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId && x.OrderId == command.OrderId, cancellationToken);
             if (selectedPackage is null) return Invalid<InvoiceDetailView>("packageId", "Paket siparişe ait değil.");
-            if (command.OriginalInvoiceId is null
-                && (DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains(order.DerivedStatus)
-                    || !DashboardMetricPolicy.IsInvoiceEligiblePackage(selectedPackage.Status))) return ServiceResult<InvoiceDetailView>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş/paket için satış faturası oluşturulamaz.", 422);
         }
-        else if (command.OriginalInvoiceId is null
-            && (DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains(order.DerivedStatus)
-                || !await MarketplaceSalesService.CurrentShipmentPackages(db).AnyAsync(x => x.TenantId == tenantId && x.OrderId == command.OrderId && x.Status != ShipmentPackageStatus.Cancelled, cancellationToken)))
-        {
-            return ServiceResult<InvoiceDetailView>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "Satış faturası için siparişte uygun paket bulunamadı.", 422);
-        }
+        // Owner's rule of 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): an order whose every line was cancelled (cancelled, no current
+        // package left, or every line's quantity cancelled) needs no sale invoice and has nothing to invoice; an
+        // acknowledgement does not change that.
+        if (command.OriginalInvoiceId is null
+            && (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken)))
+            return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyCancelled);
+        if (command.OriginalInvoiceId is null && selectedPackage is not null && !DashboardMetricPolicy.IsInvoiceEligiblePackage(selectedPackage.Status))
+            return ServiceResult<InvoiceDetailView>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş/paket için satış faturası oluşturulamaz.", 422);
         // D6: an adjustment of an existing invoice stays possible; a new sale invoice is refused.
         if (command.OriginalInvoiceId is null
             && (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus)
@@ -1442,12 +1493,19 @@ public sealed partial class InvoicingBillingService(
         }
         // Owner's rule of 6 Nov 2026: returned units never go on a sale invoice. An order whose every unit came back gets
         // none; a partly returned one is invoiced for the units kept (InvoiceSaleReturns).
+        // Owner's rule of 1 Dec 2026: such an order is drafted only with his "Yine de Kes" on the request
+        // (AcknowledgeNoInvoiceDue), and then for the whole sale; the acknowledgement stays on the invoice.
         IReadOnlyDictionary<Guid, decimal> returnedUnits = new Dictionary<Guid, decimal>();
+        var noInvoiceDueAcknowledged = false;
         if (command.OriginalInvoiceId is null)
         {
             returnedUnits = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, order.Id, cancellationToken);
             if (InvoiceSaleReturnPolicy.Classify(InvoiceSaleReturns.Units(orderLines, returnedUnits)) == InvoiceSaleReturnScope.Full)
-                return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyReturned);
+            {
+                if (!command.AcknowledgeNoInvoiceDue) return Refuse<InvoiceDetailView>(InvoiceIssuePolicy.OrderFullyReturned);
+                noInvoiceDueAcknowledged = true;
+                returnedUnits = new Dictionary<Guid, decimal>();
+            }
         }
         var invoicedLines = orderLines.Where(line => line.OrderedQuantity - line.CancelledQuantity - returnedUnits.GetValueOrDefault(line.Id) > 0
             || packageQuantities is not null).ToList();
@@ -1474,6 +1532,7 @@ public sealed partial class InvoicingBillingService(
             IdempotencyKey = idempotencyKey,
             OriginalInvoiceId = command.OriginalInvoiceId,
             Status = InvoiceStatus.Draft,
+            NoInvoiceDueAcknowledgedAt = noInvoiceDueAcknowledged ? now : null,
             CreatedAt = now,
             UpdatedAt = now,
             Version = 1
@@ -2128,7 +2187,9 @@ public sealed partial class InvoicingBillingService(
                 // The last check before issuing found the order changed (or a line's VAT rate unknown): nothing reached
                 // the provider and the invoice waits for the owner's new approval.
                 or InvoiceIssuePolicy.PreIssueChangedCode or InvoiceIssuePolicy.LineVatRateUnknownCode or InvoiceIssuePolicy.OrderLineUnreadableCode
-                or InvoiceIssuePolicy.EInvoiceTargetAliasUnresolvedCode or InvoiceIssuePolicy.EInvoiceTaxpayerConflictCode));
+                or InvoiceIssuePolicy.EInvoiceTargetAliasUnresolvedCode or InvoiceIssuePolicy.EInvoiceTaxpayerConflictCode
+                // The same last check found every unit returned or cancelled (InvoiceNoInvoiceDuePolicy): nothing was sent.
+                or InvoiceNoInvoiceDuePolicy.ReturnedCode or InvoiceNoInvoiceDuePolicy.CancelledCode));
 
     // Submit leaves an invoice in Submitting with an error code only when the provider definitely did not
     // create it: a refusal before or at the fiscal request (authorization, capability, sign-in, quota, gate).
@@ -2386,7 +2447,8 @@ public sealed partial class InvoicingBillingService(
             .Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         if (await InvoicePreIssueCheck.HasUnreadableLinesAsync(db, tenantId, invoice.OrderId, cancellationToken))
             return InvoiceIssuePolicy.OrderLineUnreadableFor(platformCode);
-        if (invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId is null
+        // A fully returned order is approved only with the owner's "Yine de Kes" recorded on the invoice (1 Dec 2026).
+        if (invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId is null && invoice.NoInvoiceDueAcknowledgedAt is null
             && await InvoicePreIssueCheck.IsFullyReturnedAsync(db, tenantId, invoice.OrderId, cancellationToken))
             return InvoiceIssuePolicy.OrderFullyReturned;
         var recipient = await EInvoiceRecipientResolver.ResolveAsync(invoiceProvider,

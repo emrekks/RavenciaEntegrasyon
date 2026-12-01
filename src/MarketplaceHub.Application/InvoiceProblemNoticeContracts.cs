@@ -105,6 +105,10 @@ public static class InvoiceProblemNoticePolicy
     public static State? Classify(InvoiceStatus status, string? lastErrorCode, string? externalReference, int deliveryRetryAttempts, DateTimeOffset? deliveryRetryNextAt, bool provenNotIssued)
     {
         var issued = !string.IsNullOrWhiteSpace(externalReference);
+        // An invoice stopped because every unit of its order was cancelled or returned (InvoiceNoInvoiceDuePolicy codes) is a
+        // proven refusal here like any other. It is silent only while its order still needs no invoice, which the order's
+        // current data decides, never the code alone (a split package not read yet looks cancelled for a while): the
+        // Faturalar row (WorkspaceReviewReason) and the bell (InvoiceProblemNotices) read that.
         switch (status)
         {
             case InvoiceStatus.AdjustmentRequired:
@@ -272,6 +276,8 @@ public static class InvoiceProblemNoticePolicy
         ["ORDER_LINE_VAT_RATE_UNKNOWN"] = "KDV Oranı Bilinmiyor: pazaryeri bir ürün satırının KDV oranını bildirmedi ve ürün kartında da KDV oranı yok; fatura kesilmedi.",
         ["ORDER_LINE_UNREADABLE"] = "Okunamayan Ürün Satırı: siparişin bir paketinde en az bir ürün satırı okunamadı; satırları eksik siparişe fatura kesilmedi.",
         ["INVOICE_PRE_ISSUE_ORDER_CHANGED"] = "Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.",
+        ["INVOICE_ORDER_FULLY_RETURNED"] = "Siparişin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.",
+        ["INVOICE_ORDER_FULLY_CANCELLED"] = "Siparişin bütün ürünleri iptal edildi; faturalanacak ürün kalmadığı için satış faturası kesilmez.",
         ["HEPSIBURADA_INVOICE_INFO_MISSING"] = "Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi.",
         ["EFATURAM_RECIPIENT_TAX_ID_INVALID"] = "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).",
         ["EFATURAM_RECIPIENT_KIND_UNKNOWN"] = "Hepsiburada alıcının bireysel mi kurumsal mı olduğunu açıkça bildirmedi; alıcı türü belirsiz olduğu için fatura kesilmedi.",

@@ -96,6 +96,8 @@ internal sealed partial class ReturnDecisionService
         var partialLineDecision = returnLineIds.Length < actionableLineIds.Count;
         var finalizedWith = command.FinalizedWith?.Trim();
         if (isHepsiburada && action == "APPROVE" && finalizedWith is not ("Refund" or "Change")) return Invalid<ReturnDetailView>("finalizedWith", "Hepsiburada talep kabulünde iade veya ürün değişimi seçilmelidir.");
+        if (isHepsiburada && action == "APPROVE" && ReturnCustomerRequestPolicy.ExchangeApprovalRefused(claim.CustomerRequest, finalizedWith))
+            return ServiceResult<ReturnDetailView>.Fail(ReturnCustomerRequestPolicy.ExchangeNotRequestedCode, ReturnCustomerRequestPolicy.ExchangeNotRequestedMessage, 409);
         if ((!isHepsiburada || action != "APPROVE") && !string.IsNullOrWhiteSpace(finalizedWith)) return Invalid<ReturnDetailView>("finalizedWith", "Kabul türü yalnız Hepsiburada talebini kabul ederken gönderilebilir.");
         if (isHepsiburada && action == "APPROVE" && string.Equals(claim.ReasonCode, "MissingInvoice", StringComparison.OrdinalIgnoreCase)) return ServiceResult<ReturnDetailView>.Fail("HEPSIBURADA_MISSING_INVOICE_MANUAL", "Eksik fatura taleplerinin kabul işlemi Hepsiburada panelinden yapılmalıdır.", 409);
         if (openDecisionLines.Any(lineIds => ReturnDecisionLinePolicy.Overlaps(lineIds, returnLineIds))) return ServiceResult<ReturnDetailView>.Fail("RETURN_DECISION_IN_PROGRESS", "Bu iade kararı pazaryerine gönderildi; sonuç kesinleşene kadar yeni bir karar gönderilemez.", 409);

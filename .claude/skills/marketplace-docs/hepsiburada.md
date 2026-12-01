@@ -278,6 +278,17 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   row shows it as "İade Tutarı" (`ReturnMarketplaceAmounts.Line`, one-line claims). Before this the claim JSON was not
   kept, so only a claim-built order line snapshot showed it: live 25 Nov 2026, 1 of 9 Hepsiburada return lines (that
   snapshot's refundAmount was a positive number equal to the line price); the other 8 read "İade Tutarı —".
+- Return amounts before the refund (1 Dec 2026): `refundAmount` exists only once the claim is Refunded, so a claim
+  awaiting action showed every figure "—". The claim keeps no amount of its own then, but the order line (and the
+  claim's line) carries per unit `unitPrice` (paid by the customer), `hbDiscount.unitPrice` / `unitHBDiscount`
+  ("Hepsiburada tarafından uygulanan indirim tutarı") and `merchantUnitPrice` ("Merchant birim satış fiyatı";
+  `hepsiburada-api-son.md` :9425-9437, claim line :25834-25850). Live read-only SQL 1 Dec 2026, 13 Hepsiburada return
+  lines: `merchantUnitPrice = unitPrice + hbDiscount` on every line carrying all three, and all 10 refunded claims with
+  an amount had `refundAmount = unitPrice × quantity`. `ReturnMarketplaceAmounts.Hepsiburada` shows Satış Tutarı
+  (merchantUnitPrice, else unitPrice + hbDiscount), İndirim Tutarı (hbDiscount), Faturalanmış Tutar (unitPrice), each
+  × the returned quantity, beside the claim's İade Tutarı when known. Read from the stored snapshot at query time: no
+  backfill, no marketplace call. A missing field or a currency other than TRY stays "—". `merchantDiscount` (the
+  seller's own) is not used: whether merchantUnitPrice is before or after it is not documented.
 
 ## Product update status, field by field (18 Nov 2026)
 - The ticket-api import asks for only the fields to change (so Hepsiburada's enriched values are not overwritten) and
@@ -314,3 +325,20 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
 - Panel: the update window's reach line counts them from the links it has ("N varyant Hepsiburada'da henüz ürün olarak
   yok …, gönderilmez", `familyUpdateReach`); after Gönder the result toast names them from the server's answer
   (`updateSkippedVariantLines`), as does the bulk update.
+
+## Import status line without productStatus (1 Dec 2026)
+- `GET api/products/status/{trackingId}` lines (`ImportStatusDTO`) carry `importStatus` per line, enum PROCESSING |
+  SUCCESS | FAILED ("Dosyanın işleme durumundaki statüsüdür"), `importMessages[] {severity INFORMATION|WARNING|ERROR,
+  message}`, `validationResults[] {attributeName, message}`, `taskDetails[] {reason, url}` (offline
+  `hepsiburada-api-son.md` :602-616, schema :2034-2100). `productStatus` is only "Ürünün mevcut durum bilgisi"; the docs
+  do not say when it is empty.
+- Live 1 Dec 2026 (Yayınla of RYP003T's new sizes, 7 colour files): 2 files answered lines with `productStatus` empty
+  beside `importStatus`, `importMessages`, `validationResults` (the stored summary was cut at 512 characters before
+  the value). Both files held the sizes coded without a dash (RYP003T04, RYP003T11, RYP003T12).
+- Since then (`HepsiburadaJsonMapper.ProductImportStatus`): such a line with importStatus PROCESSING waits (no answer
+  yet), FAILED is that size refused with importMessages (ERROR first) / validationResults / taskDetails as the
+  reason; SUCCESS or no importStatus with an empty productStatus stays unknown (manual review), never guessed. The
+  error summary lists the status values before the field names.
+- Yayınla of a card already on sale sends only its new sizes; the sizes on sale keep their earlier payload hash. The
+  approval check of that file now names them as not sent (`ProductApprovalReconciliationJobPayload.NotSentVariantIds`);
+  before, they made every check cancel itself at once as PRODUCT_APPROVAL_SUPERSEDED (live: 5 checks, 1 Dec 2026).

@@ -3,6 +3,8 @@ import { workspaceInvoiceStatusFilterLabel } from './invoice-copy'
 // Faturalar › İncelenecekler (InvoiceReviewPolicy): the tab's "Fatura Durumu" values are its reasons, and the marked rows.
 // Kept out of invoice-copy so the invoice preview's shared chunk does not carry the tab's words.
 export const reviewTab = 'REVIEW'
+// Faturalar › İptal ve İade (InvoiceNoInvoiceDuePolicy.Tab, owner 1 Dec 2026).
+export const noInvoiceDueTab = 'CANCELLED_RETURNED'
 export const reviewFilterPrefix = 'REVIEW:'
 export const reviewMarkedFilter = 'REVIEW_MARKED'
 export const reviewMarkConfirmationText = "Bu yalnız bir işarettir; fatura durumunu değiştirmez, pazaryerine ya da E-Faturam'a bir şey göndermez."
@@ -20,7 +22,6 @@ export const reviewReasonTable: Record<string, { status: string; reason: string 
   'adjustment-required': { status: 'FATURA_DUZELTME_GEREKLI', reason: 'Faturadan Sonra İptal ya da İade' },
   'creation-refused': { status: 'FATURA_REDDEDILDI', reason: 'Hiçbir Fatura Kesilmedi' },
   'shopify-unconfirmed': { status: 'FATURA_INCELENECEK', reason: 'Faturalandığı Bilinmiyor' },
-  'fully-returned': { status: 'IADE_EDILDI_FATURA_KESILMEZ', reason: 'Fatura Öncesi Tamamı İade Edildi' },
   'return-document': { status: 'FATURA_KONTROLDE', reason: 'Faturalı Ürünler İade Edildi' }
 }
 export const reviewReasonLabels: Record<string, string> = Object.fromEntries(Object.entries(reviewReasonTable).map(([key, row]) => [key, row.reason]))

@@ -52,6 +52,9 @@ export function invoiceFailureReason(code: string | null) {
     ORDER_LINE_VAT_RATE_UNKNOWN: 'KDV Oranı Bilinmiyor: pazaryeri bir ürün satırının KDV oranını bildirmedi ve ürün kartında da KDV oranı yok; fatura kesilmedi.',
     ORDER_LINE_UNREADABLE: 'Okunamayan Ürün Satırı: siparişin bir paketinde en az bir ürün satırı okunamadı; satırları eksik siparişe fatura kesilmedi.',
     INVOICE_PRE_ISSUE_ORDER_CHANGED: 'Fatura kesilmeden önceki son kontrolde sipariş onaydan sonra değişmiş bulundu; fatura kesilmedi ve yeniden onayınızı bekliyor.',
+    // InvoiceNoInvoiceDuePolicy (owner, 1 Dec 2026): every unit returned or cancelled before an invoice was issued.
+    INVOICE_ORDER_FULLY_RETURNED: 'Siparişin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez. Yine de kesmek için uyarıyı onaylamanız gerekir.',
+    INVOICE_ORDER_FULLY_CANCELLED: 'Siparişin bütün ürünleri iptal edildi; faturalanacak ürün kalmadığı için satış faturası kesilmez.',
     HEPSIBURADA_INVOICE_INFO_MISSING: 'Hepsiburada siparişin bazı kalemlerinde fatura bilgisi vermedi; fatura linki gönderilmedi.',
     INVOICE_RETURN_DOCUMENT_REQUIRED: 'Faturadaki ürünlerin bir kısmı iade edildi; iade edilen ürünler için iade belgesi gerekli.',
     EFATURAM_RECIPIENT_TAX_ID_INVALID: 'Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor).',

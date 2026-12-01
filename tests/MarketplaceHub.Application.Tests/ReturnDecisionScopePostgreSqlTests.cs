@@ -106,6 +106,42 @@ public sealed class ReturnDecisionScopePostgreSqlTests(PostgreSqlTenantIsolation
         }
     }
 
+    // Owner, 1 Dec 2026: a Hepsiburada customer who asked for a refund is not offered an exchange, and the server refuses
+    // one before anything is sent; the refund goes through. An unknown request keeps both choices.
+    [PostgreSqlFact]
+    public async Task Hepsiburada_RefundRequest_RefusesAnExchangeApproval_AndSendsTheRefund()
+    {
+        var seed = await SeedAsync("hb-refund-only", "HEPSIBURADA", [1, 1]);
+        var port = new RecordingReturnPort();
+        try
+        {
+            await using var db = fixture.CreateContext();
+            await db.ReturnClaims.Where(x => x.Id == seed.ClaimIds[0]).ExecuteUpdateAsync(set => set.SetProperty(x => x.CustomerRequest, ReturnCustomerRequestPolicy.Refund));
+            var detail = (await Service(db, port).ReturnAsync(seed.TenantId, seed.ClaimIds[0], CancellationToken.None)).Value!;
+
+            var exchange = await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimIds[0], detail.Version,
+                new("APPROVE", null, null, [], FinalizedWith: "Change"), "hb-refund-only:change", "hb-refund-only", CancellationToken.None);
+            Assert.Equal(ReturnCustomerRequestPolicy.ExchangeNotRequestedCode, exchange.Error?.Code);
+            Assert.Empty(port.Commands);
+
+            var refund = await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimIds[0], detail.Version,
+                new("APPROVE", null, null, [], FinalizedWith: "Refund"), "hb-refund-only:refund", "hb-refund-only", CancellationToken.None);
+            Assert.Null(refund.Error);
+            Assert.Equal("Refund", Assert.Single(port.Commands).FinalizedWith);
+
+            // The second claim does not say what the customer asked for: an exchange is still accepted.
+            var unknownDetail = (await Service(db, port).ReturnAsync(seed.TenantId, seed.ClaimIds[1], CancellationToken.None)).Value!;
+            var unknown = await Service(db, port).ProcessReturnActionInstantAsync(seed.TenantId, Guid.NewGuid(), seed.ClaimIds[1], unknownDetail.Version,
+                new("APPROVE", null, null, [], FinalizedWith: "Change"), "hb-refund-only:unknown", "hb-refund-only", CancellationToken.None);
+            Assert.Null(unknown.Error);
+            Assert.Equal("Change", port.Commands[^1].FinalizedWith);
+        }
+        finally
+        {
+            await CleanupAsync(seed.TenantId);
+        }
+    }
+
     [PostgreSqlFact]
     public async Task N11_Deny_IsSentWithTheReturnShipment_OnlyWhenComplete()
     {

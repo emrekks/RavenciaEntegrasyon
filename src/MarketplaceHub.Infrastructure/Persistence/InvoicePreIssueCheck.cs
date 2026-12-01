@@ -29,12 +29,15 @@ internal static class InvoicePreIssueCheck
         var tenantId = invoice.TenantId;
         var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == invoice.OrderId, cancellationToken);
         if (order is null) return Changed("Sipariş kaydı okunamadı.");
-        if (DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains(order.DerivedStatus) || DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus))
+        // Owner's rule of 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): an order whose every line was cancelled needs no sale invoice
+        // and has nothing left to invoice: it is never issued, whatever was approved.
+        if (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus)) return InvoiceIssuePolicy.OrderFullyCancelled;
+        if (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus))
             return Changed($"Sipariş artık {OrderStatusText(order.DerivedStatus)}.");
         var packages = await MarketplaceSalesService.CurrentShipmentPackages(db)
             .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status != ShipmentPackageStatus.Cancelled)
             .OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (packages.Count == 0) return Changed("Siparişte faturalanabilir etkin paket kalmadı (paketler iptal edildi).");
+        if (packages.Count == 0) return InvoiceIssuePolicy.OrderFullyCancelled;
         if (packages.FirstOrDefault(x => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(x.Status)) is { } blocked)
             return Changed($"{blocked.ExternalPackageId} paketi artık {PackageStatusText(blocked.Status)}.");
         var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == order.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
@@ -48,6 +51,7 @@ internal static class InvoicePreIssueCheck
                 : null;
 
         var orderLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        if (orderLines.Count > 0 && orderLines.All(x => x.OrderedQuantity - x.CancelledQuantity <= 0)) return InvoiceIssuePolicy.OrderFullyCancelled;
         var packageIds = packages.Select(x => x.Id).ToArray();
         var allocations = await db.PackageLineAllocations.AsNoTracking().Where(x => x.TenantId == tenantId && packageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
         if (!InvoicingBillingService.TryResolveWholeOrderInvoiceLines(orderLines, allocations, packageIds, out var activeLines, out var allocationError))
@@ -56,7 +60,14 @@ internal static class InvoicePreIssueCheck
         // again (owner's rule of 5 Nov 2026), the remainder is never issued on its own.
         var returned = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, order.Id, cancellationToken);
         var units = InvoiceSaleReturns.Units(activeLines, returned);
-        if (InvoiceSaleReturnPolicy.Classify(units) == InvoiceSaleReturnScope.Full) return InvoiceIssuePolicy.OrderFullyReturned;
+        if (InvoiceSaleReturnPolicy.Classify(units) == InvoiceSaleReturnScope.Full)
+        {
+            // Every unit came back: issued only with the owner's "Yine de Kes" recorded on the invoice (owner, 1 Dec 2026), and
+            // then for the whole sale it was drafted for. No automatic path ever records it.
+            if (invoice.NoInvoiceDueAcknowledgedAt is null) return InvoiceIssuePolicy.OrderFullyReturned;
+            returned = new Dictionary<Guid, decimal>();
+            units = InvoiceSaleReturns.Units(activeLines, returned);
+        }
         var keptLines = activeLines.Zip(units).Where(pair => pair.Second.KeptQuantity > 0).Select(pair => pair.First).ToList();
         var rates = await InvoiceLineVatRates.ResolveAsync(db, tenantId, platformCode, order.ConnectionId, keptLines, cancellationToken);
         if (!InvoiceLineVatRates.TryApply(keptLines, rates, out var vatRates)) return InvoiceIssuePolicy.LineVatRateUnknownFor(platformCode);

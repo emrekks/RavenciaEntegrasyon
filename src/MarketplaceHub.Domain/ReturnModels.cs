@@ -308,6 +308,14 @@ public static class ReturnCustomerRequestPolicy
         _ => null
     };
 
+    // Owner, 1 Dec 2026: an exchange is offered only when the customer asked for one. A claim whose request is a refund
+    // is approved as a refund; an unknown request keeps both choices (never inferred from a missing field).
+    public static bool ExchangeApprovalRefused(string? customerRequest, string? finalizedWith) =>
+        customerRequest == Refund && string.Equals(finalizedWith?.Trim(), "Change", StringComparison.Ordinal);
+
+    public const string ExchangeNotRequestedCode = "HEPSIBURADA_EXCHANGE_NOT_REQUESTED";
+    public const string ExchangeNotRequestedMessage = "Müşteri bu iadede para iadesi istedi; talep değişim olarak onaylanamaz.";
+
     // How Hepsiburada closed an approved claim, read from its finalizedWith ("Refund": ücret iadesi, "Change": yeni ürün
     // ile değişim; hepsiburada-api-son.md:26135). Anything else is unknown (null), never guessed.
     public static string? ResolvedWithFromHepsiburada(string? finalizedWith) => finalizedWith?.Trim().ToUpperInvariant() switch

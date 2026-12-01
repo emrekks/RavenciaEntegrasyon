@@ -84,7 +84,8 @@ describe('invoice copy', () => {
 
   // Owner, 29 Nov 2026 ("nedenini açıkça söylemiyor"): a reason never repeats a status label and never shows a raw code.
   it('gives every İncelenecekler reason a line of its own, not a status label and not a code', () => {
-    const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'fully-returned', 'return-document']
+    // Owner, 1 Dec 2026: no 'fully-returned' reason any more; such an order is in "İptal ve İade", not in İncelenecekler.
+    const reasons = ['delivery-failed', 'retries-stopped', 'result-unknown', 'review-required', 'adjustment-required', 'creation-refused', 'shopify-unconfirmed', 'return-document']
     expect(Object.keys(reviewReasonLabels).toSorted()).toEqual(reasons.toSorted())
     const statuses = ['FATURA_PLATFORMA_AKTARILMADI', 'FATURA_BELIRSIZ', 'FATURA_REDDEDILDI', 'FATURA_DUZELTME_GEREKLI', 'FATURA_INCELENECEK', 'IADE_EDILDI_FATURA_KESILMEZ', 'FATURA_KESILDI', 'FATURA_KONTROLDE', 'FATURA_BEKLIYOR', 'MANUAL_REVIEW', 'REJECTED', 'MARKETPLACE_FAILED']
     const statusLabels = new Set(statuses.flatMap(status => [invoiceStatusLabel(status), workspaceInvoiceStatusFilterLabel(status)]).map(label => label.toLocaleLowerCase('tr-TR')))
@@ -108,7 +109,6 @@ describe('invoice copy', () => {
       'adjustment-required': ['Fatura Düzeltme Gerekli', 'Faturadan Sonra İptal ya da İade'],
       'creation-refused': ['Fatura Oluşturulamadı', 'Hiçbir Fatura Kesilmedi'],
       'shopify-unconfirmed': ['İncelenecek', 'Faturalandığı Bilinmiyor'],
-      'fully-returned': ['İade Edildi, Fatura Kesilmez', 'Fatura Öncesi Tamamı İade Edildi'],
       'return-document': ['Faturası Mevcut', 'Faturalı Ürünler İade Edildi']
     })
     const notCreated = /Oluşturulamadı|Kesilmedi|Kesilmez/

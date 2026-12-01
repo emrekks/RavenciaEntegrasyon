@@ -350,6 +350,9 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
         // requests in the hour join the recorded ones. Keys are built and compared whole, never with LIKE.
         var options = trendyolOptions.Value;
         string[] hosts = [.. new[] { options.ProductionBaseAddress.Host, options.StageBaseAddress.Host }.Distinct(StringComparer.OrdinalIgnoreCase)];
+        // A sliding-window bucket counts its requests under its slot keys "{key}#{n}" (SharedRateLimits.WaitAnySlotAsync,
+        // Trendyol's claim approve/reject since 1 Dec 2026): they count as the bucket's own, minute by minute.
+        string[] slotKeys = [.. Enumerable.Range(0, Math.Max(1, options.ClaimActionRequestsPerInterval)).Select(slot => $"#{slot}").Prepend("")];
         var rows = await db.Database.SqlQuery<QuotaRow>($"""
             WITH derived AS (
                 SELECT 'trendyol:' || kind.bucket || ':' || host.name || ':' || connection."ExternalStoreId" || kind.suffix AS "Key", connection."Id" AS "ConnectionId"
@@ -361,12 +364,16 @@ public sealed class QueueHealthService(AppDbContext db, IOptions<TrendyolOptions
                 SELECT recorded."Key", recorded."ConnectionId" FROM integration.rate_limit_bucket_connections recorded
                 UNION
                 SELECT derived."Key", derived."ConnectionId" FROM derived
-                WHERE EXISTS (SELECT 1 FROM integration.rate_limit_usage used WHERE used."Key" = derived."Key" AND used."Minute" >= {since}))
+                WHERE EXISTS (SELECT 1 FROM integration.rate_limit_usage used, unnest({slotKeys}::text[]) AS slot(suffix) WHERE used."Key" = derived."Key" || slot.suffix AND used."Minute" >= {since}))
             SELECT owner."ConnectionId" AS "ConnectionId", connection."DisplayName" AS "StoreName", owner."Key" AS "Key",
                    coalesce(sum(usage."Requests"), 0)::int AS "Requests", coalesce(max(usage."Requests"), 0)::int AS "Peak"
             FROM owners owner
             JOIN integration.platform_connections connection ON connection."Id" = owner."ConnectionId"
-            LEFT JOIN integration.rate_limit_usage usage ON usage."Key" = owner."Key" AND usage."Minute" >= {since}
+            LEFT JOIN LATERAL (
+                SELECT used."Minute", sum(used."Requests") AS "Requests"
+                FROM integration.rate_limit_usage used, unnest({slotKeys}::text[]) AS slot(suffix)
+                WHERE used."Key" = owner."Key" || slot.suffix AND used."Minute" >= {since}
+                GROUP BY used."Minute") usage ON true
             WHERE connection."TenantId" = {tenantId}
             GROUP BY owner."ConnectionId", connection."DisplayName", owner."Key"
             """).ToListAsync(cancellationToken);

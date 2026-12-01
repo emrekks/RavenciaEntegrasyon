@@ -2849,6 +2849,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("LegalEntityProfileId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("NoInvoiceDueAcknowledgedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Note")
                         .IsRequired()
                         .HasMaxLength(512)

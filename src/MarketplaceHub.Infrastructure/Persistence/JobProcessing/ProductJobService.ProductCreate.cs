@@ -293,9 +293,13 @@ internal sealed partial class ProductJobService
         profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => x is not null);
         profile.Version++;
         // Shopify has no approval step, but a SKU its answer left out is read by the same check (by SKU).
+        // The card's variants this file did not carry (Yayınla of a matched card sends only its new sizes; the others keep
+        // an earlier payload's hash) are named to the check as not sent: holding another hash, they made it cancel itself
+        // as superseded at once and the new sizes' approval was never followed (live 1 Dec 2026, RYP003T: 5 checks).
+        var notSentByThisFile = listingVariantIds.Where(variantId => !listings.Any(listing => listing.VariantId == variantId)).ToList();
         if (isShopify ? unknown > 0 : succeeded + unknown > 0)
             await EnsureApprovalReconciliationJob(tenantId, connectionId, payload.ProductId, profile.Id, payload.PayloadHash, correlationId, cancellationToken, payload.ExternalOperationId,
-                isShopify ? ProductApprovalReconciliationPolicy.ShopifyFirstCheckDelay : null);
+                isShopify ? ProductApprovalReconciliationPolicy.ShopifyFirstCheckDelay : null, notSentByThisFile.Count > 0 ? notSentByThisFile : null);
         string? ListingReason(ChannelListingVariant listing)
         {
             var key = keyedBySku ? listing.ExternalSku! : listing.ExternalBarcode!;
@@ -821,7 +825,11 @@ internal sealed partial class ProductJobService
         {
             var line = byMerchantSku[listing.ExternalSku!];
             var remoteStatus = line.Status?.ToUpperInvariant() ?? "";
-            var localStatus = !line.Succeeded || remoteStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED"
+            // A line Hepsiburada still processes (importStatus PROCESSING without a product status, Retryable) has no answer
+            // yet: it waits like one in review (the check comes back within its deadline), never refused, never linked.
+            var localStatus = !line.Succeeded && line.Retryable
+                ? "APPROVAL_PENDING"
+                : !line.Succeeded || remoteStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED"
                 ? "REJECTED"
                 : remoteStatus is "MATCHED" or "SATISA_HAZIR" or "SALE_READY"
                     ? "LIVE"

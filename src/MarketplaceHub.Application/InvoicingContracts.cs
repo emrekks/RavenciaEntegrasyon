@@ -435,11 +435,14 @@ public interface IHepsiburadaInvoiceStatusPort
 
 public sealed record RemoteCancelledOrderLine(string OrderNumber, string? LineItemId, DateTimeOffset? CancelledAt);
 
-public sealed record CreateInvoiceCommand(Guid OrderId, Guid? PackageId, Guid ProviderConnectionId, Guid? OriginalInvoiceId, bool IncludeInternetSalesInfo = false);
+// AcknowledgeNoInvoiceDue: the owner confirmed "Yine de Kes" on the warning "Bu Sipariş İçin Fatura Gerekmiyor"
+// (InvoiceNoInvoiceDuePolicy). Without it an order whose every unit was returned is refused (INVOICE_ORDER_FULLY_RETURNED);
+// a fully cancelled order is refused either way (INVOICE_ORDER_FULLY_CANCELLED).
+public sealed record CreateInvoiceCommand(Guid OrderId, Guid? PackageId, Guid ProviderConnectionId, Guid? OriginalInvoiceId, bool IncludeInternetSalesInfo = false, bool AcknowledgeNoInvoiceDue = false);
 public sealed record InvoiceWorkspacePreviewRequest(IReadOnlyList<InvoiceWorkspacePreviewTarget> Items, bool IncludeInternetSalesInfo = false);
-public sealed record InvoiceWorkspacePreviewTarget(Guid OrderId, Guid PackageId, Guid ProviderConnectionId);
+public sealed record InvoiceWorkspacePreviewTarget(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, bool AcknowledgeNoInvoiceDue = false);
 public sealed record InvoiceWorkspacePreviewConfirmRequest(IReadOnlyList<InvoiceWorkspacePreviewConfirmation> Items, bool IncludeInternetSalesInfo = false);
-public sealed record InvoiceWorkspacePreviewConfirmation(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, string PreviewDigest);
+public sealed record InvoiceWorkspacePreviewConfirmation(Guid OrderId, Guid PackageId, Guid ProviderConnectionId, string PreviewDigest, bool AcknowledgeNoInvoiceDue = false);
 public sealed record InvoiceWorkspacePreviewLine(string Description, string? Sku, decimal Quantity, string Unit, decimal VatRate, decimal UnitPrice, decimal DiscountAmount, decimal VatAmount, decimal Total);
 public sealed record InvoiceWorkspacePreviewItem(
     Guid OrderId,
@@ -479,7 +482,12 @@ public sealed record InvoiceWorkspacePreviewItem(
     string? InternetSalesInfoBlockedReason = null,
     // The returned units the invoice leaves out (owner's rule of 6 Nov 2026): a line returned in part is invoiced for
     // its kept units, one returned in full is not on the invoice. Empty when nothing was returned.
-    IReadOnlyList<InvoiceWorkspacePreviewReturnedLine>? ReturnedLines = null);
+    IReadOnlyList<InvoiceWorkspacePreviewReturnedLine>? ReturnedLines = null,
+    // InvoiceNoInvoiceDuePolicy: CANCELLED or RETURNED when every unit of the order was cancelled or returned and nothing was
+    // issued (the web shows "Bu Sipariş İçin Fatura Gerekmiyor" first); null otherwise. NoInvoiceDueAcknowledged: the
+    // request carried the owner's "Yine de Kes", so a fully returned order is previewed for the whole sale.
+    string? NoInvoiceDue = null,
+    bool NoInvoiceDueAcknowledged = false);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);
@@ -561,7 +569,10 @@ public sealed record InvoiceWorkspaceItemView(
     // row that moved on in between is not marked for a state the owner did not see.
     string? ReviewKey = null,
     // The explanation card of ReviewReason: why the row is in İncelenecekler and what to do (InvoiceReviewReasonTexts).
-    string? ReviewReasonHelp = null);
+    string? ReviewReasonHelp = null,
+    // InvoiceNoInvoiceDuePolicy: CANCELLED or RETURNED when every unit of the order was cancelled or returned and nothing
+    // was issued (the row is in "İptal ve İade", never in İncelenecekler); null otherwise.
+    string? NoInvoiceDue = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,
@@ -654,6 +665,13 @@ public sealed record InvoiceWorkspacePageView(
     /// marked handled for their current reason (InvoiceReviewPolicy). The REVIEW tab lists exactly these rows.
     /// </summary>
     public int ReviewCount { get; init; }
+
+    /// <summary>
+    /// "İptal ve İade": the packages (not hidden, under the list's other filters) whose order needs no sale invoice
+    /// (InvoiceNoInvoiceDuePolicy: every unit cancelled or returned, nothing issued). The CANCELLED_RETURNED tab lists exactly
+    /// these rows; they are never in ReviewCount.
+    /// </summary>
+    public int NoInvoiceDueCount { get; init; }
 
     /// <summary>The count's name before İncelenecekler (same value as ReviewCount), kept one release for a web bundle still open in a tab.</summary>
     [Obsolete("Read ReviewCount; kept one release for web bundles still open in a tab.")]

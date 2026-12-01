@@ -1,0 +1,135 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { pendingNoInvoiceDue } from './invoice-no-invoice-due'
+import { noInvoiceDueWarning } from './InvoiceNoInvoiceDueWarning'
+
+// Owner, 1 Dec 2026: "Faturayı da kestirmeden önce uyarsın: iptale keseceksiniz, kesilmesi gerekmez vs. diye."
+type Target = { orderId: string; packageId: string; providerConnectionId: string; acknowledgeNoInvoiceDue?: boolean }
+const requests = vi.hoisted(() => ({ previews: [] as Target[][], confirms: [] as unknown[] }))
+const kinds: Record<string, 'RETURNED' | 'CANCELLED' | undefined> = { 'order-ret': 'RETURNED', 'order-can': 'CANCELLED' }
+
+function previewOf(target: Target) {
+  const kind = kinds[target.orderId]
+  const blocked = kind && !(kind === 'RETURNED' && target.acknowledgeNoInvoiceDue)
+  return {
+    orderId: target.orderId, packageId: target.packageId, providerConnectionId: target.providerConnectionId, orderNumber: target.orderId.replace('order-', 'TY-').toUpperCase(),
+    platformCode: 'TRENDYOL', platformName: 'Trendyol', environment: 'PRODUCTION', customerType: 'Bireysel', customerName: 'Test Alıcı', taxIdentityNumber: '11111111111',
+    invoiceAddressJson: '{}', invoiceType: 'EARSIVFATURA', currency: 'TRY', taxExclusiveTotal: blocked ? 0 : 100, discountTotal: 0, taxTotal: blocked ? 0 : 20, payableTotal: blocked ? 0 : 120,
+    lines: [], canConfirm: !blocked, blockedReason: blocked ? (kind === 'RETURNED' ? 'Tüm ürünler iade edildi, fatura kesilmez.' : 'Siparişin bütün ürünleri iptal edildi; faturalanacak ürün kalmadığı için satış faturası kesilmez.') : null,
+    previewDigest: blocked ? '' : `digest-${target.orderId}`, existingInvoiceId: null, existingInvoiceStatus: null, nextAction: blocked ? null : 'CREATE_AND_SUBMIT', includeInternetSalesInfo: false,
+    noInvoiceDue: kind ?? null, noInvoiceDueAcknowledged: kind === 'RETURNED' && Boolean(target.acknowledgeNoInvoiceDue)
+  }
+}
+
+vi.mock('../../shared/api', () => ({
+  hubPoll: vi.fn(),
+  hubApi: vi.fn(async (path: string, init?: { body?: string }) => {
+    const body = JSON.parse(init?.body ?? '{}') as { items: Target[] }
+    if (path === '/invoice-workspace/confirm') {
+      requests.confirms.push(body)
+      return { items: body.items.map(item => ({ packageId: item.packageId, invoiceId: null, jobId: 'job', status: 'QUEUED', action: 'CREATE_AND_SUBMIT', message: 'Sırada.' })) }
+    }
+    requests.previews.push(body.items)
+    return body.items.map(previewOf)
+  })
+}))
+
+import { InvoiceWorkspacePreviewModal } from './InvoiceWorkspacePreviewModal'
+
+let container: HTMLDivElement
+let root: Root
+let closed = 0
+
+async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) }) }
+async function open(orderIds: string[]) {
+  const client = new QueryClient()
+  client.setQueryData(['me'], { id: 'user-1', email: 'u@example.invalid', displayName: 'U', role: 'OWNER', state: 'ACTIVE', tenantId: 'tenant-1' })
+  const targets = orderIds.map(orderId => ({ orderId, packageId: `pkg-${orderId}`, providerConnectionId: 'provider-1' }))
+  await act(async () => { root.render(<QueryClientProvider client={client}><InvoiceWorkspacePreviewModal targets={targets} onClose={() => { closed++ }} onComplete={() => {}} onNotice={() => {}} /></QueryClientProvider>) })
+  await settle()
+}
+const button = (label: string) => Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).find(item => item.textContent === label)
+const dialogTitle = () => document.body.querySelector('[role="dialog"] h2')?.textContent
+
+beforeEach(() => {
+  ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  requests.previews.length = 0
+  requests.confirms.length = 0
+  closed = 0
+  container = document.createElement('div')
+  document.body.appendChild(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+})
+
+describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
+  it('words the warning by what happened: returned can still be invoiced, cancelled cannot', () => {
+    const returned = noInvoiceDueWarning([{ orderId: 'a', orderNumber: '1001', noInvoiceDue: 'RETURNED' }], 1)
+    expect(returned.title).toBe('Bu Sipariş İçin Fatura Gerekmiyor')
+    expect(returned.text).toBe('#1001 siparişinin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez. Yine de kesmek istiyor musunuz?')
+    expect(returned.returnedIds).toEqual(['a'])
+    const cancelled = noInvoiceDueWarning([{ orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED' }], 1)
+    expect(cancelled.text).toContain('bütün ürünleri iptal edildi')
+    expect(cancelled.returnedIds).toEqual([])
+    const bulk = noInvoiceDueWarning([{ orderId: 'a', orderNumber: '1001', noInvoiceDue: 'RETURNED' }, { orderId: 'b', orderNumber: '1002', noInvoiceDue: 'CANCELLED' }], 5)
+    expect(bulk.text).toBe('Seçilen 5 siparişten 2 tanesi için satış faturası kesilmesi gerekmez: 1 siparişin bütün ürünleri iade edildi, 1 siparişin bütün ürünleri iptal edildi. İptal edilenlere fatura kesilemez.')
+    expect(bulk.others).toBe(3)
+    expect(pendingNoInvoiceDue([{ orderId: 'a', orderNumber: '1', noInvoiceDue: 'RETURNED', noInvoiceDueAcknowledged: true }, { orderId: 'c', orderNumber: '3', noInvoiceDue: null }])).toEqual([])
+  })
+
+  it('asks first for one fully returned order, Vazgeç focused, and Yine de Kes previews it with the acknowledgement', async () => {
+    await open(['order-ret'])
+    expect(dialogTitle()).toBe('Bu Sipariş İçin Fatura Gerekmiyor')
+    expect(document.body.textContent).toContain('#TY-RET siparişinin bütün ürünleri iade edildi; satış faturası kesilmesi gerekmez. Yine de kesmek istiyor musunuz?')
+    expect(button('Vazgeç')?.hasAttribute('data-autofocus')).toBe(true)
+    expect(button('Onayla ve Faturayı Kes')).toBeUndefined()
+    await act(async () => { button('Yine de Kes')!.click() })
+    await settle()
+    expect(requests.previews.at(-1)).toEqual([{ orderId: 'order-ret', packageId: 'pkg-order-ret', providerConnectionId: 'provider-1', acknowledgeNoInvoiceDue: true }])
+    expect(document.body.textContent).toContain('onayınızla yine de bütün satış için fatura kesilecek')
+    await act(async () => { button('Onayla ve Faturayı Kes')!.click() })
+    await settle()
+    expect(requests.confirms).toEqual([{ items: [{ orderId: 'order-ret', packageId: 'pkg-order-ret', providerConnectionId: 'provider-1', previewDigest: 'digest-order-ret', acknowledgeNoInvoiceDue: true }], includeInternetSalesInfo: false }])
+  })
+
+  it('offers no Yine de Kes for a fully cancelled order, and Vazgeç closes', async () => {
+    await open(['order-can'])
+    expect(document.body.textContent).toContain('bütün ürünleri iptal edildi')
+    expect(button('Yine de Kes')).toBeUndefined()
+    await act(async () => { button('Vazgeç')!.click() })
+    expect(closed).toBe(1)
+    expect(requests.confirms).toEqual([])
+  })
+
+  it('in a selection skips them by default and invoices only the others', async () => {
+    await open(['order-ok', 'order-ret', 'order-can'])
+    expect(dialogTitle()).toBe('Bazı Siparişler İçin Fatura Gerekmiyor')
+    expect(document.body.textContent).toContain('Seçilen 3 siparişten 2 tanesi için satış faturası kesilmesi gerekmez')
+    expect(button('Bunları Atla ve Diğerlerini Kes')?.hasAttribute('data-autofocus')).toBe(true)
+    expect(button('Hepsini Kes')).toBeDefined()
+    // Three choices stack full width on a phone (responsive.css rv-modal-stacked).
+    expect(document.body.querySelector('.rv-modal.rv-modal-stacked')).not.toBeNull()
+    await act(async () => { button('Bunları Atla ve Diğerlerini Kes')!.click() })
+    await settle()
+    expect(document.body.textContent).not.toContain('#TY-RET')
+    await act(async () => { button('Onayla ve Faturayı Kes')!.click() })
+    await settle()
+    expect((requests.confirms[0] as { items: Target[] }).items.map(item => item.orderId)).toEqual(['order-ok'])
+  })
+
+  it('in a selection, Hepsini Kes keeps the returned one with the acknowledgement; the cancelled one stays out', async () => {
+    await open(['order-ok', 'order-ret', 'order-can'])
+    await act(async () => { button('Hepsini Kes')!.click() })
+    await settle()
+    expect(requests.previews.at(-1)?.map(item => [item.orderId, item.acknowledgeNoInvoiceDue ?? false])).toEqual([['order-ok', false], ['order-ret', true], ['order-can', false]])
+    await act(async () => { button('Onayla ve Faturayı Kes (2)')!.click() })
+    await settle()
+    expect((requests.confirms[0] as { items: Target[] }).items.map(item => [item.orderId, item.acknowledgeNoInvoiceDue ?? false])).toEqual([['order-ok', false], ['order-ret', true]])
+  })
+})

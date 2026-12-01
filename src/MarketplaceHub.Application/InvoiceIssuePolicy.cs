@@ -111,6 +111,9 @@ public static class InvoiceIssuePolicy
     // drafted, approved or issued for it, and no return invoice either.
     public static readonly InvoiceIssueRefusal OrderFullyReturned = new(InvoiceSaleReturnPolicy.FullyReturnedCode, InvoiceSaleReturnPolicy.FullyReturnedMessage);
 
+    // Every line of the order was cancelled (InvoiceNoInvoiceDuePolicy, owner's rule of 1 Dec 2026): nothing is left to invoice.
+    public static readonly InvoiceIssueRefusal OrderFullyCancelled = new(InvoiceNoInvoiceDuePolicy.CancelledCode, InvoiceNoInvoiceDuePolicy.CancelledMessage);
+
     /// <summary>
     /// The VAT rate an invoice line takes: the marketplace's own rate when it reported one, else the product card's
     /// (KDV Oranı on the line's product); null when neither is known, and the invoice is then stopped. Never 0 by default.
@@ -219,6 +222,7 @@ public static class InvoiceIssuePolicy
         LineVatRateUnknownCode => LineVatRateUnknown.Message,
         OrderLineUnreadableCode => OrderLineUnreadable.Message,
         InvoiceSaleReturnPolicy.FullyReturnedCode => OrderFullyReturned.Message,
+        InvoiceNoInvoiceDuePolicy.CancelledCode => OrderFullyCancelled.Message,
         PreIssueChangedCode => "Fatura kesilmeden hemen önceki son kontrolde sipariş onaydan sonra değişmiş bulundu (iptal, iade, teslim edilemeyen veya ödemesi beklenen paket, ya da tutar). Fatura kesilmedi; güncel önizlemeyi açıp yeniden onaylayın.",
         RecipientTaxIdInvalidCode => "Alıcının vergi numarası veya T.C. kimlik numarası geçersiz (kontrol hanesi tutmuyor). Sipariş bilgisini pazaryerinde düzeltip yeniden eşitleyin.",
         null or "" => "Fatura doğrulanamadı.",

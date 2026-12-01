@@ -11,6 +11,7 @@ import { formatPackageLabel } from '../../shared/package-label'
 import { sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
 import { finalizedWithFor, finalizedWithLabels, type FinalizedWith } from './return-finalized-with'
 import { ReturnFinalizedWithChoice } from './ReturnFinalizedWithChoice'
+import { ReturnStockMasterSwitch } from './ReturnStockMasterSwitch'
 import { queryKeys } from '../../shared/api/query-keys'
 
 export type ReturnApproveRow = {
@@ -115,6 +116,8 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     .map(entry => ({ key: entry.group.key, rows: entry.rows, units: Math.max(1, Math.min(stockUnits[entry.group.key] ?? unitCount(entry.rows), unitCount(entry.rows))) }))
   const stockRequests = stockEntries.flatMap(entry => allocateStock(entry.rows.map(row => ({ id: row.id, quantity: row.quantity })), entry.units))
   const stockQuantity = stockEntries.reduce((sum, entry) => sum + entry.units, 0)
+  // "Tümünü Stoğa Ekle": the picked products whose approved lines map to a local stock record (as each switch allows).
+  const stockEligibleKeys = chosenByGroup.filter(entry => entry.rows.every(row => row.hasInventoryMapping)).map(entry => entry.group.key)
 
   const approve = useMutation({
     mutationFn: () => {
@@ -180,6 +183,7 @@ export function ReturnApproveDialog({ open, claimId, version, marketplaceName, o
     </section>
     {finalizedWithChoice ? <div className="rr-callout"><RrIcon name="info" /><span>Hepsiburada kararı bu talepteki tüm ürün satırlarına {finalizedWith ? finalizedWithLabels[finalizedWith].toLocaleLowerCase('tr-TR') : 'seçtiğiniz tür'} olarak uygulanır.</span></div> : wholeClaim && <div className="rr-callout"><RrIcon name="info" /><span>{marketplaceName} kararı bu talepteki tüm ürün satırlarına uygulanır.</span></div>}
     {finalizedWithChoice && <ReturnFinalizedWithChoice value={finalizedWith} customerRequest={customerRequest} disabled={approve.isPending} onChange={setFinalizedWith} />}
+    {!loading && !error && groups.length > 1 && <ReturnStockMasterSwitch eligibleKeys={stockEligibleKeys} onKeys={stockKeys} skipped={groups.length - stockEligibleKeys.length} disabled={approve.isPending} onChange={setStockKeys} />}
     {loading ? <RrLoading text="İade ürünleri yükleniyor…" /> : error ? <RrError error={error} /> : groups.length === 0 ? <p className="rr-lead">Bu iadede işlem bekleyen ürün kalmadı.</p> : <div className="rr-apr" role="table">
       <div className="rr-apr-h" role="row">
         <span role="columnheader"><label><input type="checkbox" className="rr-cb" checked={allSelected} disabled={wholeClaim} onChange={() => setSelected(allSelected ? [] : groups.map(group => group.key))} aria-label="Tüm ürünleri seç" />Bilgiler</label></span>

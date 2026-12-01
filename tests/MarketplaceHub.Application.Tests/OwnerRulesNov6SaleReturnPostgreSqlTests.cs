@@ -74,8 +74,10 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             var draft = await service.CreateDraftAsync(seed.Tenant.Id,
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), "nov6-full", CancellationToken.None);
 
-            Assert.Equal(InvoiceSaleReturnPolicy.FullyReturnedCode, preview.Error?.Code);
-            Assert.Equal("Tüm ürünler iade edildi, fatura kesilmez.", preview.Error?.Message);
+            // Owner, 1 Dec 2026: alone it is a blocked row too, naming why, so the panel asks "Bu Sipariş İçin Fatura Gerekmiyor".
+            Assert.True(preview.Succeeded, preview.Error?.Message);
+            var blocked = Assert.Single(preview.Value!);
+            Assert.Equal(("RETURNED", false, false, "Tüm ürünler iade edildi, fatura kesilmez."), (blocked.NoInvoiceDue, blocked.NoInvoiceDueAcknowledged, blocked.CanConfirm, blocked.BlockedReason));
             Assert.Equal(InvoiceSaleReturnPolicy.FullyReturnedCode, draft.Error?.Code);
             Assert.Equal(422, draft.Error?.Status);
 
@@ -93,9 +95,35 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             Assert.Equal(3m, Assert.Single(item.Lines!).ReturnedQuantity);
             Assert.DoesNotContain("CREATE_FISCAL_INVOICE", item.AllowedActions ?? []);
             Assert.Equal(0, summary.UninvoicedCount);
+            // Owner, 1 Dec 2026: not a review item; listed in "İptal ve İade".
+            Assert.Equal("RETURNED", item.NoInvoiceDue);
+            Assert.Null(item.ReviewReason);
+            var review = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "REVIEW"), CancellationToken.None);
+            Assert.Empty(review.Items);
+            Assert.Equal(0, review.ReviewCount);
+            Assert.Equal(1, review.NoInvoiceDueCount);
+            Assert.Equal(seed.Order.OrderNumber, Assert.Single((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: InvoiceNoInvoiceDuePolicy.Tab), CancellationToken.None)).Items).OrderNumber);
 
-            await using var verification = fixture.CreateContext();
-            Assert.False(await verification.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+            await using (var verification = fixture.CreateContext())
+                Assert.False(await verification.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+
+            // With the owner's "Yine de Kes" the preview and the draft cover the whole sale, and the acknowledgement stays on
+            // the invoice: the last check before issuing lets the returns through, but only for this invoice.
+            var acknowledgedPreview = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id, AcknowledgeNoInvoiceDue: true)], true), CancellationToken.None);
+            var shown = Assert.Single(acknowledgedPreview.Value!);
+            Assert.Equal(("RETURNED", true, 300m), (shown.NoInvoiceDue, shown.NoInvoiceDueAcknowledged, shown.PayableTotal));
+            Assert.Empty(shown.ReturnedLines ?? []);
+            var acknowledged = await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true, AcknowledgeNoInvoiceDue: true), "nov6-full-ack", CancellationToken.None);
+            Assert.True(acknowledged.Succeeded, acknowledged.Error?.Message);
+            Assert.Equal(300m, acknowledged.Value!.PayableTotal);
+            await using (var verification = fixture.CreateContext())
+            {
+                var invoice = await verification.Invoices.AsNoTracking().SingleAsync(x => x.Id == acknowledged.Value.Id);
+                Assert.NotNull(invoice.NoInvoiceDueAcknowledgedAt);
+                Assert.NotEqual(InvoiceSaleReturnPolicy.FullyReturnedCode, (await InvoicePreIssueCheck.CheckAsync(verification, invoice, CancellationToken.None))?.Code);
+            }
         }
         finally
         {
@@ -430,7 +458,65 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
                 var submit = await NewBillingService(db).EnqueueSubmitAsync(seed.Tenant.Id, invoice.Id, invoice.Version, "nov6-submit", "nov6-submit", CancellationToken.None);
                 Assert.Equal(InvoiceSaleReturnPolicy.FullyReturnedCode, submit.Error?.Code);
                 Assert.Equal("Tüm ürünler iade edildi, fatura kesilmez.", submit.Error?.Message);
+                // Owner, 1 Dec 2026: the automatic paths never record an acknowledgement, so the job's last check keeps
+                // refusing it.
+                Assert.Null(invoice.NoInvoiceDueAcknowledgedAt);
             }
+            // Only the owner's "Yine de Kes" stored on the invoice lets it through, for the whole sale it was approved for.
+            await using (var db = fixture.CreateContext())
+            {
+                var invoice = await db.Invoices.SingleAsync(item => item.Id == invoiceId);
+                invoice.NoInvoiceDueAcknowledgedAt = fixture.Now;
+                await db.SaveChangesAsync();
+                Assert.Null(await InvoicePreIssueCheck.CheckAsync(db, invoice, CancellationToken.None));
+            }
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // Owner, 1 Dec 2026: an order whose every line was cancelled (cancelled, its packages cancelled, or each line's
+    // quantity cancelled) needs no invoice: it is listed in "İptal ve İade" only, never in İncelenecekler, and it is refused
+    // with its own code whether or not the request carries the owner's acknowledgement (nothing is left to invoice).
+    [PostgreSqlFact]
+    public async Task AFullyCancelledOrderIsListedApartAndRefusedEvenWithTheAcknowledgement()
+    {
+        var seed = NewSeed("dec1-cancel", gross: 300m, discount: 0m);
+        seed.Order.DerivedStatus = "CANCELLED";
+        seed.Package.Status = ShipmentPackageStatus.Cancelled;
+        var line = NewLine(seed, "İptal ürünü", 3m, 100m);
+        line.CancelledQuantity = 3m;
+        await SeedAsync(seed, db => db.OrderLines.Add(line));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db);
+            foreach (var acknowledge in new[] { false, true })
+            {
+                var preview = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                    new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id, acknowledge)], true), CancellationToken.None);
+                var blocked = Assert.Single(preview.Value!);
+                Assert.Equal(("CANCELLED", false), (blocked.NoInvoiceDue, blocked.CanConfirm));
+                Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledMessage, blocked.BlockedReason);
+                var draft = await service.CreateDraftAsync(seed.Tenant.Id,
+                    new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true, acknowledge), $"dec1-cancel-{acknowledge}", CancellationToken.None);
+                Assert.Equal((InvoiceNoInvoiceDuePolicy.CancelledCode, 422), (draft.Error?.Code, draft.Error?.Status));
+            }
+
+            var tab = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: InvoiceNoInvoiceDuePolicy.Tab), CancellationToken.None);
+            var row = Assert.Single(tab.Items);
+            Assert.Equal(("CANCELLED", InvoiceNoInvoiceDuePolicy.CancelledLabel, (string?)null, (string?)null), (row.NoInvoiceDue, row.InvoiceStatus, row.ReviewReason, row.InvoiceProblem));
+            Assert.Equal(3m, Assert.Single(row.Lines!).Quantity);
+            Assert.Equal(1, tab.NoInvoiceDueCount);
+            Assert.Equal([InvoiceNoInvoiceDuePolicy.CancelledLabel], tab.InvoiceStatuses);
+            var review = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "REVIEW"), CancellationToken.None);
+            Assert.Equal((0, 0, 1), (review.Items.Count, review.ReviewCount, review.NoInvoiceDueCount));
+            // As before, a cancelled package is in no other list.
+            foreach (var other in new[] { "ALL", "UNINVOICED", "INVOICED", "DUE_SOON", "HIDDEN" })
+                Assert.Empty((await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: other), CancellationToken.None)).Items);
+            Assert.False(await db.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
         }
         finally
         {

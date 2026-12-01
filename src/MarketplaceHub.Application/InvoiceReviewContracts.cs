@@ -5,9 +5,11 @@ namespace MarketplaceHub.Application;
 // summary card's count and the "Fatura Durumu" filter options of that tab (InvoicingBillingService.WorkspaceReview):
 // - the six problem states of an invoice (InvoiceProblemNoticePolicy.Classify), which also raise bell notices;
 // - "İncelenecek": a Shopify order with no panel invoice and no invoice link of ours (it stays in Faturalandırılmamışlar too);
-// - "İade Edildi, Fatura Kesilmez": every unit came back before an invoice was issued (no sale invoice is due);
 // - "İade Belgesi Gerekli": lines of an issued invoice came back (the invoice stands; a return document is due).
-// The last three raise no bell notice: the tab is the wider list (notice states ⊆ tab).
+// The last two raise no bell notice: the tab is the wider list (notice states ⊆ tab).
+// Owner, 1 Dec 2026: an order whose every unit was cancelled or returned before any invoice was issued is never a review item
+// (it was "İade Edildi, Fatura Kesilmez" here until then): it is listed in "İptal ve İade" (InvoiceNoInvoiceDuePolicy).
+// FullyReturned stays only as the reason of marks made before, which a package change still expires.
 //
 // "Çözüldü Olarak İşaretle" (InvoiceReviewMark) is the owner's statement that he handled it: only a mark. It never changes
 // an invoice, its retries, or anything sent to E-Faturam or a marketplace. It holds for the exact reason it was made for

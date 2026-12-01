@@ -12,6 +12,14 @@ export function finalizedWithFor(customerRequest: string | null | undefined): Fi
   return value === 'REFUND' ? 'Refund' : value === 'CHANGE' ? 'Change' : ''
 }
 
+/**
+ * Whether the seller chooses between Para İadesi and Değişim: only when the customer asked for an exchange or the claim
+ * does not say. A refund request is approved as a refund, with no choice (the server refuses an exchange for it).
+ */
+export function finalizedWithChoiceOffered(customerRequest: string | null | undefined) {
+  return finalizedWithFor(customerRequest) !== 'Refund'
+}
+
 /** The line under the choice: what the customer asked for, or that it is unknown. */
 export function customerRequestNote(customerRequest: string | null | undefined) {
   const preset = finalizedWithFor(customerRequest)

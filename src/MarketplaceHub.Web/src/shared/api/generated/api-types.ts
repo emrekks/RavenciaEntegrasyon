@@ -740,6 +740,7 @@ export type CreateInvoiceCommand = {
   providerConnectionId: string
   originalInvoiceId?: null | string
   includeInternetSalesInfo?: boolean
+  acknowledgeNoInvoiceDue?: boolean
 }
 
 export type CreateOrderPackageResult = {
@@ -1378,6 +1379,7 @@ export type InvoiceWorkspaceItemView = {
   reviewMark?: null | InvoiceReviewMarkView
   reviewKey?: null | string
   reviewReasonHelp?: null | string
+  noInvoiceDue?: null | string
 }
 
 export type InvoiceWorkspaceLineView = {
@@ -1421,6 +1423,7 @@ export type InvoiceWorkspacePageView = {
   nextCursor?: null | string
   hasMore: boolean
   reviewCount: number
+  noInvoiceDueCount: number
   problemCount: number
 }
 
@@ -1429,6 +1432,7 @@ export type InvoiceWorkspacePreviewConfirmation = {
   packageId: string
   providerConnectionId: string
   previewDigest: string
+  acknowledgeNoInvoiceDue?: boolean
 }
 
 export type InvoiceWorkspacePreviewConfirmRequest = {
@@ -1471,6 +1475,8 @@ export type InvoiceWorkspacePreviewItem = {
   targetAlias?: null | string
   internetSalesInfoBlockedReason?: null | string
   returnedLines?: null | InvoiceWorkspacePreviewReturnedLine[]
+  noInvoiceDue?: null | string
+  noInvoiceDueAcknowledged: boolean
 }
 
 export type InvoiceWorkspacePreviewLine = {
@@ -1501,6 +1507,7 @@ export type InvoiceWorkspacePreviewTarget = {
   orderId: string
   packageId: string
   providerConnectionId: string
+  acknowledgeNoInvoiceDue?: boolean
 }
 
 export type InvoiceWorkspaceSummaryView = {

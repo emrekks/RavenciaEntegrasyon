@@ -29178,6 +29178,10 @@
           "includeInternetSalesInfo": {
             "type": "boolean",
             "default": false
+          },
+          "acknowledgeNoInvoiceDue": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -32156,6 +32160,12 @@
               "null",
               "string"
             ]
+          },
+          "noInvoiceDue": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -32265,6 +32275,7 @@
           "invoiceStatuses",
           "hasMore",
           "reviewCount",
+          "noInvoiceDueCount",
           "problemCount"
         ],
         "type": "object",
@@ -32355,6 +32366,10 @@
             "type": "integer",
             "format": "int32"
           },
+          "noInvoiceDueCount": {
+            "type": "integer",
+            "format": "int32"
+          },
           "problemCount": {
             "type": "integer",
             "format": "int32"
@@ -32384,6 +32399,10 @@
           },
           "previewDigest": {
             "type": "string"
+          },
+          "acknowledgeNoInvoiceDue": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -32427,7 +32446,8 @@
           "lines",
           "canConfirm",
           "previewDigest",
-          "includeInternetSalesInfo"
+          "includeInternetSalesInfo",
+          "noInvoiceDueAcknowledged"
         ],
         "type": "object",
         "properties": {
@@ -32590,6 +32610,16 @@
             "items": {
               "$ref": "#/components/schemas/InvoiceWorkspacePreviewReturnedLine"
             }
+          },
+          "noInvoiceDue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "noInvoiceDueAcknowledged": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -32708,6 +32738,10 @@
           "providerConnectionId": {
             "type": "string",
             "format": "uuid"
+          },
+          "acknowledgeNoInvoiceDue": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
