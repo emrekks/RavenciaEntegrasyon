@@ -271,7 +271,8 @@ internal sealed class MarketplaceComparisonJob(
                 }
                 db.MarketplaceComparisonRows.Add(row);
             }
-        }        return listings.Count;
+        }
+        return listings.Count;
     }
 
     // How fit a listing is to be its variant's compared one: 2 for the listing the stock send addresses, 1 more for one that

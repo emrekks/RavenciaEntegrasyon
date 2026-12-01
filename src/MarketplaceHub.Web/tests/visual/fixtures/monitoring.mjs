@@ -163,9 +163,9 @@ export const monitoring = [
   ['^/marketplace-comparisons/[^/]+/groups$', () => comparisonGroups],
 ]
 
-// Pazaryeri Karşılaştırması (slice 1: the stock on Trendyol).
+// Pazaryeri Karşılaştırması: the stock and the fields beside it (a chip per differing field).
 const comparisonRun = (id, platformCode, status, counts) => ({
-  id, batchId: `batch-${id}`, connectionId: connectionIds[platformCode], connectionName: names[platformCode], platformCode, scope: 'ALL', fields: ['STOCK'], status,
+  id, batchId: `batch-${id}`, connectionId: connectionIds[platformCode], connectionName: names[platformCode], platformCode, scope: 'ALL', scopeModelCount: 0, fields: ['STOCK', 'SALE_PRICE', 'TITLE'], status,
   statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
   listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0,
   error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null
@@ -175,7 +175,10 @@ const comparisonRuns = [
   comparisonRun('cmp-ty-old', 'TRENDYOL', 'RUNNING', { pages: 4, total: 1013, read: 1180 })
 ]
 const comparisonOptions = Object.keys(names).map(code => ({ connectionId: connectionIds[code], connectionName: names[code], platformCode: code, running: false,
-  fields: [{ field: 'STOCK', label: 'Stok', available: true, unavailableText: null }] }))
+  fields: [{ field: 'STOCK', label: 'Stok', available: true, unavailableText: null }, { field: 'SALE_PRICE', label: 'Satış Fiyatı', available: true, unavailableText: null },
+    { field: 'LIST_PRICE', label: 'Liste Fiyatı', available: code !== 'PTTAVM', unavailableText: code === 'PTTAVM' ? 'PTT AVM tek fiyat tutar; okumada liste fiyatı yok.' : null }, { field: 'TITLE', label: 'Ürün Adı', available: true, unavailableText: null },
+    { field: 'DESI', label: 'Desi', available: code !== 'SHOPIFY', unavailableText: code === 'SHOPIFY' ? 'Shopify okumasında desi yok.' : null }] }))
+const comparisonCell = (field, fieldLabel, outcome, panel, marketplace) => ({ field, fieldLabel, outcome, panel, marketplace, note: null })
 const comparisonRow = (index, outcome, panel, marketplace, extra = {}) => {
   const difference = panel != null && marketplace != null ? marketplace - panel : null
   return {
@@ -189,7 +192,7 @@ const comparisonRow = (index, outcome, panel, marketplace, extra = {}) => {
 }
 const comparisonRows = {
   items: [
-    comparisonRow(1, 'DIFFERENT', 0, 2), comparisonRow(2, 'DIFFERENT', 0, 1, { note: 'Okuma sırasında sipariş veya iptal var: fark geçici olabilir' }), comparisonRow(3, 'DIFFERENT', 4, 9),
+    comparisonRow(1, 'DIFFERENT', 0, 2), comparisonRow(2, 'DIFFERENT', 0, 1, { note: 'Okuma sırasında sipariş veya iptal var: fark geçici olabilir' }), comparisonRow(3, 'DIFFERENT', 4, 9, { cells: [comparisonCell('STOCK', 'Stok', 'DIFFERENT', '4', '9'), comparisonCell('SALE_PRICE', 'Satış Fiyatı', 'DIFFERENT', '749.90', '699.90'), comparisonCell('TITLE', 'Ürün Adı', 'SAME', 'Örme Kazak', 'Örme Kazak')], differingFields: ['STOCK', 'SALE_PRICE'] }),
     comparisonRow(4, 'DIFFERENT', 12, 5), comparisonRow(5, 'DIFFERENT', 8, 6), comparisonRow(6, 'UNREADABLE', 3, null, { note: 'Pazaryeri yanıtında stok yok' }),
     comparisonRow(7, 'UNMATCHED', null, 4, { note: 'Panelde eşleşen varyant yok', variantId: null, productId: null }), comparisonRow(8, 'MISSING', null, null, { note: 'Bağlı, ama okumada pazaryerinde görülmedi' })
   ],
@@ -212,7 +215,7 @@ const modelGroup = (key, modelCode, brand, colours) => {
   const rows = colours.flatMap(colour => colour.rows)
   return { key, modelCode, brand, counts: tally(rows), panelTotal: sum(rows, 'panelValue'), marketplaceTotal: sum(rows, 'marketplaceValue'), hasDifference: colours.some(colour => colour.hasDifference), colours }
 }
-const black = [gRow(11, 'SAME', 'S', 3, 3), gRow(12, 'DIFFERENT', 'M', 0, 2), gRow(13, 'SECOND_LISTING', 'M', null, 0, { note: 'Aynı varyantın ikinci ilanı; asıl ilan: 8690010400112' }), gRow(14, 'DIFFERENT', 'L', 5, 4)]
+const black = [gRow(11, 'SAME', 'S', 3, 3), gRow(12, 'DIFFERENT', 'M', 0, 2), gRow(13, 'SECOND_LISTING', 'M', null, 0, { note: 'Aynı varyantın ikinci ilanı; asıl ilan: 8690010400112' }), gRow(14, 'DIFFERENT', 'L', 5, 4, { cells: [comparisonCell('STOCK', 'Stok', 'DIFFERENT', '5', '4'), comparisonCell('SALE_PRICE', 'Satış Fiyatı', 'DIFFERENT', '749.90', '699.90'), comparisonCell('TITLE', 'Ürün Adı', 'SAME', 'Keten Gömlek Elbise', 'Keten Gömlek Elbise')], differingFields: ['STOCK', 'SALE_PRICE'] })]
 const red = [gRow(21, 'SAME', 'S', 2, 2, { colour: 'Kırmızı' }), gRow(22, 'PASSIVE_OFFER', 'M', 4, 1, { colour: 'Kırmızı', note: 'Paneldeki teklif pasif: stok gönderilmiyor' })]
 const calm = [gRow(31, 'SAME', 'S', 6, 6, { modelId: 'model-2', modelCode: 'RVN-ETK-0220', colour: 'Lacivert' }), gRow(32, 'SAME', 'M', 4, 4, { modelId: 'model-2', modelCode: 'RVN-ETK-0220', colour: 'Lacivert' })]
 const strays = [gRow(41, 'UNMATCHED', 'M', null, 1, { modelCode: 'TY-55120', colour: 'Bej', direction: 'MARKETPLACE_ON_SALE', note: 'Panelde eşleşen varyant yok', productId: null, variantId: null })]
