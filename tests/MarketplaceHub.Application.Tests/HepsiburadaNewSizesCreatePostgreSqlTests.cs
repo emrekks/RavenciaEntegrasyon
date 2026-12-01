@@ -35,6 +35,42 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal(("UNKNOWN", "H-OLD"), (kept.ActualStatus, kept.PayloadHash));
     }
 
+    // Review of 1 Dec 2026: a line still PROCESSING (Retryable) reaching the approval check is not an answer: it waits,
+    // never refused (a refusal would invite a second create) and never linked; a FAILED line there is refused with its reason.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheApprovalCheck_WaitsOnALineStillProcessing_AndRefusesAFailedOne(bool processing)
+    {
+        var seed = await SeedCardAsync($"hb-check-{processing}");
+        var port = new Port { Operation = new("trk", "COMPLETED", [new(seed.NewSku, true, null, null, false, "WAITING")]) };
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductCreate, seed.JobId);
+        Guid approvalId;
+        await using (var db = fixture.CreateContext())
+            approvalId = (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Id;
+        port.Operation = processing
+            ? new("trk", "COMPLETED", [new(seed.NewSku, false, null, null, true, "PROCESSING")])
+            : new("trk", "COMPLETED", [new(seed.NewSku, false, null, "Barkod başka bir üründe kayıtlı", false, "IMPORT_FAILED", ["Barkod başka bir üründe kayıtlı"])]);
+
+        var checkedOnce = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        await using var after = fixture.CreateContext();
+        var listing = await after.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.ProfileId == seed.ProfileId && x.VariantId == seed.NewVariantId);
+        Assert.False(await after.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId));
+        if (processing)
+        {
+            Assert.Equal(JobCompletionKind.Retry, checkedOnce.Kind);
+            Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", checkedOnce.ErrorCode);
+            Assert.Equal("APPROVAL_PENDING", listing.ActualStatus);
+            Assert.Null(listing.RejectionCode);
+        }
+        else
+        {
+            Assert.Equal("REJECTED", listing.ActualStatus);
+            Assert.False(string.IsNullOrWhiteSpace(listing.RejectionCode));
+        }
+    }
+
     [PostgreSqlFact]
     public async Task ANewSizeWhoseImportFailed_IsRefusedWithHepsiburadasReason_NotTheWholeJobInReview()
     {
@@ -94,7 +130,7 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
 
     private sealed class Port : IProductPort
     {
-        public RemoteOperationStatus? Operation { get; init; }
+        public RemoteOperationStatus? Operation { get; set; }
 
         public Task<AdapterResult<RemoteOperationStatus>> GetOperationAsync(AdapterContext context, string externalOperationId, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<RemoteOperationStatus>.Success(Operation! with { ExternalOperationId = externalOperationId }));

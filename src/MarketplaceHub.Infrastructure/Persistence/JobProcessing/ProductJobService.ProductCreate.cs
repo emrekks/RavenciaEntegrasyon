@@ -825,7 +825,11 @@ internal sealed partial class ProductJobService
         {
             var line = byMerchantSku[listing.ExternalSku!];
             var remoteStatus = line.Status?.ToUpperInvariant() ?? "";
-            var localStatus = !line.Succeeded || remoteStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED"
+            // A line Hepsiburada still processes (importStatus PROCESSING without a product status, Retryable) has no answer
+            // yet: it waits like one in review (the check comes back within its deadline), never refused, never linked.
+            var localStatus = !line.Succeeded && line.Retryable
+                ? "APPROVAL_PENDING"
+                : !line.Succeeded || remoteStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED"
                 ? "REJECTED"
                 : remoteStatus is "MATCHED" or "SATISA_HAZIR" or "SALE_READY"
                     ? "LIVE"
