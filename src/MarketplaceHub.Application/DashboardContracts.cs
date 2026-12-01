@@ -16,8 +16,9 @@ public sealed record DashboardMetricsView(
     IReadOnlyDictionary<string, decimal>? PendingUnitsByConnection = null);
 
 public sealed record DashboardChannelView(Guid ConnectionId, string PlatformCode, string DisplayName, string Status);
-// A failed job the owner marked as seen in İşlem Takibi is not counted (DashboardIntegrationMatrix.ProblemQuery).
-public sealed record DashboardIntegrationCellView(string State, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastProblemAt);
+// NextAttemptAt: when a retry the cell shows runs again (null when none). A failed job the owner marked as seen in
+// İşlem Takibi is not counted (DashboardIntegrationMatrix.ProblemQuery).
+public sealed record DashboardIntegrationCellView(string State, DateTimeOffset? LastSuccessAt, DateTimeOffset? LastProblemAt, DateTimeOffset? NextAttemptAt = null);
 public sealed record DashboardIntegrationRowView(Guid ConnectionId, string PlatformCode, string DisplayName, string ExternalStoreId, string Status, IReadOnlyDictionary<string, DashboardIntegrationCellView> Cells, string? Issue);
 public sealed record DashboardBootstrapView(
     DashboardMetricsView Metrics,

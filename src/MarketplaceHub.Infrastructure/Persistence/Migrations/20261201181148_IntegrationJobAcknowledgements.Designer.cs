@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261201171045_IntegrationJobAcknowledgements")]
+    [Migration("20261201181148_IntegrationJobAcknowledgements")]
     partial class IntegrationJobAcknowledgements
     {
         /// <inheritdoc />

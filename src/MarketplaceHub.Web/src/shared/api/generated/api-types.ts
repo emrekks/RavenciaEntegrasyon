@@ -852,6 +852,7 @@ export type DashboardIntegrationCellView = {
   state: string
   lastSuccessAt?: null | string
   lastProblemAt?: null | string
+  nextAttemptAt?: null | string
 }
 
 export type DashboardIntegrationRowView = {

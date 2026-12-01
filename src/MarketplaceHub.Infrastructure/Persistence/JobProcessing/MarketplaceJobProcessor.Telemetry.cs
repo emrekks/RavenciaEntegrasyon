@@ -50,10 +50,12 @@ public sealed partial class MarketplaceJobProcessor
 
     // A finished slice of a long run: its duration and counts are shown, but the last success, the last error
     // and the failure count wait for the run's end, so a run that keeps slicing is not shown as healthy.
-    private async Task RecordSyncSlice(Guid tenantId, Guid connectionId, string resourceType, TimeSpan duration, CancellationToken cancellationToken)
+    // endFailureStreak: the marketplace answered normally (still processing): the failure streak ends, the last success stays.
+    private async Task RecordSyncSlice(Guid tenantId, Guid connectionId, string resourceType, TimeSpan duration, CancellationToken cancellationToken, bool endFailureStreak = false)
     {
         var cursor = await Cursor(tenantId, connectionId, resourceType, cancellationToken);
         ApplySliceTelemetry(cursor, timeProvider.GetUtcNow(), duration);
+        if (endFailureStreak) EndFailureStreak(cursor);
         var counts = CurrentCursorCounts();
         cursor.LastRequestCount = run.RequestCount;
         cursor.LastReceivedCount = counts.Received;
@@ -65,6 +67,17 @@ public sealed partial class MarketplaceJobProcessor
         cursor.LastRateLimitCount = run.RateLimitCount;
         cursor.Version++;
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // The cursor is shared by every job of its resource (each card's checks), so a waiting answer of one job does not end
+    // another's real failures: only a streak of superseded stops (jobs that made no call, counted before 1 Dec 2026, the
+    // false "Senkronizasyon Art Arda Başarısız") ends here. A genuinely failing sync keeps its streak and its alarm.
+    internal static void EndFailureStreak(SyncCursor cursor)
+    {
+        if (cursor.ConsecutiveFailureCount == 0 || cursor.LastError is null || !JobLeaseService.SupersededStopCodes.Contains(cursor.LastError)) return;
+        cursor.ConsecutiveFailureCount = 0;
+        cursor.LastError = null;
+        cursor.LastErrorAt = null;
     }
 
     internal static void ApplySliceTelemetry(SyncCursor cursor, DateTimeOffset now, TimeSpan duration)

@@ -87,6 +87,9 @@ describe('ReturnApproveDialog', () => {
     expect(productSwitches().map(item => item.getAttribute('aria-checked'))).toEqual(['true', 'true', 'false'])
     act(() => master().click())
     expect(productSwitches().map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false', 'false'])
+    // Scan D-7: a product left out of the approval is not "unmatched": only the picked unmapped one is counted.
+    act(() => productBox('Gömlek').click())
+    expect(document.querySelector('.rr-stock-all')?.textContent).toContain('1 ürün yerel stok kaydıyla eşleşmediği için atlanır.')
   })
 
   it('waits for the seller to choose when the claim does not say what the customer asked for', () => {

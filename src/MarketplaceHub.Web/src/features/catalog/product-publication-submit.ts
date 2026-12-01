@@ -56,6 +56,13 @@ export type MarketplaceUpdateOutcome = {
   /** Variants the server left out of the queued cards' updates (a Hepsiburada size not on Hepsiburada yet); the
    *  card's other variants went. */
   skippedVariants?: readonly ProductUpdateSkippedVariant[]
+  /** The price/stock parts the server found already up to date (NO_EXTERNAL_CHANGES): nothing to send, not a failure. */
+  priceInventoryUnchanged?: { price: boolean; stock: boolean }
+}
+
+/** The server's "nothing new to send" answer for a price/stock send (live 30 Nov–1 Dec 2026: shown as a red failure). */
+export function isNoExternalChanges(reason: unknown) {
+  return typeof reason === 'object' && reason !== null && (reason as { code?: unknown }).code === 'NO_EXTERNAL_CHANGES'
 }
 
 /** A variant "Platformlarda Güncelle" left out of its card's update (ProductUpdateSkippedVariant on the server). */
@@ -252,8 +259,11 @@ function marketplaceUpdateLines(outcome: MarketplaceUpdateOutcome) {
   const queued = [outcome.queued.productInformation && productInformationText(outcome.family, outcome.productInformationLabel), outcome.queued.priceInventory && priceInventory].filter(Boolean).join(' ve ')
   const queuedText = queued ? `${queued} gönderiliyor` : ''
   const lines: string[] = []
+  const unchanged = outcome.priceInventoryUnchanged
+  const unchangedText = unchanged ? `${unchanged.price && unchanged.stock ? 'fiyat ve stok' : unchanged.price ? 'fiyat' : 'stok'} zaten güncel, gönderilecek değişiklik yok` : ''
   if (!outcome.error) {
-    if (queuedText) lines.push(`${name}: ${queuedText}.`)
+    if (queuedText) lines.push(`${name}: ${queuedText}${unchangedText ? `; ${unchangedText}` : ''}.`)
+    else if (unchangedText) lines.push(`${name}: ${unchangedText}.`)
     else if (!familyUpdateFailed(outcome)) lines.push(`${name}: seçilen bilgilerden bu platforma gidecek olan yok; iş açılmadı.`)
   } else {
     lines.push(`${name}: ${queuedText ? `${queuedText}; ardından ` : ''}aktarım başlatılamadı — ${outcome.error}`)
@@ -288,7 +298,8 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
     lines.push(...outcome.updates.flatMap(marketplaceUpdateLines))
     refused ||= failed.length > 0
     const priceRefused = outcome.priceRefused ?? []
-    title = !started.length && (failed.length || priceRefused.length) ? (failed.length ? 'Aktarım Başlatılamadı' : 'Hiçbir Platforma Gönderilmedi') : failed.length || priceRefused.length ? 'Aktarım Kısmen Başladı' : 'Aktarım Başladı'
+    title = !started.length && (failed.length || priceRefused.length) ? (failed.length ? 'Aktarım Başlatılamadı' : 'Hiçbir Platforma Gönderilmedi') : failed.length || priceRefused.length ? 'Aktarım Kısmen Başladı'
+      : !started.length && outcome.updates.some(update => update.priceInventoryUnchanged) ? 'Gönderilecek Değişiklik Yok' : 'Aktarım Başladı'
   } else if (outcome.publishRequested) {
     for (const publication of outcome.publications) lines.push(...marketplacePublishLines(publication))
     for (const error of outcome.publicationErrors) lines.push(`${error.platformName}: gönderilmedi — ${error.message}`)
@@ -334,6 +345,7 @@ export function productSaveFeedback(outcome: ProductSaveOutcome): ProductSaveFee
     : outcome.publishRequested && outcome.publications.some(publication => publication.enqueuedCards > 0)
   if (sending) return { title, lines, kind: 'info', persistent: true }
   const nothingSent = outcome.publishRequested && !outcome.updates && outcome.publications.length > 0 && outcome.publications.every(publication => publication.enqueuedCards === 0)
+    || Boolean(outcome.updates?.some(update => update.priceInventoryUnchanged))
   const durationMs = nothingSent ? 8000 : lines.length > 1 ? 6000 : 3500
   return { title, lines, kind: nothingSent ? 'info' : 'success', persistent: false, durationMs }
 }

@@ -42,6 +42,24 @@ public static class DashboardIntegrationMatrix
     // superseded price push, a passive connection): those say nothing about the integration's health.
     private static readonly JobStatus[] Failed = [JobStatus.Dead, JobStatus.ManualReview, JobStatus.Blocked];
     private static readonly JobStatus[] Retrying = [JobStatus.RetryScheduled];
+    // A retry that only waits its turn is no sign of trouble (owner, 1 Dec 2026: Stok showed "Gecikiyor · Az önce" while a
+    // stock round waited for an order read). These are the codes a job is parked with without using an attempt
+    // (JobExecutionResult.Deferred, a quota rejection, a finished slice): the order-freshness gate (ORDER_READ_PENDING, at
+    // most OrderFreshnessGatePolicy.DefaultMaxWait), a busy lock (*_BUSY), the first sync still running, a Pazarama colour
+    // waiting its turn, a write conflict, quota (*_RATE_LIMITED, LOCAL_QUOTA_*, *_REPEAT_REQUEST_WAIT) and the panel's
+    // own circuit break (*_LOCAL_CIRCUIT_OPEN). The same job still waiting past NormalWaitBound is late after all.
+    // JobWaitingPolicy's codes (a marketplace still processing a batch or approval) stay out without a bound, as before.
+    public static readonly string[] NormalWaitCodes =
+    [
+        OrderFreshnessGatePolicy.WaitCode, JobExecutionResult.ContinueCode, "INITIAL_SYNC_PENDING", PazaramaFamilyOrder.WaitCode,
+        MarketplaceHub.Infrastructure.Jobs.JobConflictPolicy.ConcurrentUpdate, "LOCAL_QUOTA_BUSY", "LOCAL_QUOTA_WAIT", "REMOTE_RATE_LIMITED"
+    ];
+    public static readonly string[] NormalWaitSuffixes = ["_BUSY", "_RATE_LIMITED", "_LOCAL_QUOTA_WAIT", "_REPEAT_REQUEST_WAIT", LocalCircuitOpen.Suffix];
+    public static readonly TimeSpan NormalWaitBound = TimeSpan.FromMinutes(15);
+
+    public static bool IsNormalWait(string? code) =>
+        code is not null && (NormalWaitCodes.Contains(code, StringComparer.Ordinal) || NormalWaitSuffixes.Any(suffix => code.EndsWith(suffix, StringComparison.Ordinal)));
+
     public static readonly string[] PolicyBlockCodes = ["EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED", "PRICE_INVENTORY_SUPERSEDED", "CONNECTION_INACTIVE"];
 
     public static async Task<IReadOnlyList<DashboardIntegrationRowView>> QueryAsync(AppDbContext db, Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -79,7 +97,7 @@ public static class DashboardIntegrationMatrix
             foreach (var (key, types, staleAfter) in Kinds)
             {
                 var state = "off";
-                DateTimeOffset? cellSuccess = null, cellProblem = null;
+                DateTimeOffset? cellSuccess = null, cellProblem = null, cellNextAttempt = null;
                 foreach (var type in types.Distinct())
                 {
                     var success = successes.FirstOrDefault(x => x.ConnectionId == connection.Id && x.JobType == type)?.At;
@@ -90,10 +108,12 @@ public static class DashboardIntegrationMatrix
                     if (success is { } at && (cellSuccess is null || at > cellSuccess)) cellSuccess = at;
                     if (problem is not null && (cellProblem is null || problem.CreatedAt > cellProblem)) cellProblem = problem.CreatedAt;
                     if (problem is not null && Failed.Contains(problem.Status)) issue ??= JobErrorMessages.Display(problem.LastErrorCode, problem.LastErrorSummary);
+                    // The next try of a retry the cell shows (the earliest), for its title.
+                    if (problem?.NextAttemptAt is { } next && (cellNextAttempt is null || next < cellNextAttempt)) cellNextAttempt = next;
                     if (typeState == "bad" && (problem is null || !Failed.Contains(problem.Status))) silent = true;
                     state = Worst(state, typeState);
                 }
-                cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem);
+                cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem, cellNextAttempt);
             }
             if (issue is null && cells.Values.Any(x => x.State == "bad"))
                 issue = silent ? "Bazı akışlar beklenen sürenin iki katından uzun süredir çalışmadı." : "Bazı işlemler tamamlanamadı.";
@@ -169,7 +189,8 @@ public static class DashboardIntegrationMatrix
     };
 
     internal sealed record SuccessRow(Guid? ConnectionId, string JobType, DateTimeOffset At);
-    internal sealed record ProblemRow(Guid? ConnectionId, string JobType, JobStatus Status, DateTimeOffset CreatedAt, string? LastErrorSummary, string? LastErrorCode = null);
+    // NextAttemptAt: when a retrying job runs again (null for a failed one).
+    internal sealed record ProblemRow(Guid? ConnectionId, string JobType, JobStatus Status, DateTimeOffset CreatedAt, string? LastErrorSummary, string? LastErrorCode = null, DateTimeOffset? NextAttemptAt = null);
     internal sealed record PolicyRow(Guid ConnectionId, string ResourceType, int IntervalSeconds, bool Enabled, bool IdleBackoffEnabled, int? IdleIntervalSeconds);
 
     // A scheduled read folded into the same read already running (MarketplaceSyncExecutionLock.CoalescedCode) did
@@ -193,13 +214,19 @@ public static class DashboardIntegrationMatrix
         var policyCodes = PolicyBlockCodes;
         // A retry that only waits for the marketplace to finish what it accepted (a batch, an approval) is no problem.
         var waitingCodes = JobWaitingPolicy.Codes.ToArray();
+        // A normal wait (NormalWaitCodes) counts only once the same job has waited past NormalWaitBound since it was queued
+        // or last retried by hand (since is now less ProblemWindow).
+        var normalCodes = NormalWaitCodes;
+        var waitingSince = since + ProblemWindow - NormalWaitBound;
         var query = db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.CreatedAt >= since && jobTypes.Contains(x.JobType)
-                && (Failed.Contains(x.Status) || Retrying.Contains(x.Status) && (x.LastErrorCode == null || !waitingCodes.Contains(x.LastErrorCode)))
+                && (Failed.Contains(x.Status) || Retrying.Contains(x.Status) && (x.LastErrorCode == null || !waitingCodes.Contains(x.LastErrorCode)
+                    && !((normalCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_BUSY") || x.LastErrorCode.EndsWith("_RATE_LIMITED") || x.LastErrorCode.EndsWith("_LOCAL_QUOTA_WAIT")
+                        || x.LastErrorCode.EndsWith("_REPEAT_REQUEST_WAIT") || x.LastErrorCode.EndsWith(LocalCircuitOpen.Suffix)) && (x.RetriedAt ?? x.CreatedAt) > waitingSince)))
                 && !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && (policyCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_DISABLED"))));
         query = query.Where(x => !(Failed.Contains(x.Status) && db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt))));
         return query
             .GroupBy(x => new { x.ConnectionId, x.JobType })
-            .Select(g => g.OrderByDescending(x => x.CreatedAt).Select(x => new ProblemRow(x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.LastErrorSummary, x.LastErrorCode)).First());
+            .Select(g => g.OrderByDescending(x => x.CreatedAt).Select(x => new ProblemRow(x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.LastErrorSummary, x.LastErrorCode, x.Status == JobStatus.RetryScheduled ? x.AvailableAt : null)).First());
     }
 }

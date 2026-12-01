@@ -35,6 +35,9 @@ internal sealed partial class PriceStockService(
     private Task RecordIssue(Guid tenantId, string key, string code, string summary, CancellationToken cancellationToken) =>
         issues.RecordAsync(tenantId, key, code, summary, timeProvider.GetUtcNow(), cancellationToken);
 
+    private Task ResolveIssue(Guid tenantId, string key, CancellationToken cancellationToken) =>
+        issues.ResolveAsync(tenantId, key, timeProvider.GetUtcNow(), cancellationToken);
+
     // An offer the automatic send leaves out (PriceInventoryOfferIssues). One the owner marked "Sorun Yok" on the values the
     // send refuses now stays resolved and is only seen again, so the retention keeps the mark (OfferIssueNoProblem).
     private async Task RecordOfferIssue(Guid tenantId, Guid connectionId, Guid variantId, string code, string summary, CancellationToken cancellationToken)
@@ -126,11 +129,16 @@ internal sealed partial class PriceStockService(
             // order placed before it is taken off the panel stock before the absolute number goes out.
             var resend = payload.ResendVariantIds is { Count: > 0 } resendIds ? resendIds : null;
             if (resend is not null && await OrderFreshnessWaitAsync(tenantId, connectionId, job.Id, cancellationToken) is { } orderWait) return orderWait;
+            var jobComposer = new PriceInventoryComposer(db);
             var current = hepsiburadaStageManual
-                ? await new PriceInventoryComposer(db).BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
-                : await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong);
+                ? await jobComposer.BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
+                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong);
+            await RecordListingPendingAsync(tenantId, connectionId, jobComposer.ListingPendingSkus, payload.VariantId is null && payload.ProductId is null && resend is null, cancellationToken);
             if (!current.Succeeded)
             {
+                // Everything left out waits for its Hepsiburada listing: the job says so instead of a plain success.
+                if (current.Error!.Code == "NO_EXTERNAL_CHANGES" && jobComposer.ListingPendingSkus.Count > 0)
+                    return JobExecutionResult.SuccessWithNote("HEPSIBURADA_LISTING_PENDING", ListingPendingNote(jobComposer.ListingPendingSkus));
                 if (current.Error!.Code == "NO_EXTERNAL_CHANGES") return JobExecutionResult.Success();
                 if (current.Error.Code == "INVENTORY_REQUIRED")
                 {
@@ -699,6 +707,7 @@ internal sealed partial class PriceStockService(
 
         var composer = new PriceInventoryComposer(db);
         var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true);
+        await RecordListingPendingAsync(tenantId, connectionId, composer.ListingPendingSkus, wholeConnection: true, cancellationToken);
         if (!build.Succeeded)
         {
             var code = build.Error!.Code;
@@ -716,6 +725,19 @@ internal sealed partial class PriceStockService(
         // ReconciledAt is an observation watermark, not an enqueue timestamp. It is updated only when a remote catalog
         // read observes stock; a disabled, blocked, or merely queued write remains visible as stale until then.
         return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken);
+    }
+
+    // Variants a send left out because Hepsiburada has not shown their listing yet: one open issue per connection names
+    // them ("onay bekliyor"), resolved once a send leaves none out.
+    internal static string ListingPendingNote(IReadOnlyList<string> skus) =>
+        $"Hepsiburada: {skus.Count:N0} varyant onay bekliyor (ürün eşleşti, satış listesinde henüz yok); fiyat ve stok gönderilmedi: {string.Join(", ", skus.Distinct(StringComparer.Ordinal).Take(20))}.";
+
+    private async Task RecordListingPendingAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> skus, bool wholeConnection, CancellationToken cancellationToken)
+    {
+        var key = $"hepsiburada-listing-pending:{connectionId:N}";
+        if (skus.Count > 0) await RecordIssue(tenantId, key, "HEPSIBURADA_LISTING_PENDING", ListingPendingNote(skus), cancellationToken);
+        else if (wholeConnection && await db.OperationalIssues.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.DedupeKey == key && x.Status == IssueStatus.Open, cancellationToken))
+            await ResolveIssue(tenantId, key, cancellationToken);
     }
 
     // An automatic price/stock push of the connection that is queued, running or retrying.
