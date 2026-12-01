@@ -121,7 +121,15 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   the two are the same number (6275 + package number + check digit) on all 30 packages; for Aras Kargo they differ
   (5530000001: barcode 62200000000001, tracking 6520000000001). So the panel keeps it apart
   (`ShipmentPackage.CargoBarcode`, never `CargoTrackingNumber`), shows it on the order row only while no tracking number
-  exists, and labels/tracking links keep using the tracking number or package number.
+  exists, and tracking links keep using the tracking number. The panel's own cargo sticker (1 Dec 2026) scans the
+  tracking number, or the cargo barcode while none exists (live: hepsiJET barcode = tracking on 57/57 packages, Aras
+  3/3 differ). Hepsiburada's own label document (`.../labels`, read by the COMMON_LABEL job) is a separate path; none
+  has been read on live yet (0 `shipment_documents`).
+- Delivery address snapshot (1 Dec 2026, live key scan of 65 orders): `address` / `shippingAddressDetail` is the whole
+  address text ending "... district town city"; `town` is the ilçe (53/65 equal a Trendyol `district`), `district` the
+  mahalle; no `fullAddress`, `address1` or `neighborhood`. `OrderSnapshotReader.ListAddress` reads only the standard
+  keys, so the label rebuilds street, mahalle and ilçe from the detail's raw `shipmentAddressJson`
+  (`shipping-label-data.ts` `snapshotLabelAddress`).
 - Variants are separate listings grouped by `VaryantGroupID` ("Renk, Beden vb özelliklere göre ayrılan aynı ürünler
   için bu değerin aynı gönderilmesi gerekmektedir"): a new size or a new colour of a card already there is sent as new
   SKUs with the same group id and joins the group; each SKU carries its own images. Source: offline
