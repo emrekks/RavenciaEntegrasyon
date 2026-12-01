@@ -117,7 +117,7 @@ public sealed class ReactivationCatchUpPolicyTests
     {
         var connectionId = Guid.Parse("0196a1b2-0000-7000-8000-000000000001");
         Assert.Equal("/jobs?yon=yazma&statu=BLOCKED&aralik=tum&ara=CONNECTION_INACTIVE&platform=trendyol", ReactivationCatchUpPolicy.Href(connectionId, "TRENDYOL", 2));
-        Assert.Equal($"/integrations/{connectionId}", ReactivationCatchUpPolicy.Href(connectionId, "TRENDYOL", 0));
+        Assert.Equal($"/integrations?baglanti={connectionId}", ReactivationCatchUpPolicy.Href(connectionId, "TRENDYOL", 0));
         Assert.True(PanelNotificationPolicy.IsServerKey(ReactivationCatchUpPolicy.ClientKey(connectionId, 7)));
         Assert.Equal(7, ReactivationCatchUpNotice.VersionOf($"activation-bootstrap:{connectionId:N}:7:orders", connectionId));
         Assert.Equal(7, ReactivationCatchUpNotice.VersionOf($"activation-reads:{connectionId:N}:7:questions", connectionId));

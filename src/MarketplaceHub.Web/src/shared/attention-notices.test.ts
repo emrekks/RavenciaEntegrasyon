@@ -32,7 +32,7 @@ describe('background notices in the notification center', () => {
     expect(approval.details?.some(detail => detail.label === 'Son Deneme')).toBe(true)
     const cursor = entries.find(item => item.code === 'SYNC_CURSOR_FAILING')!
     expect(cursor.details?.find(detail => detail.label === 'Art Arda Hata')?.value).toBe('3')
-    expect(cursor.href).toBe('/integrations/c1')
+    expect(cursor.href).toBe('/integrations?baglanti=c1&sekme=akis')
   })
 
   it('updates the same streak in place, raises a new revision again and clears a notice that is no longer listed', () => {
