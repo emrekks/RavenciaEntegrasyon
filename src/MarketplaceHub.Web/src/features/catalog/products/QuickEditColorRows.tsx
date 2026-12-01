@@ -30,21 +30,24 @@ export function buildMatrix<T>(items: readonly T[], colorKeyOf: (item: T) => str
 // label column as wide as the longest size label, then a box (76 px); each size sits in the same column in every row. The
 // window opens wide enough for all sizes on one line (up to the screen less 32 px); when they do not fit, the rows wrap at
 // the same column everywhere.
-export function colorRowsLayout(rows: readonly MatrixLine[], sizes: readonly string[]) {
+export function colorRowsLayout(rows: readonly MatrixLine[], sizes: readonly string[], barcodeChars = 0) {
   const colorPx = Math.min(168, Math.max(96, Math.max(0, ...rows.map(row => row.label.length)) * 7.5 + 46))
   const labelPx = Math.max(24, Math.max(0, ...sizes.map(size => size.length)) * 8 + 6)
-  const cellPx = labelPx + 22 + 6 + 76
+  // The barcode line under a pair (10 px monospace, about 6.2 px a character) is shown whole: a long one widens every cell.
+  const cellPx = Math.max(labelPx + 22 + 6 + 76, Math.ceil(barcodeChars * 6.2) + 2)
   // colour column + 18 gap + cells with 12 gaps + the row, list, section and body paddings
   const windowPx = Math.ceil(colorPx + 18 + sizes.length * cellPx + Math.max(0, sizes.length - 1) * 16 + 140)
   return { colorPx, labelPx, cellPx, windowPx }
 }
 
-export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, selected, onSelect, renderCell, caption, head, band, bandKey }: {
+export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, barcodeOf, selected, onSelect, renderCell, caption, head, band, bandKey }: {
   rows: readonly MatrixLine[]
   sizes: readonly string[]
   cells: ReadonlyMap<string, T[]>
   idOf: (item: T) => string
   labelOf: (item: T) => string
+  // The barcode shown under each variant (marketplaces match on it); empty reads "Barkod Yok".
+  barcodeOf?: (item: T) => string | null | undefined
   selected: ReadonlySet<string>
   onSelect: (ids: string[], checked: boolean) => void
   renderCell: (item: T, position: MatrixPosition) => ReactNode
@@ -92,7 +95,8 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, selec
     element.addEventListener('focusin', reveal)
     return () => { element.removeEventListener('keydown', move); element.removeEventListener('focusin', reveal) }
   }, [rowCount, sizeCount])
-  const layout = colorRowsLayout(rows, sizes)
+  const barcodeChars = barcodeOf ? Math.max(0, ...[...cells.values()].flat().map(item => (barcodeOf(item) ?? '').length)) : 0
+  const layout = colorRowsLayout(rows, sizes, barcodeChars)
   return <div className="rr-cr" style={{ '--cr-color': `${layout.colorPx}px`, '--cr-label': `${layout.labelPx}px`, '--cr-cell': `${layout.cellPx}px` } as CSSProperties}>
     <div className="rr-cr-picker">
     {head}
@@ -120,6 +124,7 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, selec
             return <div className={`rr-cr-pair${on ? ' rr-on' : ''}`} key={idOf(item)}>
               <label className="rr-cr-size" title={`${labelOf(item)} varyantını seç`}><input type="checkbox" className="rr-cb rr-cr-tick" checked={on} aria-label={`${labelOf(item)} varyantını seç`} onChange={event => onSelect([idOf(item)], event.currentTarget.checked)} /><span>{size}</span></label>
               {renderCell(item, { row: rowIndex, col: colIndex })}
+              {barcodeOf && <BarcodeLine value={barcodeOf(item)} />}
             </div>
           }) : [<span className="rr-cr-gap" key={`gap-${size}`} aria-hidden="true" />] })}</div>
         </div>
@@ -127,6 +132,10 @@ export function QuickEditColorRows<T>({ rows, sizes, cells, idOf, labelOf, selec
       </div>
     </div>
   </div>
+}
+
+function BarcodeLine({ value }: { value: string | null | undefined }) {
+  return value ? <small className="rr-cr-bc" title={`Barkod: ${value}`}>{value}</small> : <small className="rr-cr-bc rr-cr-bc-none">Barkod Yok</small>
 }
 
 function Tick({ id, checked, mixed = false, round = false, tick = false, label, disabled = false, onChange }: { id?: string; checked: boolean; mixed?: boolean; round?: boolean; tick?: boolean; label: string; disabled?: boolean; onChange: (checked: boolean) => void }) {

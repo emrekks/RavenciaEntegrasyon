@@ -6,6 +6,7 @@
 //   SCROLL  a page wider than the window (horizontal scroll);
 //   EMPTY   a tab that rendered no report body;
 //   CLIP    a metric value, its second line or a strip figure cut off (wider than its box or past its row's edge);
+//   KPIHEIGHT  KPI boxes of more than one height on a tab (Genel Bakış apart);
 //   KPIBAND  a row of KPI boxes whose fullest box has a dead band under its content; LABEL  a KPI box's label on two lines or cut.
 // Pass widths as window.__reportsAuditWidths (e.g. [1000, 1100, 1200, 1280, 1366, 1440, 375]) to check others.
 // An empty findings list means the layout follows the spacing rules.
@@ -66,6 +67,9 @@ window.__reportsAudit = { done: false, findings: [] };
         if (Math.min(...slack) > 24) findings.push(`KPIBAND ${where} ${strip.getAttribute('aria-label')}: ${Math.round(Math.min(...slack))}px empty under the fullest box`)
       }
     }
+    // One tab, one KPI card height (owner, 1 Dec 2026), Genel Bakış's locked cards apart.
+    const kpiHeights = [...new Set([...body.querySelectorAll('.reports-kpis > div')].filter(item => !item.closest('.reports-overview')).map(item => Math.round(item.getBoundingClientRect().height)))]
+    if (kpiHeights.length > 1) findings.push(`KPIHEIGHT ${where}: ${kpiHeights.join(', ')}px`)
     for (const label of body.querySelectorAll('.reports-kpis .reports-kpi-label'))
       if (label.getBoundingClientRect().height > 40 || label.scrollWidth > label.clientWidth + 1) findings.push(`LABEL ${where}: "${label.textContent}" wraps or is cut`)
     frame.remove()

@@ -115,10 +115,11 @@ public static class MarketplaceComparisonFields
         _ => field
     };
 
-    // Trendyol first (owner, 1 Dec 2026: "önce Trendyol kusursuz"). The other marketplaces' reads carry the stock too
-    // (Hepsiburada availableStock, n11 quantity, Pazarama stockCount, PTT AVM Miktar, Shopify inventoryQuantity) and follow.
+    // The stock on every marketplace, each through its own catalog read: Trendyol quantity, Hepsiburada availableStock,
+    // n11 quantity, Pazarama stockCount, PTT AVM Miktar (a model's variants their own Quantity), Shopify inventoryQuantity
+    // (a total of every location: unreadable unless the read names a single level).
     public static bool Available(string? platformCode, string field) =>
-        field == Stock && platformCode == "TRENDYOL";
+        field == Stock && platformCode is "TRENDYOL" or "HEPSIBURADA" or "N11" or "PAZARAMA" or "PTTAVM" or "SHOPIFY";
 
     public const string UnavailableText = "Bu pazaryeri bu alan için henüz karşılaştırılamıyor.";
 }
@@ -168,6 +169,8 @@ public static class MarketplaceComparisonNotes
     public const string OnSaleNotInPanel = "Pazaryerinde satışta, panelde yok";
     public const string MarketplaceFulfilled = "Stok pazaryeri deposunda";
     public const string MultiLocation = "Pazaryerinde birden çok stok konumu var";
+    public const string ShopifyLocationUnknown = "Shopify okuması konum başına stok vermiyor; gönderimin yazdığı tek konum doğrulanamadı";
+    public const string HepsiburadaLinkUnverified = "Hepsiburada eşleşmesinde doğrulanmış merchantSku/hbSku yok: stok gönderimi bu ilanı atlıyor";
     public const string Ambiguous = "Birden çok panel varyantına uyuyor";
     public const string Duplicate = "Aynı varyantın ikinci ilanı";
     public const string NoLink = "Panelde eşleşen varyant yok";

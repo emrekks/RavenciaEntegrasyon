@@ -95,11 +95,15 @@
   backdrop-filter: none;
 }
 
-/* Temel Ürün Bilgileri and Fiyat, Stok ve Vergi each end at their own content (owner rule: cards take their content
-   height); since the description has its own card (29 Nov 2026) a stretched left card only showed empty space. */
+/* Temel Ürün Bilgileri and Fiyat, Stok ve Vergi are one height while they sit side by side (owner, 1 Dec 2026): the
+   shorter card stretches to the taller one and spreads its field rows evenly, so no empty band is left at the bottom.
+   Stacked (up to 1200 px) each card keeps its content height. */
 .app-shell.stitch-shell main .product-top-layout {
-  align-items: start;
+  align-items: stretch;
 }
+
+.app-shell.stitch-shell main .product-top-layout > .product-basics-card { display: flex; flex-direction: column; }
+.app-shell.stitch-shell main .product-basics-card > .product-basics-grid { flex: 1 1 auto; align-content: space-between; }
 
 .app-shell.stitch-shell main .product-top-layout > .product-basics-card,
 .app-shell.stitch-shell main .product-top-sidebar > .product-pricing-card {
@@ -114,9 +118,13 @@
   box-shadow: none;
   box-sizing: border-box;
   width: 100%;
-  height: 220px;
+  /* The same box as the visual editor (.rich-text-canvas: 220 px at least, then as tall as its text, same padding), so
+     switching Görsel / HTML never changes the editor's size; RichTextEditor sizes it by hand where field-sizing is missing. */
+  height: auto;
+  field-sizing: content;
   min-height: 220px;
   max-height: none;
+  padding: var(--rv-space-4);
   resize: none;
   overflow: auto;
   font: inherit;

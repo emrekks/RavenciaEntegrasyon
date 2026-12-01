@@ -5706,10 +5706,13 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 </path>
 </svg>
 </button>
-<button type="button" class="rr-on" data-of="12" aria-current="page">1</button>
+<button type="button" class="rr-on" data-of="12" data-edge="" aria-current="page" aria-label="Sayfa 1, ilk sayfa">1</button>
 <button type="button">2</button>
+<button type="button">3</button>
+<button type="button">4</button>
+<button type="button">5</button>
 <span class="rr-pages-gap" aria-hidden="true">…</span>
-<button type="button">12</button>
+<button type="button" data-edge="" aria-label="Sayfa 12, son sayfa">12</button>
 <button type="button" aria-label="Sonraki">
 <svg class="ui-icon ui-icon-chevronRight" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <path d="m9 5 7 7-7 7">

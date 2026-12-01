@@ -10,6 +10,7 @@ import { marketplacePlatformLabel } from '../../marketplace-platform-support'
 import { formatPackageLabel } from '../../../../shared/package-label'
 import { labelPersonalData, loadOrderLabelDetails, type OrderLabelDetail } from '../shipping-label-data'
 import { recordShippingLabelsPrinted } from '../label-printed'
+import { labelCargoNumber } from '../cargo-number'
 import { Connection, Order, OrderAddress, Shipment, displayOrderNumber, orderDisplayShipment } from '../../shared'
 import { queryKeys } from '../../../../shared/api/query-keys'
 import { isPendingAction, addressDataText, customerDisplayName, canChangeOrderCargo, RrHintCheck } from './order-page-helpers'
@@ -89,7 +90,8 @@ export function ShippingLabelModal({ item, settings, format, onClose, onPrinted,
   const detail = suppliedDetail ?? detailQuery.data
   const personal = labelPersonalData(item, detail)
   const shipment = orderDisplayShipment(item)
-  const trackingNumber = shipment?.cargoTrackingNumber ?? item.cargoTrackingNumber ?? ''
+  // The tracking number, or before it comes the hepsiJET cargo barcode (cargo-number.ts labelCargoNumber).
+  const trackingNumber = labelCargoNumber(shipment, item.cargoTrackingNumber, item.cargoProviderName) ?? ''
   const packageNumber = formatPackageLabel(shipment?.externalPackageId) ?? ''
   const values: ShippingLabelValues = {
     trackingNumber,
@@ -133,7 +135,7 @@ export function ShippingLabelBatchModal({ items, settings, format, onClose, onPr
   return <RrModal crumb="Toplu Yazdırma" title="Kargo Stickerlarını Yazdır" desc={`${items.length} etiket · Takip numarası bulunan seçili paketler`} size="md" layerClass="shipping-label-backdrop" modalClass={`shipping-label-modal shipping-label-batch-modal format-${format}`} onClose={onClose} foot={<><span className="rr-note">{details.data ? `${items.length} etiket yazdırılmaya hazır.` : details.isError ? 'Alıcı bilgileri alınamadı.' : 'Alıcı bilgileri yükleniyor…'}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={!details.data} onClick={printLabels}><RrIcon name="print" />Yazdır</button></>}>
     <style>{shippingLabelPageCss(format, settings)}</style>
     {details.isError && <RrError error={details.error} onRetry={() => void details.refetch()} />}
-    <div className="rr-sum rr-screen-only">{items.map(item => { const shipment = orderDisplayShipment(item); return <div key={item.id}><RrLogo code={item.platformCode} /><span>{displayOrderNumber(item.orderNumber)} · {customerDisplayName(item)}<small>{cargoLabel(shipment?.cargoProviderName ?? item.cargoProviderName)} · {shipment?.cargoTrackingNumber ?? item.cargoTrackingNumber ?? '—'}</small></span><RrBadge label={item.labelPrintedAt || (['a4', 'sticker'] as ShippingLabelFormat[]).some(value => printedHere.has(printedShippingLabelKey(item.id, value))) ? 'Yazdırıldı' : 'Bekliyor'} glyph={undefined} /></div> })}</div>
+    <div className="rr-sum rr-screen-only">{items.map(item => { const shipment = orderDisplayShipment(item); return <div key={item.id}><RrLogo code={item.platformCode} /><span>{displayOrderNumber(item.orderNumber)} · {customerDisplayName(item)}<small>{cargoLabel(shipment?.cargoProviderName ?? item.cargoProviderName)} · {labelCargoNumber(shipment, item.cargoTrackingNumber, item.cargoProviderName) ?? '—'}</small></span><RrBadge label={item.labelPrintedAt || (['a4', 'sticker'] as ShippingLabelFormat[]).some(value => printedHere.has(printedShippingLabelKey(item.id, value))) ? 'Yazdırıldı' : 'Bekliyor'} glyph={undefined} /></div> })}</div>
     {details.data && <div className="shipping-label-batch-preview rr-print-only">{batchPages.pages.map((page, index) => <div key={index} className="shipping-label-page" style={{ '--labels-across': batchPages.across } as CSSProperties}>{page.map(item => <ShippingLabelModal key={item.id} item={item} settings={settings} format={format} onClose={onClose} inline detail={details.data.get(item.id)} />)}</div>)}</div>}
   </RrModal>
 }
