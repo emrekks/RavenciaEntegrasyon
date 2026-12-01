@@ -326,6 +326,23 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   yok …, gönderilmez", `familyUpdateReach`); after Gönder the result toast names them from the server's answer
   (`updateSkippedVariantLines`), as does the bulk update.
 
+## Product update result (ticket-api status, 1 Dec 2026)
+- `GET /ticket-api/api/integrator/status/{trackingId}?version=1&page&size` ("Ürün Güncelleme Talep Durumu Sorgulama",
+  operationId getTicketProductsStatusByTrackingId, offline `hepsiburada-api-son.md` :2912) answers
+  `PageResponseIntegratorImportStatusDto`: the page fields, then `data[]` groups `{merchantId, items[]}`; each item
+  `{hbSku, message, productStatus COMPLETED | UNCOMPLETED, updateResults[] {fieldName NAME | DESCRIPTION | KDV | BARCODE |
+  IS_CUSTOMIZABLE | BRAND | DESI | WARRANTY_PERIOD | MEDIA | ATTRIBUTE, fieldResult APPROVED | REJECTED | IN_PROGRESS |
+  PARTIAL_APPROVED, rejectReason, attributes[] {attributeId, displayName, rejectReason, attributeType, fieldResult}}}`
+  (schemas :3148-3300). No merchantSku and no importStatus; the docs give no prose for COMPLETED / UNCOMPLETED.
+- Until 1 Dec 2026 this answer was read with the product import parser (flat ImportStatusDTO lines), so no update ever
+  settled: live, the 5 jobs of 30 Nov stopped earlier on the payload check, and all 7 RYP003T jobs of 1 Dec ended
+  HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID ("satır alanları: merchantId,items").
+- Read since (`HepsiburadaJsonMapper.ProductUpdateStatus`, per hbSku, matched to the variant by its HB code link): a
+  REJECTED field refuses that variant's update with its rejectReason (attribute reasons too); a field IN_PROGRESS or the
+  item UNCOMPLETED is in Hepsiburada's review (accepted, followed by the approval check); COMPLETED with every field
+  APPROVED or PARTIAL_APPROVED is applied. No hbSku, another productStatus, COMPLETED without field results or an unknown
+  fieldResult is a contract error (manual review); an empty data list is no answer yet. Pages run to `last`.
+
 ## Import status line without productStatus (1 Dec 2026)
 - `GET api/products/status/{trackingId}` lines (`ImportStatusDTO`) carry `importStatus` per line, enum PROCESSING |
   SUCCESS | FAILED ("Dosyanın işleme durumundaki statüsüdür"), `importMessages[] {severity INFORMATION|WARNING|ERROR,
