@@ -740,26 +740,9 @@ public sealed partial class InvoicingBillingService(
 
     private sealed record ReturnDocumentNote(string Summary, bool Open);
 
-    // The orders (of the given ones) InvoiceNoInvoiceDuePolicy calls cancelled from their lines and packages: lines exist and
-    // none is still ordered, or no current package is left that is not cancelled. The order status is read on the row.
-    private async Task<HashSet<Guid>> NoInvoiceDueCancelledOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken)
-    {
-        if (orderIds.Length == 0) return [];
-        var everyLineCancelled = await db.Orders.AsNoTracking()
-            .Where(order => order.TenantId == tenantId && orderIds.Contains(order.Id)
-                && db.OrderLines.Any(line => line.TenantId == tenantId && line.OrderId == order.Id)
-                && !db.OrderLines.Any(line => line.TenantId == tenantId && line.OrderId == order.Id && line.OrderedQuantity - line.CancelledQuantity > 0))
-            .Select(order => order.Id)
-            .ToListAsync(cancellationToken);
-        var withActivePackage = await MarketplaceSalesService.CurrentShipmentPackages(db)
-            .Where(package => package.TenantId == tenantId && orderIds.Contains(package.OrderId) && package.Status != ShipmentPackageStatus.Cancelled)
-            .Select(package => package.OrderId)
-            .Distinct()
-            .ToListAsync(cancellationToken);
-        var result = everyLineCancelled.ToHashSet();
-        result.UnionWith(orderIds.Except(withActivePackage));
-        return result;
-    }
+    // The orders (of the given ones) InvoiceNoInvoiceDuePolicy calls cancelled from their lines and packages.
+    private Task<HashSet<Guid>> NoInvoiceDueCancelledOrderIdsAsync(Guid tenantId, Guid[] orderIds, CancellationToken cancellationToken) =>
+        InvoiceNoInvoiceDueReader.CancelledOrderIdsAsync(db, tenantId, orderIds, cancellationToken);
 
     // InvoiceNoInvoiceDuePolicy for one workspace row: what the order says, then whether anything was issued for it.
     private static NoInvoiceDueKind WorkspaceNoInvoiceDue(WorkspacePackageProjection package, WorkspaceOrderProjection order, WorkspaceInvoiceProjection? invoice,

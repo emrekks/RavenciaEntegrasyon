@@ -459,9 +459,8 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
                 Assert.Equal(InvoiceSaleReturnPolicy.FullyReturnedCode, submit.Error?.Code);
                 Assert.Equal("Tüm ürünler iade edildi, fatura kesilmez.", submit.Error?.Message);
                 // Owner, 1 Dec 2026: the automatic paths never record an acknowledgement, so the job's last check keeps
-                // refusing it; the stored refusal is no problem for the bell or İncelenecekler (the order needs no invoice).
+                // refusing it.
                 Assert.Null(invoice.NoInvoiceDueAcknowledgedAt);
-                Assert.Null(InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, InvoiceSaleReturnPolicy.FullyReturnedCode, null, 0, null));
             }
             // Only the owner's "Yine de Kes" stored on the invoice lets it through, for the whole sale it was approved for.
             await using (var db = fixture.CreateContext())

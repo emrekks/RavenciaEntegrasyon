@@ -2,7 +2,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { noInvoiceDueWarning, pendingNoInvoiceDue } from './invoice-no-invoice-due'
+import { pendingNoInvoiceDue } from './invoice-no-invoice-due'
+import { noInvoiceDueWarning } from './InvoiceNoInvoiceDueWarning'
 
 // Owner, 1 Dec 2026: "Faturayı da kestirmeden önce uyarsın: iptale keseceksiniz, kesilmesi gerekmez vs. diye."
 type Target = { orderId: string; packageId: string; providerConnectionId: string; acknowledgeNoInvoiceDue?: boolean }
@@ -112,6 +113,8 @@ describe('Bu Sipariş İçin Fatura Gerekmiyor', () => {
     expect(document.body.textContent).toContain('Seçilen 3 siparişten 2 tanesi için satış faturası kesilmesi gerekmez')
     expect(button('Bunları Atla ve Diğerlerini Kes')?.hasAttribute('data-autofocus')).toBe(true)
     expect(button('Hepsini Kes')).toBeDefined()
+    // Three choices stack full width on a phone (responsive.css rv-modal-stacked).
+    expect(document.body.querySelector('.rv-modal.rv-modal-stacked')).not.toBeNull()
     await act(async () => { button('Bunları Atla ve Diğerlerini Kes')!.click() })
     await settle()
     expect(document.body.textContent).not.toContain('#TY-RET')

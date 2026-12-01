@@ -105,11 +105,10 @@ public static class InvoiceProblemNoticePolicy
     public static State? Classify(InvoiceStatus status, string? lastErrorCode, string? externalReference, int deliveryRetryAttempts, DateTimeOffset? deliveryRetryNextAt, bool provenNotIssued)
     {
         var issued = !string.IsNullOrWhiteSpace(externalReference);
-        // Owner's rule of 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): an invoice stopped before issuing because every unit of its
-        // order was cancelled or returned is no problem: the order needs no sale invoice (Faturalar › İptal ve İade).
-        if (!issued && InvoiceNoInvoiceDuePolicy.IsNoInvoiceDueCode(lastErrorCode)
-            && status is InvoiceStatus.ManualReview or InvoiceStatus.Rejected or InvoiceStatus.ValidationFailed or InvoiceStatus.Submitting)
-            return null;
+        // An invoice stopped because every unit of its order was cancelled or returned (InvoiceNoInvoiceDuePolicy codes) is a
+        // proven refusal here like any other. It is silent only while its order still needs no invoice, which the order's
+        // current data decides, never the code alone (a split package not read yet looks cancelled for a while): the
+        // Faturalar row (WorkspaceReviewReason) and the bell (InvoiceProblemNotices) read that.
         switch (status)
         {
             case InvoiceStatus.AdjustmentRequired:

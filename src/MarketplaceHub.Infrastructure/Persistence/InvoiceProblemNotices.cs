@@ -48,7 +48,7 @@ internal static class InvoiceProblemNotices
     // person watching sees it on screen). RowMarkPackageId: a package whose marketplace or hand-set invoice state changed
     // (InvoiceId is empty then). Both end the owner's review mark of that occurrence (InvoiceReviewPolicy).
     internal sealed record Change(Guid TenantId, Guid InvoiceId, Guid OrderId, State? Raise, InvoiceStatus Status, string? LastErrorCode, string? ExternalReference, IReadOnlyList<(State State, InvoiceProblemNoticePolicy.Closing Closing)> Close,
-        bool EnteredProblem = false, Guid? RowMarkPackageId = null);
+        bool EnteredProblem = false, Guid? RowMarkPackageId = null, Guid? RecheckOrderId = null);
 
     // The stored code proves the provider created nothing (the same two rules the panel's resend gates read).
     internal static bool ProvenNotIssued(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
@@ -104,6 +104,18 @@ internal static class InvoiceProblemNotices
             }
             if (raise is null && !entered && close.Count == 0) continue;
             (changes ??= []).Add(new Change(invoice.TenantId, invoice.Id, invoice.OrderId, raise, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, close, entered));
+        }
+        // A package added or moved, or an order's status moved, can end "this order needs no invoice" (InvoiceNoInvoiceDuePolicy):
+        // an invoice that was stopped for it becomes a problem again and is announced then (RecheckNoInvoiceDueAsync).
+        foreach (var entry in tracker.Entries<ShipmentPackage>())
+        {
+            if (entry.State == EntityState.Added || entry.State == EntityState.Modified && entry.Property(x => x.Status).IsModified)
+                (changes ??= []).Add(new Change(entry.Entity.TenantId, Guid.Empty, Guid.Empty, null, default, null, null, [], RecheckOrderId: entry.Entity.OrderId));
+        }
+        foreach (var entry in tracker.Entries<Order>())
+        {
+            if (entry.State == EntityState.Modified && entry.Property(x => x.DerivedStatus).IsModified)
+                (changes ??= []).Add(new Change(entry.Entity.TenantId, Guid.Empty, Guid.Empty, null, default, null, null, [], RecheckOrderId: entry.Entity.Id));
         }
         foreach (var entry in tracker.Entries<ShipmentPackage>())
         {
@@ -167,12 +179,54 @@ internal static class InvoiceProblemNotices
     // Writes the notices of a save that stood. Never throws: a failure costs the notice, not the invoice flow.
     internal static async Task RecordAsync(AppDbContext db, IReadOnlyList<Change> changes)
     {
-        foreach (var change in changes)
+        foreach (var given in changes)
         {
+            if (given.RecheckOrderId is not null) continue;
+            var change = given;
+            // Owner's rule of 1 Dec 2026: an invoice stopped because its order needs no invoice rings no bell while the order's
+            // current data still says so (InvoiceNoInvoiceDuePolicy); the code alone never silences it.
+            if (change.Raise == State.CreationRefused && InvoiceNoInvoiceDuePolicy.IsNoInvoiceDueCode(change.LastErrorCode)
+                && await NeedsNoInvoiceAsync(db, change.TenantId, change.OrderId))
+                change = change with { Raise = null };
             // The mark first and on its own: a notice that cannot be written never keeps a stale mark hiding the row.
             if (change.EnteredProblem || change.RowMarkPackageId is not null) await GuardedAsync(db, () => ExpireReviewMarksAsync(db, change));
             if (change.InvoiceId != Guid.Empty) await GuardedAsync(db, () => RecordOneAsync(db, change));
         }
+        foreach (var tenant in changes.Where(change => change.RecheckOrderId is not null).GroupBy(change => change.TenantId))
+            await GuardedAsync(db, () => RecheckNoInvoiceDueAsync(db, tenant.Key, tenant.Select(change => change.RecheckOrderId!.Value).Distinct().ToArray()));
+    }
+
+    private static async Task<bool> NeedsNoInvoiceAsync(AppDbContext db, Guid tenantId, Guid orderId)
+    {
+        try
+        {
+            var kinds = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, [orderId], CancellationToken.None);
+            return kinds.GetValueOrDefault(orderId) != NoInvoiceDueKind.None;
+        }
+        catch (Exception) { return false; }
+    }
+
+    // The orders whose packages or status just changed: an invoice of theirs stopped as "no invoice needed" whose order now
+    // needs one again is a new occurrence of its refusal (a notice, and the row is back in İncelenecekler by itself). Most
+    // saves touch orders without such an invoice: one read finds the few that have one.
+    private static async Task RecheckNoInvoiceDueAsync(AppDbContext db, Guid tenantId, Guid[] orderIds)
+    {
+        string[] codes = [InvoiceNoInvoiceDuePolicy.ReturnedCode, InvoiceNoInvoiceDuePolicy.CancelledCode];
+        var stopped = (await db.Invoices.AsNoTracking()
+                .Where(invoice => invoice.TenantId == tenantId && orderIds.Contains(invoice.OrderId) && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null)
+                .OrderByDescending(invoice => invoice.CreatedAt)
+                .Select(invoice => new { invoice.Id, invoice.OrderId, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt })
+                .ToListAsync(CancellationToken.None))
+            .GroupBy(invoice => invoice.OrderId).Select(group => group.First())
+            .Where(invoice => invoice.LastErrorCode is { } code && codes.Contains(code)
+                && StateOf(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt) == State.CreationRefused)
+            .ToList();
+        if (stopped.Count == 0) return;
+        var kinds = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, stopped.Select(invoice => invoice.OrderId).ToArray(), CancellationToken.None);
+        var raised = stopped.Where(invoice => kinds.GetValueOrDefault(invoice.OrderId) == NoInvoiceDueKind.None)
+            .Select(invoice => new Change(tenantId, invoice.Id, invoice.OrderId, State.CreationRefused, invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, [], EnteredProblem: true))
+            .ToList();
+        if (raised.Count > 0) await RecordAsync(db, raised);
     }
 
     private static async Task GuardedAsync(AppDbContext db, Func<Task> write)

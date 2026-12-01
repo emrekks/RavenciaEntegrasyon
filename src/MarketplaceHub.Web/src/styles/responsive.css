@@ -31,6 +31,9 @@
   html body :is(.rv-modal, .workspace-modal) > header { padding: 14px 16px; }
   html body :is(.rv-modal, .workspace-modal) > footer { flex-wrap: wrap; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
   html body :is(.rv-modal, .workspace-modal) > footer > button { flex: 1 1 0; min-height: 44px; }
+  /* A window with three or more choices stacks them full width, the main one on top (rv-modal-stacked). */
+  html body .rv-modal.rv-modal-stacked > footer { flex-direction: column-reverse; flex-wrap: nowrap; }
+  html body .rv-modal.rv-modal-stacked > footer > button { flex: none; width: 100%; }
   html body .rv-drawer { width: 100%; max-width: none; }
 }
 

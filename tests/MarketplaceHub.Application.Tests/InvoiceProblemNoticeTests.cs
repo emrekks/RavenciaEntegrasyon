@@ -92,13 +92,9 @@ public sealed class InvoiceProblemNoticeTests
         Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.Rejected, null, "GIB2026000000001", true, false));
         Assert.Equal(NoInvoiceDueKind.None, InvoiceNoInvoiceDuePolicy.Kind(NoInvoiceDueKind.Returned, nothingIssued: false));
 
+        // The code alone silences nothing (review 1 Dec 2026): it is a proven refusal; the order's current data decides.
         foreach (var code in new[] { InvoiceNoInvoiceDuePolicy.ReturnedCode, InvoiceNoInvoiceDuePolicy.CancelledCode })
-        {
-            foreach (var status in new[] { InvoiceStatus.ManualReview, InvoiceStatus.Rejected, InvoiceStatus.ValidationFailed, InvoiceStatus.Submitting })
-                Assert.Null(InvoiceProblemNoticePolicy.Classify(status, code, null, 0, null, provenNotIssued: true));
-            // An issued invoice is never excused by the code.
-            Assert.NotNull(InvoiceProblemNoticePolicy.Classify(InvoiceStatus.ManualReview, code, "ref", 0, null, false));
-        }
+            Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, code, null, 0, null));
         Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNoticePolicy.Classify(InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, 0, null, true));
         // Plain Turkish refusals, no identifier in them.
         Assert.DoesNotMatch(@"\b[A-Z]{2,}_[A-Z0-9_]{3,}\b", InvoiceIssuePolicy.OrderFullyCancelled.Message);
@@ -821,7 +817,64 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 var draft = new Invoice { TenantId = seed.TenantId, OrderId = orderId, SequencePurpose = "SALE", InvoiceType = "EARSIVFATURA", Currency = "TRY", Note = "", IdempotencyKey = "x" };
                 Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledCode, (await InvoicePreIssueCheck.CheckAsync(check, draft, CancellationToken.None))?.Code);
             }
-            Assert.Null(InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, InvoiceNoInvoiceDuePolicy.CancelledCode, null, 0, null));
+        }
+        finally
+        {
+            await DeleteAsync(seed.TenantId);
+        }
+    }
+
+    // Review 1 Dec 2026: Trendyol splits a package and the new one is not read yet, so the last check finds the order fully
+    // cancelled and stops the approved invoice. That is silent only while the order still needs no invoice: once the new
+    // package arrives the refusal is a problem again (a bell notice, and the row is back in İncelenecekler, out of
+    // "İptal ve İade").
+    [PostgreSqlFact]
+    public async Task AStopForAnOrderThatLooksCancelledComesBackWhenTheSplitPackageArrives()
+    {
+        var seed = await SeedAsync("IPN-S", InvoiceStatus.Completed);
+        try
+        {
+            var invoiceId = await AddOrderAsync(seed, "IPN-S-SPLIT", InvoiceStatus.Ready, null, null, returnInvoiceId: true);
+            Guid orderId;
+            await using (var db = fixture.CreateContext())
+            {
+                orderId = await db.Invoices.Where(x => x.Id == invoiceId).Select(x => x.OrderId).SingleAsync();
+                db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, OrderId = orderId, ExternalLineId = "IPN-S-line", Sku = "SKU-S", Barcode = "BAR-S", TitleSnapshot = "Ürün", OrderedQuantity = 1, ShippedQuantity = 1, UnitPrice = 120m, VatRate = 20m, SourceSnapshotJson = "{}", RawStatus = "Delivered", Version = 1 });
+                // The split: the old package is cancelled, the new one is not read yet.
+                var old = await db.ShipmentPackages.SingleAsync(x => x.OrderId == orderId);
+                old.Status = ShipmentPackageStatus.Cancelled;
+                old.UpdatedAt = DateTimeOffset.UtcNow;
+                await db.SaveChangesAsync();
+            }
+            await using (var check = fixture.CreateContext())
+            {
+                var invoice = await check.Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId);
+                Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledCode, (await InvoicePreIssueCheck.CheckAsync(check, invoice, CancellationToken.None))?.Code);
+            }
+            // The job stores that refusal: no notice while the order looks cancelled; the row is in "İptal ve İade".
+            await MoveAsync(invoiceId, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceNoInvoiceDuePolicy.CancelledCode; });
+            Assert.Empty((await NoticesAsync(seed.TenantId)).Where(x => x.ClientKey.Contains(invoiceId.ToString("N"))));
+            async Task<InvoiceWorkspacePageView> Page(string tab)
+            {
+                await using var read = fixture.CreateContext();
+                return await Billing(read).WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: tab), CancellationToken.None);
+            }
+            Assert.Contains((await Page(InvoiceNoInvoiceDuePolicy.Tab)).Items, x => x.OrderNumber == "IPN-S-SPLIT" && x.NoInvoiceDue == "CANCELLED");
+            Assert.DoesNotContain((await Page("REVIEW")).Items, x => x.OrderNumber == "IPN-S-SPLIT");
+
+            // The new package of the split arrives: the order needs its invoice again.
+            await using (var db = fixture.CreateContext())
+            {
+                var now = DateTimeOffset.UtcNow;
+                db.ShipmentPackages.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.MarketplaceId, OrderId = orderId, ExternalPackageId = "IPN-S-SPLIT-pkg2", GrossAmount = 120m, NetAmount = 120m, CargoProviderExternalId = "YKMP", Status = ShipmentPackageStatus.Delivered, RawStatus = "Delivered", StatusOccurredAt = now, MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 });
+                await db.SaveChangesAsync();
+            }
+            var notice = Assert.Single((await NoticesAsync(seed.TenantId)).Where(x => x.ClientKey.Contains(invoiceId.ToString("N"))));
+            Assert.Equal($"{InvoiceProblemNoticePolicy.KeyStem(invoiceId, InvoiceProblemNoticePolicy.State.CreationRefused)}1", notice.ClientKey);
+            Assert.Equal("Fatura Oluşturulamadı", notice.Title);
+            var review = await Page("REVIEW");
+            Assert.Contains(review.Items, x => x.OrderNumber == "IPN-S-SPLIT" && x.ReviewReason == "creation-refused" && x.NoInvoiceDue is null);
+            Assert.DoesNotContain((await Page(InvoiceNoInvoiceDuePolicy.Tab)).Items, x => x.OrderNumber == "IPN-S-SPLIT");
         }
         finally
         {

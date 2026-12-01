@@ -1,7 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { hubApi, hubPoll } from '../../shared/api'
-import { Busy, CargoProviderIcon, ErrorBox, Modal, UiIcon, DialogSurface } from '../../shared/components'
+import { Busy, CargoProviderIcon, ErrorBox, UiIcon, DialogSurface } from '../../shared/components'
 import { productImageFallbackUrls, productImageThumbnailLookup } from '../marketplace/product-image-lookups'
 import { formatDate } from '../../shared/format-date'
 import { formatMoney } from '../../shared/format-money'
@@ -15,7 +15,7 @@ import { invoicePreviewSummary } from './invoice-preview-summary'
 import { invoiceEnvironmentLabel, invoiceTypeLabel, taxpayerStatusLabel } from './invoice-copy'
 import { personName } from '../../shared/person-name'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
-import { noInvoiceDueAcknowledgedText, noInvoiceDueWarning, pendingNoInvoiceDue, type NoInvoiceDueRow } from './invoice-no-invoice-due'
+import { noInvoiceDueAcknowledgedText, pendingNoInvoiceDue } from './invoice-no-invoice-due'
 
 export type InvoicePreviewTarget = { orderId: string; packageId: string; providerConnectionId: string }
 type PreviewLine = { description: string; sku: string | null; quantity: number; unit: string; vatRate: number; unitPrice: number; discountAmount: number; vatAmount: number; total: number }
@@ -73,21 +73,8 @@ const undeliveredText = (label: string, reason?: string) => `${label} nolu sipar
 const notCreatedText = (label: string, reason?: string) => `${label} nolu siparişin faturası oluşturulamadı: ${reason ?? noReason}`
 
 const identifier = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[,;:-]?\s*/gi
-// "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 1 Dec 2026): asked before the preview of an order whose units were all
-// cancelled or returned and that has no invoice. Alone: "Vazgeç" is the default; "Yine de Kes" (a returned order only) opens
-// the preview for the whole sale. In a selection: "Bunları Atla ve Diğerlerini Kes" is the default, "Hepsini Kes" keeps the
-// returned ones (a cancelled one cannot be invoiced), "Vazgeç" closes. Nothing is issued here: the preview still asks.
-function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onInvoiceAnyway }: { pending: NoInvoiceDueRow[]; total: number; onCancel: () => void; onSkip: () => void; onInvoiceAnyway: (orderIds: string[]) => void }) {
-  const warning = noInvoiceDueWarning(pending, total)
-  const single = total === 1
-  const skipFirst = !single && warning.others > 0
-  return <Modal open title={warning.title} className="invoice-confirm-modal" onClose={onCancel} footer={single
-    ? <>{warning.returnedIds.length > 0 && <button type="button" className="secondary" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Yine de Kes</button>}<button type="button" className="primary" data-autofocus onClick={onCancel}>Vazgeç</button></>
-    : <><button type="button" className="secondary" data-autofocus={skipFirst ? undefined : true} onClick={onCancel}>Vazgeç</button>{warning.returnedIds.length > 0 && <button type="button" className="secondary" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Hepsini Kes</button>}{skipFirst && <button type="button" className="primary" data-autofocus onClick={onSkip}>Bunları Atla ve Diğerlerini Kes</button>}</>}>
-    <p>{warning.text}</p>
-    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber} · {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
-  </Modal>
-}
+// "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 1 Dec 2026): its own chunk, loaded only when a preview names such an order.
+const NoInvoiceDueWarningModal = lazy(() => import('./InvoiceNoInvoiceDueWarning').then(module => ({ default: module.NoInvoiceDueWarningModal })))
 
 // Mirrors the fiscal payload: one street text (by the same field priority), then district, city, country and postal code.
 export function addressLines(json: string) {
@@ -248,9 +235,9 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   const internetSalesInfoLocked = previews.length > 0 && previews.every(item => item.existingInvoiceId !== null && item.nextAction !== 'SUBMIT_RETRY')
   // Every selected order lacks what the internet sale info needs: the option stays off, with the reason.
   const internetSalesInfoBlockedReason = previews.length > 0 && previews.every(item => item.internetSalesInfoBlockedReason) ? previews[0].internetSalesInfoBlockedReason ?? null : null
-  if (pendingWarning.length > 0) return <NoInvoiceDueWarningModal pending={pendingWarning} total={allPreviews.length} onCancel={onClose}
+  if (pendingWarning.length > 0) return <Suspense fallback={null}><NoInvoiceDueWarningModal pending={pendingWarning} total={allPreviews.length} onCancel={onClose}
     onSkip={() => { setSkipped(pendingWarning.map(item => item.orderId)); setAnswered(true) }}
-    onInvoiceAnyway={ids => { setAcknowledged(ids); setAnswered(true) }} />
+    onInvoiceAnyway={ids => { setAcknowledged(ids); setAnswered(true) }} /></Suspense>
   return <div className="invoice-detail-backdrop invoice-workspace-preview-backdrop" role="presentation" onMouseDown={onClose}>
     <DialogSurface as="section" onClose={onClose} className="workspace-modal invoice-detail-modal invoice-workspace-preview-modal" aria-labelledby="invoice-workspace-preview-title" onMouseDown={event => event.stopPropagation()}>
       <header className="invoice-detail-header"><div><p className="eyebrow">Salt Okunur Fatura Kontrolü</p><h2 id="invoice-workspace-preview-title">Fatura Oluşturma Önizlemesi</h2><p>Bilgileri kontrol edin; onayladığınızda fatura hemen kesilir ve sonuç bildirim olarak gelir.</p></div><button type="button" className="modal-close" onClick={onClose} aria-label="Önizlemeyi kapat"><UiIcon name="close" /></button></header>
