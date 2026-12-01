@@ -250,6 +250,119 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     [PostgreSqlFact]
+    public async Task A_listing_awaiting_approval_or_rejected_is_named_by_its_state_never_missing()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            // Missing's only listing was rejected; NoStock's waits for approval; Higher has a live listing beside a waiting one.
+            Remote(seed.Missing.Barcode!, 2m) with { IsPendingApproval = true, ApprovalStatus = "REJECTED", RejectionReason = "Görsel eksik" },
+            Remote(seed.NoStock.Barcode!, 1m) with { IsPendingApproval = true, ApprovalStatus = "PENDING_APPROVAL" },
+            RemoteCoded("WAIT-1", "SC-HIGHER", null, 5m) with { IsPendingApproval = true, ApprovalStatus = "PENDING_APPROVAL" },
+            Remote(seed.Higher.Barcode!, 2m), Remote(seed.Safety.Barcode!, 4m), Remote(seed.Lower.Barcode!, 3m)
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        Assert.Equal((MarketplaceComparisonOutcomes.NotApproved, "Reddedildi: Görsel eksik"), (rows.Single(x => x.VariantId == seed.Missing.Id).Outcome, rows.Single(x => x.VariantId == seed.Missing.Id).Note));
+        Assert.Equal((MarketplaceComparisonOutcomes.NotApproved, "Onay Bekliyor"), (rows.Single(x => x.VariantId == seed.NoStock.Id).Outcome, rows.Single(x => x.VariantId == seed.NoStock.Id).Note));
+        // The live listing is compared; the waiting one is neither a second listing nor a row of its own.
+        Assert.Equal(MarketplaceComparisonOutcomes.Different, Assert.Single(rows, x => x.VariantId == seed.Higher.Id).Outcome);
+        Assert.DoesNotContain(rows, x => x.Outcome == MarketplaceComparisonOutcomes.Missing);
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((2, (int?)0, 0), (comparison.NotApproved, comparison.Missing, comparison.SecondListing));
+        var groups = (await new MarketplaceComparisonService(check, clock).GroupsAsync(seed.Tenant.Id, runId, new MarketplaceComparisonRowQuery(), CancellationToken.None)).Value!;
+        Assert.Contains(groups.Models.SelectMany(model => model.Colours).SelectMany(colour => colour.Rows), row => row.VariantId == seed.Missing.Id && row.OutcomeLabel == "Pazaryerinde Onaylanmamış");
+    }
+
+    [PostgreSqlFact]
+    public async Task A_listing_read_again_later_in_the_run_is_not_its_own_second_listing()
+    {
+        var seed = await Seed("SHOPIFY");
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        static RemoteCatalogProduct WithLevel(RemoteCatalogProduct product, decimal stock) =>
+            product with { Variants = [product.Variants[0] with { StockQuantity = stock, InventoryLevels = [new("1", "Depo", stock, "{}")] }] };
+        // Shopify pages by update time: the Higher product was updated during the run and comes back on the last page.
+        var pages = new List<IReadOnlyList<RemoteCatalogProduct>>
+        {
+            new List<RemoteCatalogProduct> { WithLevel(Remote(seed.Higher.Barcode!, 2m), 2m), WithLevel(Remote(seed.Lower.Barcode!, 10m), 10m) },
+            new List<RemoteCatalogProduct> { WithLevel(Remote(seed.Higher.Barcode!, 7m), 7m) }
+        };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Pages = pages }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId && x.VariantId == seed.Higher.Id).ToListAsync();
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, "2"), (Assert.Single(rows).Outcome, rows[0].MarketplaceValue));
+    }
+
+    [PostgreSqlFact]
+    public async Task A_start_that_loses_the_race_keeps_the_earlier_results()
+    {
+        var seed = await Seed();
+        await using (var db = fixture.CreateContext())
+        {
+            for (var index = 0; index < MarketplaceComparisonPolicy.RunsKept; index++)
+                db.MarketplaceComparisonRuns.Add(new MarketplaceComparisonRun { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, BatchId = Guid.NewGuid(), Scope = MarketplaceComparisonPolicy.ScopeAll, Fields = MarketplaceComparisonFields.Stock, Status = MarketplaceComparisonStatuses.Completed, CreatedAt = Start.AddHours(-10 + index), Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        // Another start of the same connection saves its open run first (between this start's check and its save).
+        var rival = new BeforeSave(async () =>
+        {
+            await using var other = fixture.CreateContext();
+            other.MarketplaceComparisonRuns.Add(new MarketplaceComparisonRun { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ConnectionId = seed.Connection.Id, BatchId = Guid.NewGuid(), Scope = MarketplaceComparisonPolicy.ScopeAll, Fields = MarketplaceComparisonFields.Stock, Status = MarketplaceComparisonStatuses.Pending, CreatedAt = Start, Version = 1 });
+            await other.SaveChangesAsync();
+        }, entries => entries.Entries<MarketplaceComparisonRun>().Any(entry => entry.State == EntityState.Added));
+        await using (var db = fixture.CreateContextWith(rival))
+        {
+            var lost = await new MarketplaceComparisonService(db, new MovableClock(Start)).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], [MarketplaceComparisonFields.Stock]), "race", "test", CancellationToken.None);
+            Assert.Equal(("MARKETPLACE_COMPARISON_RUNNING", 409), (lost.Error!.Code, lost.Error.Status));
+        }
+        await using var check = fixture.CreateContext();
+        Assert.Equal(MarketplaceComparisonPolicy.RunsKept, await check.MarketplaceComparisonRuns.CountAsync(x => x.TenantId == seed.Tenant.Id && x.Status == MarketplaceComparisonStatuses.Completed));
+    }
+
+    [PostgreSqlFact]
+    public async Task Durdur_on_a_waiting_run_its_job_takes_meanwhile_sets_the_flag_instead_of_failing()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        // The job takes the run (Running, a new version) between Durdur's read and its save.
+        var job = new BeforeSave(async () =>
+        {
+            await using var other = fixture.CreateContext();
+            await other.MarketplaceComparisonRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, MarketplaceComparisonStatuses.Running).SetProperty(x => x.Version, x => x.Version + 1));
+        }, entries => entries.Entries<MarketplaceComparisonRun>().Any(entry => entry.State == EntityState.Modified));
+        await using (var db = fixture.CreateContextWith(job))
+        {
+            var cancelled = await new MarketplaceComparisonService(db, clock).CancelAsync(seed.Tenant.Id, runId, CancellationToken.None);
+            Assert.True(cancelled.Succeeded);
+            Assert.True(cancelled.Value!.CancelRequested);
+        }
+        await using var check = fixture.CreateContext();
+        var run = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((MarketplaceComparisonStatuses.Running, true), (run.Status, run.CancelRequested));
+    }
+
+    // Runs an action once, just before the first save whose tracked changes match.
+    private sealed class BeforeSave(Func<Task> action, Func<Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker, bool> when) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private bool done;
+
+        public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!done && eventData.Context is { } context && when(context.ChangeTracker))
+            {
+                done = true;
+                await action();
+            }
+            return result;
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task A_run_stopped_halfway_computes_no_missing_listings()
     {
         var seed = await Seed();

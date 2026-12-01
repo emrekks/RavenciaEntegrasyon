@@ -35395,7 +35395,8 @@
           "secondListing",
           "unmatched",
           "missing",
-          "onSale"
+          "onSale",
+          "notApproved"
         ],
         "type": "object",
         "properties": {
@@ -35434,6 +35435,11 @@
           "onSale": {
             "type": "integer",
             "format": "int32"
+          },
+          "notApproved": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -35739,6 +35745,7 @@
           "skipped",
           "passiveOffer",
           "secondListing",
+          "notApproved",
           "scopeModelCount",
           "cancelRequested",
           "createdAt"
@@ -35832,6 +35839,10 @@
             "format": "int32"
           },
           "secondListing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notApproved": {
             "type": "integer",
             "format": "int32"
           },

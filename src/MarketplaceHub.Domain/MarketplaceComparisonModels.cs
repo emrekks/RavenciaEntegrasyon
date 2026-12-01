@@ -35,6 +35,8 @@ public sealed class MarketplaceComparisonRun
     public int PassiveOffer { get; set; }
     // Further listings of a variant that already has one (the first read is compared, these are named beside it).
     public int SecondListing { get; set; }
+    // Linked variants whose only listing is awaiting approval or was rejected (named by that state, never missing).
+    public int NotApproved { get; set; }
     public int Unreadable { get; set; }
     public string? Error { get; set; }
     public bool CancelRequested { get; set; }
