@@ -65,6 +65,10 @@ internal sealed class MarketplaceComparisonJob(
                 // A refused sign-in does not pass by retrying: the run ends and says so. Anything else is retried by the job.
                 if (result.Error!.Class == AdapterErrorClass.Authentication)
                     return await Finish(comparison, MarketplaceComparisonStatuses.Failed, $"Pazaryeri okuması reddedildi: {result.Error.SafeMessage}", cancellationToken, blocked: result.Error.Code);
+                // The marketplace's limit: only the comparison pauses and goes on from its cursor after the wait. It never
+                // backs the connection off (a quota result would hold the store's other work in its lock group too).
+                if (result.Error.Class == AdapterErrorClass.RateLimit)
+                    return JobExecutionResult.Continue($"Pazaryeri sınırı: karşılaştırma bekliyor ({comparison.PagesRead:N0} sayfa okundu).", ComparisonThrottleWait(result.Error.RetryAfter));
                 throw JobProcessingException.FromAdapter(result.Error!);
             }
             var page = result.Value!;
@@ -498,6 +502,10 @@ internal sealed class MarketplaceComparisonJob(
         comparison.Scope == MarketplaceComparisonPolicy.ScopeModels
             ? (comparison.ScopeModelIds ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(text => Guid.TryParse(text, out var id) ? id : Guid.Empty).Where(id => id != Guid.Empty).ToArray()
             : null;
+
+    // The pause after the marketplace's limit: what it named, at least 30 s, at most 5 minutes.
+    internal static TimeSpan ComparisonThrottleWait(TimeSpan? named) =>
+        named is { } wait && wait > TimeSpan.FromSeconds(30) ? wait > TimeSpan.FromMinutes(5) ? TimeSpan.FromMinutes(5) : wait : TimeSpan.FromSeconds(30);
 
     private const string StockKey = "," + MarketplaceComparisonFields.Stock + ",";
     private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);

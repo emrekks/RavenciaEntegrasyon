@@ -49,8 +49,8 @@ const BulkPublishDialog = lazy(() => import('./BulkPublishDialog').then(module =
 const BulkPlatformUpdateDialog = lazy(() => import('./BulkPlatformUpdateDialog').then(module => ({ default: module.BulkPlatformUpdateDialog })))
 const BulkFieldDialog = lazy(() => import('./BulkFieldDialog').then(module => ({ default: module.BulkFieldDialog })))
 const StockResendDialog = lazy(() => import('./StockResendDialog').then(module => ({ default: module.StockResendDialog })))
-// Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window, scoped to the chosen products' models.
-const StartComparisonDialog = lazy(() => import('../../operations/MarketplaceComparison').then(module => ({ default: module.StartComparisonDialog })))
+// Pazaryeriyle Karşılaştır: İşlem Takibi's comparison start window for the chosen products' models (a small entry; the window loads behind it).
+const ProductComparison = lazy(() => import('../../operations/ProductComparisonEntry'))
 // The menu item of the window (the same text as stock-resend.ts stockResendMenuLabel, kept here so the list's chunk does not carry that module).
 const stockResendMenuLabel = 'Stoğu Pazaryerlerine Yeniden Gönder'
 import { cardCountText, toneAbove } from '../../../shared/metric-value'
@@ -779,7 +779,7 @@ export function ProductsPage() {
     {transferOpen && <ProductTransferDialog onClose={() => setTransferOpen(false)} />}
     {publishProductId && <Suspense fallback={null}><ProductPublishPopup productId={publishProductId} onClose={() => { setPublishProductId(null); void client.invalidateQueries({ queryKey: queryKeys.products() }) }} /></Suspense>}
     {/* One product card (a whole model family) opens the very same popup as its row's Platformlarda Yayınla. */}
-    {compareIds && compareIds.length > 0 && <Suspense fallback={null}><StartComparisonDialog productIds={compareIds} onClose={() => setCompareIds(null)} onStarted={() => { setCompareIds(null); navigate('/jobs?sekme=pazaryeri-karsilastirma') }} /></Suspense>}
+    {compareIds && compareIds.length > 0 && <Suspense fallback={null}><ProductComparison productIds={compareIds} onClose={() => setCompareIds(null)} /></Suspense>}
     {stockResendIds && stockResendIds.length > 0 && <Suspense fallback={null}><StockResendDialog productIds={stockResendIds} onClose={() => setStockResendIds(null)} onDone={notice => showProductToast(notice.title, notice.message, notice.kind, { operation: stockResendMenuLabel, record: true }, { lines: notice.lines, persistent: notice.kind !== 'success' })} /></Suspense>}
     {bulkFieldOpen && selectedProductIds.length > 0 && <Suspense fallback={null}><BulkFieldDialog {...selectionModelGroups(selectedProductIds, selectedProductCache)} cardCount={selectedProductCardCount} onClose={() => setBulkFieldOpen(false)} onDone={async outcome => { showProductToast(outcome.title, outcome.message, outcome.kind, outcome.skipped ? { operation: 'Toplu Değer Ata', details: outcome.skipped.details, target: outcome.skipped.target, record: true } : { operation: 'Toplu Değer Ata' }); setBulkFieldOpen(false); await refresh().catch(() => undefined) }} /></Suspense>}
     {bulkPublishOpen && selectedProductCardCount === 1 &&selectedProductIds[0] && <Suspense fallback={null}><ProductPublishPopup productId={selectedProductIds[0]} onClose={() => { setBulkPublishOpen(false); void client.invalidateQueries({ queryKey: queryKeys.products() }) }} /></Suspense>}

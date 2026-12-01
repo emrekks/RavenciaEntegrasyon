@@ -232,6 +232,24 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     [PostgreSqlFact]
+    public async Task The_marketplaces_limit_pauses_only_the_comparison_and_never_backs_the_connection_off()
+    {
+        var seed = await Seed("SHOPIFY");
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        var catalog = seed.Catalog();
+        var pages = new List<IReadOnlyList<RemoteCatalogProduct>> { catalog.Take(2).ToList(), catalog.Skip(2).ToList() };
+        var throttled = new AdapterError(AdapterErrorClass.RateLimit, "SHOPIFY_RATE_LIMITED", "Shopify API sınırına ulaşıldı.", 200, TimeSpan.FromSeconds(45), null);
+        var paused = await RunJob(seed, runId, new ScriptedProductPort { Pages = pages, FailAtPage1 = throttled }, clock, markJob: false);
+        Assert.True(paused.Continues);
+        Assert.False(paused.BackOffConnection);
+        Assert.Equal(TimeSpan.FromSeconds(45), paused.RetryAfter);
+        await using var check = fixture.CreateContext();
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((MarketplaceComparisonStatuses.Running, 1, "1"), (comparison.Status, comparison.PagesRead, comparison.NextCursor));
+    }
+
+    [PostgreSqlFact]
     public async Task A_run_stopped_halfway_computes_no_missing_listings()
     {
         var seed = await Seed();

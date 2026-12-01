@@ -19,12 +19,14 @@ public sealed partial class ShopifyHttpClient
         TransportErrorWait = null
     };
 
-    private async Task<AdapterResult<JsonElement>> QueryAsync(ShopifyRequestContext context, string query, object? variables = null, CancellationToken cancellationToken = default)
+    // background: a read the owner started that paces itself (MarketplaceCircuitBreakerHandler.BackgroundReadKey).
+    private async Task<AdapterResult<JsonElement>> QueryAsync(ShopifyRequestContext context, string query, object? variables = null, CancellationToken cancellationToken = default, bool background = false)
     {
         var endpoint = new Uri($"https://{context.Shop}.myshopify.com/admin/api/{context.ApiVersion}/graphql.json");
         using var request = new HttpRequestMessage(HttpMethod.Post, endpoint) { Content = new StringContent(JsonSerializer.Serialize(new { query, variables }), Encoding.UTF8, "application/json") };
         request.Headers.TryAddWithoutValidation("X-Shopify-Access-Token", context.AccessToken);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        if (background) request.Options.Set(MarketplaceCircuitBreakerHandler.BackgroundReadKey, true);
         // The client's 45 s timeout cancels inside the pipeline; the circuit tells it from the caller's cancellation
         // (the send step marks the caller's token).
         using var exchange = await Transport.SendAsync(clients, request, Timeout.InfiniteTimeSpan, cancellationToken);

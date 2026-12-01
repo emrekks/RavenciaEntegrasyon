@@ -29,6 +29,11 @@ public sealed class MarketplaceCircuitBreakerHandler(MarketplaceCircuitBreakerSt
     internal static ValueTask<HttpResponseMessage?> PassProbeGateAsync(HttpRequestMessage request) =>
         request.Options.TryGetValue(ProbeGateKey, out var gate) ? gate() : ValueTask.FromResult<HttpResponseMessage?>(null);
 
+    // A background read the owner started (Pazaryeri Karşılaştırması) that paces itself on a quota answer: its 429 is not
+    // recorded, so a comparison running into the marketplace's limit never opens the store's circuit for its order reads
+    // and sends. Its 5xx, timeouts and network errors still count (an outage is an outage).
+    internal static readonly HttpRequestOptionsKey<bool> BackgroundReadKey = new("MarketplaceHub.Circuit.BackgroundRead");
+
     // Every quota-paced marketplace (Hepsiburada, n11, Pazarama, PTT AVM) names the shared quota option on its requests.
     private static bool WaitsForQuota(HttpRequestMessage request) => request.Options.TryGetValue(Http.MarketplaceQuota.AcquiredKey, out _);
 
@@ -140,7 +145,12 @@ public sealed class MarketplaceCircuitBreakerHandler(MarketplaceCircuitBreakerSt
             var status = (int)response.StatusCode;
             // ADAPTOR-TY-HB-7 (owner decision, 16 Nov 2026): a 429 naming no wait counts as a failure, as in Trendyol's
             // circuit; one with a wait breaks the circuit for that wait.
-            if (status == 429 && RetryAfter(response.Headers.RetryAfter) is null)
+            if (status == 429 && request.Options.TryGetValue(BackgroundReadKey, out var background) && background)
+            {
+                // Taught nothing about the store's health: a claimed probe is handed back.
+                if (probe) circuit.ReleaseProbe();
+            }
+            else if (status == 429 && RetryAfter(response.Headers.RetryAfter) is null)
                 circuit.Record(timeProvider.GetUtcNow(), succeeded: false);
             else if (status == 429)
                 circuit.RecordQuota(timeProvider.GetUtcNow(), RetryAfter(response.Headers.RetryAfter));

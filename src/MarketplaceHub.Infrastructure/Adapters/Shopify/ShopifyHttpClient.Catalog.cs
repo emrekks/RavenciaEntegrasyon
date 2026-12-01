@@ -64,7 +64,11 @@ public sealed partial class ShopifyHttpClient
         // every variant can exceed Shopify's single-query cost limit.
         const string gql = "query($first:Int!, $after:String, $query:String) { products(first:$first, after:$after, query:$query, sortKey:UPDATED_AT) { edges { cursor node { id title descriptionHtml vendor productType status updatedAt category { id name fullName } media(first:10) { nodes { ... on MediaImage { image { url } } } } priceRangeV2 { minVariantPrice { currencyCode } } variants(first:250) { nodes { " + CatalogVariantFields + " } pageInfo { hasNextPage endCursor } } } } pageInfo { hasNextPage endCursor } } }";
         var variables = new { first, after = page.Cursor, query };
-        var result = await QueryAsync(shop, gql, variables, cancellationToken);
+        // The comparison's read (InventoryLevels) is a background read: it waits out a throttle itself and never opens the
+        // store's circuit.
+        var result = filter.InventoryLevels
+            ? await WaitingOutThrottleAsync(() => QueryAsync(shop, gql, variables, cancellationToken, background: true), timeProvider, cancellationToken)
+            : await QueryAsync(shop, gql, variables, cancellationToken);
         if (!result.IsSuccess) return AdapterResult<AdapterPageResult<RemoteCatalogProduct>>.Failure(result.Error!, result.RateLimit);
         try
         {
@@ -108,7 +112,9 @@ public sealed partial class ShopifyHttpClient
         RateLimitMetadata? rateLimit = null;
         foreach (var chunk in ids.Chunk(InventoryLevelBatch))
         {
-            var result = await QueryAsync(shop, InventoryLevelsQuery, new { ids = chunk }, cancellationToken);
+            // Leaves the bucket to the store's order reads and sends: below a reserve it waits for the cost to restore first.
+            if (ReserveWait(rateLimit) is { } reserve) await Task.Delay(reserve, timeProvider, cancellationToken);
+            var result = await WaitingOutThrottleAsync(() => QueryAsync(shop, InventoryLevelsQuery, new { ids = chunk }, cancellationToken, background: true), timeProvider, cancellationToken);
             if (!result.IsSuccess) return AdapterResult<List<RemoteCatalogProduct>>.Failure(result.Error!, result.RateLimit);
             rateLimit = result.RateLimit ?? rateLimit;
             foreach (var node in result.Value.GetProperty("nodes").EnumerateArray())
@@ -119,6 +125,32 @@ public sealed partial class ShopifyHttpClient
             Variants = product.Variants.Select(variant => WithInventoryLevels(variant, nodes.TryGetValue(ShortId(variant.ExternalVariantId), out var node) ? node : null)).ToList()
         }).ToList(), rateLimit);
     }
+
+    // A throttled background query (THROTTLED in the body, or a 429) waits for the cost to restore and asks again: each wait
+    // what Shopify named (at least 1 s, at most ThrottleWaitCap), at most ThrottleRetries times. Still throttled: the answer
+    // goes back as it is and the comparison pauses (it resumes from its cursor; MarketplaceComparisonJob).
+    internal const int ThrottleRetries = 4;
+    internal static readonly TimeSpan ThrottleWaitCap = TimeSpan.FromSeconds(30);
+
+    internal static async Task<AdapterResult<T>> WaitingOutThrottleAsync<T>(Func<Task<AdapterResult<T>>> send, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        var result = await send();
+        for (var retry = 0; retry < ThrottleRetries && result.Error is { Class: AdapterErrorClass.RateLimit } throttled; retry++)
+        {
+            var wait = throttled.RetryAfter is { } named && named > TimeSpan.Zero ? named : TimeSpan.FromSeconds(5);
+            await Task.Delay(wait < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : wait > ThrottleWaitCap ? ThrottleWaitCap : wait, clock, cancellationToken);
+            result = await send();
+        }
+        return result;
+    }
+
+    // The points left for the store's other work: below this the comparison waits until the bucket refills (at most 20 s).
+    internal const int ReservePoints = 400;
+
+    internal static TimeSpan? ReserveWait(RateLimitMetadata? rate) =>
+        rate is { Remaining: { } left } && left < ReservePoints
+            ? rate.RetryAfter is { } refill && refill > TimeSpan.Zero ? refill > TimeSpan.FromSeconds(20) ? TimeSpan.FromSeconds(20) : refill : TimeSpan.FromSeconds(5)
+            : null;
 
     // The variant with its active locations' "available" quantities (InventoryLevels). Its stock is that of its only active
     // location, the one the stock send writes to; anything the send would refuse (not tracked, a cut location list, no
