@@ -255,6 +255,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             .SingleOrDefaultAsync(cancellationToken);
         if (connection is null) return ServiceResult<PriceInventoryDraft>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
         var invalid = new List<InvalidPriceInventoryOffer>();
+        listingPending.Clear();
         var resend = resendVariantIds?.Distinct().ToArray();
         var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend, resendRideAlong);
         InvalidOffers = invalid;
@@ -263,6 +264,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
 
     // The offers the last automatic build left out, also when it had nothing else to send.
     public IReadOnlyList<InvalidPriceInventoryOffer> InvalidOffers { get; private set; } = [];
+
+    // The stock codes the last build left out because Hepsiburada has not shown their listing yet (LISTING_PENDING).
+    public IReadOnlyList<string> ListingPendingSkus => listingPending;
+    private readonly List<string> listingPending = [];
 
     // An automatic build that left offers out: with other lines to send they ride along on the draft; with none, the
     // first one is the build's outcome (the dispatch reports it as an issue, as before).
@@ -352,6 +357,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         // A link the marketplace refused twice as an unknown code is left out of a bulk or product send: it would only
         // be refused again. A send for that one variant still goes; a code a scan missed is still sent.
         // A code the marketplace no longer knows (NOT_FOUND) gets no send at all, a variant-scoped one included.
+        // A Hepsiburada product waiting for its listing ("onay bekliyor") is named, so the send says why it got nothing.
+        listingPending.AddRange(published.Where(row => row.Link?.HealthStatus == MarketplaceVariantLinkHealth.ListingPending).Select(row => row.Variant.Sku));
         var skippedByHealth = published.RemoveAll(row => row.Link is not null && MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped));
         var rows = published.Select(row => new GenericPriceInventoryRow(row.Offer, row.Variant, row.Inventory,
                 isHepsiburada ? row.ListingBarcode : row.Link?.ExternalBarcode ?? row.ListingBarcode,
@@ -381,6 +388,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         {
             // Hepsiburada needs the hbSku beside the merchant SKU; a link that holds the merchant SKU instead stays out.
             if (isHepsiburada && !HepsiburadaStageCertificationPolicy.LooksLikeHepsiburadaSku(row.Link.ExternalId)) continue;
+            if (row.Link.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) listingPending.Add(row.Variant.Sku);
             if (MarketplaceVariantLinkHealth.SkipsPush(row.Link.HealthStatus, variantScoped)) { skippedByHealth++; continue; }
             rows.Add(new(row.Offer, row.Variant, row.Inventory, row.Link.ExternalBarcode ?? (isShopify ? row.Link.ExternalId : row.Link.ExternalSku!), row.Link.ExternalSku, row.Link.ExternalId, true,
                 isShopify ? row.Link.ExternalId : null, row.Link.FulfilledByMarketplace));

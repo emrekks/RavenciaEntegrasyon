@@ -78,6 +78,13 @@ internal sealed partial class ProductJobService
         HealLiveLink(variantLink, now);
     }
 
+    // Whether the marketplace ever showed this link live: a listing read recorded its sale state, a lookup found it, or a
+    // price/stock line to it was applied. Such a link is never put back to waiting for its listing.
+    private async Task<bool> LinkEverConfirmedLiveAsync(MarketplaceVariantLink link, CancellationToken cancellationToken) =>
+        link.SaleStateReadAt is not null
+        || link.LastLookupOutcome == MarketplaceListingLookupOutcome.Found
+        || await db.PriceStockSendLogs.AsNoTracking().AnyAsync(x => x.TenantId == link.TenantId && x.ConnectionId == link.ConnectionId && x.VariantId == link.VariantId && x.Result == PriceStockSendResults.Applied, cancellationToken);
+
     private void HealLiveLink(MarketplaceVariantLink link, DateTimeOffset now)
     {
         var wasBroken = link.HealthStatus is not null;

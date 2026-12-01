@@ -26,4 +26,23 @@ internal static class HepsiburadaListingPendingPolicy
         link.Version++;
         return true;
     }
+
+    // Hepsiburada refused the product (or answered what the panel cannot read) while its link waited for the listing: the
+    // wait ends as a refused code with the reason (left out of bulk sends, shown), never pending for ever.
+    public static bool EndPending(MarketplaceVariantLink link, string? reason, DateTimeOffset now)
+    {
+        if (link.HealthStatus != MarketplaceVariantLinkHealth.ListingPending) return false;
+        link.HealthStatus = MarketplaceVariantLinkHealth.Rejected;
+        link.HealthReason = Truncate($"Hepsiburada onayı sonuçlanmadı: {reason ?? "ürün reddedildi"}");
+        link.HealthChangedAt = now;
+        link.Version++;
+        return true;
+    }
+
+    // How long a link may wait for its listing: the approval check's own window. A link still waiting after it becomes
+    // SUSPECT with that reason (the nightly listing verification), so it is sent again and judged like any other.
+    public static readonly TimeSpan Window = TimeSpan.FromDays(7);
+    public const string WindowExpiredReason = "Hepsiburada onay süresi (7 gün) içinde satış listesinde görülmedi.";
+
+    private static string Truncate(string value) => value.Length <= 200 ? value : value[..200];
 }

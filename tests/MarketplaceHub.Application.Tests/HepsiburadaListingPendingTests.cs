@@ -29,6 +29,15 @@ public sealed class HepsiburadaListingPendingTests
         const string message = "Can not update product in matched or in catalog progress status";
         Assert.True(HepsiburadaListingPendingPolicy.SaysInCatalogProcess(new RemoteOperationLine("SKU", false, null, message, false, "IMPORT_FAILED", [message])));
         Assert.False(HepsiburadaListingPendingPolicy.SaysInCatalogProcess(new RemoteOperationLine("SKU", false, null, "Barkod geçersiz", false, "IMPORT_FAILED")));
+        // Review 4: the text found only among the line's reasons (another first error code) counts too, in any case.
+        Assert.True(HepsiburadaListingPendingPolicy.SaysInCatalogProcess(new RemoteOperationLine("SKU", false, null, "Barkod geçersiz", false, "IMPORT_FAILED", ["Barkod geçersiz", "can not update product in MATCHED or in catalog progress status."])));
+        Assert.False(HepsiburadaListingPendingPolicy.SaysInCatalogProcess(new RemoteOperationLine("SKU", false, null, null, false, "IMPORT_FAILED", ["Görsel eksik"])));
+
+        // Review 2: a waiting link Hepsiburada refuses ends as a refused code with the reason; a link not waiting is untouched.
+        var waiting = new MarketplaceVariantLink { ExternalId = "HBCV-3", HealthStatus = MarketplaceVariantLinkHealth.ListingPending, Version = 1 };
+        Assert.True(HepsiburadaListingPendingPolicy.EndPending(waiting, "Ürün reddedildi", DateTimeOffset.UnixEpoch));
+        Assert.Equal(MarketplaceVariantLinkHealth.Rejected, waiting.HealthStatus);
+        Assert.False(HepsiburadaListingPendingPolicy.EndPending(new MarketplaceVariantLink { ExternalId = "HBCV-4", Version = 1 }, "x", DateTimeOffset.UnixEpoch));
     }
 
     // Review 4c: an update line names an hbSku; one that reads like another variant's stock code goes by the HB link only.
