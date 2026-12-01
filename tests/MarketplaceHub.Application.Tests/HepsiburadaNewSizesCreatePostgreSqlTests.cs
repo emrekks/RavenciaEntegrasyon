@@ -288,6 +288,21 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal(MarketplaceVariantLinkHealth.ListingPending, (await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId)).HealthStatus);
     }
 
+    // Live 1 Dec 2026, finding 2 (Taş Rengi): the check stopped with "eksik bilgi veya ret içeriyor" and no word of which
+    // size or why; the job's summary now names each refused size with Hepsiburada's own reason.
+    [PostgreSqlFact]
+    public async Task ARefusedSizeIsNamedWithHepsiburadasReasonInTheJobSummary()
+    {
+        var seed = await SeedCardAsync("hb-new-reason");
+        var approvalId = await QueueApprovalAsync(seed, "trk-x", notSent: [seed.KeptVariantId], prepare: _ => { });
+        var port = new Port { Operation = new("trk-x", "COMPLETED", [new(seed.NewSku, false, null, "Görsel çözünürlüğü yetersiz", false, "IMPORT_FAILED", ["Görsel çözünürlüğü yetersiz"])]) };
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_REJECTED", result.ErrorCode);
+        Assert.Contains($"Reddedilen: {seed.NewSku} (Görsel çözünürlüğü yetersiz", result.ErrorSummary, StringComparison.Ordinal);
+    }
+
     // An approval check of the seeded card's send (hash H-NEW) queued directly, after prepare changed the stored rows.
     private async Task<Guid> QueueApprovalAsync(Seed seed, string operationId, IReadOnlyList<Guid>? notSent, Action<AppDbContext> prepare)
     {
