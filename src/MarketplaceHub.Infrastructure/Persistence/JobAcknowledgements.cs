@@ -69,6 +69,7 @@ public static class JobAcknowledgements
             await db.PanelNotifications
                 .Where(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ReadAt == null && notice.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix) && notice.Href != null && hrefs.Contains(notice.Href))
                 .ExecuteUpdateAsync(set => set.SetProperty(notice => notice.ReadAt, now), cancellationToken);
+        await ReadRelatedNoticesAsync(db, tenantId, jobs.Where(job => markedIds.Contains(job.Id)).ToList(), now, cancellationToken);
         return ServiceResult<JobAcknowledgeResult>.Ok(new(marked, unchanged, ids.Length - marked - unchanged));
     }
 
@@ -87,6 +88,61 @@ public static class JobAcknowledgements
         }
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<JobAcknowledgeClearResult>.Ok(new(marks.Count));
+    }
+
+    // The notices that only stood for the marked jobs are read with them: a day's "N more" job-alert summary once no job
+    // alert of that day is unread, and a read's open "Senkronizasyon Art Arda Başarısız" notice once its streak is all seen.
+    private static async Task ReadRelatedNoticesAsync(AppDbContext db, Guid tenantId, IReadOnlyList<IntegrationJob> marked, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (marked.Count == 0) return;
+        var prefix = JobFailureAlertPolicy.KeyPrefix;
+        var summaries = await db.PanelNotifications
+            .Where(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ReadAt == null && notice.ClientKey.StartsWith(prefix) && notice.ClientKey.EndsWith(":summary"))
+            .ToListAsync(cancellationToken);
+        foreach (var summary in summaries)
+        {
+            var dayPrefix = summary.ClientKey[..(summary.ClientKey.Length - ":summary".Length)] + ":";
+            var openOfDay = await db.PanelNotifications.AnyAsync(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ReadAt == null
+                && notice.ClientKey.StartsWith(dayPrefix) && notice.ClientKey != summary.ClientKey, cancellationToken);
+            if (!openOfDay) summary.ReadAt = now;
+        }
+        foreach (var connectionId in marked.Where(job => job.ConnectionId != null).Select(job => job.ConnectionId!.Value).Distinct())
+        {
+            var cursorKey = $"attention:sync-cursor:{connectionId:N}:";
+            var notices = await db.PanelNotifications
+                .Where(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ReadAt == null && notice.ClientKey.StartsWith(cursorKey))
+                .ToListAsync(cancellationToken);
+            if (notices.Count == 0) continue;
+            var cursors = await db.SyncCursors.AsNoTracking()
+                .Where(cursor => cursor.TenantId == tenantId && cursor.ConnectionId == connectionId)
+                .Select(cursor => new { cursor.ResourceType, cursor.LastError, cursor.LastSuccessAt })
+                .ToListAsync(cancellationToken);
+            foreach (var cursor in cursors)
+            {
+                var ofCursor = notices.Where(notice => notice.ClientKey.StartsWith($"{cursorKey}{cursor.ResourceType}:", StringComparison.Ordinal)).ToList();
+                if (ofCursor.Count == 0 || !await StreakSeenAsync(db, tenantId, connectionId, cursor.LastError, cursor.LastSuccessAt, cancellationToken)) continue;
+                foreach (var notice in ofCursor) notice.ReadAt = now;
+            }
+        }
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // A read's failure streak (its sync cursor's last error, since its last success) whose failed jobs the owner has all
+    // marked as seen, with none of that error still retrying: its "Senkronizasyon Art Arda Başarısız" notice is not raised
+    // again (AttentionNoticeService) and its open one is read. A new failure of the streak is unmarked and raises it again.
+    public static async Task<bool> StreakSeenAsync(AppDbContext db, Guid tenantId, Guid connectionId, string? lastError, DateTimeOffset? since, CancellationToken cancellationToken)
+    {
+        var code = lastError?.Split(':', 2)[0].Trim();
+        if (string.IsNullOrEmpty(code)) return false;
+        var from = since ?? DateTimeOffset.MinValue;
+        var failed = Acknowledgeable;
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(job => job.TenantId == tenantId && job.ConnectionId == connectionId && job.LastErrorCode == code)
+            .Where(job => failed.Contains(job.Status) && (job.CompletedAt ?? job.CreatedAt) >= from
+                || job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled)
+            .Select(job => new { job.Status, Seen = db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == job.Id && mark.AcknowledgedAt >= (job.CompletedAt ?? job.CreatedAt)) })
+            .ToListAsync(cancellationToken);
+        return jobs.Count > 0 && jobs.All(job => failed.Contains(job.Status) && job.Seen);
     }
 
     private static Guid[]? Selection(JobAcknowledgeCommand command)

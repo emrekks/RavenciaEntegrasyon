@@ -212,8 +212,7 @@ public sealed record JobVariantResultView(string? Barcode, string? StockCode, st
 // payload (externalOrderId and the like), each matched whole (JobOperationsService.MatchingSearch).
 // GroupByModel (paged list only): a model's product jobs of one send come as one row (JobSummaryView.ModelGroup,
 // JobModelGroupPolicy); Limit then counts rows, a group being one, and a group is never split across pages.
-// Unseen: failed jobs the owner marked as seen (IntegrationJobAcknowledgement) are left out; other jobs are unaffected.
-public sealed record JobListQuery(string? Status = null, DateTimeOffset? Since = null, IReadOnlyList<string>? JobTypes = null, int? Limit = null, string? After = null, IReadOnlyList<string>? Platforms = null, IReadOnlyList<Guid>? Ids = null, string? Search = null, bool GroupByModel = false, bool Unseen = false)
+public sealed record JobListQuery(string? Status = null, DateTimeOffset? Since = null, IReadOnlyList<string>? JobTypes = null, int? Limit = null, string? After = null, IReadOnlyList<string>? Platforms = null, IReadOnlyList<Guid>? Ids = null, string? Search = null, bool GroupByModel = false)
 {
     public const int MaximumSearchLength = 200;
     // Shorter terms would match too many payload values; the job id and correlation id still match at any length.

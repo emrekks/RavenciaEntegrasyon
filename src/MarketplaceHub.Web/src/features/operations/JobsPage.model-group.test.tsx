@@ -61,7 +61,7 @@ beforeEach(async () => {
   document.body.append(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/jobs?kategori=CATALOG']}><JobsPage me={me} /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/jobs?kategori=CATALOG&durum=hata']}><JobsPage me={me} /></MemoryRouter></QueryClientProvider>) })
   await settle()
   await settle()
   // The model row's code loads lazily (JobModelGroupRows); until then its newest job shows as a plain row.
@@ -77,6 +77,9 @@ describe('İş Takibi model rows', () => {
   it('asks the server for model rows and shows a model’s cards of one send as one row whose failure shows', () => {
     const page = calls.find(path => path.startsWith('/jobs/page?'))!
     expect(new URLSearchParams(page.slice(page.indexOf('?') + 1)).get('groupBy')).toBe('model')
+    // The Hata view lists the failures marked as seen too (owner, 1 Dec 2026: no "Görülenler" switch, no filter).
+    expect(new URLSearchParams(page.slice(page.indexOf('?') + 1)).has('unseen')).toBe(false)
+    expect(container.querySelector('.jobs-ack-view')).toBeNull()
     const rows = container.querySelectorAll('.jobs-reference-row')
     expect(rows).toHaveLength(1)
     const row = rows[0]

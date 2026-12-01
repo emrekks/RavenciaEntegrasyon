@@ -105,11 +105,6 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             query = query.Where(x => wanted.Contains(x.Id));
         }
         if (!string.IsNullOrWhiteSpace(listQuery.Search)) query = MatchingSearch(query, listQuery.Search);
-        if (listQuery.Unseen)
-        {
-            var failed = JobAcknowledgements.Acknowledgeable;
-            query = query.Where(x => !(failed.Contains(x.Status) && db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt))));
-        }
         return OfPlatforms(query, tenantId, listQuery.Platforms);
     }
 

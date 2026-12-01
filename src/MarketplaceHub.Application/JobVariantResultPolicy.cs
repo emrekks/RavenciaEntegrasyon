@@ -26,6 +26,11 @@ public static class JobVariantResultPolicy
     public const string HepsiburadaNotListedCode = "HEPSIBURADA_VARIANT_NOT_LISTED";
     public const string HepsiburadaNotListedReason = "Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok); bu güncellemeye alınmadı. Önce Yayınla ile Hepsiburada'ya gönderin.";
 
+    // A Hepsiburada variant with an HB code from the catalog match whose listing (the merchant's offer) was never seen
+    // open: the update service answers "Bu ürün satıcının envanterinde mevcut değil", so it is not sent (1 Dec 2026).
+    public const string HepsiburadaListingNotOpenCode = "HEPSIBURADA_LISTING_NOT_OPEN";
+    public const string HepsiburadaListingNotOpenReason = "Hepsiburada ilanı henüz açılmadı (ürün katalogda eşleşti, satıcı envanterinde yok); bu güncellemeye alınmadı.";
+
     // The card variants a content update left out (no approved content) that no other phase of the update carried
     // either: they were not sent at all. A barcode another phase sent counts as sent.
     public static IReadOnlySet<string> NotSentBarcodes(IEnumerable<string>? contentNotFound, IEnumerable<string> sentInOtherPhases)

@@ -58,7 +58,7 @@ import { jobAttemptDuration } from './job-duration'
 import { isContinuingJob, isWaitingJob, queuedWait, jobAttemptOutcome, jobAttemptResultLabel, jobAttemptsText, waitingJobDescription, waitingJobLabel } from './job-waiting'
 import { JobStateGlyph } from './job-state-glyph'
 import { rowJobs } from './job-model-rows'
-import { acknowledgedTitle, errorCounts, isAcknowledgeable, isUnseenFailure } from './job-acknowledgement'
+import { acknowledgedTitle, errorCounts, isAcknowledgeable, isUnseenFailure, readJobAlertsInBell } from './job-acknowledgement'
 import { JobAckControl } from './JobAckControl'
 import type { JobAckActions } from './JobModelGroupRows'
 import { useTabSlide } from '../../shared/tab-slide'
@@ -390,12 +390,6 @@ export function JobsPage({ me }: { me: Me }) {
   const view = readJobsViewState(searchParams)
   const { category, direction, status, search, timeRange, pageSize, page: pageNumber } = view
   const statusChips = view.chips
-  // The Hata view (and the overview's İncele link, ?durum=hata) lists the failures nobody marked as seen; ?gorulen=goster
-  // ("Tümü") lists the marked ones too. Marked jobs are never hidden anywhere else.
-  const errorView = statusChips.includes('error') || status === 'BLOCKED' || status === 'MANUAL_REVIEW' || status === 'DEAD'
-  const showSeen = searchParams.get('gorulen') === 'goster'
-  const unseenOnly = errorView && !showSeen
-  const setShowSeen = (on: boolean) => setSearchParams(current => { const next = new URLSearchParams(current); if (on) next.set('gorulen', 'goster'); else next.delete('gorulen'); next.delete('sayfa'); return next }, { replace: true })
   const platforms = jobPlatformsFromSearch(searchParams.get('platform'))
   // The server's comma list, or null for every platform; it also keys the list and the counts.
   const platform = platforms.length ? platforms.join(',') : null
@@ -473,8 +467,8 @@ export function JobsPage({ me }: { me: Me }) {
   // 50 jobs per server page, or one screen page when a bigger one is chosen (job-list-query.ts).
   const serverPageSize = jobListServerPageSize(pageSize)
   const list = useInfiniteQuery({
-    queryKey: queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly),
-    queryFn: context => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, after: context.pageParam, platform, limit: serverPageSize, groupBy: 'model', unseen: unseenOnly })}`, { signal: context.signal }),
+    queryKey: queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize),
+    queryFn: context => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, after: context.pageParam, platform, limit: serverPageSize, groupBy: 'model' })}`, { signal: context.signal }),
     initialPageParam: null as string | null,
     getNextPageParam: lastPage => lastPage.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
     placeholderData: keepPreviousData,
@@ -485,14 +479,14 @@ export function JobsPage({ me }: { me: Me }) {
   // With older pages loaded the list itself stops polling; its first page is polled on its own and put in front.
   const loadedServerPages = list.data?.pages.length ?? 0
   const listHead = useQuery({
-    queryKey: queryKeys.jobs('page-head', serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly),
-    queryFn: ({ signal }) => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, platform, limit: serverPageSize, groupBy: 'model', unseen: unseenOnly })}`, { signal }),
+    queryKey: queryKeys.jobs('page-head', serverStatus, timeRange, category, direction, platform, serverPageSize),
+    queryFn: ({ signal }) => hubPoll<JobPage>(`/jobs/page${jobPageQueryString(serverStatus, timeRange, { jobTypes: categoryJobTypes, platform, limit: serverPageSize, groupBy: 'model' })}`, { signal }),
     enabled: loadedServerPages > 1 && !listHidden,
     refetchInterval: jobListHeadPollInterval(loadedServerPages)
   })
   useEffect(() => {
-    if (listHead.data) client.setQueryData<InfiniteData<JobPage, string | null>>(queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly), current => withFreshFirstPage(current, listHead.data))
-  }, [listHead.data, client, serverStatus, timeRange, category, direction, platform, serverPageSize, unseenOnly])
+    if (listHead.data) client.setQueryData<InfiniteData<JobPage, string | null>>(queryKeys.jobs('page', serverStatus, timeRange, category, direction, platform, serverPageSize), current => withFreshFirstPage(current, listHead.data))
+  }, [listHead.data, client, serverStatus, timeRange, category, direction, platform, serverPageSize])
   const detail = useQuery({
     queryKey: queryKeys.job(selectedId),
     queryFn: ({ signal }) => hubPoll<JobDetail>(`/jobs/${selectedId}`, { signal }),
@@ -519,6 +513,7 @@ export function JobsPage({ me }: { me: Me }) {
   const acknowledge = useMutation({
     mutationFn: ({ ids, clear }: { ids: string[]; clear: boolean }) => hubApi<ApiAnswer<'postJobsAcknowledgements'> | ApiAnswer<'postJobsAcknowledgementsClear'>>(clear ? '/jobs/acknowledgements/clear' : '/jobs/acknowledgements', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(clear ? 'job-ack-clear' : 'job-ack') }, body: JSON.stringify({ jobIds: ids }) }),
     onSuccess: async (_result, { ids, clear }) => {
+      if (!clear) readJobAlertsInBell(ids)
       const what = ids.length > 1 ? `${ids.length} iş` : 'İş'
       setFeedback(clear
         ? { message: `${what} için görüldü işareti kaldırıldı; hata yeniden sayılır.`, tone: 'info', context: { title: 'İşaret Kaldırıldı', operation: 'İşlem Takibi' } }
@@ -678,9 +673,7 @@ export function JobsPage({ me }: { me: Me }) {
           <span {...statusChipProps('success')}><JobStateGlyph tone="success" />Başarılı <strong>{successCount.count ?? 0}</strong></span>
           <span {...statusChipProps('running')}><JobStateGlyph tone="running" />Çalışıyor <strong>{runningCount.count ?? 0}</strong></span>
           <span {...statusChipProps('waiting')}><JobStateGlyph tone="waiting" />Bekliyor <strong>{waitingCount.count ?? 0}</strong></span>
-          <span {...statusChipProps('error')} title={seenErrors ? `Görülmemiş hatalar; ${seenErrors} hata görüldü olarak işaretli` : undefined}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong>{seenErrors > 0 && <small className="jobs-ack-count">+{seenErrors} Görüldü</small>}</span>
-          {/* The Hata view lists the unseen failures ("Görülmemiş Hatalar"); this switch adds the marked ones ("Tümü"). */}
-          {errorView && <button type="button" className={`jobs-ack-view${showSeen ? ' is-on' : ''}`} aria-pressed={showSeen} title={showSeen ? 'Görüldü işaretli hatalar da listeleniyor; yalnız görülmemiş hataları listelemek için basın.' : 'Yalnız görülmemiş hatalar listeleniyor; görüldü işaretli hataları da listelemek için basın.'} onClick={() => setShowSeen(!showSeen)}><UiIcon name="eye" size={14} />Görülenler</button>}
+          <span {...statusChipProps('error')} title={seenErrors ? `Görülmemiş hatalar; ${seenErrors} hata görüldü olarak işaretli (onlar da listede, yanlarında Görüldü yazar)` : undefined}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong>{seenErrors > 0 && <small className="jobs-ack-count">+{seenErrors} Görüldü</small>}</span>
           {/* Always shown like the others: appearing once the counts arrive pushed the table down on phones. */}
           <span {...statusChipProps('cancelled')}><JobStateGlyph tone="cancelled" />İptal <strong>{statusSummary.cancelled}</strong></span>
         </div>

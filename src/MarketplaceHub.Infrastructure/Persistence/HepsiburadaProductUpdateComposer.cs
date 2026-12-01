@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
@@ -24,13 +25,20 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         if (string.IsNullOrWhiteSpace(merchantId)) return ServiceResult<ProductUpdateDraft>.Fail("HEPSIBURADA_CONNECTION_REQUIRED", "Hepsiburada bağlantısı bulunamadı.", 404);
 
         var variantIds = draft.Variants.Select(variant => variant.VariantId).ToArray();
-        var remoteLinks = await db.MarketplaceVariantLinks.AsNoTracking()
+        var links = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId))
-            .ToDictionaryAsync(link => link.VariantId, link => link.ExternalId, cancellationToken);
+            .ToListAsync(cancellationToken);
+        var applied = (await db.PriceStockSendLogs.AsNoTracking()
+            .Where(log => log.TenantId == tenantId && log.ConnectionId == connectionId && variantIds.Contains(log.VariantId) && log.Result == PriceStockSendResults.Applied)
+            .Select(log => log.VariantId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        // A code whose listing was never seen open (live 1 Dec 2026: RYP003T04/11/12, matched in the catalog, every update
+        // refused "Bu ürün satıcının envanterinde mevcut değil") is left out like an unlinked one, with its own reason.
+        var notOpen = links.Where(link => ListingNotOpen(link, applied.Contains(link.VariantId))).Select(link => link.VariantId).ToHashSet();
+        var remoteLinks = links.Where(link => !notOpen.Contains(link.VariantId)).ToDictionary(link => link.VariantId, link => link.ExternalId);
         var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks);
         if (!composed.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(composed.Error!.Code, composed.Error.Message, composed.Error.Status);
         var (items, linked, unlinked) = composed.Value!;
-        var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken);
+        var skipped = unlinked.Count == 0 ? null : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken, notOpen);
 
         var noItems = "{\"items\":[]}";
         var empty = "{}";
@@ -96,7 +104,18 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
     }
 
     // The variants left out, each named by its option values in the card's option order ("Lacivert / 2XL").
-    private async Task<IReadOnlyList<ProductUpdateSkippedVariant>> SkippedVariantsAsync(Guid tenantId, IReadOnlyList<PublicationVariantDraft> unlinked, CancellationToken cancellationToken)
+    // A link whose listing was never seen open: waiting for it (LISTING_PENDING), or refused as an unknown listing
+    // (SUSPECT/REJECTED with a ListingNotFound-like reason) without any listing read, lookup found or applied price/stock
+    // line. A link ever seen live is updated as before.
+    internal static bool ListingNotOpen(MarketplaceVariantLink link, bool priceStockApplied)
+    {
+        if (link.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) return true;
+        var refusedUnknown = link.HealthStatus is MarketplaceVariantLinkHealth.Suspect or MarketplaceVariantLinkHealth.Rejected && MarketplaceVariantLinkHealth.MeansUnknownCode(null, link.HealthReason);
+        var everLive = link.SaleStateReadAt is not null || link.LastLookupOutcome == MarketplaceListingLookupOutcome.Found || priceStockApplied;
+        return refusedUnknown && !everLive;
+    }
+
+    private async Task<IReadOnlyList<ProductUpdateSkippedVariant>> SkippedVariantsAsync(Guid tenantId, IReadOnlyList<PublicationVariantDraft> unlinked, CancellationToken cancellationToken, IReadOnlySet<Guid>? notOpen = null)
     {
         var ids = unlinked.Select(variant => variant.VariantId).ToArray();
         var rows = await (from assignment in db.VariantOptionValues.AsNoTracking()
@@ -106,7 +125,9 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
                           select new { assignment.VariantId, option.SortOrder, option.Label, Value = value.Label })
             .ToListAsync(cancellationToken);
         var options = rows.GroupBy(row => row.VariantId).ToDictionary(group => group.Key, group => OptionsLabel(group.Select(row => (row.SortOrder, row.Label, row.Value))));
-        return [.. unlinked.Select(variant => SkippedVariant(variant.Sku, options.GetValueOrDefault(variant.VariantId)))];
+        return [.. unlinked.Select(variant => notOpen?.Contains(variant.VariantId) == true
+            ? new ProductUpdateSkippedVariant(variant.Sku, options.GetValueOrDefault(variant.VariantId), JobVariantResultPolicy.HepsiburadaListingNotOpenCode, JobVariantResultPolicy.HepsiburadaListingNotOpenReason)
+            : SkippedVariant(variant.Sku, options.GetValueOrDefault(variant.VariantId)))];
     }
 
     internal static ProductUpdateSkippedVariant SkippedVariant(string sku, string? options) =>
