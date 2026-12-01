@@ -2086,18 +2086,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("Hour")
                         .HasColumnType("integer");
 
-                    b.Property<string>("LastSkipReason")
-                        .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
-
-                    b.Property<DateTimeOffset?>("LastSkippedAt")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<DateTimeOffset?>("LastStartedAt")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Minute")
-                        .HasColumnType("integer");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -2116,7 +2106,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.ToTable("full_stock_reconcile_schedules", "integration", t =>
                         {
-                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
+                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
                         });
                 });
 
