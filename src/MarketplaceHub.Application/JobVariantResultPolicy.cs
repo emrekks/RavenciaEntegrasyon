@@ -22,6 +22,10 @@ public static class JobVariantResultPolicy
     // A Trendyol content update leaves out a barcode its approved list does not hold: there is no content to write.
     public const string ApprovedContentNotFoundReason = "Onaylı içerik bulunamadı; içerik güncellemesine alınmadı.";
 
+    // A Hepsiburada product update leaves out a variant with no HB code link: there is no Hepsiburada product to update.
+    public const string HepsiburadaNotListedCode = "HEPSIBURADA_VARIANT_NOT_LISTED";
+    public const string HepsiburadaNotListedReason = "Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok); bu güncellemeye alınmadı. Önce Yayınla ile Hepsiburada'ya gönderin.";
+
     // The card variants a content update left out (no approved content) that no other phase of the update carried
     // either: they were not sent at all. A barcode another phase sent counts as sent.
     public static IReadOnlySet<string> NotSentBarcodes(IEnumerable<string>? contentNotFound, IEnumerable<string> sentInOtherPhases)

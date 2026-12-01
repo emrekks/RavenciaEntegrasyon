@@ -14,7 +14,13 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-internal sealed record ProductUpdateDraft(Guid ProfileId, ProductUpdatePublication Publication, IReadOnlyList<PublicationVariantDraft> Variants);
+internal sealed record ProductUpdateDraft(Guid ProfileId, ProductUpdatePublication Publication, IReadOnlyList<PublicationVariantDraft> Variants)
+{
+    // The card's variants the update leaves out (Hepsiburada: no HB code link, not on Hepsiburada yet), each with its
+    // reason; Variants holds only the variants it sends.
+    public IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants { get; init; } = [];
+    public IReadOnlyList<Guid> SkippedVariantIds { get; init; } = [];
+}
 internal sealed record PriceInventoryDraft(string PayloadHash, string PayloadJson, IReadOnlyList<PriceInventoryPushLine> Lines)
 {
     // Active offers left out because their variant has no MAIN stock row.

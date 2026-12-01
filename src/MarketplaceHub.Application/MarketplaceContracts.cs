@@ -481,7 +481,9 @@ public sealed record RemoteOperationLine(string ExternalKey, bool Succeeded, str
 public sealed record RemoteOperationStatus(string ExternalOperationId, string Status, IReadOnlyList<RemoteOperationLine> Lines, bool UnlistedLinesUnconfirmed = false, string? IssueCode = null, string? IssueSummary = null, int? ReportedItemCount = null);
 public sealed record ProductPublication(Guid ProductId, string PayloadHash, string PayloadJson);
 public sealed record ProductPublicationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string Phase, string PayloadHash, string PayloadJson, string? ExternalOperationId, DateTimeOffset? SubmittedAt);
-public sealed record ProductApprovalReconciliationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string PayloadHash, DateTimeOffset StartedAt, DateTimeOffset DeadlineAt, string? ExternalOperationId = null);
+// NotSentVariantIds: the card's variants the update behind this check left out (ProductUpdateJobPayload); the check does
+// not expect them in the marketplace's answer and leaves them as they are.
+public sealed record ProductApprovalReconciliationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string PayloadHash, DateTimeOffset StartedAt, DateTimeOffset DeadlineAt, string? ExternalOperationId = null, IReadOnlyList<Guid>? NotSentVariantIds = null);
 public sealed record ProductUpdatePublication(Guid ProductId, string Mode, string PayloadHash, string UnapprovedPayloadJson, string ApprovedContentPayloadJson, string ApprovedVariantPayloadJson, string ApprovedDeliveryPayloadJson);
 // The product information "Platformlarda Güncelle" sends, as the requests a marketplace takes it in. Trendyol updates an
 // approved product in three separate calls: content (title, description, images, attributes), variant (desi, VAT rate)
@@ -592,9 +594,11 @@ public static class ProductUpdateFields
 // one connection together; GroupReadySince is when this card was ready at its current SUBMIT phase; GroupLeaderJobId is
 // the card whose job sent the shared request and polls it (set while the card waits at POLL_*); SharedRequests lists
 // the shared requests the card went in (the job drawer shows them); GroupOutcome is the result the polling card stored
-// for this card (phase GROUP_STOPPED).
+// for this card (phase GROUP_STOPPED). NotSentVariantIds: the card's variants the update left out (Hepsiburada: no HB
+// code link, not on Hepsiburada yet); the job neither sends nor settles them and keeps them as they are.
 public sealed record ProductUpdateJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string Phase, string Mode, string PayloadHash, string UnapprovedPayloadJson, string ApprovedContentPayloadJson, string ApprovedVariantPayloadJson, string ApprovedDeliveryPayloadJson, string? ExternalOperationId, DateTimeOffset? SubmittedAt, string? ProductOperationId = null, IReadOnlyList<string>? ContentNotFoundBarcodes = null,
-    Guid? SendGroupId = null, DateTimeOffset? GroupReadySince = null, Guid? GroupLeaderJobId = null, IReadOnlyList<ProductUpdateSharedRequest>? SharedRequests = null, ProductUpdateGroupOutcome? GroupOutcome = null);
+    Guid? SendGroupId = null, DateTimeOffset? GroupReadySince = null, Guid? GroupLeaderJobId = null, IReadOnlyList<ProductUpdateSharedRequest>? SharedRequests = null, ProductUpdateGroupOutcome? GroupOutcome = null,
+    IReadOnlyList<Guid>? NotSentVariantIds = null);
 // One request several cards went in: the part (CONTENT, VARIANTS, DELIVERY, UNAPPROVED), the marketplace's batch id,
 // how many cards and items it carried, and the job that sent it.
 public sealed record ProductUpdateSharedRequest(string Part, string ExternalOperationId, int Cards, int Items, Guid LeaderJobId);

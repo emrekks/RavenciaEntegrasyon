@@ -27,31 +27,10 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         var remoteLinks = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId))
             .ToDictionaryAsync(link => link.VariantId, link => link.ExternalId, cancellationToken);
-        if (draft.Variants.Any(variant => !remoteLinks.TryGetValue(variant.VariantId, out var hbSku) || string.IsNullOrWhiteSpace(hbSku)))
-            return ServiceResult<ProductUpdateDraft>.Fail("HEPSIBURADA_HB_SKU_REQUIRED", "Güncelleme için her varyantın Hepsiburada ürün kodu (HB kodu) bağlantısı doğrulanmış olmalı; önce Hepsiburada ürün eşleştirmesini çalıştırın.", 409);
-        if (remoteLinks.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != draft.Variants.Count)
-            return ServiceResult<ProductUpdateDraft>.Fail("HEPSIBURADA_HB_SKU_AMBIGUOUS", "Birden fazla varyant aynı Hepsiburada ürün koduna (HB kodu) bağlı; güncelleme durduruldu. Hepsiburada ürün eşleştirmesini kontrol edin.", 409);
-
-        using var source = JsonDocument.Parse(draft.PayloadJson);
-        if (source.RootElement.ValueKind != JsonValueKind.Array || source.RootElement.GetArrayLength() != draft.Variants.Count)
-            return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_PAYLOAD_INVALID", "Hepsiburada ürün güncelleme kaynak satırları varyantlarla eşleşmiyor.", 422);
-
-        var items = new List<Dictionary<string, object?>>(draft.Variants.Count);
-        var sourceBySku = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in source.RootElement.EnumerateArray())
-        {
-            var attributes = ReadAttributes(item);
-            var merchantSku = attributes.TryGetValue("merchantSku", out var rawSku) && rawSku.ValueKind == JsonValueKind.String ? rawSku.GetString() : null;
-            if (string.IsNullOrWhiteSpace(merchantSku) || !sourceBySku.TryAdd(merchantSku, item))
-                return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_SKU_INVALID", "Hepsiburada güncellemesinde bazı varyantların stok kodu eksik ya da tekrar ediyor; stok kodlarını düzeltip yeniden deneyin.", 422);
-        }
-
-        foreach (var variant in draft.Variants)
-        {
-            if (!sourceBySku.TryGetValue(variant.Sku, out var sourceItem))
-                return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_SKU_MISMATCH", "Hepsiburada güncellemesindeki bir stok kodu paneldeki varyantla eşleşmiyor; stok kodlarını kontrol edip yeniden deneyin.", 422);
-            items.Add(UpdateItem(remoteLinks[variant.VariantId], variant.Sku, ReadAttributes(sourceItem)));
-        }
+        var composed = ComposeItems(draft.PayloadJson, draft.Variants, remoteLinks);
+        if (!composed.Succeeded) return ServiceResult<ProductUpdateDraft>.Fail(composed.Error!.Code, composed.Error.Message, composed.Error.Status);
+        var (items, linked, unlinked) = composed.Value!;
+        IReadOnlyList<ProductUpdateSkippedVariant> skipped = unlinked.Count == 0 ? [] : await SkippedVariantsAsync(tenantId, unlinked, cancellationToken);
 
         var noItems = "{\"items\":[]}";
         var empty = "{}";
@@ -63,7 +42,7 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             // Teslimat Süresi: the listing's own override, else the product card's days (as Trendyol's deliveryDuration).
             var listingDays = await db.ChannelListingProfiles.AsNoTracking().Where(profile => profile.TenantId == tenantId && profile.Id == draft.ProfileId).Select(profile => profile.DeliveryTimeDays).SingleOrDefaultAsync(cancellationToken);
             var productDays = await EffectiveCatalog.Products(db).Where(product => product.TenantId == tenantId && product.Id == productId).Select(product => product.DeliveryDays).SingleOrDefaultAsync(cancellationToken);
-            dispatchJson = DispatchTimePayload(merchantId, draft.Variants.Select(variant => (remoteLinks[variant.VariantId], variant.Sku)), ProductPublicationComposer.DeliveryDays(listingDays, productDays));
+            dispatchJson = DispatchTimePayload(merchantId, linked.Select(variant => (remoteLinks[variant.VariantId], variant.Sku)), ProductPublicationComposer.DeliveryDays(listingDays, productDays));
         }
         if (payloadJson is null && dispatchJson is null)
             return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_NOTHING_TO_SEND", "Seçilen ürün bilgileri için Hepsiburada'ya gönderilecek değer yok (ürün kartında teslimat süresi yok).", 422);
@@ -71,7 +50,74 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
         var mode = productLinkExists ? "APPROVED" : "UNAPPROVED";
         var update = new ProductUpdatePublication(productId, mode, Hash(string.Join("\n", payloadJson ?? "", dispatchJson ?? "")),
             mode == "UNAPPROVED" ? payloadJson ?? empty : empty, mode == "APPROVED" ? payloadJson ?? noItems : noItems, noItems, dispatchJson ?? noItems);
-        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, draft.Variants));
+        // Variants holds the variants the update sends: the job settles and records only those, and the card's other
+        // variants keep their state (CatalogService writes the payload hash to the sent ones alone).
+        return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { SkippedVariants = skipped, SkippedVariantIds = [.. unlinked.Select(variant => variant.VariantId)] });
+    }
+
+    internal sealed record ComposedItems(IReadOnlyList<Dictionary<string, object?>> Items, IReadOnlyList<PublicationVariantDraft> Linked, IReadOnlyList<PublicationVariantDraft> Unlinked);
+
+    // The ticket-api items of the card's variants Hepsiburada holds (a non-empty HB code link), in the card's variant
+    // order. A variant without a link is not on Hepsiburada yet (a new size not published there): it is left out and
+    // named in Unlinked, and the others still go (owner, 1 Dec 2026). A card none of whose variants is linked has
+    // nothing to update and is refused. sourcePayloadJson: the publication composer's rows, one per card variant.
+    internal static ServiceResult<ComposedItems> ComposeItems(string sourcePayloadJson, IReadOnlyList<PublicationVariantDraft> variants, IReadOnlyDictionary<Guid, string> hbSkus)
+    {
+        bool Linked(PublicationVariantDraft variant) => hbSkus.TryGetValue(variant.VariantId, out var hbSku) && !string.IsNullOrWhiteSpace(hbSku);
+        var linked = variants.Where(Linked).ToList();
+        var unlinked = variants.Where(variant => !Linked(variant)).ToList();
+        if (linked.Count == 0)
+            return ServiceResult<ComposedItems>.Fail("HEPSIBURADA_HB_SKU_REQUIRED", "Bu renk Hepsiburada'da henüz ürün olarak yok: hiçbir varyantının Hepsiburada ürün kodu (HB kodu) bağlantısı yok, güncellenecek ürün bulunamadı. Önce Yayınla ile Hepsiburada'ya gönderin.", 409);
+        if (linked.Select(variant => hbSkus[variant.VariantId]).Distinct(StringComparer.OrdinalIgnoreCase).Count() != linked.Count)
+            return ServiceResult<ComposedItems>.Fail("HEPSIBURADA_HB_SKU_AMBIGUOUS", "Birden fazla varyant aynı Hepsiburada ürün koduna (HB kodu) bağlı; güncelleme durduruldu. Hepsiburada ürün eşleştirmesini kontrol edin.", 409);
+
+        using var source = JsonDocument.Parse(sourcePayloadJson);
+        if (source.RootElement.ValueKind != JsonValueKind.Array || source.RootElement.GetArrayLength() != variants.Count)
+            return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_PAYLOAD_INVALID", "Hepsiburada ürün güncelleme kaynak satırları varyantlarla eşleşmiyor.", 422);
+
+        var sourceBySku = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in source.RootElement.EnumerateArray())
+        {
+            var attributes = ReadAttributes(item);
+            var merchantSku = attributes.TryGetValue("merchantSku", out var rawSku) && rawSku.ValueKind == JsonValueKind.String ? rawSku.GetString() : null;
+            if (string.IsNullOrWhiteSpace(merchantSku) || !sourceBySku.TryAdd(merchantSku, item))
+                return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_SKU_INVALID", "Hepsiburada güncellemesinde bazı varyantların stok kodu eksik ya da tekrar ediyor; stok kodlarını düzeltip yeniden deneyin.", 422);
+        }
+
+        // UpdateItem copies every value it keeps (strings, cloned attributes), so the items outlive the source document.
+        var items = new List<Dictionary<string, object?>>(linked.Count);
+        foreach (var variant in linked)
+        {
+            if (!sourceBySku.TryGetValue(variant.Sku, out var sourceItem))
+                return ServiceResult<ComposedItems>.Fail("PRODUCT_UPDATE_SKU_MISMATCH", "Hepsiburada güncellemesindeki bir stok kodu paneldeki varyantla eşleşmiyor; stok kodlarını kontrol edip yeniden deneyin.", 422);
+            items.Add(UpdateItem(hbSkus[variant.VariantId], variant.Sku, ReadAttributes(sourceItem)));
+        }
+        return ServiceResult<ComposedItems>.Ok(new(items, linked, unlinked));
+    }
+
+    // The variants left out, each named by its option values in the card's option order ("Lacivert / 2XL").
+    private async Task<IReadOnlyList<ProductUpdateSkippedVariant>> SkippedVariantsAsync(Guid tenantId, IReadOnlyList<PublicationVariantDraft> unlinked, CancellationToken cancellationToken)
+    {
+        var ids = unlinked.Select(variant => variant.VariantId).ToArray();
+        var rows = await (from assignment in db.VariantOptionValues.AsNoTracking()
+                          join option in db.ProductOptions.AsNoTracking() on assignment.OptionId equals option.Id
+                          join value in db.ProductOptionValues.AsNoTracking() on assignment.OptionValueId equals value.Id
+                          where assignment.TenantId == tenantId && ids.Contains(assignment.VariantId)
+                          select new { assignment.VariantId, option.SortOrder, option.Label, Value = value.Label })
+            .ToListAsync(cancellationToken);
+        var options = rows.GroupBy(row => row.VariantId).ToDictionary(group => group.Key, group => OptionsLabel(group.Select(row => (row.SortOrder, row.Label, row.Value))));
+        return [.. unlinked.Select(variant => SkippedVariant(variant.Sku, options.GetValueOrDefault(variant.VariantId)))];
+    }
+
+    internal static ProductUpdateSkippedVariant SkippedVariant(string sku, string? options) =>
+        new(sku, options, JobVariantResultPolicy.HepsiburadaNotListedCode, JobVariantResultPolicy.HepsiburadaNotListedReason);
+
+    // "Lacivert / 2XL": the option values in their order; null when the variant has none.
+    internal static string? OptionsLabel(IEnumerable<(int SortOrder, string Label, string Value)> options)
+    {
+        var values = options.OrderBy(option => option.SortOrder).ThenBy(option => option.Label, StringComparer.Ordinal)
+            .Select(option => option.Value?.Trim()).Where(value => !string.IsNullOrEmpty(value)).ToList();
+        return values.Count == 0 ? null : string.Join(" / ", values);
     }
 
     // The listing shipping-info upload (POST listings/merchantid/{merchantId}/shipping-info-uploads) per listing:
