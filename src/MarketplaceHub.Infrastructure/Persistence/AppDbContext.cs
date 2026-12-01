@@ -921,9 +921,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         });
         builder.Entity<FullStockReconcileSchedule>(entity =>
         {
-            entity.ToTable("full_stock_reconcile_schedules", "integration", table => table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')"));
+            entity.ToTable("full_stock_reconcile_schedules", "integration", table => table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')"));
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Frequency).HasMaxLength(8);
+            entity.Property(x => x.LastSkipReason).HasMaxLength(300);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

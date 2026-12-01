@@ -37,6 +37,14 @@ public static class FullStockReconcilePolicy
     public static string RoundPrefix(Guid runId) => $"{DedupPrefix}{runId:N}:round:";
     public static string RoundDedupKey(Guid runId) => $"{RoundPrefix(runId)}{Guid.CreateVersion7():N}";
 
+    // The run a batch's key names; null for any other key.
+    public static Guid? RunOfBatchKey(string? key)
+    {
+        if (CursorOfBatchKey(key) is null) return null;
+        var parts = key![DedupPrefix.Length..].Split(':');
+        return Guid.TryParseExact(parts[0], "N", out var runId) ? runId : null;
+    }
+
     // The run a round's key names; null for any other key.
     public static Guid? RunOfRoundKey(string? key)
     {
@@ -46,16 +54,44 @@ public static class FullStockReconcilePolicy
         return parts.Length >= 2 && parts[1] == "round" && Guid.TryParseExact(parts[0], "N", out var runId) ? runId : null;
     }
 
-    // One round every PaceMinutes; the batch of a round is at most this many offers (PTT AVM: products, each with all its
-    // variants). Every marketplace takes 1,000 lines in one request (Trendyol, Hepsiburada, n11, PTT AVM items), Pazarama
-    // 3,000; half of it leaves room for the incremental sends of the same connection. Shopify writes variant by variant.
-    public const int DefaultPaceMinutes = 15;
+    // The batch of a round is at most this many offers (PTT AVM: products, each with all its variants). Every marketplace
+    // takes 1,000 lines in one request (Trendyol, Hepsiburada, n11, PTT AVM items), Pazarama 3,000; half of it leaves room
+    // for the incremental sends of the same connection. Shopify writes variant by variant.
     public static int DefaultBatchSize(string platformCode) => platformCode.ToUpperInvariant() switch
     {
         "SHOPIFY" => 250,
         "PTTAVM" => 100,
         _ => 500
     };
+
+    // Pace (owner, 2 Dec 2026: "1,30 saat neden, hızlandıramıyor muyuz?"): the next batch is queued once the previous one's
+    // answer is recorded, never sooner than the minimum gap after the previous batch and never more than the platform's
+    // hourly cap (a safety valve far under each marketplace's documented write limit; see /marketplace-docs). Before, one
+    // batch went every 15 minutes whatever the answer took.
+    public const int DefaultMinGapSeconds = 60;
+    public static int DefaultMaxBatchesPerHour(string platformCode) => platformCode.ToUpperInvariant() switch
+    {
+        // Inventory & price write 350-2000/min; one request per batch.
+        "TRENDYOL" => 60,
+        // Listing bucket 100/min in code; one upload per batch.
+        "HEPSIBURADA" => 30,
+        // Task bucket 120/min in code; one task per batch.
+        "N11" => 30,
+        // Documented one price/stock request per 10 s (code keeps 12.5 s), shared with every other send of the seller.
+        "PAZARAMA" => 20,
+        // Product writes 15 s apart in code, at most 1,000 products a request; a batch of 100 products is one request.
+        "PTTAVM" => 12,
+        // GraphQL cost bucket; a batch of 250 variants is many calls.
+        "SHOPIFY" => 20,
+        _ => 12
+    };
+    // The gap a batch keeps after the previous one: the minimum gap or the hourly cap's spacing, whichever is longer.
+    public static TimeSpan BatchGap(int minGapSeconds, int maxBatchesPerHour) =>
+        TimeSpan.FromSeconds(Math.Max(minGapSeconds, Math.Ceiling(3600d / Math.Max(1, maxBatchesPerHour))));
+    // What a batch takes until two of this run have finished: the automatic send's order guard waits for the next order read
+    // (every 3 minutes) and the marketplace's answer is polled after that. An assumption, replaced by the run's own pace.
+    public const int AssumedBatchMinutes = 5;
+    public static double MinutesPerBatch(TimeSpan gap) => Math.Max(gap.TotalMinutes, AssumedBatchMinutes);
 
     // A batch whose lines the marketplace refused or left unknown above this share pauses the run (at least MinimumLines).
     public const double DefaultPauseShare = 0.5;
@@ -64,8 +100,27 @@ public static class FullStockReconcilePolicy
     public static bool Paces(double share, int lines, double threshold) => lines >= PauseMinimumLines && share > threshold;
 
     public const string Warning = "Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.";
-    public const string PriceNote = "Fiyatlar değişmez; yalnız stok gönderilir.";
-    public const string PttAvmPriceNote = "PttAVM stoğu fiyatsız almaz: stokla birlikte paneldeki geçerli fiyat da PttAVM’ye yazılır; PttAVM ürünü bütün varyantlarıyla gider.";
+    // Owner, 2 Dec 2026: "Stok fiyat bir olsun". Every line carries the price in force with its stock, as the automatic send.
+    public const string PriceNote = "Stokla birlikte geçerli fiyat da gönderilir: Özel Fiyat açıksa teklifin kendi fiyatı, değilse paneldeki fiyat. Geçerli fiyatı olmayan teklifin yalnız stoğu gider.";
+    public const string PttAvmPriceNote = "Stokla birlikte geçerli fiyat da PttAVM’ye yazılır; PttAVM fiyatı ürün düzeyinde, varyant farklarıyla alır ve ürün bütün varyantlarıyla gider.";
+    public const string PazaramaPriceNote = "Stokla birlikte geçerli fiyat da gönderilir; Pazarama’nın elindeki fiyatla aynı olan fiyat, Pazarama aynısını reddettiği için gönderilmez.";
+    public static string PriceNoteFor(string platformCode) => platformCode.ToUpperInvariant() switch
+    {
+        "PTTAVM" => PttAvmPriceNote,
+        "PAZARAMA" => PazaramaPriceNote,
+        _ => PriceNote
+    };
+
+    // The nightly run's price guard: a scheduled run whose plan changes more prices than this, or any one by more than this
+    // share, sends nothing for that connection and asks the owner (a manual start shows the summary).
+    public const int DefaultScheduledPriceChangeLimit = 50;
+    public const double DefaultScheduledPriceChangeMaxShare = 0.30;
+    public const string PriceGuardReason = "Fiyat değişikliği beklenenden fazla, onayınız gerekiyor.";
+    public const string PriceGuardTitle = "Tam Stok ve Fiyat Uzlaştırma Onay Bekliyor";
+    public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";
+    public static string PriceGuardMessage(string store, int changes, double largestShare) =>
+        $"{store}: fiyat değişikliği beklenenden fazla, onayınız gerekiyor. Bu gecenin planında {Tr(changes)} teklifin fiyatı değişiyordu, en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}. Zamanlanmış çalışma hiçbir şey göndermedi; özeti görüp elle başlatabilirsiniz.";
+    public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;
 
     public const string AlreadyRunningCode = "FULL_STOCK_RECONCILE_RUNNING";
     public const string AlreadyRunningMessage = "Bu bağlantıda süren bir tam stok uzlaştırması var; yenisini o bitince ya da durdurulunca başlatın.";
@@ -73,54 +128,85 @@ public static class FullStockReconcilePolicy
 
     private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
 
-    public static string ConfirmText(int offers, int zero) => $"Gönder: {Tr(offers)} teklif, {Tr(zero)} tanesi 0";
+    public static string ConfirmText(int offers, int zero, int priceChanges = 0) =>
+        $"Gönder: {Tr(offers)} teklif, {Tr(zero)} tanesi 0 stok{(priceChanges > 0 ? $", {Tr(priceChanges)} fiyat değişiyor" : "")}";
 
-    // Minutes a run of so many units (offers; PTT AVM products) takes at the round pace.
-    public static int ExpectedMinutes(int units, int batchSize, int paceMinutes) => units <= 0 ? 0 : (int)Math.Ceiling(units / (double)Math.Max(1, batchSize)) * paceMinutes;
+    // Minutes a run of so many units (offers; PTT AVM products) takes at the assumed pace per batch.
+    public static int ExpectedMinutes(int units, int batchSize, double minutesPerBatch) => units <= 0 ? 0 : (int)Math.Ceiling(Math.Ceiling(units / (double)Math.Max(1, batchSize)) * minutesPerBatch);
 
-    // The schedule's slot that is due now, in Istanbul time: the day's (or the week day's) hour, once. Null: nothing due.
-    public static DateTimeOffset? DueSlot(string frequency, int hour, int dayOfWeek, DateTimeOffset? lastStartedAt, DateTimeOffset now)
+    // Kalan Süre: once two batches of the run have finished, from the run's own pace (units done over the time it has run);
+    // before that at the assumed pace per batch.
+    public static int RemainingMinutes(int unitCount, int completedUnits, int batchSize, TimeSpan elapsed, double minutesPerBatch)
+    {
+        var left = Math.Max(0, unitCount - completedUnits);
+        if (left == 0) return 0;
+        if (completedUnits >= 2 * Math.Max(1, batchSize) && elapsed > TimeSpan.Zero)
+            return (int)Math.Ceiling(left * elapsed.TotalMinutes / completedUnits);
+        return ExpectedMinutes(left, batchSize, minutesPerBatch);
+    }
+
+    // The schedule's slot that is due now, in Istanbul time (UTC+3 all year, no daylight saving): the day's (or the week day's)
+    // hour and minute, once. Null: nothing due.
+    public static DateTimeOffset? DueSlot(string frequency, int hour, int dayOfWeek, DateTimeOffset? lastStartedAt, DateTimeOffset now, int minute = 0)
     {
         if (frequency is not (Daily or Weekly)) return null;
         var local = now.ToOffset(TurkeyClock.Offset);
-        var slot = new DateTimeOffset(local.Year, local.Month, local.Day, Math.Clamp(hour, 0, 23), 0, 0, TurkeyClock.Offset);
+        var slot = new DateTimeOffset(local.Year, local.Month, local.Day, Math.Clamp(hour, 0, 23), Math.Clamp(minute, 0, 59), 0, TurkeyClock.Offset);
         if (frequency == Weekly)
         {
             var back = ((int)local.DayOfWeek - Math.Clamp(dayOfWeek, 0, 6) + 7) % 7;
             slot = slot.AddDays(-back);
         }
         if (slot > local) slot = slot.AddDays(frequency == Weekly ? -7 : -1);
-        // A slot missed by more than a day (the worker was down) is not started late.
-        if (local - slot > TimeSpan.FromHours(frequency == Weekly ? 24 : 12)) return null;
+        // A slot missed by more than the grace (the worker was down, a deploy) is not started late: it waits for the next one.
+        if (local - slot > SlotGrace) return null;
         return lastStartedAt is { } last && last >= slot ? null : slot.ToUniversalTime();
     }
+
+    // Owner decision of 2 Dec 2026 ("Tam uzlaştırmayı buraya ekle, günde 1 kere her platform göndersin"): every marketplace
+    // connection runs daily by default, staggered in the quiet hours before the nightly listing check (03:00-06:00 Istanbul)
+    // and clear of the backups (23:59 and 05:30 Istanbul). The hour stays editable.
+    public static readonly TimeSpan SlotGrace = TimeSpan.FromHours(2);
+    public static (int Hour, int Minute) DefaultTime(string platformCode) => platformCode.ToUpperInvariant() switch
+    {
+        "TRENDYOL" => (1, 10),
+        "HEPSIBURADA" => (1, 25),
+        "N11" => (1, 40),
+        "PAZARAMA" => (1, 55),
+        "PTTAVM" => (2, 10),
+        "SHOPIFY" => (2, 25),
+        _ => (1, 10)
+    };
+    public const string DefaultedAuditAction = "FULL_STOCK_SCHEDULE_DEFAULTED";
+    public const string SkippedOpenRunReason = "Bu bağlantıda süren ya da duraklatılmış bir tam stok uzlaştırması vardı; zamanlanmış çalışma atlandı.";
+    public const string SkippedNothingReason = "Gönderilecek bağlı teklif yoktu.";
 
     public const string NoticeKeyPrefix = JobFailureAlertPolicy.KeyPrefix + "fullstock:";
     public static string DoneKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:done";
     public static string PausedKey(Guid runId, int cursor) => $"{NoticeKeyPrefix}{runId:N}:paused:{cursor}";
     public static string CancelledKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:cancelled";
-    public const string CancelledTitle = "Tam Stok Uzlaştırma İptal Edildi";
+    public const string CancelledTitle = "Tam Stok ve Fiyat Uzlaştırma İptal Edildi";
     public const string StoppedReason = "Sizin tarafınızdan durduruldu.";
     public const string EndedReason = "Sizin tarafınızdan bitirildi.";
     public const string AlreadyPausedCode = "FULL_STOCK_RECONCILE_ALREADY_PAUSED";
     public const string AlreadyPausedMessage = "Uzlaştırma zaten duraklatılmış; Devam Et ile sürdürün ya da Çalışmayı Bitir ile sonlandırın.";
 
     public static string CancelledMessage(string store, string reason, int sent, int left) =>
-        $"{store}: tam stok uzlaştırma iptal edildi. Neden: {reason.TrimEnd('.')}. {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı. Yeniden göndermek için yeni bir tam stok uzlaştırması başlatın.";
+        $"{store}: tam stok ve fiyat uzlaştırması iptal edildi. Neden: {reason.TrimEnd('.')}. {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı. Yeniden göndermek için yeni bir uzlaştırma başlatın.";
 
-    public const string DoneTitle = "Tam Stok Uzlaştırma Tamamlandı";
-    public const string PausedTitle = "Tam Stok Uzlaştırma Duraklatıldı";
+    public const string DoneTitle = "Tam Stok ve Fiyat Uzlaştırma Tamamlandı";
+    public const string PausedTitle = "Tam Stok ve Fiyat Uzlaştırma Duraklatıldı";
 
     public static string DoneMessage(string store, int sent, int applied, int rejected, int unknown) =>
-        $"{store}: tam stok uzlaştırma bitti; {Tr(sent)} teklifin stoğu gönderildi; {Tr(applied)} uygulandı, {Tr(rejected)} reddedildi, {Tr(unknown)} belirsiz.";
+        $"{store}: tam stok ve fiyat uzlaştırması bitti; {Tr(sent)} teklifin stoğu ve fiyatı gönderildi; {Tr(applied)} uygulandı, {Tr(rejected)} reddedildi, {Tr(unknown)} belirsiz.";
 
     public static string PausedMessage(string store, int lines, int refused) =>
-        $"{store}: tam stok uzlaştırma duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.";
+        $"{store}: tam stok ve fiyat uzlaştırması duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.";
 }
 
 public sealed record FullStockReconcileRequest(IReadOnlyList<Guid>? ConnectionIds);
 
-public sealed record FullStockReconcileScheduleCommand(string Frequency, int Hour, int DayOfWeek);
+public sealed record FullStockReconcileScheduleCommand(string Frequency, int Hour, int DayOfWeek, int Minute = 0);
 
 public sealed record FullStockReconcileExclusion(string Reason, int Count);
 
@@ -140,7 +226,16 @@ public sealed record FullStockReconcileConnectionSummary(
     int ExpectedMinutes,
     string PriceNote,
     IReadOnlyList<FullStockReconcileExclusion> Excluded,
-    Guid? ActiveRunId);
+    Guid? ActiveRunId,
+    // The prices the plan sends against the price the marketplace last confirmed: how many change (up, down), how many have
+    // no known marketplace price, the sum of the absolute changes, the largest one and its share of the old price.
+    int PriceChanges = 0,
+    int PriceUp = 0,
+    int PriceDown = 0,
+    int PriceUnknown = 0,
+    decimal PriceChangeTotal = 0,
+    decimal PriceChangeLargest = 0,
+    double PriceChangeLargestShare = 0);
 
 public sealed record FullStockReconcilePreview(string Warning, int ToSend, int Zero, string ConfirmText, IReadOnlyList<FullStockReconcileConnectionSummary> Connections);
 
@@ -164,7 +259,8 @@ public sealed record FullStockReconcileRunView(
     DateTimeOffset CreatedAt,
     DateTimeOffset? CompletedAt);
 
-public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version);
+// LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
+public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null);
 
 public sealed record FullStockReconcileConnectionView(
     Guid ConnectionId,
@@ -172,7 +268,9 @@ public sealed record FullStockReconcileConnectionView(
     string DisplayName,
     bool AutomaticWritesOpen,
     FullStockReconcileScheduleView Schedule,
-    FullStockReconcileRunView? Run);
+    FullStockReconcileRunView? Run,
+    // The last run that finished (COMPLETED), for the flow row's "Son Başarılı".
+    DateTimeOffset? LastCompletedAt = null);
 
 public sealed record FullStockReconcileStarted(IReadOnlyList<FullStockReconcileRunView> Runs, IReadOnlyList<FullStockReconcileExclusion> Skipped, bool Replayed);
 
@@ -183,6 +281,7 @@ public interface IFullStockReconcileService
     Task<ServiceResult<JobExportFile>> ExportPreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileStarted>> StartAsync(Guid tenantId, Guid? actorUserId, FullStockReconcileRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<FullStockReconcilePreview>> ResumePreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileScheduleView>> SetScheduleAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, FullStockReconcileScheduleCommand command, CancellationToken cancellationToken);

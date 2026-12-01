@@ -24,7 +24,8 @@
 .fsr-schedule label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .fsr-schedule select { height: 36px; min-width: 140px; border-radius: 7px; }
 .fsr-link { font-size: 12.5px; }
-.fsr-excluded h3 { margin: 0 0 6px; font-size: 13px; }
+.fsr-excluded h3, .fsr-prices h3 { margin: 0 0 6px; font-size: 13px; }
+.fsr-prices { margin-top: 12px; }
 .fsr-excluded ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
 .fsr-excluded li { display: flex; gap: 8px; }
 .fsr-excluded li b { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }

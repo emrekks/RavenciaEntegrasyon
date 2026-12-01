@@ -35,20 +35,45 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
         var runs = (await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken))
             .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.First());
-        var pace = FullStockReconcileRuns.PaceMinutes(configuration);
+        var completed = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Status == FullStockReconcilePolicy.Completed)
+            .GroupBy(x => x.ConnectionId).Select(group => new { ConnectionId = group.Key, At = group.Max(x => x.CompletedAt) }).ToDictionaryAsync(x => x.ConnectionId, x => x.At, cancellationToken);
+        var now = timeProvider.GetUtcNow();
         return ServiceResult<IReadOnlyList<FullStockReconcileConnectionView>>.Ok(targets.Select(target =>
         {
-            var schedule = schedules.TryGetValue(target.Connection.Id, out var row) ? new FullStockReconcileScheduleView(row.Frequency, row.Hour, row.DayOfWeek, row.LastStartedAt, row.Version) : new FullStockReconcileScheduleView(FullStockReconcilePolicy.Off, 3, 1, null, 0);
+            var (hour, minute) = FullStockReconcilePolicy.DefaultTime(target.Connection.PlatformCode);
+            var schedule = schedules.TryGetValue(target.Connection.Id, out var row) ? ScheduleView(row) : new FullStockReconcileScheduleView(FullStockReconcilePolicy.Off, hour, 1, null, 0, minute);
             return new FullStockReconcileConnectionView(target.Connection.Id, target.Connection.PlatformCode, target.Connection.DisplayName, target.SkipReason is null, schedule,
-                runs.TryGetValue(target.Connection.Id, out var run) ? FullStockReconcileRuns.View(run, pace) : null);
+                runs.TryGetValue(target.Connection.Id, out var run) ? FullStockReconcileRuns.View(run, now, FullStockReconcileRuns.MinutesPerBatch(configuration, target.Connection.PlatformCode)) : null,
+                completed.GetValueOrDefault(target.Connection.Id));
         }).ToList());
+    }
+
+    private static FullStockReconcileScheduleView ScheduleView(FullStockReconcileSchedule row) =>
+        new(row.Frequency, row.Hour, row.DayOfWeek, row.LastStartedAt, row.Version, row.Minute, row.LastSkippedAt, row.LastSkipReason);
+
+    private FullStockReconcileConnectionSummary Summary(PlatformConnection connection, FullStockReconcileRuns.Plan plan, int batch, Guid? activeRunId) =>
+        new(connection.Id, connection.PlatformCode, connection.DisplayName, true, null, plan.Lines.Count, plan.Zero, plan.Lines.Count - plan.Zero, plan.NeverSent, plan.Units.Count,
+            batch, FullStockReconcilePolicy.ExpectedMinutes(plan.Units.Count, batch, FullStockReconcileRuns.MinutesPerBatch(configuration, connection.PlatformCode)), FullStockReconcilePolicy.PriceNoteFor(connection.PlatformCode), plan.Excluded, activeRunId,
+            plan.PriceChanges, plan.PriceUp, plan.PriceDown, plan.PriceUnknown, plan.PriceChangeTotal, plan.PriceChangeLargest, plan.PriceChangeLargestShare);
+
+    // Devam Et's summary: what the paused run's remaining units send now, prices included, as Başlat's summary shows it.
+    public async Task<ServiceResult<FullStockReconcilePreview>> ResumePreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
+    {
+        var run = await db.FullStockReconcileRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        if (run is null) return ServiceResult<FullStockReconcilePreview>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
+        if (run.Status != FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcilePreview>.Fail("FULL_STOCK_RECONCILE_NOT_PAUSED", "Yalnız duraklatılmış bir uzlaştırmanın kalanı gösterilir.", 409);
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == run.ConnectionId, cancellationToken);
+        if (connection is null) return ServiceResult<FullStockReconcilePreview>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
+        var remaining = FullStockReconcileRuns.Units(run).Skip(run.Cursor).SelectMany(unit => unit).Distinct().ToArray();
+        var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, remaining);
+        var summary = Summary(connection, plan, run.BatchSize, null);
+        return ServiceResult<FullStockReconcilePreview>.Ok(new(FullStockReconcilePolicy.Warning, summary.ToSend, summary.Zero, FullStockReconcilePolicy.ConfirmText(summary.ToSend, summary.Zero, summary.PriceChanges), [summary]));
     }
 
     public async Task<ServiceResult<FullStockReconcilePreview>> PreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken)
     {
         var targets = await TargetsAsync(tenantId, request.ConnectionIds, cancellationToken);
         if (targets.Count == 0) return ServiceResult<FullStockReconcilePreview>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
-        var pace = FullStockReconcileRuns.PaceMinutes(configuration);
         var ids = targets.Select(x => x.Connection.Id).ToArray();
         var active = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Status == FullStockReconcilePolicy.Running)
             .ToDictionaryAsync(x => x.ConnectionId, x => x.Id, cancellationToken);
@@ -57,19 +82,19 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         {
             var connection = target.Connection;
             var batch = FullStockReconcileRuns.BatchSize(configuration, connection.PlatformCode);
-            var priceNote = StockResendPolicy.SendsPrice(connection.PlatformCode) ? FullStockReconcilePolicy.PttAvmPriceNote : FullStockReconcilePolicy.PriceNote;
+            var priceNote = FullStockReconcilePolicy.PriceNoteFor(connection.PlatformCode);
             if (target.SkipReason is not null)
             {
                 summaries.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, false, target.SkipReason, 0, 0, 0, 0, 0, batch, 0, priceNote, [], active.TryGetValue(connection.Id, out var skippedRun) ? skippedRun : null));
                 continue;
             }
             var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken);
-            summaries.Add(new(connection.Id, connection.PlatformCode, connection.DisplayName, true, null, plan.Lines.Count, plan.Zero, plan.Lines.Count - plan.Zero, plan.NeverSent, plan.Units.Count,
-                batch, FullStockReconcilePolicy.ExpectedMinutes(plan.Units.Count, batch, pace), priceNote, plan.Excluded, active.TryGetValue(connection.Id, out var runId) ? runId : null));
+            summaries.Add(Summary(connection, plan, batch, active.TryGetValue(connection.Id, out var runId) ? runId : null));
         }
         var toSend = summaries.Where(x => x.Eligible && x.ActiveRunId is null).Sum(x => x.ToSend);
         var zero = summaries.Where(x => x.Eligible && x.ActiveRunId is null).Sum(x => x.Zero);
-        return ServiceResult<FullStockReconcilePreview>.Ok(new(FullStockReconcilePolicy.Warning, toSend, zero, FullStockReconcilePolicy.ConfirmText(toSend, zero), summaries));
+        var priceChanges = summaries.Where(x => x.Eligible && x.ActiveRunId is null).Sum(x => x.PriceChanges);
+        return ServiceResult<FullStockReconcilePreview>.Ok(new(FullStockReconcilePolicy.Warning, toSend, zero, FullStockReconcilePolicy.ConfirmText(toSend, zero, priceChanges), summaries));
     }
 
     public async Task<ServiceResult<JobExportFile>> ExportPreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken)
@@ -80,13 +105,14 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         {
             var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, target.Connection, cancellationToken);
             foreach (var line in plan.Lines)
-                rows.Add([target.Connection.DisplayName, line.Sku, line.ModelCode, (double)line.Available, (double)line.SafetyStock, (double)line.Quantity, line.SalePrice is null ? null : (double)line.SalePrice,
+                rows.Add([target.Connection.DisplayName, line.Sku, line.ModelCode, (double)line.Available, (double)line.SafetyStock, (double)line.Quantity,
+                    line.PreviousSalePrice is null ? null : (double)line.PreviousSalePrice, line.SalePrice is null ? null : (double)line.SalePrice, line.PriceChange is null ? null : (double)line.PriceChange.Value,
                     line.LastSentQuantity is null ? null : (double)line.LastSentQuantity, line.LastSentAt?.ToOffset(TurkeyClock.Offset).ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "hiç gönderilmedi"]);
         }
-        var file = await JobExportWorkbook.WriteAsync("Tam Stok Uzlaştırma",
-            ["Mağaza", "Varyant Kodu", "Model Kodu", "Panelde Kullanılabilir", "Güvenlik Stoğu", "Gönderilecek Stok", "Gönderilecek Fiyat (PttAVM)", "Son Gönderilen Stok", "Son Gönderim"],
-            [22, 26, 18, 14, 12, 14, 16, 14, 18], Rows(rows), cancellationToken);
-        return ServiceResult<JobExportFile>.Ok(new($"tam-stok-uzlastirma-{timeProvider.GetUtcNow().ToOffset(TurkeyClock.Offset):yyyyMMdd-HHmm}.xlsx", file));
+        var file = await JobExportWorkbook.WriteAsync("Tam Stok ve Fiyat Uzlaştırma",
+            ["Mağaza", "Varyant Kodu", "Model Kodu", "Panelde Kullanılabilir", "Güvenlik Stoğu", "Gönderilecek Stok", "Pazaryerindeki Son Fiyat", "Gönderilecek Fiyat", "Fiyat Farkı", "Son Gönderilen Stok", "Son Gönderim"],
+            [22, 26, 18, 14, 12, 14, 16, 16, 12, 14, 18], Rows(rows), cancellationToken);
+        return ServiceResult<JobExportFile>.Ok(new($"tam-stok-fiyat-uzlastirma-{timeProvider.GetUtcNow().ToOffset(TurkeyClock.Offset):yyyyMMdd-HHmm}.xlsx", file));
     }
 
     private static async IAsyncEnumerable<IReadOnlyList<object?>> Rows(IReadOnlyList<IReadOnlyList<object?>> rows)
@@ -100,12 +126,11 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         if (request.ConnectionIds is not { Count: > 0 }) return ServiceResult<FullStockReconcileStarted>.Fail("VALIDATION_FAILED", "En az bir bağlantı seçin.", 422);
         var requestKey = FullStockReconcileRuns.RequestKeyHash(idempotencyKey);
         var now = timeProvider.GetUtcNow();
-        var pace = FullStockReconcileRuns.PaceMinutes(configuration);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         // One start at a time per tenant: the open-run check and the insert cannot interleave.
         await FullStockReconcileRuns.LockTenantAsync(db, tenantId, cancellationToken);
         var replay = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.RequestKey == requestKey).ToListAsync(cancellationToken);
-        if (replay.Count > 0) return ServiceResult<FullStockReconcileStarted>.Ok(new(replay.Select(run => FullStockReconcileRuns.View(run, pace)).ToList(), [], true));
+        if (replay.Count > 0) return ServiceResult<FullStockReconcileStarted>.Ok(new(replay.Select(run => FullStockReconcileRuns.View(run, now, FullStockReconcilePolicy.AssumedBatchMinutes)).ToList(), [], true));
         var targets = await TargetsAsync(tenantId, request.ConnectionIds, cancellationToken);
         var started = new List<FullStockReconcileRun>();
         var skipped = new List<FullStockReconcileExclusion>();
@@ -136,7 +161,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         foreach (var run in started) Audit(tenantId, actorUserId, run.ConnectionId, $"Başlatıldı: {run.PlannedCount} teklif, {run.ZeroCount} tanesi 0.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return ServiceResult<FullStockReconcileStarted>.Ok(new(started.Select(run => FullStockReconcileRuns.View(run, pace)).ToList(), skipped, false));
+        var platformOf = targets.ToDictionary(x => x.Connection.Id, x => x.Connection.PlatformCode);
+        return ServiceResult<FullStockReconcileStarted>.Ok(new(started.Select(run => FullStockReconcileRuns.View(run, now, FullStockReconcileRuns.MinutesPerBatch(configuration, platformOf[run.ConnectionId]))).ToList(), skipped, false));
     }
 
     // Durdur: the owner's own stop pauses the run (Devam Et continues it); its waiting jobs go, a batch being sent finishes.
@@ -152,7 +178,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         await FullStockReconcileRuns.StopWaitingWorkAsync(db, run, now, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Durduruldu: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
-        return ServiceResult<FullStockReconcileRunView>.Ok(FullStockReconcileRuns.View(run, FullStockReconcileRuns.PaceMinutes(configuration)));
+        return ServiceResult<FullStockReconcileRunView>.Ok(await ViewAsync(run, now, cancellationToken));
     }
 
     // Çalışmayı Bitir (O-6): the owner ends a running or paused run; it is cancelled with what was sent and what is left, and
@@ -166,7 +192,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == run.ConnectionId, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Bitirildi: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         await FullStockReconcileRuns.CancelRunAsync(db, run, connection, FullStockReconcilePolicy.EndedReason, now, cancellationToken);
-        return ServiceResult<FullStockReconcileRunView>.Ok(FullStockReconcileRuns.View(run, FullStockReconcileRuns.PaceMinutes(configuration)));
+        return ServiceResult<FullStockReconcileRunView>.Ok(await ViewAsync(run, now, cancellationToken));
     }
 
     public async Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
@@ -182,32 +208,38 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now, now, null, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Sürdürüldü: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         await db.SaveChangesAsync(cancellationToken);
-        return ServiceResult<FullStockReconcileRunView>.Ok(FullStockReconcileRuns.View(run, FullStockReconcileRuns.PaceMinutes(configuration)));
+        return ServiceResult<FullStockReconcileRunView>.Ok(await ViewAsync(run, now, cancellationToken));
+    }
+
+    private async Task<FullStockReconcileRunView> ViewAsync(FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken) ?? "";
+        return FullStockReconcileRuns.View(run, now, FullStockReconcileRuns.MinutesPerBatch(configuration, platformCode));
     }
 
     public async Task<ServiceResult<FullStockReconcileScheduleView>> SetScheduleAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, FullStockReconcileScheduleCommand command, CancellationToken cancellationToken)
     {
         var frequency = command.Frequency?.Trim().ToUpperInvariant() ?? "";
         if (!FullStockReconcilePolicy.Frequencies.Contains(frequency)) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Sıklık Kapalı, Günde Bir ya da Haftada Bir olmalıdır.", 422);
-        if (command.Hour is < 0 or > 23 || command.DayOfWeek is < 0 or > 6) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Saat 0-23, gün 0-6 olmalıdır.", 422);
+        if (command.Hour is < 0 or > 23 || command.Minute is < 0 or > 59 || command.DayOfWeek is < 0 or > 6) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Saat 0-23, dakika 0-59, gün 0-6 olmalıdır.", 422);
         if (!await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && FullStockReconcileRuns.Platforms.Contains(x.PlatformCode) && x.Status != "DELETED", cancellationToken))
             return ServiceResult<FullStockReconcileScheduleView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
         var now = timeProvider.GetUtcNow();
         var row = await db.FullStockReconcileSchedules.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
         if (row is null)
         {
-            row = new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, Frequency = frequency, Hour = command.Hour, DayOfWeek = command.DayOfWeek, UpdatedAt = now };
+            row = new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, Frequency = frequency, Hour = command.Hour, Minute = command.Minute, DayOfWeek = command.DayOfWeek, UpdatedAt = now };
             db.FullStockReconcileSchedules.Add(row);
         }
         else
         {
-            row.Frequency = frequency; row.Hour = command.Hour; row.DayOfWeek = command.DayOfWeek; row.UpdatedAt = now; row.Version++;
+            row.Frequency = frequency; row.Hour = command.Hour; row.Minute = command.Minute; row.DayOfWeek = command.DayOfWeek; row.UpdatedAt = now; row.Version++;
         }
         // A schedule switched on (or moved) does not start for a slot that has already passed today.
-        if (frequency != FullStockReconcilePolicy.Off && FullStockReconcilePolicy.DueSlot(frequency, command.Hour, command.DayOfWeek, null, now) is { } passed) row.LastStartedAt = passed;
-        Audit(tenantId, actorUserId, connectionId, $"Zamanlama: {frequency} {command.Hour:00}:00 (gün {command.DayOfWeek}).", "schedule", now);
+        if (frequency != FullStockReconcilePolicy.Off && FullStockReconcilePolicy.DueSlot(frequency, command.Hour, command.DayOfWeek, null, now, command.Minute) is { } passed) row.LastStartedAt = passed;
+        Audit(tenantId, actorUserId, connectionId, $"Zamanlama: {frequency} {command.Hour:00}:{command.Minute:00} (gün {command.DayOfWeek}).", "schedule", now);
         await db.SaveChangesAsync(cancellationToken);
-        return ServiceResult<FullStockReconcileScheduleView>.Ok(new(row.Frequency, row.Hour, row.DayOfWeek, row.LastStartedAt, row.Version));
+        return ServiceResult<FullStockReconcileScheduleView>.Ok(ScheduleView(row));
     }
 
     private void Audit(Guid tenantId, Guid? actorUserId, Guid connectionId, string reason, string correlationId, DateTimeOffset now) =>

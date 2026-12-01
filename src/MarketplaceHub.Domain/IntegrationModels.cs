@@ -167,8 +167,12 @@ public sealed class FullStockReconcileSchedule
     public Guid ConnectionId { get; set; }
     public required string Frequency { get; set; }
     public int Hour { get; set; }
+    public int Minute { get; set; }
     public int DayOfWeek { get; set; }
     public DateTimeOffset? LastStartedAt { get; set; }
+    // Why the last due slot started nothing; null after a slot that started a run.
+    public DateTimeOffset? LastSkippedAt { get; set; }
+    public string? LastSkipReason { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;
 }

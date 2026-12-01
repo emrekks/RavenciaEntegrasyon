@@ -995,6 +995,13 @@ export type FullStockReconcileConnectionSummary = {
   priceNote: string
   excluded: FullStockReconcileExclusion[]
   activeRunId?: null | string
+  priceChanges: number
+  priceUp: number
+  priceDown: number
+  priceUnknown: number
+  priceChangeTotal: number
+  priceChangeLargest: number
+  priceChangeLargestShare: number
 }
 
 export type FullStockReconcileConnectionView = {
@@ -1004,6 +1011,7 @@ export type FullStockReconcileConnectionView = {
   automaticWritesOpen: boolean
   schedule: FullStockReconcileScheduleView
   run?: null | FullStockReconcileRunView
+  lastCompletedAt?: null | string
 }
 
 export type FullStockReconcileExclusion = {
@@ -1048,6 +1056,7 @@ export type FullStockReconcileScheduleCommand = {
   frequency: string
   hour: number | string
   dayOfWeek: number | string
+  minute?: number | string
 }
 
 export type FullStockReconcileScheduleView = {
@@ -1056,6 +1065,9 @@ export type FullStockReconcileScheduleView = {
   dayOfWeek: number
   lastStartedAt?: null | string
   version: number
+  minute: number
+  lastSkippedAt?: null | string
+  lastSkipReason?: null | string
 }
 
 export type FullStockReconcileStarted = {
@@ -6243,6 +6255,19 @@ export interface ApiOperations {
     status: 200
     response: Blob
     errorStatus: 400 | 401 | 403 | 429 | 500
+  }
+  getConnectionsFullStockReconcileRunsByRunIdResumePreview: {
+    method: "GET"
+    path: "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume-preview"
+    pathParams: {
+      runId: string
+    }
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: FullStockReconcilePreview
+    errorStatus: 400 | 401 | 403 | 404 | 429 | 500
   }
   getDashboardBootstrap: {
     method: "GET"

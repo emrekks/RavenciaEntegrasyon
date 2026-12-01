@@ -3568,6 +3568,55 @@
         }
       }
     },
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume-preview": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsFullStockReconcileRunsByRunIdResumePreview",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullStockReconcilePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/connections/full-stock-reconcile/runs/{runId}/stop": {
       "post": {
         "tags": [
@@ -30629,7 +30678,14 @@
           "batchSize",
           "expectedMinutes",
           "priceNote",
-          "excluded"
+          "excluded",
+          "priceChanges",
+          "priceUp",
+          "priceDown",
+          "priceUnknown",
+          "priceChangeTotal",
+          "priceChangeLargest",
+          "priceChangeLargestShare"
         ],
         "type": "object",
         "properties": {
@@ -30695,6 +30751,41 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "priceChanges": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceUp": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceDown": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceUnknown": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceChangeTotal": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "priceChangeLargest": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "priceChangeLargestShare": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -30733,6 +30824,13 @@
                 "$ref": "#/components/schemas/FullStockReconcileRunView"
               }
             ]
+          },
+          "lastCompletedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -30923,6 +31021,15 @@
               "string"
             ],
             "format": "int32"
+          },
+          "minute": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -30931,7 +31038,8 @@
           "frequency",
           "hour",
           "dayOfWeek",
-          "version"
+          "version",
+          "minute"
         ],
         "type": "object",
         "properties": {
@@ -30956,6 +31064,24 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "minute": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "lastSkippedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSkipReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

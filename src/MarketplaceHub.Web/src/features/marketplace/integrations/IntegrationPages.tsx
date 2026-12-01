@@ -28,6 +28,8 @@ import { flowsNeedingAttention, syncPolicyHealthPresentation } from '../sync-pol
 import { SyncPolicyStalledAlert } from '../sync-policy-stalled-alert'
 import { connectionFullResetSupported, type ConnectionFullResetJob } from '../connection-data-reset'
 import { ConnectionFullResetPanel, fullResetFinishedFeedback } from './ConnectionFullResetPanel'
+import { FullStockFlowRow, useFullStockFlow } from './FullStockFlowRow'
+import { fullStockTitle as fullStockFlowTitle } from './full-stock-reconcile'
 const FullStockReconcilePanel = lazy(() => import('./FullStockReconcilePanel').then(module => ({ default: module.FullStockReconcilePanel })))
 import { shopifyStoreDisplayName } from '../shopify-store-name'
 import { shouldLoadConnectionCapabilities } from '../connection-capability-query'
@@ -685,6 +687,8 @@ function IntegrationDetailWorkspace({ id, inline = false, onClose, onSwitch }: {
     if (rect.left < box.left || rect.right > box.right) strip.scrollLeft += rect.left - box.left - (box.width - rect.width) / 2
   }, [settingsSection])
   const [flowFilter, setFlowFilter] = useState<'all' | 'issue' | 'wait' | 'off'>('all')
+  // "Tam Stok ve Fiyat Uzlaştırma" as a flow row of Uzlaştırma Akışları (owner, 2 Dec 2026); marketplaces only.
+  const fullStock = useFullStockFlow(id, isOrderMarketplacePlatform(connection.data?.platformCode ?? '') && (connection.data?.status === 'ACTIVE' || connection.data?.status === 'VERIFIED'))
   const savedExternalWrites = connection.data?.externalWritesEnabled
   useLayoutEffect(() => { if (savedExternalWrites !== undefined) setExternalWritesEnabled(savedExternalWrites) }, [savedExternalWrites])
    const savedDisplayName = connection.data?.displayName
@@ -830,6 +834,7 @@ function IntegrationDetailWorkspace({ id, inline = false, onClose, onSwitch }: {
      MANUAL_WRITE: `Panelden elle başlattığınız fiyat-stok ve ürün gönderimlerini ${externalWriteTo} gönderir. Kapalıysa gitmez.`,
      REFERENCE_DATA: `${externalWritePlatform} kategori, özellik ve katalog listelerini okuyarak eşleştirme ekranlarını güncel tutar.`
   } as Record<string, string>)[resourceType] ?? 'Bu akış, bağlantının ilgili veri veya dış yazma sürecini otomatik olarak yönetir.'
+  const flowsAvailable = supportsSyncPolicyManagement(item.platformCode) && readConnectionReady
   // Flows as rows of one table: state from the health presentation, issues are late, partly failing or stalled flows.
   const flowGroups = syncPolicyGroups.filter(group => group.kind !== 'external-write-parent').map(group => ({ ...group, rows: group.policies.map(policy => {
     const externalWriteBlocked = policy.requiresExternalWrites === true && !item.externalWritesEnabled
@@ -844,11 +849,14 @@ function IntegrationDetailWorkspace({ id, inline = false, onClose, onSwitch }: {
   }) }))
   const allFlows = flowGroups.flatMap(group => group.rows)
   type FlowRow = typeof allFlows[number]
-  const flowCounts = { all: allFlows.length, ok: allFlows.filter(row => row.glyph === 'done').length, issue: allFlows.filter(row => row.issue).length, wait: allFlows.filter(row => row.waiting).length, off: allFlows.filter(row => row.closed).length }
+  // The full reconciliation counts in the tab's flow health like the other flows.
+  const fullFlow = flowsAvailable ? fullStock?.flow : undefined
+  const extra = (test: (flow: NonNullable<typeof fullFlow>) => boolean) => fullFlow && test(fullFlow) ? 1 : 0
+  const flowCounts = { all: allFlows.length + extra(() => true), ok: allFlows.filter(row => row.glyph === 'done').length + extra(flow => flow.glyph === 'done'), issue: allFlows.filter(row => row.issue).length + extra(flow => flow.issue), wait: allFlows.filter(row => row.waiting).length + extra(flow => flow.waiting), off: allFlows.filter(row => row.closed).length + extra(flow => flow.closed) }
+  const fullFlowPasses = !!fullFlow && (flowFilter === 'all' || (flowFilter === 'issue' && fullFlow.issue) || (flowFilter === 'wait' && fullFlow.waiting) || (flowFilter === 'off' && fullFlow.closed))
   const flowShare = (count: number) => `${allFlows.length ? (count / allFlows.length) * 100 : 0}%`
   const passesFlowFilter = (row: FlowRow) => flowFilter === 'all' || (flowFilter === 'issue' && row.issue) || (flowFilter === 'wait' && row.waiting) || (flowFilter === 'off' && row.closed)
   const attentionFlows = allFlows.filter(row => row.issue || row.waiting)
-  const flowsAvailable = supportsSyncPolicyManagement(item.platformCode) && readConnectionReady
   const webhookSupported = item.platformCode === 'TRENDYOL' || item.platformCode === 'HEPSIBURADA' || item.platformCode === 'SHOPIFY'
   // Overview, Pazaryerine Yazma and Faturalama are the same on every marketplace; Veri Eşitleme and Mağaza ve Kimlik differ.
   const marketplace = isOrderMarketplacePlatform(item.platformCode)
@@ -865,18 +873,19 @@ function IntegrationDetailWorkspace({ id, inline = false, onClose, onSwitch }: {
     {marketplace && flowCardEmpty && <div className="cs-card"><p className="cs-label">Akış Sağlığı</p><EmptyState icon="sync" title="Akış Yok">{flowCardEmpty}</EmptyState></div>}
     {marketplace && flowCardEmpty && <div className="cs-card"><p className="cs-label">Dikkat İsteyenler</p><p className="cs-empty">{!flowsAvailable ? 'Bağlantı doğrulanmadan akış uyarısı üretilmez.' : syncPolicies.isLoading || syncPolicies.isError ? 'Akış durumu okununca dikkat isteyenler burada listelenir.' : 'Dikkat isteyen akış yok.'}</p></div>}
     {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Akış Sağlığı</p><div className="cs-health-big"><b>{flowCounts.ok} / {flowCounts.all}</b><span>Akış Güncel</span></div><div className="cs-meter" aria-hidden="true"><i className="is-ok" style={{ width: flowShare(flowCounts.ok) }} /><i className="is-warn" style={{ width: flowShare(flowCounts.issue) }} /><i className="is-rest" style={{ width: flowShare(flowCounts.wait + flowCounts.off) }} /></div><div className="cs-legend"><span><i className="is-ok" />Güncel {flowCounts.ok}</span><span><i className="is-warn" />Dikkat {flowCounts.issue}</span><span><i className="is-rest" />Bekleyen / Kapalı {flowCounts.wait + flowCounts.off}</span></div></div>}
-    {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Akış Durumları</p>{allFlows.map(row => <div className="cs-issue" key={row.policy.id}><MappingStateGlyph state={row.glyph} /><div><b>{row.label}</b><small>{row.health.label}{row.policy.lastSuccessAt ? <> · son başarılı <DateText value={row.policy.lastSuccessAt} /></> : null}</small></div></div>)}</div>}
-    {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Dikkat İsteyenler</p>{attentionFlows.length ? attentionFlows.map(row => <div className="cs-issue" key={row.policy.id}><MappingStateGlyph state={row.glyph} /><div><b>{row.label}</b><small>{row.health.label}{row.policy.lastSuccessAt ? <> · son başarılı <DateText value={row.policy.lastSuccessAt} /></> : null}</small></div><span className="cs-issue-actions"><button type="button" className="secondary" onClick={() => setSyncPolicyOpen(row.policy)}>Ayarlar</button><Link className="cs-link" to="/jobs">İşlem Takibi</Link></span></div>) : <EmptyState icon="circleCheck" title="Akış Sorunsuz">Dikkat isteyen akış yok.</EmptyState>}</div>}
+    {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Akış Durumları</p>{allFlows.map(row => <div className="cs-issue" key={row.policy.id}><MappingStateGlyph state={row.glyph} /><div><b>{row.label}</b><small>{row.health.label}{row.policy.lastSuccessAt ? <> · son başarılı <DateText value={row.policy.lastSuccessAt} /></> : null}</small></div></div>)}{fullFlow && <div className="cs-issue"><MappingStateGlyph state={fullFlow.glyph} /><div><b>{fullStockFlowTitle}</b><small>{fullFlow.label}{fullFlow.lastSuccessAt ? <> · son başarılı <DateText value={fullFlow.lastSuccessAt} /></> : null}</small></div></div>}</div>}
+    {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Dikkat İsteyenler</p>{fullFlow && (fullFlow.issue || fullFlow.waiting) && <div className="cs-issue"><MappingStateGlyph state={fullFlow.glyph} /><div><b>{fullStockFlowTitle}</b><small>{fullFlow.label} · {fullFlow.detail}</small></div><span className="cs-issue-actions"><button type="button" className="secondary" onClick={() => setSettingsSection('yaz')}>Pazaryerine Yazma</button></span></div>}{attentionFlows.length ? attentionFlows.map(row => <div className="cs-issue" key={row.policy.id}><MappingStateGlyph state={row.glyph} /><div><b>{row.label}</b><small>{row.health.label}{row.policy.lastSuccessAt ? <> · son başarılı <DateText value={row.policy.lastSuccessAt} /></> : null}</small></div><span className="cs-issue-actions"><button type="button" className="secondary" onClick={() => setSyncPolicyOpen(row.policy)}>Ayarlar</button><Link className="cs-link" to="/jobs">İşlem Takibi</Link></span></div>) : fullFlow && (fullFlow.issue || fullFlow.waiting) ? null : <EmptyState icon="circleCheck" title="Akış Sorunsuz">Dikkat isteyen akış yok.</EmptyState>}</div>}
   </>
   const flowTable = syncPolicies.isLoading ? <Busy text="Eşitleme ayarları yükleniyor…" /> : syncPolicies.isError ? <ErrorBox error={syncPolicies.error} onRetry={() => void syncPolicies.refetch()} /> : <>
     <div className="cs-chips">{([['all', 'Tümü', flowCounts.all], ['issue', 'Dikkat', flowCounts.issue], ['wait', 'Bekleyen', flowCounts.wait], ['off', 'Kapalı', flowCounts.off]] as const).map(([key, label, count]) => <button type="button" key={key} className={`cs-chip${flowFilter === key ? ' is-on' : ''}`} aria-pressed={flowFilter === key} onClick={() => setFlowFilter(key)}>{label}<b>{count}</b></button>)}</div>
     <div className="cs-ftable" role="table" aria-label="Veri eşitleme akışları">
       <div className="cs-frow is-head" role="row"><span role="columnheader">Akış</span><span role="columnheader">Durum</span><span role="columnheader">Son Başarılı</span><span aria-hidden="true" /></div>
-      {flowGroups.map(group => { const rows = group.rows.filter(passesFlowFilter); if (!rows.length) return null; const allOn = group.policies.every(policy => policy.enabled); return <Fragment key={group.key}>
-        <div className="cs-fgroup"><b>{group.label}</b><span className="cs-count">{rows.length}</span><span className="cs-grow" /><button type="button" className="secondary cs-quiet" disabled={saveFlowGroup.isPending} onClick={() => saveFlowGroup.mutate({ policies: group.policies, enabled: !allOn, label: group.label })}>{allOn ? 'Tümünü Kapat' : 'Tümünü Aç'}</button></div>
+      {flowGroups.map(group => { const rows = group.rows.filter(passesFlowFilter); const withFull = group.key === 'reconciliation' && fullStock != null && fullFlow != null; const showFull = withFull && fullFlowPasses; if (!rows.length && !showFull) return null; const allOn = group.policies.every(policy => policy.enabled) && (!withFull || fullFlow.enabled); return <Fragment key={group.key}>
+        <div className="cs-fgroup"><b>{group.label}</b><span className="cs-count">{rows.length + (showFull ? 1 : 0)}</span><span className="cs-grow" /><button type="button" className="secondary cs-quiet" disabled={saveFlowGroup.isPending || (withFull && fullStock.saving)} onClick={() => { saveFlowGroup.mutate({ policies: group.policies, enabled: !allOn, label: group.label }); if (withFull && fullFlow.enabled === allOn && fullStock.item.automaticWritesOpen) void fullStock.setEnabled(!allOn).catch(() => setFeedback({ kind: 'error', message: 'Tam stok ve fiyat uzlaştırmasının zamanlaması kaydedilemedi.' })) }}>{allOn ? 'Tümünü Kapat' : 'Tümünü Aç'}</button></div>
         {rows.map(row => <div className="cs-frow" role="row" key={row.policy.id}><button type="button" className="cs-fname" title="Çalışma sıklığı ve ayrıntılar" onClick={() => setSyncPolicyOpen(row.policy)}>{row.label}</button><span className="cs-fmeta"><span className={`cs-fstate${row.issue ? ' is-warn' : ''}`}><MappingStateGlyph state={row.glyph} />{row.health.label}</span><span className="cs-ftime"><DateText value={row.policy.lastSuccessAt ?? null} /></span></span><span className="cs-switch-field"><em className="cs-switch-state">{row.effectiveEnabled ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={row.effectiveEnabled} disabled={saveSyncPolicy.isPending || row.externalWriteBlocked} onChange={event => saveSyncPolicy.mutate({ policy: row.policy, intervalSeconds: row.policy.intervalSeconds, overlapSeconds: row.policy.overlapSeconds, enabled: event.target.checked })} aria-label={`${row.label} akışını ${row.effectiveEnabled ? 'kapat' : 'aç'}`} /></span></div>)}
+        {showFull && <FullStockFlowRow state={fullStock} onOpenPanel={() => setSettingsSection('yaz')} onFeedback={(kind, message) => setFeedback({ kind, message })} />}
       </Fragment> })}
-      {!allFlows.some(passesFlowFilter) && <EmptyState icon="sync" title="Akış Bulunamadı">Bu filtrede akış yok.</EmptyState>}
+      {!allFlows.some(passesFlowFilter) && !fullFlowPasses && <EmptyState icon="sync" title="Akış Bulunamadı">Bu filtrede akış yok.</EmptyState>}
     </div>
   </>
   const settingsSections: Array<{ key: string; label: string; icon: SettingsIconName; badge?: number; node: ReactNode }> = [

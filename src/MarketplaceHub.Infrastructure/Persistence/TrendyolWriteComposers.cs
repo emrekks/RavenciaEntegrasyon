@@ -246,7 +246,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // takes no stock without it (PTT AVM); on n11 and Pazarama it is held like a part the user did not pick, and Trendyol,
     // Hepsiburada and Shopify are built with holdPrice by the caller. Nothing is settled without a request. Null: as before.
     // resendRideAlong: the owner confirmed that a PTT AVM product may carry cards outside the selection (never a draft).
-    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false)
+    // resendPrice: "Tam Stok ve Fiyat Uzlaştırma" (owner, 2 Dec 2026: "Stok fiyat bir olsun"): the resent stock carries the
+    // price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
+    // a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
+    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false)
     {
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
@@ -257,7 +260,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         var invalid = new List<InvalidPriceInventoryOffer>();
         listingPending.Clear();
         var resend = resendVariantIds?.Distinct().ToArray();
-        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend, resendRideAlong);
+        var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend, resendRideAlong, resendPrice);
         InvalidOffers = invalid;
         return WithInvalidOffers(result, invalid);
     }
@@ -311,7 +314,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         return [opened, .. siblings.Where(id => !drafts.Contains(id))];
     }
 
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildForPlatformAsync(string platformCode, string externalStoreId, Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool automatic, List<InvalidPriceInventoryOffer> invalid, bool holdPrice, bool holdStock, Guid[]? resend, bool resendRideAlong)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildForPlatformAsync(string platformCode, string externalStoreId, Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool automatic, List<InvalidPriceInventoryOffer> invalid, bool holdPrice, bool holdStock, Guid[]? resend, bool resendRideAlong, bool resendPrice = false)
     {
         var force = resend is not null;
         var connection = new { PlatformCode = platformCode, ExternalStoreId = externalStoreId };
@@ -327,9 +330,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             return await BuildPttAvmAsync(tenantId, connectionId, cancellationToken, variantId, productId, variantScoped, automatic, invalid, resend, resendRideAlong);
         var productScope = await ProductFamilyScopeAsync(tenantId, productId, cancellationToken);
         if (string.Equals(connection.PlatformCode, "N11", StringComparison.OrdinalIgnoreCase))
-            return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend);
+            return await BuildN11Async(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
         if (string.Equals(connection.PlatformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
-            return await BuildPazaramaAsync(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend);
+            return await BuildPazaramaAsync(tenantId, connectionId, cancellationToken, variantId, productScope, variantScoped, automatic, invalid, resend, resendPrice);
         var isHepsiburada = string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
         var isTrendyol = string.Equals(connection.PlatformCode, "TRENDYOL", StringComparison.OrdinalIgnoreCase);
         // Shopify addresses a variant by its own id (the link id an import stored); the barcode is only the fallback
@@ -626,7 +629,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // n11 has no listing profile in the panel: an n11 offer is sent when its
     // variant is linked to an n11 stock code. Prices go with two decimals and
     // listPrice >= salePrice, stock is capped at n11's 999,999.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildN11Async(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildN11Async(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendPrice = false)
     {
         var force = resend is not null;
         var rows = await (from offer in db.ChannelOffers.AsNoTracking()
@@ -671,6 +674,14 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             // nothing to send.
             var depot = row.Depot == true;
             // A resend sends the stock alone (n11 takes a SKU with its quantity only); the price is held, its mark stays.
+            // A full reconciliation (resendPrice) builds the line a due stock send builds: the price in force with the stock.
+            if (force && resendPrice)
+            {
+                if (depot && (row.Offer.LastPriceHash == priceHash || !priceKnown)) continue;
+                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
+                    PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
+                continue;
+            }
             if (force)
             {
                 if (depot) continue;
@@ -691,7 +702,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // Pazarama has no listing profile in the panel either: an offer is sent when its variant is linked
     // to a Pazarama barcode (the variant link carries it). Price and stock go as two requests built
     // from the same lines; prices keep two decimals with listPrice >= salePrice.
-    private async Task<ServiceResult<PriceInventoryDraft>> BuildPazaramaAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend)
+    private async Task<ServiceResult<PriceInventoryDraft>> BuildPazaramaAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid[]? productScope, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendPrice = false)
     {
         var force = resend is not null;
         var rows = await (from offer in db.ChannelOffers.AsNoTracking()
@@ -716,7 +727,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         var cards = await CardPanelPricesAsync(tenantId, rows.Select(row => row.Variant.ProductId), cancellationToken);
         // The price history of the offers with something to send, for what Pazarama holds (PazaramaHeldPrice).
         var histories = await PazaramaPriceHistoryAsync(tenantId, rows
-            .Where(row => row.Inventory is not null && (row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion
+            .Where(row => row.Inventory is not null && (force && resendPrice || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion
                 || row.Offer.LastPriceHash != PazaramaPriceInventoryRules.PriceHash(PazaramaPrices(row.Offer).ListPrice, PazaramaPrices(row.Offer).SalePrice, row.Offer.PriceVersion)))
             .Select(row => row.Offer.Id).Distinct().ToArray(), cancellationToken);
         foreach (var row in rows.Where(row => row.Inventory is not null))
@@ -737,10 +748,11 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             var quantity = PazaramaPriceInventoryRules.Quantity(row.Inventory!.Available - row.Offer.SafetyStock);
             var priceHash = PazaramaPriceInventoryRules.PriceHash(storedList, storedSale, row.Offer.PriceVersion);
             var priceChanged = row.Offer.LastPriceHash != priceHash;
-            var stockChanged = row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
+            // A full reconciliation (resendPrice) sends the stock whatever its mark says and the price by the rule below.
+            var stockChanged = force && resendPrice || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
             // A resend sends the stock request alone (Pazarama takes price and stock in separate requests); the price is held.
             // A stock Pazarama already holds is refused as held and counts as sent (PazaramaBatchMapper.AlreadyHeldMarker).
-            if (force)
+            if (force && !resendPrice)
             {
                 lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true), false, true));
                 continue;

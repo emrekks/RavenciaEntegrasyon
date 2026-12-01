@@ -3,15 +3,17 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { durationText, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
+import { durationText, fullStockFlow, paceText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
 
 // Made-up store and numbers; nothing reaches a marketplace.
 const summary = {
   connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', eligible: true, skipReason: null, toSend: 3140, zero: 1949, positive: 1191, neverSent: 3060,
-  units: 3140, batchSize: 500, expectedMinutes: 105, priceNote: 'Fiyatlar değişmez; yalnız stok gönderilir.', excluded: [{ reason: 'Taslak kart; taslak hiçbir pazaryerine gönderilmez.', count: 4 }], activeRunId: null
+  units: 3140, batchSize: 500, expectedMinutes: 105, priceNote: 'Stokla birlikte geçerli fiyat da gönderilir.', excluded: [{ reason: 'Taslak kart; taslak hiçbir pazaryerine gönderilmez.', count: 4 }], activeRunId: null,
+  priceChanges: 167, priceUp: 12, priceDown: 155, priceUnknown: 3, priceChangeTotal: 4008, priceChangeLargest: 120.5, priceChangeLargestShare: 0.18
 }
-const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.', toSend: 3140, zero: 1949, confirmText: 'Gönder: 3.140 teklif, 1.949 tanesi 0', connections: [summary] }
-const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: { frequency: 'OFF', hour: 3, dayOfWeek: 1, lastStartedAt: null, version: 0 }, run }]
+const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.', toSend: 3140, zero: 1949, confirmText: 'Gönder: 3.140 teklif, 1.949 tanesi 0 stok, 167 fiyat değişiyor', connections: [summary] }
+const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null })
+const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null }]
 
 const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null }>, run: null as unknown }))
 
@@ -24,6 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path === '/connections/full-stock-reconcile/runs') return { runs: [], skipped: [], replayed: false }
     if (path.endsWith('/resume')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/end')) return { ...(state.run as object), status: 'CANCELLED' }
+    if (path.endsWith('/resume-preview')) return { ...preview, toSend: 2140, confirmText: 'Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor', connections: [{ ...summary, toSend: 2140, priceChanges: 40 }] }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
   return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer) }
@@ -35,10 +38,32 @@ describe('full stock reconcile text', () => {
   it('says the schedule, the duration and the run figures', () => {
     expect(durationText(105)).toBe('1 saat 45 dakika')
     expect(durationText(15)).toBe('15 dakika')
-    expect(scheduleText({ frequency: 'OFF', hour: 3, dayOfWeek: 1, lastStartedAt: null, version: 0 })).toBe('Kapalı: yalnız siz başlatınca çalışır.')
-    expect(scheduleText({ frequency: 'WEEKLY', hour: 4, dayOfWeek: 1, lastStartedAt: null, version: 1 })).toBe('Her Pazartesi 04:00')
+    expect(scheduleText(schedule('OFF'))).toBe('Kapalı: yalnız siz başlatınca çalışır.')
+    expect(scheduleText({ ...schedule('WEEKLY', 4, 0), version: 1 })).toBe('Her Pazartesi 04:00')
+    expect(scheduleText(schedule('DAILY'))).toBe('Her gün 01:10')
+    expect(scheduleText(schedule('DAILY'), false)).toBe('Her gün 01:10; otomatik fiyat-stok yazması açılınca çalışır.')
+    expect(paceText(summary)).not.toContain('15 dakika')
+    expect(priceFigures(summary).map(figure => figure.value)).toEqual(['167', '12 / 155', '4.008 TL', '120,5 TL · %18', '3'])
     expect(summaryFigures(summary).map(figure => figure.value)).toEqual(['3.140', '1.949', '1.191', '3.060', '1 saat 45 dakika'])
     expect(runFigures({ id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 10, zero: 2, neverSent: 3, units: 10, processed: 5, sent: 5, applied: 4, rejected: 1, unknown: 0, skipped: 0, remainingMinutes: 15, pauseReason: null, createdAt: '', completedAt: null })[0].value).toBe('5 / 10')
+  })
+})
+
+// The flow row on Veri Eşitleme (owner, 2 Dec 2026).
+describe('full stock flow row state', () => {
+  const now = Date.parse('2030-01-02T12:00:00Z')
+  const base = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), run: null, lastCompletedAt: '2030-01-02T00:00:00Z' }
+  const run = { id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'SCHEDULED', planned: 3099, zero: 1895, neverSent: 0, units: 3099, processed: 1000, sent: 1000, applied: 1000, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 20, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: null }
+  it('says Kapalı, Sürüyor, Duraklatıldı, İptal Edildi, Atlandı, Gecikiyor or Güncel', () => {
+    expect(fullStockFlow({ ...base, schedule: schedule('OFF') }, now)).toMatchObject({ label: 'Kapalı', closed: true, enabled: false })
+    expect(fullStockFlow({ ...base, automaticWritesOpen: false }, now)).toMatchObject({ label: 'Kapalı', closed: true })
+    expect(fullStockFlow({ ...base, run }, now)).toMatchObject({ label: 'Sürüyor 1.000/3.099', issue: false })
+    expect(fullStockFlow({ ...base, run: { ...run, status: 'PAUSED', pauseReason: 'Son partide reddedilen çok.' } }, now)).toMatchObject({ label: 'Duraklatıldı', issue: true, detail: 'Son partide reddedilen çok.' })
+    expect(fullStockFlow({ ...base, run: { ...run, status: 'CANCELLED', pauseReason: 'Otomatik fiyat-stok yazması kapalı.' } }, now)).toMatchObject({ label: 'İptal Edildi', issue: true })
+    expect(fullStockFlow({ ...base, schedule: { ...schedule('DAILY'), lastSkippedAt: '2030-01-02T01:10:00Z', lastSkipReason: 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor.' } }, now)).toMatchObject({ label: 'Atlandı', issue: true })
+    expect(fullStockFlow({ ...base, lastCompletedAt: '2029-12-30T00:00:00Z' }, now)).toMatchObject({ label: 'Gecikiyor', issue: true })
+    expect(fullStockFlow({ ...base, lastCompletedAt: null }, now)).toMatchObject({ label: 'İlk Çalışma Bekleniyor', waiting: true })
+    expect(fullStockFlow(base, now)).toMatchObject({ label: 'Güncel', glyph: 'done', issue: false })
   })
 })
 
@@ -70,7 +95,7 @@ describe('FullStockReconcilePanel', () => {
   it('shows the server summary before anything is sent and starts once with one key', async () => {
     await render()
     expect(document.body.textContent).toContain('Kapalı: yalnız siz başlatınca çalışır.')
-    const startButton = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok Uzlaştırmayı Başlat')!
+    const startButton = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok ve Fiyat Uzlaştırmayı Başlat')!
     await act(async () => { startButton.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(state.calls.map(call => call.path)).not.toContain('/connections/full-stock-reconcile/runs')
@@ -78,7 +103,10 @@ describe('FullStockReconcilePanel', () => {
     expect(text).toContain(preview.warning)
     expect(text).toContain('Taslak kart; taslak hiçbir pazaryerine gönderilmez.')
     expect(text).toContain('Excel’e Aktar')
-    const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Gönder: 3.140 teklif, 1.949 tanesi 0')!
+    // The price changes are shown beside the stock numbers before anything is sent.
+    expect(text).toContain('Fiyatı Değişecek')
+    expect(text).toContain('12 / 155')
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Gönder: 3.140 teklif, 1.949 tanesi 0 stok, 167 fiyat değişiyor')!
     await act(async () => { confirm.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     const starts = state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs')
@@ -94,7 +122,7 @@ describe('FullStockReconcilePanel', () => {
     expect(document.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('32')
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Durdur')).toBe(true)
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Çalışmayı Bitir')).toBe(false)
-    expect([...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok Uzlaştırmayı Başlat')!.disabled).toBe(true)
+    expect([...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok ve Fiyat Uzlaştırmayı Başlat')!.disabled).toBe(true)
   })
 
   it('continues a paused run only after Devam Et shows what is left', async () => {
@@ -102,7 +130,11 @@ describe('FullStockReconcilePanel', () => {
     await render()
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
     expect(state.calls.some(call => call.path.endsWith('/resume'))).toBe(false)
-    expect(document.body.textContent).toContain('Kalan 2.140 teklifin panel stoğu gönderilecek')
+    expect(document.body.textContent).toContain('Kalan 2.140 teklifin panel stoğu ve geçerli fiyatı gönderilecek')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    // Devam Et shows the server's summary of what is left, prices included.
+    expect(document.body.textContent).toContain('Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor')
+    expect(state.calls.some(call => call.path === '/connections/full-stock-reconcile/runs/r1/resume-preview')).toBe(true)
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!
     await act(async () => { confirm.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
