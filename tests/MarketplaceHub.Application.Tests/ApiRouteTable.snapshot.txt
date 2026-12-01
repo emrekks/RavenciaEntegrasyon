@@ -54,6 +54,7 @@ GET    /api/v1/connections/full-stock-reconcile | gate=Elevated | sameOrigin=no 
 POST   /api/v1/connections/full-stock-reconcile/preview | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/connections/full-stock-reconcile/preview.xlsx | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/connections/full-stock-reconcile/runs | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+POST   /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/end | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/resume | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/connections/full-stock-reconcile/runs/{runId:guid}/stop | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 POST   /api/v1/connections/{connectionId:guid}/ad-reports | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED

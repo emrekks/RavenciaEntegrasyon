@@ -84,3 +84,9 @@ export function resumeText(run: Pick<FullStockRun, 'planned' | 'processed' | 're
 export function paceText(summary: Pick<FullStockSummary, 'batchSize' | 'platformCode'>): string {
   return `Her turda en çok ${count(summary.batchSize)} ${summary.platformCode === 'PTTAVM' ? 'PttAVM ürünü' : 'teklif'}; turlar 15 dakikada bir.`
 }
+
+/** What Çalışmayı Bitir leaves: the run is cancelled for good and its unsent offers wait for a new run. */
+export function endText(run: Pick<FullStockRun, 'planned' | 'processed' | 'sent'>): string {
+  const left = Math.max(0, run.planned - run.processed)
+  return `Uzlaştırma bitirilir ve sürdürülemez. ${run.sent.toLocaleString('tr-TR')} teklif gönderildi; ${left.toLocaleString('tr-TR')} teklif gönderilmeden kalır. Onları göndermek için yeni bir tam stok uzlaştırması başlatın.`
+}

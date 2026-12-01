@@ -25,6 +25,14 @@ public static class FullStockReconcilePolicy
     // The jobs of a run: its batches (PRICE_INVENTORY_SYNC) and the rounds it schedules itself (STOCK_RECONCILIATION).
     public const string DedupPrefix = "full-stock-reconcile:";
     public static string BatchDedupKey(Guid runId, int cursor) => $"{DedupPrefix}{runId:N}:batch:{cursor}";
+    public const string BatchWithdrawnCode = "FULL_STOCK_BATCH_WITHDRAWN";
+
+    // The cursor a batch started at (its key); null for any other key.
+    public static int? CursorOfBatchKey(string? key)
+    {
+        var parts = key?.Split(':');
+        return parts is { Length: >= 4 } && key!.StartsWith(DedupPrefix, StringComparison.Ordinal) && parts[^2] == "batch" && int.TryParse(parts[^1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var cursor) ? cursor : null;
+    }
     // Every round has a key of its own; the run holds at most one waiting round (FullStockReconcileRuns.QueueRoundAsync).
     public static string RoundPrefix(Guid runId) => $"{DedupPrefix}{runId:N}:round:";
     public static string RoundDedupKey(Guid runId) => $"{RoundPrefix(runId)}{Guid.CreateVersion7():N}";
@@ -93,6 +101,9 @@ public static class FullStockReconcilePolicy
     public static string CancelledKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:cancelled";
     public const string CancelledTitle = "Tam Stok Uzlaştırma İptal Edildi";
     public const string StoppedReason = "Sizin tarafınızdan durduruldu.";
+    public const string EndedReason = "Sizin tarafınızdan bitirildi.";
+    public const string AlreadyPausedCode = "FULL_STOCK_RECONCILE_ALREADY_PAUSED";
+    public const string AlreadyPausedMessage = "Uzlaştırma zaten duraklatılmış; Devam Et ile sürdürün ya da Çalışmayı Bitir ile sonlandırın.";
 
     public static string CancelledMessage(string store, string reason, int sent, int left) =>
         $"{store}: tam stok uzlaştırma iptal edildi. Neden: {reason.TrimEnd('.')}. {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı. Yeniden göndermek için yeni bir tam stok uzlaştırması başlatın.";
@@ -172,6 +183,7 @@ public interface IFullStockReconcileService
     Task<ServiceResult<JobExportFile>> ExportPreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileStarted>> StartAsync(Guid tenantId, Guid? actorUserId, FullStockReconcileRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileScheduleView>> SetScheduleAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, FullStockReconcileScheduleCommand command, CancellationToken cancellationToken);
 }
