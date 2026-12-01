@@ -174,6 +174,9 @@ public sealed class RoleAuthorizationMiddlewareTests
     [InlineData("OPERATIONS", "POST", "/api/v1/invoice-workspace/review-marks", false)]
     [InlineData("ACCOUNTING", "POST", "/api/v1/invoice-workspace/review-marks", false)]
     [InlineData("ACCOUNTING", "POST", "/api/v1/invoice-workspace/review-marks/clear", false)]
+    [InlineData("ADMINISTRATOR", "POST", "/api/v1/invoice-workspace/return-moves", true)]
+    [InlineData("ACCOUNTING", "POST", "/api/v1/invoice-workspace/return-moves", false)]
+    [InlineData("ACCOUNTING", "POST", "/api/v1/invoice-workspace/return-moves/undo", false)]
     [InlineData("READONLY", "POST", "/api/v1/invoice-workspace/review-marks/clear", false)]
     // Fiscal overrides stay with administrators (G21).
     [InlineData("OPERATIONS", "POST", "/api/v1/invoice-workspace/orders/11111111-1111-1111-1111-111111111111/replace-cancelled-invoice", false)]
