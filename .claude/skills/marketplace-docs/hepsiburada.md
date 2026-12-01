@@ -341,6 +341,18 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
 - `PARTIAL_APPROVED` in the update result is taken as partly applied (`UPDATE_PARTIALLY_APPROVED`, job note
   HEPSIBURADA_UPDATE_PARTIALLY_APPROVED), not as a full approval.
 
+## Update result entries without their own result, approval keys (1 Dec 2026, evening)
+- Live 16:29 UTC (Lacivert, Taş Rengi): every status value met was documented, yet one `updateResults` entry carried no
+  `fieldResult` of its own; its `attributes[]` (IntegratorUpdateResultAttributeDto, schema :3190-3215) did. Since then
+  such an entry is read attribute by attribute ("ATTRIBUTE Malzeme: reason"), never given a result of its own; an entry
+  with neither stays a contract error naming its keys and raw values.
+- Hepsiburada approval checks match by stock code (merchantSku, or hbSku through the link): an imported card's listing
+  rows carry no barcode, and the check used to require one (5 checks PRODUCT_APPROVAL_BARCODES_INVALID, 16:31 UTC).
+- A create's check sets aside the file lines of sizes a newer send now answers for (their state holds the newer hash;
+  live: the 16:29 update took over two sizes of the 13:31 create file), instead of stopping as "not 1:1".
+- A link refused twice before its listing existed (REJECTED, ListingNotFound) and never seen live goes back to
+  LISTING_PENDING when an approval check answers it MATCHED; a listing read heals it in any case (`MarkSeen`).
+
 ## Product update result (ticket-api status, 1 Dec 2026)
 - `GET /ticket-api/api/integrator/status/{trackingId}?version=1&page&size` ("Ürün Güncelleme Talep Durumu Sorgulama",
   operationId getTicketProductsStatusByTrackingId, offline `hepsiburada-api-son.md` :2912) answers

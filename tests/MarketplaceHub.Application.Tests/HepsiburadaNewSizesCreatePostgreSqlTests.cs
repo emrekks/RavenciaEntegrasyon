@@ -239,6 +239,83 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal("UNKNOWN", (await db.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.ProfileId == seed.ProfileId && x.VariantId == seed.KeptVariantId)).ActualStatus);
     }
 
+    // Live 1 Dec 2026, finding 1: the 5 approval checks after the 16:29 partial updates fell to PRODUCT_APPROVAL_BARCODES_INVALID:
+    // an imported card's listing rows carry no barcode, yet Hepsiburada answers (and the check matches) by stock code.
+    [PostgreSqlFact]
+    public async Task AnUpdateApprovalCheck_MatchesByStockCode_WhenTheListingRowsCarryNoBarcode()
+    {
+        var seed = await SeedCardAsync("hb-upd-nobarcode");
+        var approvalId = await QueueApprovalAsync(seed, "PRODUCT_UPDATE:trk-u", notSent: [seed.KeptVariantId], prepare: db =>
+        {
+            db.ChannelListingVariants.Where(x => x.ProfileId == seed.ProfileId).ExecuteUpdate(set => set.SetProperty(x => x.ExternalBarcode, (string?)null));
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, VariantId = seed.NewVariantId, ExternalId = "HBV-NEW-U", SaleStateReadAt = fixture.TimeProvider.GetUtcNow(), Version = 1 });
+        });
+        var port = new Port { Operation = new("PRODUCT_UPDATE:trk-u", "COMPLETED", [new("HBV-NEW-U", true, "HBV-NEW-U", null, false, "UPDATE_IN_REVIEW")]) };
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", result.ErrorCode);
+    }
+
+    // Live 1 Dec 2026, finding 2 (Lacivert): a later update took over two sizes of the create file (their state holds the
+    // update's hash); the create's check then saw three file lines for one size of its own and stopped as "not 1:1".
+    [PostgreSqlFact]
+    public async Task ACreateCheck_SetsAsideTheLinesOfSizesANewerSendAnswersFor()
+    {
+        var seed = await SeedCardAsync("hb-new-taken-over");
+        var approvalId = await QueueApprovalAsync(seed, "trk-c", notSent: null, prepare: db =>
+            db.MarketplaceListingStates.Where(x => x.VariantId == seed.KeptVariantId).ExecuteUpdate(set => set.SetProperty(x => x.ActualStatus, "LIVE").SetProperty(x => x.PayloadHash, "H-LATER-UPDATE")));
+        var port = new Port { Operation = new("trk-c", "COMPLETED", [new($"{seed.NewSku[..^4]}-KEPT", true, null, null, false, "WAITING"), new(seed.NewSku, true, null, null, false, "WAITING")]) };
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", result.ErrorCode);
+    }
+
+    // Live 1 Dec 2026, finding 3: a size whose stock sends were refused twice (REJECTED, ListingNotFound) before its listing
+    // existed waits for its listing again when Hepsiburada answers it matched, instead of being healed and refused again.
+    [PostgreSqlFact]
+    public async Task ARefusedNeverLiveLinkOfANewProduct_WaitsForItsListingWhenHepsiburadaMatchesIt()
+    {
+        var seed = await SeedCardAsync("hb-new-relink");
+        var approvalId = await QueueApprovalAsync(seed, "trk-r", notSent: [seed.KeptVariantId], prepare: db =>
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, VariantId = seed.NewVariantId, ExternalId = "HBCV-R-1", HealthStatus = MarketplaceVariantLinkHealth.Rejected, HealthReason = "ListingNotFound", Version = 1 }));
+        var port = new Port { Operation = new("trk-r", "COMPLETED", [new(seed.NewSku, true, "HBCV-R-1", null, false, "MATCHED")]) };
+
+        await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        await using var after = fixture.CreateContext();
+        Assert.Equal(MarketplaceVariantLinkHealth.ListingPending, (await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId)).HealthStatus);
+    }
+
+    // Live 1 Dec 2026, finding 2 (Taş Rengi): the check stopped with "eksik bilgi veya ret içeriyor" and no word of which
+    // size or why; the job's summary now names each refused size with Hepsiburada's own reason.
+    [PostgreSqlFact]
+    public async Task ARefusedSizeIsNamedWithHepsiburadasReasonInTheJobSummary()
+    {
+        var seed = await SeedCardAsync("hb-new-reason");
+        var approvalId = await QueueApprovalAsync(seed, "trk-x", notSent: [seed.KeptVariantId], prepare: _ => { });
+        var port = new Port { Operation = new("trk-x", "COMPLETED", [new(seed.NewSku, false, null, "Görsel çözünürlüğü yetersiz", false, "IMPORT_FAILED", ["Görsel çözünürlüğü yetersiz"])]) };
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_REJECTED", result.ErrorCode);
+        Assert.Contains($"Reddedilen: {seed.NewSku} (Görsel çözünürlüğü yetersiz", result.ErrorSummary, StringComparison.Ordinal);
+    }
+
+    // An approval check of the seeded card's send (hash H-NEW) queued directly, after prepare changed the stored rows.
+    private async Task<Guid> QueueApprovalAsync(Seed seed, string operationId, IReadOnlyList<Guid>? notSent, Action<AppDbContext> prepare)
+    {
+        var now = fixture.TimeProvider.GetUtcNow();
+        var jobId = Guid.CreateVersion7();
+        await using var db = fixture.CreateContext();
+        prepare(db);
+        var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, seed.ProductId, seed.ProfileId, "H-NEW", now.AddMinutes(-5), now.AddDays(7), operationId, notSent));
+        db.IntegrationJobs.Add(new IntegrationJob { Id = jobId, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"appr:{jobId:N}", EffectIdempotencyKey = $"appr:{jobId:N}", Status = JobStatus.Pending, AvailableAt = now, CorrelationId = "hb-new", CreatedAt = now, Version = 1 });
+        await db.SaveChangesAsync();
+        return jobId;
+    }
+
     private async Task<JobExecutionResult> RunAsync(Seed seed, Port port, string jobType, Guid jobId)
     {
         await using var db = fixture.CreateContext();
