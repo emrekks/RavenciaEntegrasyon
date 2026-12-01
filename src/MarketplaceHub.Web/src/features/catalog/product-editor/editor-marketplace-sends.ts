@@ -9,7 +9,7 @@ import { platformUpdatePlan, productInformationLabel } from './platform-update-f
 import { publishCardPlan } from './publish-card-variants'
 import { isPublicationLive, isSkippedByPublish } from '../publication-status'
 import { familyCardsInPanelOrder } from '../family-card-order'
-import { holdsFamilyAsOneProduct, type MarketplaceFamilyUpdate, type MarketplacePublishOutcome, type MarketplaceUpdateOutcome, type PublicationAccepted } from '../product-publication-submit'
+import { holdsFamilyAsOneProduct, isNoExternalChanges, type MarketplaceFamilyUpdate, type MarketplacePublishOutcome, type MarketplaceUpdateOutcome, type PublicationAccepted } from '../product-publication-submit'
 import { familyCardName, familyUpdatePlanWithLinks } from './family-update-plan'
 import { AcceptedJob, Product, preferredColorOption, variantOptionEntries } from '../shared'
 import { queryKeys } from '../../../shared/api/query-keys'
@@ -85,10 +85,16 @@ export async function sendToMarketplaces({ publicationConnectionIds, connectionP
           if (familyPlan.familyCards <= 1 && familyFailures.size) { update.family = undefined; throw new Error([...familyFailures.keys()][0]) }
         }
         if (plan.price || plan.stock) {
-          const priceInventoryJob = await hubApi<AcceptedJob>(`/products/${product.id}/connections/${connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: plan.price, stock: plan.stock }) })
-          if (priceInventoryJob?.jobId) followedJobs.push({ jobId: priceInventoryJob.jobId, platformName, what: plan.price && plan.stock ? 'fiyat-stok' : plan.price ? 'fiyat' : 'stok', update: true })
-          update.queued.priceInventory = true
-          update.priceInventoryParts = { price: plan.price, stock: plan.stock }
+          try {
+            const priceInventoryJob = await hubApi<AcceptedJob>(`/products/${product.id}/connections/${connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: plan.price, stock: plan.stock }) })
+            if (priceInventoryJob?.jobId) followedJobs.push({ jobId: priceInventoryJob.jobId, platformName, what: plan.price && plan.stock ? 'fiyat-stok' : plan.price ? 'fiyat' : 'stok', update: true })
+            update.queued.priceInventory = true
+            update.priceInventoryParts = { price: plan.price, stock: plan.stock }
+          } catch (reason) {
+            // The marketplace already holds these values (NO_EXTERNAL_CHANGES): nothing failed, there is nothing to send.
+            if (!isNoExternalChanges(reason)) throw reason
+            update.priceInventoryUnchanged = { price: plan.price, stock: plan.stock }
+          }
         }
         await client.invalidateQueries({ queryKey: queryKeys.publicationStatus(product.id, connectionId) })
         continue

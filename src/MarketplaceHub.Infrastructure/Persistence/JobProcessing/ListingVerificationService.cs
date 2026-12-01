@@ -231,6 +231,15 @@ internal sealed class ListingVerificationService(
                             .SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Suspect)
                             .SetProperty(x => x.HealthReason, MarketplaceVariantLinkHealth.MissedByScanReason)
                             .SetProperty(x => x.HealthChangedAt, now), cancellationToken);
+                // A Hepsiburada link that waited for its listing through the whole approval window and this complete scan
+                // still did not show: the wait ends as SUSPECT with that reason (sent again, judged like any other).
+                var pendingSince = now - HepsiburadaListingPendingPolicy.Window;
+                await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.HealthStatus == MarketplaceVariantLinkHealth.ListingPending
+                        && x.HealthChangedAt != null && x.HealthChangedAt < pendingSince && (x.LastSeenAt == null || x.LastSeenAt < startedAt))
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Suspect)
+                        .SetProperty(x => x.HealthReason, HepsiburadaListingPendingPolicy.WindowExpiredReason)
+                        .SetProperty(x => x.HealthChangedAt, now), cancellationToken);
             }
         }
         // A code already NOT_FOUND gets no price or stock (SkipsPush), so only a lookup can heal one the marketplace lists

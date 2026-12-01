@@ -146,4 +146,26 @@ public class DashboardIntegrationMatrixKindTests
         var sql = DashboardIntegrationMatrix.SuccessQuery(db, Guid.NewGuid(), [Guid.NewGuid()], Now.AddDays(-14)).ToQueryString();
         Assert.Contains(MarketplaceSyncExecutionLock.CoalescedCode, sql, StringComparison.Ordinal);
     }
+
+    // The waits a job is parked with without using an attempt are no "Gecikiyor" while short; a real error's retry is.
+    [Theory]
+    [InlineData("ORDER_READ_PENDING", true)]
+    [InlineData("SLICE_CONTINUES", true)]
+    [InlineData("CONNECTION_OPERATION_BUSY", true)]
+    [InlineData("SHOPIFY_RATE_LIMITED", true)]
+    [InlineData("TRENDYOL_LOCAL_QUOTA_WAIT", true)]
+    [InlineData("TRENDYOL_REPEAT_REQUEST_WAIT", true)]
+    [InlineData("N11_LOCAL_CIRCUIT_OPEN", true)]
+    [InlineData("HTTP_503", false)]
+    [InlineData("REMOTE_TIMEOUT", false)]
+    [InlineData("PAZARAMA_GATEWAY_BLOCKED", false)]
+    [InlineData(null, false)]
+    public void Normal_waits_are_told_apart_from_real_retries(string? code, bool normal)
+    {
+        Assert.Equal(normal, DashboardIntegrationMatrix.IsNormalWait(code));
+        // The query leaves out the same codes, bounded by the wait.
+        using var db = DashboardOrderVisibilityTests.MetadataOnlyContext();
+        var sql = DashboardIntegrationMatrix.ProblemQuery(db, Guid.NewGuid(), [Guid.NewGuid()], Now.AddDays(-7)).ToQueryString().Replace("\\", "", StringComparison.Ordinal);
+        foreach (var suffix in DashboardIntegrationMatrix.NormalWaitSuffixes) Assert.Contains(suffix, sql, StringComparison.Ordinal);
+    }
 }

@@ -215,6 +215,12 @@ internal sealed partial class ProductJobService
         if (writes.Count > 0) await MarketplaceKnownListingValueStore.TryRecordAcceptedAsync(db, tenantId, connectionId, writes, acceptedAt, cancellationToken);
     }
 
+    // An update that left variants out (Hepsiburada: not on Hepsiburada yet) says so on its row instead of a plain success.
+    internal static JobExecutionResult SucceededWithSkipped(ProductUpdateJobPayload payload) =>
+        payload.NotSentVariantIds is { Count: > 0 } skipped
+            ? JobExecutionResult.SuccessWithNote("PRODUCT_UPDATE_VARIANTS_SKIPPED", $"{skipped.Count} varyant atlandı: pazaryerinde henüz ürün olarak yok, güncellenmedi.")
+            : JobExecutionResult.Success();
+
     // Hepsiburada lines keyed by hbSku (the product update result) are put under the listing's stock code (merchantSku)
     // through the variant's HB code link; a line already keyed by a stock code, or one no listing holds, stays as it came
     // (the expected-key check then names it as a contract error).
@@ -227,6 +233,9 @@ internal sealed partial class ProductJobService
         return HepsiburadaLinesByStockCode(lines, listings, hbSkus.Where(link => !string.IsNullOrWhiteSpace(link.ExternalId)).GroupBy(link => link.VariantId).ToDictionary(group => group.Key, group => group.First().ExternalId.Trim()));
     }
 
+    // A line of Hepsiburada's product update result (HepsiburadaJsonMapper.ProductUpdateStatus statuses).
+    internal static bool IsHepsiburadaUpdateLine(RemoteOperationLine line) => line.Status?.StartsWith("UPDATE_", StringComparison.Ordinal) == true;
+
     internal static IReadOnlyList<RemoteOperationLine> HepsiburadaLinesByStockCode(IReadOnlyList<RemoteOperationLine> lines, IReadOnlyList<ChannelListingVariant> listings, IReadOnlyDictionary<Guid, string> hbSkuByVariant)
     {
         var stockCodeByHbSku = listings.Where(listing => !string.IsNullOrWhiteSpace(listing.ExternalSku) && hbSkuByVariant.ContainsKey(listing.VariantId))
@@ -234,7 +243,11 @@ internal sealed partial class ProductJobService
             .Where(group => group.Count() == 1)
             .ToDictionary(group => group.Key, group => group.Single().ExternalSku!.Trim(), StringComparer.OrdinalIgnoreCase);
         var stockCodes = listings.Select(listing => listing.ExternalSku?.Trim()).Where(code => !string.IsNullOrWhiteSpace(code)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return [.. lines.Select(line => stockCodes.Contains(line.ExternalKey.Trim()) || !stockCodeByHbSku.TryGetValue(line.ExternalKey.Trim(), out var stockCode) ? line : line with { ExternalKey = stockCode })];
+        // A product update line names an hbSku only: it goes by the HB code link alone, never by a stock code that happens
+        // to read the same (review of 1 Dec 2026), and one no link holds is kept apart so no variant takes it.
+        return [.. lines.Select(line => IsHepsiburadaUpdateLine(line)
+            ? stockCodeByHbSku.TryGetValue(line.ExternalKey.Trim(), out var linkedCode) ? line with { ExternalKey = linkedCode } : line with { ExternalKey = $"hbSku:{line.ExternalKey.Trim()}" }
+            : stockCodes.Contains(line.ExternalKey.Trim()) || !stockCodeByHbSku.TryGetValue(line.ExternalKey.Trim(), out var stockCode) ? line : line with { ExternalKey = stockCode })];
     }
 
     private static string ProductUpdatePlatformName(bool isHepsiburada, bool isN11) => isHepsiburada ? "Hepsiburada" : isN11 ? "N11" : "Trendyol";
@@ -256,7 +269,7 @@ internal sealed partial class ProductJobService
             profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)); profile.Version++;
             await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, null, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            return rejected == 0 ? JobExecutionResult.Success() : rejected == listings.Count ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", "Ürün güncellemesindeki tüm varyantlar reddedildi.") : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE", "Ürün güncellemesi bazı varyantlar için reddedildi.");
+            return rejected == 0 ? SucceededWithSkipped(payload) : rejected == listings.Count ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", "Ürün güncellemesindeki tüm varyantlar reddedildi.") : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE", "Ürün güncellemesi bazı varyantlar için reddedildi.");
         }
         foreach (var listing in listings.Where(x => !string.Equals(x.ActualStatus, "UPDATE_REJECTED", StringComparison.Ordinal)))
         {
@@ -277,7 +290,7 @@ internal sealed partial class ProductJobService
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductUpdate, listings, null, cancellationToken, notSent: notSent.Count > 0 ? notSent : null);
         await db.SaveChangesAsync(cancellationToken);
         var platformName = ProductUpdatePlatformName(isHepsiburada, string.Equals(platformCode, "N11", StringComparison.OrdinalIgnoreCase));
-        return rejected == 0 ? JobExecutionResult.Success() : rejected == listings.Count ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", $"{platformName} ürün güncellemesindeki tüm varyantlar reddedildi.") : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE", $"{platformName} ürün güncellemesi bazı varyantlar için reddedildi.");
+        return rejected == 0 ? SucceededWithSkipped(payload) : rejected == listings.Count ? JobExecutionResult.Blocked("PRODUCT_UPDATE_REJECTED", $"{platformName} ürün güncellemesindeki tüm varyantlar reddedildi.") : JobExecutionResult.Blocked("PRODUCT_UPDATE_PARTIAL_FAILURE", $"{platformName} ürün güncellemesi bazı varyantlar için reddedildi.");
     }
 
     // Pazarama answers a sale status change for each barcode at once, so one call carries the whole job.

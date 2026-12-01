@@ -189,7 +189,9 @@ internal static partial class HepsiburadaJsonMapper
                     continue;
                 }
                 if (fields.Count == 0) throw new JsonException("Hepsiburada ürün güncelleme satırı COMPLETED ama alan sonucu yok.");
-                lines.Add(new(hbSku.Trim(), true, hbSku.Trim(), null, false, "UPDATE_APPROVED", ApprovedFields: approved));
+                // PARTIAL_APPROVED is not documented further: such a field is taken as partly applied, so the line is not a
+                // full approval (only APPROVED fields count as known values, ApprovedUpdateFields).
+                lines.Add(new(hbSku.Trim(), true, hbSku.Trim(), null, false, fields.Any(field => field.Result == "PARTIAL_APPROVED") ? "UPDATE_PARTIALLY_APPROVED" : "UPDATE_APPROVED", ApprovedFields: approved));
             }
         }
         if (lines.GroupBy(line => line.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1))

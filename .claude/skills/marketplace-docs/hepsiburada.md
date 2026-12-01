@@ -326,6 +326,21 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   yok …, gönderilmez", `familyUpdateReach`); after Gönder the result toast names them from the server's answer
   (`updateSkippedVariantLines`), as does the bulk update.
 
+## Matched product, listing not there yet (1 Dec 2026)
+- Live: the approval check took 3 new RYP003T sizes as MATCHED (hbSku HBCV…) at 13:37 UTC; the reconcile sent them stock
+  at 13:41 and Hepsiburada refused all three (2× `ListingNotFound`, 1× `CandidateListingUpdatedException`). Later reads
+  of the same trackingId answered those lines FAILED with "Can not update product in matched or in catalog progress
+  status" (the documented message of Katalog Sürecinde / Ön Katalog Eşleşen, `hepsiburada-api-son.md` :634-643).
+- So a create line MATCHED, or that message, does not mean the listing exists on the listing service. Since then the
+  link is written `LISTING_PENDING` (`MarketplaceVariantLinkHealth.ListingPending`, `HepsiburadaListingPendingPolicy`):
+  no price or stock in any send (`SkipsPush`), never broken, never judged by a scan or a refusal; a listing read
+  (LISTING_VERIFY, product import: `MarkSeen`) clears it. The catalog-process line waits (APPROVAL_PENDING), not
+  REJECTED, and turns an existing SUSPECT/REJECTED link of that size into LISTING_PENDING. An update approval
+  (`UPDATE_APPROVED`) is of a listing on sale and writes no pending mark. The other marketplaces' approvals come from
+  their approved/product lists (the listing itself), so the gap is Hepsiburada's only.
+- `PARTIAL_APPROVED` in the update result is taken as partly applied (`UPDATE_PARTIALLY_APPROVED`, job note
+  HEPSIBURADA_UPDATE_PARTIALLY_APPROVED), not as a full approval.
+
 ## Product update result (ticket-api status, 1 Dec 2026)
 - `GET /ticket-api/api/integrator/status/{trackingId}?version=1&page&size` ("Ürün Güncelleme Talep Durumu Sorgulama",
   operationId getTicketProductsStatusByTrackingId, offline `hepsiburada-api-son.md` :2912) answers

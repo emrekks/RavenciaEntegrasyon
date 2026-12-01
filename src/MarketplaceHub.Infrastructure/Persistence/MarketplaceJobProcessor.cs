@@ -115,6 +115,15 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     // marketplace that has not settled an approval or a batch yet.
                     if (directResult.Continues || directResult.ErrorCode == OrderFreshnessGatePolicy.WaitCode || IsRemoteWait(directResult))
                     {
+                        // A marketplace that answered "still in review" answered normally: a failure streak before it ends
+                        // (live 1 Dec 2026: a false "Senkronizasyon Art Arda Başarısız" stayed open while checks waited).
+                        if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken, endFailureStreak: IsRemoteWait(directResult));
+                        return directResult;
+                    }
+                    // A job stopped because a newer one of the same product carries a newer payload (it ends cancelled,
+                    // JobLeaseService.SupersededStopCodes) made no call and failed nothing: not a sync failure.
+                    if (directResult.ErrorCode is { } stopCode && JobLeaseService.SupersededStopCodes.Contains(stopCode))
+                    {
                         if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken);
                         return directResult;
                     }

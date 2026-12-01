@@ -115,6 +115,73 @@ public sealed class DashboardIntegrationMatrixPostgreSqlTests(PostgreSqlTenantIs
         }
     }
 
+    // Live 1 Dec 2026 ("gecikmeyi kontrol et"): Stok showed amber "Gecikiyor · Az önce" for Hepsiburada, Pazarama and Shopify
+    // while every stock job had succeeded minutes before; each had one STOCK_RECONCILIATION round politely waiting for an order
+    // read (RETRY_SCHEDULED, ORDER_READ_PENDING). A normal short wait is not late; the same wait past 15 minutes, or a retry
+    // after a real error, still is, and a dead job is still "Hata Var".
+    [PostgreSqlFact]
+    public async Task A_normal_short_wait_is_not_late_but_a_long_wait_or_a_real_retry_is()
+    {
+        var tenantId = Guid.CreateVersion7();
+        var now = DateTimeOffset.UtcNow;
+        var waiting = Connection(tenantId, "HEPSIBURADA", "A waiting");
+        var quota = Connection(tenantId, "SHOPIFY", "B quota");
+        var stuck = Connection(tenantId, "PAZARAMA", "C stuck");
+        var failing = Connection(tenantId, "N11", "D failing");
+        IntegrationJob Job(PlatformConnection connection, string type, DateTimeOffset at, JobStatus status = JobStatus.Succeeded, string? code = null) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connection.Id,
+            JobType = type,
+            PayloadJson = "{}",
+            PayloadVersion = 1,
+            PayloadHash = "h",
+            JobDedupKey = $"matrix:{Guid.NewGuid():N}",
+            EffectIdempotencyKey = $"matrix:{Guid.NewGuid():N}",
+            Status = status,
+            LastErrorCode = code,
+            AvailableAt = now.AddMinutes(1),
+            CorrelationId = "test",
+            CreatedAt = at,
+            CompletedAt = status == JobStatus.RetryScheduled ? null : at,
+            Version = 1
+        };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(new Tenant { Id = tenantId, Code = $"matrix-{Guid.NewGuid():N}", DisplayName = "matrix", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 });
+            seed.PlatformConnections.AddRange(waiting, quota, stuck, failing);
+            foreach (var connection in new[] { waiting, quota, stuck, failing })
+                seed.IntegrationJobs.Add(Job(connection, MarketplaceJobTypes.StockReconciliation, now.AddMinutes(connection == stuck ? -60 : -10)));
+            seed.IntegrationJobs.AddRange(
+                Job(waiting, MarketplaceJobTypes.StockReconciliation, now.AddMinutes(-2), JobStatus.RetryScheduled, OrderFreshnessGatePolicy.WaitCode),
+                Job(quota, MarketplaceJobTypes.StockReconciliation, now.AddMinutes(-3), JobStatus.RetryScheduled, "SHOPIFY_RATE_LIMITED"),
+                Job(stuck, MarketplaceJobTypes.StockReconciliation, now.AddMinutes(-40), JobStatus.RetryScheduled, OrderFreshnessGatePolicy.WaitCode),
+                Job(failing, MarketplaceJobTypes.StockReconciliation, now.AddMinutes(-2), JobStatus.RetryScheduled, "HTTP_503"),
+                Job(failing, MarketplaceJobTypes.PriceInventorySync, now.AddMinutes(-1), JobStatus.Dead, "N11_STOCK_REJECTED"));
+            await seed.SaveChangesAsync();
+        }
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var rows = (await DashboardIntegrationMatrix.QueryAsync(db, tenantId, now, CancellationToken.None)).ToDictionary(x => x.ConnectionId);
+            Assert.Equal("ok", rows[waiting.Id].Cells["stock"].State);
+            Assert.Null(rows[waiting.Id].Cells["stock"].NextAttemptAt);
+            Assert.Equal("ok", rows[quota.Id].Cells["stock"].State);
+            var late = rows[stuck.Id].Cells["stock"];
+            Assert.Equal("warn", late.State);
+            Assert.NotNull(late.NextAttemptAt);
+            Assert.Equal("bad", rows[failing.Id].Cells["stock"].State);
+            Assert.Equal("bad", rows[failing.Id].Cells["price"].State);
+            Assert.Null(rows[waiting.Id].Issue);
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+        }
+    }
+
     private static PlatformConnection Connection(Guid tenantId, string platform, string name) => new()
     {
         Id = Guid.CreateVersion7(),

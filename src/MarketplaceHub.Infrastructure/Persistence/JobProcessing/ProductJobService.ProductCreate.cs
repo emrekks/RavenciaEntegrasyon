@@ -821,6 +821,8 @@ internal sealed partial class ProductJobService
         var rejected = 0;
         var pending = 0;
         var manualReview = 0;
+        var partlyApproved = 0;
+        var pendingListing = new HashSet<Guid>();
         string? firstCode = null;
         foreach (var listing in listings)
         {
@@ -828,11 +830,16 @@ internal sealed partial class ProductJobService
             var remoteStatus = line.Status?.ToUpperInvariant() ?? "";
             // A line Hepsiburada still processes (importStatus PROCESSING without a product status, Retryable) has no answer
             // yet: it waits like one in review (the check comes back within its deadline), never refused, never linked.
-            var localStatus = !line.Succeeded && line.Retryable
+            // A file line refused with Hepsiburada's documented "Can not update product in matched or in catalog progress
+            // status" (Katalog Sürecinde / Ön Katalog Eşleşen, hepsiburada-api-son.md :634-643) is the product already in
+            // Hepsiburada's catalog process: it waits for Hepsiburada, it is not refused (live 1 Dec 2026, RYP003T04/11/12).
+            // A create's file line only: an update of a listing on sale refused with that text keeps its normal handling.
+            var inCatalogProcess = !line.Succeeded && !line.Retryable && !IsHepsiburadaUpdateLine(line) && HepsiburadaListingPendingPolicy.SaysInCatalogProcess(line);
+            var localStatus = !line.Succeeded && line.Retryable || inCatalogProcess
                 ? "APPROVAL_PENDING"
                 : !line.Succeeded || remoteStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED"
                 ? "REJECTED"
-                : remoteStatus is "MATCHED" or "SATISA_HAZIR" or "SALE_READY" or "UPDATE_APPROVED"
+                : remoteStatus is "MATCHED" or "SATISA_HAZIR" or "SALE_READY" or "UPDATE_APPROVED" or "UPDATE_PARTIALLY_APPROVED"
                     ? "LIVE"
                     : remoteStatus is "UPDATE_IN_REVIEW" or "WAITING" or "INCELENECEK" or "GOREV_ACILMIS" or "ESLESEN" or "PRE_MATCHED" or "MATCHED_WITH_STAGED" or "ON_KATALOG_ESLESEN" or "CREATED" or "KATALOG_SURECINDE" or "APPROVAL_PENDING" or "WAITING_APPROVAL"
                         ? "APPROVAL_PENDING"
@@ -853,8 +860,22 @@ internal sealed partial class ProductJobService
                     rejection = "HEPSIBURADA_PRODUCT_IDENTITY_CONFLICT";
                 }
                 else
-                    await UpsertMarketplaceVariantLink(tenantId, connectionId, listing.VariantId, line.ExternalId, cancellationToken);
+                    // A create's file line (not an update of a listing on sale) says the product matched; its listing may not
+                    // be on the listing service yet: no price or stock until a listing read sees it.
+                    await UpsertMarketplaceVariantLink(tenantId, connectionId, listing.VariantId, line.ExternalId, cancellationToken, listingPending: !IsHepsiburadaUpdateLine(line));
+                if (remoteStatus == "UPDATE_PARTIALLY_APPROVED" && localStatus == "LIVE") { rejection = "HEPSIBURADA_UPDATE_PARTIALLY_APPROVED"; partlyApproved++; }
             }
+            // Only a link never confirmed live (no listing read, no lookup found, no applied price/stock send) waits for its
+            // listing: a variant on sale is never taken off price/stock sends by this path (review of 1 Dec 2026).
+            else if (inCatalogProcess && existingLinks.TryGetValue(listing.VariantId, out var catalogLink) && !await LinkEverConfirmedLiveAsync(catalogLink, cancellationToken)
+                && HepsiburadaListingPendingPolicy.MarkPending(catalogLink, timeProvider.GetUtcNow()))
+                pendingListing.Add(listing.VariantId);
+            // A product waiting for its listing that Hepsiburada refused or could not tell: the wait ends, shown with the reason.
+            if (localStatus is "REJECTED" or "MANUAL_REVIEW" && existingLinks.TryGetValue(listing.VariantId, out var waitingLink))
+                HepsiburadaListingPendingPolicy.EndPending(waitingLink, rejection, timeProvider.GetUtcNow());
+            // İşlem Takibi names a variant that waits for its listing ("onay bekliyor").
+            if (db.MarketplaceVariantLinks.Local.Any(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == listing.VariantId && x.HealthStatus == MarketplaceVariantLinkHealth.ListingPending))
+                pendingListing.Add(listing.VariantId);
             listing.ActualStatus = localStatus;
             listing.DesiredStatus = "LIVE";
             listing.RejectionCode = rejection;
@@ -886,11 +907,12 @@ internal sealed partial class ProductJobService
             : "PARTIAL_REJECTED";
         profile.Version++;
         await RecordJobVariantResults(tenantId, payload.JobId, MarketplaceJobTypes.ProductApprovalReconcile, listings,
-            listings.ToDictionary(x => x.VariantId, x => LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
+            listings.ToDictionary(x => x.VariantId, x => pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
         await db.SaveChangesAsync(cancellationToken);
         if (manualReview > 0) return JobExecutionResult.ManualReview(firstCode ?? "HEPSIBURADA_PRODUCT_STATUS_UNKNOWN", "Hepsiburada ürün durum eşlemesi veya HB SKU kimliği belirsiz; manuel inceleme gerekir.", payload.ExternalOperationId);
         if (pending > 0) return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", "Hepsiburada ürün inceleme/eşleşme süreci henüz tamamlanmadı.", TimeSpan.FromMinutes(5), payload.ExternalOperationId);
         if (rejected > 0) return JobExecutionResult.Blocked(rejected == allListings.Count ? "HEPSIBURADA_PRODUCT_REJECTED" : "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION", "Hepsiburada ürün import sonucu eksik bilgi veya ret içeriyor.", payload.ExternalOperationId);
+        if (partlyApproved > 0) return JobExecutionResult.SuccessWithNote("HEPSIBURADA_UPDATE_PARTIALLY_APPROVED", $"{partlyApproved} varyantın güncellemesi Hepsiburada'da kısmen onaylandı; yalnız onaylanan alanlar uygulandı.");
         return JobExecutionResult.Success();
     }
 

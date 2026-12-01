@@ -43,16 +43,31 @@ internal sealed partial class ProductJobService
     // The marketplace answered the variant live: its link exists and reads healthy again, whatever a scan or a refused
     // price/stock line said before (the panel trusts a broken link over a live listing).
     // A Trendyol placeholder link (the barcode, from the unapproved list) takes the variantId the approval answered.
-    private async Task UpsertMarketplaceVariantLink(Guid tenantId, Guid connectionId, Guid variantId, string externalVariantId, CancellationToken cancellationToken, bool replacePlaceholder = false)
+    // listingPending (Hepsiburada create approval): the product matched but its listing may not be on the listing service
+    // yet, so a new link starts LISTING_PENDING and one already waiting keeps waiting; a listing read clears it (MarkSeen).
+    private async Task UpsertMarketplaceVariantLink(Guid tenantId, Guid connectionId, Guid variantId, string externalVariantId, CancellationToken cancellationToken, bool replacePlaceholder = false, bool listingPending = false)
     {
         var now = timeProvider.GetUtcNow();
         var variantLink = db.MarketplaceVariantLinks.Local.FirstOrDefault(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
             ?? await db.MarketplaceVariantLinks.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId, cancellationToken);
         if (variantLink is null)
         {
-            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, VariantId = variantId, ExternalId = externalVariantId, LastSeenAt = now, Version = 1 });
+            db.MarketplaceVariantLinks.Add(new MarketplaceVariantLink
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                VariantId = variantId,
+                ExternalId = externalVariantId,
+                LastSeenAt = now,
+                Version = 1,
+                HealthStatus = listingPending ? MarketplaceVariantLinkHealth.ListingPending : null,
+                HealthReason = listingPending ? MarketplaceVariantLinkHealth.ListingPendingReason : null,
+                HealthChangedAt = listingPending ? now : null
+            });
             return;
         }
+        if (listingPending && variantLink.HealthStatus == MarketplaceVariantLinkHealth.ListingPending) return;
         if (replacePlaceholder && !string.Equals(variantLink.ExternalId, externalVariantId, StringComparison.Ordinal) && ProductApprovalReconciliationPolicy.IsTrendyolPlaceholderId(variantLink.ExternalId))
         {
             variantLink.ExternalId = externalVariantId;
@@ -62,6 +77,13 @@ internal sealed partial class ProductJobService
         }
         HealLiveLink(variantLink, now);
     }
+
+    // Whether the marketplace ever showed this link live: a listing read recorded its sale state, a lookup found it, or a
+    // price/stock line to it was applied. Such a link is never put back to waiting for its listing.
+    private async Task<bool> LinkEverConfirmedLiveAsync(MarketplaceVariantLink link, CancellationToken cancellationToken) =>
+        link.SaleStateReadAt is not null
+        || link.LastLookupOutcome == MarketplaceListingLookupOutcome.Found
+        || await db.PriceStockSendLogs.AsNoTracking().AnyAsync(x => x.TenantId == link.TenantId && x.ConnectionId == link.ConnectionId && x.VariantId == link.VariantId && x.Result == PriceStockSendResults.Applied, cancellationToken);
 
     private void HealLiveLink(MarketplaceVariantLink link, DateTimeOffset now)
     {
