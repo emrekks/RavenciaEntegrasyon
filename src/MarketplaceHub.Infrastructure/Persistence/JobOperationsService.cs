@@ -660,10 +660,15 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (productId is null) return null;
         var profileId = PayloadGuid(job.PayloadJson, "profileId");
         string? publicationHash = null;
+        // The variants a Hepsiburada update left out because they are not on Hepsiburada yet (no HB code link).
+        var notListed = new HashSet<Guid>();
         try
         {
             using var document = JsonDocument.Parse(job.PayloadJson);
             publicationHash = StringValue(document.RootElement, "payloadHash");
+            if (Property(document.RootElement, "notSentVariantIds") is { ValueKind: JsonValueKind.Array } leftOut)
+                foreach (var id in leftOut.EnumerateArray())
+                    if (id.ValueKind == JsonValueKind.String && id.TryGetGuid(out var variantId)) notListed.Add(variantId);
         }
         catch (JsonException) { }
 
@@ -743,7 +748,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         foreach (var variant in variants)
         {
             if (carried.Contains(variant.Id) || (variant.Barcode is { } code && carriedBarcodes.Contains(code))) continue;
-            var reason = states.TryGetValue(variant.Id, out var state) && string.Equals(state.ActualStatus, "LIVE", StringComparison.Ordinal)
+            var reason = notListed.Contains(variant.Id) ? JobVariantResultPolicy.HepsiburadaNotListedReason
+                : states.TryGetValue(variant.Id, out var state) && string.Equals(state.ActualStatus, "LIVE", StringComparison.Ordinal)
                 && !string.Equals(state.PayloadHash, publicationHash, StringComparison.Ordinal)
                 ? JobVariantResultPolicy.AlreadyLiveReason
                 : present.Contains(variant.Id) ? JobVariantResultPolicy.AlreadyOnMarketplaceReason : null;

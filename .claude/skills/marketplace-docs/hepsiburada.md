@@ -306,3 +306,22 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   listing's last known values (`MarketplaceKnownListingValueStore`); a line still in review records nothing.
 - The listing read (`listings/merchantid/{m}`) is a price/stock service: a listing that carries no `productName` /
   `description` leaves the title and description unknown (the mapper's stock-code fallback title is not Hepsiburada's).
+
+## Product update of a colour with variants not on Hepsiburada (1 Dec 2026, owner approved)
+- ticket-api updates an existing product by `hbSku` (+ `merchantSku`); a variant Hepsiburada does not hold has no
+  hbSku, so it cannot be in the file. Live (RYP003T): 7 colours, 28 variants, 18 linked; a new size on every colour (not
+  created on Hepsiburada yet) made every colour refuse with HEPSIBURADA_HB_SKU_REQUIRED, though the matching had just run.
+- Now (`HepsiburadaProductUpdateComposer.ComposeItems`): the file carries the linked variants only (same item shape, the
+  validator's 1..1000 unique merchantSku/hbSku still holds; HB_SKU_AMBIGUOUS is checked among the linked ones); a variant
+  with no link or an empty one is left out and answered back as `skippedVariants` of POST `/products/{id}/update-jobs`
+  (`ProductUpdateSkippedVariant`: SKU, options "Lacivert / 2XL", code HEPSIBURADA_VARIANT_NOT_LISTED,
+  `JobVariantResultPolicy.HepsiburadaNotListedReason`). A colour with no linked variant is still refused
+  (HEPSIBURADA_HB_SKU_REQUIRED, "henüz ürün olarak yok … Önce Yayınla ile Hepsiburada'ya gönderin"). The dispatch-time
+  upload carries the same linked variants.
+- The draft's `Variants` are the sent ones: only their listing states take the payload hash; the job payload (and its
+  approval check) names the rest in `NotSentVariantIds`, and UpdateProduct / ReconcileProductApprovalCore / the
+  Mark*Result helpers leave them out (no IMPORT_ACCEPTED, no expected merchantSku line, no status written). İşlem
+  Takibi lists them NOT_SENT with that reason (`JobOperationsService.VariantResultsAsync`).
+- Panel: the update window's reach line counts them from the links it has ("N varyant Hepsiburada'da henüz ürün olarak
+  yok …, gönderilmez", `familyUpdateReach`); after Gönder the result toast names them from the server's answer
+  (`updateSkippedVariantLines`), as does the bulk update.

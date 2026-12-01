@@ -1,0 +1,130 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
+using MarketplaceHub.Infrastructure.Persistence;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// "Platformlarda Güncelle" on Hepsiburada (owner, 1 Dec 2026): a colour card whose new sizes are not on Hepsiburada yet
+// (no HB code link) still sends the update for its linked variants; the others are left out and named back.
+public sealed class HepsiburadaPartialProductUpdateTests
+{
+    private static readonly Guid V1 = Guid.Parse("0192c0de-0000-7000-8000-000000000001");
+    private static readonly Guid V2 = Guid.Parse("0192c0de-0000-7000-8000-000000000002");
+    private static readonly Guid V3 = Guid.Parse("0192c0de-0000-7000-8000-000000000003");
+    private static readonly Guid V4 = Guid.Parse("0192c0de-0000-7000-8000-000000000004");
+
+    private static readonly PublicationVariantDraft[] Variants =
+    [
+        new(V1, "SKU-01", "8680000000011"),
+        new(V2, "SKU-02", "8680000000028"),
+        new(V3, "SKU-03", "8680000000035"),
+        new(V4, "SKU-04", "8680000000042")
+    ];
+
+    // The publication composer's rows: one per card variant, its values under "attributes".
+    private static string Source(IEnumerable<PublicationVariantDraft> variants) => JsonSerializer.Serialize(variants.Select(variant => new
+    {
+        attributes = new Dictionary<string, object>
+        {
+            ["merchantSku"] = variant.Sku,
+            ["UrunAdi"] = "Kadın Kazak",
+            ["UrunAciklamasi"] = "Yumuşak örgü.",
+            ["Barcode"] = variant.Barcode,
+            ["tax_vat_rate"] = "10",
+            ["kg"] = "1",
+            ["Image1"] = $"https://cdn.example.com/{variant.Sku}.jpg",
+            ["renk_variant_property"] = "Lacivert"
+        }
+    }));
+
+    private static string Payload(IReadOnlyList<Dictionary<string, object?>> items) => JsonSerializer.Serialize(new { merchantId = "M1", items });
+
+    [Fact]
+    public void MixedCard_SendsOnlyTheLinkedVariants_AndNamesTheOthers()
+    {
+        var links = new Dictionary<Guid, string> { [V1] = "HBV1", [V2] = "HBV2", [V4] = " " };
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links);
+
+        Assert.True(composed.Succeeded);
+        Assert.Equal([V1, V2], composed.Value!.Linked.Select(variant => variant.VariantId));
+        // No link, and a link with an empty HB code: neither is on Hepsiburada.
+        Assert.Equal([V3, V4], composed.Value.Unlinked.Select(variant => variant.VariantId));
+        var payload = Payload(composed.Value.Items);
+        Assert.True(HepsiburadaHttpClient.ValidProductUpdatePayload(payload, "M1"));
+        var items = JsonNode.Parse(payload)!["items"]!.AsArray();
+        Assert.Equal(["SKU-01", "SKU-02"], items.Select(item => item!["merchantSku"]!.GetValue<string>()));
+        Assert.Equal(["HBV1", "HBV2"], items.Select(item => item!["hbSku"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void CardWithNoLinkedVariant_IsRefused_AsNotOnHepsiburadaYet()
+    {
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, new Dictionary<Guid, string>());
+
+        Assert.False(composed.Succeeded);
+        Assert.Equal("HEPSIBURADA_HB_SKU_REQUIRED", composed.Error!.Code);
+        Assert.Contains("henüz ürün olarak yok", composed.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FullyLinkedCard_SendsEveryVariant_AsBefore()
+    {
+        var links = new Dictionary<Guid, string> { [V1] = "HBV1", [V2] = "HBV2", [V3] = "HBV3", [V4] = "HBV4" };
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links);
+
+        Assert.True(composed.Succeeded);
+        Assert.Empty(composed.Value!.Unlinked);
+        Assert.Equal(4, composed.Value.Linked.Count);
+        // Each item is exactly UpdateItem of its variant's row, in the card's variant order.
+        using var source = JsonDocument.Parse(Source(Variants));
+        var expected = source.RootElement.EnumerateArray().Select((row, index) => HepsiburadaProductUpdateComposer.UpdateItem(links[Variants[index].VariantId], Variants[index].Sku,
+            row.GetProperty("attributes").EnumerateObject().ToDictionary(property => property.Name, property => property.Value, StringComparer.OrdinalIgnoreCase))).ToList();
+        Assert.Equal(JsonSerializer.Serialize(expected), JsonSerializer.Serialize(composed.Value.Items));
+        Assert.True(HepsiburadaHttpClient.ValidProductUpdatePayload(Payload(composed.Value.Items), "M1"));
+    }
+
+    [Fact]
+    public void TwoLinkedVariantsOnOneHbCode_StillStopTheCard()
+    {
+        var links = new Dictionary<Guid, string> { [V1] = "HBV1", [V2] = "hbv1" };
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants), Variants, links);
+
+        Assert.False(composed.Succeeded);
+        Assert.Equal("HEPSIBURADA_HB_SKU_AMBIGUOUS", composed.Error!.Code);
+    }
+
+    [Fact]
+    public void SourceRowsMustStillMatchTheWholeCard()
+    {
+        var links = new Dictionary<Guid, string> { [V1] = "HBV1" };
+        var composed = HepsiburadaProductUpdateComposer.ComposeItems(Source(Variants.Take(1)), Variants, links);
+
+        Assert.False(composed.Succeeded);
+        Assert.Equal("PRODUCT_UPDATE_PAYLOAD_INVALID", composed.Error!.Code);
+    }
+
+    [Fact]
+    public void SkippedVariant_IsNamedByItsOptions_WithTheReasonTheJobShowsToo()
+    {
+        Assert.Equal("Lacivert / 2XL", HepsiburadaProductUpdateComposer.OptionsLabel([(1, "Beden", "2XL"), (0, "Renk", " Lacivert ")]));
+        Assert.Null(HepsiburadaProductUpdateComposer.OptionsLabel([]));
+        var skipped = HepsiburadaProductUpdateComposer.SkippedVariant("SKU-04", "Lacivert / 2XL");
+        Assert.Equal("SKU-04", skipped.Sku);
+        Assert.Equal(JobVariantResultPolicy.HepsiburadaNotListedCode, skipped.Code);
+        Assert.Equal(JobVariantResultPolicy.HepsiburadaNotListedReason, skipped.Message);
+    }
+
+    [Fact]
+    public void UpdateJobPayload_CarriesTheVariantsLeftOut_AndAnOlderOneReadsWithout()
+    {
+        var payload = new ProductUpdateJobPayload(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), "SUBMIT_UNAPPROVED", "UNAPPROVED", "H", "{}", "{}", "{}", "{}", null, null, NotSentVariantIds: [V3, V4]);
+        var read = JsonSerializer.Deserialize<ProductUpdateJobPayload>(JsonSerializer.Serialize(payload))!;
+        Assert.Equal([V3, V4], read.NotSentVariantIds!);
+        // Moving to the next phase keeps them.
+        Assert.Equal([V3, V4], ProductJobService.AdvanceUpdate(read with { Phase = "POLL_UNAPPROVED" }, "POLL_UNAPPROVED")!.NotSentVariantIds!);
+        const string old = """{"JobId":"0192c0de-0000-7000-8000-000000000001","ProductId":"0192c0de-0000-7000-8000-000000000002","ProfileId":"0192c0de-0000-7000-8000-000000000003","Phase":"SUBMIT_CONTENT","Mode":"APPROVED","PayloadHash":"H","UnapprovedPayloadJson":"{}","ApprovedContentPayloadJson":"{}","ApprovedVariantPayloadJson":"{}","ApprovedDeliveryPayloadJson":"{}","ExternalOperationId":null,"SubmittedAt":null}""";
+        Assert.Null(JsonSerializer.Deserialize<ProductUpdateJobPayload>(old)!.NotSentVariantIds);
+    }
+}

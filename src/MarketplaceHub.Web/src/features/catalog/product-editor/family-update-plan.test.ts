@@ -67,6 +67,24 @@ describe('familyUpdatePlan', () => {
     expect(familyUpdateReach(plan)).toBe('')
   })
 
+  // Owner, 1 Dec 2026 (RYP003T): a new size on every colour, not on Hepsiburada yet. The colours still go; the window
+  // says which variants stay out, as the server leaves them out of each card's update.
+  it('counts the Hepsiburada variants with no HB code link as not sent, without holding their colour back', () => {
+    const HB = 'conn-hb'
+    const onHb = { platform: 'Hepsiburada', platformCode: 'HEPSIBURADA', connectionId: HB, isLinked: true, isMatched: true, isMissing: false }
+    const notOnHb = { ...onHb, isLinked: false, isMatched: false }
+    const variants = colours.flatMap(([id, colour]) => [
+      ...card(id, colour, true).map(variant => ({ ...variant, platformStatuses: [onHb] })),
+      { productId: id, sku: `${id}-2XL`, optionSignature: `Renk: ${colour} | Beden: 2XL`, options: null, platformStatuses: [notOnHb] }
+    ])
+    const plan = familyUpdatePlan({ openedProductId: 'p1', familyProductIds: colours.map(([id]) => id).filter(id => id !== 'p1'), variants, connectionId: HB, platformCode: 'HEPSIBURADA' })
+    expect(plan.send).toHaveLength(7)
+    expect(plan.send[0]).toEqual({ productId: 'p1', colour: 'Bej', variants: 4, notListed: 1 })
+    expect(familyUpdateReach(plan)).toBe("7 rengin tamamı (21 varyant) güncellenir; 7 varyant Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok), gönderilmez.")
+    // Elsewhere the links say nothing of the kind.
+    expect(familyUpdatePlan({ openedProductId: 'p1', familyProductIds: [], variants: card('p1', 'Bej', false), connectionId: TRENDYOL, platformCode: 'TRENDYOL' }).send[0].notListed).toBeUndefined()
+  })
+
   it('sends one update on Shopify and PTT AVM, whose single product carries the whole family', () => {
     expect(updatesFamilyFromOneCard('shopify')).toBe(true)
     expect(updatesFamilyFromOneCard('PTTAVM')).toBe(true)
@@ -95,6 +113,21 @@ describe('the update result of a model family', () => {
       'Trendyol: ürün bilgisi (7 renkten 4 renk, 12 varyant) gönderiliyor.',
       'Trendyol: 2 renk bu mağazada yok (Bej, Siyah); bu renkler güncellenmedi. Önce Yayınla ile gönderilmeleri gerekir.',
       'Trendyol: gönderilmedi — Ürün güncellenemedi. (Vizon)'
+    ])
+  })
+
+  it('names the variants the server left out of the queued cards and does not call it a full success', () => {
+    const message = "Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok); bu güncellemeye alınmadı. Önce Yayınla ile Hepsiburada'ya gönderin."
+    const skippedVariants = [
+      { sku: 'SKU-04', options: 'Lacivert / 2XL', code: 'HEPSIBURADA_VARIANT_NOT_LISTED', message },
+      { sku: 'SKU-08', options: 'Siyah / 2XL', code: 'HEPSIBURADA_VARIANT_NOT_LISTED', message },
+      { sku: 'SKU-11', options: null, code: 'HEPSIBURADA_VARIANT_NOT_LISTED', message }
+    ]
+    const feedback = save([{ platformName: 'Hepsiburada', queued: { productInformation: true, priceInventory: false }, family: { cards: 7, queuedCards: 7, queuedVariants: 18, absent: [], failures: new Map() }, skippedVariants }])
+    expect(feedback).toMatchObject({ title: 'Aktarım Kısmen Başladı', kind: 'warning', persistent: true, record: true })
+    expect(feedback.lines).toEqual([
+      'Hepsiburada: ürün bilgisi (7 rengin tamamı, 18 varyant) gönderiliyor.',
+      `Hepsiburada: 3 varyant güncellenmedi (Lacivert / 2XL, Siyah / 2XL, SKU-11) — ${message}`
     ])
   })
 

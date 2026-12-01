@@ -49,7 +49,8 @@ public sealed class ApiResponseShapeLiteralTests(ApiPipelineHost fixture) : ICla
         IReadOnlyList<MarketplaceHub.Application.PublicationSkippedVariant> skipped = [new("SKU-1", "VARIANT_ON_MARKETPLACE", "Zaten yayında.")];
         Same(new { jobId, skippedVariants = skipped }, new ProductPublicationQueuedView(jobId, skipped));
         IReadOnlyList<string> notices = ["Açıklama karttan gönderildi."];
-        Same(new { jobId, notices }, new ProductUpdateQueuedView(jobId, notices));
+        IReadOnlyList<MarketplaceHub.Application.ProductUpdateSkippedVariant> notListed = [new("SKU-4", "Lacivert / 2XL", "HEPSIBURADA_VARIANT_NOT_LISTED", "Hepsiburada'da henüz ürün olarak yok."), new("SKU-5", null, "HEPSIBURADA_VARIANT_NOT_LISTED", "Hepsiburada'da henüz ürün olarak yok.")];
+        Same(new { jobId, notices, skippedVariants = notListed }, new ProductUpdateQueuedView(jobId, notices, notListed));
         // AiEndpoints.TestAsync.
         const string model = "claude-model";
         Same(new { ok = true, model, message = $"Bağlantı çalışıyor: {model} yanıt verdi." }, new AiConnectionTestView(true, model, $"Bağlantı çalışıyor: {model} yanıt verdi."));
