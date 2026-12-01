@@ -1,7 +1,8 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FullStockFlowRow, type FullStockFlowState } from './FullStockFlowRow'
+import { FullStockFlowRow } from './FullStockFlowRow'
+import type { FullStockFlowState } from './full-stock-flow'
 import { fullStockFlow } from './full-stock-reconcile'
 
 // Made-up store; nothing reaches a marketplace. The row's switch saves the same schedule the Pazaryerine Yazma panel saves.
