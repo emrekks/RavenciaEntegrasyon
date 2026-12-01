@@ -875,6 +875,7 @@ export type DashboardIntegrationCellView = {
   lastProblemAt?: null | string
   lastFailureAt?: null | string
   acknowledged?: null | DashboardIntegrationAcknowledgementView
+  nextAttemptAt?: null | string
 }
 
 export type DashboardIntegrationRowView = {

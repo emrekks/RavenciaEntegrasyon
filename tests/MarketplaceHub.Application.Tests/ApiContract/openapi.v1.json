@@ -29904,6 +29904,13 @@
                 "$ref": "#/components/schemas/DashboardIntegrationAcknowledgementView"
               }
             ]
+          },
+          "nextAttemptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
