@@ -69,6 +69,11 @@ export async function sendToMarketplaces({ publicationConnectionIds, connectionP
               if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName } : {}) })
               family.queuedCards++
               family.queuedVariants += card.variants
+              // The variants the server left out of this card's update (not on the marketplace yet), each with its reason.
+              if (accepted?.skippedVariants?.length) {
+                update.skippedVariants = [...(update.skippedVariants ?? []), ...accepted.skippedVariants]
+                family.queuedVariants -= accepted.skippedVariants.length
+              }
               update.queued.productInformation = true
               await client.invalidateQueries({ queryKey: queryKeys.publicationStatus(card.productId, connectionId) })
             } catch (reason) {

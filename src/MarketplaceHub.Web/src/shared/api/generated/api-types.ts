@@ -3619,6 +3619,14 @@ export type ProductUpdatePreviewView = {
 export type ProductUpdateQueuedView = {
   jobId: string
   notices: string[]
+  skippedVariants: ProductUpdateSkippedVariant[]
+}
+
+export type ProductUpdateSkippedVariant = {
+  sku: string
+  options?: null | string
+  code: string
+  message: string
 }
 
 export type ProductVariantPlatformStatusView = {

@@ -185,7 +185,10 @@ public sealed record ProductSummaryView(
     decimal TotalUnits = 0);
 public sealed record ListingProfileView(Guid Id, Guid ProductId, Guid ConnectionId, string? TitleOverride, string? DescriptionOverride, string? ExternalCategoryId, string? ExternalBrandId, int? DeliveryTimeDays, bool Enabled, string DesiredStatus, string ActualStatus, long Version);
 public sealed record PublicationLineView(Guid VariantId, string Sku, string? Barcode, string DesiredStatus, string ActualStatus, string? RejectionCode);
-public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices);
+public sealed record ProductUpdateQueued(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<ProductUpdateSkippedVariant> SkippedVariants);
+/// <summary>A variant "Platformlarda Güncelle" left out of a card's update, with its options ("Lacivert / 2XL") and reason:
+/// a Hepsiburada variant with no HB code link is not on Hepsiburada yet, so its card's other variants go without it.</summary>
+public sealed record ProductUpdateSkippedVariant(string Sku, string? Options, string Code, string Message);
 
 // A listing profile the panel made for a product matched to a marketplace listing (Source MARKETPLACE_IMPORT) carries no
 // value of its own (owner decision 6 Nov 2026: the card wins). Where an update would take a field from the profile first,

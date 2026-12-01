@@ -155,8 +155,9 @@ public static partial class CatalogEndpoints
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
             // notices: what the panel records in its notification center (a card value sent where the listing profile has none).
+            // skippedVariants: the card's variants the update left out (a Hepsiburada variant not on Hepsiburada yet).
             var queued = await service.EnqueueProductUpdateWithNoticesAsync(tenant.TenantId, id, command.ConnectionId, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted, command.Fields, command.SendGroupId);
-            return queued.Succeeded ? Results.Accepted($"/api/v1/jobs/{queued.Value!.JobId:D}", new { jobId = queued.Value.JobId, notices = queued.Value.Notices }) : MarketplaceHub.Api.Security.ApiProblems.Of(null, queued.Error!);
+            return queued.Succeeded ? Results.Accepted($"/api/v1/jobs/{queued.Value!.JobId:D}", new { jobId = queued.Value.JobId, notices = queued.Value.Notices, skippedVariants = queued.Value.SkippedVariants }) : MarketplaceHub.Api.Security.ApiProblems.Of(null, queued.Error!);
         }).RequireIdempotencyKey().Produces<ProductUpdateQueuedView>(StatusCodes.Status202Accepted);
         // The "Platformlarda Güncelle" summary: which fields the update would change on each store, per model, before
         // Gönder. Read only (no job, no write, no marketplace call); at most ProductUpdatePreviewPolicy.MaxProducts cards.

@@ -121,24 +121,27 @@ internal sealed partial class ProductJobService
 
     // onlyPayloadHash: a create job writes only the variants it sent (those carrying its payload hash); a variant already
     // live from an earlier publication of the card keeps its state when only its refused siblings are sent again.
-    private async Task<JobExecutionResult> MarkPublicationResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, string status, string? rejectionCode, JobExecutionResult result, CancellationToken cancellationToken, string? onlyPayloadHash = null, bool keepLiveStates = false)
+    // notSent: the variants the job left out of its send (ProductUpdateJobPayload.NotSentVariantIds); they keep their state.
+    private async Task<JobExecutionResult> MarkPublicationResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, string status, string? rejectionCode, JobExecutionResult result, CancellationToken cancellationToken, string? onlyPayloadHash = null, bool keepLiveStates = false, IReadOnlyCollection<Guid>? notSent = null)
     {
         profile.ActualStatus = status;
         profile.LastRejectionCode = SafeCode(rejectionCode);
         profile.Version++;
-        await SetListingStatus(tenantId, connectionId, profile.Id, status, rejectionCode, cancellationToken, onlyPayloadHash, keepLiveStates);
+        await SetListingStatus(tenantId, connectionId, profile.Id, status, rejectionCode, cancellationToken, onlyPayloadHash, keepLiveStates, notSent);
         await db.SaveChangesAsync(cancellationToken);
         return result;
     }
 
     // A product update's outcome on the card and its listing rows; a variant on sale keeps its LIVE state, so its price
-    // and stock keep going out (ListingSaleStatePolicy.AfterUpdate).
-    private Task<JobExecutionResult> MarkUpdateResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, string status, string? rejectionCode, JobExecutionResult result, CancellationToken cancellationToken) =>
-        MarkPublicationResult(tenantId, connectionId, profile, status, rejectionCode, result, cancellationToken, keepLiveStates: true);
+    // and stock keep going out (ListingSaleStatePolicy.AfterUpdate). A variant the update left out is not touched.
+    private Task<JobExecutionResult> MarkUpdateResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, string status, string? rejectionCode, JobExecutionResult result, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? notSent = null) =>
+        MarkPublicationResult(tenantId, connectionId, profile, status, rejectionCode, result, cancellationToken, keepLiveStates: true, notSent: notSent);
 
-    private async Task SetListingStatus(Guid tenantId, Guid connectionId, Guid profileId, string status, string? rejectionCode, CancellationToken cancellationToken, string? onlyPayloadHash = null, bool keepLiveStates = false)
+    private async Task SetListingStatus(Guid tenantId, Guid connectionId, Guid profileId, string status, string? rejectionCode, CancellationToken cancellationToken, string? onlyPayloadHash = null, bool keepLiveStates = false, IReadOnlyCollection<Guid>? notSent = null)
     {
         var listings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profileId).ToListAsync(cancellationToken);
+        if (notSent is { Count: > 0 })
+            listings = listings.Where(listing => !notSent.Contains(listing.VariantId)).ToList();
         var variantIds = listings.Select(x => x.VariantId).ToArray();
         var states = await db.MarketplaceListingStates.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToDictionaryAsync(x => x.VariantId, cancellationToken);
         if (onlyPayloadHash is not null)
