@@ -11,8 +11,10 @@ public sealed class MarketplaceComparisonRun
     // The runs started together (one window, several marketplaces) share this.
     public Guid BatchId { get; set; }
     public Guid? RequestedByUserId { get; set; }
-    // ALL (every product); a later slice adds chosen models.
+    // ALL (every product) or MODELS (Ürünler › Pazaryeriyle Karşılaştır: the models in ScopeModelIds only).
     public required string Scope { get; set; }
+    // MODELS: the chosen models (product_models ids), a comma list.
+    public string? ScopeModelIds { get; set; }
     // The fields compared, a comma list of MarketplaceComparisonFields.
     public required string Fields { get; set; }
     // PENDING, RUNNING, COMPLETED, FAILED, CANCELLED.
@@ -75,4 +77,9 @@ public sealed class MarketplaceComparisonRow
     public string? Size { get; set; }
     // A compared row: how fit its listing is to be the variant's compared one (MarketplaceComparisonJob.PrimaryRank).
     public int? PrimaryRank { get; set; }
+    // A compared row: every compared field's cell (MarketplaceComparisonCell list, JSON); the stock cell is also in
+    // PanelValue, MarketplaceValue, Difference and Direction (totals, order).
+    public string? Cells { get; set; }
+    // The fields that differ, wrapped in commas (",STOCK,SALE_PRICE,") so one field matches exactly.
+    public string? DifferingFields { get; set; }
 }

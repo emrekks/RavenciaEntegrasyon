@@ -60,6 +60,11 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-pill.is-danger { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); border-color: color-mix(in srgb, var(--rv-color-danger) 35%, transparent); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-pill.is-warning { background: var(--rv-color-warning-soft); border-color: color-mix(in srgb, var(--rv-color-warning) 35%, transparent); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-pill.is-success { background: var(--rv-color-accent-soft); }
+/* A differing field beside the stock: its name and both values, one chip each. */
+.app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-fields { min-width: 180px; white-space: normal; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-field-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; height: 24px; margin: 2px 6px 2px 0; padding: 0 8px; color: var(--rv-color-danger); background: var(--rv-color-danger-soft); border: 1px solid color-mix(in srgb, var(--rv-color-danger) 35%, transparent); border-radius: 7px; font-size: 12px; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-field-chip b { font-weight: 600; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-field-chip span { overflow: hidden; color: var(--rv-color-ink); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-diff { font-weight: 600; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-diff.is-danger { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-diff.is-warning { color: var(--rv-color-warning); }

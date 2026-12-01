@@ -647,7 +647,10 @@ public sealed record RemoteCatalogVariant(
     // Whether the marketplace sells the variant now (ListingSaleState.OnSale / OffSale) and, when closed, why
     // (ListingSaleState reasons). Null when the answer does not say: unknown, never inferred.
     string? SaleState = null,
-    string? SaleStateReason = null);
+    string? SaleStateReason = null,
+    // A read that asked for the stock per location (ProductReadFilter.InventoryLevels) and could not give the one the send
+    // writes to: why (InventoryLevels then holds the active locations it did read). Null: nothing to say.
+    string? StockReadNote = null);
 
 // A desi read from a marketplace or an import file counts only when it is a real measurement: Trendyol
 // answers 0 for a product whose desi was never entered. Above the panel limit (ProductDesi) it is not one either.
@@ -687,7 +690,10 @@ public static class ImportedDesi
     };
 }
 public sealed record RemotePublicationStatus(string Barcode, string Status, string? ExternalProductId, string? ExternalVariantId, string? RejectionCode, string RawJson);
-public sealed record ProductReadFilter(DateTimeOffset? ModifiedAfter, string? Barcode = null, string? ProductMainId = null, string? ContentId = null, string? ProductUrl = null, bool IncludePendingApproval = false, bool CatalogStructure = false);
+public sealed record ProductReadFilter(DateTimeOffset? ModifiedAfter, string? Barcode = null, string? ProductMainId = null, string? ContentId = null, string? ProductUrl = null, bool IncludePendingApproval = false, bool CatalogStructure = false,
+    // Shopify only (Pazaryeri Karşılaştırması): each variant's inventory levels are read beside the page, so the stock of
+    // the location the send writes to is known (RemoteCatalogVariant.InventoryLevels, StockReadNote).
+    bool InventoryLevels = false);
 public sealed record PriceInventoryPushLine(Guid VariantId, Guid OfferId, string Barcode, decimal Quantity, decimal ListPrice, decimal SalePrice, string Currency, long ProjectionVersion, long PriceVersion, string PriceHash, string? MerchantSku = null, string? HepsiburadaSku = null, string? ExternalVariantId = null,
     // Fields left out of the request: the value equals the one the marketplace confirmed last (Trendyol), or the
     // marketplace keeps the stock itself (n11depom, Hepsiburada fulfilment). Both false is a full line.

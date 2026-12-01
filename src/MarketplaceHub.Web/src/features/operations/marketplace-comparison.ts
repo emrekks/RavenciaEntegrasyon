@@ -14,9 +14,49 @@ export type ComparisonCounts = ComparisonModelGroup['counts']
 
 export type ComparisonOutcomeFilter = 'differences' | 'DIFFERENT' | 'SKIPPED' | 'SAME' | 'UNREADABLE' | 'UNMATCHED' | 'MISSING' | 'PASSIVE_OFFER' | 'SECOND_LISTING'
 
-export type ComparisonFilters = { outcome: ComparisonOutcomeFilter; direction: '' | 'MARKETPLACE_HIGHER' | 'MARKETPLACE_LOWER' | 'MARKETPLACE_ON_SALE'; search: string }
+export type ComparisonCell = NonNullable<ComparisonRow['cells']>[number]
 
-export const emptyComparisonFilters: ComparisonFilters = { outcome: 'differences', direction: '', search: '' }
+/** field: only the rows where that field differs ('' every row). */
+export type ComparisonFilters = { outcome: ComparisonOutcomeFilter; direction: '' | 'MARKETPLACE_HIGHER' | 'MARKETPLACE_LOWER' | 'MARKETPLACE_ON_SALE'; search: string; field: string }
+
+export const emptyComparisonFilters: ComparisonFilters = { outcome: 'differences', direction: '', search: '', field: '' }
+
+/** The fields' names (MarketplaceComparisonFields.Label), in the start window's order. */
+export const comparisonFieldLabels: Record<string, string> = {
+  STOCK: 'Stok', SALE_PRICE: 'Satış Fiyatı', LIST_PRICE: 'Liste Fiyatı', BARCODE: 'Barkod', STOCK_CODE: 'Stok Kodu', SALE_STATE: 'Satış Durumu', TITLE: 'Ürün Adı',
+  VAT: 'KDV', BRAND: 'Marka', CATEGORY: 'Kategori', VARIANT_VALUES: 'Varyant Değerleri', IMAGE_COUNT: 'Görsel Sayısı', DESI: 'Desi', DESCRIPTION: 'Açıklama'
+}
+
+/** "Stok, Satış Fiyatı" for a run's fields. */
+export function fieldsText(fields: ReadonlyArray<string>): string {
+  return fields.map(field => comparisonFieldLabels[field] ?? field).join(', ')
+}
+
+/** The start window's field list for the chosen marketplaces: a field is offered when one of them can compare it; the ones
+ *  that cannot are named with their reason. With none chosen, every field the options know is offered. */
+export function startFields(options: ReadonlyArray<ComparisonOption>, chosen: ReadonlyArray<string>): Array<{ field: string; label: string; enabled: boolean; unavailable: Array<{ name: string; reason: string }> }> {
+  const picked = options.filter(option => chosen.includes(option.connectionId))
+  const all = options[0]?.fields ?? []
+  return all.map(({ field, label }) => {
+    const unavailable = picked.flatMap(option => {
+      const entry = option.fields.find(item => item.field === field)
+      return entry && !entry.available ? [{ name: option.connectionName, reason: entry.unavailableText ?? '' }] : []
+    })
+    const enabled = picked.length === 0 ? options.some(option => option.fields.some(item => item.field === field && item.available)) : unavailable.length < picked.length
+    return { field, label, enabled, unavailable }
+  })
+}
+
+/** The fields of a row that differ, with both values (the stock stays in its own columns when it was compared). */
+export function differingCells(row: Pick<ComparisonRow, 'cells'>, withoutStock: boolean): ComparisonCell[] {
+  return (row.cells ?? []).filter(cell => cell.outcome === 'DIFFERENT' && !(withoutStock && cell.field === 'STOCK'))
+}
+
+/** "120.00" → "120,00"; a text as it is; "—" when unknown. */
+export function cellText(value: string | null | undefined): string {
+  if (value == null || value === '') return '—'
+  return /^-?\d+(\.\d+)?$/.test(value) ? Number(value).toLocaleString('tr-TR', { minimumFractionDigits: value.includes('.') ? 2 : 0, maximumFractionDigits: 2 }) : value
+}
 
 const count = (value: number) => value.toLocaleString('tr-TR')
 
@@ -41,7 +81,8 @@ export function comparisonRowQuery(filters: ComparisonFilters, page?: number, pa
     ...(page ? { page: String(page), pageSize: String(pageSize) } : {}),
     outcomes: filters.outcome === 'differences' ? '' : filters.outcome,
     direction: filters.outcome === 'DIFFERENT' || filters.outcome === 'differences' || filters.outcome === 'UNMATCHED' ? filters.direction : '',
-    search: filters.search.trim()
+    search: filters.search.trim(),
+    field: filters.field
   }
 }
 
@@ -86,9 +127,11 @@ export function runTime(value: string | null | undefined): string {
   return new Date(value).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
-/** The models (cards) of the chosen rows, for "Stoğu Pazaryerlerine Yeniden Gönder" (only stock differences carry one). */
-export function resendProductIds(rows: ReadonlyArray<Pick<ComparisonRow, 'productId' | 'field' | 'outcome'>>): string[] {
-  return [...new Set(rows.filter(row => row.outcome === 'DIFFERENT' && row.field === 'STOCK' && row.productId).map(row => row.productId!))]
+/** The models (cards) of the chosen rows, for "Stoğu Pazaryerlerine Yeniden Gönder": rows whose stock differs (a run
+ *  before the other fields names no differing fields; its stock rows are stock differences). */
+export function resendProductIds(rows: ReadonlyArray<Pick<ComparisonRow, 'productId' | 'field' | 'outcome' | 'differingFields'>>): string[] {
+  const stockDiffers = (row: Pick<ComparisonRow, 'field' | 'differingFields'>) => row.differingFields ? row.differingFields.includes('STOCK') : row.field === 'STOCK'
+  return [...new Set(rows.filter(row => row.outcome === 'DIFFERENT' && stockDiffers(row) && row.productId).map(row => row.productId!))]
 }
 
 /** The connections the start window may pick: active, with an available field, none running. */

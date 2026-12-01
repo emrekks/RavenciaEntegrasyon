@@ -382,7 +382,7 @@ internal static class CatalogModelConfiguration
         builder.Entity<MarketplaceComparisonRun>(entity =>
         {
             entity.ToTable("marketplace_comparison_runs", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
-            entity.Property(x => x.Scope).HasMaxLength(16); entity.Property(x => x.Fields).HasMaxLength(512);
+            entity.Property(x => x.Scope).HasMaxLength(16); entity.Property(x => x.Fields).HasMaxLength(512); entity.Property(x => x.ScopeModelIds).HasColumnType("text");
             entity.Property(x => x.Status).HasMaxLength(16); entity.Property(x => x.NextCursor).HasMaxLength(2048); entity.Property(x => x.Error).HasMaxLength(1000);
             entity.Property(x => x.Version).IsConcurrencyToken();
             // The runs of a connection, newest first (the screen's list, the "one at a time" check and the retention).
@@ -398,6 +398,7 @@ internal static class CatalogModelConfiguration
             entity.Property(x => x.Title).HasMaxLength(512); entity.Property(x => x.PanelValue).HasMaxLength(4000); entity.Property(x => x.MarketplaceValue).HasMaxLength(4000);
             entity.Property(x => x.Difference).HasPrecision(19, 4); entity.Property(x => x.Note).HasMaxLength(512); entity.Property(x => x.ExternalCode).HasMaxLength(256); entity.Property(x => x.RelatedVariantIds).HasMaxLength(4000);
             entity.Property(x => x.Brand).HasMaxLength(256); entity.Property(x => x.Colour).HasMaxLength(256); entity.Property(x => x.Size).HasMaxLength(256);
+            entity.Property(x => x.Cells).HasColumnType("text"); entity.Property(x => x.DifferingFields).HasMaxLength(512);
             entity.HasIndex(x => new { x.TenantId, x.RunId, x.Outcome, x.Field });
             entity.HasOne<MarketplaceComparisonRun>().WithMany().HasForeignKey(x => new { x.TenantId, x.RunId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         });

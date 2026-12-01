@@ -3778,6 +3778,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<string>("Cells")
+                        .HasColumnType("text");
+
                     b.Property<string>("Colour")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -3785,6 +3788,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("Difference")
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)");
+
+                    b.Property<string>("DifferingFields")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)");
 
                     b.Property<string>("Direction")
                         .HasMaxLength(32)
@@ -3922,6 +3929,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ScopeModelIds")
+                        .HasColumnType("text");
 
                     b.Property<int>("SecondListing")
                         .HasColumnType("integer");

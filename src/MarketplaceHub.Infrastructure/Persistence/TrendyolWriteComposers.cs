@@ -1068,6 +1068,27 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         return (listPrice, salePrice, inForce is not null && salePrice > 0);
     }
 
+    // Pazaryeri Karşılaştırması: the list and sale price the price-stock send would carry for this offer on this marketplace
+    // (the price in force: Özel Fiyat or the panel price, each platform's outbound VAT and rounding); null where the send
+    // would carry none (no price in force; PTT AVM holds one price, no list price).
+    internal static (decimal? ListPrice, decimal? SalePrice) ComparisonPrices(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards)
+    {
+        switch (platformCode.ToUpperInvariant())
+        {
+            case "N11":
+                return PricedInForce("N11", offer, variant, cards) is { } n11 && N11Prices(n11) is var (n11List, n11Sale) && n11Sale > 0 ? (n11List, n11Sale) : (null, null);
+            case "PAZARAMA":
+                var (pazaramaList, pazaramaSale, pazaramaKnown) = PazaramaInForce(offer, variant, cards);
+                return pazaramaKnown ? (pazaramaList, pazaramaSale) : (null, null);
+            case "PTTAVM":
+                var ptt = PttAvmPriceInForce(offer, variant, cards);
+                return ptt > 0 ? (null, ptt) : (null, null);
+            default:
+                var (list, sale, known) = OutboundInForce(platformCode, offer, variant, cards, 0m, 0m);
+                return known ? (list, sale) : (null, null);
+        }
+    }
+
     internal static string PazaramaOfferRefusal(string sku) => $"'{sku}' için Pazarama teklifinde TRY para birimi ve sıfırdan büyük satış fiyatı gerekir.";
     internal static bool PazaramaBarcodeRefused(string trimmedBarcode) => trimmedBarcode.Length == 0 || trimmedBarcode.Length > PazaramaPriceInventoryRules.MaxCodeLength;
     internal static string PazaramaBarcodeRefusal(string sku) => $"'{sku}' için Pazarama barkodu boş veya {PazaramaPriceInventoryRules.MaxCodeLength} karakterden uzun.";

@@ -82,7 +82,7 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id);
         Assert.Equal((JobPriorityPolicy.Recovery, MarketplaceComparisonPolicy.Trigger), (job.Priority, job.TriggerType));
         // A field no marketplace gives yet is refused, never guessed.
-        var refused = await new MarketplaceComparisonService(db, new MovableClock(Start)).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], ["SALE_PRICE"]), "key-3", "test", CancellationToken.None);
+        var refused = await new MarketplaceComparisonService(db, new MovableClock(Start)).StartAsync(seed.Tenant.Id, null, new([seed.Connection.Id], ["COST"]), "key-3", "test", CancellationToken.None);
         Assert.Equal("VALIDATION_FAILED", refused.Error!.Code);
     }
 
@@ -353,6 +353,86 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         Assert.Equal((0m, 2m), (groups.Models[0].PanelTotal, groups.Models[0].MarketplaceTotal));
     }
 
+    [PostgreSqlFact]
+    public async Task Chosen_models_compare_the_chosen_fields_one_row_per_variant_naming_what_differs()
+    {
+        var seed = await Seed();
+        var clock = new MovableClock(Start);
+        var model = new ProductModel { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ModelCode = "MZ-1", ModelCodeKey = "MZ-1", Title = "Model", Description = "Açıklama", VatRate = 20m, VatInclusion = "INCLUDED", CreatedAt = Start, UpdatedAt = Start };
+        await using (var db = fixture.CreateContext())
+        {
+            db.ProductModels.Add(model);
+            await db.SaveChangesAsync();
+            await db.Products.Where(x => x.Id == seed.Higher.ProductId || x.Id == seed.Lower.ProductId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.FamilyId, (Guid?)model.Id));
+        }
+        StartMarketplaceComparisonCommand command = new([seed.Connection.Id], [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice, MarketplaceComparisonFields.Title, MarketplaceComparisonFields.Vat], [seed.Higher.ProductId]);
+        MarketplaceComparisonStarted started;
+        await using (var db = fixture.CreateContext())
+        {
+            var result = await new MarketplaceComparisonService(db, clock).StartAsync(seed.Tenant.Id, null, command, "models", "test", CancellationToken.None);
+            Assert.True(result.Succeeded, result.Error?.Message);
+            started = result.Value!;
+        }
+        // The chosen card brings its whole model: Lower's card is a colour of the same model.
+        Assert.Equal((MarketplaceComparisonPolicy.ScopeModels, 1), (started.Runs[0].Scope, started.Runs[0].ScopeModelCount));
+        var runId = started.Runs[0].Id;
+        // Higher: Trendyol sells at 125 what the panel prices at 120; Lower matches. Safety (another model), a listing the
+        // panel does not know and the linked Missing variant are outside the chosen model: no row for them.
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            Remote(seed.Higher.Barcode!, 0m) with { Title = "Ürün SC-HIGHER" },
+            Remote(seed.Lower.Barcode!, 10m) with { Title = "Ürün SC-LOWER" },
+            Remote(seed.Safety.Barcode!, 9m), Remote("869199999999", 9m)
+        };
+        catalog[0] = catalog[0] with { Variants = [catalog[0].Variants[0] with { SalePrice = 125m }] };
+        Assert.True((await RunJob(seed, runId, new ScriptedProductPort { Catalog = catalog }, clock)).Succeeded);
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        Assert.Equal(new[] { seed.Higher.Id, seed.Lower.Id }.Order().ToArray(), rows.Select(x => x.VariantId!.Value).Order().ToArray());
+        var higher = rows.Single(x => x.VariantId == seed.Higher.Id);
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, ",SALE_PRICE,", "0", "0"), (higher.Outcome, higher.DifferingFields, higher.PanelValue, higher.MarketplaceValue));
+        Assert.Equal(MarketplaceComparisonOutcomes.Same, rows.Single(x => x.VariantId == seed.Lower.Id).Outcome);
+        var comparison = await check.MarketplaceComparisonRuns.AsNoTracking().SingleAsync(x => x.Id == runId);
+        Assert.Equal((1, 1, 0, (int?)0), (comparison.Different, comparison.Same, comparison.Unmatched, comparison.Missing));
+
+        var service = new MarketplaceComparisonService(check, clock);
+        var priced = (await service.RowsAsync(seed.Tenant.Id, runId, new MarketplaceComparisonRowQuery([MarketplaceComparisonOutcomes.Different, MarketplaceComparisonOutcomes.Same], Field: MarketplaceComparisonFields.SalePrice), 1, 50, CancellationToken.None)).Value!;
+        var row = Assert.Single(priced.Items);
+        var cell = row.Cells!.Single(x => x.Field == MarketplaceComparisonFields.SalePrice);
+        Assert.Equal(("Satış Fiyatı", MarketplaceComparisonOutcomes.Different, "120.00", "125.00"), (cell.FieldLabel, cell.Outcome, cell.Panel, cell.Marketplace));
+        Assert.Equal([MarketplaceComparisonFields.SalePrice], row.DifferingFields!);
+        var export = (await service.ExportAsync(seed.Tenant.Id, runId, new([MarketplaceComparisonOutcomes.Different]), CancellationToken.None)).Value!;
+        using var stream = new MemoryStream(export.Content);
+        var sheet = MarketplaceHub.Infrastructure.Imports.ImportFileReader.ReadXlsxTable(stream, 10_000_000);
+        var panelColumn = sheet.Headers.ToList().IndexOf("Satış Fiyatı Panel");
+        Assert.True(panelColumn > 0);
+        Assert.Equal(("120.00", "125.00", "Satış Fiyatı"), (sheet.Rows[0].Cells[panelColumn], sheet.Rows[0].Cells[panelColumn + 1], sheet.Rows[0].Cells[1]));
+    }
+
+    [PostgreSqlFact]
+    public async Task Shopify_compares_the_stock_of_the_one_active_location_the_send_writes_to()
+    {
+        var seed = await Seed("SHOPIFY");
+        var clock = new MovableClock(Start);
+        var runId = (await StartAsync(seed, clock)).Runs[0].Id;
+        static RemoteInventoryLevel Level(string id, decimal quantity) => new(id, $"Depo {id}", quantity, "{}");
+        var catalog = new List<RemoteCatalogProduct>
+        {
+            Remote(seed.Higher.Barcode!, 2m) with { Variants = [Remote(seed.Higher.Barcode!, 2m).Variants[0] with { InventoryLevels = [Level("1", 2m)] }] },
+            Remote(seed.Lower.Barcode!, 10m) with { Variants = [Remote(seed.Lower.Barcode!, 10m).Variants[0] with { InventoryLevels = [Level("1", 10m)] }] },
+            Remote(seed.Safety.Barcode!, null) with { Variants = [Remote(seed.Safety.Barcode!, null).Variants[0] with { InventoryLevels = [Level("1", 2m), Level("2", 2m)] }] }
+        };
+        var port = new ScriptedProductPort { Catalog = catalog };
+        Assert.True((await RunJob(seed, runId, port, clock)).Succeeded);
+        // The read asked for the levels (the per-variant inventory read beside the page).
+        Assert.All(port.Filters, filter => Assert.True(filter.InventoryLevels));
+        await using var check = fixture.CreateContext();
+        var rows = await check.MarketplaceComparisonRows.AsNoTracking().Where(x => x.RunId == runId).ToListAsync();
+        Assert.Equal((MarketplaceComparisonOutcomes.Different, "2"), (rows.Single(x => x.VariantId == seed.Higher.Id).Outcome, rows.Single(x => x.VariantId == seed.Higher.Id).MarketplaceValue));
+        Assert.Equal(MarketplaceComparisonOutcomes.Same, rows.Single(x => x.VariantId == seed.Lower.Id).Outcome);
+        Assert.Equal((MarketplaceComparisonOutcomes.Unreadable, MarketplaceComparisonNotes.MultiLocation), (rows.Single(x => x.VariantId == seed.Safety.Id).Outcome, rows.Single(x => x.VariantId == seed.Safety.Id).Note));
+    }
+
     private static RemoteCatalogProduct RemoteCoded(string id, string sku, string? barcode, decimal? stock, bool archived = false) =>
         new($"P-{id}", $"M-{id}", $"İlan {id}", "", null, null, null, null, [],
             [new RemoteCatalogVariant(id, sku, barcode, $"M-{id}", new Dictionary<string, string>(), archived, 120m, 150m, 20m, stock, "TRY", "{}")], "{}");
@@ -460,11 +540,13 @@ public sealed class MarketplaceComparisonPostgreSqlTests(PostgreSqlTenantIsolati
         public AdapterError? FailAtPage1 { get; init; }
         public int Reads { get; private set; }
         public List<string?> Cursors { get; } = [];
+        public List<ProductReadFilter> Filters { get; } = [];
 
         public async Task<AdapterResult<AdapterPageResult<RemoteCatalogProduct>>> ListCatalogAsync(AdapterContext context, AdapterPageRequest page, ProductReadFilter filter, CancellationToken cancellationToken)
         {
             Reads++;
             Cursors.Add(page.Cursor);
+            Filters.Add(filter);
             var pages = Pages ?? [Catalog];
             var index = page.Cursor is null ? 0 : int.Parse(page.Cursor, System.Globalization.CultureInfo.InvariantCulture);
             if (BeforePage is not null) await BeforePage(index);

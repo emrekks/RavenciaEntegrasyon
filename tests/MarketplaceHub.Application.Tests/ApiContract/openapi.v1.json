@@ -14914,6 +14914,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "field",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -14980,6 +14987,13 @@
           },
           {
             "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "field",
             "in": "query",
             "schema": {
               "type": "string"
@@ -15082,6 +15096,13 @@
           },
           {
             "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "field",
             "in": "query",
             "schema": {
               "type": "string"
@@ -35214,6 +35235,43 @@
           }
         }
       },
+      "MarketplaceComparisonCellView": {
+        "required": [
+          "field",
+          "fieldLabel",
+          "outcome"
+        ],
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "fieldLabel": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "panel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "marketplace": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "MarketplaceComparisonColourGroup": {
         "required": [
           "key",
@@ -35606,6 +35664,24 @@
               "null",
               "string"
             ]
+          },
+          "cells": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/MarketplaceComparisonCellView"
+            }
+          },
+          "differingFields": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -35629,6 +35705,7 @@
           "skipped",
           "passiveOffer",
           "secondListing",
+          "scopeModelCount",
           "cancelRequested",
           "createdAt"
         ],
@@ -35729,6 +35806,10 @@
               "null",
               "string"
             ]
+          },
+          "scopeModelCount": {
+            "type": "integer",
+            "format": "int32"
           },
           "cancelRequested": {
             "type": "boolean"
@@ -48849,6 +48930,16 @@
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "productIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }
