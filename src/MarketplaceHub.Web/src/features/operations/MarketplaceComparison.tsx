@@ -15,7 +15,7 @@ import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-su
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton } from './job-list-paging'
 import {
-  allGroupsOpen, cellText, rowsPurgedText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
+  allGroupsOpen, cellText, deltaText, figureSlots, latestPerConnection, retentionText, rowsPurgedText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOption, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
@@ -46,19 +46,55 @@ export function MarketplaceComparison() {
     </div>
     {runs.isLoading ? <Busy text="Karşılaştırmalar yükleniyor…" /> : runs.isError && list.length === 0 ? <RrError error={runs.error} onRetry={() => void runs.refetch()} /> : list.length === 0
       ? <EmptyState title="Henüz Karşılaştırma Yok">Karşılaştırma Başlat ile bir pazaryerinin ilanlarını panelle karşılaştırın.</EmptyState>
-      : <div className="mpc-runs">{list.map(run => <RunCard key={run.id} run={run} onOpen={() => setSelected(run.id)} />)}</div>}
+      : <>
+        <div className="mpc-runs">{latestPerConnection(list).map(({ run, history }) => <RunCard key={run.id} run={run} history={history} onOpen={setSelected} />)}</div>
+        {retentionText(list[0]) && <small className="mpc-retention">{retentionText(list[0])}</small>}
+      </>}
     {starting && <StartComparisonDialog onClose={() => setStarting(false)} onStarted={started => { setStarting(false); if (started.runs[0]) setSelected(started.runs[0].id) }} />}
   </div>
 }
 
-function RunCard({ run, onOpen }: { run: ComparisonRun; onOpen: () => void }) {
+// A marketplace's current state: its newest run (owner, 2 Dec 2026: "prof dursun"). Fixed figure slots in a fixed order,
+// the change against the previous comparable run beside each figure, a share bar, one line for the run's state (a warning
+// or the read's progress), and the actions in a footer. The whole card opens the result; its buttons do their own thing.
+function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: ComparisonRun[]; onOpen: (runId: string) => void }) {
+  const [showHistory, setShowHistory] = useState(false)
   const name = run.connectionName || marketplacePlatformLabel(run.platformCode)
-  return <button type="button" className="mpc-run" onClick={onOpen} title="Sonucu aç">
-    <span className="mpc-run-head"><PlatformSquareMark code={run.platformCode} name={name} size="sm" /><strong>{name}</strong><span className={`mpc-status is-${run.status.toLowerCase()}`}>{run.statusLabel}</span></span>
-    <span className="mpc-run-meta">{runTime(run.createdAt)} · {scopeText(run)} · {fieldsText(run.fields)} · {isOpen(run) ? progressText(run) : `${run.listingsRead.toLocaleString('tr-TR')} ilan okundu`}</span>
-    {!isOpen(run) && <span className="mpc-run-counts"><span className="is-danger">Farklı <b>{run.different.toLocaleString('tr-TR')}</b></span><span>Gönderim Atlıyor <b>{run.skipped.toLocaleString('tr-TR')}</b></span><span>Aynı <b>{run.same.toLocaleString('tr-TR')}</b></span><span>Eşleşmeyen <b>{run.unmatched.toLocaleString('tr-TR')}</b></span><span>Pazaryerinde Yok <b>{countText(run.missing)}</b></span><span>Okunamadı <b>{run.unreadable.toLocaleString('tr-TR')}</b></span></span>}
-    {run.error && <span className="mpc-run-error">{run.error}</span>}
-  </button>
+  const meta = `${runTime(run.createdAt)} · ${scopeText(run)} · ${fieldsText(run.fields)}`
+  const running = isOpen(run)
+  const share = shareBar(run)
+  // "Sonucu Aç" stretches over the whole card (CSS), so a click anywhere on it opens the result; the footer's other
+  // buttons sit above that layer.
+  return <><article className={`mpc-card${running ? ' is-running' : ''}`} aria-label={name}>
+    <header className="mpc-card-head">
+      <PlatformSquareMark code={run.platformCode} name={name} size="sm" /><strong>{name}</strong>
+      <span className={`mpc-status is-${run.status.toLowerCase()}`}>{run.statusLabel}</span>
+    </header>
+    <div className="mpc-card-meta"><span title={meta}>{meta}</span><b>{run.listingsRead.toLocaleString('tr-TR')} ilan okundu</b></div>
+    <div className={`mpc-card-bar${running ? ' is-progress' : ''}`} aria-hidden="true">
+      {!running && <><i className="is-same" style={{ width: `${share.same}%` }} /><i className="is-different" style={{ width: `${share.different}%` }} /><i className="is-other" style={{ width: `${share.other}%` }} /></>}
+    </div>
+    <p className={`mpc-card-state${run.error ? ' is-warning' : ''}`} title={run.error ?? undefined}>{run.error ?? (running ? `Okunuyor: ${progressText(run)}` : run.rowsPurged ? rowsPurgedText : run.previous && run.status === 'COMPLETED' ? `Önceki sonuca göre (${runTime(run.previous.createdAt)})` : ' ')}</p>
+    <dl className="mpc-card-figures">{figureSlots(run).map(slot => <div key={slot.key} className={`is-${slot.tone}`}>
+      <dt>{slot.label}</dt>
+      <dd><b>{countText(slot.value)}</b>{slot.delta != null && <small className={`is-${slot.deltaTone}`}>{deltaText(slot.delta)}</small>}</dd>
+    </div>)}</dl>
+    <footer className="mpc-card-foot">
+      <button type="button" className="mpc-card-open" onClick={() => onOpen(run.id)} aria-label={`${name} sonucunu aç`}>Sonucu Aç</button>
+      <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={{}} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={running || run.rowsPurged} />
+      {history.length > 0 && <button type="button" className="mpc-card-history" onClick={() => setShowHistory(true)}>Geçmiş ({history.length.toLocaleString('tr-TR')})</button>}
+    </footer>
+  </article>
+    {showHistory && <RrModal crumb={name} title="Önceki Sonuçlar" desc="Bu pazaryerinin önceki karşılaştırmaları. Bir sonucu açmak yalnız onu gösterir; hiçbir şey değişmez." size="md" onClose={() => setShowHistory(false)}>
+      <ul className="mpc-history">{history.map(entry => <li key={entry.id}>
+        <button type="button" onClick={() => { setShowHistory(false); onOpen(entry.id) }}>
+          <span className="mpc-history-when"><strong>{runTime(entry.createdAt)}</strong><small>{scopeText(entry)} · {fieldsText(entry.fields)}</small></span>
+          <span className="mpc-history-figures"><span className="is-danger">Farklı <b>{countText(entry.different)}</b></span><span>Aynı <b>{countText(entry.same)}</b></span><span>Eşleşmeyen <b>{countText(entry.unmatched)}</b></span></span>
+          <span className={`mpc-status is-${entry.status.toLowerCase()}`}>{entry.rowsPurged ? 'Özet' : entry.statusLabel}</span>
+        </button>
+      </li>)}</ul>
+    </RrModal>}
+  </>
 }
 
 const scopeText = (run: Pick<ComparisonRun, 'scope' | 'scopeModelCount'>) => run.scope === 'MODELS' ? `${run.scopeModelCount.toLocaleString('tr-TR')} Model` : 'Tüm Ürünler'

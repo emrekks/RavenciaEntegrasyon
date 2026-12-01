@@ -184,6 +184,62 @@ export function countParts(counts: ComparisonCounts): Array<{ label: string; cou
   return parts.filter(part => part.count > 0)
 }
 
+/** The list's cards: one per marketplace connection, its newest run, the older ones as its history (newest first). */
+export function latestPerConnection(runs: ReadonlyArray<ComparisonRun>): Array<{ run: ComparisonRun; history: ComparisonRun[] }> {
+  const byConnection = new Map<string, ComparisonRun[]>()
+  for (const run of [...runs].sort((left, right) => right.createdAt.localeCompare(left.createdAt))) {
+    const list = byConnection.get(run.connectionId) ?? []
+    list.push(run)
+    byConnection.set(run.connectionId, list)
+  }
+  return [...byConnection.values()].map(([run, ...history]) => ({ run, history }))
+}
+
+export type FigureSlot = { key: string; label: string; value: number | null; delta: number | null; tone: 'danger' | 'success' | 'muted' | 'plain'; deltaTone: 'success' | 'danger' | null }
+
+type Figures = Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'notApproved' | 'passiveOffer' | 'secondListing'>
+
+// The card's fixed slots, the same on every card: the difference kinds and the matches, then the side groups. A
+// "better" change is fewer of every kind but Aynı.
+const slots: Array<{ key: keyof Figures; label: string; moreIsBetter?: boolean; tone?: 'danger' | 'success' }> = [
+  { key: 'different', label: 'Farklı', tone: 'danger' }, { key: 'same', label: 'Aynı', moreIsBetter: true, tone: 'success' }, { key: 'skipped', label: 'Gönderim Atlıyor' },
+  { key: 'unmatched', label: 'Eşleşmeyen' }, { key: 'missing', label: 'Pazaryerinde Yok' }, { key: 'unreadable', label: 'Okunamadı' },
+  { key: 'notApproved', label: 'Onaylanmamış' }, { key: 'passiveOffer', label: 'Pasif Teklif' }, { key: 'secondListing', label: 'İkinci İlan' }
+]
+
+/** The card's figures with the change against the previous comparable run (only for a completed run that has one). */
+export function figureSlots(run: Figures & Pick<ComparisonRun, 'status' | 'previous'>): FigureSlot[] {
+  const previous = run.status === 'COMPLETED' ? run.previous : null
+  return slots.map(slot => {
+    const value = run[slot.key] ?? null
+    const before = previous ? previous[slot.key] ?? null : null
+    const delta = value != null && before != null && value !== before ? value - before : null
+    const better = delta == null ? null : (delta > 0) === Boolean(slot.moreIsBetter)
+    return { key: slot.key, label: slot.label, value, delta, tone: !value ? 'muted' : slot.tone ?? 'plain', deltaTone: better == null ? null : better ? 'success' : 'danger' }
+  })
+}
+
+/** "▲46" / "▼46"; empty without a change. */
+export function deltaText(delta: number | null): string {
+  if (delta == null || delta === 0) return ''
+  return `${delta > 0 ? '▲' : '▼'}${count(Math.abs(delta))}`
+}
+
+/** The thin bar under a card's header: the shares of the compared listings that are the same, different, or neither. */
+export function shareBar(run: Figures): { same: number; different: number; other: number } {
+  const different = run.different + run.skipped
+  const other = run.unreadable + run.unmatched + (run.missing ?? 0) + run.notApproved + run.passiveOffer
+  const total = run.same + different + other
+  if (total === 0) return { same: 0, different: 0, other: 0 }
+  return { same: (100 * run.same) / total, different: (100 * different) / total, other: (100 * other) / total }
+}
+
+/** The muted line under the list: what the history keeps. */
+export function retentionText(run: Pick<ComparisonRun, 'retentionRunsKept' | 'retentionRowsKept'> | undefined): string {
+  if (!run?.retentionRunsKept) return ''
+  return `Her pazaryeri için son ${run.retentionRunsKept} sonuç saklanır, ayrıntılar son ${run.retentionRowsKept} sonuçta tutulur.`
+}
+
 /** An older history entry whose detail rows the retention removed (MarketplaceComparisonRetention). */
 export const rowsPurgedText = 'Ayrıntı satırları saklama süresi nedeniyle silindi; özet duruyor.'
 
