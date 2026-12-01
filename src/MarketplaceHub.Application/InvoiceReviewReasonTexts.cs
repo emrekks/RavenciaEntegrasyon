@@ -27,9 +27,7 @@ public static class InvoiceReviewReasonTexts
             InvoiceReviewPolicy.ShopifyUnconfirmed =>
                 "Shopify siparişi: panelden bu sipariş için fatura kesilmedi ve kayıtlı bir fatura bağlantımız yok; bu yüzden panel siparişin faturalanıp faturalanmadığını bilemiyor. "
                 + $"Ne yapmalı: faturayı başka bir yerde kestiyseniz {Mark}'yi seçin; kesmediyseniz İşlemler menüsündeki Fatura Oluştur ile kesin.",
-            InvoiceReviewPolicy.FullyReturned =>
-                "Siparişin bütün ürünleri fatura kesilmeden iade edildi; bu sipariş için satış faturası kesilmez. "
-                + $"Ne yapmalı: başka bir şey gerekmez; gördüğünüzü belirtmek için {Mark}'yi seçin.",
+            // "fully-returned" is no review reason since 1 Dec 2026: such an order is in "İptal ve İade" (InvoiceNoInvoiceDuePolicy).
             InvoiceReviewPolicy.ReturnDocument =>
                 "Fatura kesildikten sonra siparişin bazı ürünleri iade edildi; kesilen fatura geçerli kalır, iade edilen ürünler için ayrı bir iade belgesi gerekir. "
                 + $"Ne yapmalı: iade belgesini E-Faturam portalında düzenleyin, ardından {Mark}'yi seçin.",

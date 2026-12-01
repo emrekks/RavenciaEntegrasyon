@@ -157,9 +157,9 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(card().classList.contains('rr-metric-alarm')).toBe(false)
   })
 
-  it('shows all six tabs in the row, in order, with no Diğer when they fit', () => {
+  it('shows all seven tabs in the row, in order, with no Diğer when they fit', () => {
     const labels = [...container.querySelectorAll('.invoice-reference-tabs [role="tab"]')].map(tab => tab.textContent ?? '')
-    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Faturalandırılmamışlar', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'Gizlenenler'])
+    expect(labels.map(label => label.replace(/[\d.]+$/, '').trim())).toEqual(['Tümü', 'İncelenecekler', 'Faturalandırılmamışlar', 'Faturalandırılmışlar', 'Süresi Yaklaşanlar', 'İptal ve İade', 'Gizlenenler'])
     expect(container.querySelector('.invoice-reference-tabs .rv-view-tabs-more')).toBeNull()
   })
 

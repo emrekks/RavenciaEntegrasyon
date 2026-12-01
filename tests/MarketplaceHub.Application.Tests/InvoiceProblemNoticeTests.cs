@@ -36,7 +36,6 @@ public sealed class InvoiceProblemNoticeTests
             ("creation-refused", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, false),
             ("creation-refused", InvoiceStatus.ValidationFailed, null, null, false),
             (InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false),
-            (InvoiceReviewPolicy.FullyReturned, null, null, null, false),
             (InvoiceReviewPolicy.ReturnDocument, InvoiceStatus.Completed, null, "r", false)
         };
         var titles = Enum.GetValues<InvoiceProblemNoticePolicy.State>().Select(InvoiceProblemNoticePolicy.Title).ToHashSet(StringComparer.Ordinal);
@@ -62,6 +61,48 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Contains("Çözüldü Olarak İşaretle", shopify, StringComparison.Ordinal);
         Assert.Contains("İşlemler menüsündeki Fatura Oluştur", shopify, StringComparison.Ordinal);
         Assert.Null(InvoiceReviewReasonTexts.Help(null, null, null, null, false));
+        // Owner, 1 Dec 2026: a fully returned order without an invoice is no review reason any more ("İptal ve İade").
+        Assert.Null(InvoiceReviewReasonTexts.Help(InvoiceReviewPolicy.FullyReturned, null, null, null, false));
+    }
+
+    // Owner, 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): every unit cancelled or returned and nothing issued needs no invoice;
+    // partial, unknown and issued are not that; a refusal for that reason is no problem state for the bell or İncelenecekler.
+    [Fact]
+    public void AnOrderNeedsNoInvoiceOnlyWhenEveryUnitIsCancelledOrReturnedAndNothingWasIssued()
+    {
+        static InvoiceLineUnits Units(decimal active, decimal returned) => new(Guid.NewGuid(), 10m, active, returned);
+        Assert.Equal(NoInvoiceDueKind.Returned, InvoiceNoInvoiceDuePolicy.OrderKind("DELIVERED", true, [Units(2, 2), Units(1, 1)]));
+        Assert.Equal(NoInvoiceDueKind.None, InvoiceNoInvoiceDuePolicy.OrderKind("DELIVERED", true, [Units(2, 1)]));
+        // No return evidence is no return (never inferred from a missing field).
+        Assert.Equal(NoInvoiceDueKind.None, InvoiceNoInvoiceDuePolicy.OrderKind("DELIVERED", true, [Units(2, 0)]));
+        Assert.Equal(NoInvoiceDueKind.Cancelled, InvoiceNoInvoiceDuePolicy.OrderKind("CANCELLED", true, [Units(2, 0)]));
+        Assert.Equal(NoInvoiceDueKind.Cancelled, InvoiceNoInvoiceDuePolicy.OrderKind("DELIVERED", false, [Units(2, 0)]));
+        Assert.Equal(NoInvoiceDueKind.Cancelled, InvoiceNoInvoiceDuePolicy.OrderKind("DELIVERED", true, [Units(0, 0), Units(0, 0)]));
+        // A partly cancelled order whose kept units all came back is returned (its remaining units).
+        Assert.Equal(NoInvoiceDueKind.Returned, InvoiceNoInvoiceDuePolicy.OrderKind("DELIVERED", true, [Units(0, 0), Units(1, 1)]));
+
+        Assert.True(InvoiceNoInvoiceDuePolicy.NothingIssued(null, null, null, false, false));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(null, null, null, false, marketplaceHoldsInvoice: true));
+        Assert.True(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.Rejected, null, null, true, false));
+        Assert.True(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.ManualReview, null, null, provenNotIssued: true, false));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.ManualReview, null, null, provenNotIssued: false, false));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.UnknownResult, null, null, false, false));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.Submitted, null, null, false, false));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.Completed, "ref", "GIB2026000000001", false, false));
+        Assert.False(InvoiceNoInvoiceDuePolicy.NothingIssued(InvoiceStatus.Rejected, null, "GIB2026000000001", true, false));
+        Assert.Equal(NoInvoiceDueKind.None, InvoiceNoInvoiceDuePolicy.Kind(NoInvoiceDueKind.Returned, nothingIssued: false));
+
+        foreach (var code in new[] { InvoiceNoInvoiceDuePolicy.ReturnedCode, InvoiceNoInvoiceDuePolicy.CancelledCode })
+        {
+            foreach (var status in new[] { InvoiceStatus.ManualReview, InvoiceStatus.Rejected, InvoiceStatus.ValidationFailed, InvoiceStatus.Submitting })
+                Assert.Null(InvoiceProblemNoticePolicy.Classify(status, code, null, 0, null, provenNotIssued: true));
+            // An issued invoice is never excused by the code.
+            Assert.NotNull(InvoiceProblemNoticePolicy.Classify(InvoiceStatus.ManualReview, code, "ref", 0, null, false));
+        }
+        Assert.Equal(InvoiceProblemNoticePolicy.State.CreationRefused, InvoiceProblemNoticePolicy.Classify(InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null, 0, null, true));
+        // Plain Turkish refusals, no identifier in them.
+        Assert.DoesNotMatch(@"\b[A-Z]{2,}_[A-Z0-9_]{3,}\b", InvoiceIssuePolicy.OrderFullyCancelled.Message);
+        Assert.Equal(InvoiceIssuePolicy.OrderFullyCancelled.Message, InvoiceIssuePolicy.DescribeValidationCode(InvoiceNoInvoiceDuePolicy.CancelledCode));
     }
 
     // Review 29 Nov 2026: the server's status filter shows a refused/review label as the web row does (one rule, the web's
@@ -617,10 +658,16 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             }
             var review = await Page("REVIEW");
             Assert.Equal(review.TotalCount, review.ReviewCount);
-            Assert.Equal(new Dictionary<string, string> { ["IPN-V-ADJ"] = "adjustment-required", ["IPN-V-RET"] = "return-document", ["IPN-V-SHP"] = "shopify-unconfirmed", ["IPN-V-FUL"] = "fully-returned" }.OrderBy(x => x.Key, StringComparer.Ordinal),
+            // Owner, 1 Dec 2026: the order returned in full before any invoice is no review item; it is in "İptal ve İade".
+            Assert.Equal(new Dictionary<string, string> { ["IPN-V-ADJ"] = "adjustment-required", ["IPN-V-RET"] = "return-document", ["IPN-V-SHP"] = "shopify-unconfirmed" }.OrderBy(x => x.Key, StringComparer.Ordinal),
                 review.Items.ToDictionary(x => x.OrderNumber, x => x.ReviewReason!).OrderBy(x => x.Key, StringComparer.Ordinal));
+            var noInvoiceDue = await Page(InvoiceNoInvoiceDuePolicy.Tab);
+            var fullRow = Assert.Single(noInvoiceDue.Items);
+            Assert.Equal(("IPN-V-FUL", "RETURNED", "IADE_EDILDI_FATURA_KESILMEZ", (string?)null), (fullRow.OrderNumber, fullRow.NoInvoiceDue, fullRow.InvoiceStatus, fullRow.ReviewReason));
+            Assert.Equal(1, noInvoiceDue.NoInvoiceDueCount);
+            Assert.Equal(1, review.NoInvoiceDueCount);
             // Its "Fatura Durumu" options are its reasons, each of which returns its row; the old tab name still opens it.
-            Assert.Equal(["REVIEW:adjustment-required", "REVIEW:fully-returned", "REVIEW:return-document", "REVIEW:shopify-unconfirmed"], review.InvoiceStatuses);
+            Assert.Equal(["REVIEW:adjustment-required", "REVIEW:return-document", "REVIEW:shopify-unconfirmed"], review.InvoiceStatuses);
             foreach (var option in review.InvoiceStatuses) Assert.Single((await Page("REVIEW", option)).Items);
             Assert.Equal(review.TotalCount, (await Page("PROBLEM")).TotalCount);
             // Only the problem state raised a notice (notice states ⊆ tab).
@@ -633,14 +680,15 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             var userId = Guid.CreateVersion7();
             await using (var db = fixture.CreateContext())
             {
-                var result = await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([seen["IPN-V-ADJ"], seen["IPN-V-RET"], seen["IPN-V-FUL"]], "İade faturasını kendim kestim"), "corr-mark", CancellationToken.None);
-                Assert.Equal(new InvoiceReviewMarkResult(3, 0), result.Value);
+                // The "İptal ve İade" row needs no mark: it is skipped.
+                var result = await Billing(db).MarkReviewedAsync(seed.TenantId, userId, new InvoiceReviewMarkCommand([seen["IPN-V-ADJ"], seen["IPN-V-RET"], new(fullRow.PackageId, fullRow.ReviewKey)], "İade faturasını kendim kestim"), "corr-mark", CancellationToken.None);
+                Assert.Equal(new InvoiceReviewMarkResult(2, 1), result.Value);
             }
             var afterMark = await Page("REVIEW");
             Assert.Equal(["IPN-V-SHP"], afterMark.Items.Select(x => x.OrderNumber));
             Assert.Equal(1, afterMark.ReviewCount);
             var marked = await Page("REVIEW", "REVIEW_MARKED");
-            Assert.Equal(["IPN-V-ADJ", "IPN-V-FUL", "IPN-V-RET"], marked.Items.Select(x => x.OrderNumber).Order(StringComparer.Ordinal));
+            Assert.Equal(["IPN-V-ADJ", "IPN-V-RET"], marked.Items.Select(x => x.OrderNumber).Order(StringComparer.Ordinal));
             Assert.All(marked.Items, x => Assert.Equal("İade faturasını kendim kestim", x.ReviewMark!.Note));
             Assert.Contains("REVIEW_MARKED", afterMark.InvoiceStatuses);
             await using (var check = fixture.CreateContext())
@@ -652,7 +700,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 Assert.Equal(("INFO", "Sahibi Çözüldü Olarak İşaretledi"), (notice.Severity, notice.Title));
                 Assert.Contains("Sahibi çözüldü olarak işaretledi; fatura durumu değişmedi.", notice.Message, StringComparison.Ordinal);
                 Assert.Equal(2, await check.OperationalIssues.CountAsync(x => x.TenantId == seed.TenantId && x.Status == IssueStatus.Resolved));
-                Assert.Equal(3, await check.AuditLogs.CountAsync(x => x.TenantId == seed.TenantId && x.Action == "INVOICE_REVIEW_MARKED" && x.ActorUserId == userId));
+                Assert.Equal(2, await check.AuditLogs.CountAsync(x => x.TenantId == seed.TenantId && x.Action == "INVOICE_REVIEW_MARKED" && x.ActorUserId == userId));
                 // The daily adjustment pass does not open the marked return note again while it says the same.
                 await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(check, seed.TenantId, now, CancellationToken.None);
                 await check.SaveChangesAsync();
@@ -683,6 +731,100 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         {
             await using (var db = fixture.CreateContext())
                 await db.OperationalIssues.Where(x => x.TenantId == seed.TenantId).ExecuteDeleteAsync();
+            await DeleteAsync(seed.TenantId);
+        }
+    }
+
+    // Owner, 1 Dec 2026: "Tüm ürünler iptal edildiyse veya iade edildiyse ve fatura kesilmediyse İncelenecekler'e girmesin" and
+    // "İptal ve İade siparişler sekmesi yap". An order fully returned or cancelled with no invoice issued (none, or one the
+    // last check stopped before the provider) is in "İptal ve İade" with its count, never in İncelenecekler, its card or the
+    // bell; a partly returned order and one invoiced before everything came back stay where they were.
+    [PostgreSqlFact]
+    public async Task OrdersThatNeedNoInvoiceLeaveTheReviewTabForTheirOwnTab()
+    {
+        var seed = await SeedAsync("IPN-N", InvoiceStatus.Completed);
+        try
+        {
+            var returnedPackage = await AddOrderAsync(seed, "IPN-N-RET", null, null, null);
+            var lineCancelledPackage = await AddOrderAsync(seed, "IPN-N-LCAN", null, null, null);
+            var cancelledPackage = await AddOrderAsync(seed, "IPN-N-CAN", null, null, null);
+            var stoppedInvoice = await AddOrderAsync(seed, "IPN-N-STOP", InvoiceStatus.Ready, null, null, returnInvoiceId: true);
+            var partialPackage = await AddOrderAsync(seed, "IPN-N-PAR", null, null, null);
+            var invoicedThenReturned = await AddOrderAsync(seed, "IPN-N-INV", InvoiceStatus.Completed, null, "r-ninv", returnInvoiceId: true);
+            await using (var db = fixture.CreateContext())
+            {
+                async Task<Guid> OrderOf(Guid packageId) => await db.ShipmentPackages.Where(x => x.Id == packageId).Select(x => x.OrderId).SingleAsync();
+                async Task<Guid> OrderOfInvoice(Guid invoiceId) => await db.Invoices.Where(x => x.Id == invoiceId).Select(x => x.OrderId).SingleAsync();
+                void Line(Guid orderId, decimal ordered, decimal cancelled, decimal returned) => db.OrderLines.Add(new OrderLine
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = seed.TenantId,
+                    OrderId = orderId,
+                    ExternalLineId = $"line-{Guid.NewGuid():N}",
+                    Sku = "SKU-N",
+                    Barcode = "BAR-N",
+                    TitleSnapshot = "Ürün",
+                    OrderedQuantity = ordered,
+                    CancelledQuantity = cancelled,
+                    ShippedQuantity = ordered - cancelled,
+                    DeliveredQuantity = ordered - cancelled,
+                    ReturnedQuantity = returned,
+                    UnitPrice = 120m / ordered,
+                    VatRate = 20m,
+                    SourceSnapshotJson = "{}",
+                    RawStatus = "Delivered",
+                    Version = 1
+                });
+                Line(await OrderOf(returnedPackage), 1, 0, 1);
+                Line(await OrderOf(lineCancelledPackage), 1, 1, 0);
+                Line(await OrderOf(cancelledPackage), 1, 0, 0);
+                Line(await OrderOfInvoice(stoppedInvoice), 1, 0, 1);
+                Line(await OrderOf(partialPackage), 2, 0, 1);
+                Line(await OrderOfInvoice(invoicedThenReturned), 1, 0, 1);
+                var cancelledOrder = await OrderOf(cancelledPackage);
+                await db.Orders.Where(x => x.Id == cancelledOrder).ExecuteUpdateAsync(x => x.SetProperty(o => o.DerivedStatus, "CANCELLED"));
+                await db.ShipmentPackages.Where(x => x.Id == cancelledPackage).ExecuteUpdateAsync(x => x.SetProperty(p => p.Status, ShipmentPackageStatus.Cancelled));
+                await db.SaveChangesAsync();
+            }
+            // The job's last check stops the approved one: every unit came back. Nothing was sent; no bell notice.
+            await MoveAsync(stoppedInvoice, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceSaleReturnPolicy.FullyReturnedCode; });
+            // The issued one is flagged for its return as the daily pass does: that is still the owner's question.
+            await MoveAsync(invoicedThenReturned, invoice => { invoice.Status = InvoiceStatus.AdjustmentRequired; invoice.LastErrorCode = "INVOICE_ADJUSTMENT_REQUIRED"; });
+
+            async Task<InvoiceWorkspacePageView> Page(string tab)
+            {
+                await using var read = fixture.CreateContext();
+                return await Billing(read).WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: tab), CancellationToken.None);
+            }
+            var apart = await Page(InvoiceNoInvoiceDuePolicy.Tab);
+            Assert.Equal(new Dictionary<string, string> { ["IPN-N-CAN"] = "CANCELLED", ["IPN-N-LCAN"] = "CANCELLED", ["IPN-N-RET"] = "RETURNED", ["IPN-N-STOP"] = "RETURNED" }.OrderBy(x => x.Key, StringComparer.Ordinal),
+                apart.Items.ToDictionary(x => x.OrderNumber, x => x.NoInvoiceDue!).OrderBy(x => x.Key, StringComparer.Ordinal));
+            Assert.All(apart.Items, row => Assert.Equal((null, null), (row.ReviewReason, row.InvoiceProblem)));
+            Assert.Equal(4, apart.NoInvoiceDueCount);
+            Assert.Equal([InvoiceNoInvoiceDuePolicy.ReturnedLabel, InvoiceNoInvoiceDuePolicy.CancelledLabel], apart.InvoiceStatuses);
+
+            var review = await Page("REVIEW");
+            Assert.Equal(["IPN-N-INV"], review.Items.Select(x => x.OrderNumber));
+            Assert.Equal("adjustment-required", review.Items[0].ReviewReason);
+            Assert.Equal((1, 4), (review.ReviewCount, review.NoInvoiceDueCount));
+            Assert.Equal(["adjustment-required"], (await NoticesAsync(seed.TenantId)).Select(x => x.ClientKey.Split(':')[2]));
+            // The partly returned order still waits for its invoice (5 Nov rule), nothing about it changed.
+            var uninvoiced = await Page("UNINVOICED");
+            Assert.Contains(uninvoiced.Items, x => x.OrderNumber == "IPN-N-PAR" && x.NoInvoiceDue is null && x.CanCreateInvoice);
+            Assert.DoesNotContain(uninvoiced.Items, x => x.NoInvoiceDue is not null);
+            Assert.DoesNotContain((await Page("ALL")).Items, x => x.OrderNumber == "IPN-N-CAN");
+
+            // The job's last check refuses the cancelled order with its own code, which is no problem state either.
+            await using (var check = fixture.CreateContext())
+            {
+                var orderId = await check.ShipmentPackages.Where(x => x.Id == cancelledPackage).Select(x => x.OrderId).SingleAsync();
+                var draft = new Invoice { TenantId = seed.TenantId, OrderId = orderId, SequencePurpose = "SALE", InvoiceType = "EARSIVFATURA", Currency = "TRY", Note = "", IdempotencyKey = "x" };
+                Assert.Equal(InvoiceNoInvoiceDuePolicy.CancelledCode, (await InvoicePreIssueCheck.CheckAsync(check, draft, CancellationToken.None))?.Code);
+            }
+            Assert.Null(InvoiceProblemNotices.StateOf(InvoiceStatus.ManualReview, InvoiceNoInvoiceDuePolicy.CancelledCode, null, 0, null));
+        }
+        finally
+        {
             await DeleteAsync(seed.TenantId);
         }
     }

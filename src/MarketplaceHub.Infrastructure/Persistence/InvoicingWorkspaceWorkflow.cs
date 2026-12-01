@@ -29,12 +29,25 @@ public sealed partial class InvoicingBillingService
             // One package asked for: its refusal is the answer. Several: a package that cannot be previewed is a blocked row
             // with its reason, and the others stay previewable (scan 25 Nov 2026 C-6: one bad package failed the whole
             // preview with 422).
-            if (!result.Succeeded && request.Items.Count == 1)
+            // An order that needs no sale invoice (InvoiceNoInvoiceDuePolicy) is a blocked row even alone: the row carries
+            // NoInvoiceDue, so the panel asks "Bu Sipariş İçin Fatura Gerekmiyor" before anything else.
+            if (!result.Succeeded && request.Items.Count == 1 && NoInvoiceDueOf(result.Error!.Code) is null)
                 return ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>.Fail(result.Error!.Code, result.Error.Message, result.Error.Status, result.Error.FieldErrors);
             items.Add(result.Succeeded ? result.Value! : await BlockedWorkspacePreviewAsync(tenantId, target, result.Error!, cancellationToken));
         }
         return ServiceResult<IReadOnlyList<InvoiceWorkspacePreviewItem>>.Ok(items);
     }
+
+    private static string? NoInvoiceDueOf(string? refusalCode) => refusalCode switch
+    {
+        InvoiceNoInvoiceDuePolicy.ReturnedCode => InvoiceNoInvoiceDuePolicy.Wire(NoInvoiceDueKind.Returned),
+        InvoiceNoInvoiceDuePolicy.CancelledCode => InvoiceNoInvoiceDuePolicy.Wire(NoInvoiceDueKind.Cancelled),
+        _ => null
+    };
+
+    // InvoiceNoInvoiceDuePolicy's "cancelled" from the order's lines and packages (its status is checked by the caller).
+    private async Task<bool> NoInvoiceDueCancelledAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>
+        (await NoInvoiceDueCancelledOrderIdsAsync(tenantId, [orderId], cancellationToken)).Contains(orderId);
 
     // A preview row for a package that cannot be invoiced now: no lines, no totals, CanConfirm false and the refusal as its
     // reason, so the confirmation never sends it. Only the order's number and marketplace are read, for the row's heading.
@@ -51,7 +64,7 @@ public sealed partial class InvoicingBillingService
             .FirstOrDefaultAsync(cancellationToken);
         return new InvoiceWorkspacePreviewItem(target.OrderId, target.PackageId, target.ProviderConnectionId, order?.OrderNumber ?? "—",
             order?.Platform?.PlatformCode ?? "", order?.Platform?.DisplayName ?? "", "", "", "", "", "{}", "", string.IsNullOrWhiteSpace(order?.Currency) ? "TRY" : order.Currency,
-            0m, 0m, 0m, 0m, [], false, error.Message, "", null, null, null);
+            0m, 0m, 0m, 0m, [], false, error.Message, "", null, null, null, NoInvoiceDue: NoInvoiceDueOf(error.Code));
     }
 
     public async Task<ServiceResult<InvoiceWorkspaceConfirmResult>> ConfirmWorkspaceInvoicesAsync(
@@ -79,7 +92,7 @@ public sealed partial class InvoicingBillingService
                 continue;
             }
             var fresh = await BuildWorkspacePreviewAsync(tenantId,
-                new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId), request.IncludeInternetSalesInfo, cancellationToken);
+                new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, confirmation.AcknowledgeNoInvoiceDue), request.IncludeInternetSalesInfo, cancellationToken);
             if (!fresh.Succeeded)
             {
                 await transaction.RollbackAsync(cancellationToken);
@@ -165,6 +178,7 @@ public sealed partial class InvoicingBillingService
                     if (invoice is not null)
                     {
                         invoice.IncludeInternetSalesInfo = preview.IncludeInternetSalesInfo;
+                        if (preview.NoInvoiceDueAcknowledged) invoice.NoInvoiceDueAcknowledgedAt ??= timeProvider.GetUtcNow();
                         invoice.UpdatedAt = timeProvider.GetUtcNow();
                         invoice.Version++;
                         await db.SaveChangesAsync(cancellationToken);
@@ -196,7 +210,7 @@ public sealed partial class InvoicingBillingService
                     foreach (var replaced in replacedWithKey) replaced.IdempotencyKey = $"replaced:{replaced.Id:N}";
                     if (replacedWithKey.Count > 0) await db.SaveChangesAsync(cancellationToken);
                     var created = await CreateDraftAsync(tenantId,
-                        new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo),
+                        new(confirmation.OrderId, confirmation.PackageId, confirmation.ProviderConnectionId, null, preview.IncludeInternetSalesInfo, preview.NoInvoiceDueAcknowledged),
                         $"invoice-workspace-order:{confirmation.OrderId:N}", cancellationToken);
                     if (!created.Succeeded)
                     {
@@ -214,6 +228,13 @@ public sealed partial class InvoicingBillingService
                         results.Add(new(confirmation.PackageId, redraftedInvoiceId, null, "BLOCKED", "REFRESH_PREVIEW", "Oluşturulan fatura tutarları önizlemeyle eşleşmedi; fatura kesilmedi. Önizlemeyi yenileyip tekrar deneyin."));
                         continue;
                     }
+                }
+
+                // The owner's "Yine de Kes" of this confirmation stays on the invoice: the last check before issuing reads it.
+                if (preview.NoInvoiceDueAcknowledged && invoice.NoInvoiceDueAcknowledgedAt is null)
+                {
+                    invoice.NoInvoiceDueAcknowledgedAt = timeProvider.GetUtcNow();
+                    await db.SaveChangesAsync(cancellationToken);
                 }
 
                 if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.ValidationFailed)
@@ -269,9 +290,14 @@ public sealed partial class InvoicingBillingService
         if (order is null) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("ORDER_NOT_FOUND", "Sipariş bulunamadı.", 404);
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == target.PackageId && x.OrderId == order.Id, cancellationToken);
         if (package is null) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("PACKAGE_NOT_FOUND", "Seçilen paket bu siparişe ait değil.", 404);
-        if (DashboardMetricPolicy.InvoiceExcludedOrderStatuses.Contains(order.DerivedStatus)
-            || !DashboardMetricPolicy.IsInvoiceEligiblePackage(package.Status))
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş veya paket için satış faturası oluşturulamaz.", 422);
+        // Owner's rule of 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): an order whose every line was cancelled needs no sale invoice
+        // and has nothing left to invoice; the acknowledgement does not change that.
+        if (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
+            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
+        if (!DashboardMetricPolicy.IsInvoiceEligiblePackage(package.Status))
+            return await NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken)
+                ? Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled)
+                : ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş veya paket için satış faturası oluşturulamaz.", 422);
         if (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus) || DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(package.Status))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
         var marketplace = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId, cancellationToken);
@@ -284,8 +310,8 @@ public sealed partial class InvoicingBillingService
         var activePackages = await MarketplaceSalesService.CurrentShipmentPackages(db)
             .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status != ShipmentPackageStatus.Cancelled)
             .OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (activePackages.Count == 0)
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "Siparişte faturalanabilir etkin paket bulunamadı.", 422);
+        if (activePackages.Count == 0 || sourceLines.All(line => line.OrderedQuantity - line.CancelledQuantity <= 0))
+            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
         if (activePackages.Any(item => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(item.Status)))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
         if (activePackages.Any(item => item.ConnectionId != order.ConnectionId))
@@ -295,11 +321,19 @@ public sealed partial class InvoicingBillingService
             .Where(x => x.TenantId == tenantId && activePackageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
         if (!TryResolveWholeOrderInvoiceLines(sourceLines, allocations, activePackageIds, out var activeLines, out var allocationError))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
-        // Owner's rule of 6 Nov 2026: returned units never go on a sale invoice; an order returned in full gets none.
+        // Owner's rule of 6 Nov 2026: returned units never go on a sale invoice; an order returned in full gets none. Owner's
+        // rule of 1 Dec 2026: the warning "Bu Sipariş İçin Fatura Gerekmiyor" comes first; with his "Yine de Kes" on the request
+        // the order is previewed (and later issued) for the whole sale.
         var returnedUnits = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, order.Id, cancellationToken);
         var lineUnits = InvoiceSaleReturns.Units(activeLines, returnedUnits);
+        var noInvoiceDueAcknowledged = false;
         if (InvoiceSaleReturnPolicy.Classify(lineUnits) == InvoiceSaleReturnScope.Full)
-            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(InvoiceIssuePolicy.OrderFullyReturned.Code, InvoiceIssuePolicy.OrderFullyReturned.Message, 422);
+        {
+            if (!target.AcknowledgeNoInvoiceDue) return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyReturned);
+            noInvoiceDueAcknowledged = true;
+            returnedUnits = new Dictionary<Guid, decimal>();
+            lineUnits = InvoiceSaleReturns.Units(activeLines, returnedUnits);
+        }
         var keptLines = activeLines.Zip(lineUnits).Where(pair => pair.Second.KeptQuantity > 0).Select(pair => pair.First).ToList();
 
         var orderInvoices = await db.Invoices.AsNoTracking()
@@ -476,6 +510,7 @@ public sealed partial class InvoicingBillingService
             Existing = orderInvoices.Select(item => new { item.Id, item.PackageId, item.Status, item.Version, item.InvoiceNumber, item.ExternalReference, item.LastErrorCode, item.OrderFiscalGuarded }),
             ManualDocument = manualDocument,
             includeInternetSalesInfo,
+            noInvoiceDueAcknowledged,
             Totals = new { taxExclusive, Discount = calculated.DiscountTotal, taxTotal, Payable = packageTotal, invoiceType },
             Taxpayer = new { recipient.TaxpayerState, recipient.TargetAlias }
         });
@@ -504,7 +539,9 @@ public sealed partial class InvoicingBillingService
                 _ => null
             },
             recipient.TaxpayerTitle, recipient.TargetAlias, internetSalesInfoBlockedReason,
-            plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray());
+            plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
+            noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(NoInvoiceDueKind.Returned) : null,
+            noInvoiceDueAcknowledged);
         return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
     }
 

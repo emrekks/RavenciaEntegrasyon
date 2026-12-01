@@ -1,7 +1,7 @@
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { useEffect, useMemo, useState } from 'react'
 import { hubApi, hubPoll } from '../../shared/api'
-import { Busy, CargoProviderIcon, ErrorBox, UiIcon, DialogSurface } from '../../shared/components'
+import { Busy, CargoProviderIcon, ErrorBox, Modal, UiIcon, DialogSurface } from '../../shared/components'
 import { productImageFallbackUrls, productImageThumbnailLookup } from '../marketplace/product-image-lookups'
 import { formatDate } from '../../shared/format-date'
 import { formatMoney } from '../../shared/format-money'
@@ -15,6 +15,7 @@ import { invoicePreviewSummary } from './invoice-preview-summary'
 import { invoiceEnvironmentLabel, invoiceTypeLabel, taxpayerStatusLabel } from './invoice-copy'
 import { personName } from '../../shared/person-name'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
+import { noInvoiceDueAcknowledgedText, noInvoiceDueWarning, pendingNoInvoiceDue, type NoInvoiceDueRow } from './invoice-no-invoice-due'
 
 export type InvoicePreviewTarget = { orderId: string; packageId: string; providerConnectionId: string }
 type PreviewLine = { description: string; sku: string | null; quantity: number; unit: string; vatRate: number; unitPrice: number; discountAmount: number; vatAmount: number; total: number }
@@ -30,6 +31,9 @@ type PreviewItem = {
   taxpayerStatus?: string | null; taxpayerTitle?: string | null; targetAlias?: string | null
   // The returned units the invoice leaves out (owner's rule of 6 Nov 2026); empty when nothing came back.
   returnedLines?: PreviewReturnedLine[] | null
+  // Every unit cancelled or returned and nothing issued (owner, 1 Dec 2026): the warning comes first.
+  noInvoiceDue?: string | null
+  noInvoiceDueAcknowledged?: boolean | null
 }
 type PreviewReturnedLine = { description: string; sku: string | null; quantity: number; returnedQuantity: number }
 type ConfirmResult = { items: Array<{ packageId: string; invoiceId: string | null; jobId: string | null; status: string; action: string; message: string; errorCode?: string | null }> }
@@ -69,6 +73,21 @@ const undeliveredText = (label: string, reason?: string) => `${label} nolu sipar
 const notCreatedText = (label: string, reason?: string) => `${label} nolu siparişin faturası oluşturulamadı: ${reason ?? noReason}`
 
 const identifier = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\s*[,;:-]?\s*/gi
+// "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 1 Dec 2026): asked before the preview of an order whose units were all
+// cancelled or returned and that has no invoice. Alone: "Vazgeç" is the default; "Yine de Kes" (a returned order only) opens
+// the preview for the whole sale. In a selection: "Bunları Atla ve Diğerlerini Kes" is the default, "Hepsini Kes" keeps the
+// returned ones (a cancelled one cannot be invoiced), "Vazgeç" closes. Nothing is issued here: the preview still asks.
+function NoInvoiceDueWarningModal({ pending, total, onCancel, onSkip, onInvoiceAnyway }: { pending: NoInvoiceDueRow[]; total: number; onCancel: () => void; onSkip: () => void; onInvoiceAnyway: (orderIds: string[]) => void }) {
+  const warning = noInvoiceDueWarning(pending, total)
+  const single = total === 1
+  const skipFirst = !single && warning.others > 0
+  return <Modal open title={warning.title} description={warning.text} className="invoice-confirm-modal" onClose={onCancel} footer={single
+    ? <>{warning.returnedIds.length > 0 && <button type="button" className="secondary" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Yine de Kes</button>}<button type="button" className="primary" data-autofocus onClick={onCancel}>Vazgeç</button></>
+    : <><button type="button" className="secondary" data-autofocus={skipFirst ? undefined : true} onClick={onCancel}>Vazgeç</button>{warning.returnedIds.length > 0 && <button type="button" className="secondary" onClick={() => onInvoiceAnyway(warning.returnedIds)}>Hepsini Kes</button>}{skipFirst && <button type="button" className="primary" data-autofocus onClick={onSkip}>Bunları Atla ve Diğerlerini Kes</button>}</>}>
+    {!single && <ul aria-label="Fatura gerekmeyen siparişler">{pending.map(row => <li key={row.orderId}>#{row.orderNumber} · {row.noInvoiceDue === 'RETURNED' ? 'Bütün ürünleri iade edildi' : 'Bütün ürünleri iptal edildi'}</li>)}</ul>}
+  </Modal>
+}
+
 // Mirrors the fiscal payload: one street text (by the same field priority), then district, city, country and postal code.
 export function addressLines(json: string) {
   try {
@@ -110,11 +129,18 @@ function actionLabel(action: string | null) {
 
 export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onNotice }: { targets: InvoicePreviewTarget[]; onClose: () => void; onComplete: () => void; onNotice: (message: string, kind: 'success' | 'error' | 'info' | 'pending', context?: NotificationContext) => void }) {
   const allowed = useCanSendInvoices()
-  const [previews, setPreviews] = useState<PreviewItem[]>([])
+  const [allPreviews, setPreviews] = useState<PreviewItem[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [includeInternetSalesInfo, setIncludeInternetSalesInfo] = useState(false)
-  const targetPayload = useMemo(() => JSON.stringify(targets), [targets])
+  // "Bu Sipariş İçin Fatura Gerekmiyor" (owner, 1 Dec 2026): the orders the owner still wants invoiced ("Yine de Kes" /
+  // "Hepsini Kes", sent as acknowledgeNoInvoiceDue), the ones he skipped, and whether he answered the warning.
+  const [acknowledged, setAcknowledged] = useState<string[]>([])
+  const [skipped, setSkipped] = useState<string[]>([])
+  const [answered, setAnswered] = useState(false)
+  const targetPayload = useMemo(() => JSON.stringify(targets.map(target => acknowledged.includes(target.orderId) ? { ...target, acknowledgeNoInvoiceDue: true } : target)), [targets, acknowledged])
+  const previews = useMemo(() => allPreviews.filter(item => !skipped.includes(item.orderId)), [allPreviews, skipped])
+  const pendingWarning = answered || loading ? [] : pendingNoInvoiceDue(allPreviews)
 
   useEffect(() => {
     let active = true
@@ -129,7 +155,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   // The write goes out immediately: the dialog closes right away and the outcome arrives as a notification.
   function confirm() {
     const eligible = previews.filter(item => item.canConfirm)
-    const body = JSON.stringify({ items: eligible.map(item => ({ orderId: item.orderId, packageId: item.packageId, providerConnectionId: item.providerConnectionId, previewDigest: item.previewDigest })), includeInternetSalesInfo })
+    const body = JSON.stringify({ items: eligible.map(item => ({ orderId: item.orderId, packageId: item.packageId, providerConnectionId: item.providerConnectionId, previewDigest: item.previewDigest, ...(item.noInvoiceDueAcknowledged ? { acknowledgeNoInvoiceDue: true } : {}) })), includeInternetSalesInfo })
     const labels = new Map(eligible.map(item => [item.packageId, `#${item.orderNumber}`]))
     const previewsByPackage = new Map(eligible.map(item => [item.packageId, item]))
     // Each result names its order and marketplace; a completed one opens its invoice, a refused one its order.
@@ -221,6 +247,9 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
   const internetSalesInfoLocked = previews.length > 0 && previews.every(item => item.existingInvoiceId !== null && item.nextAction !== 'SUBMIT_RETRY')
   // Every selected order lacks what the internet sale info needs: the option stays off, with the reason.
   const internetSalesInfoBlockedReason = previews.length > 0 && previews.every(item => item.internetSalesInfoBlockedReason) ? previews[0].internetSalesInfoBlockedReason ?? null : null
+  if (pendingWarning.length > 0) return <NoInvoiceDueWarningModal pending={pendingWarning} total={allPreviews.length} onCancel={onClose}
+    onSkip={() => { setSkipped(pendingWarning.map(item => item.orderId)); setAnswered(true) }}
+    onInvoiceAnyway={ids => { setAcknowledged(ids); setAnswered(true) }} />
   return <div className="invoice-detail-backdrop invoice-workspace-preview-backdrop" role="presentation" onMouseDown={onClose}>
     <DialogSurface as="section" onClose={onClose} className="workspace-modal invoice-detail-modal invoice-workspace-preview-modal" aria-labelledby="invoice-workspace-preview-title" onMouseDown={event => event.stopPropagation()}>
       <header className="invoice-detail-header"><div><p className="eyebrow">Salt Okunur Fatura Kontrolü</p><h2 id="invoice-workspace-preview-title">Fatura Oluşturma Önizlemesi</h2><p>Bilgileri kontrol edin; onayladığınızda fatura hemen kesilir ve sonuç bildirim olarak gelir.</p></div><button type="button" className="modal-close" onClick={onClose} aria-label="Önizlemeyi kapat"><UiIcon name="close" /></button></header>
@@ -237,6 +266,7 @@ export function InvoiceWorkspacePreviewModal({ targets, onClose, onComplete, onN
               <div className="invoice-workspace-preview-lines" role="table" aria-label={`Sipariş ${item.orderNumber} fatura kalemleri`}><div role="row" className="invoice-workspace-preview-line invoice-workspace-preview-line-head"><strong>Ürün</strong><strong>Miktar</strong><strong>Birim Fiyat</strong><strong>İndirim</strong><strong>KDV</strong><strong>Toplam</strong></div>{item.lines.map((line, index) => <div role="row" className="invoice-workspace-preview-line" key={`${line.sku ?? line.description}-${index}`}><span className="invoice-workspace-preview-product"><PreviewLineImage sku={line.sku} name={line.description} /><span><strong>{line.description}</strong><small>{line.sku || 'Stok kodu yok'} · %{line.vatRate} KDV</small></span></span><span>{line.quantity} {line.unit}</span><span>{formatMoney(line.unitPrice, item.currency)}</span><span>{formatMoney(line.discountAmount, item.currency)}</span><span>{formatMoney(line.vatAmount, item.currency)}</span><strong>{formatMoney(line.total, item.currency)}</strong></div>)}</div>
               <div className="invoice-workspace-preview-total"><span>Ara Toplam <strong>{formatMoney(item.taxExclusiveTotal, item.currency)}</strong></span><span>KDV <strong>{formatMoney(item.taxTotal, item.currency)}</strong></span><span>İndirim <strong>{formatMoney(item.discountTotal, item.currency)}</strong></span><span>Fatura Toplamı <strong>{formatMoney(item.payableTotal, item.currency)}</strong></span></div>
               {item.returnedLines && item.returnedLines.length > 0 && <div className="invoice-workspace-preview-returned" role="status"><strong>İade Edilenler Faturaya Girmez</strong><ul>{item.returnedLines.map((line, index) => <li key={`${line.sku ?? line.description}-${index}`}>{line.description} · {line.returnedQuantity >= line.quantity ? `${line.quantity} adedin tümü iade edildi` : `${line.quantity} adetten ${line.returnedQuantity} adet iade edildi`}</li>)}</ul></div>}
+              {item.noInvoiceDueAcknowledged && <p className="invoice-workspace-preview-blocked" role="status">{noInvoiceDueAcknowledgedText}</p>}
               {item.blockedReason && <p className="invoice-workspace-preview-blocked" role="status">{item.blockedReason}</p>}
             </article>
           })}

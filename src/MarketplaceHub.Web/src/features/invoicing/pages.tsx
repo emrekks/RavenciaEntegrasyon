@@ -20,7 +20,7 @@ import { ShopifyInvoiceStatusDialog } from './ShopifyInvoiceStatusDialog'
 import { invoiceDueText } from './invoice-due-text'
 import { invoicePreviewNotice } from './invoice-preview-notice'
 import { Busy, CardBackgroundIcon, CargoProviderIcon, cargoFilterOptions, CountUp, ErrorBox, InvoiceStatusBadge, Modal, Pager, StickyActionBar, TitleHint, useBackTarget, useDockHost, UiIcon, DialogSurface } from '../../shared/components'
-import { fullyReturnedNoInvoiceStatus, invoiceStatusLabel, statusLabel } from '../../shared/status-labels'
+import { fullyCancelledNoInvoiceStatus, fullyReturnedNoInvoiceStatus, invoiceStatusLabel, statusLabel } from '../../shared/status-labels'
 import { appendNotification, notificationError, notificationLinks, notificationPlatformName, type NotificationContext } from '../../shared/notifications'
 import { useJobOutcomeNotice } from '../../shared/job-outcome-notice'
 import { NoticeToast } from '../../shared/components/NoticeToast'
@@ -56,7 +56,7 @@ import { formatMoney } from '../../shared/format-money'
 import { InvoiceLinkRevocationPanel } from './InvoiceLinkRevocationPanel'
 import { invoiceWorkspaceStatus, isInvoiceFailureStatus } from './invoice-workspace-status'
 import { adjustmentRequiredStatus, invoiceCancellationWarning, handSetInvoiceStatusPlatforms, platformInvoiceCheckAvailable, platformInvoiceCheckUnavailableReason, invoiceAwaitsProviderAnswer, invoiceDeliveryRetryDetail, invoiceDeliveryRetryText, invoiceDetailActionLabel, invoiceErrorText, invoiceReopenNote, localValidationNotice, manualDeliveryIdempotencyKey, providerAnswerAwaitedStatus, sendInvoiceDocumentUpload, returnedLineText, saleReturnTitle, type SaleReturnScope } from './invoice-copy'
-import { invoiceStatusFilterOptionLabel, reviewTab } from './invoice-review-copy'
+import { invoiceStatusFilterOptionLabel, noInvoiceDueTab, reviewTab } from './invoice-review-copy'
 import { isLinkRevocationStatus, linkRevocationStatusLabel } from './invoice-link-revocation'
 import { useDismissable } from '../../shared/hooks/useDismissable'
 import { unknownCount } from '../../shared/tab-counts'
@@ -193,7 +193,7 @@ function invoiceRingDetail(item: InvoiceWorkspace, kind: InvoiceGlyphKind, faile
   if (kind === 'waiting') return item.invoiceDueAt ? invoiceDueText(item.invoiceDueAt).text : undefined
   if (kind === 'sending') return 'Yanıt bekleniyor'
   if (kind === 'done') return item.invoiceNumber || item.manualInvoiceNumber || 'Pazaryerinde'
-  if (kind === 'cancelled') return item.invoiceStatus === fullyReturnedNoInvoiceStatus ? 'Tüm Ürünler İade Edildi' : 'İptal Edildi'
+  if (kind === 'cancelled') return item.invoiceStatus === fullyReturnedNoInvoiceStatus ? 'Tüm Ürünler İade Edildi' : item.invoiceStatus === fullyCancelledNoInvoiceStatus ? 'Tüm Ürünler İptal Edildi' : 'İptal Edildi'
   if (!item.invoiceId && item.invoiceStatus === 'FATURA_BILINMIYOR') return 'Pazaryeri bildirmiyor'
   if (!item.invoiceId && item.invoiceStatus === 'FATURA_DOGRULANAMADI') return 'Panelde yüklediyseniz işaretleyin'
   return undefined
@@ -284,7 +284,9 @@ function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, can
   // An issued invoice in the delivery retry (missing document or a failed delivery): "Tekrar Gönder" fetches its
   // document again and delivers it, instead of the preview that would need a stored document.
   const canRetryDelivery = Boolean(item.platformCode !== 'SHOPIFY' && item.invoiceId && item.deliveryRetry && item.deliveryRetry.state !== 'IN_PROGRESS')
-  const invoiceActionAvailable = canCreateInvoice || canRetryInvoice || canRetryDelivery
+  // "İptal ve İade" (owner, 1 Dec 2026): the order needs no invoice; "Fatura Oluştur" opens the preview, which asks
+  // "Bu Sipariş İçin Fatura Gerekmiyor" first.
+  const invoiceActionAvailable = canCreateInvoice || canRetryInvoice || canRetryDelivery || Boolean(item.noInvoiceDue)
   const invoiceActionLabel = canRetryDelivery
     ? 'Tekrar Gönder'
     : canRetryInvoice
@@ -354,7 +356,9 @@ function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, can
 export function InvoicesPage() {
   // İncelenecekler (owner, 29 Nov 2026): every row that needs the owner's eyes (InvoiceReviewPolicy), opened by its card too;
   // Gizlenenler sits in "Diğer" so the strip keeps it on one line at 1280 px.
-  const tabs = [['ALL', 'Tümü'], ['REVIEW', 'İncelenecekler'], ['UNINVOICED', 'Faturalandırılmamışlar'], ['INVOICED', 'Faturalandırılmışlar'], ['DUE_SOON', 'Süresi Yaklaşanlar'], ['HIDDEN', 'Gizlenenler']] as const
+  // İptal ve İade (owner, 1 Dec 2026): the orders whose every unit was cancelled or returned and that got no invoice
+  // (InvoiceNoInvoiceDuePolicy); they left İncelenecekler, its count is neutral.
+  const tabs = [['ALL', 'Tümü'], ['REVIEW', 'İncelenecekler'], ['UNINVOICED', 'Faturalandırılmamışlar'], ['INVOICED', 'Faturalandırılmışlar'], ['DUE_SOON', 'Süresi Yaklaşanlar'], [noInvoiceDueTab, 'İptal ve İade'], ['HIDDEN', 'Gizlenenler']] as const
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const initialTab = resolveInvoiceTab(requestedTab)
@@ -593,7 +597,10 @@ export function InvoicesPage() {
   const canMarkReviewed = useCanSendInvoices()
   const selectedReviewItems = tab === reviewTab ? selectedItems.filter(item => item.reviewReason && !item.reviewMark) : []
   const selectedMarkedItems = tab === reviewTab ? selectedItems.filter(item => item.reviewMark) : []
-  const selectedCreatableItems = selectedItems.filter(item => !item.manualInvoiceDocumentId && requiresInvoiceAction(item) && isInvoiceCreationAvailable(item, Boolean(providerForItem(item)?.hasCredential)))
+  // An order that needs no invoice ("İptal ve İade") goes to the preview too: its warning lists it, and the owner skips or keeps it there.
+  const selectedCreatableItems = selectedItems.filter(item => !item.manualInvoiceDocumentId && (item.noInvoiceDue
+    ? Boolean(providerForItem(item)?.hasCredential)
+    : requiresInvoiceAction(item) && isInvoiceCreationAvailable(item, Boolean(providerForItem(item)?.hasCredential))))
   const allVisibleSelected = pageItems.length > 0 && pageItems.every(item => selection.has(item.packageId))
   const [selectionMode, setSelectionMode] = useState(false)
   const dockPhone = Boolean(useDockHost()?.phone)
@@ -613,7 +620,7 @@ export function InvoicesPage() {
   // Another tab or filter shows other rows: the phone selection mode closes with the emptied selection.
   useEffect(() => { setSelectionMode(false) }, [searchFilter, tab, selectedPlatforms, shipmentStatusFilter, cargoFilter, invoiceStatusFilter, invoiceActionFilter, dateFrom, dateTo])
   const metricSource = useMetricSource()
-  const counts = { all: (pageData?.uninvoicedCount ?? 0) + (pageData?.invoicedCount ?? 0), unInvoiced: pageData?.uninvoicedCount ?? 0, invoiced: pageData?.invoicedCount ?? 0, dueSoon: pageData?.dueSoonCount ?? 0, review: pageData?.reviewCount ?? 0, hidden: pageData?.hiddenCount ?? 0 }
+  const counts = { all: (pageData?.uninvoicedCount ?? 0) + (pageData?.invoicedCount ?? 0), unInvoiced: pageData?.uninvoicedCount ?? 0, invoiced: pageData?.invoicedCount ?? 0, dueSoon: pageData?.dueSoonCount ?? 0, review: pageData?.reviewCount ?? 0, noInvoiceDue: pageData?.noInvoiceDueCount ?? 0, hidden: pageData?.hiddenCount ?? 0 }
   const activeTabLabel = tabs.find(([value]) => value === tab)?.[1] ?? 'Faturalar'
   function selectTab(value: string) {
     const nextTab = tabs.find(([tabValue]) => tabValue === value)?.[0] ?? 'UNINVOICED'
@@ -648,7 +655,7 @@ export function InvoicesPage() {
       <article className={`invoice-metric-review${pageData && counts.review > 0 ? ' rr-metric-alarm' : ''}${tab === reviewTab ? ' is-active' : ''}`} title="Sahibinin bakması gereken faturalar: sorunlular, düzeltme ve iade belgesi gerekenler, incelenecek siparişler" {...metricTab(reviewTab)}><CardBackgroundIcon name="alertTriangle" tone={pageData && counts.review > 0 ? 'bad' : undefined} /><small>İncelenecekler</small><strong><CountUp value={cardCountText(pageData ? counts.review : undefined, { hasSource: metricSource })} /></strong></article>
     </div>
     <div className="invoice-reference-filter-shell">
-      <ViewTabsWithMore className="invoice-reference-tabs" ariaLabel="Fatura görünümleri" value={tab} onChange={selectTab} items={tabs.map(([value, label]) => ({ value, label: viewTabLabel(({ ALL: 'all', REVIEW: 'attention', UNINVOICED: 'invoiceMissing', INVOICED: 'invoiceDone', DUE_SOON: 'due', HIDDEN: 'hidden' } as const)[value], label), count: !pageData ? (query.isError ? unknownCount : undefined) : (value === 'ALL' ? counts.all : value === 'UNINVOICED' ? counts.unInvoiced : value === 'INVOICED' ? counts.invoiced : value === 'DUE_SOON' ? counts.dueSoon : value === reviewTab ? counts.review : counts.hidden).toLocaleString('tr-TR') }))} />
+      <ViewTabsWithMore className="invoice-reference-tabs" ariaLabel="Fatura görünümleri" value={tab} onChange={selectTab} items={tabs.map(([value, label]) => ({ value, label: viewTabLabel(({ ALL: 'all', REVIEW: 'attention', UNINVOICED: 'invoiceMissing', INVOICED: 'invoiceDone', DUE_SOON: 'due', [noInvoiceDueTab]: 'cancelled', HIDDEN: 'hidden' } as const)[value], label), count: !pageData ? (query.isError ? unknownCount : undefined) : (value === 'ALL' ? counts.all : value === 'UNINVOICED' ? counts.unInvoiced : value === 'INVOICED' ? counts.invoiced : value === 'DUE_SOON' ? counts.dueSoon : value === reviewTab ? counts.review : value === noInvoiceDueTab ? counts.noInvoiceDue : counts.hidden).toLocaleString('tr-TR') }))} />
       <div className="rr invoice-filter-scope" role="search" aria-label="Fatura filtreleri"><RrFilterCard active={cardFilterCount}><div className="rr-filters rr-has-sort invoice-filter-grid">
         <label className="rr-fld rr-search"><small>Fatura Ara</small><span style={{ position: 'relative' }}><RrIcon name="search" style={{ position: 'absolute', left: 11, top: 10, color: 'var(--rr-subtle)' }} /><input className="rr-in" style={{ paddingLeft: 34 }} aria-label="Fatura Ara" placeholder="Sipariş, müşteri, fatura, takip no…" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') applyCardFilters() }} /></span></label>
         <PlatformFilter options={platformOptions} counts={pageData ? pageData.platformCounts ?? undefined : null} selected={platformDraft ?? []} onChange={next => setPlatformDraft(next.length ? next : null)} allowNone />

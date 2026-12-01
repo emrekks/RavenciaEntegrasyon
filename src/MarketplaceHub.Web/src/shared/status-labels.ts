@@ -116,6 +116,9 @@ export type InvoiceStatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'da
 
 // The workspace label of a package whose order came back in full before it was invoiced (InvoicingBillingService.FullyReturnedNoInvoiceLabel).
 export const fullyReturnedNoInvoiceStatus = 'IADE_EDILDI_FATURA_KESILMEZ'
+// Every line cancelled and nothing issued (InvoiceNoInvoiceDuePolicy.CancelledLabel, owner's rule of 1 Dec 2026).
+export const fullyCancelledNoInvoiceStatus = 'IPTAL_EDILDI_FATURA_KESILMEZ'
+const noInvoiceDueStatuses = [fullyReturnedNoInvoiceStatus, fullyCancelledNoInvoiceStatus]
 
 export function invoiceStatusLabel(value: string | null | undefined) {
   const normalized = value?.trim().toUpperCase() ?? ''
@@ -139,6 +142,7 @@ export function invoiceStatusLabel(value: string | null | undefined) {
   if (['ADJUSTMENT_REQUIRED', 'FATURA_DUZELTME_GEREKLI'].includes(normalized)) return 'Fatura Düzeltme Gerekli'
   // Every unit came back before an invoice was issued: no sale invoice is due (owner's rule of 6 Nov 2026).
   if (normalized === fullyReturnedNoInvoiceStatus) return 'İade Edildi, Fatura Kesilmez'
+  if (normalized === fullyCancelledNoInvoiceStatus) return 'İptal Edildi, Fatura Kesilmez'
   if (['FATURA_REDDEDILDI', 'REJECTED', 'VALIDATION_FAILED', 'MANUAL_REVIEW'].includes(normalized)) return 'Fatura Oluşturulamadı'
   if (['FATURA_IPTAL', 'CANCELLED', 'CANCELLED_LOCAL'].includes(normalized)) return 'Fatura İptal'
   return 'Fatura durumu bilinmiyor'
@@ -180,7 +184,7 @@ export function statusLabel(value: string | null | undefined) {
   const normalized = normalizedStatus(value)
   // A package's invoice state (FATURA_*) reads as the invoice screens name it: one name per state ("Fatura İletiliyor",
   // not also "Fatura Kontrol Ediliyor"; "Fatura Bekliyor", not also "Pazaryerinden Doğrulanamıyor").
-  if (normalized.startsWith('FATURA_') || normalized === fullyReturnedNoInvoiceStatus) return invoiceStatusLabel(normalized)
+  if (normalized.startsWith('FATURA_') || noInvoiceDueStatuses.includes(normalized)) return invoiceStatusLabel(normalized)
   return statusLabels[normalized] ?? compactStatusLabels[normalized] ?? readableFallback(value)
 }
 
