@@ -42465,7 +42465,8 @@
           "displayName",
           "models",
           "unknownFields",
-          "problems"
+          "problems",
+          "skippedVariants"
         ],
         "type": "object",
         "properties": {
@@ -42510,6 +42511,12 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "skippedVariants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductUpdatePreviewProblem"
+            }
           }
         }
       },
@@ -42669,7 +42676,8 @@
       "ProductUpdateQueuedView": {
         "required": [
           "jobId",
-          "notices"
+          "notices",
+          "skippedVariants"
         ],
         "type": "object",
         "properties": {
@@ -42682,6 +42690,37 @@
             "items": {
               "type": "string"
             }
+          },
+          "skippedVariants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductUpdateSkippedVariant"
+            }
+          }
+        }
+      },
+      "ProductUpdateSkippedVariant": {
+        "required": [
+          "sku",
+          "code",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "options": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
           }
         }
       },

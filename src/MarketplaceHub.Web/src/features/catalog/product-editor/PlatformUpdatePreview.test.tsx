@@ -41,11 +41,12 @@ const trendyol: ProductUpdatePreviewConnection = {
   }],
   unknownFields: ['IMAGES', 'VAT_RATE'],
   problems: [{ productId: 'p3', label: 'MZ300 · Gri', code: 'LISTING_PROFILE_REQUIRED', message: 'Yayın kaydı yok.' }],
+  skippedVariants: [],
   knownValuesReadAt: '2026-11-17T09:00:00Z',
   knownValuesSentAt: '2026-11-17T22:30:00Z'
 }
 
-const sameStore: ProductUpdatePreviewConnection = { connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', models: [{ label: 'MZ300', fields: [{ field: 'TITLE', unit: 'COLOR', state: 'SAME', changed: 0, same: 3, unknown: 0, sentSame: 0, changes: [] }] }], unknownFields: [], problems: [], knownValuesReadAt: null }
+const sameStore: ProductUpdatePreviewConnection = { skippedVariants: [], connectionId: 'hb', platformCode: 'HEPSIBURADA', displayName: 'Hepsiburada Mağaza', models: [{ label: 'MZ300', fields: [{ field: 'TITLE', unit: 'COLOR', state: 'SAME', changed: 0, same: 3, unknown: 0, sentSame: 0, changes: [] }] }], unknownFields: [], problems: [], knownValuesReadAt: null }
 
 const everywhere = (productIds: string[]): PreviewTarget[] => [{ connectionId: 'ty', productIds }, { connectionId: 'hb', productIds }]
 
@@ -105,6 +106,19 @@ describe('platform update preview', () => {
     expect(text()).toContain('Görseller, KDV OranıPazaryerindeki Değer Bilinmiyor')
     expect(text()).toContain('Hepsiburada MağazaPazaryerindeki Değerlerle Aynı')
     expect(text()).toContain('1 kart için özet hazırlanamadı')
+  })
+
+  it('names the variants a card goes without, apart from the cards that could not be prepared', async () => {
+    const message = "Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok): Lacivert / 2XL, Lacivert / 3XL. Bu varyantlar gönderilmez, diğerleri gönderilir; eksikleri önce Yayınla ile Hepsiburada'ya gönderin."
+    const partial = { ...sameStore, skippedVariants: [{ productId: 'p1', label: 'RYP003T · Lacivert', code: 'HEPSIBURADA_VARIANT_NOT_LISTED', message }] }
+    expect(previewStores([partial])[0].skipped).toEqual([{ label: 'RYP003T · Lacivert', message }])
+    // An answer of an API from before the field reads as "nothing left out".
+    expect(previewStores([{ ...sameStore, skippedVariants: undefined } as unknown as ProductUpdatePreviewConnection])[0].skipped).toEqual([])
+    hubApi.mockResolvedValue({ maxProducts: 50, connections: [partial] })
+    await render([{ connectionId: 'hb', productIds: ['p1'] }])
+    expect(text()).toContain('1 kartta bazı varyantlar gönderilmeyecek')
+    expect(text()).toContain(`RYP003T · Lacivert ${message}`)
+    expect(text()).not.toContain('özet hazırlanamadı')
   })
 
   it('says when the summary failed, without holding anything back', async () => {

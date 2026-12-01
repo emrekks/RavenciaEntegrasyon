@@ -28,7 +28,7 @@ export type PreviewFieldRow = { field: string; label: string; state: 'CHANGES' |
 // "no change" (independent review E1b, 18 Nov 2026).
 export const sameAsLastSent = 'Son Gönderilenle Aynı'
 export const appliedUnknown = 'Pazaryerinde Uygulandığı Bilinmiyor'
-export type PreviewStore = { connectionId: string; name: string; known: string; rows: PreviewFieldRow[]; unknownFields: string; allSame: boolean; nothing: boolean; problems: { label: string; message: string }[] }
+export type PreviewStore = { connectionId: string; name: string; known: string; rows: PreviewFieldRow[]; unknownFields: string; allSame: boolean; nothing: boolean; problems: { label: string; message: string }[]; skipped: { label: string; message: string }[] }
 
 const format = (value: number) => value.toLocaleString('tr-TR')
 const unitWord = (unit: string) => unit === 'VARIANT' ? 'Beden' : 'Renk'
@@ -87,8 +87,10 @@ export function previewStores(connections: ProductUpdatePreviewConnection[]): Pr
       rows,
       unknownFields,
       allSame: rows.length > 0 && rows.every(row => row.state === 'SAME') && !unknownFields,
-      nothing: rows.length === 0 && !unknownFields && connection.problems.length === 0,
-      problems: connection.problems.map(problem => ({ label: problem.label, message: problem.message }))
+      nothing: rows.length === 0 && !unknownFields && connection.problems.length === 0 && !connection.skippedVariants?.length,
+      problems: connection.problems.map(problem => ({ label: problem.label, message: problem.message })),
+      // The cards that go without some of their variants (not on the marketplace yet); the rest of each card is sent.
+      skipped: (connection.skippedVariants ?? []).map(card => ({ label: card.label, message: card.message }))
     }
   })
 }

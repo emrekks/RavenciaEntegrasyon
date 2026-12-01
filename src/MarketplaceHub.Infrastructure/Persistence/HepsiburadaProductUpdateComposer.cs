@@ -48,11 +48,20 @@ internal sealed class HepsiburadaProductUpdateComposer(AppDbContext db, IConfigu
             return ServiceResult<ProductUpdateDraft>.Fail("PRODUCT_UPDATE_NOTHING_TO_SEND", "Seçilen ürün bilgileri için Hepsiburada'ya gönderilecek değer yok (ürün kartında teslimat süresi yok).", 422);
         var productLinkExists = await db.MarketplaceProductLinks.AsNoTracking().AnyAsync(link => link.TenantId == tenantId && link.ConnectionId == connectionId && link.ProductId == productId, cancellationToken);
         var mode = productLinkExists ? "APPROVED" : "UNAPPROVED";
-        var update = new ProductUpdatePublication(productId, mode, Hash(string.Join("\n", payloadJson ?? "", dispatchJson ?? "")),
+        // The left-out variants are part of what the job is (it names them in its result), so they are part of its hash;
+        // a card with none left out hashes as before.
+        var update = new ProductUpdatePublication(productId, mode, Hash(PayloadIdentity(payloadJson, dispatchJson, unlinked.Select(variant => variant.VariantId))),
             mode == "UNAPPROVED" ? payloadJson ?? empty : empty, mode == "APPROVED" ? payloadJson ?? noItems : noItems, noItems, dispatchJson ?? noItems);
         // Variants holds the variants the update sends: the job settles and records only those, and the card's other
         // variants keep their state (CatalogService writes the payload hash to the sent ones alone).
         return ServiceResult<ProductUpdateDraft>.Ok(new(draft.ProfileId, update, linked) { SkippedVariants = skipped, SkippedVariantIds = [.. unlinked.Select(variant => variant.VariantId)] });
+    }
+
+    internal static string PayloadIdentity(string? payloadJson, string? dispatchJson, IEnumerable<Guid> leftOutVariantIds)
+    {
+        var identity = string.Join("\n", payloadJson ?? "", dispatchJson ?? "");
+        var leftOut = leftOutVariantIds.Select(id => id.ToString("N")).Order(StringComparer.Ordinal).ToList();
+        return leftOut.Count == 0 ? identity : identity + "\nnot-sent:" + string.Join(",", leftOut);
     }
 
     internal sealed record ComposedItems(IReadOnlyList<Dictionary<string, object?>> Items, IReadOnlyList<PublicationVariantDraft> Linked, IReadOnlyList<PublicationVariantDraft> Unlinked);

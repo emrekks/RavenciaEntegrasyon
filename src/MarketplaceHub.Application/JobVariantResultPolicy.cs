@@ -26,6 +26,27 @@ public static class JobVariantResultPolicy
     public const string HepsiburadaNotListedCode = "HEPSIBURADA_VARIANT_NOT_LISTED";
     public const string HepsiburadaNotListedReason = "Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok); bu güncellemeye alınmadı. Önce Yayınla ile Hepsiburada'ya gönderin.";
 
+    // One line for the variants a card's Hepsiburada update leaves out, named by their options ("Lacivert / 2XL"), else by
+    // their stock code: what the panel shows where the send starts.
+    public static string HepsiburadaNotListedSummary(IEnumerable<string> variantNames) =>
+        $"Hepsiburada'da henüz ürün olarak yok (HB kodu bağlantısı yok): {string.Join(", ", variantNames)}. Bu varyantlar gönderilmez, diğerleri gönderilir; eksikleri önce Yayınla ile Hepsiburada'ya gönderin.";
+
+    // The NOT_SENT rows of the variants an update left out: one per variant, keyed by its barcode, else its stock code
+    // (the job's rows are unique by that key, so a key a sent row already took, a repeated key or an empty one is skipped).
+    public static IReadOnlyList<(Guid VariantId, string Key, string? StockCode)> NotListedRows(IReadOnlyList<(Guid VariantId, string? Sku, string? Barcode)> leftOut, IEnumerable<string?> sentKeys)
+    {
+        var taken = new HashSet<string>(sentKeys.Where(key => !string.IsNullOrWhiteSpace(key)).Select(key => key!.Trim()), StringComparer.Ordinal);
+        var rows = new List<(Guid, string, string?)>(leftOut.Count);
+        foreach (var variant in leftOut)
+        {
+            var key = (string.IsNullOrWhiteSpace(variant.Barcode) ? variant.Sku : variant.Barcode)?.Trim();
+            if (string.IsNullOrEmpty(key)) continue;
+            key = key[..Math.Min(256, key.Length)];
+            if (taken.Add(key)) rows.Add((variant.VariantId, key, string.IsNullOrWhiteSpace(variant.Sku) ? null : variant.Sku.Trim()));
+        }
+        return rows;
+    }
+
     // The card variants a content update left out (no approved content) that no other phase of the update carried
     // either: they were not sent at all. A barcode another phase sent counts as sent.
     public static IReadOnlySet<string> NotSentBarcodes(IEnumerable<string>? contentNotFound, IEnumerable<string> sentInOtherPhases)

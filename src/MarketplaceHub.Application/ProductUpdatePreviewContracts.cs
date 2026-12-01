@@ -24,7 +24,12 @@ public sealed record ProductUpdatePreviewView(int MaxProducts, IReadOnlyList<Pro
 // could not be prepared (the send would refuse them the same way). KnownValuesReadAt: the oldest marketplace read behind
 // a value compared here ("Pazaryerinde Okunan"); KnownValuesSentAt: the oldest accepted send behind one ("Son
 // Gönderilen"). Each is null when no compared value came from it.
-public sealed record ProductUpdatePreviewConnection(Guid ConnectionId, string PlatformCode, string DisplayName, IReadOnlyList<ProductUpdatePreviewModel> Models, IReadOnlyList<string> UnknownFields, IReadOnlyList<ProductUpdatePreviewProblem> Problems, DateTimeOffset? KnownValuesReadAt, DateTimeOffset? KnownValuesSentAt = null);
+// SkippedVariants: the cards whose update goes without some of their variants (Hepsiburada: a variant not on Hepsiburada
+// yet), one entry per card with a message naming them; the card's other variants are sent.
+public sealed record ProductUpdatePreviewConnection(Guid ConnectionId, string PlatformCode, string DisplayName, IReadOnlyList<ProductUpdatePreviewModel> Models, IReadOnlyList<string> UnknownFields, IReadOnlyList<ProductUpdatePreviewProblem> Problems, DateTimeOffset? KnownValuesReadAt, DateTimeOffset? KnownValuesSentAt = null)
+{
+    public IReadOnlyList<ProductUpdatePreviewProblem> SkippedVariants { get; init; } = [];
+}
 
 public sealed record ProductUpdatePreviewModel(string Label, IReadOnlyList<ProductUpdatePreviewField> Fields);
 

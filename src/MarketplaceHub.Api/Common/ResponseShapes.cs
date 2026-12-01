@@ -197,7 +197,7 @@ public sealed record OrderFinanceView(DateTimeOffset ReadAt, IReadOnlyList<Marke
 public sealed record ProductPublicationQueuedView(Guid JobId, IReadOnlyList<MarketplaceHub.Application.PublicationSkippedVariant> SkippedVariants);
 
 /// <summary>202 of POST /products/{id}/update-jobs: the job and the notices the panel records in its notification center.</summary>
-public sealed record ProductUpdateQueuedView(Guid JobId, IReadOnlyList<string> Notices);
+public sealed record ProductUpdateQueuedView(Guid JobId, IReadOnlyList<string> Notices, IReadOnlyList<MarketplaceHub.Application.ProductUpdateSkippedVariant> SkippedVariants);
 
 /// <summary>POST /settings/ai/test: the model that answered.</summary>
 public sealed record AiConnectionTestView(bool Ok, string Model, string Message);

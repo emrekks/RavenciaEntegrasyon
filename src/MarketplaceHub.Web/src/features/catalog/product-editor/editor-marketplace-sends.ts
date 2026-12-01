@@ -68,7 +68,8 @@ export async function sendToMarketplaces({ publicationConnectionIds, connectionP
               recordProductUpdateNotices(accepted, { productId: card.productId, productName: form.title, modelCode: form.modelCode, platformCode: updatePlatformCode, connectionId })
               if (accepted?.jobId) followedJobs.push({ jobId: accepted.jobId, platformName, what: informationLabel, update: true, ...(familyPlan.send.length > 1 ? { card: cardName } : {}) })
               family.queuedCards++
-              family.queuedVariants += card.variants
+              // The variants the update left out (not on Hepsiburada yet) are not counted as sent.
+              family.queuedVariants += Math.max(0, card.variants - (accepted?.skippedVariants?.length ?? 0))
               update.queued.productInformation = true
               await client.invalidateQueries({ queryKey: queryKeys.publicationStatus(card.productId, connectionId) })
             } catch (reason) {

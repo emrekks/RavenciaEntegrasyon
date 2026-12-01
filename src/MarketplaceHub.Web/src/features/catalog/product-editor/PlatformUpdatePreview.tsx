@@ -62,5 +62,8 @@ function PreviewStoreRows({ store }: { store: PreviewStore }) {
     {store.problems.length > 0 && <details className="platform-update-preview-problems"><summary><UiIcon name="alert" size={12} /><span>{store.problems.length.toLocaleString('tr-TR')} kart için özet hazırlanamadı</span><UiIcon name="chevronDown" size={12} /></summary>
       <ul>{store.problems.map((problem, index) => <li key={`${problem.label}-${index}`}><b>{problem.label}</b> {problem.message}</li>)}</ul>
     </details>}
+    {store.skipped.length > 0 && <details className="platform-update-preview-problems" open><summary><UiIcon name="alert" size={12} /><span>{store.skipped.length.toLocaleString('tr-TR')} kartta bazı varyantlar gönderilmeyecek</span><UiIcon name="chevronDown" size={12} /></summary>
+      <ul>{store.skipped.map((card, index) => <li key={`${card.label}-${index}`}><b>{card.label}</b> {card.message}</li>)}</ul>
+    </details>}
   </article>
 }

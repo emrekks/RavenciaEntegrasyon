@@ -72,6 +72,7 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
             var cardsHere = reached.Select(id => ordered.FirstOrDefault(card => card.Id == id)).OfType<Card>().ToList();
             var sent = new Dictionary<Guid, SentValues>();
             var problems = new List<ProductUpdatePreviewProblem>();
+            var skippedVariants = new List<ProductUpdatePreviewProblem>();
             var composer = new ProductUpdateComposer(db, configuration);
             foreach (var card in cardsHere)
             {
@@ -81,6 +82,9 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
                     problems.Add(new(card.Id, CardLabel(card, variants), draft.Error!.Code, draft.Error.Message));
                     continue;
                 }
+                // The send leaves these variants out the same way and names them in its answer and the job's result.
+                if (SkippedSummary(draft.Value!.SkippedVariants) is { } skippedSummary)
+                    skippedVariants.Add(new(card.Id, CardLabel(card, variants), draft.Value.SkippedVariants[0].Code, skippedSummary));
                 foreach (var (variantId, values) in SentValuesOf(draft.Value!))
                     sent[variantId] = values;
             }
@@ -94,10 +98,15 @@ public sealed class ProductUpdatePreviewService(AppDbContext db, IConfiguration 
                 .ToList();
             DateTimeOffset? Oldest(string source) => used.Where(x => x.Source == source).Select(x => (DateTimeOffset?)x.At).Min();
             result.Add(new(connection.Id, platform, connection.DisplayName, models, OrderedFields(sentPicks.Where(field => !compared.Contains(field))), problems,
-                Oldest(MarketplaceKnownListingValueStore.ImportSource), Oldest(MarketplaceKnownListingValueStore.SentSource)));
+                Oldest(MarketplaceKnownListingValueStore.ImportSource), Oldest(MarketplaceKnownListingValueStore.SentSource))
+            { SkippedVariants = skippedVariants });
         }
         return ServiceResult<ProductUpdatePreviewView>.Ok(new(ProductUpdatePreviewPolicy.MaxProducts, result));
     }
+
+    // One line naming a card's left-out variants ("Lacivert / 2XL", else the stock code); null when none is left out.
+    internal static string? SkippedSummary(IReadOnlyList<ProductUpdateSkippedVariant> skipped) =>
+        skipped.Count == 0 ? null : JobVariantResultPolicy.HepsiburadaNotListedSummary(skipped.Select(variant => string.IsNullOrWhiteSpace(variant.Options) ? variant.Sku : variant.Options));
 
     internal sealed record Card(Guid Id, Guid? FamilyId, string Title, string? ModelCode);
     internal sealed record VariantRow(Guid Id, Guid ProductId, string Sku, string? ModelCode, string OptionSignature, int SortOrder);

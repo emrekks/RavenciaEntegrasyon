@@ -1,6 +1,7 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { recordProductUpdateSkippedVariants } from '../product-editor/product-update-notices'
 import { hubApi } from '../../../shared/api'
 import { newIdempotencyKey, newSendCorrelationId, sendCorrelationHeader } from '../../../shared/idempotency'
 import { followJobOutcomes, groupedOutcomeFeedback, outcomeTarget, type FollowedJob } from '../../../shared/job-outcome'
@@ -133,6 +134,8 @@ export function BulkPlatformUpdateDialog({ productIds, cardCount, connections, p
         const accepted = request.kind === 'product'
           ? await hubApi<ApiAnswer<'postProductsByIdUpdateJobs'>>(`/products/${request.productId}/update-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(), ...sendHeaders }, body: JSON.stringify({ connectionId: request.connectionId, fields: request.fields, sendGroupId: request.sendGroupId }) })
           : await hubApi<ApiAnswer<'postProductsByProductIdConnectionsByConnectionIdPriceInventorySyncJobs'>>(`/products/${request.productId}/connections/${request.connectionId}/price-inventory-sync-jobs`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: JSON.stringify({ price: request.price, stock: request.stock }) })
+        // The variants the update left out (not on Hepsiburada yet) go to the notification center, as in the editor.
+        if (request.kind === 'product' && accepted && 'skippedVariants' in accepted) recordProductUpdateSkippedVariants(accepted as ApiAnswer<'postProductsByIdUpdateJobs'>, { productId: request.productId, productName: titleOf(request.productId), platformCode: updateConnections.find(connection => connection.id === request.connectionId)?.platformCode, connectionId: request.connectionId })
         const what = request.kind === 'product' ? productInformationLabel(request.fields) : request.price && request.stock ? 'fiyat-stok' : request.price ? 'fiyat' : 'stok'
         if (accepted?.jobId) followed.push({ jobId: accepted.jobId, platformName: platformOf(request.connectionId), what, label: titleOf(request.productId), update: true })
       } catch (reason) {

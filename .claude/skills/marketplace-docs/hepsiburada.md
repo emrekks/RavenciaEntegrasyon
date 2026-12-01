@@ -295,3 +295,22 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   listing's last known values (`MarketplaceKnownListingValueStore`); a line still in review records nothing.
 - The listing read (`listings/merchantid/{m}`) is a price/stock service: a listing that carries no `productName` /
   `description` leaves the title and description unknown (the mapper's stock-code fallback title is not Hepsiburada's).
+
+## Product update of a card with variants not on Hepsiburada yet (1 Dec 2026)
+- A ticket-api item needs the product's `hbSku` (`HepsiburadaHttpClient.ValidProductUpdatePayload`: 1..1000 items,
+  unique `merchantSku` and `hbSku`), so only a variant with a non-empty `ExternalId` in `MarketplaceVariantLinks` can
+  be updated. A variant without one is not a Hepsiburada product yet (a new size never published; the product matching
+  finds nothing for it).
+- Owner decision (1 Dec 2026, live case RYP003T: 18 of 28 variants linked, every colour held an unlinked one and all
+  seven colours were refused): the linked variants still go; the unlinked ones are left out and named.
+  `HepsiburadaProductUpdateComposer.ComposeItems` builds the items of the linked variants only (the dispatch time upload
+  too); a card with no linked variant is still refused (`HEPSIBURADA_HB_SKU_REQUIRED`, 409); `HEPSIBURADA_HB_SKU_AMBIGUOUS`
+  is checked among the linked ones.
+- The left-out variants travel as `ProductUpdateJobPayload.NotSentVariantIds` (and on the approval check's payload): the
+  job drops them from the card's listing rows before every step, so it never expects them in a ticket-api answer, never
+  writes their listing row, state or known values, and records them in `integration.job_variant_results` as `NOT_SENT`
+  with `JobVariantResultPolicy.HepsiburadaNotListedReason`. Their listing state keeps its own payload hash. They are part
+  of the job's hash (`PayloadIdentity`), so a send with another left-out set is another job.
+- The user sees them before the send (`ProductUpdatePreviewConnection.SkippedVariants`, "N kartta bazı varyantlar
+  gönderilmeyecek"), in the send's answer (`skippedVariants` of `POST /products/{id}/update-jobs`, kept as a warning in
+  the notification center) and in the job's variant list. The other marketplaces' update paths are unchanged.

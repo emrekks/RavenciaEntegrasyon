@@ -370,6 +370,8 @@ internal sealed partial class ProductJobService
         Func<ChannelListingVariant, string?> approvalKey = item => isN11 || isShopify ? item.ExternalSku : item.ExternalBarcode;
 
         var listings = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
+        // The variants the update behind this check left out are not in the marketplace's answer; they stay as they are.
+        if (payload.NotSentVariantIds is { Count: > 0 } notSentIds) listings = [.. listings.Where(x => !notSentIds.Contains(x.VariantId))];
         var allVariantIds = listings.Select(x => x.VariantId).ToArray();
         var states = allVariantIds.Length == 0
             ? new Dictionary<Guid, MarketplaceListingState>()
@@ -1105,12 +1107,12 @@ internal sealed partial class ProductJobService
             x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)).ToListAsync(cancellationToken));
     }
 
-    private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash, string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null)
+    private async Task EnsureApprovalReconciliationJob(Guid tenantId, Guid connectionId, Guid productId, Guid profileId, string payloadHash, string correlationId, CancellationToken cancellationToken, string? externalOperationId = null, TimeSpan? firstCheckDelay = null, IReadOnlyList<Guid>? notSentVariantIds = null)
     {
         var dedup = $"product-approval:{connectionId:N}:{profileId:N}:{payloadHash}";
         var now = timeProvider.GetUtcNow();
         var jobId = Guid.CreateVersion7();
-        var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId));
+        var payload = JsonSerializer.Serialize(new ProductApprovalReconciliationJobPayload(jobId, productId, profileId, payloadHash, now, now.AddDays(7), externalOperationId, notSentVariantIds is { Count: > 0 } ? notSentVariantIds : null));
         // J4 (KUYRUK-8): a check with this key in any state is the check.
         await Jobs.JobEnqueuer.EnqueueAsync(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.ProductApprovalReconcile, payload, dedup, correlationId, now + (firstCheckDelay ?? TimeSpan.Zero))
         {
