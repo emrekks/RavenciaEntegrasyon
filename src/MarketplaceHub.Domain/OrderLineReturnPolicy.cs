@@ -74,4 +74,13 @@ public static class InvoiceSaleReturnPolicy
         return new(keptGross, keptDiscount, keptGross - keptDiscount);
     }
 
+    /// <summary>
+    /// The order totals without its cancelled units (owner, 1 Dec 2026: "İptal edilen ürünler hesaplamaya dahil edilmemeli"),
+    /// by the same rule as KeptTotals: totals that still hold the cancelled units lose them at their share, totals that
+    /// already left them out (the marketplace lowered them) are used as they are, totals that match neither are unchanged.
+    /// lines: (line id, unit price, ordered quantity, cancelled quantity).
+    /// </summary>
+    public static InvoiceOrderTotals WithoutCancelledUnits(IEnumerable<(Guid LineId, decimal UnitPrice, decimal Ordered, decimal Cancelled)> lines, InvoiceOrderTotals totals) =>
+        KeptTotals(lines.Select(line => new InvoiceLineUnits(line.LineId, line.UnitPrice, Math.Max(0m, line.Ordered), Math.Max(0m, line.Cancelled))).ToList(), totals);
+
 }

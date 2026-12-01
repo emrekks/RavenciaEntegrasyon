@@ -101,6 +101,32 @@ public sealed class InvoiceProblemNoticeTests
         Assert.Equal(InvoiceIssuePolicy.OrderFullyCancelled.Message, InvoiceIssuePolicy.DescribeValidationCode(InvoiceNoInvoiceDuePolicy.CancelledCode));
     }
 
+    // Owner, 1 Dec 2026 evening: İadeler is "an invoice and returns" (or the owner's hand move); a return without an invoice is
+    // "Tam/Kısmi İptal" in Fatura Bekliyor; an unknown invoice outcome gets no chip (never inferred); cancelled units leave the
+    // totals once (totals the marketplace already lowered stay).
+    [Fact]
+    public void TheCancelledAndReturnedClassesFollowTheOwnersWords()
+    {
+        Assert.Equal("TAM_IADE", InvoiceNoInvoiceDuePolicy.ReturnChip(InvoiceSaleReturnScope.Full, hasInvoice: true, nothingIssued: false));
+        Assert.Equal("KISMI_IADE", InvoiceNoInvoiceDuePolicy.ReturnChip(InvoiceSaleReturnScope.Partial, true, false));
+        Assert.Equal("TAM_IPTAL", InvoiceNoInvoiceDuePolicy.ReturnChip(InvoiceSaleReturnScope.Full, false, true));
+        Assert.Equal("KISMI_IPTAL", InvoiceNoInvoiceDuePolicy.ReturnChip(InvoiceSaleReturnScope.Partial, false, true));
+        Assert.Null(InvoiceNoInvoiceDuePolicy.ReturnChip(InvoiceSaleReturnScope.Full, false, false));
+        Assert.Null(InvoiceNoInvoiceDuePolicy.ReturnChip(InvoiceSaleReturnScope.None, true, false));
+        Assert.True(InvoiceNoInvoiceDuePolicy.InReturns(InvoiceSaleReturnScope.Partial, hasInvoice: true, movedByHand: false));
+        Assert.False(InvoiceNoInvoiceDuePolicy.InReturns(InvoiceSaleReturnScope.Full, hasInvoice: false, movedByHand: false));
+        Assert.True(InvoiceNoInvoiceDuePolicy.InReturns(InvoiceSaleReturnScope.Full, hasInvoice: false, movedByHand: true));
+        Assert.False(InvoiceNoInvoiceDuePolicy.InReturns(InvoiceSaleReturnScope.None, hasInvoice: true, movedByHand: false));
+        Assert.True(InvoiceNoInvoiceDuePolicy.HasInvoice(null, null, marketplaceHoldsInvoice: true));
+        Assert.False(InvoiceNoInvoiceDuePolicy.HasInvoice(null, null, false));
+
+        var keptId = Guid.NewGuid();
+        var lines = new[] { (keptId, 100m, 1m, 0m), (Guid.NewGuid(), 200m, 1m, 1m) };
+        Assert.Equal(new InvoiceOrderTotals(100m, 0m, 100m), InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, new(300m, 0m, 300m)));
+        Assert.Equal(new InvoiceOrderTotals(100m, 0m, 100m), InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, new(100m, 0m, 100m)));
+        Assert.Equal(new InvoiceOrderTotals(100m, 10m, 90m), InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines, new(300m, 30m, 270m)));
+    }
+
     // Review 29 Nov 2026: the server's status filter shows a refused/review label as the web row does (one rule, the web's
     // reviewReasonTable / problemDisplayStatus): an issued invoice in review reads "Fatura İnceleme Gerekiyor", never
     // "Oluşturulamadı"; a refusal keeps its label.
@@ -654,14 +680,13 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             }
             var review = await Page("REVIEW");
             Assert.Equal(review.TotalCount, review.ReviewCount);
-            // Owner, 1 Dec 2026: the order returned in full before any invoice is no review item; it is in "İptal ve İade".
+            // Owner, 1 Dec 2026: the order returned in full before any invoice is no review item; it stays in Fatura Bekliyor
+            // with the chip "Tam İptal" (owner's evening rule).
             Assert.Equal(new Dictionary<string, string> { ["IPN-V-ADJ"] = "adjustment-required", ["IPN-V-RET"] = "return-document", ["IPN-V-SHP"] = "shopify-unconfirmed" }.OrderBy(x => x.Key, StringComparer.Ordinal),
                 review.Items.ToDictionary(x => x.OrderNumber, x => x.ReviewReason!).OrderBy(x => x.Key, StringComparer.Ordinal));
-            var noInvoiceDue = await Page(InvoiceNoInvoiceDuePolicy.Tab);
-            var fullRow = Assert.Single(noInvoiceDue.Items);
-            Assert.Equal(("IPN-V-FUL", "RETURNED", "IADE_EDILDI_FATURA_KESILMEZ", (string?)null), (fullRow.OrderNumber, fullRow.NoInvoiceDue, fullRow.InvoiceStatus, fullRow.ReviewReason));
-            Assert.Equal(1, noInvoiceDue.NoInvoiceDueCount);
-            Assert.Equal(1, review.NoInvoiceDueCount);
+            var fullRow = Assert.Single((await Page("UNINVOICED")).Items, x => x.OrderNumber == "IPN-V-FUL");
+            Assert.Equal(("RETURNED", "TAM_IPTAL", (string?)null), (fullRow.NoInvoiceDue, fullRow.ReturnChip, fullRow.ReviewReason));
+            Assert.Equal((0, 0), (review.CancelledCount, review.ReturnsCount));
             // Its "Fatura Durumu" options are its reasons, each of which returns its row; the old tab name still opens it.
             Assert.Equal(["REVIEW:adjustment-required", "REVIEW:return-document", "REVIEW:shopify-unconfirmed"], review.InvoiceStatuses);
             foreach (var option in review.InvoiceStatuses) Assert.Single((await Page("REVIEW", option)).Items);
@@ -792,25 +817,32 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 await using var read = fixture.CreateContext();
                 return await Billing(read).WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: tab), CancellationToken.None);
             }
-            var apart = await Page(InvoiceNoInvoiceDuePolicy.Tab);
-            Assert.Equal(new Dictionary<string, string> { ["IPN-N-CAN"] = "CANCELLED", ["IPN-N-LCAN"] = "CANCELLED", ["IPN-N-RET"] = "RETURNED", ["IPN-N-STOP"] = "RETURNED" }.OrderBy(x => x.Key, StringComparer.Ordinal),
-                apart.Items.ToDictionary(x => x.OrderNumber, x => x.NoInvoiceDue!).OrderBy(x => x.Key, StringComparer.Ordinal));
-            Assert.All(apart.Items, row => Assert.Equal((null, null), (row.ReviewReason, row.InvoiceProblem)));
-            Assert.Equal(4, apart.NoInvoiceDueCount);
-            Assert.Equal([InvoiceNoInvoiceDuePolicy.ReturnedLabel, InvoiceNoInvoiceDuePolicy.CancelledLabel], apart.InvoiceStatuses);
+            // Owner, 1 Dec 2026 evening: İptaller holds the orders whose every line is cancelled.
+            var cancelled = await Page(InvoiceNoInvoiceDuePolicy.CancelledTab);
+            Assert.Equal(["IPN-N-CAN", "IPN-N-LCAN"], cancelled.Items.Select(x => x.OrderNumber).Order(StringComparer.Ordinal));
+            Assert.All(cancelled.Items, row => Assert.Equal(("CANCELLED", (string?)null, (string?)null, (string?)null), (row.NoInvoiceDue, row.ReviewReason, row.InvoiceProblem, row.ReturnChip)));
+            Assert.Equal([InvoiceNoInvoiceDuePolicy.CancelledLabel], cancelled.InvoiceStatuses);
+            // İadeler holds the invoiced order that came back ("Tam İade"); it stays a review item too (the İADE question).
+            var returns = await Page(InvoiceNoInvoiceDuePolicy.ReturnsTab);
+            var invoicedReturn = Assert.Single(returns.Items);
+            Assert.Equal(("IPN-N-INV", "TAM_IADE"), (invoicedReturn.OrderNumber, invoicedReturn.ReturnChip));
+            Assert.Equal((2, 1), (returns.CancelledCount, returns.ReturnsCount));
 
             var review = await Page("REVIEW");
             Assert.Equal(["IPN-N-INV"], review.Items.Select(x => x.OrderNumber));
             Assert.Equal("adjustment-required", review.Items[0].ReviewReason);
-            Assert.Equal((1, 4), (review.ReviewCount, review.NoInvoiceDueCount));
+            Assert.Equal(1, review.ReviewCount);
             Assert.Equal(["adjustment-required"], (await NoticesAsync(seed.TenantId)).Select(x => x.ClientKey.Split(':')[2]));
-            // The partly returned order still waits for its invoice (5 Nov rule), nothing about it changed.
-            var uninvoiced = await Page("UNINVOICED");
-            Assert.Contains((await Page("ALL")).Items, x => x.OrderNumber == "IPN-N-PAR" && x.NoInvoiceDue is null && x.SaleReturnScope == "PARTIAL" && x.ReviewReason is null);
-            Assert.DoesNotContain(uninvoiced.Items, x => x.NoInvoiceDue is not null);
-            Assert.DoesNotContain((await Page("ALL")).Items, x => x.OrderNumber == "IPN-N-CAN");
+            // A returned order without an invoice stays among the orders waiting for one with "Tam İptal" / "Kısmi İptal".
+            var all = (await Page("ALL")).Items.ToDictionary(x => x.OrderNumber);
+            Assert.Equal(("RETURNED", "TAM_IPTAL"), (all["IPN-N-RET"].NoInvoiceDue, all["IPN-N-RET"].ReturnChip));
+            Assert.Equal(("RETURNED", "TAM_IPTAL"), (all["IPN-N-STOP"].NoInvoiceDue, all["IPN-N-STOP"].ReturnChip));
+            Assert.Equal(((string?)null, "KISMI_IPTAL", "PARTIAL"), (all["IPN-N-PAR"].NoInvoiceDue, all["IPN-N-PAR"].ReturnChip, all["IPN-N-PAR"].SaleReturnScope));
+            Assert.DoesNotContain("IPN-N-CAN", all.Keys);
+            Assert.DoesNotContain(returns.Items, x => x.OrderNumber is "IPN-N-RET" or "IPN-N-STOP" or "IPN-N-PAR");
+            Assert.Contains((await Page("UNINVOICED")).Items, x => x.OrderNumber == "IPN-N-STOP" && x.ReturnChip == "TAM_IPTAL");
 
-            // The job's last check refuses the cancelled order with its own code, which is no problem state either.
+            // The job's last check refuses the cancelled order with its own code without the owner's acknowledgement.
             await using (var check = fixture.CreateContext())
             {
                 var orderId = await check.ShipmentPackages.Where(x => x.Id == cancelledPackage).Select(x => x.OrderId).SingleAsync();
@@ -976,7 +1008,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 await using var read = fixture.CreateContext();
                 return await Billing(read).WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: tab), CancellationToken.None);
             }
-            Assert.Contains((await Page(InvoiceNoInvoiceDuePolicy.Tab)).Items, x => x.OrderNumber == "IPN-S-SPLIT" && x.NoInvoiceDue == "CANCELLED");
+            Assert.Contains((await Page(InvoiceNoInvoiceDuePolicy.CancelledTab)).Items, x => x.OrderNumber == "IPN-S-SPLIT" && x.NoInvoiceDue == "CANCELLED");
             Assert.DoesNotContain((await Page("REVIEW")).Items, x => x.OrderNumber == "IPN-S-SPLIT");
 
             // The new package of the split arrives: the order needs its invoice again.
@@ -991,7 +1023,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.Equal("Fatura Oluşturulamadı", notice.Title);
             var review = await Page("REVIEW");
             Assert.Contains(review.Items, x => x.OrderNumber == "IPN-S-SPLIT" && x.ReviewReason == "creation-refused" && x.NoInvoiceDue is null);
-            Assert.DoesNotContain((await Page(InvoiceNoInvoiceDuePolicy.Tab)).Items, x => x.OrderNumber == "IPN-S-SPLIT");
+            Assert.DoesNotContain((await Page(InvoiceNoInvoiceDuePolicy.CancelledTab)).Items, x => x.OrderNumber == "IPN-S-SPLIT");
         }
         finally
         {

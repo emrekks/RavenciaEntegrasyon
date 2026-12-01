@@ -117,6 +117,39 @@ internal static class InvoiceSaleReturns
             .ToDictionary(group => group.Key, group => group.Sum(row => row.Quantity));
     }
 
+    /// <summary>
+    /// The lines of the whole original sale of a fully cancelled order the owner invoices anyway (owner, 1 Dec 2026, with
+    /// the acknowledgement): every line at its ordered quantity, as if nothing had been cancelled. Read-only copies.
+    /// </summary>
+    public static IReadOnlyList<OrderLine> WholeSaleLines(IEnumerable<OrderLine> lines) => lines.Where(line => line.OrderedQuantity > 0).Select(line => new OrderLine
+    {
+        Id = line.Id,
+        TenantId = line.TenantId,
+        OrderId = line.OrderId,
+        VariantId = line.VariantId,
+        ExternalLineId = line.ExternalLineId,
+        Sku = line.Sku,
+        Barcode = line.Barcode,
+        TitleSnapshot = line.TitleSnapshot,
+        SourceSnapshotJson = line.SourceSnapshotJson,
+        OrderedQuantity = line.OrderedQuantity,
+        CancelledQuantity = 0m,
+        ShippedQuantity = line.ShippedQuantity,
+        DeliveredQuantity = line.DeliveredQuantity,
+        ReturnedQuantity = line.ReturnedQuantity,
+        UnitPrice = line.UnitPrice,
+        PlatformDiscount = line.PlatformDiscount,
+        VatRate = line.VatRate,
+        UnitCostSnapshot = line.UnitCostSnapshot,
+        DesiSnapshot = line.DesiSnapshot,
+        RawStatus = line.RawStatus,
+        Version = line.Version
+    }).ToList();
+
+    /// <summary>The order totals without the cancelled units of its lines (InvoiceSaleReturnPolicy.WithoutCancelledUnits).</summary>
+    public static InvoiceOrderTotals WithoutCancelled(IEnumerable<OrderLine> lines, InvoiceOrderTotals totals) =>
+        InvoiceSaleReturnPolicy.WithoutCancelledUnits(lines.Select(line => (line.Id, line.UnitPrice, line.OrderedQuantity, line.CancelledQuantity)), totals);
+
     /// <summary>The order's lines still ordered, with their returned units, as the sale invoice sees them.</summary>
     public static IReadOnlyList<InvoiceLineUnits> Units(IEnumerable<OrderLine> lines, IReadOnlyDictionary<Guid, decimal> returned) =>
         lines.Select(line => new InvoiceLineUnits(line.Id, line.UnitPrice, line.OrderedQuantity - line.CancelledQuantity, returned.GetValueOrDefault(line.Id))).ToList();

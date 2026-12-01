@@ -290,15 +290,15 @@ public sealed partial class InvoicingBillingService
         if (order is null) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("ORDER_NOT_FOUND", "Sipariş bulunamadı.", 404);
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == target.PackageId && x.OrderId == order.Id, cancellationToken);
         if (package is null) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("PACKAGE_NOT_FOUND", "Seçilen paket bu siparişe ait değil.", 404);
-        // Owner's rule of 1 Dec 2026 (InvoiceNoInvoiceDuePolicy): an order whose every line was cancelled needs no sale invoice
-        // and has nothing left to invoice; the acknowledgement does not change that.
-        if (!DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus))
+        // Owner, 1 Dec 2026 evening: an order whose every line was cancelled can be invoiced after the warning; without the
+        // acknowledgement on the request it is refused. With it the invoice is the whole original sale (WholeSaleLines).
+        var orderCancelled = !DashboardMetricPolicy.IsInvoiceEligibleOrder(order.DerivedStatus) || await NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken);
+        if (orderCancelled && !target.AcknowledgeNoInvoiceDue)
             return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
-        if (!DashboardMetricPolicy.IsInvoiceEligiblePackage(package.Status))
-            return await NoInvoiceDueCancelledAsync(tenantId, order.Id, cancellationToken)
-                ? Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled)
-                : ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş veya paket için satış faturası oluşturulamaz.", 422);
-        if (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus) || DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(package.Status))
+        var wholeSale = orderCancelled;
+        if (!wholeSale && !DashboardMetricPolicy.IsInvoiceEligiblePackage(package.Status))
+            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "İptal edilmiş sipariş veya paket için satış faturası oluşturulamaz.", 422);
+        if (!wholeSale && (DashboardMetricPolicy.IsSaleInvoiceBlockedOrder(order.DerivedStatus) || DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(package.Status)))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
         var marketplace = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == package.ConnectionId, cancellationToken);
         var provider = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == target.ProviderConnectionId, cancellationToken);
@@ -307,26 +307,30 @@ public sealed partial class InvoicingBillingService
 
         var sourceLines = await db.OrderLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.OrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
         if (sourceLines.Count == 0) return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_LINES_MISSING", "Fatura önizlemesi için sipariş ürün satırları bulunamadı.", 422);
+        // The whole sale of a cancelled order takes every current package (cancelled ones too) for its totals and targets.
         var activePackages = await MarketplaceSalesService.CurrentShipmentPackages(db)
-            .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && x.Status != ShipmentPackageStatus.Cancelled)
+            .Where(x => x.TenantId == tenantId && x.OrderId == order.Id && (wholeSale || x.Status != ShipmentPackageStatus.Cancelled))
             .OrderBy(x => x.Id).ToListAsync(cancellationToken);
-        if (activePackages.Count == 0 || sourceLines.All(line => line.OrderedQuantity - line.CancelledQuantity <= 0))
-            return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyCancelled);
-        if (activePackages.Any(item => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(item.Status)))
+        if (activePackages.Count == 0)
+            return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_NOT_ELIGIBLE", "Siparişte faturalanabilir paket bulunamadı.", 422);
+        if (!wholeSale && activePackages.Any(item => DashboardMetricPolicy.IsSaleInvoiceBlockedPackage(item.Status)))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail(DashboardMetricPolicy.SaleInvoiceStatusBlockedCode, SaleInvoiceStatusBlockedMessage, 422);
         if (activePackages.Any(item => item.ConnectionId != order.ConnectionId))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_CONNECTION_MISMATCH", "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı. Tek belge güvenli hedeflere ayrıştırılamadığı için fatura kesilmedi.", 422);
         var activePackageIds = activePackages.Select(item => item.Id).ToList();
         var allocations = await db.PackageLineAllocations.AsNoTracking()
             .Where(x => x.TenantId == tenantId && activePackageIds.Contains(x.PackageId)).ToListAsync(cancellationToken);
-        if (!TryResolveWholeOrderInvoiceLines(sourceLines, allocations, activePackageIds, out var activeLines, out var allocationError))
+        IReadOnlyList<OrderLine> activeLines;
+        if (wholeSale) activeLines = InvoiceSaleReturns.WholeSaleLines(sourceLines);
+        else if (!TryResolveWholeOrderInvoiceLines(sourceLines, allocations, activePackageIds, out var resolvedLines, out var allocationError))
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PACKAGE_LINE_ALLOCATION_INVALID", allocationError!, 422);
+        else activeLines = resolvedLines;
         // Owner's rule of 6 Nov 2026: returned units never go on a sale invoice; an order returned in full gets none. Owner's
         // rule of 1 Dec 2026: the warning "Bu Sipariş İçin Fatura Gerekmiyor" comes first; with his "Yine de Kes" on the request
         // the order is previewed (and later issued) for the whole sale.
-        var returnedUnits = await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, order.Id, cancellationToken);
+        var returnedUnits = wholeSale ? new Dictionary<Guid, decimal>() : await InvoiceSaleReturns.ReturnedUnitsAsync(db, tenantId, order.Id, cancellationToken);
         var lineUnits = InvoiceSaleReturns.Units(activeLines, returnedUnits);
-        var noInvoiceDueAcknowledged = false;
+        var noInvoiceDueAcknowledged = wholeSale;
         if (InvoiceSaleReturnPolicy.Classify(lineUnits) == InvoiceSaleReturnScope.Full)
         {
             if (!target.AcknowledgeNoInvoiceDue) return Refuse<InvoiceWorkspacePreviewItem>(InvoiceIssuePolicy.OrderFullyReturned);
@@ -343,11 +347,14 @@ public sealed partial class InvoicingBillingService
         var existing = orderInvoices.Count == 1 ? orderInvoices[0] : null;
         if (existing is not null && existing.ProviderConnectionId != provider.Id)
             return ServiceResult<InvoiceWorkspacePreviewItem>.Fail("INVOICE_PROVIDER_MISMATCH", "Mevcut faturanın sağlayıcısı kullanılmalıdır. Başka sağlayıcıyla yeniden mali fatura oluşturulamaz.", 409);
-        var orderTotals = InvoiceAmounts.ResolveOrderTotals(
+        var resolvedTotals = InvoiceAmounts.ResolveOrderTotals(
             order.NetAmount,
             order.GrossAmount,
             order.DiscountAmount,
             activePackages.Select(item => new InvoicePackageTotalSource(item.NetAmount, item.GrossAmount, item.DiscountAmount)).ToArray());
+        // Owner, 1 Dec 2026: cancelled units are left out of the amount (totals that still hold them lose them at their share;
+        // totals the marketplace already lowered stay); the whole sale of a cancelled order keeps the order's own totals.
+        var orderTotals = wholeSale ? resolvedTotals : InvoiceSaleReturns.WithoutCancelled(sourceLines, resolvedTotals);
         // A line the marketplace reported no VAT rate for takes its product card's rate (InvoiceLineVatRates); with
         // neither, the preview still shows the line but cannot be confirmed ("KDV Oranı Bilinmiyor"). A line returned
         // in full is not on the invoice, so its rate does not matter.
@@ -540,7 +547,7 @@ public sealed partial class InvoicingBillingService
             },
             recipient.TaxpayerTitle, recipient.TargetAlias, internetSalesInfoBlockedReason,
             plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
-            noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(NoInvoiceDueKind.Returned) : null,
+            noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
             noInvoiceDueAcknowledged);
         return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
     }
