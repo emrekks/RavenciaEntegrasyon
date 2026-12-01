@@ -48,13 +48,11 @@ afterEach(() => {
 })
 
 describe('InvoiceWorkspacePreviewModal', () => {
-  it('shows a virtual package by its code, without the order: prefix', async () => {
+  it('never shows a virtual package key: no chip and no package fact for it', async () => {
     await open()
 
-    const chip = document.body.querySelector('.invoice-workspace-preview-package')
-    const packageFact = document.body.querySelector('.invoice-workspace-preview-facts .is-package dd')
-    expect(chip?.textContent).toBe('PTTEM-UTEST0001-181026')
-    expect(packageFact?.textContent).toBe('PTTEM-UTEST0001-181026')
+    expect(document.body.querySelector('.invoice-workspace-preview-package')).toBeNull()
+    expect(document.body.querySelector('.invoice-workspace-preview-facts .is-package')).toBeNull()
     expect(document.body.textContent).not.toContain('order:')
   })
 
@@ -73,7 +71,7 @@ describe('InvoiceWorkspacePreviewModal', () => {
 
   it.each(['OPERATIONS', 'ACCOUNTING'])('shows %s the preview but keeps issuing closed with the reason', async role => {
     await open(role)
-    expect(document.body.querySelector('.invoice-workspace-preview-package')?.textContent).toBe('PTTEM-UTEST0001-181026')
+    expect(document.body.querySelector('.invoice-workspace-preview-package')).toBeNull()
     expect(confirmButton().disabled).toBe(true)
     expect(document.body.textContent).toContain('yalnız sahip ve yöneticiler içindir')
   })
