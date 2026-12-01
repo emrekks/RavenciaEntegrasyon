@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
@@ -15,7 +15,7 @@ import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-su
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton } from './job-list-paging'
 import {
-  cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
+  allGroupsOpen, cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOption, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
@@ -132,8 +132,9 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
   const [searchText, setSearchText] = useState('')
   const [chosen, setChosen] = useState<Record<string, ComparisonRow>>({})
   const [resend, setResend] = useState<string[] | null>(null)
-  // Groups the owner opened or closed against their default (a group with a difference opens by itself).
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
+  // The groups the owner opened (owner, 2 Dec 2026: "Default kapalı gelsin"): every group starts closed, the ones with a
+  // difference first with their counts on the closed row. Kept while filtering within this result.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
   const queryClient = useQueryClient()
   const toastStack = useToastStack()
   // The resend's outcome stays in the history and as a toast, as on Ürünler (the window stays open on its result).
@@ -163,14 +164,17 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
       await queryClient.invalidateQueries({ queryKey: queryKeys.marketplaceComparison('runs') })
     } catch (reason) { setCancelError(reason instanceof Error ? reason.message : 'Karşılaştırma durdurulamadı.') }
   }
-  const toggle = (key: string) => setToggled(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
+  const toggle = (key: string) => setOpened(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
   const pick = (row: ComparisonRow) => setChosen(current => { const next = { ...current }; if (next[row.id]) delete next[row.id]; else next[row.id] = row; return next })
   const data = groups.data
   const sections = data ? orderedSections(data) : []
   const marketplaceName = marketplacePlatformLabel(run.platformCode)
+  const everyOpen = allGroupsOpen(sections, opened)
+  const openAll = () => setOpened(current => everyOpen ? new Set([...current].filter(key => !sections.some(section => section.group.key === key))) : new Set([...current, ...sections.map(section => section.group.key)]))
   // The stock keeps its own columns (panel, marketplace, difference) and totals; every other field is a chip.
   const hasStock = run.fields.includes('STOCK')
-  const columns = hasStock ? 9 : 6
+  // The note reads under its row across the table (owner, 2 Dec 2026: it wrapped into four lines in its own column).
+  const columns = hasStock ? 8 : 5
   const fieldOptions = [{ value: '', label: 'Tüm Alanlar' }, ...run.fields.map(field => ({ value: field, label: comparisonFieldLabels[field] ?? field }))]
   const activeFilters = (filters.direction ? 1 : 0) + (filters.field ? 1 : 0) + (filters.search.trim() ? 1 : 0)
   return <div className="mpc">
@@ -194,6 +198,7 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
     <div className="jobs-reference-toolbar mpc-toolbar">
       <span className="mpc-selected">{chosenRows.length > 0 ? `${chosenRows.length.toLocaleString('tr-TR')} satır seçildi` : 'Stok farkı olan satırları seçip yeniden gönderebilirsiniz.'}</span>
       <div className="jobs-reference-toolbar-actions">
+        <Button variant="secondary" size="sm" className="mpc-open-all" disabled={sections.length === 0} aria-pressed={everyOpen} onClick={openAll}>{everyOpen ? 'Tümünü Kapat' : 'Tümünü Aç'}</Button>
         <Button variant="secondary" size="sm" disabled={resendIds.length === 0} onClick={() => setResend(resendIds)} title="Seçili satırların modellerini Stoğu Pazaryerlerine Yeniden Gönder penceresinde açar.">Stoğu Pazaryerlerine Yeniden Gönder</Button>
         <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={comparisonRowQuery(filters)} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={!data?.rowCount} />
       </div>
@@ -201,9 +206,9 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
     {data?.truncated && <div role="status" className="jobs-reference-state">Sonuç çok büyük; ilk 50.000 satır gruplandı. Excel ile ya da arama ile daraltın.</div>}
     {groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={groups.error} onRetry={() => void groups.refetch()} /> : <>
       <div className="mpc-table-scroll"><table className="mpc-table mpc-grouped">
-        <thead><tr><th><span className="sr-only">Seç</span></th><th>Varyant</th><th>Barkod</th><th>Sonuç</th>{hasStock && <><th className="is-num">Panel Stok</th><th className="is-num">{marketplaceName} Stok</th><th className="is-num">Fark</th></>}<th>Farklı Alanlar</th><th>Not</th></tr></thead>
+        <thead><tr><th><span className="sr-only">Seç</span></th><th>Varyant</th><th>Barkod</th><th>Sonuç</th>{hasStock && <><th className="is-num">Panel Stok</th><th className="is-num">{marketplaceName} Stok</th><th className="is-num">Fark</th></>}<th>Farklı Alanlar</th></tr></thead>
         {sections.map(({ group, unmatched }) => {
-          const open = group.hasDifference !== toggled.has(group.key)
+          const open = opened.has(group.key)
           return <tbody key={group.key} className={`mpc-model${group.hasDifference ? ' has-difference' : ''}${unmatched ? ' is-unmatched' : ''}`}>
             <tr className="mpc-model-head"><td colSpan={columns}>
               <button type="button" className="mpc-toggle" aria-expanded={open} onClick={() => toggle(group.key)}>
@@ -237,7 +242,7 @@ function ColourRows({ colour, unmatched, marketplaceName, hasStock, columns, cho
       <CountsLine counts={colour.counts} />
       {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>}
     </td></tr>
-    {colour.rows.map(row => <tr key={row.id} className={`mpc-row is-${rowTone(row)}`}>
+    {colour.rows.map(row => <Fragment key={row.id}><tr className={`mpc-row is-${rowTone(row)}${row.note ? ' has-note' : ''}`}>
       <td className="mpc-pick"><input type="checkbox" className="rr-cb" aria-label={`${row.sku ?? row.externalCode ?? ''} satırını seç`} checked={Boolean(chosen[row.id])} onChange={() => onPick(row)} /></td>
       <td className="mpc-variant" data-label="Varyant"><strong>{row.size ?? '—'}</strong><small>{row.sku ?? row.externalCode ?? '—'}</small></td>
       <td className="mpc-code" data-label="Barkod">{row.barcode ?? '—'}</td>
@@ -250,8 +255,11 @@ function ColourRows({ colour, unmatched, marketplaceName, hasStock, columns, cho
       <td className="mpc-fields" data-label="Farklı Alanlar">{differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.panel)} · ${marketplaceName} ${cellText(cell.marketplace)}`}>
         <b>{cell.fieldLabel}</b><span>{cellText(cell.panel)} → {cellText(cell.marketplace)}</span>
       </span>)}</td>
+      {/* On a phone the row is a card and the note one of its lines; on a wider screen it reads under the row. */}
       <td className="mpc-note" data-label="Not">{row.note ?? ''}</td>
-    </tr>)}
+    </tr>
+    {row.note && <tr className="mpc-note-line"><td aria-hidden="true" /><td colSpan={columns - 1}>{row.note}</td></tr>}
+    </Fragment>)}
   </>
 }
 export default MarketplaceComparison

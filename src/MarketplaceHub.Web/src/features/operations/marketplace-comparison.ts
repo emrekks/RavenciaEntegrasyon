@@ -184,6 +184,11 @@ export function countParts(counts: ComparisonCounts): Array<{ label: string; cou
   return parts.filter(part => part.count > 0)
 }
 
+/** Whether every listed group is open (the "Tümünü Aç / Tümünü Kapat" control); false with none listed. */
+export function allGroupsOpen(sections: ReadonlyArray<{ group: Pick<ComparisonModelGroup, 'key'> }>, opened: ReadonlySet<string>): boolean {
+  return sections.length > 0 && sections.every(section => opened.has(section.group.key))
+}
+
 /** The sections in the order they are read: unmatched listings that sell first, then the models, then the other unmatched. */
 export function orderedSections(groups: Pick<ComparisonGroups, 'models' | 'unmatched'>): Array<{ group: ComparisonModelGroup; unmatched: boolean }> {
   return [

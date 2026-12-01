@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
+  allGroupsOpen, cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
   type ComparisonOption
 } from './marketplace-comparison'
 import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
@@ -67,6 +67,15 @@ describe('marketplace comparison', () => {
   it('offers only the marketplaces with a field to compare and no run under way', () => {
     const option = (id: string, available: boolean, running = false): ComparisonOption => ({ connectionId: id, connectionName: id, platformCode: 'TRENDYOL', running, fields: [{ field: 'STOCK', label: 'Stok', available, unavailableText: null }] })
     expect(startableConnections([option('a', true), option('b', false), option('c', true, true)]).map(x => x.connectionId)).toEqual(['a'])
+  })
+
+  it('starts with every group closed and opens or closes them all at once', () => {
+    const sections = [{ group: { key: 'm:1' } }, { group: { key: 'm:2' } }]
+    // Nothing is open by default (owner, 2 Dec 2026: "Default kapalı gelsin"), a group with differences included.
+    expect(allGroupsOpen(sections, new Set())).toBe(false)
+    expect(allGroupsOpen(sections, new Set(['m:1']))).toBe(false)
+    expect(allGroupsOpen(sections, new Set(['m:1', 'm:2', 'other']))).toBe(true)
+    expect(allGroupsOpen([], new Set())).toBe(false)
   })
 
   it('opens from İşlem Takibi ?sekme=pazaryeri-karsilastirma', () => {
