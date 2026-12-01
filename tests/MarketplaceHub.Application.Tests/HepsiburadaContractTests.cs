@@ -102,6 +102,47 @@ public sealed class HepsiburadaContractTests
         Assert.Equal(("UPDATE_PARTIALLY_APPROVED", true), (result.Value.Lines[1].Status, result.Value.Lines[1].Succeeded));
     }
 
+    // Live 1 Dec 2026, 19:09 UTC (Lacivert, Taş Rengi): one updateResults entry was an empty object beside real APPROVED
+    // and REJECTED ones. An empty entry (or a null) carries nothing: it is set aside and the row is read from the rest, with
+    // each refused field's own reason; a row left with nothing readable stays unknown and the error counts the empty ones.
+    [Fact]
+    public async Task AnEmptyUpdateResultEntryIsSetAside_AndRefusedFieldsKeepTheirReason()
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = Json("""
+            { "success": true, "data": [ { "merchantId": "m-1", "items": [
+              { "hbSku": "HBV00000000C1", "productStatus": "COMPLETED", "updateResults": [ { "fieldName": "NAME", "fieldResult": "APPROVED" }, {}, null,
+                  { "fieldName": "DESCRIPTION", "fieldResult": "REJECTED", "message": "Açıklamada iletişim bilgisi var" } ] },
+              { "hbSku": "HBV00000000C2", "productStatus": "COMPLETED", "updateResults": [ {}, { "fieldName": "MEDIA", "fieldResult": "REJECTED" } ] },
+              { "hbSku": "HBV00000000C3", "productStatus": "COMPLETED", "updateResults": [ { "fieldName": "NAME", "fieldResult": "APPROVED" }, {} ] }
+            ] } ] }
+            """)
+        });
+
+        var result = await Client(handler).GetOperationAsync(Account() with { CatalogBaseAddress = new Uri("https://mpop.example/product/") }, "PRODUCT_UPDATE:track-6", CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error?.SafeMessage);
+        Assert.Equal(("UPDATE_REJECTED", "DESCRIPTION: Açıklamada iletişim bilgisi var"), (result.Value!.Lines[0].Status, result.Value.Lines[0].ErrorCode));
+        Assert.Equal(["NAME"], result.Value.Lines[0].ApprovedFields);
+        Assert.Equal("MEDIA: Hepsiburada reddetti, gerekçe yazmadı", result.Value.Lines[1].ErrorCode);
+        Assert.Equal("UPDATE_APPROVED", result.Value.Lines[2].Status);
+    }
+
+    [Fact]
+    public async Task ARowWithOnlyEmptyUpdateEntriesStaysUnknown_AndTheSummaryCountsThem()
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = Json("""{ "success": true, "data": [ { "merchantId": "m-1", "items": [ { "hbSku": "HBV1", "productStatus": "COMPLETED", "updateResults": [ {}, {} ] } ] } ] }""")
+        });
+
+        var result = await Client(handler).GetOperationAsync(Account() with { CatalogBaseAddress = new Uri("https://mpop.example/product/") }, "PRODUCT_UPDATE:track-7", CancellationToken.None);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_STATUS_CONTRACT_INVALID", result.Error?.Code);
+        Assert.Contains("boş kayıt: 2", result.Error!.SafeMessage, StringComparison.Ordinal);
+    }
+
     // An entry with neither its own result nor attribute results stays unknown, and the error names its keys and raw values.
     [Fact]
     public async Task AnUpdateResultEntryWithNoResultAtAllIsUnknownAndNamed()
