@@ -6734,7 +6734,6 @@ export interface ApiOperations {
       platforms?: string
       search?: string
       groupBy?: string
-      unseen?: boolean
     }
     headers: Record<string, never>
     body: never

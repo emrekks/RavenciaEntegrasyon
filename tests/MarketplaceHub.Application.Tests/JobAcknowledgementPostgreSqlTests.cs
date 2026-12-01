@@ -66,7 +66,7 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
             Assert.Null(cleared.Issue);
             Assert.Equal("bad", (await CellAsync(otherTenantId, foreign.Id, now)).State);
 
-            // The jobs stay as they were and stay listed; the unseen list leaves them out; the counts tell them apart.
+            // The jobs stay as they were and stay listed; the counts tell them apart.
             await using (var db = fixture.CreateContext())
             {
                 Assert.Equal(JobStatus.Blocked, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == red.Id)).Status);
@@ -74,7 +74,6 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
                 var all = (await service.PageAsync(tenantId, new JobListQuery(), CancellationToken.None)).Value!.Items;
                 Assert.Equal(2, all.Count);
                 Assert.All(all, job => Assert.NotNull(job.AcknowledgedAt));
-                Assert.Empty((await service.PageAsync(tenantId, new JobListQuery(Unseen: true), CancellationToken.None)).Value!.Items);
                 var counts = await service.CountAsync(tenantId, null, null, CancellationToken.None);
                 Assert.Equal(2, counts.Where(x => x.Acknowledged && x.Status == "BLOCKED").Sum(x => x.Count));
                 Assert.Equal(0, counts.Where(x => !x.Acknowledged && x.Status == "BLOCKED").Sum(x => x.Count));
@@ -134,6 +133,106 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
         await using var db = fixture.CreateContext();
         await db.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         Assert.False(await db.IntegrationJobAcknowledgements.AnyAsync(x => x.TenantId == tenantId));
+    }
+
+    // Owner, 1 Dec 2026: "Görülenler bildirim yapmasın." A failed job marked as seen raises no bell alert (not even a blocked
+    // job's day-later one), and the read's "Senkronizasyon Art Arda Başarısız" notice of a streak whose failed jobs are all
+    // seen is no longer listed and its open row is read. A new failure of the streak notifies again.
+    [PostgreSqlFact]
+    public async Task A_seen_failure_raises_no_notice_and_a_new_failure_does()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var connection = Connection(tenantId, "HEPSIBURADA");
+        const string code = "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION";
+        Guid userId = Guid.CreateVersion7();
+        var blockedLongAgo = Failed(connection, MarketplaceJobTypes.ProductUpdate, now.AddHours(-25));
+        var reviewA = Failed(connection, MarketplaceJobTypes.ProductApprovalReconcile, now.AddHours(-3), JobStatus.ManualReview);
+        reviewA.LastErrorCode = code;
+        var reviewB = Failed(connection, MarketplaceJobTypes.ProductApprovalReconcile, now.AddHours(-2), JobStatus.ManualReview);
+        reviewB.LastErrorCode = code;
+        var cursor = new SyncCursor
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connection.Id,
+            ResourceType = "PRODUCT_APPROVAL",
+            LastSuccessAt = now.AddDays(-6),
+            LastAttemptAt = now.AddHours(-2),
+            LastError = code,
+            LastErrorAt = now.AddHours(-2),
+            ConsecutiveFailureCount = 14,
+            Version = 1
+        };
+        var openAttention = new PanelNotification
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ClientKey = $"attention:sync-cursor:{connection.Id:N}:PRODUCT_APPROVAL:1",
+            Severity = PanelNotificationSeverities.Error,
+            Category = "ATTENTION",
+            Title = AttentionNoticePolicy.FailingTitle,
+            Message = "m",
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(Tenant(tenantId, now));
+            seed.PlatformConnections.Add(connection);
+            seed.IntegrationJobs.AddRange(blockedLongAgo, reviewA, reviewB);
+            seed.SyncCursors.Add(cursor);
+            seed.PanelNotifications.Add(openAttention);
+            await seed.SaveChangesAsync();
+        }
+        try
+        {
+            Assert.Contains(await AttentionAsync(tenantId, now), notice => notice.ConnectionId == connection.Id);
+            await MarkAsync(tenantId, userId, now, blockedLongAgo.Id, reviewA.Id, reviewB.Id);
+
+            // No bell alert for the marked jobs, however the alert pass looks at them.
+            await using (var db = fixture.CreateContext())
+            {
+                await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None);
+                Assert.False(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix)));
+                // The read's streak is all seen: its open notice is read and no longer listed.
+                Assert.NotNull((await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.Id == openAttention.Id)).ReadAt);
+            }
+            Assert.DoesNotContain(await AttentionAsync(tenantId, now), notice => notice.ConnectionId == connection.Id);
+
+            // A new failure of the same streak: listed again and alerted.
+            var reviewC = Failed(connection, MarketplaceJobTypes.ProductApprovalReconcile, now.AddMinutes(-5), JobStatus.ManualReview);
+            reviewC.LastErrorCode = code;
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.IntegrationJobs.Add(reviewC);
+                await seed.SaveChangesAsync();
+            }
+            Assert.Contains(await AttentionAsync(tenantId, now), notice => notice.ConnectionId == connection.Id);
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.True(await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None) >= 1);
+                Assert.True(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.Href == JobFailureAlertPolicy.Href(reviewC.Id)));
+            }
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.PanelNotifications.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanup.SyncCursors.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanup.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+        }
+    }
+
+    private async Task<IReadOnlyList<AttentionNoticeView>> AttentionAsync(Guid tenantId, DateTimeOffset now)
+    {
+        await using var db = fixture.CreateContext();
+        return await new AttentionNoticeService(db, new FixedClock(now)).ListAsync(tenantId, CancellationToken.None);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private async Task<JobAcknowledgeResult> MarkAsync(Guid tenantId, Guid userId, DateTimeOffset now, params Guid[] ids)

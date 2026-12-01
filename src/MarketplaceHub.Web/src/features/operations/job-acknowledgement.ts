@@ -2,6 +2,15 @@
 // seen. The job itself never changes and stays listed; the mark only takes it out of "Görülmemiş Hatalar", the Hata count
 // and Genel Bakış's Entegrasyon Durumu (server: JobAcknowledgements). A model group's row marks all its unseen failed cards.
 import { formatIstanbul } from '../../shared/format-date'
+import { jobAlertPrefix, markNotificationRead, readNotificationHistory } from '../../shared/notifications'
+
+/** A marked job notifies no more: this browser's bell reads its job alert at once (the server already read its row,
+ * which other browsers pick up with the next notice pull). */
+export function readJobAlertsInBell(jobIds: readonly string[]) {
+  const hrefs = new Set(jobIds.map(id => `/jobs?ara=${id}`))
+  for (const notification of readNotificationHistory())
+    if (!notification.read && notification.id.startsWith(jobAlertPrefix) && notification.href && hrefs.has(notification.href)) markNotificationRead(notification.id, { local: true })
+}
 
 type AckState = { id: string; status: string; acknowledgedAt?: string | null; acknowledgedBy?: string | null }
 

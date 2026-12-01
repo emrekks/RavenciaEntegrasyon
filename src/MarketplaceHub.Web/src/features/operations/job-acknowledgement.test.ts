@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { acknowledgedTitle, errorCounts, groupAcknowledgement, isUnseenFailure } from './job-acknowledgement'
+import { acknowledgedTitle, errorCounts, groupAcknowledgement, isUnseenFailure, readJobAlertsInBell } from './job-acknowledgement'
+import { appendNotification, readNotificationHistory } from '../../shared/notifications'
 import { jobPageQueryString } from './job-list-query'
 
 describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
@@ -23,8 +24,18 @@ describe('"Görüldü Olarak İşaretle" in İşlem Takibi', () => {
     ])).toEqual({ unseen: 4, seen: 2 })
   })
 
-  it('asks the server for the unseen failures only when told', () => {
-    expect(new URLSearchParams(jobPageQueryString('DEAD', 'all', { unseen: true }).slice(1)).get('unseen')).toBe('true')
-    expect(new URLSearchParams(jobPageQueryString('DEAD', 'all').slice(1)).get('unseen')).toBeNull()
+  // Owner, 1 Dec 2026: marked failures stay in the list like the rest, only the "Görüldü" chip tells them apart.
+  it('never leaves the marked failures out of the list', () => {
+    expect(new URLSearchParams(jobPageQueryString('BLOCKED,DEAD,MANUAL_REVIEW', 'all').slice(1)).has('unseen')).toBe(false)
+  })
+
+  it('reads the marked job’s alert in this browser’s bell, and nothing else', () => {
+    localStorage.clear()
+    appendNotification({ title: 'İş Durdu', message: 'Hepsiburada ürün güncelleme durdu.', kind: 'error', record: true, target: { href: '/jobs?ara=job-1', label: 'İşe Git' } })
+    const [entry] = readNotificationHistory()
+    // A server job alert carries its key as its id; a local entry stands in for it here.
+    localStorage.setItem(Object.keys(localStorage).find(key => key.includes('notification'))!, JSON.stringify([{ ...entry, id: 'job-alert:20261201:abc' }, { ...entry, id: 'job-alert:20261201:def', href: '/jobs?ara=job-2', message: 'Trendyol fiyat gönderimi durdu.', groupKey: 'job-alert:20261201:def' }]))
+    readJobAlertsInBell(['job-1'])
+    expect(readNotificationHistory().map(item => [item.id, item.read])).toEqual([['job-alert:20261201:abc', true], ['job-alert:20261201:def', false]])
   })
 })

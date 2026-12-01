@@ -35,6 +35,8 @@ public sealed class AttentionNoticeService(AppDbContext db, TimeProvider timePro
                          && !AttentionNoticePolicy.CoveredByOwnNotice(x.ResourceType, x.LastError))
                      .OrderBy(x => x.ConnectionId).ThenBy(x => x.ResourceType, StringComparer.Ordinal))
         {
+            // Every failed job of the streak marked as seen in İşlem Takibi: no notice (a new failure raises it again).
+            if (await JobAcknowledgements.StreakSeenAsync(db, tenantId, cursor.ConnectionId, cursor.LastError, cursor.LastSuccessAt, cancellationToken)) continue;
             var connection = byId[cursor.ConnectionId];
             notices.Add(new AttentionNoticeView(
                 $"sync-cursor:{cursor.ConnectionId:N}:{cursor.ResourceType}",

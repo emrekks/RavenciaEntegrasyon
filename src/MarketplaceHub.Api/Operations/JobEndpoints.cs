@@ -21,13 +21,12 @@ public static class JobEndpoints
         // platform (or platforms, a comma list) keeps the jobs of those connection platforms; search keeps the jobs one
         // identifier names (job id, correlation id, marketplace id), so a job is found by its number at any age.
         // groupBy=model: a model's product jobs of one send come as one row (JobModelGroupPolicy); limit then counts rows.
-        // unseen=true leaves out the failed jobs the owner marked as seen ("Görülmemiş Hatalar").
-        api.MapGet("/page", async (HttpContext http, IJobOperationsService service, string? status, DateTimeOffset? since, DateTimeOffset? dateFrom, string? jobTypes, int? limit, string? after, string? platform, string? platforms, string? search, string? groupBy, bool? unseen) =>
+        api.MapGet("/page", async (HttpContext http, IJobOperationsService service, string? status, DateTimeOffset? since, DateTimeOffset? dateFrom, string? jobTypes, int? limit, string? after, string? platform, string? platforms, string? search, string? groupBy) =>
             Tenant(http) is { } tenant
                 ? Result(http, await service.PageAsync(
                     tenant.TenantId,
                     new JobListQuery(status, EndpointHelpers.Unified(dateFrom, since), List(jobTypes), limit, after, Platforms(platform, platforms), Search: search,
-                        GroupByModel: string.Equals(groupBy, "model", StringComparison.OrdinalIgnoreCase), Unseen: unseen == true),
+                        GroupByModel: string.Equals(groupBy, "model", StringComparison.OrdinalIgnoreCase)),
                     http.RequestAborted))
                 : Unauthorized(http)).Produces<PageResult<JobSummaryView>>();
         // The notification center's background notices: reads failing run after run, approvals that ran out of time.
