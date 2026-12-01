@@ -303,6 +303,30 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
         Assert.Contains($"Reddedilen: {seed.NewSku} (Görsel çözünürlüğü yetersiz", result.ErrorSummary, StringComparison.Ordinal);
     }
 
+    // Live 2 Dec 2026: Hepsiburada's refusals of the RYP003T variants counted 14 times as a failing approval sync ("Senkronizasyon
+    // Art Arda Başarısız"). A refusal of specific variants is the job's answer (MarketplaceRejectionPolicy): it adds no failure
+    // and ends an earlier streak of such refusals; a real failure streak (refused credentials) is kept.
+    [PostgreSqlFact]
+    public async Task ARefusedSizeIsNoSyncFailure_AndEndsAStreakOfRefusals()
+    {
+        var seed = await SeedCardAsync("hb-new-refusal-streak");
+        var approvalId = await QueueApprovalAsync(seed, "trk-r", notSent: [seed.KeptVariantId], prepare: _ => { });
+        var now = fixture.TimeProvider.GetUtcNow();
+        await using (var db = fixture.CreateContext())
+        {
+            db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, ResourceType = "PRODUCT_APPROVAL", ConsecutiveFailureCount = 14, LastError = "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION", LastErrorAt = now.AddHours(-1) });
+            await db.SaveChangesAsync();
+        }
+        var port = new Port { Operation = new("trk-r", "COMPLETED", [new(seed.NewSku, false, null, "Görsel çözünürlüğü yetersiz", false, "IMPORT_FAILED", ["Görsel çözünürlüğü yetersiz"])]) };
+
+        var result = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
+
+        Assert.Equal("HEPSIBURADA_PRODUCT_REJECTED", result.ErrorCode);
+        await using var after = fixture.CreateContext();
+        var cursor = await after.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ResourceType == "PRODUCT_APPROVAL");
+        Assert.Equal((0, (string?)null), (cursor.ConsecutiveFailureCount, cursor.LastError));
+    }
+
     // An approval check of the seeded card's send (hash H-NEW) queued directly, after prepare changed the stored rows.
     private async Task<Guid> QueueApprovalAsync(Seed seed, string operationId, IReadOnlyList<Guid>? notSent, Action<AppDbContext> prepare)
     {

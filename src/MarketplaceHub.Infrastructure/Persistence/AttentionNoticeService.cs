@@ -32,7 +32,10 @@ public sealed class AttentionNoticeService(AppDbContext db, TimeProvider timePro
         foreach (var cursor in failing
                      .Where(x => AttentionNoticePolicy.IsReadResource(x.ResourceType)
                          && AttentionNoticePolicy.IsFailing(x.ConsecutiveFailureCount, x.LastErrorAt, now)
-                         && !AttentionNoticePolicy.CoveredByOwnNotice(x.ResourceType, x.LastError))
+                         && !AttentionNoticePolicy.CoveredByOwnNotice(x.ResourceType, x.LastError)
+                         // A streak counted from a marketplace's refusals of specific variants before 2 Dec 2026 is no
+                         // failing sync (MarketplaceRejectionPolicy); the next run ends it.
+                         && !MarketplaceRejectionPolicy.IsItemRejection(x.LastError))
                      .OrderBy(x => x.ConnectionId).ThenBy(x => x.ResourceType, StringComparer.Ordinal))
         {
             // Every failed job of the streak marked as seen in İşlem Takibi: no notice (a new failure raises it again).

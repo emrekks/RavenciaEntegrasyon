@@ -127,6 +127,14 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                         if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken);
                         return directResult;
                     }
+                    // The marketplace refused specific products or variants (MarketplaceRejectionPolicy): it answered, the
+                    // sync works. The job keeps its result; the cursor records no failure and an earlier streak of such
+                    // refusals ends.
+                    if (MarketplaceRejectionPolicy.IsItemRejection(directResult.ErrorCode))
+                    {
+                        if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken, endFailureStreak: true);
+                        return directResult;
+                    }
                     if (directResult.Succeeded)
                     {
                         if (telemetryResource is not null) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);
@@ -154,6 +162,14 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                 // A finished slice of a long read is progress, not a failure, and not yet a completed run.
                 await FlushReadRecordsAsync(tenantId, jobId, cancellationToken);
                 if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken);
+                return exception.Result;
+            }
+            catch (JobProcessingException exception) when (MarketplaceRejectionPolicy.IsItemRejection(exception.Result.ErrorCode))
+            {
+                // A refusal of specific products or variants thrown from deeper code: as above, no sync failure. What the
+                // failed run left unsaved is dropped first, as on the failure path.
+                db.ChangeTracker.Clear();
+                if (telemetryResource is not null) await RecordSyncSlice(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, cancellationToken, endFailureStreak: true);
                 return exception.Result;
             }
             catch (JobProcessingException exception)

@@ -637,6 +637,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         // With healthy notifications the scheduler polls orders less often; health is judged by that cadence.
         var webhookHealthy = await ScheduledJobProducer.WebhookHealthyAsync(db, tenantId, id, now, cancellationToken);
         var inputs = await CadenceInputsAsync(tenantId, id, connection.PlatformCode, connection.SettingsJson, policies.Select(x => x.ResourceType).ToArray(), webhookHealthy, cancellationToken);
+        // Pazarama's, PTT AVM's and Shopify's open-order status scan is queued only while a package is open
+        // (ScheduledJobProducer.LifecycleFollowsOpenPackagesOnly): with none open it waits, it is not late (live 2 Dec 2026:
+        // Pazarama's showed "Güncelleme gecikti" for 13 days after its last package was delivered).
+        var lifecycleWaitsForPackages = ScheduledJobProducer.LifecycleFollowsOpenPackagesOnly(MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.OrderStatusSync))
+            && policies.Any(x => x.ResourceType == "ORDER_LIFECYCLE" && x.Enabled)
+            && !await ScheduledJobProducer.OpenPackagesExistAsync(db, tenantId, id, cancellationToken);
         var rows = policies.Select(x =>
         {
             var cursorResourceType = MarketplaceSyncPolicyRules.CursorResourceType(x.ResourceType);
@@ -665,6 +671,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             else if (inputs.StockReconcileHeld && ScheduledJobProducer.IsStockReconcilePolicy(x.ResourceType)) health = "PAUSED_WRITES_OFF";
             // The open-return scan is not queued while no claim is open (ScheduledJobProducer): held, not late.
             else if (x.ResourceType == "RETURN_LIFECYCLE" && x.Enabled && !inputs.HasOpenReturns && (cursor?.ConsecutiveFailureCount ?? 0) == 0) health = "PAUSED_NO_OPEN_RETURNS";
+            else if (x.ResourceType == "ORDER_LIFECYCLE" && lifecycleWaitsForPackages && (cursor?.ConsecutiveFailureCount ?? 0) == 0) health = "PAUSED_NO_OPEN_PACKAGES";
             var cursorProgress = MarketplaceCursorProgressPolicy.Classify(
                 cursor?.LastSuccessAt,
                 cursor?.LastCursorAdvancedAt,

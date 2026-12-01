@@ -144,7 +144,8 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
         var now = DateTimeOffset.UtcNow;
         var tenantId = Guid.CreateVersion7();
         var connection = Connection(tenantId, "HEPSIBURADA");
-        const string code = "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION";
+        // A real failure code: a refusal of specific variants raises no streak notice at all (MarketplaceRejectionPolicy).
+        const string code = "HEPSIBURADA_REMOTE_ERROR";
         Guid userId = Guid.CreateVersion7();
         var blockedLongAgo = Failed(connection, MarketplaceJobTypes.ProductUpdate, now.AddHours(-25));
         var reviewA = Failed(connection, MarketplaceJobTypes.ProductApprovalReconcile, now.AddHours(-3), JobStatus.ManualReview);
