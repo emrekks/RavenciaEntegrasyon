@@ -824,6 +824,122 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         }
     }
 
+    // Scan 1 Dec 2026 O-2: a "Çözüldü" mark holds for the invoice it was set on. A new invoice of the same order refused with
+    // the same code is a new occurrence: listed again, and the old mark expires with its audit row.
+    [PostgreSqlFact]
+    public async Task AMarkOfAnEarlierInvoiceNeverHidesTheNextInvoicesSameRefusal()
+    {
+        var seed = await SeedAsync("IPN-O2", InvoiceStatus.Completed);
+        try
+        {
+            var first = await AddOrderAsync(seed, "IPN-O2-ORD", InvoiceStatus.Ready, null, null, returnInvoiceId: true);
+            await MoveAsync(first, invoice => { invoice.Status = InvoiceStatus.Rejected; invoice.LastErrorCode = "EFATURAM_REQUEST_REJECTED"; });
+            async Task<InvoiceWorkspacePageView> Page(string? status = null)
+            {
+                await using var read = fixture.CreateContext();
+                return await Billing(read).WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: "REVIEW", InvoiceStatus: status), CancellationToken.None);
+            }
+            var row = Assert.Single((await Page()).Items, x => x.OrderNumber == "IPN-O2-ORD");
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, (await Billing(db).MarkReviewedAsync(seed.TenantId, Guid.CreateVersion7(), new InvoiceReviewMarkCommand([new(row.PackageId, row.ReviewKey)], "Portalda baktım"), "corr-o2", CancellationToken.None)).Value!.Marked);
+            Assert.DoesNotContain((await Page()).Items, x => x.OrderNumber == "IPN-O2-ORD");
+
+            // The refused draft is set aside (as RetireUnsentDraftAsync does) and a new invoice of the order is refused the same way.
+            Guid second;
+            await using (var db = fixture.CreateContext())
+            {
+                var old = await db.Invoices.SingleAsync(x => x.Id == first);
+                old.SequencePurpose = "REPLACED"; old.IdempotencyKey = $"replaced:{old.Id:N}"; old.Status = InvoiceStatus.CancelledLocal; old.Version++; old.UpdatedAt = DateTimeOffset.UtcNow;
+                await db.SaveChangesAsync();
+                var copy = await db.Invoices.AsNoTracking().SingleAsync(x => x.Id == first);
+                second = Guid.CreateVersion7();
+                copy.Id = second; copy.SequencePurpose = "SALE"; copy.IdempotencyKey = $"ipn:{Guid.NewGuid():N}"; copy.Status = InvoiceStatus.Ready; copy.LastErrorCode = null; copy.Version = 1;
+                copy.CreatedAt = DateTimeOffset.UtcNow; copy.UpdatedAt = copy.CreatedAt;
+                db.Invoices.Add(copy);
+                await db.SaveChangesAsync();
+            }
+            await MoveAsync(second, invoice => { invoice.Status = InvoiceStatus.Rejected; invoice.LastErrorCode = "EFATURAM_REQUEST_REJECTED"; });
+
+            var back = Assert.Single((await Page()).Items, x => x.OrderNumber == "IPN-O2-ORD");
+            Assert.Equal(("creation-refused", (InvoiceReviewMarkView?)null), (back.ReviewReason, back.ReviewMark));
+            Assert.Equal(second, back.InvoiceId);
+            Assert.DoesNotContain((await Page("REVIEW_MARKED")).Items, x => x.OrderNumber == "IPN-O2-ORD");
+            await using var check = fixture.CreateContext();
+            Assert.False(await check.InvoiceReviewMarks.AnyAsync(x => x.TenantId == seed.TenantId));
+            Assert.Equal(1, await check.AuditLogs.CountAsync(x => x.TenantId == seed.TenantId && x.Action == InvoiceProblemNotices.MarkExpiredAction));
+        }
+        finally
+        {
+            await DeleteAsync(seed.TenantId);
+        }
+    }
+
+    // Scan 1 Dec 2026 O-3: a package or status movement that does not change "this order needs no invoice" touches no mark and
+    // raises no notice; a real move does (to "needs an invoice": a new occurrence; back: the open notice closes).
+    [PostgreSqlFact]
+    public async Task OnlyARealMoveOfTheOrdersClassificationActsOnAStoppedInvoice()
+    {
+        var seed = await SeedAsync("IPN-O3", InvoiceStatus.Completed);
+        try
+        {
+            var invoiceId = await AddOrderAsync(seed, "IPN-O3-ORD", InvoiceStatus.Ready, null, null, returnInvoiceId: true);
+            Guid orderId, packageId;
+            await using (var db = fixture.CreateContext())
+            {
+                var invoice = await db.Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId);
+                (orderId, packageId) = (invoice.OrderId, invoice.PackageId!.Value);
+                db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, OrderId = orderId, ExternalLineId = "IPN-O3-line", Sku = "SKU-O3", Barcode = "BAR-O3", TitleSnapshot = "Ürün", OrderedQuantity = 1, ShippedQuantity = 1, UnitPrice = 120m, VatRate = 20m, SourceSnapshotJson = "{}", RawStatus = "Delivered", Version = 1 });
+                await db.SaveChangesAsync();
+            }
+            // Stopped as "cancelled" while the order needs its invoice (a stale read): announced once, as any refusal.
+            await MoveAsync(invoiceId, invoice => { invoice.PackageId = null; invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceNoInvoiceDuePolicy.CancelledCode; });
+            async Task<List<PanelNotification>> Mine() => (await NoticesAsync(seed.TenantId)).Where(x => x.ClientKey.Contains(invoiceId.ToString("N"))).ToList();
+            Assert.Single(await Mine());
+            async Task<InvoiceWorkspacePageView> Review()
+            {
+                await using var read = fixture.CreateContext();
+                return await Billing(read).WorkspacePageAsync(seed.TenantId, new InvoiceWorkspacePageQuery(PageNumber: 1, PageSize: 50, Tab: "REVIEW"), CancellationToken.None);
+            }
+            var row = Assert.Single((await Review()).Items, x => x.OrderNumber == "IPN-O3-ORD");
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, (await Billing(db).MarkReviewedAsync(seed.TenantId, Guid.CreateVersion7(), new InvoiceReviewMarkCommand([new(row.PackageId, row.ReviewKey)], null), "corr-o3", CancellationToken.None)).Value!.Marked);
+
+            async Task MovePackage(ShipmentPackageStatus status)
+            {
+                await using var db = fixture.CreateContext();
+                var package = await db.ShipmentPackages.SingleAsync(x => x.Id == packageId);
+                package.Status = status; package.RawStatus = status.ToString(); package.UpdatedAt = DateTimeOffset.UtcNow; package.Version++;
+                await db.SaveChangesAsync();
+            }
+            // Shipped → Delivered: the order still needs its invoice. Nothing moves: the mark holds, no second notice.
+            await MovePackage(ShipmentPackageStatus.Shipped);
+            await MovePackage(ShipmentPackageStatus.Delivered);
+            Assert.Equal(["INFO"], (await Mine()).Select(x => x.Severity));
+            Assert.DoesNotContain((await Review()).Items, x => x.OrderNumber == "IPN-O3-ORD");
+            await using (var check = fixture.CreateContext())
+                Assert.True(await check.InvoiceReviewMarks.AnyAsync(x => x.TenantId == seed.TenantId && x.InvoiceId == invoiceId));
+
+            // A real move to "no invoice needed" (the package is cancelled) and back (it returns): one new occurrence.
+            await MovePackage(ShipmentPackageStatus.Cancelled);
+            Assert.Single(await Mine());
+            await MovePackage(ShipmentPackageStatus.Delivered);
+            var notices = await Mine();
+            Assert.Equal(2, notices.Count);
+            Assert.Equal(PanelNotificationSeverities.Error, notices.Single(x => x.ClientKey.EndsWith(":2")).Severity);
+            Assert.Contains((await Review()).Items, x => x.OrderNumber == "IPN-O3-ORD" && x.ReviewMark is null);
+            // Back to "no invoice needed": the open notice closes as "Fatura Gerekmiyor"; a repeat changes nothing.
+            await MovePackage(ShipmentPackageStatus.Cancelled);
+            await MovePackage(ShipmentPackageStatus.Cancelled);
+            var closed = (await Mine()).Single(x => x.ClientKey.EndsWith(":2"));
+            Assert.Equal(("INFO", InvoiceProblemNotices.NoInvoiceDueClosedTitle), (closed.Severity, closed.Title));
+            Assert.Equal(2, (await Mine()).Count);
+        }
+        finally
+        {
+            await DeleteAsync(seed.TenantId);
+        }
+    }
+
     // Review 1 Dec 2026: Trendyol splits a package and the new one is not read yet, so the last check finds the order fully
     // cancelled and stops the approved invoice. That is silent only while the order still needs no invoice: once the new
     // package arrives the refusal is a problem again (a bell notice, and the row is back in İncelenecekler, out of
