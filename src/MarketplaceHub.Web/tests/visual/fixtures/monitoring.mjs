@@ -164,15 +164,22 @@ export const monitoring = [
 ]
 
 // Pazaryeri Karşılaştırması: the stock and the fields beside it (a chip per differing field).
-const comparisonRun = (id, platformCode, status, counts) => ({
+const comparisonRun = (id, platformCode, status, counts, extra = {}) => ({
   id, batchId: `batch-${id}`, connectionId: connectionIds[platformCode], connectionName: names[platformCode], platformCode, scope: 'ALL', scopeModelCount: 0, fields: ['STOCK', 'SALE_PRICE', 'TITLE'], status,
-  statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
+  statusLabel: { COMPLETED: 'Tamamlandı', RUNNING: 'Okunuyor', PENDING: 'Sırada', FAILED: 'Okunamadı', CANCELLED: 'Durduruldu' }[status], jobId: `job-${id}`, pagesRead: counts.pages, totalListings: counts.total ?? null,
   listingsRead: counts.read, same: counts.same ?? 0, different: counts.different ?? 0, unmatched: counts.unmatched ?? 0, missing: status === 'COMPLETED' ? counts.missing ?? 0 : null, unreadable: counts.unreadable ?? 0, skipped: counts.skipped ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0, notApproved: counts.notApproved ?? 0,
-  error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null
+  error: null, cancelRequested: false, createdAt: '2026-10-20T06:05:00Z', startedAt: '2026-10-20T06:05:04Z', completedAt: status === 'COMPLETED' ? '2026-10-20T06:07:41Z' : null,
+  rowsPurged: false, previous: null, retentionRunsKept: 5, retentionRowsKept: 2, ...extra
 })
+const previousOf = (id, createdAt, counts) => ({ id, createdAt, same: counts.same ?? 0, different: counts.different ?? 0, skipped: counts.skipped ?? 0, unmatched: counts.unmatched ?? 0, missing: counts.missing ?? 0, unreadable: counts.unreadable ?? 0, passiveOffer: counts.passive ?? 0, secondListing: counts.second ?? 0, notApproved: counts.notApproved ?? 0 })
+const trendyolBefore = { pages: 11, read: 3104, same: 3626, different: 52, skipped: 1, unmatched: 204, missing: 2, passive: 49, second: 198 }
 const comparisonRuns = [
-  comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 3672, different: 6, skipped: 1, unmatched: 202, missing: 2, unreadable: 0, passive: 49, second: 198 }),
-  comparisonRun('cmp-ty-old', 'TRENDYOL', 'RUNNING', { pages: 4, total: 1013, read: 1180 })
+  comparisonRun('cmp-ty', 'TRENDYOL', 'COMPLETED', { pages: 11, total: 1013, read: 3104, same: 3672, different: 6, skipped: 1, unmatched: 202, missing: 2, unreadable: 0, passive: 49, second: 198 }, { previous: previousOf('cmp-ty-1', '2026-10-19T06:05:00Z', trendyolBefore) }),
+  comparisonRun('cmp-hb', 'HEPSIBURADA', 'COMPLETED', { pages: 255, read: 3432, same: 2869, different: 254, skipped: 46, unmatched: 254, missing: 3, unreadable: 0 }, { createdAt: '2026-10-20T06:04:00Z' }),
+  comparisonRun('cmp-ptt', 'PTTAVM', 'COMPLETED', { pages: 16, read: 1598, same: 19, different: 1, unmatched: 1, missing: 3000, unreadable: 1577 }, { createdAt: '2026-10-20T06:03:00Z', error: 'Sonuç güvenilir değil: bağlı 3.020 varyantın yalnız 20 tanesi okumada bulundu (%1). Eşleştirme ya da okuma hatası olabilir; "Pazaryerinde Yok" satırlarını bu yüzden düzeltmeyin.' }),
+  comparisonRun('cmp-n11', 'N11', 'RUNNING', { pages: 80, read: 800 }, { createdAt: '2026-10-20T06:06:00Z' }),
+  comparisonRun('cmp-ty-1', 'TRENDYOL', 'COMPLETED', trendyolBefore, { createdAt: '2026-10-19T06:05:00Z' }),
+  comparisonRun('cmp-ty-2', 'TRENDYOL', 'COMPLETED', trendyolBefore, { createdAt: '2026-10-18T06:05:00Z', rowsPurged: true })
 ]
 const comparisonOptions = Object.keys(names).map(code => ({ connectionId: connectionIds[code], connectionName: names[code], platformCode: code, running: false,
   fields: [{ field: 'STOCK', label: 'Stok', available: true, unavailableText: null }, { field: 'SALE_PRICE', label: 'Satış Fiyatı', available: true, unavailableText: null },
@@ -215,7 +222,7 @@ const modelGroup = (key, modelCode, brand, colours) => {
   const rows = colours.flatMap(colour => colour.rows)
   return { key, modelCode, brand, counts: tally(rows), panelTotal: sum(rows, 'panelValue'), marketplaceTotal: sum(rows, 'marketplaceValue'), hasDifference: colours.some(colour => colour.hasDifference), colours }
 }
-const black = [gRow(11, 'SAME', 'S', 3, 3), gRow(12, 'DIFFERENT', 'M', 0, 2), gRow(13, 'SECOND_LISTING', 'M', null, 0, { note: 'Aynı varyantın ikinci ilanı; asıl ilan: 8690010400112' }), gRow(14, 'DIFFERENT', 'L', 5, 4, { cells: [comparisonCell('STOCK', 'Stok', 'DIFFERENT', '5', '4'), comparisonCell('SALE_PRICE', 'Satış Fiyatı', 'DIFFERENT', '749.90', '699.90'), comparisonCell('TITLE', 'Ürün Adı', 'SAME', 'Keten Gömlek Elbise', 'Keten Gömlek Elbise')], differingFields: ['STOCK', 'SALE_PRICE'] })]
+const black = [gRow(11, 'SAME', 'S', 3, 3), gRow(12, 'DIFFERENT', 'M', 0, 2, { note: 'İlan pazaryerinde satışa kapalı: stok gönderimi satışı açmaz' }), gRow(13, 'SECOND_LISTING', 'M', null, 0, { note: 'Aynı varyantın ikinci ilanı; asıl ilan: 8690010400112' }), gRow(14, 'DIFFERENT', 'L', 5, 4, { cells: [comparisonCell('STOCK', 'Stok', 'DIFFERENT', '5', '4'), comparisonCell('SALE_PRICE', 'Satış Fiyatı', 'DIFFERENT', '749.90', '699.90'), comparisonCell('TITLE', 'Ürün Adı', 'SAME', 'Keten Gömlek Elbise', 'Keten Gömlek Elbise')], differingFields: ['STOCK', 'SALE_PRICE'] })]
 const red = [gRow(21, 'SAME', 'S', 2, 2, { colour: 'Kırmızı' }), gRow(22, 'PASSIVE_OFFER', 'M', 4, 1, { colour: 'Kırmızı', note: 'Paneldeki teklif pasif: stok gönderilmiyor' })]
 const calm = [gRow(31, 'SAME', 'S', 6, 6, { modelId: 'model-2', modelCode: 'RVN-ETK-0220', colour: 'Lacivert' }), gRow(32, 'SAME', 'M', 4, 4, { modelId: 'model-2', modelCode: 'RVN-ETK-0220', colour: 'Lacivert' })]
 const strays = [gRow(41, 'UNMATCHED', 'M', null, 1, { modelCode: 'TY-55120', colour: 'Bej', direction: 'MARKETPLACE_ON_SALE', note: 'Panelde eşleşen varyant yok', productId: null, variantId: null })]

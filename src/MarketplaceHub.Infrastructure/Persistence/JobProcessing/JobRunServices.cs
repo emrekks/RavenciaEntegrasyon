@@ -65,7 +65,7 @@ internal sealed class JobRunServices(
 
     private MarketplaceComparisonJob? marketplaceComparison;
 
-    public MarketplaceComparisonJob MarketplaceComparison => marketplaceComparison ??= new(db, products, timeProvider, run);
+    public MarketplaceComparisonJob MarketplaceComparison => marketplaceComparison ??= new(db, products, timeProvider, run, MarketplaceComparisonRetention.Read(configuration));
 
     private ExternalEffectReconcileService? externalEffectReconcile;
 

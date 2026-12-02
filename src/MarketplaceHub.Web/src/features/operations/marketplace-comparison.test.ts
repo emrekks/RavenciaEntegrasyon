@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
-  type ComparisonOption
+  allGroupsOpen, cellText, deltaText, figureSlots, latestPerConnection, retentionText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
+  type ComparisonOption, type ComparisonRun
 } from './marketplace-comparison'
 import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
 
@@ -67,6 +67,33 @@ describe('marketplace comparison', () => {
   it('offers only the marketplaces with a field to compare and no run under way', () => {
     const option = (id: string, available: boolean, running = false): ComparisonOption => ({ connectionId: id, connectionName: id, platformCode: 'TRENDYOL', running, fields: [{ field: 'STOCK', label: 'Stok', available, unavailableText: null }] })
     expect(startableConnections([option('a', true), option('b', false), option('c', true, true)]).map(x => x.connectionId)).toEqual(['a'])
+  })
+
+  it('shows one card per marketplace, its newest run, with the change against the previous comparable run', () => {
+    const run = (id: string, connectionId: string, createdAt: string) => ({ id, connectionId, createdAt }) as ComparisonRun
+    const cards = latestPerConnection([run('a1', 'ty', '2026-12-01T10:00:00Z'), run('b1', 'hb', '2026-12-02T09:00:00Z'), run('a2', 'ty', '2026-12-02T10:00:00Z'), run('a0', 'ty', '2026-11-30T10:00:00Z')])
+    expect(cards.map(card => `${card.run.id}:${card.history.map(entry => entry.id).join('+')}`)).toEqual(['a2:a1+a0', 'b1:'])
+    const figures = { same: 2915, different: 208, skipped: 0, unmatched: 4, missing: 0, unreadable: 0, notApproved: 0, passiveOffer: 0, secondListing: 0 }
+    const previous = { id: 'p', createdAt: '2026-12-01T10:00:00Z', ...figures, same: 2869, different: 254 }
+    const slots = figureSlots({ ...figures, status: 'COMPLETED', previous })
+    expect(slots.map(slot => slot.label)).toEqual(['Farklı', 'Aynı', 'Gönderim Atlıyor', 'Eşleşmeyen', 'Pazaryerinde Yok', 'Okunamadı', 'Onaylanmamış', 'Pasif Teklif', 'İkinci İlan'])
+    expect([deltaText(slots[0].delta), slots[0].deltaTone, deltaText(slots[1].delta), slots[1].deltaTone]).toEqual(['▼46', 'success', '▲46', 'success'])
+    // Zeros are muted; no change figures without a comparable previous run, or while the run is not complete.
+    expect(slots[2].tone).toBe('muted')
+    expect(figureSlots({ ...figures, status: 'COMPLETED', previous: null }).every(slot => slot.delta == null)).toBe(true)
+    expect(figureSlots({ ...figures, status: 'RUNNING', previous }).every(slot => slot.delta == null)).toBe(true)
+    const bar = shareBar(figures)
+    expect(Math.round(bar.same + bar.different + bar.other)).toBe(100)
+    expect(retentionText({ retentionRunsKept: 5, retentionRowsKept: 2 })).toBe('Her pazaryeri için son 5 sonuç saklanır, ayrıntılar son 2 sonuçta tutulur.')
+  })
+
+  it('starts with every group closed and opens or closes them all at once', () => {
+    const sections = [{ group: { key: 'm:1' } }, { group: { key: 'm:2' } }]
+    // Nothing is open by default (owner, 2 Dec 2026: "Default kapalı gelsin"), a group with differences included.
+    expect(allGroupsOpen(sections, new Set())).toBe(false)
+    expect(allGroupsOpen(sections, new Set(['m:1']))).toBe(false)
+    expect(allGroupsOpen(sections, new Set(['m:1', 'm:2', 'other']))).toBe(true)
+    expect(allGroupsOpen([], new Set())).toBe(false)
   })
 
   it('opens from İşlem Takibi ?sekme=pazaryeri-karsilastirma', () => {
