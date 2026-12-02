@@ -36,12 +36,67 @@ public sealed partial class HepsiburadaHttpClient
         // reconciliation batch (500 lines, no price, by the owner's "fiyat değiştirilmez" rule) was refused whole with
         // "The element 'listing' has incomplete content. List of possible elements expected: 'Price'". The documented
         // stock-only upload (stock-uploads: hepsiburadaSku, merchantSku, availableStock; read back by its id) carries a
-        // request without prices instead, so no price is sent or changed. A request mixing lines with and without a price
-        // is refused here: a listing line never goes without its Price.
+        // request without prices instead, so no price is sent or changed. A request mixing both is split: the priced lines
+        // to the listing upload, the others to the stock upload, each tracked by its own id (LISTING_SPLIT:{listing}|{stock}).
         var kind = InventoryRequestKind(payloadJson);
-        if (kind == InventoryRequest.Mixed)
-            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_PRICE_INVENTORY_MIXED", "Hepsiburada fiyat/stok isteğinde fiyatlı ve fiyatsız satırlar bir arada; fiyatsız listing satırı gönderilmez.", HttpStatusCode.BadRequest);
-        var stockOnly = kind == InventoryRequest.StockOnly;
+        if (kind == InventoryRequest.Mixed) return await UploadSplitAsync(account, payloadJson, cancellationToken);
+        return await UploadOneAsync(account, payloadJson, kind == InventoryRequest.StockOnly, cancellationToken);
+    }
+
+    // A mixed request in two uploads. Both taken: one operation naming both ids. One half refused or unclear: the request
+    // reads as that half's outcome, and a retry sends both halves again. Sending the taken half again is harmless: its
+    // stock and price are absolute values (the same price that half already carried), so nothing is applied twice.
+    private async Task<AdapterResult<RemoteOperationRef>> UploadSplitAsync(HepsiburadaRequestContext account, string payloadJson, CancellationToken cancellationToken)
+    {
+        var (priced, stockOnly) = SplitByPrice(payloadJson);
+        var listing = await UploadOneAsync(account, priced, stockOnly: false, cancellationToken);
+        if (!listing.IsSuccess) return listing;
+        var stock = await UploadOneAsync(account, stockOnly, stockOnly: true, cancellationToken);
+        if (!stock.IsSuccess) return stock;
+        return AdapterResult<RemoteOperationRef>.Success(new($"{SplitUploadPrefix}{listing.Value!.ExternalOperationId}|{stock.Value!.ExternalOperationId}", "LISTING_SPLIT_UPLOAD", timeProvider.GetUtcNow()), stock.RateLimit ?? listing.RateLimit);
+    }
+
+    internal const string SplitUploadPrefix = "LISTING_SPLIT:";
+
+    // A split request is read from both uploads, each line's result from its own half. It is finished only when both are:
+    // either half still running keeps it waiting. Both refused whole: refused. One half failed: the other half's lines read
+    // as usual and the failed half's unnamed lines stay unconfirmed (UnconfirmedPart), so they go again with the next send.
+    private async Task<AdapterResult<RemoteOperationStatus>> GetSplitOperationAsync(HepsiburadaRequestContext account, string externalOperationId, CancellationToken cancellationToken)
+    {
+        var parts = externalOperationId[SplitUploadPrefix.Length..].Split('|');
+        static bool PricedHalf(string id) => id.StartsWith("LISTING_INVENTORY:", StringComparison.Ordinal) || id.StartsWith(InventoryVerifiedPrefix, StringComparison.Ordinal);
+        static bool StockHalf(string id) => id.StartsWith(StockUploadPrefix, StringComparison.Ordinal) || id.StartsWith(InventoryVerifiedPrefix, StringComparison.Ordinal);
+        if (parts.Length != 2 || !PricedHalf(parts[0]) || !StockHalf(parts[1]))
+            return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada bölünmüş yükleme numarası geçersiz.", HttpStatusCode.BadRequest);
+        var priced = await GetOperationAsync(account, parts[0], cancellationToken);
+        if (!priced.IsSuccess) return priced;
+        var stock = await GetOperationAsync(account, parts[1], cancellationToken);
+        if (!stock.IsSuccess) return stock;
+        var rateLimit = stock.RateLimit ?? priced.RateLimit;
+        var (pricedStatus, stockStatus) = (priced.Value!, stock.Value!);
+        if (pricedStatus.Status == "IN_PROGRESS" || stockStatus.Status == "IN_PROGRESS")
+            return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "IN_PROGRESS", []), rateLimit);
+        static bool Failed(RemoteOperationStatus half) => half.Status == "REJECTED" || half.UnlistedLinesUnconfirmed;
+        if (pricedStatus.Status == "REJECTED" && stockStatus.Status == "REJECTED")
+            return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "REJECTED", []), rateLimit);
+        var lines = pricedStatus.Lines.Concat(stockStatus.Lines).ToList();
+        var bothFailed = Failed(pricedStatus) && Failed(stockStatus);
+        var failedPart = bothFailed ? null : Failed(pricedStatus) ? RemoteOperationParts.Priced : Failed(stockStatus) ? RemoteOperationParts.StockOnly : null;
+        return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", lines, UnlistedLinesUnconfirmed: bothFailed, UnconfirmedPart: failedPart), rateLimit);
+    }
+
+    // The priced lines and the price-less lines of a mixed request, each a payload of its own (same merchantId).
+    internal static (string Priced, string StockOnly) SplitByPrice(string payloadJson)
+    {
+        using var document = JsonDocument.Parse(payloadJson);
+        var merchantId = document.RootElement.GetProperty("merchantId").GetString();
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToList();
+        string Payload(IEnumerable<JsonElement> lines) => JsonSerializer.Serialize(new { merchantId, items = lines.Select(line => JsonSerializer.Deserialize<JsonElement>(line.GetRawText())) });
+        return (Payload(items.Where(item => item.TryGetProperty("price", out _))), Payload(items.Where(item => !item.TryGetProperty("price", out _))));
+    }
+
+    private async Task<AdapterResult<RemoteOperationRef>> UploadOneAsync(HepsiburadaRequestContext account, string payloadJson, bool stockOnly, CancellationToken cancellationToken)
+    {
         using var content = stockOnly
             ? new StringContent(BuildStockUploadJson(payloadJson), Encoding.UTF8, "application/json")
             : new StringContent(BuildInventoryUploadXml(payloadJson), Encoding.UTF8, "application/xml");

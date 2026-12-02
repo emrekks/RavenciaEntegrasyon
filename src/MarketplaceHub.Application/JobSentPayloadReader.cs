@@ -82,6 +82,8 @@ public static class JobSentPayloadReader
     // "LISTING_INVENTORY:123" (Hepsiburada) and "t:123" (PTT AVM) carry the marketplace's id after the prefix.
     private static string OperationId(string value)
     {
+        if (value.StartsWith("LISTING_SPLIT:", StringComparison.Ordinal))
+            return string.Join(" + ", value["LISTING_SPLIT:".Length..].Split('|').Select(part => part[(part.IndexOf(':') + 1)..]));
         if (value.StartsWith("LISTING_INVENTORY:", StringComparison.Ordinal)) return value["LISTING_INVENTORY:".Length..];
         if (value.StartsWith("LISTING_STOCK:", StringComparison.Ordinal)) return value["LISTING_STOCK:".Length..];
         if (value.StartsWith("t:", StringComparison.Ordinal)) return value[2..];

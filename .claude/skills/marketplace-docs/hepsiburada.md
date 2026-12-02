@@ -398,8 +398,15 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   errors[] {elementNo, hepsiburadaSku, merchantSku, errors[]}}` (offline :4747, :5121-5312, schemas :6906-6940). Either
   SKU alone is accepted (:3811).
 - Since then (`HepsiburadaHttpClient.UploadInventoryAsync`): a request whose lines carry no price goes to stock-uploads
-  (`LISTING_STOCK:{id}`, read back like the listing upload); a priced request keeps inventory-uploads; a request mixing
-  both is refused before sending, so no listing line goes without its Price and no price is sent in a stock-only send.
+  (`LISTING_STOCK:{id}`, read back like the listing upload); a priced request keeps inventory-uploads; no listing line
+  goes without its Price and no price is sent in a stock-only send.
+- A request mixing both is split (2 Dec 2026): priced lines to inventory-uploads, the others to stock-uploads, op id
+  `LISTING_SPLIT:{listing op}|{stock op}`. The poll reads both: either running → waiting; both refused whole → REJECTED;
+  one half failed → the other half's lines read as usual and the failed half's unnamed lines stay unconfirmed
+  (`RemoteOperationStatus.UnconfirmedPart`; a line belongs to the stock half when it was sent without a price). A half
+  whose send fails fails the request and the retry sends both halves again: harmless, both carry absolute values (the
+  same price), at the cost of one more upload against the daily/pending upload limits. Jobs with a single
+  `LISTING_INVENTORY:`/`LISTING_STOCK:` id are read as before.
 
 ## Product update result (ticket-api status, 1 Dec 2026)
 - `GET /ticket-api/api/integrator/status/{trackingId}?version=1&page&size` ("Ürün Güncelleme Talep Durumu Sorgulama",

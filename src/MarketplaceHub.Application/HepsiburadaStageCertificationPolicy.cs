@@ -63,7 +63,10 @@ public static class HepsiburadaStageCertificationPolicy
                 if (!string.Equals(property.Name, "ExternalOperationId", StringComparison.OrdinalIgnoreCase) || property.Value.ValueKind != JsonValueKind.String) continue;
                 var value = property.Value.GetString()?.Trim();
                 if (string.IsNullOrEmpty(value)) return null;
-                if (value.StartsWith(InventoryUploadPrefix, StringComparison.Ordinal)) value = value[InventoryUploadPrefix.Length..];
+                // A split Hepsiburada request ("LISTING_SPLIT:{listing}|{stock}") shows both upload ids.
+                if (value.StartsWith("LISTING_SPLIT:", StringComparison.Ordinal))
+                    value = string.Join(" + ", value["LISTING_SPLIT:".Length..].Split('|').Select(part => part[(part.IndexOf(':') + 1)..]));
+                else if (value.StartsWith(InventoryUploadPrefix, StringComparison.Ordinal)) value = value[InventoryUploadPrefix.Length..];
                 else if (value.StartsWith("LISTING_STOCK:", StringComparison.Ordinal)) value = value["LISTING_STOCK:".Length..];
                 else if (value.StartsWith(ProductUpdatePrefix, StringComparison.Ordinal)) value = value[ProductUpdatePrefix.Length..];
                 // PTT AVM tracking ids ("t:{trackingId}"); Pazarama batches ("b:{batchId}:{count}:{lines}") show their batch

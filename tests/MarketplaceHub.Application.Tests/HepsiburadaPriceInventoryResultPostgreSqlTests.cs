@@ -69,6 +69,26 @@ public sealed class HepsiburadaPriceInventoryResultPostgreSqlTests(PostgreSqlTen
         Assert.Equal("hash-2", offers.Single(x => x.Id == seed.Lines[1].OfferId).LastPriceHash);
     }
 
+    // A split request (priced line to the listing upload, price-less line to the stock upload) whose stock half failed: the
+    // priced line its own half finished is recorded as sent; the stock half's line stays unconfirmed and goes again.
+    [PostgreSqlFact]
+    public async Task A_split_request_whose_stock_half_failed_records_the_priced_half_alone()
+    {
+        var seed = await Seed();
+        seed = seed with { Lines = [seed.Lines[0], seed.Lines[1] with { PriceOmitted = true }] };
+
+        var result = await Poll(seed, new RemoteOperationStatus("LISTING_SPLIT:LISTING_INVENTORY:71|LISTING_STOCK:72", "COMPLETED", [], UnconfirmedPart: RemoteOperationParts.StockOnly));
+
+        Assert.NotEqual(JobCompletionKind.Succeeded, result.Kind);
+        await using var check = fixture.CreateContext();
+        var offers = await Offers(check, seed);
+        var priced = offers.Single(x => x.Id == seed.Lines[0].OfferId);
+        Assert.Equal("hash-1", priced.LastPriceHash);
+        Assert.NotNull(priced.LastStockProjectionVersion);
+        Assert.Null(offers.Single(x => x.Id == seed.Lines[1].OfferId).LastStockProjectionVersion);
+        Assert.True(await check.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "PRICE_INVENTORY_UPLOAD_FAILED"));
+    }
+
     // ADAPTOR-DIGER-1 (16 Nov 2026): a Shopify send cut off part-way names the lines it never sent (NOT_SENT) and the line
     // whose price went before its stock write failed (SHOPIFY_PRICE_ONLY_APPLIED). Neither is a refusal: no issue, the job
     // ends with a note; the unsent line's marks stay, the price-only line moves its price mark alone.
