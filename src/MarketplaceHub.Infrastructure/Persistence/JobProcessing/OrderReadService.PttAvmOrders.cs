@@ -94,7 +94,13 @@ internal sealed partial class OrderReadService
                 new OrderPollWindow(new DateTimeOffset(windowStart, PttAvmOrderHistoryPolicy.TurkeyOffset), new DateTimeOffset(windowEnd, PttAvmOrderHistoryPolicy.TurkeyOffset)),
                 new(null, 0),
                 cancellationToken);
-            if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
+            if (!result.IsSuccess)
+            {
+                TrackResultFailure(result.Error);
+                // The orders earlier windows refused are not lost with the failure (review 2 Dec 2026).
+                await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, CancellationToken.None);
+                throw JobProcessingException.FromAdapter(result.Error!);
+            }
             // Scan 2 Dec 2026, SF-2: an order the mapper refused (no transaction date, no usable line) joins the re-read
             // list like every other marketplace's; recording the issue alone left it behind the two-day read for good.
             await IngestOrderPageAsync(tenantId, connectionId, result.Value!, "pttavm-order-contract", cancellationToken);
