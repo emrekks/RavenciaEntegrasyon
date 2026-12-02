@@ -404,9 +404,11 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   `LISTING_SPLIT:{listing op}|{stock op}`. The poll reads both: either running → waiting; both refused whole → REJECTED;
   one half failed → the other half's lines read as usual and the failed half's unnamed lines stay unconfirmed
   (`RemoteOperationStatus.UnconfirmedPart`; a line belongs to the stock half when it was sent without a price). The
-  listing half failing at its send, or the stock half ending unclear (network, 5xx, no upload id), fails the request and
+  listing half failing at its send, or the stock half ending unclear (network, 5xx, no upload id), rate-limited (429, the
+  panel's open circuit) or refused for credentials, fails the request and
   the retry sends both halves again: harmless, both carry absolute values (the same price), at the cost of one more
-  upload against the daily/pending upload limits. The stock half refused for good after the listing half was taken
+  upload against the daily/pending upload limits. The stock half refused for good (validation, conflict, not found,
+  unsupported) after the listing half was taken
   (scan of 2 Dec 2026, FS-3): the op id names it `LISTING_SPLIT:{listing op}|LISTING_STOCK_REFUSED:{code}`, the listing
   lines are read and recorded as usual and only the stock half's lines are logged failed (sent again next time). Jobs with a single
   `LISTING_INVENTORY:`/`LISTING_STOCK:` id are read as before.
