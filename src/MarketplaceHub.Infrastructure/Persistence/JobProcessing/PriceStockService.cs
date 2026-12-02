@@ -317,8 +317,10 @@ internal sealed partial class PriceStockService(
                 continue;
             }
             // A Hepsiburada upload that failed as a whole proves nothing of the lines it leaves out: they are not recorded
-            // as sent, so the same values go again with the next send.
-            if (!found.Found && operation.Value.UnlistedLinesUnconfirmed)
+            // as sent, so the same values go again with the next send. A split request judges each line by its own half
+            // (a line went to the listing upload when it carried a price, to the stock upload when it did not).
+            var halfUnconfirmed = operation.Value.UnconfirmedPart == (line.PriceOmitted ? RemoteOperationParts.StockOnly : RemoteOperationParts.Priced);
+            if (!found.Found && (operation.Value.UnlistedLinesUnconfirmed || halfUnconfirmed))
             {
                 failed++;
                 var unconfirmed = $"Pazar yeri fiyat-stok yüklemesi başarısız döndü ve {line.Barcode} için satır sonucu vermedi; gönderilmiş sayılmadı.";

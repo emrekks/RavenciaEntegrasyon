@@ -129,9 +129,26 @@ public sealed partial class HepsiburadaHttpClient
             return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada trackingId geçersiz.", HttpStatusCode.BadRequest);
 
         var isProductUpdate = externalOperationId.StartsWith("PRODUCT_UPDATE:", StringComparison.Ordinal);
+        if (externalOperationId.StartsWith(SplitUploadPrefix, StringComparison.Ordinal)) return await GetSplitOperationAsync(account, externalOperationId, cancellationToken);
         // An inventory upload whose outcome the listing read already confirmed line by line: complete, nothing refused.
         if (externalOperationId.StartsWith(InventoryVerifiedPrefix, StringComparison.Ordinal))
             return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", []), null);
+        // A stock-only upload (stock-uploads) is read back by its own status call (StockUploadResultRepresentation: status,
+        // errors[] {merchantSku, hepsiburadaSku, errors[]}), the same reading as the listing upload.
+        if (externalOperationId.StartsWith(StockUploadPrefix, StringComparison.Ordinal))
+        {
+            var stockUploadId = externalOperationId[StockUploadPrefix.Length..];
+            if (string.IsNullOrWhiteSpace(stockUploadId) || stockUploadId.Length > 200)
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_STOCK_UPLOAD_ID_INVALID", "Hepsiburada stok yükleme numarası geçersiz.", HttpStatusCode.BadRequest);
+            var stockResponse = await SendAsync(account, account.ListingBaseAddress, HttpMethod.Get, StockUploadStatus(account, stockUploadId), cancellationToken);
+            using var stockResponseDocument = stockResponse.Value;
+            if (!stockResponse.IsSuccess) return AdapterResult<RemoteOperationStatus>.Failure(stockResponse.Error!, stockResponse.RateLimit);
+            try { return AdapterResult<RemoteOperationStatus>.Success(HepsiburadaJsonMapper.InventoryUploadStatus(stockResponse.Value!.RootElement, stockUploadId, StockUploadPrefix), stockResponse.RateLimit); }
+            catch (JsonException)
+            {
+                return Failure<RemoteOperationStatus>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_STOCK_UPLOAD_STATUS_CONTRACT_INVALID", "Hepsiburada stok güncelleme durumu beklenen sözleşmeyle eşleşmiyor.", HttpStatusCode.BadGateway);
+            }
+        }
         if (externalOperationId.StartsWith(ShippingInfoUploadPrefix, StringComparison.Ordinal))
         {
             var shippingUploadId = externalOperationId[ShippingInfoUploadPrefix.Length..];

@@ -335,6 +335,155 @@ public sealed class HepsiburadaContractTests
         Assert.Single(handler.Requests);
     }
 
+    // Live 2 Dec 2026 09:12 UTC: the stock-only full reconciliation batch went to inventory-uploads without Price and was
+    // refused whole ("The element 'listing' has incomplete content ... expected: 'Price'"). A request without prices goes to
+    // the documented stock-uploads (JSON: hepsiburadaSku, merchantSku, availableStock) and is read back by its id; no price
+    // is sent. Synthetic values.
+    [Fact]
+    public async Task AStockOnlyRequestGoesToTheStockUpload_WithoutAnyPrice()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"0f8fad5b-d9cb-469f-a165-70867728950e"}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","status":"Done","total":2,"errors":[]}""") });
+        var client = Client(handler);
+
+        var sent = await client.UploadInventoryAsync(Account(), TwoLines, CancellationToken.None);
+
+        Assert.True(sent.IsSuccess, sent.Error?.SafeMessage);
+        Assert.Equal("LISTING_STOCK:0f8fad5b-d9cb-469f-a165-70867728950e", sent.Value!.ExternalOperationId);
+        var post = handler.Requests[0];
+        Assert.Equal("https://listing.example/listings/merchantid/m-1/stock-uploads", post.Uri.AbsoluteUri);
+        Assert.Equal("application/json", post.ContentType);
+        Assert.Equal("""[{"hepsiburadaSku":"HBCV0000001","merchantSku":"SKU-1","availableStock":4},{"hepsiburadaSku":"HBCV0000002","merchantSku":"SKU-2","availableStock":0}]""", post.Body);
+        Assert.DoesNotContain("rice", post.Body!, StringComparison.Ordinal);
+
+        var settled = await client.GetOperationAsync(Account(), sent.Value.ExternalOperationId, CancellationToken.None);
+        Assert.Equal("https://listing.example/listings/merchantid/m-1/stock-uploads/id/0f8fad5b-d9cb-469f-a165-70867728950e", handler.Requests[1].Uri.AbsoluteUri);
+        Assert.Equal(("COMPLETED", 0), (settled.Value!.Status, settled.Value.Lines.Count));
+    }
+
+    // A request with prices keeps the listing upload, and every listing line carries its Price.
+    [Fact]
+    public async Task APricedRequestKeepsTheListingUploadWithAPriceOnEveryLine()
+    {
+        const string priced = """{"merchantId":"m-1","items":[{"merchantSku":"SKU-1","hepsiburadaSku":"HBCV0000001","availableStock":4,"price":129.9},{"merchantSku":"SKU-2","hepsiburadaSku":"HBCV0000002","price":99.5}]}""";
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"8c5b0d6e-2f1a-4b7e-9d3c-1a2b3c4d5e6f"}""") });
+
+        var sent = await Client(handler).UploadInventoryAsync(Account(), priced, CancellationToken.None);
+
+        Assert.Equal("LISTING_INVENTORY:8c5b0d6e-2f1a-4b7e-9d3c-1a2b3c4d5e6f", sent.Value!.ExternalOperationId);
+        var body = System.Xml.Linq.XDocument.Parse(handler.Requests[0].Body!);
+        Assert.All(body.Root!.Elements("listing"), listing => Assert.NotNull(listing.Element("Price")));
+        Assert.EndsWith("/inventory-uploads", handler.Requests[0].Uri.AbsolutePath, StringComparison.Ordinal);
+    }
+
+    // A request mixing lines with and without a price is split: the priced lines go to the listing upload (XML, Price on
+    // every line), the others to the stock upload (JSON, no price). Both ids are kept; each line is read from its own
+    // upload, and the request is finished only when both are. Synthetic values.
+    private const string Mixed = """{"merchantId":"m-1","items":[{"merchantSku":"SKU-1","hepsiburadaSku":"HBCV0000001","availableStock":4,"price":129.9},{"merchantSku":"SKU-2","hepsiburadaSku":"HBCV0000002","availableStock":1}]}""";
+    private const string ListingId = "8c5b0d6e-2f1a-4b7e-9d3c-1a2b3c4d5e6f";
+    private const string StockId = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+    [Fact]
+    public async Task AMixedRequestIsSplitIntoTheListingAndTheStockUpload_AndEachLineIsReadFromItsOwnUpload()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}"}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{StockId}}"}""") },
+            // First poll: the listing upload is done (SKU-1 refused), the stock upload still running.
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}","status":"Done","errors":[{"merchantSku":"SKU-1","errors":["Fiyat aralık dışında"]}]}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{StockId}}","status":"InProgress","errors":[]}""") },
+            // Second poll: both done.
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}","status":"Done","errors":[{"merchantSku":"SKU-1","errors":["Fiyat aralık dışında"]}]}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{StockId}}","status":"Done","errors":[]}""") });
+        var client = Client(handler);
+
+        var sent = await client.UploadInventoryAsync(Account(), Mixed, CancellationToken.None);
+
+        Assert.True(sent.IsSuccess, sent.Error?.SafeMessage);
+        Assert.Equal($"LISTING_SPLIT:LISTING_INVENTORY:{ListingId}|LISTING_STOCK:{StockId}", sent.Value!.ExternalOperationId);
+        var listing = handler.Requests[0];
+        Assert.EndsWith("/inventory-uploads", listing.Uri.AbsolutePath, StringComparison.Ordinal);
+        var listings = System.Xml.Linq.XDocument.Parse(listing.Body!).Root!.Elements("listing").ToList();
+        Assert.Single(listings);
+        Assert.NotNull(listings[0].Element("Price"));
+        Assert.Contains("SKU-1", listing.Body!, StringComparison.Ordinal);
+        Assert.DoesNotContain("SKU-2", listing.Body!, StringComparison.Ordinal);
+        var stock = handler.Requests[1];
+        Assert.Equal("https://listing.example/listings/merchantid/m-1/stock-uploads", stock.Uri.AbsoluteUri);
+        Assert.Equal("""[{"hepsiburadaSku":"HBCV0000002","merchantSku":"SKU-2","availableStock":1}]""", stock.Body);
+
+        var waiting = await client.GetOperationAsync(Account(), sent.Value.ExternalOperationId, CancellationToken.None);
+        Assert.Equal("IN_PROGRESS", waiting.Value!.Status);
+        Assert.EndsWith($"/inventory-uploads/id/{ListingId}", handler.Requests[2].Uri.AbsolutePath, StringComparison.Ordinal);
+        Assert.EndsWith($"/stock-uploads/id/{StockId}", handler.Requests[3].Uri.AbsolutePath, StringComparison.Ordinal);
+
+        var settled = await client.GetOperationAsync(Account(), sent.Value.ExternalOperationId, CancellationToken.None);
+        Assert.Equal(("COMPLETED", false, (string?)null), (settled.Value!.Status, settled.Value.UnlistedLinesUnconfirmed, settled.Value.UnconfirmedPart));
+        Assert.Equal(sent.Value.ExternalOperationId, settled.Value.ExternalOperationId);
+        Assert.Equal("SKU-1", Assert.Single(settled.Value.Lines).ExternalKey);
+    }
+
+    // One half refused whole does not lose the other half's result: its refused line is kept and only the failed half's
+    // lines stay unconfirmed. Both halves refused whole: the request is refused.
+    [Fact]
+    public async Task AHalfRefusedWholeKeepsTheOtherHalfsResult()
+    {
+        var operationId = $"LISTING_SPLIT:LISTING_INVENTORY:{ListingId}|LISTING_STOCK:{StockId}";
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}","status":"Done","errors":[{"merchantSku":"SKU-1","errors":["Fiyat aralık dışında"]}]}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{StockId}}","status":"Failed","errors":[]}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}","status":"Failed","errors":[]}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{StockId}}","status":"Failed","errors":[]}""") });
+        var client = Client(handler);
+
+        var oneHalf = await client.GetOperationAsync(Account(), operationId, CancellationToken.None);
+
+        Assert.Equal(("COMPLETED", false, RemoteOperationParts.StockOnly), (oneHalf.Value!.Status, oneHalf.Value.UnlistedLinesUnconfirmed, oneHalf.Value.UnconfirmedPart));
+        Assert.Equal("SKU-1", Assert.Single(oneHalf.Value.Lines).ExternalKey);
+
+        var both = await client.GetOperationAsync(Account(), operationId, CancellationToken.None);
+        Assert.Equal("REJECTED", both.Value!.Status);
+    }
+
+    // A half whose send fails after the other half was taken: the request reads as that failure, and the retry sends both
+    // halves again with the same absolute values (the priced half the same price), so the taken half is not changed twice.
+    [Fact]
+    public async Task AFailedHalfFailsTheRequest_AndTheRetrySendsTheSameValuesAgain()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}"}""") },
+            new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = Json("""{"message":"Geçersiz istek"}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"11111111-2222-4333-8444-555555555555"}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{StockId}}"}""") });
+        var client = Client(handler);
+
+        var failed = await client.UploadInventoryAsync(Account(), Mixed, CancellationToken.None);
+
+        Assert.False(failed.IsSuccess);
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.EndsWith("/stock-uploads", handler.Requests[1].Uri.AbsolutePath, StringComparison.Ordinal);
+
+        var retried = await client.UploadInventoryAsync(Account(), Mixed, CancellationToken.None);
+
+        Assert.True(retried.IsSuccess, retried.Error?.SafeMessage);
+        Assert.Equal($"LISTING_SPLIT:LISTING_INVENTORY:11111111-2222-4333-8444-555555555555|LISTING_STOCK:{StockId}", retried.Value!.ExternalOperationId);
+        Assert.Equal(handler.Requests[0].Body, handler.Requests[2].Body);
+        Assert.Equal(handler.Requests[1].Body, handler.Requests[3].Body);
+    }
+
+    // Jobs sent before the split keep their single id and are read as before.
+    [Fact]
+    public async Task ASingleIdJobFromBeforeTheSplitIsReadAsBefore()
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}","status":"Done","errors":[]}""") });
+
+        var settled = await Client(handler).GetOperationAsync(Account(), $"LISTING_INVENTORY:{ListingId}", CancellationToken.None);
+
+        Assert.Equal(("COMPLETED", $"LISTING_INVENTORY:{ListingId}"), (settled.Value!.Status, settled.Value.ExternalOperationId));
+        Assert.Single(handler.Requests);
+    }
+
     private static HepsiburadaHttpClient Client(Script handler) => Client(new Factory(handler));
 
     private static HepsiburadaHttpClient Client(Factory factory) => new(
@@ -345,7 +494,7 @@ public sealed class HepsiburadaContractTests
         new Uri("https://oms.example/"), new Uri("https://listing.example/"), "integrator", "fixture-key")
     { IntegratorName = "ravencia_tests/1.0" };
 
-    private sealed record Recorded(HttpMethod Method, Uri Uri, string[] Accept);
+    private sealed record Recorded(HttpMethod Method, Uri Uri, string[] Accept, string? Body = null, string? ContentType = null);
 
     private sealed class Script(params HttpResponseMessage[] responses) : HttpMessageHandler
     {
@@ -354,7 +503,7 @@ public sealed class HepsiburadaContractTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests.Add(new(request.Method, request.RequestUri!, request.Headers.Accept.Select(value => value.MediaType ?? "").ToArray()));
+            Requests.Add(new(request.Method, request.RequestUri!, request.Headers.Accept.Select(value => value.MediaType ?? "").ToArray(), request.Content?.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult(), request.Content?.Headers.ContentType?.MediaType));
             if (next >= responses.Length) throw new InvalidOperationException($"Unexpected request {request.Method} {request.RequestUri}");
             return Task.FromResult(responses[next++]);
         }

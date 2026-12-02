@@ -16,7 +16,8 @@
     "UnlistedLinesUnconfirmed": false,
     "IssueCode": null,
     "IssueSummary": null,
-    "ReportedItemCount": 1
+    "ReportedItemCount": 1,
+    "UnconfirmedPart": null
   },
   "partial": {
     "ExternalOperationId": "00000000-0000-4000-8000-00000000b001-1762300800",
@@ -47,6 +48,7 @@
     "UnlistedLinesUnconfirmed": false,
     "IssueCode": null,
     "IssueSummary": null,
-    "ReportedItemCount": 3
+    "ReportedItemCount": 3,
+    "UnconfirmedPart": null
   }
 }

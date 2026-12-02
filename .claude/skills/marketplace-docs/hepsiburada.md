@@ -386,6 +386,28 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   nothing taken, no resend, no listing read) carrying Hepsiburada's error texts (SKU, code, message; up to 5 distinct).
   An empty `errors` list still goes to the read-back. The error texts themselves were not stored before this change.
 
+## Stock-only sends: stock-uploads (2 Dec 2026)
+- The listing upload (`inventory-uploads`, XML) requires `Price` on every listing ("ProductName, ShippingProfileName ve
+  MaximumPurchasableQuantity haricindeki tüm bilgilerin gönderilmesi zorunludur", offline :3806). Live 2 Dec 09:12 UTC
+  the stock-only full reconciliation batch (500 lines, price held by the owner's rule) was refused whole: "The element
+  'listing' has incomplete content. List of possible elements expected: 'Price'." Every other Hepsiburada send carried a
+  price (send log, 7 days: ORDER 47, MANUAL_STOCK 23, RECONCILE 18, STOCK_CHANGE 9 lines, all priced).
+- Hepsiburada documents a stock-only upload: POST `listings/merchantid/{m}/stock-uploads` with a JSON array of
+  `StockUploadRequestModel {hepsiburadaSku, merchantSku, availableStock (required), maximumPurchasableQuantity}` →
+  `{id}`; status GET `.../stock-uploads/id/{id}` → `StockUploadResultRepresentation {id, status, createdAt, total,
+  errors[] {elementNo, hepsiburadaSku, merchantSku, errors[]}}` (offline :4747, :5121-5312, schemas :6906-6940). Either
+  SKU alone is accepted (:3811).
+- Since then (`HepsiburadaHttpClient.UploadInventoryAsync`): a request whose lines carry no price goes to stock-uploads
+  (`LISTING_STOCK:{id}`, read back like the listing upload); a priced request keeps inventory-uploads; no listing line
+  goes without its Price and no price is sent in a stock-only send.
+- A request mixing both is split (2 Dec 2026): priced lines to inventory-uploads, the others to stock-uploads, op id
+  `LISTING_SPLIT:{listing op}|{stock op}`. The poll reads both: either running → waiting; both refused whole → REJECTED;
+  one half failed → the other half's lines read as usual and the failed half's unnamed lines stay unconfirmed
+  (`RemoteOperationStatus.UnconfirmedPart`; a line belongs to the stock half when it was sent without a price). A half
+  whose send fails fails the request and the retry sends both halves again: harmless, both carry absolute values (the
+  same price), at the cost of one more upload against the daily/pending upload limits. Jobs with a single
+  `LISTING_INVENTORY:`/`LISTING_STOCK:` id are read as before.
+
 ## Product update result (ticket-api status, 1 Dec 2026)
 - `GET /ticket-api/api/integrator/status/{trackingId}?version=1&page&size` ("Ürün Güncelleme Talep Durumu Sorgulama",
   operationId getTicketProductsStatusByTrackingId, offline `hepsiburada-api-son.md` :2912) answers

@@ -42,5 +42,6 @@
   "UnlistedLinesUnconfirmed": false,
   "IssueCode": null,
   "IssueSummary": null,
-  "ReportedItemCount": null
+  "ReportedItemCount": null,
+  "UnconfirmedPart": null
 }

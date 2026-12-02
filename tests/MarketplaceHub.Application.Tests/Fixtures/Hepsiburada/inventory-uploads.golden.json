@@ -8,7 +8,8 @@
       "UnlistedLinesUnconfirmed": false,
       "IssueCode": null,
       "IssueSummary": null,
-      "ReportedItemCount": null
+      "ReportedItemCount": null,
+      "UnconfirmedPart": null
     },
     "completedPartly": {
       "ExternalOperationId": "LISTING_INVENTORY:71",
@@ -27,7 +28,8 @@
       "UnlistedLinesUnconfirmed": false,
       "IssueCode": null,
       "IssueSummary": null,
-      "ReportedItemCount": null
+      "ReportedItemCount": null,
+      "UnconfirmedPart": null
     },
     "failedWhole": {
       "ExternalOperationId": "LISTING_INVENTORY:71",
@@ -36,7 +38,8 @@
       "UnlistedLinesUnconfirmed": false,
       "IssueCode": null,
       "IssueSummary": null,
-      "ReportedItemCount": null
+      "ReportedItemCount": null,
+      "UnconfirmedPart": null
     },
     "unknownStatus": {
       "Refused": "JsonException",

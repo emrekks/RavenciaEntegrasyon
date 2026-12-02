@@ -478,7 +478,15 @@ public sealed record RemoteOperationLine(string ExternalKey, bool Succeeded, str
 // leaves out was not shown to be applied. IssueCode/IssueSummary: the lines went through, but something the job must
 // show did not (Shopify: pictures that did not arrive). ReportedItemCount: how many items the marketplace says the
 // batch holds (Trendyol itemCount), when it says so; more than the lines listed means the answer is not complete yet.
-public sealed record RemoteOperationStatus(string ExternalOperationId, string Status, IReadOnlyList<RemoteOperationLine> Lines, bool UnlistedLinesUnconfirmed = false, string? IssueCode = null, string? IssueSummary = null, int? ReportedItemCount = null);
+// UnconfirmedPart: a split Hepsiburada request (priced lines in the listing upload, the others in the stock upload) whose
+// one half failed: the lines of that half it leaves out are unconfirmed, those of the other half read as usual.
+public sealed record RemoteOperationStatus(string ExternalOperationId, string Status, IReadOnlyList<RemoteOperationLine> Lines, bool UnlistedLinesUnconfirmed = false, string? IssueCode = null, string? IssueSummary = null, int? ReportedItemCount = null, string? UnconfirmedPart = null);
+
+public static class RemoteOperationParts
+{
+    public const string Priced = "PRICED";
+    public const string StockOnly = "STOCK_ONLY";
+}
 public sealed record ProductPublication(Guid ProductId, string PayloadHash, string PayloadJson);
 public sealed record ProductPublicationJobPayload(Guid JobId, Guid ProductId, Guid ProfileId, string Phase, string PayloadHash, string PayloadJson, string? ExternalOperationId, DateTimeOffset? SubmittedAt);
 // NotSentVariantIds: the card's variants the update behind this check left out (ProductUpdateJobPayload); the check does
