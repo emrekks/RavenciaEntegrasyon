@@ -581,6 +581,57 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
         }
     }
 
+    // Scan 2 Dec 2026, SF-6: an uncertain n11 delivery whose automatic resends are used up (or whose invoice is past the
+    // 14-day window) was dropped by the recovery before its exhausted check, so the invoice waited with no try left and
+    // no bell. It goes to review like every other exhausted recovery, and no job is queued.
+    [PostgreSqlFact]
+    public async Task DueScan_AnExhaustedUncertainN11DeliveryGoesToReview()
+    {
+        var seed = NewSeed("audit-uncertain-exhausted");
+        seed.Marketplace.PlatformCode = "N11";
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.MarketplacePending);
+        invoice.IssuedAt = fixture.Now.AddDays(-20);
+        var state = NewConfirmedDeliveryState(seed, invoice);
+        state.Status = "UNKNOWN";
+        state.ExternalReference = null;
+        state.CompletedAt = null;
+        state.UpdatedAt = fixture.Now.AddMinutes(-3);
+        var asset = NewFileAsset(seed.Tenant.Id);
+        var document = new InvoiceDocument
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seed.Tenant.Id,
+            InvoiceId = invoice.Id,
+            DocumentType = "PDF",
+            FileAssetId = asset.Id,
+            Sha256 = asset.Sha256,
+            PermanentUrl = "https://documents.example.test/invoice.pdf",
+            CreatedAt = fixture.Now
+        };
+        await SeedAsync(seed, db => { db.Invoices.Add(invoice); db.MarketplaceDeliveryStates.Add(state); db.FileAssets.Add(asset); db.InvoiceDocuments.Add(document); });
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var processor = NewProcessor(db, null, new Dictionary<string, string?>
+                {
+                    ["FeatureFlags:ExternalWrites"] = "true",
+                    ["FeatureFlags:InvoiceMarketplaceDeliveryWrites"] = "true"
+                });
+                Assert.True((await processor.ProcessAsync(seed.Tenant.Id, null, InvoicingJobTypes.InvoiceDueScan, "{}", "audit-uncertain-exhausted", CancellationToken.None)).Succeeded);
+            }
+            await using var verification = fixture.CreateContext();
+            Assert.Equal(0, await verification.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.MarketplaceDelivery));
+            var reviewed = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted), (reviewed.Status, reviewed.LastErrorCode));
+            Assert.Equal("UNKNOWN", (await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(item => item.Id == state.Id)).Status);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // Owner decision 7 Nov 2026: a delivery job that still waits is closed when its invoice went to review or was
     // cancelled, or its delivery was confirmed, instead of waiting until someone looks. A running one is left alone.
     [PostgreSqlFact]

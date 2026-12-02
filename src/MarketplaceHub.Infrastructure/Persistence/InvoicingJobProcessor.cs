@@ -1781,9 +1781,14 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                     throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_RESULT_UNKNOWN", "Tek seferlik fatura gönderiminin sonucu kesinleşmedi; aynı dış işlem körlemesine tekrarlanmadı.", result.Error.RemoteRequestId ?? state.ExternalIdempotencyKey));
                 // n11, Pazarama, PTT AVM: the uncertain delivery goes to the automatic retry schedule (report item 11);
                 // the five-minute recovery brings it back to SettleUncertainDeliveryAsync when it is due.
+                // With its resends used up or the invoice past the 14-day window, no automatic try follows: the recovery
+                // puts the invoice in review (scan 2 Dec 2026, SF-6), and the note says so.
                 if (InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(platformCode))
-                    throw new JobProcessingException(JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode,
-                        "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı."));
+                    throw new JobProcessingException(InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(invoice.DeliveryRetryAttempts, state.UpdatedAt, invoice.IssuedAt ?? invoice.CreatedAt, state.UpdatedAt) == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Exhausted
+                        ? JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendExhaustedCode,
+                            "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik deneme hakkı veya süresi bittiği için yeniden gönderilmeyecek, fatura incelemeye alınacak. Pazaryeri panelini kontrol edip Tekrar Gönder ile gönderebilirsiniz.")
+                        : JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode,
+                            "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı."));
                 throw new JobProcessingException(JobExecutionResult.Retry("DELIVERY_RESULT_UNKNOWN", "Pazaryerindeki fatura durumu okunana kadar yeniden denenecek; her denemeden önce sipariş durumu doğrulanır.", TimeSpan.FromMinutes(2), result.Error.RemoteRequestId ?? state.ExternalIdempotencyKey));
             }
 
@@ -2509,15 +2514,22 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                                 }).ToListAsync(cancellationToken);
         // An uncertain delivery on n11, Pazarama or PTT AVM is queued only when its resend is due (report item 11), so the
         // recovery does not add a job every five minutes that would only wait, nor any once the resends are used up.
-        candidates = candidates.Where(candidate => candidate.StateStatus != "UNKNOWN"
-            || !InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(candidate.PlatformCode)
-            || candidate.StateErrorCode == InvoiceDeliveryAutoRetryPolicy.OwnerRetryCode
-            || InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(candidate.DeliveryRetryAttempts, candidate.StateUpdatedAt, candidate.IssuedAt, now) == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Now).ToList();
+        // Once those resends are used up (or the 14-day window has passed) the invoice goes to review like every other
+        // exhausted recovery below; it used to wait silently with no try left and no bell (scan 2 Dec 2026, SF-6).
+        var exhaustedRecoveries = new HashSet<Guid>();
+        candidates = candidates.Where(candidate =>
+        {
+            if (candidate.StateStatus != "UNKNOWN"
+                || !InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(candidate.PlatformCode)
+                || candidate.StateErrorCode == InvoiceDeliveryAutoRetryPolicy.OwnerRetryCode) return true;
+            var due = InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(candidate.DeliveryRetryAttempts, candidate.StateUpdatedAt, candidate.IssuedAt, now);
+            if (due == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Exhausted) exhaustedRecoveries.Add(candidate.Id);
+            return due == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Now;
+        }).ToList();
         // Every other recovery is an automatic attempt, on every marketplace (scan 13 Nov 2026): Trendyol and Shopify used
         // to be queued every five minutes for as long as the delivery stayed open. Each waits for its backoff, and once the
         // attempts or the 14-day window are used up the invoice goes to review, where only the owner's "Tekrar Gönder"
         // sends it. The uncertain resend above keeps its own count in the delivery job.
-        var exhaustedRecoveries = new HashSet<Guid>();
         candidates = candidates.Where(candidate =>
         {
             if (UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode)) return true;
