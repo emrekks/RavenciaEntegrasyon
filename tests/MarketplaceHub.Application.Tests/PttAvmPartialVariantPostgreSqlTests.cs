@@ -617,7 +617,8 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
     [PostgreSqlFact]
     public async Task AnUnsafeFindingBesideAnUnconfirmedLine_KeepsBoth()
     {
-        var seeded = await SeedAsync("both-reviews", secondModel: true);
+        var seeded = await SeedAsync("both-reviews", WithState(new(ExcludedProducts: [Model2])), secondModel: true);
+        // The second model is off the partial path, so the partial product is the first one whatever order the products come in.
         // PTT AVM's tracking answer names the partial model only; the second model's line stays unconfirmed.
         var port = new PttPort(Shop(Before), Shop(After with { Quantity = 4m })) { Answered = [Model] };
 
