@@ -16,7 +16,7 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
-    private const string Previous = "20261201193736_InvoiceReturnMoves";
+    private const string Previous = "20261201233252_MarketplaceComparisonRowsPurged";
 
     private Tenant NewTenant() => new() { Id = Guid.CreateVersion7(), Code = $"fsr-def-{Guid.NewGuid():N}"[..30], DisplayName = "fsr default", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = fixture.Now, UpdatedAt = fixture.Now, Version = 1 };
 
@@ -79,7 +79,7 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
             Assert.False(await ColumnExistsAsync("full_stock_reconcile_runs", "PriceMode"));
             Assert.False(await ColumnExistsAsync("full_stock_reconcile_schedules", "Minute"));
 
-            await MigrateAsync("20261201232043_FullStockReconcileDailyDefault");
+            await MigrateAsync("20261202005227_FullStockReconcileDailyDefault");
             var appliedAt = DateTimeOffset.UtcNow;
             await using (var db = fixture.CreateContext())
                 await db.Database.ExecuteSqlRawAsync(FullStockReconcileDailyDefault.InsertDefaults);
@@ -130,7 +130,7 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
         }
         finally
         {
-            await MigrateAsync("20261201232043_FullStockReconcileDailyDefault");
+            await MigrateAsync("20261202005227_FullStockReconcileDailyDefault");
             await using var db = fixture.CreateContext();
             await db.AuditLogs.Where(x => x.TenantId != null && tenants.Contains(x.TenantId.Value)).ExecuteDeleteAsync();
             await db.FullStockReconcileSchedules.Where(x => tenants.Contains(x.TenantId)).ExecuteDeleteAsync();

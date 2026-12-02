@@ -1992,9 +1992,18 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("NeverSentCount")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("PaceHalved")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PauseReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("PausedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("PausedSeconds")
+                        .HasColumnType("integer");
 
                     b.Property<int>("PlannedCount")
                         .HasColumnType("integer");
@@ -2002,6 +2011,23 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<string>("PlannedJson")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("PriceHeldCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PriceHeldJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PriceHeldReason")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("PriceMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("STOCK");
 
                     b.Property<int>("ProcessedCount")
                         .HasColumnType("integer");
@@ -2086,8 +2112,18 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("Hour")
                         .HasColumnType("integer");
 
+                    b.Property<string>("LastSkipReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("LastSkippedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("LastStartedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Minute")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -2106,7 +2142,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.ToTable("full_stock_reconcile_schedules", "integration", t =>
                         {
-                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
+                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
                         });
                 });
 
