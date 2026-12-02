@@ -222,7 +222,10 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
 
         Assert.Equal("PRODUCT_BATCH_RESULT_EXPIRED", result.ErrorCode);
         Assert.DoesNotContain(port.Calls, call => call.StartsWith("products.Create", StringComparison.Ordinal));
-        Assert.Equal("APPROVAL_PENDING", (await run.ProfileAsync(card.Id)).ActualStatus);
+        // Review of 2 Dec 2026, item 5a: the card claims nothing; its result is unknown and being checked.
+        Assert.Equal(ProductBatchResultPolicy.ResultUnknownStatus, (await run.ProfileAsync(card.Id)).ActualStatus);
+        Assert.True(CatalogService.IsPlatformUpdateInProgress(ProductBatchResultPolicy.ResultUnknownStatus));
+        Assert.Contains("sonuç bilinmiyor", result.ErrorSummary, StringComparison.Ordinal);
         await using var check = fixture.CreateContext();
         var approval = await check.IntegrationJobs.SingleAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile);
         Assert.Equal(JobStatus.Pending, approval.Status);

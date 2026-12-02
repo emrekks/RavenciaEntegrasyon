@@ -1174,17 +1174,16 @@ internal sealed partial class ProductJobService
     // 2 Dec 2026, UK-4); the job stays in review with its code until a later success closes it (PublicationJobSupersession).
     private async Task<JobExecutionResult> ExpiredBatchResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, ProductPublicationJobPayload payload, string? platformCode, string correlationId, CancellationToken cancellationToken)
     {
-        var isHepsiburada = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
         var isShopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
         var listingVariantIds = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).Select(x => x.VariantId).ToListAsync(cancellationToken);
         var notSentByThisFile = await db.MarketplaceListingStates
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && listingVariantIds.Contains(x.VariantId) && x.PayloadHash != payload.PayloadHash)
             .Select(x => x.VariantId)
             .ToListAsync(cancellationToken);
-        // The card reads as a send whose answer the check still reads, as when the batch named none of the variants.
+        // The card claims nothing: its result is unknown until the check reads it (review of 2 Dec 2026, item 5a).
         if (!await AnotherSendOwnsProfile(tenantId, connectionId, profile.Id, payload.PayloadHash, cancellationToken))
         {
-            profile.ActualStatus = isHepsiburada ? "IMPORT_ACCEPTED" : "APPROVAL_PENDING";
+            profile.ActualStatus = ProductBatchResultPolicy.ResultUnknownStatus;
             profile.LastRejectionCode = null;
             profile.Version++;
         }
@@ -1192,7 +1191,7 @@ internal sealed partial class ProductJobService
         await EnsureApprovalReconciliationJob(tenantId, connectionId, payload.ProductId, profile.Id, payload.PayloadHash, correlationId, cancellationToken, payload.ExternalOperationId,
             isShopify ? ProductApprovalReconciliationPolicy.ShopifyFirstCheckDelay : null, notSentByThisFile.Count > 0 ? notSentByThisFile : null);
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.ManualReview("PRODUCT_BATCH_RESULT_EXPIRED", "Batch sonucu dört saatlik sorgulama penceresinde gelmedi; ürünlerin durumu onay kontrolünde pazaryerinden okunacak.", payload.ExternalOperationId);
+        return JobExecutionResult.ManualReview("PRODUCT_BATCH_RESULT_EXPIRED", "Pazaryeri gönderimin sonucunu dört saatte bildirmedi; sonuç bilinmiyor, onay kontrolü ürünlerin durumunu pazaryerinden okuyor.", payload.ExternalOperationId);
     }
 
     // " Reddedilen: SKU (reason); …" for the refused lines that carry a reason, cut to stay readable; empty without one.
