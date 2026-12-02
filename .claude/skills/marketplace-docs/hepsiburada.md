@@ -381,6 +381,11 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   when sent). All at the sent value: done (`LISTING_INVENTORY_VERIFIED:`, nothing to poll or resend). Otherwise it stays
   unknown, the answer's keys are named, and the absolute values go again (harmless).
 
+- Live 2 Dec 2026 01:20-01:32 UTC (worker log after the read-back above went live): the answer was `{"errors": [...]}`
+  with no upload id, a 2xx. That is a refusal; since then it is HEPSIBURADA_INVENTORY_UPLOAD_REFUSED (Validation:
+  nothing taken, no resend, no listing read) carrying Hepsiburada's error texts (SKU, code, message; up to 5 distinct).
+  An empty `errors` list still goes to the read-back. The error texts themselves were not stored before this change.
+
 ## Product update result (ticket-api status, 1 Dec 2026)
 - `GET /ticket-api/api/integrator/status/{trackingId}?version=1&page&size` ("Ürün Güncelleme Talep Durumu Sorgulama",
   operationId getTicketProductsStatusByTrackingId, offline `hepsiburada-api-son.md` :2912) answers
