@@ -40,7 +40,7 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             port.Answers["products.GetOperation"] = args =>
             {
                 var root = JsonNode.Parse(payloads[(string)args[0]!])!;
-                var keys = platform == "PTTAVM"
+                var keys = platform == "PTTAVM" && root is JsonArray
                     ? root.AsArray().Select(item => item!["Barcode"]?.GetValue<string>() ?? item!["barcode"]!.GetValue<string>()).ToList()
                     : root["items"]!.AsArray().Select(item => item!["barcode"]!.GetValue<string>()).ToList();
                 return AdapterResult<RemoteOperationStatus>.Success(new((string)args[0]!, "COMPLETED", keys.Select(key => new RemoteOperationLine(key, !RefuseAll, null, RefuseAll ? "REFUSED" : null, false)).ToList()));
