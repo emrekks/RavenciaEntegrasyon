@@ -173,7 +173,7 @@ internal sealed partial class ProductJobService
         }
 
         if (!string.Equals(payload.Phase, "POLL", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(payload.ExternalOperationId) || payload.SubmittedAt is null) return JobExecutionResult.Blocked("PRODUCT_PUBLICATION_PHASE_INVALID", "Yayın işi bilinmeyen bir fazda.");
-        if (timeProvider.GetUtcNow() - payload.SubmittedAt.Value > TimeSpan.FromHours(4)) return await MarkPublicationResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_BATCH_RESULT_EXPIRED", JobExecutionResult.ManualReview("PRODUCT_BATCH_RESULT_EXPIRED", "Batch sonucu dört saatlik sorgulama penceresinde tamamlanamadı.", payload.ExternalOperationId), cancellationToken, payload.PayloadHash);
+        if (timeProvider.GetUtcNow() - payload.SubmittedAt.Value > TimeSpan.FromHours(4)) return await ExpiredBatchResult(tenantId, connectionId, profile, payload, platformCode, correlationId, cancellationToken);
 
         TrackRequest();
         var operationResult = await products.GetOperationAsync(Context(tenantId, connectionId, correlationId, $"{job.EffectIdempotencyKey}:poll"), payload.ExternalOperationId, cancellationToken);
@@ -1166,6 +1166,33 @@ internal sealed partial class ProductJobService
             MaxAttempts = ProductApprovalReconcileMaxAttempts,
             CreatedAt = now
         }, JobDedupPolicy.ReuseAnyWithKey, cancellationToken);
+    }
+
+    // A batch whose result did not come in four hours was most likely processed: unknown stays unknown, so this send's
+    // variants become "result unknown" and the approval check reads their state from the marketplace (by barcode or stock
+    // code, a read only; nothing is created again). The card no longer waits in review until refreshed by hand (scan
+    // 2 Dec 2026, UK-4); the job stays in review with its code until a later success closes it (PublicationJobSupersession).
+    private async Task<JobExecutionResult> ExpiredBatchResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, ProductPublicationJobPayload payload, string? platformCode, string correlationId, CancellationToken cancellationToken)
+    {
+        var isHepsiburada = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
+        var isShopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
+        var listingVariantIds = await db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profile.Id).Select(x => x.VariantId).ToListAsync(cancellationToken);
+        var notSentByThisFile = await db.MarketplaceListingStates
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && listingVariantIds.Contains(x.VariantId) && x.PayloadHash != payload.PayloadHash)
+            .Select(x => x.VariantId)
+            .ToListAsync(cancellationToken);
+        // The card reads as a send whose answer the check still reads, as when the batch named none of the variants.
+        if (!await AnotherSendOwnsProfile(tenantId, connectionId, profile.Id, payload.PayloadHash, cancellationToken))
+        {
+            profile.ActualStatus = isHepsiburada ? "IMPORT_ACCEPTED" : "APPROVAL_PENDING";
+            profile.LastRejectionCode = null;
+            profile.Version++;
+        }
+        await SetListingStatus(tenantId, connectionId, profile.Id, ProductBatchResultPolicy.ResultUnknownStatus, null, cancellationToken, payload.PayloadHash);
+        await EnsureApprovalReconciliationJob(tenantId, connectionId, payload.ProductId, profile.Id, payload.PayloadHash, correlationId, cancellationToken, payload.ExternalOperationId,
+            isShopify ? ProductApprovalReconciliationPolicy.ShopifyFirstCheckDelay : null, notSentByThisFile.Count > 0 ? notSentByThisFile : null);
+        await db.SaveChangesAsync(cancellationToken);
+        return JobExecutionResult.ManualReview("PRODUCT_BATCH_RESULT_EXPIRED", "Batch sonucu dört saatlik sorgulama penceresinde gelmedi; ürünlerin durumu onay kontrolünde pazaryerinden okunacak.", payload.ExternalOperationId);
     }
 
     // " Reddedilen: SKU (reason); …" for the refused lines that carry a reason, cut to stay readable; empty without one.

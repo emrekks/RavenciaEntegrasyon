@@ -181,6 +181,33 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.NotEqual(JobStatus.Cancelled, approval.Status);
     }
 
+    // UK-4: a batch whose result did not come in four hours queues the approval check, which reads the products' state;
+    // nothing is created again and the card does not wait in review for a hand refresh.
+    [PostgreSqlFact]
+    public async Task UK4_AnExpiredBatchResultQueuesTheApprovalCheckWithoutSendingAgain()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        var queued = await run.PublishAsync(card.Id, "first");
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+        await run.StoreAsync(queued.Value, await run.RunAsync(queued.Value, Port("IN_PROGRESS")));
+        run.Clock.Advance(TimeSpan.FromHours(5));
+        var port = Port("IN_PROGRESS");
+
+        var result = await run.RunAsync(queued.Value, port);
+
+        Assert.Equal("PRODUCT_BATCH_RESULT_EXPIRED", result.ErrorCode);
+        Assert.DoesNotContain(port.Calls, call => call.StartsWith("products.Create", StringComparison.Ordinal));
+        Assert.Equal("APPROVAL_PENDING", (await run.ProfileAsync(card.Id)).ActualStatus);
+        await using var check = fixture.CreateContext();
+        var approval = await check.IntegrationJobs.SingleAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile);
+        Assert.Equal(JobStatus.Pending, approval.Status);
+        var profile = await run.ProfileAsync(card.Id);
+        Assert.All(await check.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).Select(x => x.ActualStatus).ToListAsync(),
+            status => Assert.Equal(ProductBatchResultPolicy.ResultUnknownStatus, status));
+    }
+
     // UK-1: an earlier send whose variants a newer send of the card took over leaves the card's status to the newer send.
     [PostgreSqlFact]
     public async Task UK1_AnEarlierSendsOutcomeDoesNotOverwriteTheNewerSendsCardStatus()
