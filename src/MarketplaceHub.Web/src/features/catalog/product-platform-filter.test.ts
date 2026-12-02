@@ -4,7 +4,7 @@ import { allPlatformsFilterGroup, productPlatformFilterGroups } from './product-
 describe('Tüm Platformlar status filter', () => {
   it('offers every state on any marketplace', () => {
     expect(allPlatformsFilterGroup.options.map(option => option.value)).toEqual(['ALL:ACTIVE', 'ALL:PARTIAL', 'ALL:APPROVAL', 'ALL:ERROR', 'ALL:PASSIVE', 'ALL:NOT_FOUND', 'ALL:OFF_SALE'])
-    expect(allPlatformsFilterGroup.options.find(option => option.value === 'ALL:ERROR')?.sub).toBe('Reddedilen veya hatalı varyant var (en az bir pazaryerinde)')
+    expect(allPlatformsFilterGroup.options.find(option => option.value === 'ALL:ERROR')?.sub).toBe('Reddedilen veya hatalı varyant var')
   })
 })
 
