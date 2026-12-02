@@ -328,6 +328,33 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // WA-3 (scan of 2 Dec 2026): a schedule that fails to start does not stop the pass. The next schedule still starts its
+    // run, the failed one keeps its slot due (tried again by the next pass) and says why on its flow row, and the failure
+    // still reaches the caller's log.
+    [PostgreSqlFact]
+    public async Task AScheduleThatFailsToStart_LeavesTheOthersToStart_AndSaysWhy()
+    {
+        var seed = await SeedAsync("TRENDYOL", false, ("N11", "ACTIVE", true));
+        var failing = Guid.CreateVersion7();
+        await using (var db = fixture.CreateContext())
+        {
+            db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = failing, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
+            db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Extra["N11"], Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => FullStockReconcileRuns.SweepAsync(db, SweepConfiguration(), Start.AddMinutes(1), CancellationToken.None,
+                (schedule, _) => schedule.Id == failing ? throw new InvalidOperationException("plan failed") : Task.CompletedTask));
+
+        await using var check = fixture.CreateContext();
+        Assert.True(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == seed.Extra["N11"]));
+        Assert.False(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == seed.Run.Connection.Id));
+        var failed = await check.FullStockReconcileSchedules.AsNoTracking().SingleAsync(x => x.Id == failing);
+        Assert.Null(failed.LastStartedAt);
+        Assert.StartsWith("Başlatılamadı", failed.LastSkipReason, StringComparison.Ordinal);
+    }
+
     // Switching the schedule on does not fire a slot that has already passed today.
     [PostgreSqlFact]
     public async Task EnablingTheSchedule_DoesNotFireAPastSlot()
