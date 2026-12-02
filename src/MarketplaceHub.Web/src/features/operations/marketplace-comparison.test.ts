@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  colourIsLevel, colourOpenKey, everythingOpen, cellText, deltaText, figureSlots, latestPerConnection, retentionText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
+  colourIsLevel, colourOpenKey, everythingOpen, netDifference, rowResultLabel, secondaryVariantCode, sharedProductTitle, cellText, deltaText, figureSlots, latestPerConnection, retentionText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
   type ComparisonColourGroup, type ComparisonOption, type ComparisonRun
 } from './marketplace-comparison'
 import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
@@ -101,6 +101,20 @@ describe('marketplace comparison', () => {
     expect(colourIsLevel(sections[1].group)).toBe(false)
     // The same colour key under two models stays apart.
     expect(colourOpenKey('m:1', 'a')).not.toBe(colourOpenKey('m:2', 'a'))
+  })
+
+  it('reads a price-only difference as Fiyat Farkı, the model name once, and a stock code only when it adds something', () => {
+    const cell = (field: string) => ({ field, outcome: 'DIFFERENT' }) as never
+    expect(rowResultLabel({ outcome: 'DIFFERENT', direction: null, cells: [cell('SALE_PRICE'), cell('LIST_PRICE')] })).toBe('Fiyat Farkı')
+    expect(rowResultLabel({ outcome: 'DIFFERENT', direction: null, cells: [cell('SALE_PRICE'), cell('TITLE')] })).toBe('Farklı')
+    expect(rowResultLabel({ outcome: 'DIFFERENT', direction: 'MARKETPLACE_HIGHER', cells: [cell('STOCK'), cell('SALE_PRICE')] })).toBe('Pazaryeri Fazla')
+    expect(rowResultLabel({ outcome: 'DIFFERENT', direction: null, cells: [] })).toBe('Farklı')
+    expect(sharedProductTitle([{ title: 'A' }, { title: 'A' }])).toBe('A')
+    expect(sharedProductTitle([{ title: 'A' }, { title: 'B' }])).toBeNull()
+    expect(sharedProductTitle([{ title: 'A' }, { title: null }])).toBeNull()
+    expect(secondaryVariantCode({ sku: 'X1', externalCode: null, barcode: 'X1' })).toBeNull()
+    expect(secondaryVariantCode({ sku: 'X1', externalCode: null, barcode: '869' })).toBe('X1')
+    expect([netDifference(30, 45), netDifference(null, 4), netDifference(5, 5)]).toEqual([15, null, 0])
   })
 
   it('opens from İşlem Takibi ?sekme=pazaryeri-karsilastirma', () => {

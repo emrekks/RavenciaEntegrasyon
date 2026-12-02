@@ -18,8 +18,8 @@ afterEach(() => { act(() => root.unmount()); container.remove(); document.body.i
 async function settle() { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
 
 const counts = { different: 1, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, same: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
-const row = (id: string, size: string) => ({ id, size, sku: `SKU-${id}`, externalCode: null, barcode: `869${id}`, outcome: 'DIFFERENT', direction: 'MARKETPLACE_HIGHER', panelValue: '1', marketplaceValue: '2', difference: 1, cells: [], note: null })
-const colour = (key: string, name: string, ids: string[]) => ({ key, colour: name, title: null, counts, panelTotal: 1, marketplaceTotal: 2, rows: ids.map(id => row(id, `B${id}`)) })
+const row = (id: string, size: string) => ({ id, size, sku: id === '2' ? `869${id}` : `SKU-${id}`, externalCode: null, barcode: `869${id}`, outcome: 'DIFFERENT', direction: 'MARKETPLACE_HIGHER', panelValue: '1', marketplaceValue: '2', difference: 1, cells: [], note: null })
+const colour = (key: string, name: string, ids: string[], title: string | null = 'Kadın Bluz') => ({ key, colour: name, title, counts, panelTotal: 1, marketplaceTotal: 2, rows: ids.map(id => row(id, `B${id}`)) })
 const model = (key: string, colours: ReturnType<typeof colour>[]) => ({ key, modelCode: key, brand: null, counts, panelTotal: 1, marketplaceTotal: 2, hasDifference: true, colours })
 const groups = { models: [model('MZ1', [colour('siyah', 'Siyah', ['1', '2']), colour('beyaz', 'Beyaz', ['3'])]), model('MZ2', [colour('mavi', 'Mavi', ['4'])])], unmatched: [], rowCount: 4, truncated: false }
 const run = { id: 'run-1', connectionId: 'c1', connectionName: 'Mağaza', platformCode: 'HEPSIBURADA', status: 'COMPLETED', statusLabel: 'Tamamlandı', fields: ['STOCK'], createdAt: '2026-12-02T08:00:00Z', pagesRead: 1, listingsRead: 4, scope: 'ALL', scopeModelCount: 0, rowsPurged: false, previous: null, error: null, cancelRequested: false, same: 0, different: 4, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
@@ -71,5 +71,20 @@ describe('Pazaryeri Karşılaştırması colour groups', () => {
     expect(sizes()).toEqual(['B1', 'B2', 'B3', 'B4'])
     await click(container.querySelector('.mpc-open-all')!)
     expect(container.querySelectorAll('tr.mpc-colour-head')).toHaveLength(0)
+  })
+
+  it('names the product once in the model header, drops a stock code equal to the barcode, and puts the totals in the number columns', async () => {
+    await openResult()
+    // The row is the toggle: a click on a total cell opens the model too.
+    await click(container.querySelector('tr.mpc-model-head .mpc-total-cell')!)
+    expect(container.querySelector('tr.mpc-model-head .mpc-model-title')?.textContent).toBe('Kadın Bluz')
+    expect(container.querySelector('tr.mpc-colour-head .mpc-colour-name')?.textContent).toBe('Siyah')
+    const head = container.querySelector('tr.mpc-model-head')!
+    expect(Array.from(head.querySelectorAll('td.mpc-total-cell')).map(cell => cell.textContent)).toEqual(['1', '2', '+1'])
+    await click(colourToggles()[0])
+    const variants = Array.from(container.querySelectorAll('tr.mpc-row .mpc-variant'))
+    expect(variants[0].querySelector('small')?.textContent).toBe('SKU-1')
+    expect(variants[1].querySelector('small')).toBeNull()
+    expect(container.querySelector('thead th:nth-last-child(2)')?.textContent).toBe('Farklı Alanlar (Panel → Pazaryeri)')
   })
 })

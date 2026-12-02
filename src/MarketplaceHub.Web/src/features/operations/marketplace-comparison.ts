@@ -149,6 +149,35 @@ export function outcomeShortLabel(outcome: string, direction: string | null | un
   return ({ SAME: 'Aynı', UNREADABLE: 'Okunamadı', UNMATCHED: 'Panelde Eşleşme Yok', MISSING: 'Pazaryerinde Yok', PASSIVE_OFFER: 'Pasif Teklif', SECOND_LISTING: 'İkinci İlan', NOT_APPROVED: 'Onaylanmamış' } as Record<string, string>)[outcome] ?? outcome
 }
 
+const priceFields = new Set(['SALE_PRICE', 'LIST_PRICE'])
+
+/** The badge of a row: a row that differs only in its prices reads "Fiyat Farkı" instead of "Farklı" (presentation only:
+ *  the filters, the counts and the Excel text keep the outcome's own words). */
+export function rowResultLabel(row: Pick<ComparisonRow, 'outcome' | 'direction' | 'cells'>): string {
+  if (row.outcome === 'DIFFERENT' && !row.direction) {
+    const differing = (row.cells ?? []).filter(cell => cell.outcome === 'DIFFERENT')
+    if (differing.length > 0 && differing.every(cell => priceFields.has(cell.field))) return 'Fiyat Farkı'
+  }
+  return outcomeShortLabel(row.outcome, row.direction)
+}
+
+/** The product name that belongs to the model header: the one name its colours share (null when they differ or none). */
+export function sharedProductTitle(colours: ReadonlyArray<Pick<ComparisonColourGroup, 'title'>>): string | null {
+  const first = colours[0]?.title
+  return first && colours.every(colour => colour.title === first) ? first : null
+}
+
+/** The stock code under a size only when it says something the Barkod column does not. */
+export function secondaryVariantCode(row: Pick<ComparisonRow, 'sku' | 'externalCode' | 'barcode'>): string | null {
+  const code = row.sku ?? row.externalCode ?? null
+  return code && code !== row.barcode ? code : null
+}
+
+/** A header row's net stock difference (marketplace minus panel) for its Fark column; null when the panel side is unknown. */
+export function netDifference(panelTotal: number | null | undefined, marketplaceTotal: number | null | undefined): number | null {
+  return panelTotal == null || marketplaceTotal == null ? null : marketplaceTotal - panelTotal
+}
+
 /** A count, or "—" when it was not computed. */
 export function countText(value: number | null | undefined): string {
   return value == null ? '—' : count(value)
