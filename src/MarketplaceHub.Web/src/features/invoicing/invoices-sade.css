@@ -395,3 +395,20 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-order > input.invoice-reference-select { left: 12px; }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > .invoice-reference-order > :not(input) { margin-left: 28px; }
 }
+
+/* Owner, 2 Dec 2026: the return chip (Tam/Kısmi İptal, Tam/Kısmi İade) is red and sits under the ring, so the ring and its
+   "Fatura Bekliyor" heading stay where they are in a row without a chip: the ring takes the middle row, the chip the one
+   below it (a cell with other notes keeps its stacked layout). */
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-status > small.invoice-return-chip { color: var(--rv-color-danger); }
+@media (min-width: 1025px) {
+  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-status:has(> .invoice-return-chip):not(:has(> small:not(.invoice-return-chip))) { grid-template-rows: minmax(0, 1fr) max-content minmax(0, 1fr); align-content: stretch; }
+  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-status:has(> .invoice-return-chip):not(:has(> small:not(.invoice-return-chip))) > .status-ring { grid-row: 2; }
+  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-status:has(> .invoice-return-chip):not(:has(> small:not(.invoice-return-chip))) > .invoice-return-chip { grid-row: 3; align-self: start; }
+}
+/* A filtered head ("Fatura Durumu" with its funnel) never loses the start of its label: when label and funnel do not fit
+   they start at the cell's left edge instead of overflowing it on both sides. */
+@media (min-width: 1025px) {
+  :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > .order-column-filter { justify-content: safe center !important; }
+  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > .order-column-filter > .order-column-filter-label { flex: 0 0 auto; overflow: visible; text-overflow: clip; }
+  .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > .order-column-filter > .invoice-column-pop { flex: 0 0 auto; }
+}
