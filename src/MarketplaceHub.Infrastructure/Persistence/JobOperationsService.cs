@@ -1303,7 +1303,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         failure?.WaitingChecks ?? 0,
         Math.Max(1, x.MaxAttempts - x.WaitingChecks),
         x.Status is JobStatus.Pending or JobStatus.RetryScheduled && JobWaitingPolicy.IsWaitingCode(x.LastErrorCode),
-        PayloadResource(x.PayloadJson));
+        JobResource(x));
 
     internal const string OwnerAcceptedCode = "OWNER_ACCEPTED";
 
@@ -1396,6 +1396,15 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             _ => "Ravencia",
         };
     }
+
+    // What tells two jobs of one type apart: a round of "Tam Stok ve Fiyat Uzlaştırma" from the stock retry pass (both
+    // STOCK_RECONCILIATION, the key says which), else the payload's list.
+    internal const string FullStockRoundResource = "FULL_STOCK_RECONCILE";
+
+    private static string? JobResource(IntegrationJob job) =>
+        job.JobType == MarketplaceJobTypes.StockReconciliation && job.JobDedupKey.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal)
+            ? FullStockRoundResource
+            : PayloadResource(job.PayloadJson);
 
     // The list the job works on (a reference sync reads CATEGORIES, BRANDS or CATEGORY_ATTRIBUTES), which tells two jobs of one type apart.
     private static string? PayloadResource(string payloadJson)

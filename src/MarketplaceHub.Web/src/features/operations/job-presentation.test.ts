@@ -10,6 +10,12 @@ describe('job presentation', () => {
     expect(jobSubtitle('INVOICE_SUBMIT')).toBe('Yazma · Fatura Oluşturma')
   })
 
+  it('tells the stock retry pass from a round of the full stock and price reconciliation', () => {
+    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol')).toBe('Trendyol Stok ve Fiyat Yeniden Deneme')
+    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol', 'FULL_STOCK_RECONCILE')).toBe('Trendyol Tam Stok ve Fiyat Uzlaştırma Turu')
+    expect(jobPresentation('STOCK_RECONCILIATION', 'FULL_STOCK_RECONCILE').direction).toBe(jobPresentation('STOCK_RECONCILIATION').direction)
+  })
+
   it('takes the platform of the connection for shared types and leaves the panel own work without one', () => {
     expect(jobTitle('ORDER_STATUS_SYNC', 'Shopify')).toBe('Shopify Açık Sipariş Durumları')
     expect(jobTitle('IMPORT_APPLY', 'Ravencia')).toBe('Dosya İçe Aktarma')

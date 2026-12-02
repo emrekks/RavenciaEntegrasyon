@@ -54,7 +54,7 @@ const catalogue: Record<string, JobPresentation> = {
   LISTING_LOOKUP: job('Varyant Arama', 'product', READ, 'Varyant Pazaryerinde Aranıyor', 'Görülmeyen ya da stok gönderiminde tanınmayan varyantlar barkodla aranır; pazaryeri yok derse Bulunamadı olarak işaretlenir.'),
   PRICE_INVENTORY_SYNC: job('Fiyat ve Stok Gönderimi', 'price', SEND, 'Fiyat ve Stok Gönderme', 'Güncel fiyat ve stok bilgileri platforma iletilir. Dış yazma kapalıysa gönderim yapılmaz.'),
   STOCK_PROJECTION_DISPATCH: job('Stok Gönderim Hazırlığı', 'price', PANEL, 'Stok Gönderim Hazırlığı', 'Stok değişiklikleri gönderilmek üzere sıraya alınır. Bu adım platforma veri göndermez; gönderimi ayrı bir Fiyat ve Stok Gönderme işi yapar.'),
-  STOCK_RECONCILIATION: job('Stok Uzlaştırması', 'price', PANEL, 'Stok Uzlaştırması', 'Paneldeki stok, platforma en son gönderilen değerlerle karşılaştırılır; fark varsa yeni gönderim hazırlanır.'),
+  STOCK_RECONCILIATION: job('Stok ve Fiyat Yeniden Deneme', 'price', PANEL, 'Stok ve Fiyat Yeniden Deneme', 'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatlar yeniden gönderilmek üzere hazırlanır; ilk kez gidecek fiyat gönderilmez. Pazaryerinden okuma yapılmaz.'),
   RETURN_SYNC: returnSync, HEPSIBURADA_RETURN_SYNC: returnSync,
   RETURN_STATUS_SYNC: job('Açık İade Durumları', 'return', READ, 'Açık İade Durumu Kontrolü', 'Sonuçlanmamış iade taleplerinin güncel durumu platformdan okunarak panelde güncellenir.'),
   RETURN_RECONCILIATION: job('İade Uzlaştırması', 'return', READ, 'İade Uzlaştırması', 'Paneldeki iadeler platform kayıtlarıyla karşılaştırılır; eksik veya farklı kayıtlar düzeltilir.'),
@@ -106,9 +106,14 @@ const referenceResources: Record<string, Pick<JobPresentation, 'title' | 'action
 referenceResources.ATTRIBUTES = referenceResources.CATEGORY_ATTRIBUTES
 referenceResources.ATTRIBUTE_VALUES = referenceResources.CATEGORY_ATTRIBUTES
 
+// A round of "Tam Stok ve Fiyat Uzlaştırma" is a STOCK_RECONCILIATION job too; the server names it by its key
+// (JobOperationsService.FullStockRoundResource), so it is not read as the retry pass.
+const fullStockRound: Pick<JobPresentation, 'title' | 'action' | 'description'> = { title: 'Tam Stok ve Fiyat Uzlaştırma Turu', action: 'Tam Stok ve Fiyat Uzlaştırma Turu', description: 'Tam Stok ve Fiyat Uzlaştırma çalışmasının bir turu: sıradaki teklif grubunun stok ve fiyatı bir gönderim partisi olarak hazırlanır.' }
+
 /** The job's presentation; resource is the job's payload resourceType, which tells apart the lists a reference sync reads. */
 export function jobPresentation(jobType: string, resource?: string | null): JobPresentation {
   const base = catalogue[jobType.toUpperCase()] ?? unknownJob(jobType)
+  if (jobType.toUpperCase() === 'STOCK_RECONCILIATION' && resource === 'FULL_STOCK_RECONCILE') return { ...base, ...fullStockRound }
   const reference = jobType.toUpperCase().endsWith('_REFERENCE_SYNC') && resource ? referenceResources[resource.trim().toUpperCase()] : undefined
   return reference ? { ...base, ...reference } : base
 }

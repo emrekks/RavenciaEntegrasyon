@@ -60,7 +60,7 @@ public static class JobFailureAlertPolicy
 
     // "Pazarama Mağazam: Yeni Siparişler işi denemeleri bittiği için durdu. Neden: …". No " · " in it: the bell shows a
     // message up to its first " · ".
-    public static string Message(Kind kind, string? storeName, string platformName, string jobType, string reason)
+    public static string Message(Kind kind, string? storeName, string platformName, string jobType, string reason, string? dedupKey = null)
     {
         var store = string.IsNullOrWhiteSpace(storeName) ? platformName : storeName.Trim();
         var what = kind switch
@@ -69,7 +69,7 @@ public static class JobFailureAlertPolicy
             Kind.ManualReview => "incelemenizi bekliyor",
             _ => "bir günden uzun süredir engelli"
         };
-        var name = JobName(jobType);
+        var name = JobName(jobType, dedupKey);
         var subject = string.IsNullOrWhiteSpace(store) ? name : $"{store}: {name}";
         var text = $"{subject} işi {what}. Neden: {reason.Replace(" · ", ", ", StringComparison.Ordinal).Trim()}";
         return text.Length > 600 ? text[..600] : text;
@@ -87,10 +87,14 @@ public static class JobFailureAlertPolicy
         return string.IsNullOrWhiteSpace(errorCode) ? "Neden kaydedilmedi" : errorCode.Trim();
     }
 
+    public const string FullStockRoundName = "Tam Stok ve Fiyat Uzlaştırma Turu";
+
     // The job's Turkish name as İşlem Takibi titles it (features/operations/job-presentation.ts, without the platform).
-    public static string JobName(string jobType)
+    // A round of "Tam Stok ve Fiyat Uzlaştırma" is a STOCK_RECONCILIATION job too; its key tells it from the retry pass.
+    public static string JobName(string jobType, string? dedupKey = null)
     {
         var type = jobType.ToUpperInvariant();
+        if (type == "STOCK_RECONCILIATION" && dedupKey?.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal) == true) return FullStockRoundName;
         if (Names.TryGetValue(type, out var name)) return name;
         if (type.EndsWith("_REFERENCE_SYNC", StringComparison.Ordinal)) return "Kategori ve Marka Listesi";
         if (type.EndsWith("_ORDER_RECOVERY_SYNC", StringComparison.Ordinal)) return "Sipariş Geçmişi";
@@ -123,7 +127,7 @@ public static class JobFailureAlertPolicy
         ["LISTING_LOOKUP"] = "Varyant Arama",
         ["PRICE_INVENTORY_SYNC"] = "Fiyat ve Stok Gönderimi",
         ["STOCK_PROJECTION_DISPATCH"] = "Stok Gönderim Hazırlığı",
-        ["STOCK_RECONCILIATION"] = "Stok Uzlaştırması",
+        ["STOCK_RECONCILIATION"] = "Stok ve Fiyat Yeniden Deneme",
         ["RETURN_SYNC"] = "Yeni İadeler",
         ["RETURN_STATUS_SYNC"] = "Açık İade Durumları",
         ["RETURN_RECONCILIATION"] = "İade Uzlaştırması",
