@@ -62,7 +62,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (!item.automaticWritesOpen) return { ...base, label: 'Kapalı', closed: true, detail: 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' }
   const run = item.run
   if (run?.status === 'RUNNING') return { ...base, label: `Sürüyor ${count(run.processed)}/${count(run.planned)}`, glyph: 'done', detail: 'Uzlaştırma sürüyor.' }
-  if (run?.status === 'INCOMPLETE') return { ...base, label: 'Eksik Bitti', glyph: 'partial', issue: true, detail: `${count(run.missing ?? 0)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onlar gönderilir.` }
+  if (run?.status === 'INCOMPLETE' || run?.status === 'COMPLETED' && (run.missing ?? 0) > 0) return { ...base, label: 'Eksik Bitti', glyph: 'partial', issue: true, detail: `${count(run.missing ?? 0)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onlar gönderilir.` }
   if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Uzlaştırma duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış uzlaştırma iptal edildi.' }

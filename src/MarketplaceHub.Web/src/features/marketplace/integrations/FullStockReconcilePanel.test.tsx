@@ -67,6 +67,8 @@ describe('full stock flow row state', () => {
     expect(fullStockFlow({ ...base, lastCompletedAt: '2029-12-30T00:00:00Z' }, now)).toMatchObject({ label: 'Gecikiyor', issue: true })
     expect(fullStockFlow({ ...base, lastCompletedAt: null }, now)).toMatchObject({ label: 'İlk Çalışma Bekleniyor', waiting: true })
     expect(fullStockFlow(base, now)).toMatchObject({ label: 'Güncel', glyph: 'done', issue: false })
+    // A recovery that completed while the first run still misses offers (live, 2 Dec 2026) still asks for attention.
+    expect(fullStockFlow({ ...base, run: { ...run, status: 'COMPLETED', missing: 494, recoveryRunId: null, priceMode: 'STOCK', priceHeld: 0, priceHeldReason: null, paceHalved: false } }, now)).toMatchObject({ label: 'Eksik Bitti', issue: true })
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
     expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', waiting: true, issue: false, detail: '209 teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.' })
     expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyatlar Bekletildi', issue: true })

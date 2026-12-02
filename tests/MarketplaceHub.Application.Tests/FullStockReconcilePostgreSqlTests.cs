@@ -1441,4 +1441,34 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             Assert.Equal([seed.Variants["B-S"]], (await PlannedOfAsync(next.Value!.Id)).ToArray());
         }
     }
+
+    // The live Hepsiburada case after 12:09 UTC: the recovery ended COMPLETED under the earlier version while the first run
+    // still has refused offers. The panel shows the recovery; it shows them missing and its Eksikleri Gönder takes them.
+    [PostgreSqlFact]
+    public async Task CompletedRecovery_WithTheFirstRunStillMissing_ShowsAndSendsThem()
+    {
+        var (seed, script, port, runId) = await RunWithRefusalsAsync();
+        Guid recoveryId;
+        await using (var db = fixture.CreateContext())
+        {
+            recoveryId = (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None)).Value!.Id;
+            var units = JsonSerializer.Serialize(new[] { new[] { seed.Variants["A-M"] } });
+            await db.FullStockReconcileRuns.Where(x => x.Id == recoveryId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PlannedJson, units).SetProperty(x => x.UnitCount, 1).SetProperty(x => x.PlannedCount, 1));
+        }
+        script.RefuseAll = false;
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "m1");
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "mb1");
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "mend");
+        await using (var db = fixture.CreateContext())
+        {
+            // As the earlier version ended it: COMPLETED, nothing missing.
+            await db.FullStockReconcileRuns.Where(x => x.Id == recoveryId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Completed).SetProperty(x => x.MissingCount, 0).SetProperty(x => x.CreatedAt, Start.AddMinutes(5)));
+            var shown = Assert.Single((await Service(db).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).Run!;
+            Assert.Equal((recoveryId, FullStockReconcilePolicy.Completed, 1), (shown.Id, shown.Status, shown.Missing));
+            Assert.Equal(1, (await Service(db).MissingPreviewAsync(seed.Run.Tenant.Id, recoveryId, CancellationToken.None)).Value!.Preview.ToSend);
+            var next = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, recoveryId, new(), "test", CancellationToken.None);
+            Assert.True(next.Succeeded, next.Error?.Message);
+            Assert.Equal([seed.Variants["B-S"]], (await PlannedOfAsync(next.Value!.Id)).ToArray());
+        }
+    }
 }
