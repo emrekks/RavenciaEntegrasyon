@@ -25,7 +25,8 @@ internal static class InvoiceDeliveryRetryReader
             .Where(invoice => invoice.TenantId == tenantId && ids.Contains(invoice.Id)
                 && invoice.SequencePurpose == "SALE" && invoice.OriginalInvoiceId == null
                 && invoice.ExternalReference != null
-                && (invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplaceFailed || invoice.Status == InvoiceStatus.MarketplacePending))
+                && (invoice.Status == InvoiceStatus.Accepted || invoice.Status == InvoiceStatus.MarketplaceFailed || invoice.Status == InvoiceStatus.MarketplacePending
+                    || invoice.Status == InvoiceStatus.ManualReview && invoice.LastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted))
             .Select(invoice => new { invoice.Id, invoice.OrderId, invoice.Status, invoice.LastErrorCode, invoice.IssuedAt, invoice.CreatedAt, invoice.UpdatedAt, invoice.DeliveryRetryAttempts, invoice.DeliveryRetryNextAt })
             .ToListAsync(cancellationToken);
         if (invoices.Count == 0) return new Dictionary<Guid, Entry>();
@@ -94,7 +95,9 @@ internal static class InvoiceDeliveryRetryReader
             // (also one the marketplace refused), a pending one that sent nothing once its delivery job ended, and on n11,
             // Pazarama and PTT AVM a pending one whose delivery is uncertain. An Accepted one keeps the scheduler's path
             // (its first delivery may still be on its way).
+            // Also one the automatic recovery put in review once its attempts ran out (review 2 Dec 2026).
             var ownerNeed = invoice.Status == InvoiceStatus.MarketplaceFailed || invoice.Status == InvoiceStatus.MarketplacePending && latestEnded
+                || invoice.Status == InvoiceStatus.ManualReview && invoice.LastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted && !hasActiveJob
                 ? InvoiceDeliveryAutoRetryPolicy.Need(invoice.Status, true, documented.Contains(invoice.Id), deliveryStates, latestEnded, invoice.LastErrorCode, owner: true, uncertainRetried: retriesUncertain, orderCancelled: orderCancelled)
                 : InvoiceDeliveryRetryNeed.None;
             if (need == InvoiceDeliveryRetryNeed.None && ownerNeed == InvoiceDeliveryRetryNeed.None) continue;

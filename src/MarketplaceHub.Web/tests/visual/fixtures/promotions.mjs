@@ -71,3 +71,5 @@ export const promotions = [
   ['GET /connections/c-ty/promotion-offers', [{ kind: 'PLUS', fileName: 'plus-komisyon-tarifesi.xlsx', uploadedAt: '2026-10-19T09:00:00Z', periodText: '20 Ekim – 2 Kasım', rowCount: 3, matchedRowCount: 3 }]],
   ['GET /connections/c-ty/promotion-offers/PLUS', { offer: { kind: 'PLUS', fileName: 'plus-komisyon-tarifesi.xlsx', uploadedAt: '2026-10-19T09:00:00Z', periodText: '20 Ekim – 2 Kasım', rowCount: 3, matchedRowCount: 3 }, plus, advantage: null, flash: null }],
 ]
+
+export { FIXTURE_SENTINEL } from './sentinel.mjs'

@@ -22,6 +22,8 @@ public static class JobWaitingPolicy
         "PRODUCT_APPROVAL_CHECK_IN_PROGRESS",
         ApprovalPendingCode,
         "HEPSIBURADA_PRODUCT_APPROVAL_PENDING",
+        // A product in Hepsiburada's catalog process from an earlier upload, read again seldom (review of 2 Dec 2026, item 7).
+        "HEPSIBURADA_PRODUCT_CATALOG_PROCESS",
         "HEPSIBURADA_PRODUCT_IMPORT_PENDING",
         "COMMON_LABEL_PENDING",
         "COMMON_LABEL_READ_PENDING",

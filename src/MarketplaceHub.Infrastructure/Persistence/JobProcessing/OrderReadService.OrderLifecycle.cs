@@ -115,6 +115,9 @@ internal sealed partial class OrderReadService
         else if (platformCode == "PAZARAMA" && await SyncPazaramaOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken)
             || platformCode == "PTTAVM" && await SyncPttAvmOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken))
         {
+            // The window scan runs no re-read of its own: the orders its pages refused wait on the re-read list for the
+            // next order read (scan 2 Dec 2026, SF-2).
+            await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);
             cursor.LastModifiedWatermark = timeProvider.GetUtcNow();
             cursor.Version++;
             await db.SaveChangesAsync(cancellationToken);
@@ -501,10 +504,13 @@ internal sealed partial class OrderReadService
             1,
             HepsiburadaPackageStatusReconciliationPolicy.MaximumBatchSize);
         var packageStatusCutoff = OpenOrderLifecyclePolicy.HepsiburadaPackageStatusHistoryCutoff(now);
-        var offset = int.TryParse(cursor.OpaqueCursor, NumberStyles.None, CultureInfo.InvariantCulture, out var savedOffset)
-            ? Math.Max(0, savedOffset)
-            : 0;
-        var packageBatch = await (from package in db.ShipmentPackages.AsNoTracking()
+        // Keyset paging (scan 2 Dec 2026, SF-9): packages that close or pass the one-month limit during a pass leave the
+        // set, and an offset then skipped the packages that slid forward. The cursor keeps the last package id read; an
+        // older numeric offset starts the pass again from the first package.
+        var reconcilePackages = db.ShipmentPackages.AsNoTracking();
+        if (HepsiburadaPackageReconcileAfter(cursor.OpaqueCursor) is { } afterPackageId)
+            reconcilePackages = reconcilePackages.Where(package => package.Id.CompareTo(afterPackageId) > 0);
+        var packageBatch = await (from package in reconcilePackages
                                   join order in db.Orders.AsNoTracking()
                                       on new { package.TenantId, package.OrderId } equals new { order.TenantId, OrderId = order.Id }
                                   where package.TenantId == tenantId
@@ -525,7 +531,6 @@ internal sealed partial class OrderReadService
                                       order.ExternalOrderId,
                                       order.OrderNumber
                                   })
-            .Skip(offset)
             .Take(batchSize)
             .ToListAsync(cancellationToken);
 
@@ -692,8 +697,20 @@ internal sealed partial class OrderReadService
                 await UpsertOrder(tenantId, connectionId, remoteOrder with { Packages = observations }, cancellationToken);
         }
 
-        cursor.OpaqueCursor = (offset + packageBatch.Count).ToString(CultureInfo.InvariantCulture);
+        cursor.OpaqueCursor = HepsiburadaPackageReconcileCursor(packageBatch[^1].Id);
         cursor.Version++;
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    private const string HepsiburadaPackageReconcileCursorPrefix = "after-package:";
+
+    internal static string HepsiburadaPackageReconcileCursor(Guid lastPackageId) =>
+        HepsiburadaPackageReconcileCursorPrefix + lastPackageId.ToString("D", CultureInfo.InvariantCulture);
+
+    // The last package id a pass read; null (start from the first package) for none or an older numeric offset.
+    internal static Guid? HepsiburadaPackageReconcileAfter(string? opaqueCursor) =>
+        opaqueCursor is { } saved && saved.StartsWith(HepsiburadaPackageReconcileCursorPrefix, StringComparison.Ordinal)
+            && Guid.TryParse(saved.AsSpan(HepsiburadaPackageReconcileCursorPrefix.Length), out var after)
+            ? after
+            : null;
 }

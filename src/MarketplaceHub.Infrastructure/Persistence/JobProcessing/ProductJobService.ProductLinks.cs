@@ -155,12 +155,28 @@ internal sealed partial class ProductJobService
     // notSent: the variants the job left out of its send (ProductUpdateJobPayload.NotSentVariantIds); they keep their state.
     private async Task<JobExecutionResult> MarkPublicationResult(Guid tenantId, Guid connectionId, ChannelListingProfile profile, string status, string? rejectionCode, JobExecutionResult result, CancellationToken cancellationToken, string? onlyPayloadHash = null, bool keepLiveStates = false, IReadOnlyCollection<Guid>? notSent = null)
     {
-        profile.ActualStatus = status;
-        profile.LastRejectionCode = SafeCode(rejectionCode);
-        profile.Version++;
+        // A newer send of the card carries every variant now: this job's outcome is its own, the card's status the newer
+        // send's (scan 2 Dec 2026, UK-1).
+        if (onlyPayloadHash is null || !await AnotherSendOwnsProfile(tenantId, connectionId, profile.Id, onlyPayloadHash, cancellationToken))
+        {
+            profile.ActualStatus = status;
+            profile.LastRejectionCode = SafeCode(rejectionCode);
+            profile.Version++;
+        }
         await SetListingStatus(tenantId, connectionId, profile.Id, status, rejectionCode, cancellationToken, onlyPayloadHash, keepLiveStates, notSent);
         await db.SaveChangesAsync(cancellationToken);
         return result;
+    }
+
+    // Every sent variant of the card carries another send's payload hash, none this one's.
+    private async Task<bool> AnotherSendOwnsProfile(Guid tenantId, Guid connectionId, Guid profileId, string payloadHash, CancellationToken cancellationToken)
+    {
+        var variantIds = db.ChannelListingVariants.Where(x => x.TenantId == tenantId && x.ProfileId == profileId).Select(x => x.VariantId);
+        var hashes = await db.MarketplaceListingStates.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId) && x.PayloadHash != null)
+            .Select(x => x.PayloadHash!)
+            .ToListAsync(cancellationToken);
+        return hashes.Count > 0 && !hashes.Contains(payloadHash, StringComparer.Ordinal);
     }
 
     // A product update's outcome on the card and its listing rows; a variant on sale keeps its LIVE state, so its price

@@ -35,6 +35,20 @@ public sealed class ReturnMarketplaceAmountsTests
         Assert.Equal(new ReturnAmountsView(699.00m, 41.66m, 657.34m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", line, 1, "c"));
     }
 
+    // Scan 2 Dec 2026, SF-5: Trendyol's v2 line names only (trendyol-api-son.md, order line fields): lineGrossAmount for
+    // amount, lineTotalDiscount for discount, lineUnitPrice for price, and per unit lineItemSellerDiscount +
+    // lineItemTyDiscount for lineItemDiscount. A snapshot without the old names still shows Satış and İndirim.
+    [Fact]
+    public void Trendyol_return_reads_the_v2_line_names_without_the_old_ones()
+    {
+        const string single = """{"quantity":1,"lineGrossAmount":799.00,"lineTotalDiscount":40.49,"lineSellerDiscount":30.00,"discountDetails":[{"lineItemPrice":758.51,"lineItemSellerDiscount":30.00,"lineItemTyDiscount":10.49}],"lineUnitPrice":758.51}""";
+        const string units = """{"quantity":2,"lineGrossAmount":699.00,"lineTotalDiscount":41.66,"lineUnitPrice":657.34,"discountDetails":[{"lineItemPrice":657.33,"lineItemSellerDiscount":41.67,"lineItemTyDiscount":0},{"lineItemPrice":657.34,"lineItemSellerDiscount":41.66,"lineItemTyDiscount":0}]}""";
+
+        Assert.Equal(new ReturnAmountsView(799.00m, 40.49m, 758.51m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", single, 1, "c"));
+        Assert.Equal(new ReturnAmountsView(1398.00m, 83.33m, 1314.67m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", units, 2, "c"));
+        Assert.Equal(new ReturnAmountsView(699.00m, 41.66m, 657.34m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", units, 1, "c"));
+    }
+
     [Fact]
     public void Trendyol_line_built_from_a_claim_knows_only_the_invoiced_price()
     {
@@ -86,9 +100,19 @@ public sealed class ReturnMarketplaceAmountsTests
 
         Assert.Equal(new ReturnAmountsView(null, null, 865.72m, 865.72m), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", 865.72m));
         Assert.Equal(new ReturnAmountsView(null, null, 865.72m, null), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", null));
-        // A snapshot of the claim itself keeps its own figure.
-        const string claim = """{"number":"714000001","refundAmount":500.00}""";
-        Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", 865.72m)?.RefundAmount);
+        // Scan 2 Dec 2026, SF-7: a snapshot of the claim is the claim as it was when the order was built from it; the
+        // amount kept with the claim (its latest read) wins, and the snapshot's own is read only from a refunded claim
+        // with a positive amount, as the claim read does.
+        const string claim = """{"number":"714000001","status":"Refunded","refundAmount":500.00}""";
+        Assert.Equal(865.72m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", 865.72m)?.RefundAmount);
+        Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001")?.RefundAmount);
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Accepted","refundAmount":0}""", 1, "714000001"));
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Refunded","refundAmount":0}""", 1, "714000001"));
+        // Review of 2 Dec 2026: an empty refundDate is no refund (the claim read's rule), and once the claim no longer reads
+        // Refunded (the refund was taken back) the snapshot's old amount is not shown: unknown stays unknown.
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Refunded","refundDate":"","refundAmount":500.00}""", 1, "714000001"));
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", null, claimRawStatus: "Accepted")?.RefundAmount);
+        Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", null, claimRawStatus: "Refunded")?.RefundAmount);
         // Next to the Trendyol figures the claim's refund is added, never in place of them.
         Assert.Equal(new ReturnAmountsView(799.00m, 40.49m, 758.51m, 758.51m), ReturnMarketplaceAmounts.Line("TRENDYOL", TrendyolFirstLine, 1, "c", 758.51m));
     }

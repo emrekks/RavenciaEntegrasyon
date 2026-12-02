@@ -3,7 +3,7 @@
 import { fixtures } from './fixtures.mjs'
 
 const empty = { items: [], totalCount: 0, hasMore: false, nextCursor: null }
-const me = { id: 'u1', email: 'ayse@ravencia.com', displayName: 'Ayşe Yılmaz', role: 'OWNER', state: 'ACTIVE', tenantId: 't1' }
+const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: 'OWNER', state: 'ACTIVE', tenantId: 't1' }
 
 export async function installApiMock(page, { signedIn = true, unhandled = new Set(), overrides = [] } = {}) {
   await page.route('**/hubs/**', route => route.abort())
@@ -27,3 +27,5 @@ export async function installApiMock(page, { signedIn = true, unhandled = new Se
     return method === 'GET' ? json(empty) : route.fulfill({ status: 204 })
   })
 }
+
+export { FIXTURE_SENTINEL } from './fixtures/sentinel.mjs'

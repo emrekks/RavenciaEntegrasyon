@@ -1,7 +1,7 @@
 // Entegrasyonlar › bağlantı › Veri Eşitleme › Uzlaştırma Akışları › "Tam Stok ve Fiyat Uzlaştırma" (owner, 2 Dec 2026).
-// One setting, two views: the row's switch and the schedule in the panel that opens under the row (FullStockReconcilePanel)
+// One setting, two views: the row's switch and the schedule in the window the row opens (FullStockReconcilePanel)
 // are the same stored schedule (PUT .../full-stock-reconcile/schedule). Closed, the row keeps a summary (state, schedule,
-// last finished run); a click on the row opens the panel inline, the switch never does. The page decides when it starts
+// last finished run); a click on the row opens the settings window the panel draws itself (owner, 2 Dec 2026: not inline under the row), the switch never does. The page decides when it starts
 // open (a running, paused or incomplete run, a deep link).
 import { ReactNode } from 'react'
 import { DateText, MappingStateGlyph } from '../shared'
@@ -18,17 +18,17 @@ function stateLabel({ item, flow }: FullStockFlowState): string {
   return flow.label
 }
 
-export function FullStockFlowRow({ state, open, onToggle, panelId, onFeedback, children }: { state: FullStockFlowState; open: boolean; onToggle: () => void; panelId: string; onFeedback: (kind: 'success' | 'error', message: string) => void; children?: ReactNode }) {
+export function FullStockFlowRow({ state, open, onToggle, onFeedback, children }: { state: FullStockFlowState; open: boolean; onToggle: () => void; onFeedback: (kind: 'success' | 'error', message: string) => void; children?: ReactNode }) {
   const { item, flow } = state
   const toggle = (enabled: boolean) => void state.setEnabled(enabled)
     .then(() => onFeedback('success', `${fullStockTitle} ${enabled ? 'açıldı' : 'kapatıldı'}.`))
     .catch((reason: unknown) => onFeedback('error', reason instanceof Error ? reason.message : 'Zamanlama kaydedilemedi.'))
   return <>
     <div className={`cs-frow cs-frow-expand${open ? ' is-open' : ''}`} role="row" data-flow="full-stock-reconcile">
-      <button type="button" className="cs-fname" title="Panel, çalışma sıklığı ve ayrıntılar" onClick={onToggle} aria-expanded={open} aria-controls={panelId}><span className="cs-fchev" aria-hidden="true" /><span className="cs-fcol"><span className="cs-ftitle">{fullStockTitle}</span><span className="cs-fsub">{scheduleText(item.schedule, item.automaticWritesOpen)}</span></span></button>
+      <button type="button" className="cs-fname" title="Zamanlama, çalışma ve ayrıntılar" onClick={onToggle} aria-haspopup="dialog" aria-expanded={open}><span className="cs-fcol"><span className="cs-ftitle">{fullStockTitle}</span><span className="cs-fsub">{scheduleText(item.schedule, item.automaticWritesOpen)}</span></span></button>
       <span className="cs-fmeta"><span className={`cs-fstate${flow.issue ? ' is-warn' : ''}`} title={flow.detail}><MappingStateGlyph state={flow.glyph} />{stateLabel(state)}</span><span className="cs-ftime"><DateText value={flow.lastSuccessAt} /></span></span>
       <span className="cs-switch-field"><em className="cs-switch-state">{flow.enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={flow.enabled && item.automaticWritesOpen} disabled={state.saving || !item.automaticWritesOpen} onChange={event => toggle(event.target.checked)} aria-label={`${fullStockTitle} akışını ${flow.enabled ? 'kapat' : 'aç'}`} /></span>
     </div>
-    {open && <div className="cs-fpanel" id={panelId} role="row"><div role="cell">{children}</div></div>}
+    {open && children}
   </>
 }

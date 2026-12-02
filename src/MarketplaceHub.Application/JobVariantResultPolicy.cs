@@ -17,6 +17,9 @@ public static class JobVariantResultPolicy
     public const string AlreadyLiveReason = "Daha önceki bir yayınla zaten yayında; bu gönderime alınmadı.";
 
     // A variant the marketplace already holds (matched there, e.g. by an import) is left out the same way.
+    // A variant the marketplace accepted that still waits for its approval (or whose result the approval check still reads).
+    public const string AwaitingApprovalReason = "Pazaryerinde onay bekliyor; bu gönderime alınmadı.";
+
     public const string AlreadyOnMarketplaceReason = "Pazaryerinde zaten var (eşleşmiş); bu gönderime alınmadı.";
 
     // A Trendyol content update leaves out a barcode its approved list does not hold: there is no content to write.

@@ -644,6 +644,7 @@ export function JobsPage({ me }: { me: Me }) {
   }
   // A main tab slides its view in from its side and starts the page from its top (shared/tab-slide.tsx).
   const mainSlide = useTabSlide(mainTab, jobsMainTabOrder)
+  const [headSlot, setHeadSlot] = useState<HTMLElement | null>(null)
 
   return <section className="content jobs-page jobs-reference-page">
     <div className="jobs-reference-heading rv-page-head">
@@ -651,6 +652,7 @@ export function JobsPage({ me }: { me: Me }) {
         <p className="eyebrow">Sistem İzleme</p>
         <h1>İşlem Takibi</h1>
       </div>
+      {mainTab === 'comparison' && <div className="jobs-reference-heading-actions" ref={setHeadSlot} />}
     </div>
     <Tabs className="rv-view-tabs jobs-reference-main-tabs" ariaLabel="İşlem Takibi görünümü" value={mainTab} onChange={setMainTab} items={[{ value: 'jobs', label: viewTabLabel('processing', 'İşler') }, { value: 'logs', label: viewTabLabel('log', 'Loglar') }, { value: 'health', label: viewTabLabel('connected', 'API Sağlık') }, { value: 'queue', label: viewTabLabel('waiting', 'Kuyruk ve Kota') }, ...(lacksElevatedRole ? [] : [{ value: 'comparison', label: viewTabLabel('product', 'Pazaryeri Karşılaştırması') }]), { value: 'notifications', label: viewTabLabel('unread', 'Bildirimler') }]} />
     <div key={mainSlide.key} className={`jobs-reference-canvas${mainSlide.className ? ` ${mainSlide.className}` : ''}`}>
@@ -658,7 +660,7 @@ export function JobsPage({ me }: { me: Me }) {
       {mainTab === 'logs' ? <Suspense fallback={<Busy text="Loglar yükleniyor…" />}><OperationLogs platformOptions={platformOptions} onOpenJob={setSelectedId} /></Suspense>
         : mainTab === 'health' ? <Suspense fallback={<Busy text="API sağlığı yükleniyor…" />}><ApiHealthView onFeedback={showPanelFeedback} onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
         : mainTab === 'queue' ? <Suspense fallback={<Busy text="Kuyruk ölçümleri yükleniyor…" />}><QueueQuotaView onOpenJob={jobId => { setJobOverDialog(true); setSelectedId(jobId) }} /></Suspense>
-        : mainTab === 'comparison' ? <Suspense fallback={<Busy text="Karşılaştırmalar yükleniyor…" />}><MarketplaceComparison /></Suspense>
+        : mainTab === 'comparison' ? <Suspense fallback={<Busy text="Karşılaştırmalar yükleniyor…" />}><MarketplaceComparison headSlot={headSlot} /></Suspense>
         : mainTab === 'notifications' ? <Suspense fallback={<Busy text="Bildirimler yükleniyor…" />}><NotificationCenter /></Suspense> : <>
       <OpsFilterCard label="İşlem filtreleri" active={cardFilterCount} clearCount={cardFilterCount + (search.trim() ? 1 : 0)} onClear={clearFilters} onApply={refreshJobs}>
         <SearchField label="İşlem Ara" ariaLabel="Correlation ID ile işlem ara" placeholder="Correlation ID, iş numarası veya hata kodu" value={search} onChange={setSearch} />

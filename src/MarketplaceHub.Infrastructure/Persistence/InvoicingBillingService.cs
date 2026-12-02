@@ -1938,7 +1938,10 @@ public sealed partial class InvoicingBillingService(
         // A cancelled order's issued invoice is not sent to the marketplace (scan A-2): it needs its e-Arşiv cancellation.
         if (await OrderCancelledAsync(tenantId, invoice.OrderId, cancellationToken))
             return ServiceResult<Guid>.Fail("INVOICE_STATE_INVALID", "Sipariş iptal edildi; fatura pazaryerine iletilmez. Faturanın e-Arşiv iptali gerekli.", 409);
-        var ownStates = ownerRetry && invoice.Status == InvoiceStatus.MarketplacePending
+        // A pending invoice, or one the automatic recovery put in review once it ran out (review 2 Dec 2026): an uncertain
+        // delivery of it is sent at once as the owner's action, whatever the automatic window says.
+        var reviewAfterRecovery = invoice.Status == InvoiceStatus.ManualReview && invoice.LastErrorCode == InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted;
+        var ownStates = ownerRetry && (invoice.Status == InvoiceStatus.MarketplacePending || reviewAfterRecovery)
             ? await db.MarketplaceDeliveryStates.AsNoTracking().Where(state => state.TenantId == tenantId && state.InvoiceId == invoice.Id)
                 .Select(state => new { state.Status, state.ConnectionId }).ToListAsync(cancellationToken)
             : [];

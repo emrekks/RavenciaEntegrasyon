@@ -192,7 +192,7 @@ public sealed class ProductWriteSupersessionPostgreSqlTests(PostgreSqlTenantIsol
         }
 
         await using (var db = fixture.CreateContext())
-            await ProductWriteSupersession.CloseAsync(db, now, CancellationToken.None);
+            await ProductWriteSupersession.CloseAsync(db, now, CancellationToken.None, tenant.Id);
 
         await using var verify = fixture.CreateContext();
         var closed = await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == blocked.Id);
@@ -210,6 +210,35 @@ public sealed class ProductWriteSupersessionPostgreSqlTests(PostgreSqlTenantIsol
         var bulk = Assert.Single(await verify.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ResourceType == "jobs").ToListAsync());
         Assert.Equal((Guid?)null, bulk.AggregateId);
         Assert.Equal(MarketplaceHub.Infrastructure.Jobs.JobStateMachine.BulkOperation, bulk.OperationType);
+    }
+
+    // Review of 2 Dec 2026, item 2: 500 older failures no later write answers no longer hide a newer one a later write does.
+    [PostgreSqlFact]
+    public async Task A_sweep_reaches_a_superseded_write_behind_five_hundred_older_unanswered_ones()
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"write-starve-{Guid.NewGuid():N}", DisplayName = "write-starve", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        CreatedTenants.Add(tenant.Id);
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V2", SettingsJson = "{}" };
+        var ancient = new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var product = Guid.CreateVersion7();
+        var blocked = Job(tenant, connection, MarketplaceJobTypes.ProductUpdate, product, JobStatus.Blocked, "PRODUCT_CONTENT_GROUP_MISMATCH", now.AddHours(-9));
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(connection);
+            for (var index = 0; index < 501; index++)
+                seed.IntegrationJobs.Add(Job(tenant, connection, MarketplaceJobTypes.ProductUpdate, Guid.CreateVersion7(), JobStatus.Blocked, "PRODUCT_CONTENT_GROUP_MISMATCH", ancient.AddMinutes(index)));
+            seed.IntegrationJobs.AddRange(blocked, Job(tenant, connection, MarketplaceJobTypes.ProductUpdate, product, JobStatus.Succeeded, null, now.AddHours(-3)));
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await ProductWriteSupersession.CloseAsync(db, now, CancellationToken.None, tenant.Id);
+
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(JobStatus.Cancelled, (await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == blocked.Id)).Status);
+        Assert.Equal(501, await verify.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id && x.Status == JobStatus.Blocked));
     }
 
     private static IntegrationJob Job(Tenant tenant, PlatformConnection connection, string jobType, Guid productId, JobStatus status, string? errorCode, DateTimeOffset createdAt)

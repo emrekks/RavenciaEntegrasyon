@@ -35,6 +35,16 @@ validate() {
       -q '.workflow_runs[] | select(.name=="Validate") | .id' 2>/dev/null) && id=$(echo "$out" | head -1)
     [[ "$id" =~ ^[0-9]+$ ]] && break
     id=""
+    # GitHub's filtered index (branch=/head_sha=) can lag by 30+ minutes for new branches while the unfiltered list
+    # already shows the run: fall back to it and match name, full sha and branch on the client. Only characters that
+    # are safe inside a jq string are interpolated.
+    if [[ "$full" =~ ^[0-9a-f]{40}$ && "$branch" =~ ^[A-Za-z0-9/_.-]+$ ]]; then
+      out=$(gh api "repos/{owner}/{repo}/actions/runs?per_page=50" \
+        -q ".workflow_runs[] | select(.name==\"Validate\" and .head_sha==\"$full\" and .head_branch==\"$branch\") | .id" 2>/dev/null) \
+        && id=$(echo "$out" | head -1)
+      [[ "$id" =~ ^[0-9]+$ ]] && break
+      id=""
+    fi
     sleep 30
   done
   [ -z "$id" ] && { echo "validate run not found"; return 1; }

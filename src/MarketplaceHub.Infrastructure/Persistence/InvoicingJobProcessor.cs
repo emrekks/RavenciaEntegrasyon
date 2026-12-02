@@ -1709,8 +1709,27 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         // The link this delivery sends, kept with it: a resend, the confirmation and the Hepsiburada exchange re-send use
         // exactly this link whatever the setting says later.
         state.InvoiceLink = link.AbsoluteUri;
+        var stateIsNew = db.Entry(state).State == EntityState.Added;
+        var (statusBefore, errorBefore) = (state.Status, state.ErrorCode);
         AppendDeliveryHistory(state, "STARTED", null, null, now);
         await db.SaveChangesAsync(cancellationToken);
+
+        // Scan 2 Dec 2026, SF-3: the invoice was checked from the row this job loaded at its start. The owner may have
+        // asked to cancel it since; the cancellation marks the links to remove from the delivery records it finds. Read
+        // after the STARTED record is saved, the invoice either still allows the delivery (and a cancellation from now
+        // on finds STARTED and marks it) or no longer does, and nothing is sent: the record goes back to what it was.
+        var currentStatus = await db.Invoices.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == invoice.Id)
+            .Select(x => x.Status)
+            .SingleAsync(cancellationToken);
+        if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(currentStatus))
+        {
+            if (stateIsNew) AppendDeliveryHistory(state, "FAILED", null, InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode, timeProvider.GetUtcNow());
+            else AppendDeliveryHistory(state, statusBefore, null, errorBefore, timeProvider.GetUtcNow());
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
+                "Fatura bu iş çalışırken iptal sürecine girdi veya artık gönderilemez; pazaryerine fatura linki gönderilmedi."));
+        }
 
         AdapterResult<InvoiceDeliveryResult> result;
         try
@@ -1747,6 +1766,28 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_RESULT_UNKNOWN", "Fatura bağlantısı sonucu kesinleşmedi; aynı dış işlem körlemesine tekrarlanmadı."));
         }
 
+        // Review of 2 Dec 2026 (SF-3): the owner's cancellation may have begun, or even ended, while the link was on its
+        // way; its link-removal pass may have looked at the delivery records before this one was saved. The send's outcome
+        // is kept on this record alone (the invoice row is the cancellation's now) and, when the cancellation already
+        // ended, this record is marked for link removal here, with its notice. A pending one marks it when it ends.
+        var statusAfterSend = await db.Invoices.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == invoice.Id)
+            .Select(x => x.Status)
+            .SingleAsync(CancellationToken.None);
+        if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(statusAfterSend))
+        {
+            var refused = !result.IsSuccess && InvoiceDeliveryFailurePolicy.Classify(result.Error!.Class) != InvoiceDeliveryFailureDisposition.Unknown;
+            AppendDeliveryHistory(state, result.IsSuccess ? "SUBMITTED" : refused ? "FAILED" : "UNKNOWN", result.Value?.ExternalReference, result.Error?.Code, timeProvider.GetUtcNow());
+            await db.SaveChangesAsync(CancellationToken.None);
+            if (statusAfterSend is InvoiceStatus.Cancelled or InvoiceStatus.CancelledLocal && !refused)
+            {
+                await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, timeProvider.GetUtcNow(), CancellationToken.None);
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
+                "Fatura bağlantısı gönderilirken fatura iptal sürecine girdi; bağlantı pazaryerinde kaldıysa kaldırılması için işaretlendi."));
+        }
+
         if (!result.IsSuccess)
         {
             var disposition = InvoiceDeliveryFailurePolicy.Classify(result.Error!.Class);
@@ -1762,9 +1803,14 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                     throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_RESULT_UNKNOWN", "Tek seferlik fatura gönderiminin sonucu kesinleşmedi; aynı dış işlem körlemesine tekrarlanmadı.", result.Error.RemoteRequestId ?? state.ExternalIdempotencyKey));
                 // n11, Pazarama, PTT AVM: the uncertain delivery goes to the automatic retry schedule (report item 11);
                 // the five-minute recovery brings it back to SettleUncertainDeliveryAsync when it is due.
+                // With its resends used up or the invoice past the 14-day window, no automatic try follows: the recovery
+                // puts the invoice in review (scan 2 Dec 2026, SF-6), and the note says so.
                 if (InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(platformCode))
-                    throw new JobProcessingException(JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode,
-                        "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı."));
+                    throw new JobProcessingException(InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(invoice.DeliveryRetryAttempts, state.UpdatedAt, invoice.IssuedAt ?? invoice.CreatedAt, state.UpdatedAt) == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Exhausted
+                        ? JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendExhaustedCode,
+                            "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik deneme hakkı veya süresi bittiği için yeniden gönderilmeyecek, fatura incelemeye alınacak. Pazaryeri panelini kontrol edip Tekrar Gönder ile gönderebilirsiniz.")
+                        : JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode,
+                            "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı."));
                 throw new JobProcessingException(JobExecutionResult.Retry("DELIVERY_RESULT_UNKNOWN", "Pazaryerindeki fatura durumu okunana kadar yeniden denenecek; her denemeden önce sipariş durumu doğrulanır.", TimeSpan.FromMinutes(2), result.Error.RemoteRequestId ?? state.ExternalIdempotencyKey));
             }
 
@@ -2490,15 +2536,22 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                                 }).ToListAsync(cancellationToken);
         // An uncertain delivery on n11, Pazarama or PTT AVM is queued only when its resend is due (report item 11), so the
         // recovery does not add a job every five minutes that would only wait, nor any once the resends are used up.
-        candidates = candidates.Where(candidate => candidate.StateStatus != "UNKNOWN"
-            || !InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(candidate.PlatformCode)
-            || candidate.StateErrorCode == InvoiceDeliveryAutoRetryPolicy.OwnerRetryCode
-            || InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(candidate.DeliveryRetryAttempts, candidate.StateUpdatedAt, candidate.IssuedAt, now) == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Now).ToList();
+        // Once those resends are used up (or the 14-day window has passed) the invoice goes to review like every other
+        // exhausted recovery below; it used to wait silently with no try left and no bell (scan 2 Dec 2026, SF-6).
+        var exhaustedRecoveries = new HashSet<Guid>();
+        candidates = candidates.Where(candidate =>
+        {
+            if (candidate.StateStatus != "UNKNOWN"
+                || !InvoiceDeliveryAutoRetryPolicy.RetriesUncertainDelivery(candidate.PlatformCode)
+                || candidate.StateErrorCode == InvoiceDeliveryAutoRetryPolicy.OwnerRetryCode) return true;
+            var due = InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(candidate.DeliveryRetryAttempts, candidate.StateUpdatedAt, candidate.IssuedAt, now);
+            if (due == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Exhausted) exhaustedRecoveries.Add(candidate.Id);
+            return due == InvoiceDeliveryAutoRetryPolicy.UncertainResend.Now;
+        }).ToList();
         // Every other recovery is an automatic attempt, on every marketplace (scan 13 Nov 2026): Trendyol and Shopify used
         // to be queued every five minutes for as long as the delivery stayed open. Each waits for its backoff, and once the
         // attempts or the 14-day window are used up the invoice goes to review, where only the owner's "Tekrar Gönder"
         // sends it. The uncertain resend above keeps its own count in the delivery job.
-        var exhaustedRecoveries = new HashSet<Guid>();
         candidates = candidates.Where(candidate =>
         {
             if (UncertainResendRecovery(candidate.StateStatus, candidate.PlatformCode)) return true;

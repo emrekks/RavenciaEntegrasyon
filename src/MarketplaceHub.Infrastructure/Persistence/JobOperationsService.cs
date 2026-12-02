@@ -279,6 +279,11 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (job.Status is JobStatus.Leased or JobStatus.Pending or JobStatus.RetryScheduled or JobStatus.Succeeded or JobStatus.Cancelled)
             return ServiceResult<JobDetailView>.Fail("JOB_NOT_RETRYABLE", "Bu işlem şu anki durumunda yeniden denenemez.", 409);
 
+        // An old product write of a card is not run again while another send of the card runs: both would answer for the
+        // same barcodes (review of 2 Dec 2026, item 6; CatalogService's rule for Yayınla).
+        if (await AnotherProductWriteRunsAsync(job, cancellationToken))
+            return ServiceResult<JobDetailView>.Fail(CatalogService.PublicationWriteInProgressCode, CatalogService.PublicationWriteInProgressMessage, 409);
+
         var now = timeProvider.GetUtcNow();
         if (job.JobType == InvoicingJobTypes.InvoiceSubmit)
         {
@@ -297,6 +302,20 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         JobStateMachine.Retry(db, job, now, JobEvent.Publish);
         await db.SaveChangesAsync(cancellationToken);
         return ServiceResult<JobDetailView>.Ok(await DetailAsync(job, cancellationToken));
+    }
+
+    // A product create, update or archive ("<kind>:<connection>:<product>:...") whose card has another one queued, running
+    // or waiting to retry on the same connection.
+    private async Task<bool> AnotherProductWriteRunsAsync(IntegrationJob job, CancellationToken cancellationToken)
+    {
+        if (job.JobType is not (MarketplaceJobTypes.ProductCreate or MarketplaceJobTypes.ProductUpdate or MarketplaceJobTypes.ProductArchive) || job.ConnectionId is null) return false;
+        var parts = job.JobDedupKey.Split(':');
+        if (parts.Length < 3) return false;
+        var card = $"{parts[1]}:{parts[2]}:";
+        return await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == job.TenantId && x.ConnectionId == job.ConnectionId && x.Id != job.Id
+            && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate || x.JobType == MarketplaceJobTypes.ProductArchive)
+            && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled)
+            && (x.JobDedupKey.StartsWith("product-create:" + card) || x.JobDedupKey.StartsWith("product-update:" + card) || x.JobDedupKey.StartsWith("product-archive:" + card)), cancellationToken);
     }
 
     public async Task<ServiceResult<JobDetailView>> EnqueueOneTimeInvoiceDeliveryAsync(
@@ -786,7 +805,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         var carriedBarcodes = rows.Select(x => x.Barcode).ToHashSet(StringComparer.OrdinalIgnoreCase);
         // Known: a variant already on the marketplace (live from another publication, or matched there by an import) is left
         // out when only the card's unsent variants go, by the same test the publication used (PublicationUnsentVariants).
-        var present = await PublicationUnsentVariants.PresentAsync(db, job.TenantId, connectionId,
+        var (present, awaiting) = await PublicationUnsentVariants.PresenceAsync(db, job.TenantId, connectionId,
             [.. variants.Where(x => !carried.Contains(x.Id)).Select(x => x.Id)], cancellationToken);
         foreach (var variant in variants)
         {
@@ -795,6 +814,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
                 : states.TryGetValue(variant.Id, out var state) && string.Equals(state.ActualStatus, "LIVE", StringComparison.Ordinal)
                 && !string.Equals(state.PayloadHash, publicationHash, StringComparison.Ordinal)
                 ? JobVariantResultPolicy.AlreadyLiveReason
+                : awaiting.Contains(variant.Id) ? JobVariantResultPolicy.AwaitingApprovalReason
                 : present.Contains(variant.Id) ? JobVariantResultPolicy.AlreadyOnMarketplaceReason : null;
             items.Add(new { Order = sortOrder[variant.Id], View = new JobVariantResultView(variant.Barcode, variant.Sku, optionsByVariant.GetValueOrDefault(variant.Id), JobVariantResultPolicy.NotSent, reason) });
         }
