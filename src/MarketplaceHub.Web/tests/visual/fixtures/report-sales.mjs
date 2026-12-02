@@ -65,3 +65,5 @@ for (const part of [report, report.previousAccount]) {
 }
 report.dataStartsOn = '2026-01-05'
 report.questionTimes = { answered: 142, waiting: 7, averageHours: 3.4, medianHours: 1.8, platforms: ['TRENDYOL', 'HEPSIBURADA', 'N11'] }
+
+export { FIXTURE_SENTINEL } from './sentinel.mjs'

@@ -114,7 +114,10 @@ public static class InvoiceDeliveryAutoRetryPolicy
         // n11, Pazarama, PTT AVM: a delivery whose answer was lost waits for its resend (UncertainResendDue), which the
         // delivery job itself makes when it is due, and the owner can send it at once.
         var pendingUncertain = uncertainRetried && status == InvoiceStatus.MarketplacePending && deliveryStateStatuses.Contains("UNKNOWN");
-        if (status is not (InvoiceStatus.Accepted or InvoiceStatus.MarketplaceFailed) && !pendingWithoutState && !pendingUncertain) return InvoiceDeliveryRetryNeed.None;
+        // The owner also sends again an invoice whose automatic recovery ran out and put it in review (review 2 Dec 2026).
+        var reviewAfterRecovery = owner && status == InvoiceStatus.ManualReview
+            && string.Equals(lastErrorCode, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted, StringComparison.Ordinal);
+        if (status is not (InvoiceStatus.Accepted or InvoiceStatus.MarketplaceFailed) && !pendingWithoutState && !pendingUncertain && !reviewAfterRecovery) return InvoiceDeliveryRetryNeed.None;
         if (deliveryStateStatuses.Any(state => !(owner ? StateAllowsOwnerRetry(state, uncertainRetried) : StateAllowsRetry(state, uncertainRetried)))) return InvoiceDeliveryRetryNeed.None;
         if (!hasDocument) return InvoiceDeliveryRetryNeed.FetchDocument;
         if (owner) return InvoiceDeliveryRetryNeed.Deliver;

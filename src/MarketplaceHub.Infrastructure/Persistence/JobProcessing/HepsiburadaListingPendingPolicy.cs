@@ -11,6 +11,11 @@ internal static class HepsiburadaListingPendingPolicy
     // Eşleşen: "Can not update product in matched or in catalog progress status", hepsiburada-api-son.md :634-643).
     private const string CatalogProcessMessage = "CAN NOT UPDATE PRODUCT IN MATCHED OR IN CATALOG PROGRESS STATUS";
 
+    // How long an approval check whose every waiting product is in Hepsiburada's catalog process waits before reading the
+    // trackingId again: half the time it has waited, between 30 minutes and 6 hours (a few reads a day). The answer does
+    // not change meanwhile; a listing read or the check's 7-day deadline settles it (review of 2 Dec 2026, item 7).
+    public static TimeSpan CatalogProcessRecheck(TimeSpan waited) => TimeSpan.FromMinutes(Math.Clamp(waited.TotalMinutes / 2, 30, 360));
+
     public static bool SaysInCatalogProcess(RemoteOperationLine line) =>
         new[] { line.ErrorCode }.Concat(line.Reasons ?? []).Any(text => text?.ToUpperInvariant().Contains(CatalogProcessMessage, StringComparison.Ordinal) == true);
 

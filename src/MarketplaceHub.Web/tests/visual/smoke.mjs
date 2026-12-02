@@ -295,7 +295,7 @@ async function bellFooterStep() {
     const page = await context.newPage()
     await page.clock.setFixedTime(frozenNow)
     await installApiMock(page, { unhandled: new Set() })
-    await page.addInitScript(value => { try { localStorage.setItem('theme', value) } catch { /* no storage */ } }, theme)
+    await page.addInitScript(value => { try { localStorage.setItem('ravencia.visualTheme', value) } catch { /* no storage */ } }, theme)
     try {
       await page.goto(server.origin + '/dashboard')
       await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })

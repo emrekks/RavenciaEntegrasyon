@@ -11,3 +11,5 @@ import { reports } from './fixtures/reports.mjs'
 
 // monitoring comes before the catalog and sales lists: their "^/jobs/([^/]+)$" and "^/returns/([^/]+)$" patterns would answer /jobs/attention and similar fixed paths.
 export const fixtures = [...shell, ...monitoring, ...reports, ...sales, ...catalog, ...backOffice, ...promotions]
+
+export { FIXTURE_SENTINEL } from './fixtures/sentinel.mjs'

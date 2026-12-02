@@ -235,3 +235,4 @@ const comparisonGroups = {
   rowCount: black.length + red.length + calm.length + strays.length,
   truncated: false
 }
+export { FIXTURE_SENTINEL } from './sentinel.mjs'

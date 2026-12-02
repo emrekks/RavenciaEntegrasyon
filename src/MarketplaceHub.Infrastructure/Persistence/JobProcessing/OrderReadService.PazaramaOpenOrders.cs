@@ -40,11 +40,12 @@ internal sealed partial class OrderReadService
                     new OrderPollWindow(new DateTimeOffset(windowStart, PazaramaOrderHistoryPolicy.TurkeyOffset), new DateTimeOffset(windowEnd, PazaramaOrderHistoryPolicy.TurkeyOffset)),
                     new(page, PazaramaOrderHistoryPolicy.PageSize),
                     cancellationToken);
-                if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
+                // The orders earlier pages refused are not lost with the failure (review 2 Dec 2026).
+                if (!result.IsSuccess) { TrackResultFailure(result.Error); await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, CancellationToken.None); throw JobProcessingException.FromAdapter(result.Error!); }
                 tally.Answered();
-                foreach (var _ in result.Value!.Items) TrackReceived();
-                await UpsertOrders(tenantId, connectionId, result.Value.Items, cancellationToken);
-                return new PageStep(result.Value.HasMore ? result.Value.NextCursor : null, PazaramaOrderPageKey(result.Value.Items));
+                // Scan 2 Dec 2026, SF-2: the page's refusals are recorded and their orders put on the re-read list.
+                await IngestOrderPageAsync(tenantId, connectionId, result.Value!, "pazarama-order-contract", cancellationToken);
+                return new PageStep(result.Value!.HasMore ? result.Value.NextCursor : null, PazaramaOrderPageKey(result.Value.Items));
             }, cancellationToken);
             if (walk.Stop is PagedReadStop.PageCap or PagedReadStop.RepeatedPage) truncatedWindows.Add(windowStart);
             repeatedPage |= walk.Stop == PagedReadStop.RepeatedPage;
@@ -55,6 +56,7 @@ internal sealed partial class OrderReadService
         {
             var summary = $"Pazarama açık sipariş taramasında {string.Join(", ", truncatedWindows.Select(day => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)))} tarihli pencere {(repeatedPage ? "aynı sayfa yeniden geldiği için" : $"{PazaramaOpenOrderPolicy.MaxPagesPerWindow} sayfa sınırında")} kesildi; kalan siparişlerin durumu bu turda güncellenmedi ve tarama tamamlanmış sayılmadı.";
             await RecordIssue(tenantId, truncatedKey, "PAZARAMA_OPEN_ORDER_WINDOW_TRUNCATED", summary, cancellationToken);
+            await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             throw PagedReadLoop.GuardFailure("PAZARAMA_OPEN_ORDER_WINDOW_TRUNCATED", summary);
         }

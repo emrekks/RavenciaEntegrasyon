@@ -118,21 +118,29 @@ public static class ProductWriteSupersession
         return $"Aynı ürünün bu mağazadaki sonraki güncellemesi ({local.ToString("d MMMM yyyy HH:mm", CultureInfo.GetCultureInfo("tr-TR"))}) başarılı oldu; bu eski hata kaydı kapatıldı.";
     }
 
-    // Closes the superseded failures; returns how many. Each pass looks at a bounded number of failures.
-    internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    // The sync cursor that keeps where each connection's sweep stopped (FailedJobSweep).
+    internal const string CursorResource = "PRODUCT_WRITE_SUPERSESSION";
+
+    // Closes the superseded failures; returns how many. A pass reads a bounded number of failures, each connection's from
+    // where its last pass stopped (FailedJobSweep; review of 2 Dec 2026: it read the oldest 500 every time).
+    internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken, Guid? tenantId = null)
     {
-        var failed = (await db.IntegrationJobs.AsNoTracking()
-                .Where(x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview || x.Status == JobStatus.Dead)
-                    && x.ConnectionId != null && JobTypes.Contains(x.JobType))
-                .OrderBy(x => x.CreatedAt)
-                .Select(x => new { x.Id, x.TenantId, ConnectionId = x.ConnectionId!.Value, x.JobType, x.Status, x.CreatedAt, x.LastErrorCode, x.PayloadJson })
-                .Take(500)
-                .ToListAsync(cancellationToken))
-            .Select(x => new { x.Id, x.TenantId, x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.LastErrorCode, x.PayloadJson, ProductId = ProductIdOf(x.PayloadJson) })
+        var byTenant = new Dictionary<Guid, int>();
+        var closed = await FailedJobSweep.PagesAsync(db, CursorResource,
+            x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview || x.Status == JobStatus.Dead) && JobTypes.Contains(x.JobType),
+            now, page => CloseSupersededAsync(db, page, byTenant, now, cancellationToken), cancellationToken, tenantId);
+        // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
+        await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
+        return closed;
+    }
+
+    private static async Task<int> CloseSupersededAsync(AppDbContext db, IReadOnlyList<FailedJobSweep.FailedJob> page, Dictionary<Guid, int> byTenant, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var failed = page
+            .Select(x => new { x.Id, x.TenantId, x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.PayloadJson, ProductId = ProductIdOf(x.PayloadJson) })
             .Where(x => x.ProductId != Guid.Empty)
             .ToList();
         var closed = 0;
-        var byTenant = new Dictionary<Guid, int>();
         foreach (var product in failed.GroupBy(x => (x.TenantId, x.ConnectionId, x.JobType, x.ProductId)))
         {
             var productText = product.Key.ProductId.ToString("D");
@@ -163,8 +171,6 @@ public static class ProductWriteSupersession
                 byTenant[job.TenantId] = byTenant.GetValueOrDefault(job.TenantId) + one;
             }
         }
-        // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
-        await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
         return closed;
     }
 }

@@ -153,6 +153,10 @@ internal sealed class ListingVerificationService(
 
     private IQueryable<MarketplaceVariantLink> JudgeableVariantLinks(Guid tenantId, Guid connectionId) => ListingRules.JudgeableVariantLinks(tenantId, connectionId);
 
+    // An observing run changes no link's health, but it records when each code was seen and asked about (a code with
+    // nothing to ask by as unsupported), which the later runs read (scan 2 Dec 2026, UK-5: it used to say nothing changed).
+    internal const string ObserveNote = "Bağların sağlık durumu değiştirilmedi; yalnız görülme ve sorgu zamanları kaydedildi.";
+
     private sealed record UnseenLink(Guid Id, Guid VariantId, string ExternalId, string? ExternalSku, string? ExternalBarcode, string? HealthStatus, DateTimeOffset? HealthChangedAt, DateTimeOffset? LastSeenAt, DateTimeOffset? LastLookupAt, string? LastLookupOutcome);
 
     // The end of a complete scan. With the short-scan guard passed, a code missed for the first time becomes suspect and
@@ -210,7 +214,7 @@ internal sealed class ListingVerificationService(
             secondMisses = secondMiss.Count;
             // A link with no code the marketplace can be asked by is recorded as such, so the two-scan rule decides it.
             if (unaskable.Length > 0)
-                await db.MarketplaceVariantLinks.Where(x => unaskable.Contains(x.Id))
+                await db.MarketplaceVariantLinks.Where(x => x.TenantId == tenantId && unaskable.Contains(x.Id))
                     .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastLookupAt, now).SetProperty(x => x.LastLookupOutcome, MarketplaceListingLookupOutcome.Unsupported), cancellationToken);
             if (!observe)
             {
@@ -268,7 +272,7 @@ internal sealed class ListingVerificationService(
         var summary = observe
             ? $"{platformName} doğrulama taraması (gözlem {completedRun}/{ListingVerificationPolicy.ObserveOnlyRuns}): {state.Received:N0} ürün okundu, bağlı {healthy:N0} koddan {seen:N0} tanesi görüldü"
                 + (complete ? $"; {firstMisses:N0} kod şüpheli, {secondMisses:N0} kod bulunamadı işaretlenecekti, {queued.Count:N0} kod tekil sorguya alındı ({relookedUp:N0} tanesi bulunamadı kodun yeniden sorgusu)." : "; tarama eksik sayıldı.")
-                + " Hiçbir durum değiştirilmedi."
+                + " " + ObserveNote
             : $"{platformName} doğrulama taraması: {state.Received:N0} ürün okundu, bağlı {healthy:N0} koddan {seen:N0} tanesi görüldü"
                 + (complete ? $"; {firstMisses:N0} kod ilk kez görülmedi, {newlyNotFound.Count:N0} kod bulunamadı işaretlendi, {queued.Count:N0} kod tekil sorguya alındı ({relookedUp:N0} tanesi bulunamadı kodun yeniden sorgusu)." : "; tarama eksik sayıldı, hiçbir kod işaretlenmedi.");
         if (observe) await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE", summary, cancellationToken);
@@ -418,7 +422,7 @@ internal sealed class ListingVerificationService(
         if (payload.ObserveOnly)
         {
             await RecordIssue(tenantId, $"listing-verify-observe:{connectionId}", "LISTING_VERIFY_OBSERVE",
-                Short($"{payload.RunSummary} {lookupSummary} Hiçbir durum değiştirilmedi.", 2000), cancellationToken);
+                Short($"{payload.RunSummary?.Replace(ObserveNote, "", StringComparison.Ordinal).TrimEnd()} {lookupSummary} {ObserveNote}", 2000), cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.SuccessWithNote("LISTING_LOOKUP_OBSERVED", lookupSummary);
         }
