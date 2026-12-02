@@ -22,7 +22,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   the connection was off or writes were disabled) guards nothing and goes after the failed retention, and so
 //   does a failed price/stock write that gave up its key ("...:retired:{id}") when the same values were queued again.
 // - Never, whatever the rules above say: a failed job the problem counters still count (OpenJobFailures). It goes by the
-//   rules above once the owner marked it as seen or a later success of its target recovered from it.
+//   rules above once the owner marked it as seen or a later success of its target recovered from it. The proof of that
+//   recovery stays as long as the job: the newest success of each flow stream is kept, and the send log keeps the lines
+//   of a price/stock job still kept (PurgePriceStockSendLogAsync).
 public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvider)
 {
     public const int BatchSize = 2_000;
@@ -78,6 +80,18 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
             .Where(x => (x.CompletedAt ?? x.CreatedAt) < failedCutoff)
             .Select(x => x.Id)
             .ToArrayAsync(cancellationToken);
+        // The newest success of each flow stream (connection and read type) stays: it is what recovers that stream's older
+        // failures (OpenJobFailures, Flow), and on a stopped flow (a passive connection) no later success replaces it, so
+        // its going would open those failures again. One row per stream.
+        var flow = OpenJobFailures.FlowJobTypes;
+        var coalesced = MarketplaceSyncExecutionLock.CoalescedCode;
+        var lastFlowSuccesses = await db.Database.SqlQuery<Guid>($"""
+            SELECT DISTINCT ON ("TenantId", "ConnectionId", "JobType") "Id" AS "Value"
+            FROM integration.jobs
+            WHERE "Status" = 'SUCCEEDED' AND "JobType" = ANY({flow}) AND ("LastErrorCode" IS NULL OR "LastErrorCode" <> {coalesced})
+            ORDER BY "TenantId", "ConnectionId", "JobType", "CompletedAt" DESC NULLS LAST, "Id" DESC
+            """).ToArrayAsync(cancellationToken);
+        Guid[] kept = [.. open, .. lastFlowSuccesses];
         var deleted = 0;
         for (var batch = 0; batch < maximumBatches; batch++)
         {
@@ -85,7 +99,7 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
                 WITH doomed AS (
                     SELECT "Id" FROM integration.jobs
                     WHERE "Status" IN ('SUCCEEDED', 'CANCELLED', 'DEAD', 'MANUAL_REVIEW', 'BLOCKED')
-                      AND NOT ("Id" = ANY({open}))
+                      AND NOT ("Id" = ANY({kept}))
                       AND NOT ("JobType" = ANY({KeptJobTypes}::text[]))
                       AND (
                         (("JobDedupKey" LIKE 'scheduled:%'
@@ -231,7 +245,8 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
     }
 
     // The price/stock send log keeps 90 days. Each tenant's oldest rows are read through its (TenantId, CreatedAt) index,
-    // so a batch never scans the table.
+    // so a batch never scans the table. A row whose job is still kept stays: the lines are what tell that a failed send
+    // was recovered from (OpenJobFailures, Variants); they go on the pass after their job went.
     public async Task<int> PurgePriceStockSendLogAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
     {
         var cutoff = timeProvider.GetUtcNow() - retention;
@@ -244,6 +259,7 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
                     CROSS JOIN LATERAL (
                         SELECT log."Id" FROM integration.price_stock_send_log log
                         WHERE log."TenantId" = tenant."Id" AND log."CreatedAt" < {cutoff}
+                          AND NOT EXISTS (SELECT 1 FROM integration.jobs job WHERE job."Id" = log."JobId")
                         ORDER BY log."CreatedAt", log."Id"
                         LIMIT {BatchSize}) old
                     LIMIT {BatchSize})
