@@ -58,7 +58,7 @@ import { jobAttemptDuration } from './job-duration'
 import { isContinuingJob, isWaitingJob, queuedWait, jobAttemptOutcome, jobAttemptResultLabel, jobAttemptsText, waitingJobDescription, waitingJobLabel } from './job-waiting'
 import { JobStateGlyph } from './job-state-glyph'
 import { rowJobs } from './job-model-rows'
-import { acknowledgedTitle, errorCounts, isAcknowledgeable, isUnseenFailure, readJobAlertsInBell } from './job-acknowledgement'
+import { acknowledgedTitle, isAcknowledgeable, isUnseenFailure, readJobAlertsInBell } from './job-acknowledgement'
 import { JobAckControl } from './JobAckControl'
 import type { JobAckActions } from './JobModelGroupRows'
 import { useTabSlide } from '../../shared/tab-slide'
@@ -634,7 +634,6 @@ export function JobsPage({ me }: { me: Me }) {
     for (const row of countRows) if (!(row.acknowledged && jobStatusChip(row.status) === 'error')) summary[jobStatusChip(row.status)] += row.count
     return summary
   }, [countRows])
-  const seenErrors = useMemo(() => errorCounts(countRows).seen, [countRows])
   const [successCount, runningCount, waitingCount, errorCount] = useRememberedTabCounts('İşlem durum özeti', (['success', 'running', 'waiting', 'error'] as const).map(key => ({ value: key, count: list.isLoading ? undefined : statusSummary[key] })))
   const categoryCounts = useMemo(() => new Map(jobCategoryTabs.map(tab => [tab.key, countRows.reduce((total, row) => total + (tab.match(row.jobType) ? row.count : 0), 0)])), [countRows])
   const refreshJobs = () => {
@@ -673,7 +672,7 @@ export function JobsPage({ me }: { me: Me }) {
           <span {...statusChipProps('success')}><JobStateGlyph tone="success" />Başarılı <strong>{successCount.count ?? 0}</strong></span>
           <span {...statusChipProps('running')}><JobStateGlyph tone="running" />Çalışıyor <strong>{runningCount.count ?? 0}</strong></span>
           <span {...statusChipProps('waiting')}><JobStateGlyph tone="waiting" />Bekliyor <strong>{waitingCount.count ?? 0}</strong></span>
-          <span {...statusChipProps('error')} title={seenErrors ? `Görülmemiş hatalar; ${seenErrors} hata görüldü olarak işaretli (onlar da listede, yanlarında Görüldü yazar)` : undefined}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong>{seenErrors > 0 && <small className="jobs-ack-count">+{seenErrors} Görüldü</small>}</span>
+          <span {...statusChipProps('error')}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong></span>
           {/* Always shown like the others: appearing once the counts arrive pushed the table down on phones. */}
           <span {...statusChipProps('cancelled')}><JobStateGlyph tone="cancelled" />İptal <strong>{statusSummary.cancelled}</strong></span>
         </div>
