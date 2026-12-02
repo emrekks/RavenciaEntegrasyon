@@ -1,7 +1,7 @@
 /* Platform Durumu column filter: a row of platform logos over one list of statuses (no accordion). */
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pop.rr-pfp { width: 340px; min-width: 0; max-width: calc(100vw - 24px); box-sizing: border-box; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scopes { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 6px; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope { display: inline-flex; align-items: center; justify-content: center; height: 36px; min-height: 0; min-width: 36px; padding: 0 6px; color: var(--rr-ink); font-size: 13px; background: none; border: 1px solid var(--rr-line); border-radius: 7px; cursor: pointer; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope { display: inline-flex; align-items: center; justify-content: center; height: 36px; min-height: 0; min-width: 36px; padding: 0; color: var(--rr-ink); font-size: 13px; background: none; border: 1px solid var(--rr-line); border-radius: 7px; cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope:not(:has(> .rr-logo)) { padding: 0 12px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope .rr-logo { width: 24px; height: 24px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope:hover { background: var(--rv-hover, var(--rr-soft)); }

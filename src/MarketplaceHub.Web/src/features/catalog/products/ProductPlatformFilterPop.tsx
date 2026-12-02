@@ -32,7 +32,10 @@ export function ProductPlatformFilterPop({ value, platforms, onPick, close }: { 
   const group = scope === ALL_SCOPE ? allPlatformsFilterGroup : productPlatformFilterGroups.find(item => logoCode(item.label) === scope)
 
 
-  const pickStatus = (picked: string) => { onPick(picked); close() }
+  // The summary names stores, not codes: a name of a known platform in any letter case is no extra chip, and the same name counts once.
+  const known = new Set(scopes.map(item => item.code)), seen = new Set<string>()
+  const extras = platforms.filter(name => { const key = logoCode(name.trim()); if (!key || known.has(key) || seen.has(key)) return false; seen.add(key); return true })
+  const pickStatus =(picked: string) => { onPick(picked); close() }
 
   return <div className="rr-pop rr-pfp" role="dialog" aria-label="Platform Durumu">
     <div className="rr-ph"><span>Platform Durumu</span>{value && <button type="button" className="rr-btn rr-link" onClick={() => pickStatus('')}>Temizle</button>}</div>
@@ -42,7 +45,7 @@ export function ProductPlatformFilterPop({ value, platforms, onPick, close }: { 
         const on = scope === item.code
         return <button key={item.code} type="button" role="radio" aria-checked={on} title={item.title} className={`rr-pfp-scope${on ? ' rr-on' : ''}`} onClick={() => setScope(item.code)}>{item.code === ALL_SCOPE ? 'Tümü' : <RrLogo code={item.code} />}</button>
       })}
-      {platforms.filter(name => !productPlatformFilterGroups.some(item => logoCode(item.label) === logoCode(name))).map(name => <button key={name} type="button" role="radio" aria-checked={value === name} title={name} className={`rr-pfp-scope${value === name ? ' rr-on' : ''}`} onClick={() => pickStatus(name)}>{name}</button>)}
+      {extras.map(name => <button key={name} type="button" role="radio" aria-checked={value === name} title={name} className={`rr-pfp-scope${value === name ? ' rr-on' : ''}`} onClick={() => pickStatus(name)}>{name}</button>)}
     </div>
     {group && <>
       <div className="rr-pfp-head">{scope === ALL_SCOPE ? 'Herhangi Bir Pazaryerinde' : group.label}</div>

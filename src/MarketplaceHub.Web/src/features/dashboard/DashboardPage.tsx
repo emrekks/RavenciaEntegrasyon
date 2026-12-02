@@ -72,7 +72,8 @@ function placeBreakdown(card: HTMLElement) {
   tip.style.cssText = !width ? '' : `${height > below && box.top > below ? 'top:auto;bottom:calc(100% + 6px);' : ''}${box.left + width > innerWidth - 8 ? 'left:auto;right:0' : ''}`
 }
 
-const placeOnHover = { onMouseEnter: (event: { currentTarget: HTMLElement }) => placeBreakdown(event.currentTarget) }
+const placeTip = (event: { currentTarget: HTMLElement }) => placeBreakdown(event.currentTarget)
+const placeOnHover = { onMouseEnter: placeTip, onFocus: placeTip }
 
 // One breakdown per store, shown when the card is hovered.
 function Breakdown({ rows }: { rows: BreakdownRow[] }) {

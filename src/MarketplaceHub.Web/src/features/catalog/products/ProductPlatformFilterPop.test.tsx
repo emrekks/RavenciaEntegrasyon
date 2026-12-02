@@ -20,6 +20,15 @@ function render(value: string) {
 }
 const radio = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(node => node.getAttribute('title') === label || node.querySelector('.rr-pfp-name')?.textContent === label)!
 
+describe('ProductPlatformFilterPop extra platforms', () => {
+  it('lists one chip per unknown name and none for a known platform in any letter case', () => {
+    root = createRoot(container)
+    act(() => root.render(<ProductPlatformFilterPop value="" platforms={['HEPSIBURADA', 'hepsiburada', 'Shopify', 'SHOPIFY', 'trendyol', 'N11', 'Mağaza A', 'MAĞAZA A', 'mağaza a', ' ']} onPick={vi.fn()} close={vi.fn()} />))
+    const scopes = [...container.querySelectorAll('.rr-pfp-scopes [role="radio"]')].map(node => node.getAttribute('title'))
+    expect(scopes).toEqual(['Tüm Pazaryerleri', 'Trendyol', 'Hepsiburada', 'N11', 'Pazarama', 'PttAVM', 'Shopify', 'Mağaza A'])
+  })
+})
+
 describe('ProductPlatformFilterPop', () => {
   it('offers Tümü and one named logo per platform in a radiogroup, and the statuses as one flat list', () => {
     render('')
