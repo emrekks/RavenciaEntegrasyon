@@ -95,10 +95,9 @@ internal sealed partial class OrderReadService
                 new(null, 0),
                 cancellationToken);
             if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
-            foreach (var _ in result.Value!.Items) TrackReceived();
-            foreach (var issue in result.Value.Issues ?? [])
-                await RecordIssue(tenantId, $"pttavm-order-contract:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
-            await UpsertOrders(tenantId, connectionId, result.Value.Items, cancellationToken);
+            // Scan 2 Dec 2026, SF-2: an order the mapper refused (no transaction date, no usable line) joins the re-read
+            // list like every other marketplace's; recording the issue alone left it behind the two-day read for good.
+            await IngestOrderPageAsync(tenantId, connectionId, result.Value!, "pttavm-order-contract", cancellationToken);
         }
     }
 }

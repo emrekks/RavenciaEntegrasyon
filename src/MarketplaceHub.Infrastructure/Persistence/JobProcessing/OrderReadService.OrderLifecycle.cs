@@ -115,6 +115,9 @@ internal sealed partial class OrderReadService
         else if (platformCode == "PAZARAMA" && await SyncPazaramaOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken)
             || platformCode == "PTTAVM" && await SyncPttAvmOpenOrdersByWindow(tenantId, connectionId, correlationId, lifecycleBatchSize, cursor, cancellationToken))
         {
+            // The window scan runs no re-read of its own: the orders its pages refused wait on the re-read list for the
+            // next order read (scan 2 Dec 2026, SF-2).
+            await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);
             cursor.LastModifiedWatermark = timeProvider.GetUtcNow();
             cursor.Version++;
             await db.SaveChangesAsync(cancellationToken);

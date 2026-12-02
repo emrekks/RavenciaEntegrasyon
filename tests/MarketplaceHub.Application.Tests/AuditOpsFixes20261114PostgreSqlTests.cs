@@ -52,6 +52,36 @@ public sealed class AuditOpsFixes20261114PostgreSqlTests(PostgreSqlTenantIsolati
         Assert.False(await verification.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.Status != IssueStatus.Resolved && (x.Code == OperationalIssueRetentionService.OrderNotImportedCode || x.Code == "PACKAGE_QUANTITY_INVARIANT_REJECTED")));
     }
 
+    // Scan 2 Dec 2026, SF-2: an order the PttAVM mapper refuses in a window read (no transaction date, no usable line)
+    // names itself for a re-read; the window reads recorded the issue only, and a two-day read never brought it back.
+    // The order read and the open-order scan both put it on the re-read list.
+    [PostgreSqlFact]
+    public async Task APttAvmOrderTheMapperRefusesInAWindowReadJoinsTheRereadList()
+    {
+        var (tenant, connection) = await SeedAsync("PTTAVM");
+        const string open = "PTT-OPEN12345-211026";
+        const string refusedBySync = "PTT-REFUSED01-021226";
+        const string refusedByScan = "PTT-REFUSED02-021226";
+        static AdapterPageResult<RemoteOrder> Page(string refused, RemoteOrder order) =>
+            new([order], null, false, Issues: [new AdapterPageIssue("ORDER_PACKAGE_INVALID", refused, "Test: içeri alınmadı.", refused)]);
+        var read = new List<string>();
+        await using (var db = fixture.CreateContext())
+        {
+            var result = await Processor(db, new PttOrderPort(read, _ => SampleOrder(open), () => Page(refusedBySync, SampleOrder(open)))).ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmOrderSync,
+                JsonSerializer.Serialize(new { connectionId = connection.Id }), "scan-1202-sf2-sync", CancellationToken.None);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            var result = await Processor(db, new PttOrderPort(read, _ => SampleOrder(open), () => Page(refusedByScan, SampleOrder(open)))).ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.PttAvmOrderStatusSync,
+                JsonSerializer.Serialize(new { connectionId = connection.Id }), "scan-1202-sf2-scan", CancellationToken.None);
+            Assert.True(result.Succeeded, result.ErrorSummary);
+        }
+        await using var verification = fixture.CreateContext();
+        var cursor = await verification.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ConnectionId == connection.Id && x.ResourceType == RejectedOrderRereadPolicy.CursorResource);
+        Assert.Equal([refusedBySync, refusedByScan], RejectedOrderRereadPolicy.Parse(cursor.OpaqueCursor).Select(entry => entry.OrderId).Order(StringComparer.Ordinal).ToArray());
+    }
+
     // Queue phase 0: an order first stored inside a worker job's run names that job (Order.CreatedByJobId); one stored
     // outside a job (an import, the API) names none, and a later read of the same order does not change it.
     [PostgreSqlFact]
@@ -196,9 +226,11 @@ public sealed class AuditOpsFixes20261114PostgreSqlTests(PostgreSqlTenantIsolati
     }
 
     // Answers an order read by number with the order the test gives, and records which orders were asked for.
-    private sealed class PttOrderPort(List<string> read, Func<string, RemoteOrder> answer) : IOrderPort
+    // A window read answers with the page the test gives (none: no window read expected).
+    private sealed class PttOrderPort(List<string> read, Func<string, RemoteOrder> answer, Func<AdapterPageResult<RemoteOrder>>? windowPage = null) : IOrderPort
     {
-        public Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) =>
+            windowPage is null ? throw new NotSupportedException() : Task.FromResult(AdapterResult<AdapterPageResult<RemoteOrder>>.Success(windowPage(), null));
         public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken)
         {
             read.Add(externalOrderId);

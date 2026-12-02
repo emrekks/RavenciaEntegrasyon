@@ -42,9 +42,9 @@ internal sealed partial class OrderReadService
                     cancellationToken);
                 if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
                 tally.Answered();
-                foreach (var _ in result.Value!.Items) TrackReceived();
-                await UpsertOrders(tenantId, connectionId, result.Value.Items, cancellationToken);
-                return new PageStep(result.Value.HasMore ? result.Value.NextCursor : null, PazaramaOrderPageKey(result.Value.Items));
+                // Scan 2 Dec 2026, SF-2: the page's refusals are recorded and their orders put on the re-read list.
+                await IngestOrderPageAsync(tenantId, connectionId, result.Value!, "pazarama-order-contract", cancellationToken);
+                return new PageStep(result.Value!.HasMore ? result.Value.NextCursor : null, PazaramaOrderPageKey(result.Value.Items));
             }, cancellationToken);
             if (walk.Stop is PagedReadStop.PageCap or PagedReadStop.RepeatedPage) truncatedWindows.Add(windowStart);
             repeatedPage |= walk.Stop == PagedReadStop.RepeatedPage;
