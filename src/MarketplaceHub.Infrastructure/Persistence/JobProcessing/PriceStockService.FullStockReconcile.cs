@@ -82,7 +82,7 @@ internal sealed partial class PriceStockService
         // The previous batch, once it ended. A missing job (removed by the retention) counts as ended.
         if (run.CurrentJobId is { } previous)
         {
-            var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == previous).Select(x => new { x.Status, x.LastErrorSummary, x.CreatedAt, x.JobDedupKey, x.PayloadJson }).SingleOrDefaultAsync(cancellationToken);
+            var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == previous).Select(x => new { x.Status, x.LastErrorCode, x.LastErrorSummary, x.CreatedAt, x.JobDedupKey, x.PayloadJson }).SingleOrDefaultAsync(cancellationToken);
             if (job is not null && job.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled)
             {
                 var recheck = FullStockReconcileRuns.InFlightRecheck(now - job.CreatedAt, FullStockReconcileRuns.MinGapSeconds(configuration, platformCode));
@@ -133,7 +133,7 @@ internal sealed partial class PriceStockService
                     .Any(code => ApiHealthSignalPolicy.IsRateLimited(code) || LocalCircuitOpen.IsCode(code)))
                 run.PaceHalved = true;
             if (job?.Status == JobStatus.Cancelled)
-                return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, "Partinin işi İşlem Takibi’nden iptal edildi.", now, cancellationToken);
+                return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, FullStockReconcilePolicy.CancelledBatchReason(job.LastErrorCode, job.LastErrorSummary), now, cancellationToken);
             if (FullStockReconcilePolicy.Paces(sent == 0 ? 0 : (rejected + unknown) / (double)sent, sent, FullStockReconcileRuns.PauseShare(configuration)))
                 return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Son partide gönderilen {sent} satırın {rejected + unknown} tanesi reddedildi ya da sonucu belirsiz kaldı.", now, cancellationToken,
                     FullStockReconcilePolicy.PausedMessage(connection.DisplayName, sent, rejected + unknown));

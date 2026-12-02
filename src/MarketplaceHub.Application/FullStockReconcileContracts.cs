@@ -37,6 +37,12 @@ public static class FullStockReconcilePolicy
     public static string BatchEffectKey(Guid runId, int cursor, Guid jobId) => $"{BatchDedupKey(runId, cursor)}:job:{jobId:N}";
     public const string BatchWithdrawnCode = "FULL_STOCK_BATCH_WITHDRAWN";
 
+    // Why a run ends when its batch was cancelled: the job list's cancel says so; any other cancel (an emergency stop, a
+    // connection reset) gives its own summary.
+    public static string CancelledBatchReason(string? jobErrorCode, string? jobErrorSummary) =>
+        jobErrorCode == "CANCELLED_BY_OPERATOR" ? "Partinin işi İşlem Takibi’nden iptal edildi."
+        : string.IsNullOrWhiteSpace(jobErrorSummary) ? "Partinin işi iptal edildi." : $"Partinin işi iptal edildi: {jobErrorSummary.Trim()}";
+
     // The cursor a batch started at (its key); null for any other key.
     public static int? CursorOfBatchKey(string? key)
     {
