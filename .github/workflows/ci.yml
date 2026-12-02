@@ -692,6 +692,7 @@ jobs:
         with:
           name: ui-layout-out
           path: src/MarketplaceHub.Web/tests/visual/.out
+          include-hidden-files: true
           retention-days: 7
           if-no-files-found: ignore
 
