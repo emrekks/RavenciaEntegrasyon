@@ -317,6 +317,24 @@ public sealed class HepsiburadaContractTests
         Assert.Contains("2 satır gönderilen değerde değil", result.Error.SafeMessage, StringComparison.Ordinal);
     }
 
+    // Live 2 Dec 2026 (worker log "alanlar: errors"): the 500-line batch was answered 2xx with an errors list and no upload
+    // id. That is a refusal with Hepsiburada's own words, not an unclear answer to resend blindly. Synthetic values.
+    [Fact]
+    public async Task AnInventoryUploadAnsweredWithAnErrorsListIsARefusalWithHepsiburadasWords()
+    {
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = Json("""{"errors":[{"merchantSku":"SKU-1","code":"E101","message":"Listing bulunamadı"},"Günlük toplu güncelleme limitinizin sınırını aştınız",{"message":"Listing bulunamadı","merchantSku":"SKU-2"}]}""")
+        });
+
+        var result = await Client(handler).UploadInventoryAsync(Account(), TwoLines, CancellationToken.None);
+
+        Assert.Equal(("HEPSIBURADA_INVENTORY_UPLOAD_REFUSED", AdapterErrorClass.Validation), (result.Error?.Code, result.Error!.Class));
+        Assert.Contains("3 hata: SKU-1 E101 Listing bulunamadı; Günlük toplu güncelleme limitinizin sınırını aştınız; SKU-2 Listing bulunamadı", result.Error.SafeMessage, StringComparison.Ordinal);
+        // No listing read follows a refusal.
+        Assert.Single(handler.Requests);
+    }
+
     private static HepsiburadaHttpClient Client(Script handler) => Client(new Factory(handler));
 
     private static HepsiburadaHttpClient Client(Factory factory) => new(
