@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -25,7 +26,9 @@ public static class ReturnMarketplaceAmounts
     public static ReturnAmountsView? Line(string? platformCode, string? sourceSnapshotJson, decimal returnedQuantity, string? externalClaimId, decimal? claimRefundAmount = null)
     {
         var view = Snapshot(platformCode, sourceSnapshotJson, returnedQuantity, externalClaimId);
-        if (claimRefundAmount is not { } refund || returnedQuantity <= 0 || view?.RefundAmount is not null) return view;
+        // The amount kept with the claim is its latest read (only once refunded); a snapshot of the claim is the record
+        // as it was when the order was built from it, so the kept amount wins (scan 2 Dec 2026, SF-7).
+        if (claimRefundAmount is not { } refund || returnedQuantity <= 0) return view;
         return (view ?? new ReturnAmountsView(null, null, null, null)) with { RefundAmount = MoneyRounding.Round(refund) };
     }
 
@@ -125,10 +128,12 @@ public static class ReturnMarketplaceAmounts
     {
         var claimNumber = Text(line, "number") ?? Text(line, "claimNumber");
         if (claimNumber is null || externalClaimId is null || !string.Equals(claimNumber.Trim(), externalClaimId.Trim(), StringComparison.Ordinal)) return null;
+        // The same rule as the claim read (HepsiburadaJsonMapper.ClaimRefundAmount): only a refunded claim's positive amount.
+        if (!string.Equals(Text(line, "status")?.Trim(), HepsiburadaJsonMapper.RefundedClaimStatus, StringComparison.OrdinalIgnoreCase)) return null;
         var refund = Number(line, "refundAmount");
         if (refund is null && line.TryGetProperty("refundAmount", out var refundObject) && refundObject.ValueKind == JsonValueKind.Object)
             refund = Number(refundObject, "amount");
-        return refund is { } amount ? MoneyRounding.Round(amount) : null;
+        return refund is { } amount and > 0 ? MoneyRounding.Round(amount) : null;
     }
 
     // A Hepsiburada money field: {amount, currency} (currency absent or TRY) or a plain number; path walks nested objects.

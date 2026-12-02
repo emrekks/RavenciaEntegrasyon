@@ -100,9 +100,14 @@ public sealed class ReturnMarketplaceAmountsTests
 
         Assert.Equal(new ReturnAmountsView(null, null, 865.72m, 865.72m), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", 865.72m));
         Assert.Equal(new ReturnAmountsView(null, null, 865.72m, null), ReturnMarketplaceAmounts.Line("HEPSIBURADA", orderLine, 1, "714000001", null));
-        // A snapshot of the claim itself keeps its own figure.
-        const string claim = """{"number":"714000001","refundAmount":500.00}""";
-        Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", 865.72m)?.RefundAmount);
+        // Scan 2 Dec 2026, SF-7: a snapshot of the claim is the claim as it was when the order was built from it; the
+        // amount kept with the claim (its latest read) wins, and the snapshot's own is read only from a refunded claim
+        // with a positive amount, as the claim read does.
+        const string claim = """{"number":"714000001","status":"Refunded","refundAmount":500.00}""";
+        Assert.Equal(865.72m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", 865.72m)?.RefundAmount);
+        Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001")?.RefundAmount);
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Accepted","refundAmount":0}""", 1, "714000001"));
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Refunded","refundAmount":0}""", 1, "714000001"));
         // Next to the Trendyol figures the claim's refund is added, never in place of them.
         Assert.Equal(new ReturnAmountsView(799.00m, 40.49m, 758.51m, 758.51m), ReturnMarketplaceAmounts.Line("TRENDYOL", TrendyolFirstLine, 1, "c", 758.51m));
     }
