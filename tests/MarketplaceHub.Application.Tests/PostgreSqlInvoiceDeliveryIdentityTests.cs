@@ -143,9 +143,16 @@ public sealed class PostgreSqlInvoiceDeliveryIdentityTests(PostgreSqlTenantIsola
     [PostgreSqlFact]
     public async Task ACancelledInvoiceMarksTheLinkOfAnUncertainDeliveryAwaitingItsResend()
     {
-        foreach (var (errorCode, marked) in new[] { (InvoiceDeliveryAutoRetryPolicy.UncertainResendCode, true), ("N11_RATE_LIMITED", false) })
+        // PTT AVM reopens it only after its order read said the invoice is not there (review 2 Dec 2026): nothing to remove.
+        foreach (var (platform, errorCode, marked) in new[]
+                 {
+                     ("N11", InvoiceDeliveryAutoRetryPolicy.UncertainResendCode, true),
+                     ("N11", "N11_RATE_LIMITED", false),
+                     ("PTTAVM", InvoiceDeliveryAutoRetryPolicy.UncertainResendCode, false)
+                 })
         {
-            var seed = NewSeed($"identity-revoke-{marked}");
+            var seed = NewSeed($"identity-revoke-{platform}-{marked}");
+            seed.Marketplace.PlatformCode = platform;
             var state = NewDeliveryState(seed, "RETRYABLE_FAILURE", "hash");
             state.ErrorCode = errorCode;
             await SeedAsync(seed, db => db.MarketplaceDeliveryStates.Add(state));

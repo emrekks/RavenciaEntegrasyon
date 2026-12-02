@@ -178,8 +178,10 @@ internal static class InvoiceAdjustmentTracking
             .Where(state => state.TenantId == invoice.TenantId && state.InvoiceId == invoice.Id
                 && (state.Status == "CONFIRMED" || state.Status == "SUBMITTED" || state.Status == "CONFIRMATION_RETRYABLE" || state.Status == "UNKNOWN" || state.Status == "STARTED"
                     // An uncertain delivery reopened for its resend (SettleUncertainDeliveryAsync) whose resend a gate
-                    // stopped: the first send may have reached the marketplace (scan 2 Dec 2026, SF-4).
-                    || state.Status == "RETRYABLE_FAILURE" && state.ErrorCode == InvoiceDeliveryAutoRetryPolicy.UncertainResendCode))
+                    // stopped: the first send may have reached the marketplace (scan 2 Dec 2026, SF-4). Not on PTT AVM,
+                    // which reopens it only after its order read said the invoice is not there.
+                    || state.Status == "RETRYABLE_FAILURE" && state.ErrorCode == InvoiceDeliveryAutoRetryPolicy.UncertainResendCode
+                        && !db.PlatformConnections.Any(connection => connection.TenantId == state.TenantId && connection.Id == state.ConnectionId && connection.PlatformCode == "PTTAVM")))
             .ToListAsync(cancellationToken);
         foreach (var state in states)
             AppendDeliveryHistory(db, state, RevocationRequiredStatus, state.ExternalReference, LinkRevocationRequiredCode, now);
