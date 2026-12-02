@@ -59,6 +59,11 @@ public static class InvoiceNoInvoiceDuePolicy
         _ => null
     };
 
+    /// <summary>"Fatura Durumu" filter values for the return chips: "CHIP:TAM_IPTAL" lists the rows whose chip is TAM_IPTAL.</summary>
+    public const string ReturnChipFilterPrefix = "CHIP:";
+
+    public static string ReturnChipFilter(string chip) => ReturnChipFilterPrefix + chip;
+
     /// <summary>In İadeler: returned units and an invoice, or the owner's hand move.</summary>
     public static bool InReturns(InvoiceSaleReturnScope scope, bool hasInvoice, bool movedByHand) =>
         movedByHand || scope != InvoiceSaleReturnScope.None && hasInvoice;

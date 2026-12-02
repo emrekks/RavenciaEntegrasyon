@@ -416,9 +416,14 @@ public sealed partial class InvoicingBillingService(
                 // every option is reachable and none returns nothing by construction; İncelenecekler lists its reasons.
                 if (MatchesWorkspaceTab(candidate, normalizedTab, includeMarked: true) && platformSelected
                     && MatchesWorkspaceFilters(candidate, statusFreeRequest, searchKey, from, to))
+                {
                     invoiceStatuses.Add(normalizedTab == InvoiceReviewPolicy.Tab
                         ? IsReviewMarked(candidate) ? InvoiceReviewPolicy.MarkedFilter : InvoiceReviewPolicy.Filter(WorkspaceReviewReason(candidate)!)
                         : WorkspaceInvoiceDisplayStatus(candidate));
+                    // The row's return chip (Tam İptal, Kısmi İptal, Tam İade, Kısmi İade) is a "Fatura Durumu" option too.
+                    if (normalizedTab != InvoiceReviewPolicy.Tab && candidate.OrderClass.ReturnChip is { } chip)
+                        invoiceStatuses.Add(InvoiceNoInvoiceDuePolicy.ReturnChipFilter(chip));
+                }
 
                 if (!otherFiltersMatch || !MatchesWorkspaceTab(candidate, normalizedTab, includeMarked)) continue;
                 platformCounts[candidate.Connection.PlatformCode] = platformCounts.GetValueOrDefault(candidate.Connection.PlatformCode) + 1;
@@ -839,6 +844,8 @@ public sealed partial class InvoicingBillingService(
         var invoiceMatch = string.IsNullOrWhiteSpace(invoiceStatus) || invoiceStatus == "ALL"
             || (invoiceStatus == InvoiceReviewPolicy.MarkedFilter
                 ? IsReviewMarked(candidate)
+                : invoiceStatus.StartsWith(InvoiceNoInvoiceDuePolicy.ReturnChipFilterPrefix, StringComparison.Ordinal)
+                    ? candidate.OrderClass.ReturnChip is { } rowChip && InvoiceNoInvoiceDuePolicy.ReturnChipFilter(rowChip) == invoiceStatus
                 : invoiceStatus.StartsWith(InvoiceReviewPolicy.FilterPrefix, StringComparison.Ordinal)
                     ? IsWorkspaceReview(candidate) && InvoiceReviewPolicy.Filter(WorkspaceReviewReason(candidate)!) == invoiceStatus
                     : string.Equals(WorkspaceInvoiceDisplayStatus(candidate), invoiceStatus, StringComparison.OrdinalIgnoreCase));
