@@ -16,6 +16,9 @@ public static class PublicationJobSupersession
 {
     public const string Code = "SUPERSEDED_BY_LATER_SUCCESS";
 
+    // The sync cursor that keeps where each connection's sweep stopped (FailedJobSweep).
+    internal const string CursorResource = "PUBLICATION_SUPERSESSION";
+
     internal static readonly string[] JobTypes = [MarketplaceJobTypes.ProductCreate, MarketplaceJobTypes.ProductApprovalReconcile];
 
     public static bool Supersedes(
@@ -47,37 +50,19 @@ public static class PublicationJobSupersession
 
     internal const int PageSize = 500;
 
-    // How many pages of failures (or effect records) one pass reads at most.
+    // How many pages of effect records one pass reads at most (one query each).
     internal const int MaxPages = 20;
 
-    // Closes the superseded failures; returns how many. Each pass reads the failures a page at a time, each page after the
-    // last one, so failures nothing answers (cards nobody sent again) no longer hold every pass on the oldest 500 (scan
-    // 2 Dec 2026, UK-3); at most MaxPages pages per pass.
-    internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
+    // Closes the superseded failures; returns how many. A pass reads at most four pages of failures, each connection's
+    // from where its last pass stopped and kept in its sync cursor (FailedJobSweep), so failures nothing answers (cards
+    // nobody sent again) no longer hold every pass on the oldest 500 (scan 2 Dec 2026, UK-3, and its review).
+    internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken, Guid? tenantId = null)
     {
-        var closed = 0;
         var byTenant = new Dictionary<Guid, int>();
-        DateTimeOffset? afterAt = null;
-        var afterId = Guid.Empty;
-        for (var page = 0; page < MaxPages; page++)
-        {
-            var query = db.IntegrationJobs.AsNoTracking()
-                .Where(x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview) && x.ConnectionId != null && JobTypes.Contains(x.JobType));
-            if (afterAt is { } at) query = query.Where(x => x.CreatedAt > at || x.CreatedAt == at && x.Id.CompareTo(afterId) > 0);
-            var rows = await query
-                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
-                .Select(x => new { x.Id, x.TenantId, ConnectionId = x.ConnectionId!.Value, x.JobType, x.Status, x.CreatedAt, x.PayloadJson })
-                .Take(PageSize)
-                .ToListAsync(cancellationToken);
-            if (rows.Count == 0) break;
-            (afterAt, afterId) = (rows[^1].CreatedAt, rows[^1].Id);
-            var failed = rows
-                .Select(x => (x.Id, x.TenantId, x.ConnectionId, x.JobType, x.Status, x.CreatedAt, ProfileId: ProfileIdOf(x.PayloadJson)))
-                .Where(x => x.ProfileId != Guid.Empty)
-                .ToList();
-            closed += await CloseSupersededAsync(db, failed, byTenant, now, cancellationToken);
-            if (rows.Count < PageSize) break;
-        }
+        var closed = await FailedJobSweep.PagesAsync(db, CursorResource,
+            x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview) && JobTypes.Contains(x.JobType),
+            now, page => CloseSupersededAsync(db, [.. page.Select(x => (x.Id, x.TenantId, x.ConnectionId, x.JobType, x.Status, x.CreatedAt, ProfileId: ProfileIdOf(x.PayloadJson))).Where(x => x.ProfileId != Guid.Empty)],
+                byTenant, now, cancellationToken), cancellationToken, tenantId);
         // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
         await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
         await SettleCreateEffectsAsync(db, now, cancellationToken);
