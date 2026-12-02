@@ -52,7 +52,7 @@ public static class AttentionNoticePolicy
         var backup = notice.Code == OffsiteBackupFailingCode;
         var (href, label) = expired
             ? notice.Items is [{ ProductId: { } productId }] ? ($"/products/{productId}", "Ürüne Git") : ($"/jobs?ara={ApprovalDeadlineExpiredCode}", "İşlem Takibine Git")
-            : backup ? (OffsiteBackupHref, "Ayarlara Git") : ($"/integrations/{notice.ConnectionId}", "Entegrasyona Git");
+            : backup ? (OffsiteBackupHref, "Ayarlara Git") : ($"/integrations?baglanti={notice.ConnectionId}&sekme=akis", "Entegrasyona Git");
         var key = $"attention:{notice.Key}:{notice.Revision}";
         return new PanelNotificationInput(key.Length > PanelNotificationPolicy.MaximumClientKeyLength ? key[..PanelNotificationPolicy.MaximumClientKeyLength] : key,
             PanelNotificationSeverities.Error, PanelNotificationCategories.Attention, notice.Title.Length > 80 ? notice.Title[..80] : notice.Title, notice.Message,

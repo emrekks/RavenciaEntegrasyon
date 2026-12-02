@@ -315,7 +315,7 @@ internal static class FullStockReconcileRuns
     {
         var platformCode = connection?.PlatformCode.ToUpperInvariant();
         var store = connection?.DisplayName;
-        var href = $"/integrations/{run.ConnectionId:D}";
+        var href = $"/integrations?baglanti={run.ConnectionId:D}&sekme=yaz";
         var payload = JsonSerializer.Serialize(new
         {
             id = key,
