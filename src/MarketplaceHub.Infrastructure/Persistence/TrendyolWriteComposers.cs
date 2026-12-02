@@ -250,8 +250,13 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
     // a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
     // priceHeldVariantIds: of a full reconciliation with the price, the variants whose price is held (their stock-only line).
-    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false, IReadOnlyCollection<Guid>? priceHeldVariantIds = null)
+    // holdFirstPrices: "Stok ve Fiyat Yeniden Deneme" (plan of 2 Dec 2026, §9.4) never sends a first-ever price by itself: an
+    // offer whose price the marketplace never confirmed for its code (FullStockReconcileRuns.ConfirmedPrice) goes stock only,
+    // and PTT AVM, which takes no stock without its price, leaves the whole product out. Such a held line whose stock mark is
+    // current has nothing to send: it is skipped and not settled, so it is not sent again every pass (the loop shield).
+    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false, IReadOnlyCollection<Guid>? priceHeldVariantIds = null, bool holdFirstPrices = false)
     {
+        this.holdFirstPrices = holdFirstPrices && automatic && resendVariantIds is null;
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
             .Where(item => item.TenantId == tenantId && item.Id == connectionId)
@@ -268,6 +273,11 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     }
 
     private HashSet<Guid> heldPrices = [];
+    private bool holdFirstPrices;
+
+    // Whether the retry pass holds this offer's price: it never confirmed a price for the code the line goes by.
+    private bool FirstPriceHeld(ChannelOffer offer, string code) =>
+        holdFirstPrices && FullStockReconcileRuns.ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, code) is null;
 
     // The offers the last automatic build left out, also when it had nothing else to send.
     public IReadOnlyList<InvalidPriceInventoryOffer> InvalidOffers { get; private set; } = [];
@@ -439,6 +449,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
             if (!force && row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) continue;
             var barcode = row.Barcode.Trim();
+            var firstPriceHeld = FirstPriceHeld(row.Offer, barcode);
             var quantityOmitted = false;
             var priceOmitted = false;
             var priceRefused = false;
@@ -481,11 +492,14 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             else priceOmitted = !priceKnown;
             // A part the user did not pick is held: left out of the request and not settled, so it still goes later.
             // A refused price is held the same way: not recorded as sent when the stock-only line is accepted.
-            var priceHeld = (holdPrice || heldPrices.Contains(row.Variant.Id)) && !priceOmitted || priceRefused;
+            var priceHeld = (holdPrice || heldPrices.Contains(row.Variant.Id) || firstPriceHeld) && !priceOmitted || priceRefused;
             var stockHeld = holdStock && !quantityOmitted;
             if (priceHeld) priceOmitted = true;
             if (stockHeld) quantityOmitted = true;
             if (priceOmitted && quantityOmitted) continue;
+            // The loop shield of the retry pass: a held first price beside a stock already sent has nothing to send. Not
+            // settled, so the price mark keeps saying the price did not go.
+            if (firstPriceHeld && priceHeld && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) continue;
             lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(), quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
                 quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
         }
@@ -693,6 +707,14 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 continue;
             }
             if (depot && (row.Offer.LastPriceHash == priceHash || !priceKnown)) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, row.Inventory.ProjectionVersion)); continue; }
+            // The retry pass holds a first-ever price (n11 takes the stock alone); with the stock already sent, or a depot SKU
+            // whose stock n11 keeps, nothing goes and nothing is settled (the loop shield).
+            if (priceKnown && FirstPriceHeld(row.Offer, row.StockCode.Trim()))
+            {
+                if (depot || row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion) continue;
+                lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true));
+                continue;
+            }
             lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
                 PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
         }
@@ -771,7 +793,11 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             // since the mark: a different price in between may have reached Pazarama by a send whose result is still out.
             var held = PazaramaHeldPrice(row.Offer, barcode, storedList, storedSale, histories.GetValueOrDefault(row.Offer.Id) ?? []);
             var differs = held is not { } value || salePrice != value.Sale || listPrice != value.List;
-            var sendsPrice = priceKnown && differs;
+            // The retry pass holds a first-ever price: the stock request goes alone; with the stock already sent nothing goes
+            // and nothing is settled (the loop shield).
+            var firstPriceHeld = priceKnown && differs && FirstPriceHeld(row.Offer, barcode);
+            if (firstPriceHeld && !stockChanged) continue;
+            var sendsPrice = priceKnown && differs && !firstPriceHeld;
             if (!sendsPrice && !stockChanged)
             {
                 // A new price version whose price Pazarama already holds: its mark moves on without a request, so it is not
@@ -780,7 +806,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PazaramaOfferRefusal(row.Variant.Sku)) is { } refused) return refused;
                 continue;
             }
-            lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock,
+            lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock, PriceHeld: firstPriceHeld,
                 PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null), sendsPrice, stockChanged));
         }
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
@@ -900,6 +926,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                     continue;
                 }
             }
+            // The retry pass: PTT AVM takes no stock without its price, so a product holding a first-ever price stays out whole
+            // (neither stock nor price, nothing settled) and waits for the owner, as in the nightly run.
+            if (group.Any(row => FirstPriceHeld(row.Offer, row.Code.Trim()))) continue;
             var priced = new List<(PriceInventoryPushLine Line, decimal? VatRate, bool PriceChanged, bool Changed, string? OptionSignature)>();
             // An automatic send leaves a product with an offer it cannot send out whole: its variants are priced
             // against each other, so a product sent without one of them would carry wrong differences.

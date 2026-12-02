@@ -772,7 +772,9 @@ internal sealed partial class PriceStockService(
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
         var composer = new PriceInventoryComposer(db);
-        var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true);
+        // "Stok ve Fiyat Yeniden Deneme" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
+        // held (PTT AVM: the whole product stays out) and goes with the owner or the next panel event, never from this pass.
+        var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdFirstPrices: true);
         await RecordListingPendingAsync(tenantId, connectionId, composer.ListingPendingSkus, wholeConnection: true, cancellationToken);
         if (!build.Succeeded)
         {
