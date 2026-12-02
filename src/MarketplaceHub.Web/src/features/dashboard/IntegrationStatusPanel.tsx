@@ -113,6 +113,12 @@ export function useIntegrationHealth() {
 
 export type IntegrationHealth = ReturnType<typeof useIntegrationHealth>
 
+/** The stores that need a look: a marketplace signal or a price/stock send problem (the Sorun column). Entegrasyon
+ * Durumu's "N konu dikkatinizi bekliyor" pill and API Sağlığı's Sorunlu Bağlantı card count the same list. */
+export function storesNeedingAttention(health: IntegrationHealth['health'], extras: Record<string, StatusExtras> | undefined) {
+  return health.filter(item => item.attention || Boolean(extras?.[item.row.connectionId]?.attention))
+}
+
 /** Where a store's "İncele" goes: its integration page for credentials or webhook trouble, its failed jobs otherwise. */
 export function healthLink({ row, auth, webhook }: IntegrationHealth['health'][number]) {
   if (auth || (!row.issue && (webhook.tone === 'bad' || webhook.tone === 'warn'))) return notificationLinks.connection(row.connectionId, auth ? 'magaza' : 'akis')
@@ -123,7 +129,7 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
   const own = useIntegrationHealth()
   const { matrix, rows, health, attention: matrixAttention } = integration ?? own
   // The pill counts every store that needs a look: a marketplace signal or a price/stock send problem (the Sorun column), so it never says everything is fine over a row marked as a problem.
-  const needing = health.filter(item => item.attention || extras?.[item.row.connectionId]?.attention)
+  const needing = storesNeedingAttention(health, extras)
   const attention = extras ? needing.length : matrixAttention
   const bootstrap = useQuery(dashboardBootstrapQuery)
   const metrics = bootstrap.data?.metrics
@@ -138,6 +144,6 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
           <td data-l="Sorun">{extra?.problem ? (onProblemOpen ? <button type="button" className={`rr-mx rr-${extra.problem.tone} rr-mx-open`} title={extra.problem.title} aria-haspopup="dialog" onClick={() => onProblemOpen(row.connectionId)}><i />{extra.problem.text}</button> : <span className={`rr-mx rr-${extra.problem.tone}`} title={extra.problem.title}><i />{extra.problem.text}</span>) : null}</td></> : null}
         <td className="rr-mx-act">{link && <Link className="rr-btn rr-link" to={link}>İncele</Link>}</td></tr> })}
     </tbody></table></div>
-    <div className="rr-mx-foot"><span>Son 24 saatte <b className="rr-num">{loadingValue(metrics?.recentJobCount)}</b> istek · Açıkta kalan: <Link className="rr-mx-foot-link" to="/jobs?statu=DEAD&aralik=tum" title="Deneme hakkı dolan işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link" to="/jobs?statu=MANUAL_REVIEW&aralik=tum" title="Kararınızı bekleyen işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link></span><span className="rr-legend"><span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span><span title="Son başarılı iş beklenen aralıktan eski, ya da bir iş hatadan sonra yeniden denenmeyi bekliyor; sırasını bekleyen bir iş (sipariş okuması, kota) 15 dakikayı aşmadıkça sayılmaz"><i className="rr-mx-l rr-warn" />Gecikiyor</span><span title="Tamamlanamayan, engellenen ya da kararınızı bekleyen iş var"><i className="rr-mx-l rr-bad" />Hata Var</span><span title="Son 7 günde bu akışta iş yok"><i className="rr-mx-l rr-off" />İşlem Yok</span></span></div>
+    <div className="rr-mx-foot"><span>Son 24 saatte <b className="rr-num">{loadingValue(metrics?.recentJobCount)}</b> istek · Açıkta kalan: <Link className="rr-mx-foot-link" to="/jobs?statu=DEAD&aralik=tum" title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link" to="/jobs?statu=MANUAL_REVIEW&aralik=tum" title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link></span><span className="rr-legend"><span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span><span title="Son başarılı iş beklenen aralıktan eski, ya da bir iş hatadan sonra yeniden denenmeyi bekliyor; sırasını bekleyen bir iş (sipariş okuması, kota) 15 dakikayı aşmadıkça sayılmaz"><i className="rr-mx-l rr-warn" />Gecikiyor</span><span title="Tamamlanamayan, engellenen ya da kararınızı bekleyen iş var"><i className="rr-mx-l rr-bad" />Hata Var</span><span title="Son 7 günde bu akışta iş yok"><i className="rr-mx-l rr-off" />İşlem Yok</span></span></div>
   </section>
 }

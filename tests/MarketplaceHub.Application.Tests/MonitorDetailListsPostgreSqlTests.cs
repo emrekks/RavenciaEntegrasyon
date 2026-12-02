@@ -114,7 +114,7 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
                 Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, now.AddDays(-1), "SHOPIFY_REQUEST_REJECTED"),
                 Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.Dead, now.AddDays(-2), "SHOPIFY_REMOTE_ERROR"),
                 Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.Dead, now.AddDays(-9), "SHOPIFY_REMOTE_ERROR"),
-                Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, now.AddDays(-20), "EXTERNAL_EFFECT_UNKNOWN"),
+                Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, now.AddDays(-3), "EXTERNAL_EFFECT_UNKNOWN"),
                 Job(tenant, shopify, MarketplaceJobTypes.OrderSync, JobStatus.Dead, now.AddDays(-1), "SHOPIFY_REMOTE_ERROR"));
             await seed.SaveChangesAsync();
         }

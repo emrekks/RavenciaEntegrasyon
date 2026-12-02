@@ -11,12 +11,10 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
     private static readonly string[] MarketplacePlatforms = ["TRENDYOL", "HEPSIBURADA", "N11", "PAZARAMA", "PTTAVM", "SHOPIFY"];
     private static readonly string[] PipelineJobTypes = [MarketplaceJobTypes.PriceInventorySync, MarketplaceJobTypes.StockProjectionDispatch, MarketplaceJobTypes.StockReconciliation];
     private static readonly JobStatus[] QueuedStatuses = [JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled];
-    private static readonly JobStatus[] FailedStatuses = [JobStatus.Blocked, JobStatus.Dead];
 
     public async Task<PriceStockMonitorView> MonitorAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        var since = now.AddDays(-7).ToUniversalTime();
         var globalWrites = configuration.GetValue<bool>("FeatureFlags:ExternalWrites");
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Status != "DELETED" && MarketplacePlatforms.Contains(x.PlatformCode))
@@ -48,7 +46,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .GroupBy(x => x.ConnectionId!.Value)
             .Select(group => new { ConnectionId = group.Key, Count = group.Count(), Waiting = group.Count(x => x.LastErrorCode == OrderFreshnessGatePolicy.WaitCode) })
             .ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
-        var failed = await FailedPushes(db, tenantId, ids, since)
+        var failed = await FailedPushes(db, tenantId, ids, now)
             .Select(x => new { ConnectionId = x.ConnectionId!.Value, x.Id, x.Status, x.LastErrorCode, x.LastErrorSummary, x.CompletedAt })
             .ToListAsync(cancellationToken);
         var issuePrefix = PriceInventoryOfferIssues.KeyPrefix;
@@ -110,12 +108,11 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         return new PriceStockMonitorView(now, rows);
     }
 
-    // The automatic sends that failed (blocked or dead since the given moment) or wait for a review: the monitor's
-    // FailedPushes7d and ManualReviewPushes and the failed-pushes list read the same rows.
-    private static IQueryable<IntegrationJob> FailedPushes(AppDbContext db, Guid tenantId, Guid[] ids, DateTimeOffset since) =>
-        db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId != null && ids.Contains(x.ConnectionId.Value) && x.JobType == MarketplaceJobTypes.PriceInventorySync
-                && (FailedStatuses.Contains(x.Status) && x.CompletedAt >= since || x.Status == JobStatus.ManualReview));
+    // The automatic sends still open by the shared rule (OpenJobFailures: unseen, within the week, no later success of the
+    // connection's push): the monitor's FailedPushes7d and ManualReviewPushes and the failed-pushes list read the same rows.
+    private static IQueryable<IntegrationJob> FailedPushes(AppDbContext db, Guid tenantId, Guid[] ids, DateTimeOffset now) =>
+        OpenJobFailures.Query(db, tenantId, now)
+            .Where(x => x.ConnectionId != null && ids.Contains(x.ConnectionId.Value) && x.JobType == MarketplaceJobTypes.PriceInventorySync);
 
     // The links the marketplace no longer holds or refused: the monitor's NotFoundLinks/RejectedLinks and the lost-links list.
     private static IQueryable<MarketplaceVariantLink> BrokenLinks(AppDbContext db, Guid tenantId, Guid[] ids) =>
@@ -232,8 +229,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             _ => throw new ArgumentException("kind failed ya da manual-review olmalıdır.")
         };
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockFailedPushesView>();
-        var since = timeProvider.GetUtcNow().AddDays(-7).ToUniversalTime();
-        var query = FailedPushes(db, tenantId, [connectionId], since).Where(x => manualReview ? x.Status == JobStatus.ManualReview : x.Status != JobStatus.ManualReview);
+        var query = FailedPushes(db, tenantId, [connectionId], timeProvider.GetUtcNow()).Where(x => manualReview ? x.Status == JobStatus.ManualReview : x.Status != JobStatus.ManualReview);
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)

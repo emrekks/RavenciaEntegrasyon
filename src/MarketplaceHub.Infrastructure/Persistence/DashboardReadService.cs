@@ -26,12 +26,25 @@ public sealed class DashboardReadService(AppDbContext db, TimeProvider timeProvi
         var breakdown = ReadBreakdown(snapshot.PendingByPlatformJson);
         // A snapshot written before it held the pending products is read live until the next rebuild.
         var pendingUnits = breakdown.PendingUnits ?? await PendingUnitsAsync(tenantId, timeProvider.GetUtcNow(), cancellationToken);
+        // Read live, not from the snapshot: a mark in İşlem Takibi or the week passing changes them without a data event.
+        var (dead, review) = await OpenFailureCountsAsync(tenantId, timeProvider.GetUtcNow(), cancellationToken);
         return new(
             new DashboardMetricsView(snapshot.PendingOrders, snapshot.LateOrders, snapshot.PendingReturns, breakdown.Pending, breakdown.Late, breakdown.Returns,
-                snapshot.DeadJobCount, snapshot.ManualReviewJobCount, snapshot.RecentJobCount, pendingUnits),
+                dead, review, snapshot.RecentJobCount, pendingUnits),
             channels,
             snapshot.UpdatedAt,
             snapshot.Version);
+    }
+
+    // Tamamlanamayan / Karar Bekleyen İş: the dead and review jobs still open by the shared rule (OpenJobFailures), the
+    // same one the Sorun column and its window read. One grouped count over the failed jobs only.
+    private async Task<(int Dead, int ManualReview)> OpenFailureCountsAsync(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var counts = await OpenJobFailures.Query(db, tenantId, now, [JobStatus.Dead, JobStatus.ManualReview])
+            .GroupBy(x => x.Status)
+            .Select(group => new { Status = group.Key, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+        return (counts.Where(x => x.Status == JobStatus.Dead).Sum(x => x.Count), counts.Where(x => x.Status == JobStatus.ManualReview).Sum(x => x.Count));
     }
 
     private Task<List<DashboardChannelView>> ChannelsAsync(Guid tenantId, CancellationToken cancellationToken) =>
@@ -363,8 +376,7 @@ public sealed class DashboardReadService(AppDbContext db, TimeProvider timeProvi
         var late = await LateOrderMetricsQuery(db, tenantId, now).GroupBy(x => x.ConnectionId).Select(x => new { x.Key, Count = x.Count() }).ToListAsync(cancellationToken);
         var returns = await PendingReturnMetricsQuery(db, tenantId, now).GroupBy(x => x.ConnectionId).Select(x => new { x.Key, Count = x.Count() }).ToListAsync(cancellationToken);
         var pendingUnits = await PendingUnitsAsync(tenantId, now, cancellationToken);
-        var deadJobCount = await db.IntegrationJobs.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.Status == JobStatus.Dead, cancellationToken);
-        var manualReviewJobCount = await db.IntegrationJobs.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.Status == JobStatus.ManualReview, cancellationToken);
+        var (deadJobCount, manualReviewJobCount) = await OpenFailureCountsAsync(tenantId, now, cancellationToken);
         var recentJobCount = await db.IntegrationJobs.AsNoTracking().CountAsync(x => x.TenantId == tenantId && x.CreatedAt >= rateLimitWindowStart, cancellationToken);
 
         var breakdown = new DashboardBreakdown(

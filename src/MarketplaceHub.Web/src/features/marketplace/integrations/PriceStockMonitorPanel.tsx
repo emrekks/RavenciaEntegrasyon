@@ -9,7 +9,7 @@ import { scopedStorageKey } from '../../../shared/storage-scope'
 import { formatDate, formatDateTime } from '../../../shared/format-date'
 import type { StatusExtras } from '../../dashboard/IntegrationStatusPanel'
 import type { IntegrationFeedback } from '../shared'
-import { orderSourceHint, priceStockMonitorQueryKey,priceStockProblemSignature, priceStockWriteState, relativeAgeText, type PriceStockConnectionMonitor, type PriceStockLostListing } from './integration-helpers'
+import { orderSourceHint, priceStockMonitorQueryKey, priceStockNotifyStep, priceStockWriteState, relativeAgeText, type PriceStockConnectionMonitor, type PriceStockLostListing } from './integration-helpers'
 import './price-stock-monitor.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 
@@ -23,17 +23,20 @@ function writeNotified(value: Record<string, string>) {
   try { localStorage.setItem(scopedStorageKey(notifiedKey), JSON.stringify(value)) } catch { /* a private window keeps no history */ }
 }
 
-// A failed or refused price/stock push, or an offer the pipeline cannot send, raises one notification per change of
-// the connection's problem set (not one per poll).
+// A failed or refused price/stock push, or an offer the pipeline cannot send, raises one notification when problems
+// appear and one per newer failure (priceStockNotifyStep), never because a count changed.
 function notifyNewProblems(rows: PriceStockConnectionMonitor[]) {
   const notified = readNotified()
   let changed = false
   for (const row of rows) {
-    const signature = priceStockProblemSignature(row)
-    if (signature === (notified[row.connectionId] ?? null)) continue
-    changed = true
-    if (signature === null) { delete notified[row.connectionId]; continue }
-    notified[row.connectionId] = signature
+    const previous = notified[row.connectionId] ?? null
+    const { notify, next } = priceStockNotifyStep(previous, row)
+    if (next !== previous) {
+      changed = true
+      if (next === null) delete notified[row.connectionId]
+      else notified[row.connectionId] = next
+    }
+    if (!notify) continue
     const parts = [row.failedPushes7d ? `${row.failedPushes7d} başarısız gönderim` : '', row.manualReviewPushes ? `${row.manualReviewPushes} kısmi/inceleme bekleyen gönderim` : '', row.invalidOffers ? `${row.invalidOffers} gönderilemeyen teklif` : ''].filter(Boolean)
     appendNotification({
       title: 'Fiyat-Stok Gönderiminde Sorun',

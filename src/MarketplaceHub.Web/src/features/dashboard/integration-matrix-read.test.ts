@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matrixCellTitle, readIntegrationMatrix } from './IntegrationStatusPanel'
+import { matrixCellTitle, readIntegrationMatrix, storesNeedingAttention } from './IntegrationStatusPanel'
 
 describe('the Entegrasyon Durumu cell title', () => {
   it('names the state', () => {
@@ -12,6 +12,18 @@ describe('the Entegrasyon Durumu cell title', () => {
       .toBe('Stok · Gecikiyor\nSon Başarılı: 01.12.2026 10:00 · Sıradaki Deneme: 01.12.2026 10:20')
     expect(matrixCellTitle('Sipariş', { state: 'warn', lastSuccessAt: '2026-12-01T07:00:00Z', lastProblemAt: null }))
       .toBe('Sipariş · Gecikiyor\nSon Başarılı: 01.12.2026 10:00 · Beklenen aralıktan uzun süredir çalışmadı')
+  })
+})
+
+// Owner, 2 Dec 2026: API Sağlığı's Sorunlu Bağlantı left out the Sorun column while Genel Bakış's pill counted it.
+describe('the stores that need a look', () => {
+  it('counts a matrix signal and a price/stock send problem alike, each store once', () => {
+    const item = (id: string, attention: boolean) => ({ row: { connectionId: id }, attention }) as Parameters<typeof storesNeedingAttention>[0][number]
+    const extra = (attention: boolean) => ({ write: { label: 'Açık', tone: 'on' as const, title: '' }, problem: null, sourceHint: '', attention })
+    const health = [item('matrix', true), item('sorun', false), item('both', true), item('fine', false)]
+    const extras = { sorun: extra(true), both: extra(true), fine: extra(false) }
+    expect(storesNeedingAttention(health, extras).map(entry => entry.row.connectionId)).toEqual(['matrix', 'sorun', 'both'])
+    expect(storesNeedingAttention(health, undefined).map(entry => entry.row.connectionId)).toEqual(['matrix', 'both'])
   })
 })
 

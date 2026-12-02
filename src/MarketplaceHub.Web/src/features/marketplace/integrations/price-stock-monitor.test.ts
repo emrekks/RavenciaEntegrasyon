@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { lostListingLines, priceStockMonitorNotice, statusExtras } from './PriceStockMonitorPanel'
-import { automaticWritesBaselineMessage, automaticWritesBaselineWarning, orderSourceHint, orderSourceState, priceStockMetricTone, priceStockMonitorSummary, priceStockNeedsAttention, priceStockProblemSignature, priceStockWriteState, relativeAgeText, type PriceStockConnectionMonitor } from './integration-helpers'
+import { automaticWritesBaselineMessage, automaticWritesBaselineWarning, orderSourceHint, orderSourceState, priceStockMetricTone, priceStockMonitorSummary, priceStockNeedsAttention, priceStockNotifyStep, priceStockWriteState, relativeAgeText, type PriceStockConnectionMonitor } from './integration-helpers'
 
 function connection(overrides: Partial<PriceStockConnectionMonitor> = {}): PriceStockConnectionMonitor {
   return {
@@ -61,12 +61,25 @@ describe('price/stock monitor helpers', () => {
     expect(priceStockWriteState({ masterSwitchOn: true, priceWriteEnabled: false, stockWriteEnabled: false, automaticWritesOpen: false }).tone).toBe('off')
   })
 
-  it('changes the problem signature only when the problems change', () => {
-    const base = { connectionId: 'c1', failedPushes7d: 0, manualReviewPushes: 0, invalidOffers: 0, latestFailure: null }
-    expect(priceStockProblemSignature(base)).toBeNull()
-    const failing = { ...base, failedPushes7d: 1, latestFailure: { jobId: 'j1', errorCode: 'PRICE_INVENTORY_REJECTED', errorSummary: null, status: 'Blocked', at: null } }
-    expect(priceStockProblemSignature(failing)).toBe(priceStockProblemSignature({ ...failing }))
-    expect(priceStockProblemSignature({ ...failing, invalidOffers: 2 })).not.toBe(priceStockProblemSignature(failing))
+  // Owner, 2 Dec 2026: an old failure dropping out (5 → 4) raised a fresh "Fiyat-Stok Gönderiminde Sorun" notice.
+  it('notifies when problems appear or a newer failure comes, never because a count changed', () => {
+    const base = { failedPushes7d: 0, manualReviewPushes: 0, invalidOffers: 0, latestFailure: null }
+    expect(priceStockNotifyStep(null, base)).toEqual({ notify: false, next: null })
+    const failure = (jobId: string, at: string) => ({ jobId, errorCode: 'PRICE_INVENTORY_REJECTED', errorSummary: null, status: 'Blocked', at })
+    const first = { ...base, failedPushes7d: 5, latestFailure: failure('j5', '2026-12-02T09:12:00Z') }
+    const raised = priceStockNotifyStep(null, first)
+    expect(raised.notify).toBe(true)
+    // Counts move (a failure seen or recovered, an offer issue added): nothing new.
+    expect(priceStockNotifyStep(raised.next, { ...first, failedPushes7d: 4 })).toEqual({ notify: false, next: raised.next })
+    expect(priceStockNotifyStep(raised.next, { ...first, invalidOffers: 2 }).notify).toBe(false)
+    // The newest failure seen: an older one becomes the latest, which is no new problem.
+    expect(priceStockNotifyStep(raised.next, { ...first, failedPushes7d: 1, latestFailure: failure('j4', '2026-12-02T01:55:00Z') })).toEqual({ notify: false, next: raised.next })
+    // A newer failure notifies once.
+    const newer = priceStockNotifyStep(raised.next, { ...first, failedPushes7d: 6, latestFailure: failure('j6', '2026-12-02T10:00:00Z') })
+    expect(newer.notify).toBe(true)
+    expect(priceStockNotifyStep(newer.next, { ...first, failedPushes7d: 6, latestFailure: failure('j6', '2026-12-02T10:00:00Z') }).notify).toBe(false)
+    // A value remembered in the earlier shape (counts in it) counts as notified.
+    expect(priceStockNotifyStep('c1:j5:5:1:0', first).notify).toBe(false)
   })
 
   it('names where new orders come from and the cadence the read runs at', () => {

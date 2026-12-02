@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CardBackgroundIcon, type CardIconName, type CardTone } from '../../shared/components/CardBackgroundIcon'
 import { RrIcon } from '../../shared/ui/rr-components'
-import { dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
+import { dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, storesNeedingAttention, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
 import { ApiHealthSignalsPanel } from './ApiHealthSignalsPanel'
 // The detail windows load when a cell is opened.
 const PriceStockProblemDialog = lazy(() => import('./MonitorDetailDialogs').then(module => ({ default: module.PriceStockProblemDialog })))
@@ -36,7 +36,9 @@ export function ApiHealthView({ onFeedback, onOpenJob }: { onFeedback: (feedback
   const monitor = usePriceStockMonitor()
   const [problemOf, setProblemOf] = useState<string | null>(null)
   const problemRow = problemOf ? monitor.rows?.find(row => row.connectionId === problemOf) : undefined
-  const stats = apiHealthStats(integration.matrix.isLoading || integration.matrix.isError ? null : integration.attention, knownCount(bootstrap.isLoading, metrics?.recentJobCount), knownCount(bootstrap.isLoading, metrics?.deadJobCount), knownCount(bootstrap.isLoading, metrics?.manualReviewJobCount))
+  // Sorunlu Bağlantı is the pill's own count (the Sorun column included); unknown until both reads are in.
+  const attention = integration.matrix.isLoading || integration.matrix.isError || !monitor.extras ? null : storesNeedingAttention(integration.health, monitor.extras).length
+  const stats = apiHealthStats(attention,knownCount(bootstrap.isLoading, metrics?.recentJobCount), knownCount(bootstrap.isLoading, metrics?.deadJobCount), knownCount(bootstrap.isLoading, metrics?.manualReviewJobCount))
   return <div className="api-health">
     <div className="rr rr-dashboard api-health-rr">
       <section className="rr-dsect" aria-label="API sağlık özeti"><div className="rr-opgrid">

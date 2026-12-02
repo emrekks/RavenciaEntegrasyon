@@ -31,6 +31,8 @@ public static class JobFailureAlerts
         // "invoice-problem:") is not alerted a second time: that notice names the order and the reason. A closed or older
         // notice covers nothing: the job is alerted as any other.
         var openSeverities = InvoiceProblemNoticePolicy.OpenSeverities.ToArray();
+        var flowJobTypes = OpenJobFailures.FlowJobTypes;
+        var coalesced = MarketplaceSyncExecutionLock.CoalescedCode;
         string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
         // Review of 27 Nov 2026 (O2): the filters and the one-per-key reduction run in the database, newest first, before the
         // limit; a bulk run of superseded or pre-send-blocked jobs can no longer fill the pass and hide a new failure.
@@ -49,6 +51,12 @@ public static class JobFailureAlerts
                   -- A failure the owner already marked as seen in İşlem Takibi (JobAcknowledgements.Holds) is not alerted: a
                   -- blocked job's day-later alert does not come after its mark.
                   AND NOT EXISTS (SELECT 1 FROM integration.job_acknowledgements mark WHERE mark."JobId" = job."Id" AND mark."AcknowledgedAt" >= coalesce(job."CompletedAt", job."CreatedAt"))
+                  -- A flow job its flow has recovered from (OpenJobFailures: a later success of the same connection and job
+                  -- type) is history, not a problem: a blocked job's day-later alert does not come after the recovery.
+                  AND NOT (job."JobType" = ANY({flowJobTypes}) AND EXISTS (SELECT 1 FROM integration.jobs success
+                      WHERE success."TenantId" = job."TenantId" AND success."ConnectionId" IS NOT DISTINCT FROM job."ConnectionId" AND success."JobType" = job."JobType"
+                        AND success."Status" = 'SUCCEEDED' AND success."CompletedAt" > coalesce(job."CompletedAt", job."CreatedAt")
+                        AND (success."LastErrorCode" IS NULL OR success."LastErrorCode" <> {coalesced})))
                   AND NOT (job."JobType" = ANY({invoiceJobTypes}) AND EXISTS (SELECT 1 FROM ops.panel_notifications n
                       WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL
                         AND n."Severity" = ANY({openSeverities}) AND n."CreatedAt" >= job."CreatedAt"
