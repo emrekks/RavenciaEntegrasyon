@@ -96,10 +96,7 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table th.is-num { text-align: right; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-row:hover td { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-pick { width: 1%; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-product { min-width: 160px; white-space: normal; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-code { font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-product strong { display: block; overflow: hidden; font-weight: 500; text-overflow: ellipsis; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-product small { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-note { display: none; color: var(--rv-color-muted); font-size: 12px; white-space: normal; }
 /* The note under its row, across the table: one line where the row's cells are. */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table tr.mpc-row.has-note td { padding-bottom: 2px; }
@@ -148,7 +145,6 @@
   .app-shell.stitch-shell main .jobs-reference-page .mpc-table tbody { display: grid; gap: 8px; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; padding: 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-table td { height: auto; padding: 0; border: 0; white-space: normal; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-product,
   .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-note,
   .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-empty { grid-column: 1 / -1; max-width: none; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-pick { grid-column: 1 / -1; }
