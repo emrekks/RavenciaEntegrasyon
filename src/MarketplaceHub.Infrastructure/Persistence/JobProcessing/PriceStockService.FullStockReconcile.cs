@@ -68,7 +68,7 @@ internal sealed partial class PriceStockService
         // The previous batch, once it ended. A missing job (removed by the retention) counts as ended.
         if (run.CurrentJobId is { } previous)
         {
-            var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == previous).Select(x => new { x.Status, x.LastErrorSummary, x.CreatedAt }).SingleOrDefaultAsync(cancellationToken);
+            var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == previous).Select(x => new { x.Status, x.LastErrorSummary, x.CreatedAt, x.JobDedupKey, x.PayloadJson }).SingleOrDefaultAsync(cancellationToken);
             if (job is not null && job.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled)
             {
                 var recheck = FullStockReconcileRuns.InFlightRecheck(now - job.CreatedAt, FullStockReconcileRuns.MinGapSeconds(configuration, platformCode));
@@ -76,14 +76,32 @@ internal sealed partial class PriceStockService
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_IN_FLIGHT", "Tam stok uzlaştırmasının partisi henüz bitmedi; sonraki tur devam edecek.");
             }
-            var outcomes = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous)
-                .GroupBy(x => x.Result).Select(group => new { Result = group.Key, Count = group.Count() }).ToListAsync(cancellationToken);
-            int Count(params string[] results) => outcomes.Where(x => results.Contains(x.Result)).Sum(x => x.Count);
-            var sent = outcomes.Sum(x => x.Count);
+            var logged = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous)
+                .Select(x => new { x.Result, x.VariantId }).ToListAsync(cancellationToken);
+            int Count(params string[] results) => logged.Count(x => results.Contains(x.Result));
+            var sent = logged.Count;
             var applied = Count(PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded);
             var rejected = Count(PriceStockSendResults.Rejected, PriceStockSendResults.Failed);
             var unknown = sent - applied - rejected;
-            var skipped = Math.Max(0, run.CurrentJobLines - sent);
+            // Live finding of 2 Dec 2026: a batch that ended without any recorded result (dead after its retries, blocked) is
+            // never skipped. The cursor returns to the batch's start, its key is given up, the run pauses with the reason and
+            // Devam Et sends the same batch again; the run never moves past unsent offers.
+            if (sent == 0 && job is not null && job.Status is not (JobStatus.Succeeded or JobStatus.Cancelled))
+            {
+                await FullStockReconcileRuns.RewindToBatchAsync(db, run, previous, job.JobDedupKey, now, cancellationToken);
+                return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Parti pazaryerine gönderilemedi: {job.LastErrorSummary ?? "neden kaydedilmedi"}. Devam Et aynı partiyi yeniden gönderir.", now, cancellationToken);
+            }
+            // A batch that failed part-way: its lines without a result are not skipped either; they wait as missing offers
+            // (Eksikleri Gönder). Only a batch that ran to its end leaves out lines legitimately (the composer's own reasons).
+            var notLogged = 0;
+            if (job is not null && job.Status is not (JobStatus.Succeeded or JobStatus.Cancelled))
+            {
+                var loggedVariants = logged.Select(x => x.VariantId).ToHashSet();
+                var missing = (FullStockReconcileRuns.PayloadLines(job.PayloadJson) ?? []).Select(line => line.VariantId).Where(variant => !loggedVariants.Contains(variant)).ToList();
+                FullStockReconcileRuns.AddMissing(run, missing);
+                notLogged = missing.Count;
+            }
+            var skipped = Math.Max(0, run.CurrentJobLines - sent - notLogged);
             run.AppliedCount += applied; run.RejectedCount += rejected; run.UnknownCount += unknown; run.SkippedCount += skipped;
             run.SentCount += sent - run.CurrentJobLines;
             run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
@@ -93,8 +111,6 @@ internal sealed partial class PriceStockService
                 run.PaceHalved = true;
             if (job?.Status == JobStatus.Cancelled)
                 return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, "Partinin işi İşlem Takibi’nden iptal edildi.", now, cancellationToken);
-            if (sent == 0 && job is not null && job.Status is not JobStatus.Succeeded)
-                return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Parti pazaryerine gönderilemedi: {job.LastErrorSummary ?? "neden kaydedilmedi"}", now, cancellationToken);
             if (FullStockReconcilePolicy.Paces(sent == 0 ? 0 : (rejected + unknown) / (double)sent, sent, FullStockReconcileRuns.PauseShare(configuration)))
                 return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Son partide gönderilen {sent} satırın {rejected + unknown} tanesi reddedildi ya da sonucu belirsiz kaldı.", now, cancellationToken,
                     FullStockReconcilePolicy.PausedMessage(connection.DisplayName, sent, rejected + unknown));

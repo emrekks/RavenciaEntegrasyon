@@ -1054,6 +1054,8 @@ export type FullStockReconcileRunView = {
   priceHeld: number
   priceHeldReason?: null | string
   paceHalved: boolean
+  missing: number
+  recoveryRunId?: null | string
 }
 
 export type FullStockReconcileScheduleCommand = {
@@ -9199,6 +9201,24 @@ export interface ApiOperations {
   postConnectionsFullStockReconcileRunsByRunIdResume: {
     method: "POST"
     path: "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume"
+    pathParams: {
+      runId: string
+    }
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+    }
+    body: never
+    status: 200
+    response: FullStockReconcileRunView
+    errorStatus: 400 | 401 | 403 | 404 | 409 | 422 | 429 | 500
+  }
+  postConnectionsFullStockReconcileRunsByRunIdSendMissing: {
+    method: "POST"
+    path: "/api/v1/connections/full-stock-reconcile/runs/{runId}/send-missing"
     pathParams: {
       runId: string
     }

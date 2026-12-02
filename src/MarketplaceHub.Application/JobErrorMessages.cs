@@ -22,6 +22,7 @@ public static class JobErrorMessages
         ["FULL_STOCK_YIELDS"] = "Bağlantının sipariş okuması ya da normal fiyat-stok gönderimi önce gidiyor; tam stok ve fiyat uzlaştırması biraz sonra sürecek.",
         ["FULL_STOCK_BATCH_EMPTY"] = "Tam stok uzlaştırmasının bu partisinde gönderilecek satır kalmadı; sonraki tur devam edecek.",
         ["FULL_STOCK_RECONCILE_PAUSED"] = "Tam stok uzlaştırması, pazaryeri son partinin çoğunu reddettiği ya da sonucunu bildirmediği için duraklatıldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.",
+        ["FULL_STOCK_RECONCILE_INCOMPLETE"] = "Tam stok ve fiyat uzlaştırması eksik bitti; gönderilemeyen teklifler Eksikleri Gönder ile gönderilebilir.",
         ["FULL_STOCK_RECONCILE_COMPLETED"] = "Tam stok uzlaştırması tamamlandı.",
         ["FULL_STOCK_RECONCILE_NOT_RUNNING"] = "Tam stok uzlaştırması çalışmıyor (duraklatıldı, iptal edildi ya da bitti); bu tur bir şey göndermedi.",
         ["FULL_STOCK_RECONCILE_CANCELLED"] = "Tam stok uzlaştırması iptal edildi ya da durduruldu; bu iş pazaryerine bir şey göndermedi.",

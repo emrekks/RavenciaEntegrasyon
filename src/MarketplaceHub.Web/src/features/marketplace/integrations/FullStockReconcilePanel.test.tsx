@@ -26,6 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path === '/connections/full-stock-reconcile/runs') return { runs: [], skipped: [], replayed: false }
     if (path.endsWith('/resume')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/end')) return { ...(state.run as object), status: 'CANCELLED' }
+    if (path.endsWith('/send-missing')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/resume-preview')) return { ...preview, toSend: 2140, confirmText: 'Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor', connections: [{ ...summary, toSend: 2140, priceChanges: 40 }] }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
@@ -46,7 +47,7 @@ describe('full stock reconcile text', () => {
     expect(priceFigures(summary).map(figure => figure.value)).toEqual(['167', '12 / 155', '4.008 TL', '120,5 TL · %18', '3'])
     expect(priceFigures(summary)[4].label).toBe('Fiyatı İlk Kez Gidecek')
     expect(summaryFigures(summary).map(figure => figure.value)).toEqual(['3.140', '1.949', '1.191', '3.060', '1 saat 45 dakika'])
-    expect(runFigures({ id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 10, zero: 2, neverSent: 3, units: 10, processed: 5, sent: 5, applied: 4, rejected: 1, unknown: 0, skipped: 0, remainingMinutes: 15, pauseReason: null, createdAt: '', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false })[0].value).toBe('5 / 10')
+    expect(runFigures({ id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 10, zero: 2, neverSent: 3, units: 10, processed: 5, sent: 5, applied: 4, rejected: 1, unknown: 0, skipped: 0, remainingMinutes: 15, pauseReason: null, createdAt: '', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null })[0].value).toBe('5 / 10')
   })
 })
 
@@ -54,7 +55,7 @@ describe('full stock reconcile text', () => {
 describe('full stock flow row state', () => {
   const now = Date.parse('2030-01-02T12:00:00Z')
   const base = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), run: null, lastCompletedAt: '2030-01-02T00:00:00Z' }
-  const run = { id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'SCHEDULED', planned: 3099, zero: 1895, neverSent: 0, units: 3099, processed: 1000, sent: 1000, applied: 1000, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 20, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false }
+  const run = { id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'SCHEDULED', planned: 3099, zero: 1895, neverSent: 0, units: 3099, processed: 1000, sent: 1000, applied: 1000, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 20, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
   it('says Kapalı, Sürüyor, Duraklatıldı, İptal Edildi, Atlandı, Gecikiyor or Güncel', () => {
     expect(fullStockFlow({ ...base, schedule: schedule('OFF') }, now)).toMatchObject({ label: 'Kapalı', closed: true, enabled: false })
     expect(fullStockFlow({ ...base, automaticWritesOpen: false }, now)).toMatchObject({ label: 'Kapalı', closed: true })
@@ -70,6 +71,27 @@ describe('full stock flow row state', () => {
     expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyatlar Bekletildi', issue: true })
     // PttAVM takes no stock without its price: a held product was not sent at all.
     expect(fullStockFlow({ ...base, platformCode: 'PTTAVM', run: { ...done, priceHeld: 12, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', detail: '12 teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.' })
+  })
+})
+
+describe('FullStockReconcilePanel incomplete run', () => {
+  let container: HTMLDivElement
+  let root: Root
+  beforeEach(() => { state.calls.length = 0; container = document.createElement('div'); document.body.appendChild(container) })
+  afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
+  // Live finding of 2 Dec 2026: a run that left offers unsent says Eksik Bitti and sends exactly those on one click.
+  it('shows Eksik Bitti and sends the missing offers', async () => {
+    state.run = { id: 'r1', connectionId: 'c1', status: 'INCOMPLETE', trigger: 'MANUAL', planned: 3169, zero: 0, neverSent: 0, units: 3169, processed: 3169, sent: 2669, applied: 2669, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 0, pauseReason: null, createdAt: '2030-01-01T00:00:00Z', completedAt: '2030-01-01T01:00:00Z', priceMode: 'STOCK', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 500, recoveryRunId: null }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(queryKeys.me(), { role: 'OWNER' })
+    root = createRoot(container)
+    await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" /></QueryClientProvider>) })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(document.body.textContent).toContain('Eksik Bitti')
+    expect(document.body.textContent).toContain('500 teklif gönderilemedi')
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Eksikleri Gönder')!.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/send-missing')).toHaveLength(1)
   })
 })
 
@@ -122,7 +144,7 @@ describe('FullStockReconcilePanel', () => {
   })
 
   it('shows a running run with its progress and Durdur, and no second start', async () => {
-    state.run = { id: 'r1', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false }
+    state.run = { id: 'r1', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()
     expect(document.body.textContent).toContain('Elle başlatılan uzlaştırma sürüyor')
     expect(document.body.textContent).toContain('1.000 / 3.140')
@@ -133,7 +155,7 @@ describe('FullStockReconcilePanel', () => {
   })
 
   it('continues a paused run only after Devam Et shows what is left', async () => {
-    state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Otomatik fiyat-stok yazması kapalı.', createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false }
+    state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Otomatik fiyat-stok yazması kapalı.', createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
     expect(state.calls.some(call => call.path.endsWith('/resume'))).toBe(false)
@@ -150,7 +172,7 @@ describe('FullStockReconcilePanel', () => {
 
   // Scan of 1 Dec 2026 (O-6): a paused run has no Durdur; Çalışmayı Bitir ends it after saying what stays unsent.
   it('ends a paused run only after Çalışmayı Bitir says what stays unsent, and offers no Durdur', async () => {
-    state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Sizin tarafınızdan durduruldu.', createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false }
+    state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Sizin tarafınızdan durduruldu.', createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Durdur')).toBe(false)
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Çalışmayı Bitir')!.click() })

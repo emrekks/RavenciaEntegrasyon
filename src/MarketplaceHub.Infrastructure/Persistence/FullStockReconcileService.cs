@@ -196,6 +196,34 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         return ServiceResult<FullStockReconcileRunView>.Ok(await ViewAsync(run, now, cancellationToken));
     }
 
+    // Eksikleri Gönder: a run that ended Eksik Bitti starts one new run for exactly its unsent offers, in the mode the first
+    // run was started with (a stock-only run's offers go stock only). A repeat finds the recovery run already started.
+    public async Task<ServiceResult<FullStockReconcileRunView>> SendMissingAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await FullStockReconcileRuns.LockTenantAsync(db, tenantId, cancellationToken);
+        var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
+        if (run.Status != FullStockReconcilePolicy.Incomplete || run.MissingCount == 0) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir uzlaştırmanın eksikleri gönderilir.", 409);
+        if (run.RecoveryRunId is not null) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_MISSING_STARTED", "Bu uzlaştırmanın eksikleri için çalışma zaten başlatıldı.", 409);
+        var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
+        if (target is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
+        if (target.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
+        if (await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == run.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
+            return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.AlreadyRunningCode, FullStockReconcilePolicy.AlreadyRunningMessage, 409);
+        var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, target.Connection, cancellationToken, FullStockReconcileRuns.Missing(run));
+        if (plan.Units.Count == 0) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.NothingToSendCode, "Eksik tekliflerden gönderilecek bağlı teklif kalmadı.", 422);
+        var recovery = FullStockReconcileRuns.NewRun(tenantId, run.ConnectionId, plan, FullStockReconcilePolicy.ManualTrigger, actorUserId, $"{FullStockReconcilePolicy.MissingRequestPrefix}{run.Id:N}", run.BatchSize, now, run.PriceMode);
+        db.FullStockReconcileRuns.Add(recovery);
+        run.RecoveryRunId = recovery.Id; run.UpdatedAt = now; run.Version++;
+        await FullStockReconcileRuns.QueueRoundAsync(db, recovery, correlationId, now, now, null, cancellationToken);
+        Audit(tenantId, actorUserId, run.ConnectionId, $"Eksikleri Gönder: {plan.Lines.Count} teklif.", correlationId, now);
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return ServiceResult<FullStockReconcileRunView>.Ok(await ViewAsync(recovery, now, cancellationToken));
+    }
+
     public async Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();

@@ -1989,6 +1989,12 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("Cursor")
                         .HasColumnType("integer");
 
+                    b.Property<int>("MissingCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MissingJson")
+                        .HasColumnType("text");
+
                     b.Property<int>("NeverSentCount")
                         .HasColumnType("integer");
 
@@ -2031,6 +2037,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("ProcessedCount")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("RecoveryRunId")
+                        .HasColumnType("uuid");
 
                     b.Property<int>("RejectedCount")
                         .HasColumnType("integer");

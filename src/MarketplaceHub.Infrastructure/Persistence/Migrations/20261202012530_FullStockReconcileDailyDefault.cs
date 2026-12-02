@@ -41,7 +41,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
             SELECT i."TenantId", NULL::uuid, 'FULL_STOCK_SCHEDULE_DEFAULTED', 'Marketplace', c."PlatformCode",
                    'Sahip kararı 2 Ara 2026: tam stok ve fiyat uzlaştırması günde bir açıldı; ' || count(*) || ' bağlantı.',
-                   'migration:20261202005227_FullStockReconcileDailyDefault', now()
+                   'migration:20261202012530_FullStockReconcileDailyDefault', now()
             FROM inserted i
             JOIN integration.platform_connections c ON c."TenantId" = i."TenantId" AND c."Id" = i."ConnectionId"
             GROUP BY i."TenantId", c."PlatformCode";
@@ -87,6 +87,21 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 type: "integer",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.AddColumn<int>(
+                name: "MissingCount",
+                schema: "integration",
+                table: "full_stock_reconcile_runs",
+                type: "integer",
+                nullable: false,
+                defaultValue: 0);
+
+            migrationBuilder.AddColumn<string>(
+                name: "MissingJson",
+                schema: "integration",
+                table: "full_stock_reconcile_runs",
+                type: "text",
+                nullable: true);
 
             migrationBuilder.AddColumn<bool>(
                 name: "PaceHalved",
@@ -143,6 +158,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: "STOCK");
 
+            migrationBuilder.AddColumn<Guid>(
+                name: "RecoveryRunId",
+                schema: "integration",
+                table: "full_stock_reconcile_runs",
+                type: "uuid",
+                nullable: true);
+
             // The check gains the minute: added NOT VALID, then validated, so the table is not held under an exclusive lock
             // while its rows are checked (the repo's NOT VALID + VALIDATE pattern, ScanFixesSchema).
             migrationBuilder.Sql(AddCheck);
@@ -177,6 +199,16 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 table: "full_stock_reconcile_schedules");
 
             migrationBuilder.DropColumn(
+                name: "MissingCount",
+                schema: "integration",
+                table: "full_stock_reconcile_runs");
+
+            migrationBuilder.DropColumn(
+                name: "MissingJson",
+                schema: "integration",
+                table: "full_stock_reconcile_runs");
+
+            migrationBuilder.DropColumn(
                 name: "PaceHalved",
                 schema: "integration",
                 table: "full_stock_reconcile_runs");
@@ -208,6 +240,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "PriceMode",
+                schema: "integration",
+                table: "full_stock_reconcile_runs");
+
+            migrationBuilder.DropColumn(
+                name: "RecoveryRunId",
                 schema: "integration",
                 table: "full_stock_reconcile_runs");
 

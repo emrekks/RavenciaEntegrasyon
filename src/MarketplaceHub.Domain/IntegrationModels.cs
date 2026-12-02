@@ -165,6 +165,11 @@ public sealed class FullStockReconcileRun
     public int PausedSeconds { get; set; }
     // A rate-limit answer during the run halved its pace for the rest of it.
     public bool PaceHalved { get; set; }
+    // Offers the run never sent (a batch that failed): Eksik Bitti with their count; Eksikleri Gönder sends exactly these in
+    // a new run (RecoveryRunId).
+    public string? MissingJson { get; set; }
+    public int MissingCount { get; set; }
+    public Guid? RecoveryRunId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

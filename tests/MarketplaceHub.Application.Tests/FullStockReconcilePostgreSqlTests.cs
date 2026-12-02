@@ -1139,4 +1139,85 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         await using var check = fixture.CreateContext();
         Assert.False(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
     }
+
+    // ---- Live finding of 2 Dec 2026: a dead batch is never skipped ----
+
+    private async Task<IntegrationJob> OnlyBatchAsync(Seed seed, string? keyEnd = null)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync && (keyEnd == null || x.JobDedupKey.EndsWith(keyEnd)) && !x.JobDedupKey.Contains(":retired:"));
+    }
+
+    // A batch that died after its retries without a result: the run pauses on the SAME batch (cursor and counts back at its
+    // start, nothing skipped), and Devam Et sends that batch again under a new job.
+    [PostgreSqlFact]
+    public async Task DeadBatch_PausesOnTheSameBatch_AndDevamEtSendsItAgain()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var dead = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == dead.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead).SetProperty(x => x.LastErrorCode, "PRICE_INVENTORY_OUTCOME_UNKNOWN").SetProperty(x => x.LastErrorSummary, "Fiyat-stok çağrısının sonucu kesinleşmedi."));
+        Assert.Equal("FULL_STOCK_RECONCILE_PAUSED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
+        var paused = await RunRowAsync(runId);
+        Assert.Equal((FullStockReconcilePolicy.Paused, 0, 0, 0, 0, (Guid?)null), (paused.Status, paused.Cursor, paused.ProcessedCount, paused.SentCount, paused.SkippedCount, paused.CurrentJobId));
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        var again = await OnlyBatchAsync(seed, ":batch:0");
+        Assert.NotEqual(dead.Id, again.Id);
+        Assert.Equal(seed.Variants["A-S"], Assert.Single(JsonSerializer.Deserialize<PriceInventoryJobPayload>(again.PayloadJson)!.Lines).VariantId);
+        Assert.Equal((1, 1, 0), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).ProcessedCount, (await RunRowAsync(runId)).SkippedCount));
+    }
+
+    // A run of the version before this fix that moved past a dead batch (the live Hepsiburada run: batch 0 dead, Devam Et
+    // counted it skipped and went on) ends "Eksik Bitti" with the dead batch's offers; Eksikleri Gönder sends exactly those.
+    [PostgreSqlFact]
+    public async Task OldRunPastADeadBatch_EndsIncomplete_AndSendMissingSendsExactlyItsOffers()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var dead = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+        {
+            // As the old version left it: batch 0 dead without a result, counted skipped, cursor past it, stock-only run.
+            await db.IntegrationJobs.Where(x => x.Id == dead.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead));
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CurrentJobId, (Guid?)null).SetProperty(x => x.CurrentJobLines, 0)
+                .SetProperty(x => x.SentCount, 0).SetProperty(x => x.SkippedCount, 1).SetProperty(x => x.PriceMode, FullStockReconcilePolicy.StockOnlyMode));
+        }
+        for (var round = 2; round <= 3; round++)
+        {
+            Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"r{round}"))!.ErrorCode);
+            await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, $"b{round}");
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_INCOMPLETE", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "end"))!.ErrorCode);
+        var ended = await RunRowAsync(runId);
+        Assert.Equal((FullStockReconcilePolicy.Incomplete, 1, 0, 2), (ended.Status, ended.MissingCount, ended.SkippedCount, ended.AppliedCount));
+        Guid recoveryId;
+        await using (var db = fixture.CreateContext())
+        {
+            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
+            Assert.True(recovery.Succeeded, recovery.Error?.Message);
+            recoveryId = recovery.Value!.Id;
+            Assert.Equal((1, FullStockReconcilePolicy.StockOnlyMode), (recovery.Value.Planned, recovery.Value.PriceMode));
+            Assert.Equal(409, (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Error!.Status);
+        }
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "m1"))!.ErrorCode);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "mb1");
+        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "m2"))!.ErrorCode);
+        Assert.Contains((await check()).Barcode!, script.Pushes[^1], StringComparison.Ordinal);
+        Assert.Equal(FullStockReconcilePolicy.Completed, (await RunRowAsync(recoveryId)).Status);
+        Assert.Equal(recoveryId, (await RunRowAsync(runId)).RecoveryRunId);
+
+        async Task<ProductVariant> check()
+        {
+            await using var db = fixture.CreateContext();
+            return await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == seed.Variants["A-S"]);
+        }
+    }
 }

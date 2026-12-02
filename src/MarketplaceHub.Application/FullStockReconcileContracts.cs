@@ -13,6 +13,13 @@ public static class FullStockReconcilePolicy
     public const string Paused = "PAUSED";
     public const string Cancelled = "CANCELLED";
     public const string Completed = "COMPLETED";
+    // Finished with offers it could not send (a failed batch): "Eksik Bitti"; Eksikleri Gönder sends exactly those.
+    public const string Incomplete = "INCOMPLETE";
+    public const string IncompleteTitle = "Tam Stok ve Fiyat Uzlaştırma Eksik Bitti";
+    public static string IncompleteKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:incomplete";
+    public static string IncompleteMessage(string store, int missing) =>
+        $"{store}: tam stok ve fiyat uzlaştırması eksik bitti; {Tr(missing)} teklif gönderilemedi. Eksikleri Gönder ile yalnız onları gönderebilirsiniz.";
+    public const string MissingRequestPrefix = "missing:";
 
     public const string ManualTrigger = "MANUAL";
     public const string ScheduledTrigger = "SCHEDULED";
@@ -309,7 +316,10 @@ public sealed record FullStockReconcileRunView(
     int PriceHeld = 0,
     string? PriceHeldReason = null,
     // The run met a rate-limit answer and runs at half its pace (FullStockReconcilePolicy.PaceHalvedNote).
-    bool PaceHalved = false);
+    bool PaceHalved = false,
+    // Offers never sent (Eksik Bitti) and the run started to send them (Eksikleri Gönder).
+    int Missing = 0,
+    Guid? RecoveryRunId = null);
 
 // LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
 public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null);
@@ -333,6 +343,7 @@ public interface IFullStockReconcileService
     Task<ServiceResult<JobExportFile>> ExportPreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileStarted>> StartAsync(Guid tenantId, Guid? actorUserId, FullStockReconcileRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<FullStockReconcileRunView>> SendMissingAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcilePreview>> ResumePreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);

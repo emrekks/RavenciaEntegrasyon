@@ -324,6 +324,61 @@ internal static class FullStockReconcileRuns
         return bad;
     }
 
+    internal static IReadOnlyList<PriceInventoryPushLine>? PayloadLines(string payloadJson)
+    {
+        try { return JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson)?.Lines; }
+        catch (JsonException) { return null; }
+    }
+
+    // A batch that ended without a result: the cursor and counts return to its start and its job gives up its key, so the
+    // same batch goes again from the same cursor (the round builds it anew, with the send path as it is then).
+    internal static async Task RewindToBatchAsync(AppDbContext db, FullStockReconcileRun run, Guid jobId, string dedupKey, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var start = FullStockReconcilePolicy.CursorOfBatchKey(dedupKey) ?? run.Cursor;
+        var withdrawn = Units(run).Skip(start).Take(Math.Max(0, run.Cursor - start)).SelectMany(unit => unit).Distinct().Count();
+        run.Cursor = start;
+        run.ProcessedCount = Math.Max(0, run.ProcessedCount - withdrawn);
+        run.SentCount = Math.Max(0, run.SentCount - run.CurrentJobLines);
+        run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
+        var retired = PriceInventoryOutboxPolicy.RetiredDedupKey(dedupKey, jobId);
+        await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JobDedupKey, retired), cancellationToken);
+    }
+
+    internal static IReadOnlyList<Guid> Missing(FullStockReconcileRun run) =>
+        run.MissingJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.MissingJson) ?? [];
+
+    internal static void AddMissing(FullStockReconcileRun run, IEnumerable<Guid> variantIds)
+    {
+        var missing = Missing(run).ToHashSet();
+        var before = missing.Count;
+        missing.UnionWith(variantIds);
+        if (missing.Count == before) return;
+        run.MissingJson = JsonSerializer.Serialize(missing.Order().ToList());
+        run.MissingCount = missing.Count;
+    }
+
+    // The run's offers that were never sent: its missing ones, and those of a batch that died without a result but was
+    // counted as skipped by the version before 2 Dec 2026 (the live Hepsiburada run: batch 0 dead, the run moved on). The
+    // second value is how many lines such old batches added to SkippedCount, so the count can be corrected.
+    internal static async Task<(HashSet<Guid> Variants, int OldSkippedLines)> UnsentAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
+    {
+        var missing = Missing(run).ToHashSet();
+        var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:batch:";
+        var dead = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix) && !x.JobDedupKey.Contains(":retired:")
+                && (x.Status == JobStatus.Dead || x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview)
+                && !db.PriceStockSendLogs.Any(log => log.TenantId == x.TenantId && log.JobId == x.Id))
+            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
+        var oldLines = 0;
+        foreach (var payload in dead)
+        {
+            var lines = PayloadLines(payload) ?? [];
+            oldLines += lines.Count;
+            missing.UnionWith(lines.Select(line => line.VariantId));
+        }
+        return (missing, oldLines);
+    }
+
     // Adds held variants to a run (its count on the flow row); the first reason stays unless the guard now holds them.
     internal static void AddHeld(FullStockReconcileRun run, IEnumerable<Guid> variantIds, string reason)
     {
@@ -417,6 +472,15 @@ internal static class FullStockReconcileRuns
 
     internal static async Task<JobExecutionResult> CompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // A run that leaves offers unsent ends "Eksik Bitti" with their count; Eksikleri Gönder sends exactly those.
+        var (unsent, oldSkipped) = await UnsentAsync(db, run, cancellationToken);
+        if (unsent.Count > 0)
+        {
+            run.MissingJson = JsonSerializer.Serialize(unsent.Order().ToList());
+            run.MissingCount = unsent.Count;
+            run.SkippedCount = Math.Max(0, run.SkippedCount - oldSkipped);
+            return await IncompleteAsync(db, run, connection, now, cancellationToken);
+        }
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Completed; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
         await db.SaveChangesAsync(cancellationToken);
@@ -426,6 +490,17 @@ internal static class FullStockReconcileRuns
             FullStockReconcilePolicy.DoneMessage(connection?.DisplayName ?? "Bağlantı", run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_COMPLETED", "Tam stok uzlaştırması tamamlandı.");
+    }
+
+    private static async Task<JobExecutionResult> IncompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        run.Status = FullStockReconcilePolicy.Incomplete; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
+        await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(db, run, connection, FullStockReconcilePolicy.IncompleteKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.IncompleteTitle,
+            FullStockReconcilePolicy.IncompleteMessage(connection?.DisplayName ?? "Bağlantı", run.MissingCount), now, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_INCOMPLETE", FullStockReconcilePolicy.IncompleteMessage(connection?.DisplayName ?? "Bağlantı", run.MissingCount));
     }
 
     // The scheduler's pass (ScheduledJobProducer), independent of the reconciliation policies: (1) a schedule whose slot is
@@ -524,7 +599,7 @@ internal static class FullStockReconcileRuns
         return new(run.Id, run.ConnectionId, run.Status, run.Trigger, run.PlannedCount, run.ZeroCount, run.NeverSentCount, run.UnitCount,
             run.ProcessedCount, run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount, run.SkippedCount,
             open ? FullStockReconcilePolicy.RemainingMinutes(run.UnitCount, done, run.BatchSize, elapsed, minutesPerBatch) : 0,
-            run.PauseReason, run.CreatedAt, run.CompletedAt, run.PriceMode, run.PriceHeldCount, run.PriceHeldReason, run.PaceHalved);
+            run.PauseReason, run.CreatedAt, run.CompletedAt, run.PriceMode, run.PriceHeldCount, run.PriceHeldReason, run.PaceHalved, run.MissingCount, run.RecoveryRunId);
     }
 
     // Owner decision of 2 Dec 2026: a marketplace connection without a stored schedule gets the daily default when its

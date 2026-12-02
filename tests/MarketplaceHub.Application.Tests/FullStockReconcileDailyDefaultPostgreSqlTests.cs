@@ -79,7 +79,7 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
             Assert.False(await ColumnExistsAsync("full_stock_reconcile_runs", "PriceMode"));
             Assert.False(await ColumnExistsAsync("full_stock_reconcile_schedules", "Minute"));
 
-            await MigrateAsync("20261202005227_FullStockReconcileDailyDefault");
+            await MigrateAsync("20261202012530_FullStockReconcileDailyDefault");
             var appliedAt = DateTimeOffset.UtcNow;
             await using (var db = fixture.CreateContext())
                 await db.Database.ExecuteSqlRawAsync(FullStockReconcileDailyDefault.InsertDefaults);
@@ -130,7 +130,7 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
         }
         finally
         {
-            await MigrateAsync("20261202005227_FullStockReconcileDailyDefault");
+            await MigrateAsync("20261202012530_FullStockReconcileDailyDefault");
             await using var db = fixture.CreateContext();
             await db.AuditLogs.Where(x => x.TenantId != null && tenants.Contains(x.TenantId.Value)).ExecuteDeleteAsync();
             await db.FullStockReconcileSchedules.Where(x => tenants.Contains(x.TenantId)).ExecuteDeleteAsync();
