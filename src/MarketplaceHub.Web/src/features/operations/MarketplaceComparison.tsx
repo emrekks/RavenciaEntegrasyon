@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
@@ -28,7 +29,9 @@ import './marketplace-comparison.css'
 const pollMs = 5_000
 const searchDelayMs = 350
 
-export function MarketplaceComparison() {
+// headSlot: the page heading's action area (İşlem Takibi shows the primary action at the top right, like the other pages).
+// undefined renders the button inline; null waits for the slot to mount.
+export function MarketplaceComparison({ headSlot }: { headSlot?: HTMLElement | null } = {}) {
   const [starting, setStarting] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const runs = useQuery({
@@ -38,12 +41,10 @@ export function MarketplaceComparison() {
   })
   const list = runs.data ?? []
   const current = list.find(run => run.id === selected) ?? null
+  const startButton = <Button onClick={() => setStarting(true)}><UiIcon name="refresh" size={14} />Karşılaştırma Başlat</Button>
   if (current) return <ComparisonResult run={current} onBack={() => setSelected(null)} />
   return <div className="mpc">
-    <div className="mpc-head">
-      <p>Pazaryerindeki ilanları panelle karşılaştırın: seçtiğiniz pazaryeri bir kez okunur, panelin göndereceği değerle yan yana konur. Karşılaştırma yalnız siz başlattığınızda yapılır; hiçbir şey göndermez, panelde hiçbir şeyi değiştirmez.</p>
-      <Button onClick={() => setStarting(true)}><UiIcon name="refresh" size={14} />Karşılaştırma Başlat</Button>
-    </div>
+    {headSlot === undefined ? <div className="mpc-head">{startButton}</div> : headSlot ? createPortal(startButton, headSlot) : null}
     {runs.isLoading ? <Busy text="Karşılaştırmalar yükleniyor…" /> : runs.isError && list.length === 0 ? <RrError error={runs.error} onRetry={() => void runs.refetch()} /> : list.length === 0
       ? <EmptyState title="Henüz Karşılaştırma Yok">Karşılaştırma Başlat ile bir pazaryerinin ilanlarını panelle karşılaştırın.</EmptyState>
       : <>
@@ -85,11 +86,11 @@ function RunCard({ run, history, onOpen }: { run: ComparisonRun; history: Compar
       {history.length > 0 && <button type="button" className="mpc-card-history" onClick={() => setShowHistory(true)}>Geçmiş ({history.length.toLocaleString('tr-TR')})</button>}
     </footer>
   </article>
-    {showHistory && <RrModal crumb={name} title="Önceki Sonuçlar" desc="Bu pazaryerinin önceki karşılaştırmaları. Bir sonucu açmak yalnız onu gösterir; hiçbir şey değişmez." size="md" onClose={() => setShowHistory(false)}>
+    {showHistory && <RrModal crumb={name} title="Önceki Sonuçlar" size="lg" modalClass="mpc-history-modal" onClose={() => setShowHistory(false)}>
       <ul className="mpc-history">{history.map(entry => <li key={entry.id}>
         <button type="button" onClick={() => { setShowHistory(false); onOpen(entry.id) }}>
           <span className="mpc-history-when"><strong>{runTime(entry.createdAt)}</strong><small>{scopeText(entry)} · {fieldsText(entry.fields)}</small></span>
-          <span className="mpc-history-figures"><span className="is-danger">Farklı <b>{countText(entry.different)}</b></span><span>Aynı <b>{countText(entry.same)}</b></span><span>Eşleşmeyen <b>{countText(entry.unmatched)}</b></span></span>
+          <span className="mpc-history-figures"><span className="is-danger"><small>Farklı</small><b>{countText(entry.different)}</b></span><span><small>Aynı</small><b>{countText(entry.same)}</b></span><span><small>Eşleşmeyen</small><b>{countText(entry.unmatched)}</b></span></span>
           <span className={`mpc-status is-${entry.status.toLowerCase()}`}>{entry.rowsPurged ? 'Özet' : entry.statusLabel}</span>
         </button>
       </li>)}</ul>
@@ -216,19 +217,20 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
   // The note reads under its row across the table (owner, 2 Dec 2026: it wrapped into four lines in its own column).
   const columns = hasStock ? 8 : 5
   const fieldOptions = [{ value: '', label: 'Tüm Alanlar' }, ...run.fields.map(field => ({ value: field, label: comparisonFieldLabels[field] ?? field }))]
+  const resultMeta = `${runTime(run.createdAt)} · ${scopeText(run)} · Alan: ${fieldsText(run.fields)} · ${progressText(run)}`
   const activeFilters = (filters.direction ? 1 : 0) + (filters.field ? 1 : 0) + (filters.search.trim() ? 1 : 0)
   return <div className="mpc">
     <div className="mpc-result-head">
       <button type="button" className="mpc-back" onClick={onBack}><UiIcon name="arrowLeft" size={14} />Karşılaştırmalar</button>
       <div className="mpc-result-title"><PlatformSquareMark code={run.platformCode} name={name} size="sm" /><strong>{name}</strong><span className={`mpc-status is-${run.status.toLowerCase()}`}>{run.statusLabel}</span></div>
-      <small>{runTime(run.createdAt)} · {scopeText(run)} · Alan: {fieldsText(run.fields)} · {progressText(run)}</small>
+      <small className="mpc-result-meta" title={resultMeta}>{resultMeta}</small>
       {isOpen(run) && <Button variant="secondary" size="sm" onClick={() => void cancel()} disabled={run.cancelRequested}>{run.cancelRequested ? 'Durduruluyor…' : 'Durdur'}</Button>}
     </div>
     {cancelError && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{cancelError}</div>}
     {run.error && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{run.error}</div>}
     <div className="mpc-chips" role="tablist" aria-label="Karşılaştırma sonucu">
       <button type="button" role="tab" aria-selected={filters.outcome === 'differences'} className={`mpc-chip${filters.outcome === 'differences' ? ' is-on' : ''}`} onClick={() => update({ outcome: 'differences' })}>Yalnız Farklılar</button>
-      {outcomeChips(run).map(chip => <button key={chip.value} type="button" role="tab" aria-selected={filters.outcome === chip.value} className={`mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`} onClick={() => update({ outcome: chip.value as ComparisonOutcomeFilter })}>{chip.label} <b>{countText(chip.count)}</b></button>)}
+      {outcomeChips(run).map(chip => <button key={chip.value} type="button" role="tab" aria-selected={filters.outcome === chip.value} className={`mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`} title={chip.title} onClick={() => update({ outcome: chip.value as ComparisonOutcomeFilter })}>{chip.label} <b>{countText(chip.count)}</b></button>)}
     </div>
     <OpsFilterCard label="Karşılaştırma filtreleri" active={activeFilters} clearCount={(filters.direction ? 1 : 0) + (filters.field ? 1 : 0) + (searchText.trim() ? 1 : 0)} onClear={() => { setSearchText(''); update({ direction: '', field: '', search: '' }) }} onApply={() => update({ search: searchText })}>
       <SearchField label="Ürün Ara" ariaLabel="Karşılaştırmada ara" placeholder="Model kodu, stok kodu, barkod veya ürün adı" value={searchText} onChange={value => setSearchText(value.slice(0, 100))} onEnter={() => update({ search: searchText })} />
@@ -236,7 +238,7 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
       {hasStock && <ChoiceField name="Stok Farkı" value={filters.direction} options={directionOptions} onChange={value => update({ direction: value as ComparisonFilters['direction'] })} />}
     </OpsFilterCard>
     <div className="jobs-reference-toolbar mpc-toolbar">
-      <span className="mpc-selected">{chosenRows.length > 0 ? `${chosenRows.length.toLocaleString('tr-TR')} satır seçildi` : 'Stok farkı olan satırları seçip yeniden gönderebilirsiniz.'}</span>
+      {chosenRows.length > 0 && <span className="mpc-selected">{`${chosenRows.length.toLocaleString('tr-TR')} satır seçildi`}</span>}
       <div className="jobs-reference-toolbar-actions">
         <Button variant="secondary" size="sm" className="mpc-open-all" disabled={sections.length === 0} aria-pressed={everyOpen} onClick={openAll}>{everyOpen ? 'Tümünü Kapat' : 'Tümünü Aç'}</Button>
         <Button variant="secondary" size="sm" disabled={resendIds.length === 0} onClick={() => setResend(resendIds)} title="Seçili satırların modellerini Stoğu Pazaryerlerine Yeniden Gönder penceresinde açar.">Stoğu Pazaryerlerine Yeniden Gönder</Button>
