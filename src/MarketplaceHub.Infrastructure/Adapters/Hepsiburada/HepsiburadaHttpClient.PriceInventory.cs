@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 using MarketplaceHub.Application;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
@@ -25,21 +26,96 @@ public sealed partial class HepsiburadaHttpClient
         payloadJson = WithHepsiburadaSkus(payloadJson, await StageHepsiburadaSkusAsync(account, cancellationToken));
         if (!ValidPriceInventoryPayload(payloadJson, account.Connection.ExternalStoreId))
             return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_PRICE_INVENTORY_PAYLOAD_INVALID", "Hepsiburada listing hbSku eşlemesi fiyat/stok yüklemesinde yinelenen hbSku üretti.", HttpStatusCode.BadRequest);
+        return await UploadInventoryAsync(account, payloadJson, cancellationToken);
+    }
 
+    // The upload itself, for a payload the gates and the contract check already passed.
+    internal async Task<AdapterResult<RemoteOperationRef>> UploadInventoryAsync(HepsiburadaRequestContext account, string payloadJson, CancellationToken cancellationToken)
+    {
         using var content = new StringContent(BuildInventoryUploadXml(payloadJson), Encoding.UTF8, "application/xml");
         var response = await SendAsync(account, account.ListingBaseAddress, HttpMethod.Post, InventoryUpload(account), content, cancellationToken);
         using var responseDocument = response.Value;
-        if (!response.IsSuccess) return AdapterResult<RemoteOperationRef>.Failure(response.Error!, response.RateLimit);
-        try
+        // A 2xx answer that is not JSON is as unclear as one without an upload id: both are read back below.
+        var unreadable2xx = !response.IsSuccess && response.Error is { Code: "HEPSIBURADA_JSON_INVALID", HttpStatus: >= 200 and < 300 };
+        if (!response.IsSuccess && !unreadable2xx) return AdapterResult<RemoteOperationRef>.Failure(response.Error!, response.RateLimit);
+        var shape = "yanıt JSON değil";
+        if (!unreadable2xx)
         {
-            var uploadId = HepsiburadaJsonMapper.InventoryUploadId(response.Value!.RootElement);
-            return AdapterResult<RemoteOperationRef>.Success(new($"LISTING_INVENTORY:{uploadId}", "LISTING_INVENTORY_UPLOAD", timeProvider.GetUtcNow()), response.RateLimit);
+            try
+            {
+                var uploadId = HepsiburadaJsonMapper.InventoryUploadId(response.Value!.RootElement);
+                return AdapterResult<RemoteOperationRef>.Success(new($"LISTING_INVENTORY:{uploadId}", "LISTING_INVENTORY_UPLOAD", timeProvider.GetUtcNow()), response.RateLimit);
+            }
+            catch (JsonException) { shape = InventoryUploadAnswerShape(response.Value!.RootElement); }
         }
-        catch (JsonException)
-        {
-            return Failure<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_INVENTORY_UPLOAD_CONTRACT_INVALID", "Hepsiburada listing yanıtında inventoryUploadId bulunamadı.", HttpStatusCode.BadGateway);
-        }
+        // Live 2 Dec 2026: a 500-line full reconciliation batch was answered 2xx without an upload id (no refusal, no
+        // fault logged), so every attempt read as "outcome unknown" and the same 500 lines were sent blindly again.
+        // The outcome is now asked for: the listings of the sent hbSkus are read (documented hbSkuList filter) and
+        // compared with the values sent. All applied: done, nothing is sent again. Otherwise it stays unknown (the
+        // absolute values go again, which is harmless) and the answer's shape is named.
+        logger.LogWarning("Hepsiburada stok/fiyat yüklemesi yükleme numarası vermedi ({Shape}); sonuç listing okumasıyla doğrulanıyor. ConnectionId: {ConnectionId}", shape, account.Connection.Id);
+        var differing = await UnconfirmedInventoryLinesAsync(account, payloadJson, cancellationToken);
+        if (differing == 0)
+            return AdapterResult<RemoteOperationRef>.Success(new($"{InventoryVerifiedPrefix}{timeProvider.GetUtcNow():yyyyMMddHHmmss}", "LISTING_INVENTORY_VERIFIED", timeProvider.GetUtcNow()), response.RateLimit);
+        return Failure<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_INVENTORY_UPLOAD_CONTRACT_INVALID",
+            $"Hepsiburada listing yanıtında inventoryUploadId bulunamadı ({shape}); listing okumasında {(differing is { } count ? $"{count} satır gönderilen değerde değil" : "değerler okunamadı")}.", HttpStatusCode.BadGateway);
     }
+
+    // An upload whose answer named no upload id but whose every line the listing read showed at the value sent: there is
+    // nothing to poll, its result is complete (Done semantics: no refused line).
+    internal const string InventoryVerifiedPrefix = "LISTING_INVENTORY_VERIFIED:";
+
+    // How many sent lines the listing read does not show at the sent value (a line it does not return counts); null when
+    // the listings could not be read. Read in pages of hbSkus with the documented hbSkuList filter.
+    private async Task<int?> UnconfirmedInventoryLinesAsync(HepsiburadaRequestContext account, string payloadJson, CancellationToken cancellationToken)
+    {
+        var sent = InventoryLines(payloadJson);
+        var seen = new Dictionary<string, (decimal? Stock, decimal? Price)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var chunk in sent.Select(line => line.HbSku).Chunk(InventoryVerifyChunk))
+        {
+            var query = $"offset=0&limit={InventoryVerifyChunk.ToString(CultureInfo.InvariantCulture)}&hbSkuList={string.Join(',', chunk.Select(Uri.EscapeDataString))}";
+            var response = await SendAsync(account, account.ListingBaseAddress, HttpMethod.Get, Listings(account, query), cancellationToken);
+            using var document = response.Value;
+            if (!response.IsSuccess) return null;
+            try
+            {
+                foreach (var item in HepsiburadaJsonMapper.ListingPage(response.Value!.RootElement).Items)
+                {
+                    var listing = HepsiburadaJsonMapper.CatalogProduct(item).Variants[0];
+                    seen[listing.ExternalVariantId] = (listing.StockQuantity, listing.ListPrice);
+                }
+            }
+            catch (JsonException) { return null; }
+        }
+        return InventoryLinesNotConfirmed(sent, seen);
+    }
+
+    internal const int InventoryVerifyChunk = 50;
+
+    internal sealed record SentInventoryLine(string HbSku, int? Stock, decimal? Price);
+
+    internal static IReadOnlyList<SentInventoryLine> InventoryLines(string payloadJson)
+    {
+        using var document = JsonDocument.Parse(payloadJson);
+        return [.. document.RootElement.GetProperty("items").EnumerateArray().Select(item => new SentInventoryLine(
+            item.GetProperty("hepsiburadaSku").GetString()!,
+            item.TryGetProperty("availableStock", out var stock) ? stock.GetInt32() : null,
+            item.TryGetProperty("price", out var price) ? price.GetDecimal() : null))];
+    }
+
+    // A sent line is confirmed when the listing read returns it with the stock (and the price, when one was sent) sent.
+    internal static int InventoryLinesNotConfirmed(IReadOnlyList<SentInventoryLine> sent, IReadOnlyDictionary<string, (decimal? Stock, decimal? Price)> seen) =>
+        sent.Count(line => !seen.TryGetValue(line.HbSku, out var held)
+            || line.Stock is { } stock && held.Stock != stock
+            || line.Price is { } price && held.Price != price);
+
+    // What a 2xx inventory upload answer without an upload id looks like: its kind and top-level keys (no values).
+    internal static string InventoryUploadAnswerShape(JsonElement root) => root.ValueKind switch
+    {
+        JsonValueKind.Object => "alanlar: " + string.Join(",", root.EnumerateObject().Take(12).Select(property => property.Name.Length > 40 ? property.Name[..40] : property.Name)),
+        JsonValueKind.Array => $"dizi, {root.GetArrayLength()} öğe",
+        _ => "kök: " + root.ValueKind
+    };
     internal static string InventoryUpload(HepsiburadaRequestContext context) => $"listings/merchantid/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}/inventory-uploads";
     internal static string InventoryUploadStatus(HepsiburadaRequestContext context, string uploadId) => $"listings/merchantid/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}/inventory-uploads/id/{Uri.EscapeDataString(uploadId)}";
     internal static string InventoryUploadStatus(string merchantId, string uploadId) => $"listings/merchantid/{Uri.EscapeDataString(merchantId)}/inventory-uploads/id/{Uri.EscapeDataString(uploadId)}";

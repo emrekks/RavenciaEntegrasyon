@@ -368,6 +368,19 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
 - A link refused twice before its listing existed (REJECTED, ListingNotFound) and never seen live goes back to
   LISTING_PENDING when an approval check answers it MATCHED; a listing read heals it in any case (`MarkSeen`).
 
+## Inventory upload without an upload id (2 Dec 2026)
+- Limits (offline `hepsiburada-api-son.md` :142, :236-239, :3743): at most 4000 SKUs per inventory-upload request, at
+  most 5 uploads in progress at once, a daily total of 10 × the listing count; uploads ~10 s apart avoid the in-progress
+  limit. The adapter caps a request at 1000 (`MaxInventoryUploadItems`); a full reconciliation batch of 500 is inside
+  both. Before 2 Dec 2026 no Hepsiburada request ever carried more than 4 lines (live send log, 30 days).
+- Live 2 Dec 2026 00:00 UTC: the first 500-line full reconciliation batch was answered 2xx with no upload id (no refusal
+  or fault logged, ~0.3 s), five attempts in a row; each read as "outcome unknown" and the same lines went again blindly.
+  The swagger documents the 200 answer without a schema (:5032-5078).
+- Since then (`HepsiburadaHttpClient.UploadInventoryAsync`): such an answer (or a 2xx that is not JSON) is resolved by
+  reading the listings of the sent hbSkus (documented `hbSkuList` filter, 50 per read) and comparing stock (and price
+  when sent). All at the sent value: done (`LISTING_INVENTORY_VERIFIED:`, nothing to poll or resend). Otherwise it stays
+  unknown, the answer's keys are named, and the absolute values go again (harmless).
+
 ## Product update result (ticket-api status, 1 Dec 2026)
 - `GET /ticket-api/api/integrator/status/{trackingId}?version=1&page&size` ("Ürün Güncelleme Talep Durumu Sorgulama",
   operationId getTicketProductsStatusByTrackingId, offline `hepsiburada-api-son.md` :2912) answers

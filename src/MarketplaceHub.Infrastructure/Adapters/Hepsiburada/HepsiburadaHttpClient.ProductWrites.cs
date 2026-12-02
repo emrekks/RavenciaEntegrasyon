@@ -129,6 +129,9 @@ public sealed partial class HepsiburadaHttpClient
             return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada trackingId geçersiz.", HttpStatusCode.BadRequest);
 
         var isProductUpdate = externalOperationId.StartsWith("PRODUCT_UPDATE:", StringComparison.Ordinal);
+        // An inventory upload whose outcome the listing read already confirmed line by line: complete, nothing refused.
+        if (externalOperationId.StartsWith(InventoryVerifiedPrefix, StringComparison.Ordinal))
+            return AdapterResult<RemoteOperationStatus>.Success(new(externalOperationId, "COMPLETED", []), null);
         if (externalOperationId.StartsWith(ShippingInfoUploadPrefix, StringComparison.Ordinal))
         {
             var shippingUploadId = externalOperationId[ShippingInfoUploadPrefix.Length..];
