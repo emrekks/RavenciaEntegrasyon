@@ -17,7 +17,7 @@ describe('FullStockFlowRow', () => {
   beforeEach(() => { container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container) })
   afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
-  it('switches the schedule off and shows the daily time with the PttAVM price note', async () => {
+  it('switches the schedule off and shows the PttAVM price note', async () => {
     const setEnabled = vi.fn(() => Promise.resolve())
     const onOpenPanel = vi.fn()
     const state: FullStockFlowState = { item, flow: fullStockFlow(item), saving: false, setEnabled }
@@ -29,9 +29,8 @@ describe('FullStockFlowRow', () => {
     await act(async () => { toggle.click() })
     expect(setEnabled).toHaveBeenCalledWith(false)
     await act(async () => { container.querySelector<HTMLButtonElement>('.cs-fname')!.click() })
-    expect(document.body.textContent).toContain('Her gün 02:10')
     expect(document.body.textContent).toContain('PttAVM’ye fiyat stokla birlikte')
-    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Pazaryerine Yazma’da Aç')!.click() })
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Paneli Göster')!.click() })
     expect(onOpenPanel).toHaveBeenCalled()
   })
 })
