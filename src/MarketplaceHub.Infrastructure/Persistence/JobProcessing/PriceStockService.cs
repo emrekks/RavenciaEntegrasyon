@@ -212,7 +212,18 @@ internal sealed partial class PriceStockService(
                 TrackResultFailure(submit.Error);
                 // An unclear answer resends the same absolute values instead of waiting for review; the record stays open
                 // until then. PTT AVM refuses the same request again within five minutes, so its resend waits past that window.
-                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return JobExecutionResult.Retry("PRICE_INVENTORY_OUTCOME_UNKNOWN", $"Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: {submit.Error!.Code} (HTTP {submit.Error.HttpStatus?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "yok"}) {submit.Error.SafeMessage}", connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                if (send.Outcome == ExternalEffectSendOutcome.Uncertain)
+                {
+                    var unknown = $"Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: {submit.Error!.Code} (HTTP {submit.Error.HttpStatus?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "yok"}) {submit.Error.SafeMessage}";
+                    // CV-2 (scan of 2 Dec 2026): the last attempt's unclear answer ends the job (dead), and nothing follows
+                    // to log it: its lines are logged as unknown, so the send log shows what was tried.
+                    if (job.AttemptCount >= job.MaxAttempts)
+                    {
+                        await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Unknown, OutcomeUnknownCode, Short(unknown, 500), cancellationToken);
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                    return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                }
                 effectGuard.Release(effect);
                 // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.
                 var refusal = JobExecutionResult.FromAdapterError(submit.Error!);
@@ -444,6 +455,7 @@ internal sealed partial class PriceStockService(
 
     // ADAPTOR-DIGER-1: the line answers of a send cut off part-way (ShopifyHttpClient.InterruptedPriceInventory).
     internal const string NotSentLineStatus = "NOT_SENT";
+    internal const string OutcomeUnknownCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN";
     internal const string PriceOnlyAppliedCode = "SHOPIFY_PRICE_ONLY_APPLIED";
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
 

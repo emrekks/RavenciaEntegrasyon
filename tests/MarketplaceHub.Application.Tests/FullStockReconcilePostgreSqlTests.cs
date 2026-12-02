@@ -1224,6 +1224,33 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((1, 1, 0), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).ProcessedCount, (await RunRowAsync(runId)).SkippedCount));
     }
 
+    // CV-2 (scan of 2 Dec 2026): the last attempt of a batch ends unclear. Its lines are logged as unknown (before, the dead
+    // job left no row at all), and the run still pauses on the same batch so Devam Et sends it again.
+    [PostgreSqlFact]
+    public async Task ALastUnclearAttempt_LogsItsLinesUnknown_AndThePauseKeepsTheBatch()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        port.Answers["inventory.Push"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.TransientNetwork, "TRENDYOL_NETWORK_ERROR", "Bağlantı koptu.", null, null, null));
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var batch = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AttemptCount, x => x.MaxAttempts));
+
+        Assert.Equal("PRICE_INVENTORY_OUTCOME_UNKNOWN", (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1"))!.ErrorCode);
+        await using (var db = fixture.CreateContext())
+        {
+            var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobId == batch.Id).ToListAsync();
+            Assert.NotEmpty(rows);
+            Assert.All(rows, row => Assert.Equal((PriceStockSendResults.Unknown, "PRICE_INVENTORY_OUTCOME_UNKNOWN"), (row.Result, row.ErrorCode)));
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead));
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_PAUSED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
+        var paused = await RunRowAsync(runId);
+        Assert.Equal((0, 0, (Guid?)null), (paused.Cursor, paused.SentCount, paused.CurrentJobId));
+    }
+
     // FS-2 (scan of 2 Dec 2026): the dead batch left its send record open (an unclear answer). After Devam Et the same batch
     // is built again from the same cursor; Durdur must still withdraw it before anything goes out.
     [PostgreSqlFact]

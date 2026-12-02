@@ -91,7 +91,7 @@ internal sealed partial class PriceStockService
                 return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_IN_FLIGHT", "Tam stok uzlaştırmasının partisi henüz bitmedi; sonraki tur devam edecek.");
             }
             var logged = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous)
-                .Select(x => new { x.Result, x.VariantId }).ToListAsync(cancellationToken);
+                .Select(x => new { x.Result, x.VariantId, x.ErrorCode }).ToListAsync(cancellationToken);
             int Count(params string[] results) => logged.Count(x => results.Contains(x.Result));
             var sent = logged.Count;
             var applied = Count(PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded);
@@ -100,7 +100,9 @@ internal sealed partial class PriceStockService
             // Live finding of 2 Dec 2026: a batch that ended without any recorded result (dead after its retries, blocked) is
             // never skipped. The cursor returns to the batch's start, its key is given up, the run pauses with the reason and
             // Devam Et sends the same batch again; the run never moves past unsent offers.
-            if (sent == 0 && job is not null && job.Status is not (JobStatus.Succeeded or JobStatus.Cancelled))
+            // A batch whose last attempt ended unclear logs its lines as unknown (CV-2) and is still such a batch.
+            var noResult = sent == 0 || logged.All(x => x.Result == PriceStockSendResults.Unknown && x.ErrorCode == OutcomeUnknownCode);
+            if (noResult && job is not null && job.Status is not (JobStatus.Succeeded or JobStatus.Cancelled))
             {
                 await FullStockReconcileRuns.RewindToBatchAsync(db, run, previous, job.JobDedupKey, now, cancellationToken);
                 return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Parti pazaryerine gönderilemedi: {job.LastErrorSummary ?? "neden kaydedilmedi"}. Devam Et aynı partiyi yeniden gönderir.", now, cancellationToken);
