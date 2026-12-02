@@ -7,6 +7,7 @@ import { ReactNode } from 'react'
 import { DateText, MappingStateGlyph } from '../shared'
 import type { FullStockFlowState } from './full-stock-flow'
 import { fullStockTitle, runPercent, scheduleText } from './full-stock-reconcile'
+import './full-stock-flow-row.css'
 
 /** The state badge of the closed row: Sürüyor %x and Eksik Bitti · N eksik carry their figure, the rest is the flow label. */
 function stateLabel({ item, flow }: FullStockFlowState): string {
