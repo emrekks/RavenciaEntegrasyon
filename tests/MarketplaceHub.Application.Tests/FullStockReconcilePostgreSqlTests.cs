@@ -1220,4 +1220,45 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             return await db.ProductVariants.AsNoTracking().SingleAsync(x => x.Id == seed.Variants["A-S"]);
         }
     }
+
+    // The live Hepsiburada run as it stands (2 Dec 07:37 UTC): PAUSED, both of its batches dead without a result, counted as
+    // skipped and the cursor past them. Devam Et goes on; the run ends Eksik Bitti with both batches' offers and the skipped
+    // count corrected; Eksikleri Gönder sends exactly those.
+    [PostgreSqlFact]
+    public async Task PausedOldRunPastTwoDeadBatches_ResumesEndsIncomplete_AndSendMissingSendsBoth()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        var dead = new List<Guid>();
+        for (var round = 1; round <= 2; round++)
+        {
+            Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"r{round}"))!.ErrorCode);
+            var batch = await OnlyBatchAsync(seed, $":batch:{round - 1}");
+            dead.Add(batch.Id);
+            await using var db = fixture.CreateContext();
+            // As the old version left each one: dead without a result, counted skipped, the cursor kept.
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead));
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CurrentJobId, (Guid?)null).SetProperty(x => x.CurrentJobLines, 0)
+                .SetProperty(x => x.SentCount, 0).SetProperty(x => x.SkippedCount, round).SetProperty(x => x.PriceMode, FullStockReconcilePolicy.StockOnlyMode));
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Paused).SetProperty(x => x.PauseReason, "Parti pazaryerine gönderilemedi."));
+            await db.IntegrationJobs.Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.StockReconciliation && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Cancelled));
+            Assert.True((await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+        }
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b3");
+        Assert.Equal("FULL_STOCK_RECONCILE_INCOMPLETE", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "end"))!.ErrorCode);
+        var ended = await RunRowAsync(runId);
+        Assert.Equal((FullStockReconcilePolicy.Incomplete, 2, 0, 1), (ended.Status, ended.MissingCount, ended.SkippedCount, ended.AppliedCount));
+        await using (var db = fixture.CreateContext())
+        {
+            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
+            Assert.True(recovery.Succeeded, recovery.Error?.Message);
+            Assert.Equal(2, recovery.Value!.Planned);
+        }
+    }
 }
