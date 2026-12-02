@@ -281,6 +281,42 @@ public sealed class HepsiburadaContractTests
 
     private static StringContent Json(string body) => new(body, Encoding.UTF8, "application/json");
 
+    // Live 2 Dec 2026: a 500-line full reconciliation batch was answered 2xx without an inventory upload id; every attempt
+    // read "outcome unknown" and resent the same lines blindly. The outcome is now asked for by a listing read of the sent
+    // hbSkus: every line at the sent value is complete (no resend, nothing to poll); otherwise it stays unknown. Synthetic.
+    private const string TwoLines = """{"merchantId":"m-1","items":[{"merchantSku":"SKU-1","hepsiburadaSku":"HBCV0000001","availableStock":4},{"merchantSku":"SKU-2","hepsiburadaSku":"HBCV0000002","availableStock":0}]}""";
+
+    [Fact]
+    public async Task AnInventoryUploadAnsweredWithoutAnIdIsConfirmedByAListingRead()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"success":true,"message":"Accepted"}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"totalCount":2,"limit":50,"offset":0,"listings":[{"hepsiburadaSku":"HBCV0000001","merchantSku":"SKU-1","availableStock":4,"price":100},{"hepsiburadaSku":"HBCV0000002","merchantSku":"SKU-2","availableStock":0,"price":100}]}""") });
+        var client = Client(handler);
+
+        var result = await client.UploadInventoryAsync(Account(), TwoLines, CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error?.SafeMessage);
+        Assert.StartsWith(HepsiburadaHttpClient.InventoryVerifiedPrefix, result.Value!.ExternalOperationId, StringComparison.Ordinal);
+        Assert.Contains("hbSkuList=HBCV0000001,HBCV0000002", handler.Requests[1].Uri.ToString(), StringComparison.Ordinal);
+        var settled = await client.GetOperationAsync(Account(), result.Value.ExternalOperationId, CancellationToken.None);
+        Assert.Equal(("COMPLETED", 0), (settled.Value!.Status, settled.Value.Lines.Count));
+    }
+
+    [Fact]
+    public async Task AnInventoryUploadWhoseLinesTheListingReadDoesNotShowStaysUnknown()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"success":true}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"totalCount":1,"listings":[{"hepsiburadaSku":"HBCV0000001","merchantSku":"SKU-1","availableStock":9}]}""") });
+
+        var result = await Client(handler).UploadInventoryAsync(Account(), TwoLines, CancellationToken.None);
+
+        Assert.Equal(("HEPSIBURADA_INVENTORY_UPLOAD_CONTRACT_INVALID", AdapterErrorClass.ContractViolation), (result.Error?.Code, result.Error!.Class));
+        Assert.Contains("alanlar: success", result.Error.SafeMessage, StringComparison.Ordinal);
+        Assert.Contains("2 satır gönderilen değerde değil", result.Error.SafeMessage, StringComparison.Ordinal);
+    }
+
     private static HepsiburadaHttpClient Client(Script handler) => Client(new Factory(handler));
 
     private static HepsiburadaHttpClient Client(Factory factory) => new(
