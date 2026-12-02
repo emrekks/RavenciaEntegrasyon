@@ -48,6 +48,13 @@ const handWrittenBackdropFiles = [
   'src/features/operations/pages.tsx',
 ]
 
+// The panel's bundle holds no test code: tests/visual answers the API inside the browser (page.route), so nothing under
+// src imports a tests folder, a fixtures module or Playwright (scripts/check-no-test-code.mjs scans dist for the rest).
+const testCodePatterns = [
+  { group: ['**/tests/**', '**/fixtures*'], message: 'Production code must not import test code or fixture data (tests/, fixtures*).' },
+  { group: ['@playwright/*'], message: 'Production code must not import Playwright.' },
+]
+
 // Lint for the panel: language and TypeScript basics, hook rules (a missed dependency is an error, not a warning),
 // and accessibility rules for the markup. `npm run lint` must pass with no warnings.
 export default defineConfig([
@@ -85,6 +92,10 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': ['error', ...queryKeyRestrictions] },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    rules: { 'no-restricted-imports': ['error', { patterns: testCodePatterns }] },
+  },
+  {
     // WEB-ALTYAPI-12: src/shared is the layer every feature builds on, so it never imports a feature (a change to one
     // screen must not reach every other screen through it). The panel's rr- components live in src/shared/ui.
     files: ['src/shared/**/*.{ts,tsx}'],
@@ -94,7 +105,7 @@ export default defineConfig([
           // Any path through a features folder.
           regex: '(^|/)features/',
           message: 'src/shared must not import from src/features: move the shared piece to src/shared (src/shared/ui for components).',
-        }],
+        }, ...testCodePatterns],
       }],
     },
   },
@@ -104,7 +115,7 @@ export default defineConfig([
     // - dismissable-pickers.test.tsx: the invoices sort picker (features/invoicing) among the shared pickers
     // - notification-center.test.ts: the jobs page tab (features/operations) a notification opens
     files: ['src/shared/attention-notices.test.ts', 'src/shared/dismissable-pickers.test.tsx', 'src/shared/notification-center.test.ts'],
-    rules: { 'no-restricted-imports': 'off' },
+    rules: { 'no-restricted-imports': ['error', { patterns: testCodePatterns }] },
   },
   {
     files: ['scripts/**/*.{js,mjs}', 'tests/**/*.mjs', '*.config.{js,ts}', 'vite.config.ts', 'vitest.config.ts'],

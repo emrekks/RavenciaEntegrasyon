@@ -348,7 +348,7 @@ export const shippingLabelSettings = {
         block('orderInfo', 'orderInfo', 'Paket / sipariş bilgileri', ['packageNumber', 'orderNumber', 'customerEmail'], 'left', { x: 64, y: 24, width: 28, height: 24 }, { fontSize: 12 }),
         block('packageBarcode', 'packageBarcode', 'Paket barkodu', ['packageNumber'], 'center', { x: 8, y: 52, width: 84, height: 14 }),
         block('sender', 'sender', 'Gönderici ve kargo bilgileri', ['cargoProvider', 'senderName', 'senderAddress'], 'left', { x: 8, y: 70, width: 84, height: 13 }, { fontSize: 12 }),
-        block('custom-store-note', 'custom', 'Mağaza notu', [], 'center', { x: 8, y: 86, width: 84, height: 9 }, { text: 'Bizi tercih ettiğiniz için teşekkürler! İade için: ravencia.com/iade', fontSize: 11 }),
+        block('custom-store-note', 'custom', 'Mağaza notu', [], 'center', { x: 8, y: 86, width: 84, height: 9 }, { text: 'Bizi tercih ettiğiniz için teşekkürler! İade için: example.invalid/iade', fontSize: 11 }),
       ],
       sticker: [
         block('trackingBarcode', 'trackingBarcode', 'Takip barkodu', ['trackingNumber'], 'center', { x: 6, y: 4, width: 88, height: 20 }),
@@ -373,13 +373,13 @@ const securitySessions = [
 
 // ---------------------------------------------------------------------------------------- settings (the tabs after Güvenlik)
 
-const alertEmail = { senderAddress: 'uyari@ravencia.example', recipients: ['ayse@ravencia.com', 'depo@ravencia.com'], appPasswordSaved: true, updatedAt: '2026-10-12T09:30:00Z', version: 3 }
+const alertEmail = { senderAddress: 'uyari@ravencia.example', recipients: ['ayse@example.invalid', 'depo@example.invalid'], appPasswordSaved: true, updatedAt: '2026-10-12T09:30:00Z', version: 3 }
 const tenantUsers = {
   currentUserId: 'u1', currentRole: 'OWNER',
   items: [
-    { id: 'u1', displayName: 'Ayşe Yılmaz', email: 'ayse@ravencia.com', role: 'OWNER', active: true, lockedOut: false, mfaEnabled: true, passwordChangePending: false, lastLoginAt: '2026-10-20T05:58:00Z', createdAt: '2026-01-05T08:00:00Z', openSessions: 3, self: true },
-    { id: 'u2', displayName: 'Mehmet Kara', email: 'depo@ravencia.com', role: 'OPERATOR', active: true, lockedOut: false, mfaEnabled: false, passwordChangePending: false, lastLoginAt: '2026-10-19T14:10:00Z', createdAt: '2026-03-14T10:20:00Z', openSessions: 1, self: false },
-    { id: 'u3', displayName: 'Zeynep Aksoy', email: 'muhasebe@ravencia.com', role: 'ADMIN', active: false, lockedOut: false, mfaEnabled: true, passwordChangePending: false, lastLoginAt: '2026-09-02T09:00:00Z', createdAt: '2026-04-01T11:00:00Z', openSessions: 0, self: false },
+    { id: 'u1', displayName: 'Ayşe Yılmaz', email: 'ayse@example.invalid', role: 'OWNER', active: true, lockedOut: false, mfaEnabled: true, passwordChangePending: false, lastLoginAt: '2026-10-20T05:58:00Z', createdAt: '2026-01-05T08:00:00Z', openSessions: 3, self: true },
+    { id: 'u2', displayName: 'Mehmet Kara', email: 'depo@example.invalid', role: 'OPERATOR', active: true, lockedOut: false, mfaEnabled: false, passwordChangePending: false, lastLoginAt: '2026-10-19T14:10:00Z', createdAt: '2026-03-14T10:20:00Z', openSessions: 1, self: false },
+    { id: 'u3', displayName: 'Zeynep Aksoy', email: 'muhasebe@example.invalid', role: 'ADMIN', active: false, lockedOut: false, mfaEnabled: true, passwordChangePending: false, lastLoginAt: '2026-09-02T09:00:00Z', createdAt: '2026-04-01T11:00:00Z', openSessions: 0, self: false },
   ],
   invitations: [{ id: 'inv-u1', displayName: 'Burak Şen', email: 'burak@ravencia.example', role: 'OPERATOR', invitedAt: '2026-10-18T10:00:00Z', expiresAt: '2026-10-25T10:00:00Z', expired: false }],
 }
@@ -440,3 +440,5 @@ export const backOffice = [
   ['GET /settings/ai/usage', aiUsage],
   ['GET /settings/ai', aiSettings],
 ]
+
+export { FIXTURE_SENTINEL } from './sentinel.mjs'
