@@ -46,9 +46,14 @@
 .cs-workspace .cs-frow-expand .cs-fname::after { content: ""; position: absolute; inset: 0; }
 .cs-workspace .cs-frow-expand .cs-switch-field { position: relative; z-index: 1; }
 .cs-workspace .cs-frow-expand.is-open { border-bottom: 0; }
-.cs-workspace .cs-frow-expand .cs-fname { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
-.cs-workspace .cs-frow-expand .cs-fchev { grid-row: 1 / span 2; }
-.cs-workspace .cs-ftitle, .cs-workspace .cs-fsub { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The name button: chevron left, name over its schedule in one column. Must out-rank the sade sheet's `.cs-fname { display: block }`. */
+.app-shell.stitch-shell main .cs-workspace .cs-frow-expand > .cs-fname { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cs-workspace .cs-frow-expand { min-height: 52px; }
+.cs-workspace .cs-fcol { display: flex; flex-direction: column; min-width: 0; }
+.cs-workspace .cs-ftitle, .cs-workspace .cs-fsub { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-workspace .cs-fchev { flex: none; width: 7px; height: 7px; margin: 0 3px 0 1px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
 .cs-workspace .cs-frow-expand.is-open .cs-fchev { transform: rotate(45deg); }
 .cs-workspace .cs-fsub { color: var(--rv-color-muted); font-size: 12px; line-height: 1.3; }
+@media (max-width: 760px) {
+  .cs-workspace .cs-ftitle, .cs-workspace .cs-fsub { white-space: normal; overflow-wrap: anywhere; }
+}

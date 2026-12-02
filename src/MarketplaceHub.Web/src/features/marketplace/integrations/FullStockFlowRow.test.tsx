@@ -28,6 +28,13 @@ describe('FullStockFlowRow', () => {
     expect(container.textContent).toContain('İlk Çalışma Bekleniyor')
     expect(container.querySelector('.inner')).toBeNull()
     expect(container.querySelector('.cs-fname')!.getAttribute('aria-expanded')).toBe('false')
+    // Structure: name and schedule are siblings inside one column wrapper, the chevron sits beside that wrapper.
+    const column = container.querySelector('.cs-fname > .cs-fcol')!
+    const title = column.querySelector('.cs-ftitle')!
+    expect(title.textContent).toBe('Tam Stok ve Fiyat Uzlaştırma')
+    expect(title.nextElementSibling!.classList.contains('cs-fsub')).toBe(true)
+    expect(title.nextElementSibling!.textContent).toBe('Her gün 02:10')
+    expect(column.previousElementSibling!.classList.contains('cs-fchev')).toBe(true)
     const toggle = container.querySelector<HTMLInputElement>('input[role=switch]')!
     expect(toggle.checked).toBe(true)
     await act(async () => { toggle.click() })
