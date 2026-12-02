@@ -243,9 +243,19 @@ export function retentionText(run: Pick<ComparisonRun, 'retentionRunsKept' | 're
 /** An older history entry whose detail rows the retention removed (MarketplaceComparisonRetention). */
 export const rowsPurgedText = 'Ayrıntı satırları saklama süresi nedeniyle silindi; özet duruyor.'
 
-/** Whether every listed group is open (the "Tümünü Aç / Tümünü Kapat" control); false with none listed. */
-export function allGroupsOpen(sections: ReadonlyArray<{ group: Pick<ComparisonModelGroup, 'key'> }>, opened: ReadonlySet<string>): boolean {
-  return sections.length > 0 && sections.every(section => opened.has(section.group.key))
+/** A colour's key in the opened set: the colour keys repeat across models, so the model key leads. */
+export function colourOpenKey(groupKey: string, colourKey: string): string {
+  return `${groupKey}\u0000${colourKey}`
+}
+
+/** A model with a single colour shows its sizes straight under the model: no extra level to open. */
+export function colourIsLevel(group: Pick<ComparisonModelGroup, 'colours'>): boolean {
+  return group.colours.length > 1
+}
+
+/** Whether every listed model and every colour level inside them is open (the "Tümünü Aç / Tümünü Kapat" control). */
+export function everythingOpen(sections: ReadonlyArray<{ group: Pick<ComparisonModelGroup, 'key' | 'colours'> }>, opened: ReadonlySet<string>): boolean {
+  return sections.length > 0 && sections.every(({ group }) => opened.has(group.key) && (!colourIsLevel(group) || group.colours.every(colour => opened.has(colourOpenKey(group.key, colour.key)))))
 }
 
 /** The sections in the order they are read: unmatched listings that sell first, then the models, then the other unmatched. */

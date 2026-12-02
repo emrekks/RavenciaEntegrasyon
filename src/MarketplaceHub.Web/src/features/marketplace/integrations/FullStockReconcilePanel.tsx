@@ -1,4 +1,4 @@
-// Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Tam Stok ve Fiyat Uzlaştırma" (owner, 30 Nov 2026; stock and price
+// Entegrasyonlar › bağlantı › Veri Eşitleme › Uzlaştırma Akışları, under its flow row › "Tam Stok ve Fiyat Uzlaştırma" (owner, 30 Nov 2026; stock and price
 // together and daily by default since 2 Dec 2026): the connection's schedule (the same stored schedule as its flow row on
 // Veri Eşitleme), the run's progress with Durdur / Devam Et / Çalışmayı Bitir, and Başlat, which first shows the server's
 // summary of what would be sent, prices included, and its Excel list, and sends nothing until the confirm button that
@@ -27,13 +27,13 @@ function saveBlob(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export function FullStockReconcilePanel({ connectionId }: { connectionId: string }) {
+export function FullStockReconcilePanel({ connectionId, onOpenWrites }: { connectionId: string; onOpenWrites?: () => void }) {
   const lacksRole = useLacksElevatedRole()
   if (lacksRole) return <section className="panel fsr-panel"><h2>{fullStockTitle}</h2><p className="fsr-muted">Tam stok ve fiyat uzlaştırması yalnız hesap sahibi ve yöneticiler içindir.</p></section>
-  return <FullStockReconcileBody connectionId={connectionId} />
+  return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} />
 }
 
-function FullStockReconcileBody({ connectionId }: { connectionId: string }) {
+function FullStockReconcileBody({ connectionId, onOpenWrites }: { connectionId: string; onOpenWrites?: () => void }) {
   const client = useQueryClient()
   const overview = useQuery({
     queryKey: queryKeys.fullStockReconcile(connectionId),
@@ -58,7 +58,7 @@ function FullStockReconcileBody({ connectionId }: { connectionId: string }) {
       <div><h2 id={`fsr-title-${connectionId}`}>{fullStockTitle}<TitleHint label={fullStockTitle}>Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider. Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.</TitleHint></h2><p className="fsr-muted">{scheduleText(item.schedule, item.automaticWritesOpen)}</p></div>
       <button type="button" className="fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : undefined} onClick={() => setConfirmOpen(true)}>{fullStockStartLabel}</button>
     </div>
-    {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.</p>}
+    {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.{onOpenWrites && <button type="button" className="secondary fsr-linkbtn" onClick={onOpenWrites}>Pazaryerine Yazma</button>}</p>}
     {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} onEnd={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/end` })} onSent={() => void refresh()} />}
     {error && <p className="fsr-error" role="alert">{error}</p>}
     <ScheduleForm connectionId={connectionId} schedule={item.schedule} onSaved={() => void refresh()} />
@@ -191,7 +191,7 @@ function ConfirmDialog({ connectionId, onClose, onStarted }: { connectionId: str
   const summary = data?.connections[0]
   const canStart = Boolean(summary?.eligible && !summary.activeRunId && summary.toSend > 0)
   const foot = <><span className="rr-note" role="status">{error}</span><button type="button" className="rr-btn" onClick={onClose} disabled={start.isPending}>Vazgeç</button><button type="button" className="rr-btn" onClick={() => void exportList()} disabled={!canStart || exporting}><RrIcon name="download" />{exporting ? 'Hazırlanıyor…' : 'Excel’e Aktar'}</button><button type="button" className="rr-btn rr-primary" disabled={!canStart || start.isPending} onClick={() => start.mutate()}>{start.isPending ? 'Başlatılıyor…' : data?.confirmText ?? 'Gönder'}</button></>
-  return <RrModal crumb="Pazaryerine Yazma" title={fullStockStartLabel} desc={summary ? `${summary.displayName} · ${paceText(summary)}` : 'Gönderilecek stok ve fiyat hesaplanıyor…'} size="lg" modalClass="fsr-modal" locked={start.isPending} onClose={onClose} foot={foot}>
+  return <RrModal crumb="Veri Eşitleme" title={fullStockStartLabel} desc={summary ? `${summary.displayName} · ${paceText(summary)}` : 'Gönderilecek stok ve fiyat hesaplanıyor…'} size="lg" modalClass="fsr-modal" locked={start.isPending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecek stok ve fiyat hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && summary ? <>
       <div className="rr-callout rr-warn" role="note"><RrIcon name="alert" /><span><b>{data.warning}</b> {summary.priceNote}</span></div>
       {!summary.eligible ? <p className="fsr-note" role="note"><RrIcon name="info" />{summary.skipReason}</p> : summary.activeRunId ? <p className="fsr-note" role="note"><RrIcon name="info" />Bu bağlantıda süren bir uzlaştırma var.</p> : <>

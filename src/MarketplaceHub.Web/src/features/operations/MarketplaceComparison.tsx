@@ -15,7 +15,7 @@ import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-su
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton } from './job-list-paging'
 import {
-  allGroupsOpen, cellText, deltaText, figureSlots, latestPerConnection, retentionText, rowsPurgedText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
+  colourIsLevel, colourOpenKey, everythingOpen, cellText, deltaText, figureSlots, latestPerConnection, retentionText, rowsPurgedText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, startFields, startableConnections, valueText,
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOption, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun, type ComparisonStarted
 } from './marketplace-comparison'
 import './marketplace-comparison.css'
@@ -205,8 +205,12 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
   const data = groups.data
   const sections = data ? orderedSections(data) : []
   const marketplaceName = marketplacePlatformLabel(run.platformCode)
-  const everyOpen = allGroupsOpen(sections, opened)
-  const openAll = () => setOpened(current => everyOpen ? new Set([...current].filter(key => !sections.some(section => section.group.key === key))) : new Set([...current, ...sections.map(section => section.group.key)]))
+  const everyOpen = everythingOpen(sections, opened)
+  // Tümünü Aç / Kapat covers the models and their colour levels (owner, 2 Dec 2026: colours open and close too).
+  const openAll = () => setOpened(current => {
+    const keys = sections.flatMap(({ group }) => [group.key, ...group.colours.map(colour => colourOpenKey(group.key, colour.key))])
+    return everyOpen ? new Set([...current].filter(key => !keys.includes(key))) : new Set([...current, ...keys])
+  })
   // The stock keeps its own columns (panel, marketplace, difference) and totals; every other field is a chip.
   const hasStock = run.fields.includes('STOCK')
   // The note reads under its row across the table (owner, 2 Dec 2026: it wrapped into four lines in its own column).
@@ -254,7 +258,7 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
                 {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
               </button>
             </td></tr>
-            {open && group.colours.map(colour => <ColourRows key={colour.key} colour={colour} unmatched={unmatched} marketplaceName={marketplaceName} hasStock={hasStock} columns={columns} chosen={chosen} onPick={pick} />)}
+            {open && group.colours.map(colour => <ColourRows key={colour.key} colour={colour} level={colourIsLevel(group)} open={opened.has(colourOpenKey(group.key, colour.key))} onToggle={() => toggle(colourOpenKey(group.key, colour.key))} unmatched={unmatched} marketplaceName={marketplaceName} hasStock={hasStock} columns={columns} chosen={chosen} onPick={pick} />)}
           </tbody>
         })}
         {sections.length === 0 && <tbody><tr><td className="mpc-empty" colSpan={columns}>{isOpen(run) ? <Busy text="Pazaryeri okunuyor…" /> : <EmptyState title="Satır Yok">Bu süzgeçle eşleşen satır yok.</EmptyState>}</td></tr></tbody>}
@@ -271,14 +275,23 @@ function CountsLine({ counts }: { counts: ComparisonCounts }) {
   return <span className="mpc-counts">{countParts(counts).map(part => <span key={part.label} className={`is-${part.tone}`}>{part.label} <b>{part.count.toLocaleString('tr-TR')}</b></span>)}</span>
 }
 
-function ColourRows({ colour, unmatched, marketplaceName, hasStock, columns, chosen, onPick }: { colour: ComparisonColourGroup; unmatched: boolean; marketplaceName: string; hasStock: boolean; columns: number; chosen: Record<string, ComparisonRow>; onPick: (row: ComparisonRow) => void }) {
+function ColourRows({ colour, level, open, onToggle, unmatched, marketplaceName, hasStock, columns, chosen, onPick }: { colour: ComparisonColourGroup; level: boolean; open: boolean; onToggle: () => void; unmatched: boolean; marketplaceName: string; hasStock: boolean; columns: number; chosen: Record<string, ComparisonRow>; onPick: (row: ComparisonRow) => void }) {
+  // Rows picked inside a closed colour stay picked; the head says how many.
+  const picked = colour.rows.reduce((count, row) => count + (chosen[row.id] ? 1 : 0), 0)
+  const head = <>
+    <span className="mpc-colour-name"><strong>{colour.colour ?? colour.title ?? 'Renk bilgisi yok'}</strong>{colour.colour && colour.title ? <small>{colour.title}</small> : null}</span>
+    <CountsLine counts={colour.counts} />
+    {picked > 0 && <span className="mpc-picked">{picked.toLocaleString('tr-TR')} seçili</span>}
+    {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>}
+  </>
   return <>
-    <tr className="mpc-colour-head"><td colSpan={columns}>
-      <span className="mpc-colour-name"><strong>{colour.colour ?? colour.title ?? 'Renk bilgisi yok'}</strong>{colour.colour && colour.title ? <small>{colour.title}</small> : null}</span>
-      <CountsLine counts={colour.counts} />
-      {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>}
+    <tr className={`mpc-colour-head${level ? ' is-level' : ''}`}><td colSpan={columns}>
+      {level ? <button type="button" className="mpc-toggle mpc-colour-toggle" aria-expanded={open} onClick={onToggle}>
+        <UiIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
+        {head}
+      </button> : head}
     </td></tr>
-    {colour.rows.map(row => <Fragment key={row.id}><tr className={`mpc-row is-${rowTone(row)}${row.note ? ' has-note' : ''}`}>
+    {(open || !level) && colour.rows.map(row => <Fragment key={row.id}><tr className={`mpc-row is-${rowTone(row)}${row.note ? ' has-note' : ''}`}>
       <td className="mpc-pick"><input type="checkbox" className="rr-cb" aria-label={`${row.sku ?? row.externalCode ?? ''} satırını seç`} checked={Boolean(chosen[row.id])} onChange={() => onPick(row)} /></td>
       <td className="mpc-variant" data-label="Varyant"><strong>{row.size ?? '—'}</strong><small>{row.sku ?? row.externalCode ?? '—'}</small></td>
       <td className="mpc-code" data-label="Barkod">{row.barcode ?? '—'}</td>

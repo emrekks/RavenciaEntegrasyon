@@ -248,8 +248,8 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 
 /* Columns after the order column are centred, headings and values alike */
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > :not(.invoice-reference-platform-heading) { justify-content: var(--ir-hc, safe center) !important; text-align: center; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order) { justify-items: center !important; place-items: center !important; place-content: center !important; text-align: center !important; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order) > * { justify-self: center !important; margin-left: auto !important; margin-right: auto !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order, .invoice-reference-shipment, .invoice-reference-status) { justify-items: center !important; place-items: center !important; place-content: center !important; text-align: center !important; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row > :not(.invoice-reference-order, .invoice-reference-shipment, .invoice-reference-status) > * { justify-self: center !important; margin-left: auto !important; margin-right: auto !important; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-row .cargo-provider-display { display: flex; justify-content: center; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-products .cargo-provider-icon { object-position: center; }
 /* Detail head: logo tile, order number with copy, one meta line; status strip one row of four */
