@@ -24,7 +24,7 @@ export function FullStockFlowRow({ state, open, onToggle, panelId, onFeedback, c
     .catch((reason: unknown) => onFeedback('error', reason instanceof Error ? reason.message : 'Zamanlama kaydedilemedi.'))
   return <>
     <div className={`cs-frow cs-frow-expand${open ? ' is-open' : ''}`} role="row" data-flow="full-stock-reconcile">
-      <button type="button" className="cs-fname" title="Panel, çalışma sıklığı ve ayrıntılar" onClick={onToggle} aria-expanded={open} aria-controls={panelId}><span className="cs-fchev" aria-hidden="true" />{fullStockTitle}<span className="cs-fsub"> · {scheduleText(item.schedule, item.automaticWritesOpen)}</span></button>
+      <button type="button" className="cs-fname" title="Panel, çalışma sıklığı ve ayrıntılar" onClick={onToggle} aria-expanded={open} aria-controls={panelId}><span className="cs-fchev" aria-hidden="true" /><span className="cs-ftitle">{fullStockTitle}</span><span className="cs-fsub">{scheduleText(item.schedule, item.automaticWritesOpen)}</span></button>
       <span className="cs-fmeta"><span className={`cs-fstate${flow.issue ? ' is-warn' : ''}`} title={flow.detail}><MappingStateGlyph state={flow.glyph} />{stateLabel(state)}</span><span className="cs-ftime"><DateText value={flow.lastSuccessAt} /></span></span>
       <span className="cs-switch-field"><em className="cs-switch-state">{flow.enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={flow.enabled && item.automaticWritesOpen} disabled={state.saving || !item.automaticWritesOpen} onChange={event => toggle(event.target.checked)} aria-label={`${fullStockTitle} akışını ${flow.enabled ? 'kapat' : 'aç'}`} /></span>
     </div>
