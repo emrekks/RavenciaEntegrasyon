@@ -206,7 +206,7 @@ internal sealed partial class PriceStockService(
                 TrackResultFailure(submit.Error);
                 // An unclear answer resends the same absolute values instead of waiting for review; the record stays open
                 // until then. PTT AVM refuses the same request again within five minutes, so its resend waits past that window.
-                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return JobExecutionResult.Retry("PRICE_INVENTORY_OUTCOME_UNKNOWN", "Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek.", connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return JobExecutionResult.Retry("PRICE_INVENTORY_OUTCOME_UNKNOWN", $"Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: {submit.Error!.Code} (HTTP {submit.Error.HttpStatus?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "yok"}) {submit.Error.SafeMessage}", connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
                 effectGuard.Release(effect);
                 // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.
                 var refusal = JobExecutionResult.FromAdapterError(submit.Error!);

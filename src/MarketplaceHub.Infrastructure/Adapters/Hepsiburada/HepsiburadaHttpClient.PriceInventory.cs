@@ -47,6 +47,14 @@ public sealed partial class HepsiburadaHttpClient
                 return AdapterResult<RemoteOperationRef>.Success(new($"LISTING_INVENTORY:{uploadId}", "LISTING_INVENTORY_UPLOAD", timeProvider.GetUtcNow()), response.RateLimit);
             }
             catch (JsonException) { shape = InventoryUploadAnswerShape(response.Value!.RootElement); }
+            // Live 2 Dec 2026: the full reconciliation's 500-line batch was answered 2xx with {"errors": [...]} and no
+            // upload id, ten times. That is Hepsiburada refusing the upload, not an unclear answer: nothing was taken
+            // (there is no upload to poll), the job stops with Hepsiburada's own words instead of resending blindly.
+            if (InventoryUploadRefusal(response.Value!.RootElement) is { } refusal)
+            {
+                logger.LogWarning("Hepsiburada stok/fiyat yüklemesini 2xx cevapta errors listesiyle reddetti: {Errors}. ConnectionId: {ConnectionId}", refusal, account.Connection.Id);
+                return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_INVENTORY_UPLOAD_REFUSED", $"Hepsiburada stok/fiyat yüklemesini reddetti (HTTP 2xx, yükleme numarası yok): {refusal}", HttpStatusCode.BadRequest);
+            }
         }
         // Live 2 Dec 2026: a 500-line full reconciliation batch was answered 2xx without an upload id (no refusal, no
         // fault logged), so every attempt read as "outcome unknown" and the same 500 lines were sent blindly again.
@@ -108,6 +116,29 @@ public sealed partial class HepsiburadaHttpClient
         sent.Count(line => !seen.TryGetValue(line.HbSku, out var held)
             || line.Stock is { } stock && held.Stock != stock
             || line.Price is { } price && held.Price != price);
+
+    // The errors a 2xx inventory upload answer lists instead of an upload id ({"errors": [...]}, strings or objects with
+    // message/code and the SKU they name), joined; null when it lists none (then the answer stays unclear).
+    internal static string? InventoryUploadRefusal(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object) return null;
+        var errors = root.EnumerateObject().FirstOrDefault(property => string.Equals(property.Name, "errors", StringComparison.OrdinalIgnoreCase)).Value;
+        if (errors.ValueKind != JsonValueKind.Array || errors.GetArrayLength() == 0) return null;
+        static string? Field(JsonElement element, params string[] names) => names
+            .Select(name => element.EnumerateObject().FirstOrDefault(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)).Value)
+            .Where(value => value.ValueKind is JsonValueKind.String or JsonValueKind.Number)
+            .Select(value => value.ToString().Trim()).FirstOrDefault(value => value.Length > 0);
+        var texts = errors.EnumerateArray().Select(entry => entry.ValueKind switch
+        {
+            JsonValueKind.String => entry.GetString()?.Trim(),
+            JsonValueKind.Object => string.Join(" ", new[] { Field(entry, "merchantSku", "hepsiburadaSku", "hbSku", "sku"), Field(entry, "code", "errorCode"), Field(entry, "message", "description", "error", "reason") }.Where(part => !string.IsNullOrWhiteSpace(part))),
+            _ => entry.ToString()
+        }).Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => text!).ToList();
+        if (texts.Count == 0) return $"{errors.GetArrayLength()} hata kaydı, metin yok";
+        var distinct = texts.Distinct(StringComparer.Ordinal).ToList();
+        var joined = $"{texts.Count} hata: " + string.Join("; ", distinct.Take(5)) + (distinct.Count > 5 ? $" (+{distinct.Count - 5} farklı hata)" : "");
+        return joined.Length <= 600 ? joined : joined[..597] + "…";
+    }
 
     // What a 2xx inventory upload answer without an upload id looks like: its kind and top-level keys (no values).
     internal static string InventoryUploadAnswerShape(JsonElement root) => root.ValueKind switch
