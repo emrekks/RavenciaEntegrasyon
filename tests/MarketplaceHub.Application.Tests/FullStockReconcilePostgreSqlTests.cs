@@ -1330,6 +1330,27 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((0, (Guid?)null), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).CurrentJobId));
     }
 
+    // Review of FS-2: a batch of a cancelled (ended) run sends nothing either, but the run's counts stay as its cancel
+    // notice gave them; only a paused run takes the units back for Devam Et.
+    [PostgreSqlFact]
+    public async Task ABatchOfACancelledRun_SendsNothing_AndLeavesTheRunsCounts()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var before = await RunRowAsync(runId);
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Cancelled));
+
+        Assert.Equal(FullStockReconcilePolicy.BatchWithdrawnCode, (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1"))!.ErrorCode);
+
+        Assert.Empty(script.Pushes);
+        var after = await RunRowAsync(runId);
+        Assert.Equal((before.Cursor, before.ProcessedCount, before.SentCount), (after.Cursor, after.ProcessedCount, after.SentCount));
+    }
+
     // A run of the version before this fix that moved past a dead batch (the live Hepsiburada run: batch 0 dead, Devam Et
     // counted it skipped and went on) ends "Eksik Bitti" with the dead batch's offers; Eksikleri Gönder sends exactly those.
     [PostgreSqlFact]

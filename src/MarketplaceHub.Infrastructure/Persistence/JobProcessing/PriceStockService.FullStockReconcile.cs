@@ -59,7 +59,8 @@ internal sealed partial class PriceStockService
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (run is null || run.Status == FullStockReconcilePolicy.Running) return null;
         var now = timeProvider.GetUtcNow();
-        if (run.CurrentJobId == job.Id) FullStockReconcileRuns.ReturnBatch(run, job, now);
+        // Only a paused run takes the units back (Devam Et sends them); an ended run keeps the counts its notice gave.
+        if (run.Status == FullStockReconcilePolicy.Paused && run.CurrentJobId == job.Id) FullStockReconcileRuns.ReturnBatch(run, job, now);
         else job.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(job.JobDedupKey, job.Id);
         await db.SaveChangesAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote(FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması çalışmıyor (durduruldu ya da bitti); parti pazaryerine gönderilmedi.");
