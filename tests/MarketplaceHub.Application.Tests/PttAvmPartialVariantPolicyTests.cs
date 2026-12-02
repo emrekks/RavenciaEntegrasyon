@@ -72,6 +72,51 @@ public sealed class PttAvmPartialVariantPolicyTests
         Assert.Equal(PttAvmPartialVerdict.Unreadable, PttAvmPartialVariantPolicy.Judge(Product, new(15m, Entries), new(null, Entries)).Verdict);
     }
 
+    // Review of 2 Dec 2026: PTT AVM's stock also changes outside the panel; the product's stock must then move as the sent
+    // variant did against what PTT AVM last confirmed for it (5 → 4: one less).
+    private static readonly PttAvmPartialProduct Confirmed = Product with { SentPreviousQuantity = 5 };
+
+    [Fact]
+    public void AProductStockThatMovedByTheChangeSent_Holds() =>
+        Assert.Equal(PttAvmPartialVerdict.Verified, PttAvmPartialVariantPolicy.Judge(Confirmed, new(30m, Entries), new(29m, Entries)).Verdict);
+
+    [Fact]
+    public void AProductStockDownToTheSentVariant_IsUnsafeEvenOutsideThePanelsTotal() =>
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(Confirmed, new(30m, Entries), new(4m, Entries)).Verdict);
+
+    [Fact]
+    public void AnUnexplainedChange_ProvesNothingAndWithoutAConfirmedStockTheDifferenceIsNotUsed()
+    {
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Confirmed, new(30m, Entries), new(27m, Entries)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Product, new(30m, Entries), new(29m, Entries)).Verdict);
+    }
+
+    [Fact]
+    public void ThreeUnprovenProducts_PauseOnceAndOneProductCountsOnce()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (state, paused) = PttAvmPartialVariantPolicy.AfterUnproven(new(), "A", now);
+        Assert.False(paused);
+        // A second miss of the same product takes it off the partial path but does not count again.
+        (state, paused) = PttAvmPartialVariantPolicy.AfterUnproven(state, "A", now);
+        Assert.False(paused);
+        Assert.Equal(1, state.Unproven);
+        Assert.False(PttAvmPartialVariantPolicy.ProductAllowed(state, "A"));
+        (state, paused) = PttAvmPartialVariantPolicy.AfterUnproven(state, "B", now);
+        Assert.False(paused);
+        (state, paused) = PttAvmPartialVariantPolicy.AfterUnproven(state, "C", now);
+        Assert.True(paused);
+        Assert.False(PttAvmPartialVariantPolicy.PartialAllowed(state, now.AddDays(6)));
+        // A week later one try; once it went, the others wait for its answer.
+        Assert.True(PttAvmPartialVariantPolicy.PartialAllowed(state, now.AddDays(7)));
+        Assert.True(PttAvmPartialVariantPolicy.CheckDue(state with { Verified = 30 }, now.AddDays(7)));
+        Assert.False(PttAvmPartialVariantPolicy.PartialAllowed(state with { TrialAt = now.AddDays(7) }, now.AddDays(7).AddHours(1)));
+        // A check that holds ends the streak and the pause.
+        var verified = PttAvmPartialVariantPolicy.AfterVerified(state, "C");
+        Assert.Equal((0, (DateTimeOffset?)null), (verified.Unproven, verified.PausedAt));
+        Assert.True(PttAvmPartialVariantPolicy.PartialAllowed(verified, now));
+    }
+
     [Theory]
     [InlineData(0, 0, true)]
     [InlineData(19, 0, true)]

@@ -192,7 +192,16 @@ internal sealed partial class PriceStockService(
             if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
             {
                 payload = payload with { PttAvmPartial = current.Value.PttAvmPartial };
-                payload = await PreparePttAvmPartialCheckAsync(tenantId, connectionId, job, payload, correlationId, cancellationToken);
+                (payload, var rebuild) = await PreparePttAvmPartialCheckAsync(tenantId, connectionId, job, payload, correlationId, cancellationToken);
+                // The product list does not hold the checked product: it was taken off the partial path, so the request is
+                // built again before anything goes (that family whole).
+                if (rebuild)
+                {
+                    var whole = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds);
+                    if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
+                    payload = payload with { PayloadHash = whole.Value!.PayloadHash, PayloadJson = whole.Value.PayloadJson, Lines = whole.Value.Lines, PttAvmPartial = whole.Value.PttAvmPartial, PttAvmCheck = null };
+                    job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
+                }
             }
             // Price and stock are sent as absolute values (Shopify sets stock against the quantity it reads
             // first), and the payload is the current one (checked above). A send whose outcome is unknown,

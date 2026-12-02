@@ -805,8 +805,13 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // change go whole, as does every send of a connection whose partial sends were found unsafe.
     private async Task<ServiceResult<PriceInventoryDraft>> BuildPttAvmAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendRideAlong)
     {
-        var partialAllowed = automatic && resend is null && !await db.SyncCursors.AsNoTracking()
-            .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource && x.LastErrorAt != null, cancellationToken);
+        // The connection's partial-send state: found unsafe (for good), paused after unproven checks, products sent whole.
+        var partialState = await db.SyncCursors.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource)
+            .Select(x => new { x.OpaqueCursor, x.LastErrorAt })
+            .SingleOrDefaultAsync(cancellationToken);
+        var partialCounters = PttAvmPartialVariantState.Parse(partialState?.OpaqueCursor);
+        var partialAllowed = automatic && resend is null && partialState?.LastErrorAt is null && PttAvmPartialVariantPolicy.PartialAllowed(partialCounters, DateTimeOffset.UtcNow);
         var partialProducts = new List<PttAvmPartialProduct>();
         // One variant is priced against its whole product, so a single-variant send reads the product's offers.
         if (variantId is { } onlyVariant)
@@ -973,8 +978,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 string Sku(PriceInventoryPushLine line) => group.First(row => row.Offer.Id == line.OfferId).Variant.Sku;
                 // Owner, 2 Dec 2026: a stock-only change of a product whose every price PTT AVM already holds carries the changed
                 // variants alone, without prices (PttAvmPartialVariantPolicy).
-                var partial = partialAllowed && priced.Any(x => !x.Changed) && priced.All(x => !x.PriceChanged && x.PriceConfirmed);
-                var familyCount = 0; var familyQuantity = 0; var sentQuantity = 0; int? previousFamilyQuantity = 0;
+                var partial = partialAllowed && PttAvmPartialVariantPolicy.ProductAllowed(partialCounters, productCode)
+                    && priced.Any(x => !x.Changed) && priced.All(x => !x.PriceChanged && x.PriceConfirmed);
+                var familyCount = 0; var familyQuantity = 0; var sentQuantity = 0; int? previousFamilyQuantity = 0; int? sentPreviousQuantity = 0;
                 var sentVariantIds = new List<Guid>();
                 // A send carrying prices carries every variant with its price in force: PTT AVM keeps a variant's price as a
                 // difference to the product price, and the product price is the lowest price sent, so a variant left out could
@@ -999,6 +1005,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                     lines.Add(entry.Line with { ExternalVariantId = productCode, PriceOmitted = partial });
                     sentVariantIds.Add(entry.Line.VariantId);
                     sentQuantity += (int)entry.Line.Quantity;
+                    sentPreviousQuantity = entry.LastSentQuantity is { } confirmed && sentPreviousQuantity is { } sentSum ? sentSum + (int)confirmed : null;
                 }
                 if (variants.Count == 0) continue;
                 // PTT AVM holds every variant of the product, so the limits count the whole family, sent or not.
@@ -1016,7 +1023,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 if (partial)
                 {
                     items.Add(new(productCode, null, null, null, variants));
-                    partialProducts.Add(new(productCode, sentVariantIds, sentQuantity, familyQuantity, previousFamilyQuantity));
+                    partialProducts.Add(new(productCode, sentVariantIds, sentQuantity, familyQuantity, previousFamilyQuantity, sentPreviousQuantity));
                 }
                 else items.Add(new(productCode, basePrice, priced[0].VatRate, null, variants));
             }

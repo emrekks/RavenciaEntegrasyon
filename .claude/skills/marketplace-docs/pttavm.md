@@ -84,7 +84,13 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   `LastErrorAt`; job MANUAL_REVIEW `PTTAVM_PARTIAL_VARIANT_UNSAFE`); a failed read or a pre-send difference sends the
   family whole and keeps the mark (`PTTAVM_PARTIAL_VARIANT_UNVERIFIED`). A variant's own stock is not readable: live
   (2 Dec 2026) GetProductsWithVariants lists a model's colour and size values as entries with Quantity 0
-  (`MarketplaceComparisonJob`), so the check is at product level.
+  (`MarketplaceComparisonJob`), so the check is at product level. Where PTT AVM's stock did not match the panel before
+  the send (stock also changes outside the panel), the check is the difference: Miktar after − before = sent − last
+  confirmed for the sent variants; down to the sent variants' own stock = unsafe. Three unproven checks in a row (each
+  product counted once) pause partial sends for 7 days (`PTTAVM_PARTIAL_VARIANT_PAUSED_UNVERIFIED`, everything whole),
+  then one try; a product unproven twice, or one StokKontrolListesi does not return (`PTTAVM_PRODUCT_NOT_LISTED`, read
+  before anything goes), is sent whole for good. Tam Sıfırlama deleting the sync cursor forgets this state on purpose
+  (owner review, 2 Dec 2026): the next partial send is checked from the start.
 - No return service: returns come from "iade" lines, already completed; return actions are refused. RETURN_SYNC reads
   the last 2 days, the whole 3 months every 6 h (PttAvmReturnReadPolicy). A read answered with an unexplained fault
   ("Bilinmeyen bir hata oluştu") is retried (PTTAVM_REMOTE_FAULT); on a write (SaveInvoince, UpdateProductsStockPrice,

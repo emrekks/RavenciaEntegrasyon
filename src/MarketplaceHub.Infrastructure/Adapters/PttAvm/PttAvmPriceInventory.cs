@@ -30,7 +30,7 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
         if (!list.IsSuccess) return AdapterResult<PttAvmProductStockRead>.Failure(list.Error!, list.RateLimit);
         var row = ContractItems(list.Value!, "StokKontrolDetay").FirstOrDefault(x => string.Equals(ContractValue(x, "Barkod"), code, StringComparison.OrdinalIgnoreCase));
         if (row is null)
-            return Failure<PttAvmProductStockRead>(AdapterErrorClass.ContractViolation, "PTTAVM_PRODUCT_NOT_LISTED", $"PttAVM ürün listesi {code} barkodlu ürünü döndürmedi.", HttpStatusCode.BadGateway);
+            return Failure<PttAvmProductStockRead>(AdapterErrorClass.ContractViolation, PttAvmPartialVariantPolicy.NotListedCode, $"PttAVM ürün listesi {code} barkodlu ürünü döndürmedi.", HttpStatusCode.BadGateway);
         var variants = await VariantListAsync(load.Account, refresh: true, cancellationToken);
         if (!variants.IsSuccess) return AdapterResult<PttAvmProductStockRead>.Failure(variants.Error!, variants.RateLimit);
         var entries = (variants.Value!.GetValueOrDefault(code) ?? [])

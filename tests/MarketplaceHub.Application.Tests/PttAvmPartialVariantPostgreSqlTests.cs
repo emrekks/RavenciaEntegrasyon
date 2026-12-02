@@ -194,8 +194,9 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(PttAvmPartialVariantPolicy.UnverifiedCode, poll.ErrorCode);
         await using var db = fixture.CreateContext();
         Assert.Single(await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == seeded.TenantId).ToListAsync());
-        // Nothing was counted either: the next partial send is checked again.
-        Assert.False(await db.SyncCursors.AnyAsync(x => x.TenantId == seeded.TenantId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource));
+        // Counted as one unproven check (of three before a pause), not as a verified one.
+        var counters = PttAvmPartialVariantState.Parse((await StateAsync(db, seeded)).OpaqueCursor);
+        Assert.Equal((0, 1, (DateTimeOffset?)null), (counters.Verified, counters.Unproven, counters.PausedAt));
         var whole = await FallbackAsync(db, seeded);
         Assert.Equal(3, Assert.Single(PttAvmPriceInventoryRules.Items(whole.PayloadJson)!).Variants!.Count);
         // Nothing turned partial sends off: the next stock change of another family would still go alone.
@@ -215,6 +216,120 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(0, port.Reads);
         await using var db = fixture.CreateContext();
         Assert.Equal(new PttAvmPartialVariantState(20, 4), PttAvmPartialVariantState.Parse((await StateAsync(db, seeded)).OpaqueCursor));
+    }
+
+    private static Action<AppDbContext, Seeded> WithState(PttAvmPartialVariantState state) => (db, s) =>
+        db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = s.TenantId, ConnectionId = s.ConnectionId, ResourceType = PttAvmPartialVariantPolicy.StateResource, OpaqueCursor = state.ToJson(), Version = 1 });
+
+    private async Task SellMediumAsync(Seeded seeded)
+    {
+        await using var db = fixture.CreateContext();
+        var medium = await db.InventoryItems.SingleAsync(x => x.TenantId == seeded.TenantId && x.VariantId == seeded.Medium);
+        medium.Available = 4m; medium.OnHand = 4m; medium.ProjectionVersion = 2; medium.Version++;
+        await db.SaveChangesAsync();
+    }
+
+    // Review of 2 Dec 2026: the third unproven check in a row pauses partial sends (one notice, the job's code); the next
+    // order goes as one whole request, without reads.
+    [PostgreSqlFact]
+    public async Task ThreeUnprovenChecks_PausePartialSendsAndTheNextOrderGoesWholeOnce()
+    {
+        var seeded = await SeedAsync("pause", WithState(new(Unproven: 2)));
+
+        var (_, poll) = await SendAsync(seeded, new CheckPort(new(15m, ["PS-MODEL/1"]), null));
+
+        Assert.Equal(JobCompletionKind.ManualReview, poll.Kind);
+        Assert.Equal(PttAvmPartialVariantPolicy.PausedCode, poll.ErrorCode);
+        await using (var db = fixture.CreateContext())
+        {
+            var state = await StateAsync(db, seeded);
+            Assert.Null(state.LastErrorAt);
+            var counters = PttAvmPartialVariantState.Parse(state.OpaqueCursor);
+            Assert.NotNull(counters.PausedAt);
+            Assert.True(counters.Unproven >= 3);
+            await FallbackAsync(db, seeded);
+        }
+        await SellMediumAsync(seeded);
+        var next = new CheckPort(null, null);
+        var (_, nextPoll) = await SendAsync(seeded, next);
+        Assert.True(nextPoll.Succeeded, nextPoll.ErrorSummary);
+        Assert.Null(nextPoll.ErrorCode);
+        Assert.Equal(0, next.Reads);
+        var whole = Assert.Single(PttAvmPriceInventoryRules.Items(Assert.Single(next.Pushes))!);
+        Assert.Equal((120m, 3), (whole.PriceWithVat!.Value, whole.Variants!.Count));
+        await using var check = fixture.CreateContext();
+        Assert.Equal(3, await check.IntegrationJobs.CountAsync(x => x.TenantId == seeded.TenantId));
+    }
+
+    // A week into the pause one try goes again: a check that holds ends the pause.
+    [PostgreSqlFact]
+    public async Task AWeekIntoThePause_OneTryGoesAndAHoldingCheckEndsThePause()
+    {
+        var seeded = await SeedAsync("trial", WithState(new(Unproven: 3, PausedAt: DateTimeOffset.UtcNow.AddDays(-8))));
+        var draft = await BuildAsync(seeded);
+        Assert.NotNull(draft.PttAvmPartial);
+
+        var port = new CheckPort(new(15m, ["PS-MODEL/1"]), new(14m, ["PS-MODEL/1"]));
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Null(poll.ErrorCode);
+        await using var db = fixture.CreateContext();
+        var counters = PttAvmPartialVariantState.Parse((await StateAsync(db, seeded)).OpaqueCursor);
+        Assert.Equal((0, (DateTimeOffset?)null, 1), (counters.Unproven, counters.PausedAt, counters.Verified));
+    }
+
+    [PostgreSqlFact]
+    public async Task AWeekIntoThePause_AnUnprovenTryPausesAgainWithoutANewNotice()
+    {
+        var seeded = await SeedAsync("trial-again", WithState(new(Unproven: 3, PausedAt: DateTimeOffset.UtcNow.AddDays(-8))));
+        var port = new CheckPort(new(15m, ["PS-MODEL/1"]), null);
+
+        var (submit, poll) = await SendAsync(seeded, port);
+
+        Assert.Equal(JobCompletionKind.Retry, submit.Kind);
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Equal(PttAvmPartialVariantPolicy.PausedCode, poll.ErrorCode);
+        await using var db = fixture.CreateContext();
+        var counters = PttAvmPartialVariantState.Parse((await StateAsync(db, seeded)).OpaqueCursor);
+        Assert.True(counters.PausedAt > DateTimeOffset.UtcNow.AddMinutes(-5));
+        Assert.True(counters.Unproven >= 3);
+        Assert.False(PttAvmPartialVariantPolicy.PartialAllowed(counters, DateTimeOffset.UtcNow));
+    }
+
+    // PTT AVM's stock also changes outside the panel: the product stock moved exactly as the sent variant did (5 → 4).
+    [PostgreSqlFact]
+    public async Task AStockChangedOutsideThePanel_IsVerifiedByTheChangeSent()
+    {
+        var seeded = await SeedAsync("difference");
+        var port = new CheckPort(new(30m, ["PS-MODEL/1"]), new(29m, ["PS-MODEL/1"]));
+
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Null(poll.ErrorCode);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(1, PttAvmPartialVariantState.Parse((await StateAsync(db, seeded)).OpaqueCursor).Verified);
+    }
+
+    // The product list does not hold the model: no partial request goes for it, the family goes whole at once and from then on.
+    [PostgreSqlFact]
+    public async Task AProductTheListDoesNotHold_NeverGetsAPartialRequest()
+    {
+        var seeded = await SeedAsync("not-listed");
+        var port = new CheckPort(null, null, PttAvmPartialVariantPolicy.NotListedCode);
+
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Equal(1, port.Reads);
+        var sent = Assert.Single(PttAvmPriceInventoryRules.Items(Assert.Single(port.Pushes))!);
+        Assert.Equal((120m, 3), (sent.PriceWithVat!.Value, sent.Variants!.Count));
+        await using var db = fixture.CreateContext();
+        Assert.Contains(Model, PttAvmPartialVariantState.Parse((await StateAsync(db, seeded)).OpaqueCursor).ExcludedProducts!);
+        Assert.Equal(3, await db.PriceStockSendLogs.CountAsync(x => x.TenantId == seeded.TenantId));
+        await SellMediumAsync(seeded);
+        AssertWhole(await BuildAsync(seeded), 120m);
     }
 
     // The automatic job a stock change queues, run through its submit and its poll.
@@ -260,10 +375,11 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
     }
 
     // The price/stock push and its tracking answer (accepted for the product), and the two reads of the check.
-    private sealed class CheckPort(PttAvmProductStockRead? before, PttAvmProductStockRead? after) : IInventoryPricePort, IPttAvmProductStockPort
+    private sealed class CheckPort(PttAvmProductStockRead? before, PttAvmProductStockRead? after, string failureCode = "PTTAVM_RATE_LIMITED") : IInventoryPricePort, IPttAvmProductStockPort
     {
         public GoldenMarketplace Golden { get; } = Answering();
         public int Reads { get; private set; }
+        public List<string> Pushes { get; } = [];
 
         private static GoldenMarketplace Answering()
         {
@@ -272,14 +388,17 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
             return golden;
         }
 
-        public Task<AdapterResult<RemoteOperationRef>> PushPriceAndInventoryAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<RemoteOperationRef>.Success(new("t:track-1", "PRICE_STOCK_UPDATE", DateTimeOffset.UtcNow)));
+        public Task<AdapterResult<RemoteOperationRef>> PushPriceAndInventoryAsync(AdapterContext context, string payloadJson, CancellationToken cancellationToken)
+        {
+            Pushes.Add(payloadJson);
+            return Task.FromResult(AdapterResult<RemoteOperationRef>.Success(new("t:track-1", "PRICE_STOCK_UPDATE", DateTimeOffset.UtcNow)));
+        }
 
         public Task<AdapterResult<PttAvmProductStockRead>> ReadProductStockAsync(AdapterContext context, string productBarcode, CancellationToken cancellationToken)
         {
             var read = Reads++ == 0 ? before : after;
             return Task.FromResult(read is null
-                ? AdapterResult<PttAvmProductStockRead>.Failure(GoldenMarketplace.Error(AdapterErrorClass.RateLimit, "PTTAVM_RATE_LIMITED", 429))
+                ? AdapterResult<PttAvmProductStockRead>.Failure(GoldenMarketplace.Error(AdapterErrorClass.RateLimit, failureCode, 429))
                 : AdapterResult<PttAvmProductStockRead>.Success(read));
         }
     }
