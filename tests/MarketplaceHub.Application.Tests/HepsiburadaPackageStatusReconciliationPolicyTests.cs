@@ -7,6 +7,19 @@ namespace MarketplaceHub.Application.Tests;
 
 public sealed class HepsiburadaPackageStatusReconciliationPolicyTests
 {
+    // Scan 2 Dec 2026, SF-9: the pass goes on after the last package id it read (keyset), not after a count of packages;
+    // an older numeric offset cursor starts the pass again from the first package.
+    [Fact]
+    public void ThePackageReconcileCursorKeepsTheLastPackageIdAndDropsAnOldOffset()
+    {
+        var last = Guid.CreateVersion7();
+
+        Assert.Equal(last, OrderReadService.HepsiburadaPackageReconcileAfter(OrderReadService.HepsiburadaPackageReconcileCursor(last)));
+        Assert.Null(OrderReadService.HepsiburadaPackageReconcileAfter("50"));
+        Assert.Null(OrderReadService.HepsiburadaPackageReconcileAfter(null));
+        Assert.Null(OrderReadService.HepsiburadaPackageReconcileAfter("after-package:not-a-guid"));
+    }
+
     [Fact]
     public void ShouldRun_WhenNeverCompleted()
     {
