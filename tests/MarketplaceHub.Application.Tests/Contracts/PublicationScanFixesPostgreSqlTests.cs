@@ -1,0 +1,156 @@
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests.Contracts;
+
+// Scan of 2 December 2026 (product, catalogue and publication): a card's publication sends and the checks they queue.
+[Collection("postgres-integration")]
+public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private static readonly DateTimeOffset Start = JobGolden.Start;
+
+    private sealed class Run(PostgreSqlTenantIsolationFixture fixture)
+    {
+        public readonly GoldenClock Clock = new(Start);
+        public ModelComposerGoldenPostgreSqlTests.Seeded Seeded = null!;
+        public PlatformConnection Connection = null!;
+        public Guid TenantId => Seeded.Tenant.Id;
+
+        public IConfiguration Configuration => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["FeatureFlags:ExternalWrites"] = "true",
+            ["Hepsiburada:AuthenticationMode"] = "BASIC"
+        }).Build();
+
+        public async Task SeedAsync(string platform)
+        {
+            Seeded = await ModelComposerGoldenPostgreSqlTests.SeedAsync(fixture, "same");
+            Connection = Seeded.Connections.Single(x => x.PlatformCode == platform);
+            await using var db = fixture.CreateContext();
+            await db.PlatformConnections.Where(x => x.Id == Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, """{"ExternalWritesEnabled":true}"""));
+            if (platform == "HEPSIBURADA")
+            {
+                foreach (var code in new[] { MarketplaceCapabilities.PriceWrite, MarketplaceCapabilities.InventoryWrite })
+                    db.PlatformCapabilities.Add(new PlatformCapability { Id = Guid.CreateVersion7(), TenantId = TenantId, ConnectionId = Connection.Id, Code = code, SupportLevel = CapabilitySupportLevel.Supported, ApiVersion = Connection.ApiVersion, Environment = Connection.Environment, StoreScope = Connection.ExternalStoreId, SourceUrl = $"https://{CapabilityEvidencePolicy.OfficialDocumentationHost(platform)}/docs", SourceVersion = "V1", VerifiedAt = Start.AddDays(-1), Version = 1 });
+                await db.SaveChangesAsync();
+            }
+            var profileIds = await db.ChannelListingProfiles.Where(x => x.TenantId == TenantId && x.ConnectionId == Connection.Id).Select(x => x.Id).ToListAsync();
+            await db.ChannelListingVariants.Where(x => x.TenantId == TenantId && profileIds.Contains(x.ProfileId)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "DRAFT"));
+        }
+
+        public CatalogService Catalog(AppDbContext db) => new(db, null!, Configuration, new FrozenClock(Start), new MemoryCache(new MemoryCacheOptions()));
+
+        public async Task<ServiceResult<Guid>> PublishAsync(Guid productId, string key)
+        {
+            await using var db = fixture.CreateContext(new FrozenClock(Start));
+            return await Catalog(db).EnqueuePublicationAsync(TenantId, productId, Connection.Id, key, "scan", CancellationToken.None);
+        }
+
+        public async Task<JobExecutionResult> RunAsync(Guid jobId, GoldenMarketplace port)
+        {
+            var job = await JobAsync(jobId);
+            await using var db = fixture.CreateContext(new FrozenClock(Start));
+            return await new MarketplaceJobProcessor(db, port, port, port, port, port, port, port, port, null!, port, Configuration, Clock)
+                .ProcessAsync(TenantId, Connection.Id, job.JobType, job.PayloadJson, $"scan-{Guid.NewGuid():N}", CancellationToken.None, job.Id);
+        }
+
+        public async Task<IntegrationJob> JobAsync(Guid id)
+        {
+            await using var db = fixture.CreateContext();
+            return await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == id);
+        }
+
+        // The job's payload and status as the queue stores them after a run.
+        public async Task StoreAsync(Guid jobId, JobExecutionResult result)
+        {
+            await using var db = fixture.CreateContext();
+            var status = result.Kind switch
+            {
+                JobCompletionKind.Retry => JobStatus.RetryScheduled,
+                JobCompletionKind.Succeeded => JobStatus.Succeeded,
+                JobCompletionKind.ManualReview => JobStatus.ManualReview,
+                _ => JobStatus.Blocked
+            };
+            await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, status).SetProperty(x => x.LastErrorCode, result.ErrorCode));
+        }
+
+        public async Task<ChannelListingProfile> ProfileAsync(Guid productId)
+        {
+            await using var db = fixture.CreateContext();
+            return await db.ChannelListingProfiles.AsNoTracking().SingleAsync(x => x.TenantId == TenantId && x.ConnectionId == Connection.Id && x.ProductId == productId);
+        }
+    }
+
+    private static GoldenMarketplace Port(string operationStatus, IEnumerable<RemoteOperationLine>? lines = null)
+    {
+        var port = new GoldenMarketplace();
+        port.Answers["products.Create"] = _ => AdapterResult<RemoteOperationRef>.Success(new("product-op-1", "PRODUCT", Start.AddMinutes(1)));
+        port.Answers["products.GetOperation"] = _ => AdapterResult<RemoteOperationStatus>.Success(new("product-op-1", operationStatus, [.. lines ?? []]));
+        return port;
+    }
+
+    // A variant's barcode changed on the card, so its next publication carries another payload.
+    private static Task<int> Rebarcode(AppDbContext db, Guid productId, string from, string to) =>
+        db.ProductVariants.Where(x => x.ProductId == productId && x.Barcode == from)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Barcode, to).SetProperty(x => x.BarcodeNormalized, to));
+
+    // UK-1: a card whose create is still out is not sent again when its payload changed; the API answers that a send runs.
+    [PostgreSqlFact]
+    public async Task UK1_PublishRefusesASecondCreateWhileTheCardsSendRuns()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        var first = await run.PublishAsync(card.Id, "first");
+        Assert.True(first.Succeeded, first.Error?.Message);
+        await using (var db = fixture.CreateContext())
+            await Rebarcode(db, card.Id, "869000000111", "869000000199");
+
+        var second = await run.PublishAsync(card.Id, "second");
+
+        Assert.False(second.Succeeded);
+        Assert.Equal("PUBLICATION_WRITE_IN_PROGRESS", second.Error!.Code);
+        Assert.Equal(409, second.Error.Status);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(1, await check.IntegrationJobs.CountAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductCreate));
+        // The same payload asked again is the running send itself (an idempotent retry of the request).
+        await using (var db = fixture.CreateContext())
+            await Rebarcode(db, card.Id, "869000000199", "869000000111");
+        var again = await run.PublishAsync(card.Id, "again");
+        Assert.True(again.Succeeded, again.Error?.Message);
+        Assert.Equal(first.Value, again.Value);
+    }
+
+    // UK-1: an earlier send whose variants a newer send of the card took over leaves the card's status to the newer send.
+    [PostgreSqlFact]
+    public async Task UK1_AnEarlierSendsOutcomeDoesNotOverwriteTheNewerSendsCardStatus()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        var queued = await run.PublishAsync(card.Id, "first");
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+        var submitted = await run.RunAsync(queued.Value, Port("IN_PROGRESS"));
+        Assert.Equal(JobCompletionKind.Retry, submitted.Kind);
+        await run.StoreAsync(queued.Value, submitted);
+        // A newer send of the card (queued before this rule, or by another path) now carries every variant.
+        var profile = await run.ProfileAsync(card.Id);
+        await using (var db = fixture.CreateContext())
+        {
+            var variantIds = await db.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).Select(x => x.VariantId).ToListAsync();
+            await db.MarketplaceListingStates.Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.Connection.Id && variantIds.Contains(x.VariantId))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PayloadHash, "NEWERSEND").SetProperty(x => x.ActualStatus, "QUEUED"));
+            await db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "QUEUED"));
+        }
+
+        // The earlier send's answer names barcodes it no longer owns: its own job goes to review, the card stays the newer send's.
+        var result = await run.RunAsync(queued.Value, Port("COMPLETED", [new RemoteOperationLine("86900000" + "0011", true, "remote-1", null, false)]));
+
+        Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
+        Assert.Equal("QUEUED", (await run.ProfileAsync(card.Id)).ActualStatus);
+    }
+}

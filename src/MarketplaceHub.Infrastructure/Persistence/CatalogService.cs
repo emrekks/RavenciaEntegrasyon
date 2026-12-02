@@ -2455,6 +2455,10 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             await transaction.CommitAsync(cancellationToken);
             return ServiceResult<PublicationEnqueued>.Ok(new(existing.Id, draft.SkippedVariants));
         }
+        // Another send of the card (a create with an older payload, an update or an archive) still running would answer for
+        // the same barcodes: a second create is not queued beside it (scan 2 Dec 2026, UK-1; Durumu Yenile's rule).
+        if (await HasRunningProductWriteAsync(tenantId, productId, connectionId, cancellationToken))
+            return ServiceResult<PublicationEnqueued>.Fail(PublicationWriteInProgressCode, "Ürün için devam eden bir yayın veya güncelleme var. Gönderim tamamlandıktan sonra yeniden yayınlayın.", 409);
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId && x.ConnectionId == connectionId, cancellationToken);
         if (isPttAvm) await RetireWaitingApprovalChecksAsync(tenantId, connectionId, profile.Id, cancellationToken);
@@ -2929,6 +2933,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JobDedupKey, retiredKey), cancellationToken);
         return false;
     }
+
+    internal const string PublicationWriteInProgressCode = "PUBLICATION_WRITE_IN_PROGRESS";
+
+    // A product create, update or archive of the card on this connection still queued, running or waiting to retry.
+    private Task<bool> HasRunningProductWriteAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken) =>
+        db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+            && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate || x.JobType == MarketplaceJobTypes.ProductArchive)
+            && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled)
+            && (x.JobDedupKey.StartsWith($"product-create:{connectionId:N}:{productId:N}:")
+                || x.JobDedupKey.StartsWith($"product-update:{connectionId:N}:{productId:N}:")
+                || x.JobDedupKey.StartsWith($"product-archive:{connectionId:N}:{productId:N}:")), cancellationToken);
 
     // A card sent again stops its waiting approval checks: they follow the earlier send (a family whose variants PTT AVM
     // never added waits seven days for nothing) and would mark the card while the new send is out. Their dedup key is
