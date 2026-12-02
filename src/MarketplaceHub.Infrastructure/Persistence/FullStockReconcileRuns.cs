@@ -233,6 +233,7 @@ internal static class FullStockReconcileRuns
         string priceMode = FullStockReconcilePolicy.StockPriceMode, IReadOnlyCollection<Guid>? heldPrices = null, string? heldReason = null) => new()
         {
             PriceMode = priceMode,
+            ExcludedJson = "[]",
             PriceHeldJson = heldPrices is { Count: > 0 } ? JsonSerializer.Serialize(heldPrices) : null,
             PriceHeldCount = heldPrices?.Count ?? 0,
             PriceHeldReason = heldPrices is { Count: > 0 } ? heldReason : null,
@@ -357,26 +358,38 @@ internal static class FullStockReconcileRuns
         run.MissingCount = missing.Count;
     }
 
-    // The run's offers that were never sent: its missing ones, and those of a batch that died without a result but was
-    // counted as skipped by the version before 2 Dec 2026 (the live Hepsiburada run: batch 0 dead, the run moved on). The
-    // second value is how many lines such old batches added to SkippedCount, so the count can be corrected.
-    internal static async Task<(HashSet<Guid> Variants, int OldSkippedLines)> UnsentAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
+    internal static IReadOnlyList<Guid> Excluded(FullStockReconcileRun run) =>
+        run.ExcludedJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.ExcludedJson) ?? [];
+
+    internal static void AddExcluded(FullStockReconcileRun run, IEnumerable<Guid> variantIds)
     {
-        var missing = Missing(run).ToHashSet();
+        var excluded = Excluded(run).ToHashSet();
+        var before = excluded.Count;
+        excluded.UnionWith(variantIds);
+        if (excluded.Count == before) return;
+        run.ExcludedJson = JsonSerializer.Serialize(excluded.Order().ToList());
+    }
+
+    private static readonly string[] Recorded = [PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded, PriceStockSendResults.Rejected, PriceStockSendResults.Failed];
+
+    // The run's offers never sent, from its own plan and its recorded results (review of 2 Dec 2026), so the job retention
+    // cannot lose them: every planned offer up to the cursor without an applied or refused result in the run's send log
+    // (its batch jobs, or its connection, trigger Tam Uzlaştırma and time since its start), less those the composer left out for its own reasons and,
+    // on PTT AVM, the products held for the owner's approval.
+    internal static async Task<HashSet<Guid>> UnsentAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken, string? platformCode = null)
+    {
+        var planned = Units(run).Take(run.Cursor).SelectMany(unit => unit).ToHashSet();
+        var since = run.CreatedAt.ToUniversalTime();
+        // The run's rows: those of its batch jobs still kept, and by its connection, trigger and time those whose job is gone.
         var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:batch:";
-        var dead = await db.IntegrationJobs.AsNoTracking()
-            .Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix) && !x.JobDedupKey.Contains(":retired:")
-                && (x.Status == JobStatus.Dead || x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview)
-                && !db.PriceStockSendLogs.Any(log => log.TenantId == x.TenantId && log.JobId == x.Id))
-            .Select(x => x.PayloadJson).ToListAsync(cancellationToken);
-        var oldLines = 0;
-        foreach (var payload in dead)
-        {
-            var lines = PayloadLines(payload) ?? [];
-            oldLines += lines.Count;
-            missing.UnionWith(lines.Select(line => line.VariantId));
-        }
-        return (missing, oldLines);
+        var jobIds = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)).Select(x => x.Id).ToListAsync(cancellationToken);
+        var recorded = await db.PriceStockSendLogs.AsNoTracking()
+            .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Trigger == PriceStockSendTriggers.FullReconcile && (jobIds.Contains(x.JobId) || x.CreatedAt >= since) && Recorded.Contains(x.Result))
+            .Select(x => x.VariantId).Distinct().ToListAsync(cancellationToken);
+        planned.ExceptWith(recorded);
+        planned.ExceptWith(Excluded(run));
+        if (platformCode is not null && IsPttAvm(platformCode)) planned.ExceptWith(HeldPrices(run));
+        return planned;
     }
 
     // Adds held variants to a run (its count on the flow row); the first reason stays unless the guard now holds them.
@@ -473,12 +486,13 @@ internal static class FullStockReconcileRuns
     internal static async Task<JobExecutionResult> CompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // A run that leaves offers unsent ends "Eksik Bitti" with their count; Eksikleri Gönder sends exactly those.
-        var (unsent, oldSkipped) = await UnsentAsync(db, run, cancellationToken);
+        var unsent = await UnsentAsync(db, run, cancellationToken, connection?.PlatformCode);
         if (unsent.Count > 0)
         {
             run.MissingJson = JsonSerializer.Serialize(unsent.Order().ToList());
             run.MissingCount = unsent.Count;
-            run.SkippedCount = Math.Max(0, run.SkippedCount - oldSkipped);
+            // A tracked run's skipped offers are its exclusions; an older run counted failed batches as skipped too.
+            run.SkippedCount = run.ExcludedJson is null ? Math.Max(0, run.SkippedCount - unsent.Count) : Excluded(run).Count;
             return await IncompleteAsync(db, run, connection, now, cancellationToken);
         }
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;

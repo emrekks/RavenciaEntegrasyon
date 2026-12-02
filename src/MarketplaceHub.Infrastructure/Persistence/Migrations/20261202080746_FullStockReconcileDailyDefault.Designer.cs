@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202012530_FullStockReconcileDailyDefault")]
+    [Migration("20261202080746_FullStockReconcileDailyDefault")]
     partial class FullStockReconcileDailyDefault
     {
         /// <inheritdoc />
@@ -1991,6 +1991,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Cursor")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ExcludedJson")
+                        .HasColumnType("text");
 
                     b.Property<int>("MissingCount")
                         .HasColumnType("integer");

@@ -59,7 +59,7 @@ function FullStockReconcileBody({ connectionId }: { connectionId: string }) {
       <button type="button" className="fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : undefined} onClick={() => setConfirmOpen(true)}>{fullStockStartLabel}</button>
     </div>
     {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.</p>}
-    {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} onEnd={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/end` })} onSendMissing={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/send-missing` })} />}
+    {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} onEnd={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/end` })} onSent={() => void refresh()} />}
     {error && <p className="fsr-error" role="alert">{error}</p>}
     <ScheduleForm connectionId={connectionId} schedule={item.schedule} onSaved={() => void refresh()} />
     {confirmOpen && <ConfirmDialog connectionId={connectionId} onClose={() => setConfirmOpen(false)} onStarted={() => { setConfirmOpen(false); void refresh() }} />}
@@ -84,15 +84,44 @@ function ResumeSummary({ runId }: { runId: string }) {
   return <><dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl><PriceBlock summary={summary} /><p className="fsr-muted">{summary.priceNote}</p><p className="fsr-resume"><b>{preview.data!.confirmText}</b></p></>
 }
 
-function RunBlock({ run, busy, onCancel, onResume, onEnd, onSendMissing }: { run: NonNullable<FullStockOverview['run']>; busy: boolean; onCancel: () => void; onResume: () => void; onEnd: () => void; onSendMissing: () => void }) {
+// Eksikleri Gönder (review of 2 Dec 2026): the server's summary of the missing offers first, as Başlat shows its own; of a
+// scheduled run with prices, its held prices stay held unless the owner ticks them here.
+function MissingDialog({ runId, onClose, onSent }: { runId: string; onClose: () => void; onSent: () => void }) {
+  const [sendHeld, setSendHeld] = useState(false)
+  const [error, setError] = useState('')
+  const preview = useQuery({
+    queryKey: [...queryKeys.fullStockReconcilePreview(runId), 'missing'],
+    queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsFullStockReconcileRunsByRunIdMissingPreview'>>(`/connections/full-stock-reconcile/runs/${runId}/missing-preview`, { signal }),
+    staleTime: 0, gcTime: 0, retry: false
+  })
+  const send = useMutation({
+    mutationFn: () => hubApi<ApiAnswer<'postConnectionsFullStockReconcileRunsByRunIdSendMissing'>>(`/connections/full-stock-reconcile/runs/${runId}/send-missing`, { method: 'POST', body: JSON.stringify({ sendHeldPrices: sendHeld }) }),
+    onSuccess: onSent,
+    onError: reason => setError(reason instanceof Error ? reason.message : 'Gönderilemedi.')
+  })
+  const data = preview.data
+  const summary = data?.preview.connections[0]
+  const foot = <><span className="rr-note" role="status">{error}</span><button type="button" className="rr-btn" onClick={onClose} disabled={send.isPending}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={!summary || summary.toSend === 0 || send.isPending} onClick={() => send.mutate()}>{send.isPending ? 'Başlatılıyor…' : data?.preview.confirmText ?? 'Gönder'}</button></>
+  return <RrModal crumb={fullStockTitle} title="Eksikleri Gönder" size="lg" modalClass="fsr-modal" locked={send.isPending} onClose={onClose} foot={foot}>
+    {preview.isLoading ? <RrLoading text="Eksik teklifler hesaplanıyor…" /> : preview.isError || !summary ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : <>
+      <div className="rr-callout rr-warn" role="note"><RrIcon name="alert" /><span><b>{data!.preview.warning}</b> {data!.priceMode === 'STOCK' ? 'Bu çalışma yalnız stok gönderir.' : summary.priceNote}</span></div>
+      <dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
+      {data!.priceMode !== 'STOCK' && <PriceBlock summary={summary} />}
+      {data!.heldPrices > 0 && <label className="fsr-held"><input type="checkbox" checked={sendHeld} onChange={event => setSendHeld(event.target.checked)} /><span>{data!.heldPrices.toLocaleString('tr-TR')} teklifin zamanlanmış çalışmada bekletilen fiyatını da gönder; işaretlemezseniz yalnız stokları gider.</span></label>}
+    </>}
+  </RrModal>
+}
+
+function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNullable<FullStockOverview['run']>; busy: boolean; onCancel: () => void; onResume: () => void; onEnd: () => void; onSent: () => void }) {
   // Devam Et shows what is left before anything continues (a paused run never continues by itself). A running run has
   // Durdur; a paused one Devam Et or Çalışmayı Bitir, which ends it for good (scan of 1 Dec 2026, O-6).
   const [confirmResume, setConfirmResume] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
+  const [missingOpen, setMissingOpen] = useState(false)
   const percent = runPercent(run)
   return <div className={`fsr-run fsr-run-${run.status.toLowerCase()}`}>
     <div className="fsr-run-head"><b>{runStatusText(run)}</b><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif {run.status === 'RUNNING' || run.status === 'PAUSED' ? '0 yazılıyor' : 'için 0 planlandı'} · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
-      <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmResume(true)}>Devam Et</button>}{run.status === 'PAUSED' && <button type="button" className="secondary danger" disabled={busy} onClick={() => setConfirmEnd(true)}>Çalışmayı Bitir</button>}{run.status === 'RUNNING' && <button type="button" className="secondary danger" disabled={busy} onClick={onCancel}>Durdur</button>}{run.status === 'INCOMPLETE' && !run.recoveryRunId && <button type="button" className="secondary" disabled={busy} onClick={onSendMissing}>Eksikleri Gönder</button>}</span></div>
+      <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmResume(true)}>Devam Et</button>}{run.status === 'PAUSED' && <button type="button" className="secondary danger" disabled={busy} onClick={() => setConfirmEnd(true)}>Çalışmayı Bitir</button>}{run.status === 'RUNNING' && <button type="button" className="secondary danger" disabled={busy} onClick={onCancel}>Durdur</button>}{run.status === 'INCOMPLETE' && !run.recoveryRunId && <button type="button" className="secondary" disabled={busy} onClick={() => setMissingOpen(true)}>Eksikleri Gönder</button>}</span></div>
     <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Tam stok ve fiyat uzlaştırması ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
     <dl className="fsr-figs">{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
@@ -102,6 +131,7 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSendMissing }: { run
     {run.status === 'INCOMPLETE' && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.recoveryRunId ? `${run.missing.toLocaleString('tr-TR')} eksik teklif için yeni çalışma başlatıldı.` : `${run.missing.toLocaleString('tr-TR')} teklif gönderilemedi; Eksikleri Gönder yalnız onları gönderir.`}</p>}
     {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir uzlaştırma başlatın.</p>}
     {confirmResume && <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={() => setConfirmResume(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmResume(false)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy} onClick={() => { setConfirmResume(false); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p><ResumeSummary runId={run.id} /></RrModal>}
+    {missingOpen && <MissingDialog runId={run.id} onClose={() => setMissingOpen(false)} onSent={() => { setMissingOpen(false); onSent() }} />}
     {confirmEnd && <RrModal crumb={fullStockTitle} title="Çalışmayı Bitir" size="sm" onClose={() => setConfirmEnd(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmEnd(false)}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => { setConfirmEnd(false); onEnd() }}>Çalışmayı Bitir</button></>}><p className="fsr-resume">{endText(run)}</p></RrModal>}
     <p className="fsr-muted">Satır satır sonuçlar: <a className="fsr-link" href="/jobs">İşlem Takibi</a> › Loglar › Fiyat-Stok Gönderimleri, tetikleyici “Tam Uzlaştırma”.</p>
   </div>

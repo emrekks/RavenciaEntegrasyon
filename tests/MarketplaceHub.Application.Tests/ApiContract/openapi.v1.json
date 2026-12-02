@@ -3496,6 +3496,55 @@
         }
       }
     },
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/missing-preview": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsFullStockReconcileRunsByRunIdMissingPreview",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullStockReconcileMissingPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume": {
       "post": {
         "tags": [
@@ -3651,6 +3700,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FullStockReconcileMissingCommand"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -30917,6 +30976,39 @@
             "type": "string"
           },
           "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FullStockReconcileMissingCommand": {
+        "type": "object",
+        "properties": {
+          "sendHeldPrices": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "FullStockReconcileMissingPreview": {
+        "required": [
+          "preview",
+          "priceMode",
+          "scheduledOrigin",
+          "heldPrices"
+        ],
+        "type": "object",
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/FullStockReconcilePreview"
+          },
+          "priceMode": {
+            "type": "string"
+          },
+          "scheduledOrigin": {
+            "type": "boolean"
+          },
+          "heldPrices": {
             "type": "integer",
             "format": "int32"
           }

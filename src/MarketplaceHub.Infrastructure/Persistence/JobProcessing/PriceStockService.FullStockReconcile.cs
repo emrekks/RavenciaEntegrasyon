@@ -93,13 +93,15 @@ internal sealed partial class PriceStockService
             }
             // A batch that failed part-way: its lines without a result are not skipped either; they wait as missing offers
             // (Eksikleri Gönder). Only a batch that ran to its end leaves out lines legitimately (the composer's own reasons).
+            // Lines of the batch without a log row: a batch that ran to its end left them out at send time (an exclusion, never
+            // missing); one that failed part-way did not send them (missing, found at the end from the send log).
             var notLogged = 0;
-            if (job is not null && job.Status is not (JobStatus.Succeeded or JobStatus.Cancelled))
+            if (job is not null && job.Status is not JobStatus.Cancelled)
             {
                 var loggedVariants = logged.Select(x => x.VariantId).ToHashSet();
-                var missing = (FullStockReconcileRuns.PayloadLines(job.PayloadJson) ?? []).Select(line => line.VariantId).Where(variant => !loggedVariants.Contains(variant)).ToList();
-                FullStockReconcileRuns.AddMissing(run, missing);
-                notLogged = missing.Count;
+                var withoutLog = (FullStockReconcileRuns.PayloadLines(job.PayloadJson) ?? []).Select(line => line.VariantId).Where(variant => !loggedVariants.Contains(variant)).ToList();
+                if (job.Status == JobStatus.Succeeded) FullStockReconcileRuns.AddExcluded(run, withoutLog);
+                else notLogged = withoutLog.Count;
             }
             var skipped = Math.Max(0, run.CurrentJobLines - sent - notLogged);
             run.AppliedCount += applied; run.RejectedCount += rejected; run.UnknownCount += unknown; run.SkippedCount += skipped;
@@ -173,6 +175,10 @@ internal sealed partial class PriceStockService
             foreach (var invalid in composer.InvalidOffers)
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
             run.Cursor += batch.Count; run.ProcessedCount += allVariants.Length; run.UpdatedAt = now; run.Version++;
+            // What the composer left out of the batch for its own reasons is an exclusion, never missing (PTT AVM's held
+            // products are counted as held instead).
+            var built = build is { Succeeded: true } ? build.Value!.Lines.Select(line => line.VariantId).ToHashSet() : [];
+            FullStockReconcileRuns.AddExcluded(run, variantIds.Where(variant => !built.Contains(variant)));
             if (build is null || !build.Succeeded || build.Value!.Lines.Count == 0) continue;
             var draft = build.Value;
             var id = Guid.CreateVersion7();

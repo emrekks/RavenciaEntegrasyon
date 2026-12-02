@@ -1201,11 +1201,11 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Guid recoveryId;
         await using (var db = fixture.CreateContext())
         {
-            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
+            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None);
             Assert.True(recovery.Succeeded, recovery.Error?.Message);
             recoveryId = recovery.Value!.Id;
             Assert.Equal((1, FullStockReconcilePolicy.StockOnlyMode), (recovery.Value.Planned, recovery.Value.PriceMode));
-            Assert.Equal(409, (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Error!.Status);
+            Assert.Equal(409, (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None)).Error!.Status);
         }
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "m1"))!.ErrorCode);
         await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "mb1");
@@ -1256,9 +1256,94 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((FullStockReconcilePolicy.Incomplete, 2, 0, 1), (ended.Status, ended.MissingCount, ended.SkippedCount, ended.AppliedCount));
         await using (var db = fixture.CreateContext())
         {
-            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None);
+            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None);
             Assert.True(recovery.Succeeded, recovery.Error?.Message);
             Assert.Equal(2, recovery.Value!.Planned);
         }
+    }
+
+    // ---- Review of 2 Dec 2026: Eksikleri Gönder keeps a scheduled run's price rules; missing from the plan and the send log ----
+
+    // A scheduled stock-and-price run holding first-ever prices whose batch died; the run moved past it (as an older version
+    // did) and ends Eksik Bitti. deleteJobs: the dead job removed by the retention before the end.
+    private async Task<(Seed Seed, Guid RunId)> IncompleteScheduledRunAsync(bool deleteJobs = false)
+    {
+        var seed = await SeedAsync();
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = null, ["A-M"] = 500m, ["B-S"] = null });
+        await AddDailyScheduleAsync(seed);
+        await SweepAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        Guid runId;
+        await using (var db = fixture.CreateContext())
+        {
+            var run = await db.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+            runId = run.Id;
+            Assert.Equal((2, FullStockReconcilePolicy.FirstPriceHeld), (run.PriceHeldCount, run.PriceHeldReason));
+            var batch = await db.IntegrationJobs.SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead));
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CurrentJobId, (Guid?)null).SetProperty(x => x.CurrentJobLines, 0).SetProperty(x => x.SentCount, 0).SetProperty(x => x.SkippedCount, 3));
+            if (deleteJobs) await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteDeleteAsync();
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_INCOMPLETE", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "end"))!.ErrorCode);
+        Assert.Equal((FullStockReconcilePolicy.Incomplete, 3), ((await RunRowAsync(runId)).Status, (await RunRowAsync(runId)).MissingCount));
+        return (seed, runId);
+    }
+
+    private async Task<Dictionary<Guid, PriceInventoryPushLine>> RecoveryLinesAsync(Seed seed, Guid recoveryId)
+    {
+        var port = new Scripted().Port("TRENDYOL");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "m1"))!.ErrorCode);
+        await using var db = fixture.CreateContext();
+        var key = FullStockReconcilePolicy.BatchDedupKey(recoveryId, 0);
+        return JsonSerializer.Deserialize<PriceInventoryJobPayload>((await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.JobDedupKey == key)).PayloadJson)!.Lines.ToDictionary(x => x.VariantId);
+    }
+
+    // Eksikleri Gönder of a scheduled run: the summary first, and the prices held in it stay held (stock only) unless the owner
+    // sends them too; the known price goes.
+    [PostgreSqlFact]
+    public async Task SendMissing_OfAScheduledRun_ShowsTheSummary_AndKeepsItsHeldPrices()
+    {
+        var (seed, runId) = await IncompleteScheduledRunAsync();
+        Guid recoveryId;
+        await using (var db = fixture.CreateContext())
+        {
+            var preview = (await Service(db).MissingPreviewAsync(seed.Run.Tenant.Id, runId, CancellationToken.None)).Value!;
+            Assert.Equal((3, true, 2), (preview.Preview.ToSend, preview.ScheduledOrigin, preview.HeldPrices));
+            Assert.Contains("ilk kez gönderilecek: 2", preview.Preview.ConfirmText, StringComparison.Ordinal);
+            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(SendHeldPrices: false), "test", CancellationToken.None);
+            Assert.True(recovery.Succeeded, recovery.Error?.Message);
+            recoveryId = recovery.Value!.Id;
+            Assert.Equal((2, FullStockReconcilePolicy.FirstPriceHeld), (recovery.Value.PriceHeld, recovery.Value.PriceHeldReason));
+        }
+        var lines = await RecoveryLinesAsync(seed, recoveryId);
+        Assert.True(lines[seed.Variants["A-S"]].PriceOmitted && lines[seed.Variants["B-S"]].PriceOmitted);
+        Assert.False(lines[seed.Variants["A-M"]].PriceOmitted);
+        Assert.All(lines.Values, line => Assert.False(line.QuantityOmitted));
+    }
+
+    // The owner confirms the held prices in the summary: they go with the stock.
+    [PostgreSqlFact]
+    public async Task SendMissing_ConfirmedHeldPrices_GoWithTheStock()
+    {
+        var (seed, runId) = await IncompleteScheduledRunAsync();
+        Guid recoveryId;
+        await using (var db = fixture.CreateContext())
+        {
+            var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(SendHeldPrices: true), "test", CancellationToken.None);
+            Assert.True(recovery.Succeeded, recovery.Error?.Message);
+            recoveryId = recovery.Value!.Id;
+            Assert.Equal((0, FullStockReconcilePolicy.ManualTrigger), (recovery.Value.PriceHeld, recovery.Value.Trigger));
+        }
+        var lines = await RecoveryLinesAsync(seed, recoveryId);
+        Assert.All(lines.Values, line => Assert.False(line.PriceOmitted));
+    }
+
+    // The missing offers come from the run's plan and its send log: the dead job removed by the retention loses none.
+    [PostgreSqlFact]
+    public async Task Missing_CountsFromThePlanAndTheSendLog_EvenWhenTheDeadJobIsGone()
+    {
+        var (_, runId) = await IncompleteScheduledRunAsync(deleteJobs: true);
+        Assert.Equal(3, (await RunRowAsync(runId)).MissingCount);
     }
 }

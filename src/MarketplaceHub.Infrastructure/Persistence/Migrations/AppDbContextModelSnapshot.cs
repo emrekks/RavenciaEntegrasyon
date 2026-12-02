@@ -1989,6 +1989,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("Cursor")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ExcludedJson")
+                        .HasColumnType("text");
+
                     b.Property<int>("MissingCount")
                         .HasColumnType("integer");
 

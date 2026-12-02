@@ -170,6 +170,9 @@ public sealed class FullStockReconcileRun
     public string? MissingJson { get; set; }
     public int MissingCount { get; set; }
     public Guid? RecoveryRunId { get; set; }
+    // Variants the composer legitimately left out at build or send time (its own reasons): never missing. Null: a run of
+    // the version before this was tracked, whose skipped count also held failed batches.
+    public string? ExcludedJson { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }

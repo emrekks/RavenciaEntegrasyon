@@ -41,7 +41,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             INSERT INTO ops.audit_logs ("TenantId", "ActorUserId", "Action", "TargetType", "TargetId", "Reason", "CorrelationId", "CreatedAt")
             SELECT i."TenantId", NULL::uuid, 'FULL_STOCK_SCHEDULE_DEFAULTED', 'Marketplace', c."PlatformCode",
                    'Sahip kararı 2 Ara 2026: tam stok ve fiyat uzlaştırması günde bir açıldı; ' || count(*) || ' bağlantı.',
-                   'migration:20261202012530_FullStockReconcileDailyDefault', now()
+                   'migration:20261202080746_FullStockReconcileDailyDefault', now()
             FROM inserted i
             JOIN integration.platform_connections c ON c."TenantId" = i."TenantId" AND c."Id" = i."ConnectionId"
             GROUP BY i."TenantId", c."PlatformCode";
@@ -87,6 +87,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 type: "integer",
                 nullable: false,
                 defaultValue: 0);
+
+            migrationBuilder.AddColumn<string>(
+                name: "ExcludedJson",
+                schema: "integration",
+                table: "full_stock_reconcile_runs",
+                type: "text",
+                nullable: true);
 
             migrationBuilder.AddColumn<int>(
                 name: "MissingCount",
@@ -197,6 +204,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 name: "Minute",
                 schema: "integration",
                 table: "full_stock_reconcile_schedules");
+
+            migrationBuilder.DropColumn(
+                name: "ExcludedJson",
+                schema: "integration",
+                table: "full_stock_reconcile_runs");
 
             migrationBuilder.DropColumn(
                 name: "MissingCount",

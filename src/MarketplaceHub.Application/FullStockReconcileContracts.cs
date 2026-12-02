@@ -290,6 +290,12 @@ public sealed record FullStockReconcileConnectionSummary(
     decimal PriceChangeLargest = 0,
     double PriceChangeLargestShare = 0);
 
+// Eksikleri Gönder (review of 2 Dec 2026): the summary of the missing offers before anything goes; HeldPrices: of a
+// scheduled run with prices, the offers whose price stays held (stock only) unless the owner sends them too.
+public sealed record FullStockReconcileMissingPreview(FullStockReconcilePreview Preview, string PriceMode, bool ScheduledOrigin, int HeldPrices);
+
+public sealed record FullStockReconcileMissingCommand(bool SendHeldPrices = false);
+
 public sealed record FullStockReconcilePreview(string Warning, int ToSend, int Zero, string ConfirmText, IReadOnlyList<FullStockReconcileConnectionSummary> Connections);
 
 public sealed record FullStockReconcileRunView(
@@ -343,7 +349,8 @@ public interface IFullStockReconcileService
     Task<ServiceResult<JobExportFile>> ExportPreviewAsync(Guid tenantId, FullStockReconcileRequest request, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileStarted>> StartAsync(Guid tenantId, Guid? actorUserId, FullStockReconcileRequest request, string idempotencyKey, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
-    Task<ServiceResult<FullStockReconcileRunView>> SendMissingAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<FullStockReconcileRunView>> SendMissingAsync(Guid tenantId, Guid? actorUserId, Guid runId, FullStockReconcileMissingCommand command, string correlationId, CancellationToken cancellationToken);
+    Task<ServiceResult<FullStockReconcileMissingPreview>> MissingPreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcilePreview>> ResumePreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
