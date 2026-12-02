@@ -100,17 +100,24 @@ function PriceBlock({ summary }: { summary: FullStockSummary }) {
   return <section className="fsr-prices" aria-label="Fiyat değişiklikleri"><h3>Fiyat</h3>{sentence && <p className="fsr-resume">{sentence}</p>}<p className="fsr-muted">Değişiklikler, pazaryerinin aynı kod için son onayladığı fiyata göre sayılır; onaylı fiyatı olmayan teklifin fiyatı ilk kez gönderilecek sayılır.</p><dl className="fsr-summary">{priceFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl></section>
 }
 
-// Devam Et's summary: what the remaining units send now, prices included, read from the server when the window opens.
-function ResumeSummary({ runId }: { runId: string }) {
+// Devam Et's window: what the remaining units send now, prices included, read from the server when the window opens.
+// Its Devam Et stays shut until that summary is in (not while it loads or failed), as Başlat's does.
+function ResumeDialog({ run, busy, onClose, onResume }: { run: NonNullable<FullStockOverview['run']>; busy: boolean; onClose: () => void; onResume: () => void }) {
   const preview = useQuery({
-    queryKey: [...queryKeys.fullStockReconcilePreview(runId), 'resume'],
-    queryFn: ({ signal }) => hubApi<FullStockPreview>(`/connections/full-stock-reconcile/runs/${runId}/resume-preview`, { signal }),
+    queryKey: [...queryKeys.fullStockReconcilePreview(run.id), 'resume'],
+    queryFn: ({ signal }) => hubApi<FullStockPreview>(`/connections/full-stock-reconcile/runs/${run.id}/resume-preview`, { signal }),
     staleTime: 0, gcTime: 0, retry: false
   })
   const summary = preview.data?.connections[0]
-  if (preview.isLoading) return <RrLoading text="Kalan teklifler hesaplanıyor…" />
-  if (preview.isError || !summary) return <RrError error={preview.error} onRetry={() => void preview.refetch()} />
-  return <><dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl><PriceBlock summary={summary} /><p className="fsr-muted">{summary.priceNote}</p><p className="fsr-resume"><b>{preview.data!.confirmText}</b></p></>
+  const ready = preview.isSuccess && Boolean(summary) && !preview.isFetching
+  const body = preview.isLoading ? <RrLoading text="Kalan teklifler hesaplanıyor…" />
+    : preview.isError || !summary ? <RrError error={preview.error} onRetry={() => void preview.refetch()} />
+      : <ResumeFigures summary={summary} confirmText={preview.data!.confirmText} />
+  return <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={onClose} foot={<><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy || !ready} onClick={() => { onClose(); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p>{body}</RrModal>
+}
+
+function ResumeFigures({ summary, confirmText }: { summary: FullStockSummary; confirmText: string }) {
+  return <><dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl><PriceBlock summary={summary} /><p className="fsr-muted">{summary.priceNote}</p><p className="fsr-resume"><b>{confirmText}</b></p></>
 }
 
 // Eksikleri Gönder (review of 2 Dec 2026): the server's summary of the missing offers first, as Başlat shows its own; of a
@@ -161,7 +168,7 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNu
     {(run.priceHeld ?? 0) > 0 && <p className="fsr-muted">{run.priceHeldReason === 'PRICE_GUARD' ? 'Fiyat değişikliği beklenenden fazla olduğu için bu çalışma stokları gönderdi, fiyatları bekletti.' : `${run.priceHeld.toLocaleString('tr-TR')} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.`}</p>}
     {(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <p className="fsr-note" role="note"><RrIcon name="alert" />{`${run.missing.toLocaleString('tr-TR')} teklif başarıyla gönderilemedi; Eksikleri Gönder yalnız hâlâ eksik olanları gönderir.`}</p>}
     {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir uzlaştırma başlatın.</p>}
-    {confirmResume && <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={() => setConfirmResume(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmResume(false)}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy} onClick={() => { setConfirmResume(false); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p><ResumeSummary runId={run.id} /></RrModal>}
+    {confirmResume && <ResumeDialog run={run} busy={busy} onClose={() => setConfirmResume(false)} onResume={onResume} />}
     {missingOpen && <MissingDialog runId={run.id} onClose={() => setMissingOpen(false)} onSent={() => { setMissingOpen(false); onSent() }} />}
     {confirmEnd && <RrModal crumb={fullStockTitle} title="Çalışmayı Bitir" size="sm" onClose={() => setConfirmEnd(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmEnd(false)}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => { setConfirmEnd(false); onEnd() }}>Çalışmayı Bitir</button></>}><p className="fsr-resume">{endText(run)}</p></RrModal>}
     <p className="fsr-muted">Satır satır sonuçlar: <a className="fsr-link" href="/jobs">İşlem Takibi</a> › Loglar › Fiyat-Stok Gönderimleri, tetikleyici “Tam Uzlaştırma”.</p>
