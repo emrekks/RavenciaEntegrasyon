@@ -2255,8 +2255,12 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 var hasMissingVariant = cardLinks.Any(link => ProductListingHealth.CountsAsMissing(link.HealthStatus, product.Status == ProductStatus.Archived, profile?.ActualStatus));
                 // A card the marketplace refused is not on it, though an import linked its variants: it goes again.
                 var refused = profile?.ActualStatus?.Trim().ToUpperInvariant() is "REJECTED" or "PARTIAL_REJECTED";
+                // A card whose send or approval check still runs is left too, whatever its status says: a partly refused card
+                // (PARTIAL_FAILURE) still has its accepted variants under review (scan 2 Dec 2026, UK-2).
                 if (IsPlatformUpdateInProgress(profile?.ActualStatus)
-                    || !hasMissingVariant && !refused && (cardLinks.Count > 0 || profile?.ActualStatus?.Trim().ToUpperInvariant() is "LIVE" or "ACTIVE" or "ON_SALE"))
+                    || !hasMissingVariant && !refused && (cardLinks.Count > 0 || profile?.ActualStatus?.Trim().ToUpperInvariant() is "LIVE" or "ACTIVE" or "ON_SALE")
+                    || await HasRunningProductWriteAsync(tenantId, product.Id, connectionId, cancellationToken)
+                    || profile is not null && await HasWaitingApprovalCheckAsync(tenantId, connectionId, profile.Id, cancellationToken))
                 {
                     if (selectedIds.Contains(product.Id)) skipped++;
                     continue;
@@ -2944,6 +2948,12 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             && (x.JobDedupKey.StartsWith($"product-create:{connectionId:N}:{productId:N}:")
                 || x.JobDedupKey.StartsWith($"product-update:{connectionId:N}:{productId:N}:")
                 || x.JobDedupKey.StartsWith($"product-archive:{connectionId:N}:{productId:N}:")), cancellationToken);
+
+    // An approval check of the card's listing on this connection still queued, running or waiting for its next read.
+    private Task<bool> HasWaitingApprovalCheckAsync(Guid tenantId, Guid connectionId, Guid profileId, CancellationToken cancellationToken) =>
+        db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile
+            && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled)
+            && x.JobDedupKey.StartsWith($"product-approval:{connectionId:N}:{profileId:N}:"), cancellationToken);
 
     // A card sent again stops its waiting approval checks: they follow the earlier send (a family whose variants PTT AVM
     // never added waits seven days for nothing) and would mark the card while the new send is out. Their dedup key is

@@ -1,3 +1,4 @@
+using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +13,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the same way: Trendyol opens it as a new content of the model (Renk is a slicer), with the pictures it is sent with.
 internal static class PublicationUnsentVariants
 {
+    private static readonly string[] AwaitingOrLive = ["LIVE", "CREATE_ACCEPTED", "APPROVAL_PENDING", "IMPORT_ACCEPTED", ProductBatchResultPolicy.ResultUnknownStatus];
+
     internal static async Task<HashSet<Guid>> PresentAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
     {
         if (variantIds.Count == 0) return [];
@@ -21,9 +24,11 @@ internal static class PublicationUnsentVariants
             .ToListAsync(cancellationToken);
         var broken = links.Where(link => MarketplaceVariantLinkHealth.IsBroken(link.HealthStatus)).Select(link => link.VariantId).ToHashSet();
         var present = links.Where(link => !MarketplaceVariantLinkHealth.IsBroken(link.HealthStatus)).Select(link => link.VariantId).ToHashSet();
+        // A variant the marketplace accepted and still reviews, or whose answer the approval check still reads, is there
+        // too: sent again it would be created twice (scan 2 Dec 2026, UK-2).
         var liveListings = await (from listing in db.ChannelListingVariants.AsNoTracking()
                                   join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, Id = listing.ProfileId } equals new { profile.TenantId, profile.Id }
-                                  where listing.TenantId == tenantId && profile.ConnectionId == connectionId && variantIds.Contains(listing.VariantId) && listing.ActualStatus == "LIVE"
+                                  where listing.TenantId == tenantId && profile.ConnectionId == connectionId && variantIds.Contains(listing.VariantId) && listing.ActualStatus != null && AwaitingOrLive.Contains(listing.ActualStatus)
                                   select listing.VariantId).ToListAsync(cancellationToken);
         present.UnionWith(liveListings.Where(variantId => !broken.Contains(variantId)));
         return present;

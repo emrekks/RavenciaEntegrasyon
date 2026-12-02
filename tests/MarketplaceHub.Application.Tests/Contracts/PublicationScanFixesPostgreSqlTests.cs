@@ -125,6 +125,62 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(first.Value, again.Value);
     }
 
+    // A Trendyol create whose batch accepted the card's M and refused its L: the card is PARTIAL_FAILURE and the M waits for
+    // approval behind the check the job queued.
+    private static async Task<Guid> PartlyRefusedSendAsync(Run run, Guid productId)
+    {
+        var queued = await run.PublishAsync(productId, "first");
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+        await run.StoreAsync(queued.Value, await run.RunAsync(queued.Value, Port("IN_PROGRESS")));
+        var answered = await run.RunAsync(queued.Value, Port("COMPLETED",
+            [new RemoteOperationLine("869000000011", true, "remote-m", null, false), new RemoteOperationLine("869000000111", false, null, "REMOTE_VALIDATION", false)]));
+        Assert.Equal("PRODUCT_BATCH_PARTIAL_FAILURE", answered.ErrorCode);
+        await run.StoreAsync(queued.Value, answered);
+        Assert.Equal("PARTIAL_FAILURE", (await run.ProfileAsync(productId)).ActualStatus);
+        return queued.Value;
+    }
+
+    // UK-2: a variant the marketplace accepted and still reviews is on it; only the refused variant is sent again.
+    [PostgreSqlFact]
+    public async Task UK2_PublishSendsOnlyTheRefusedVariantNotTheOneAwaitingApproval()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        await PartlyRefusedSendAsync(run, card.Id);
+
+        await using var db = fixture.CreateContext();
+        var draft = await new ProductPublicationComposer(db, run.Configuration).BuildAsync(run.TenantId, card.Id, run.Connection.Id, CancellationToken.None, onlyUnsentVariants: true);
+
+        Assert.True(draft.Succeeded, draft.Error?.Message);
+        Assert.Equal(["869000000111"], draft.Value!.Variants.Select(x => x.Barcode).ToArray());
+    }
+
+    // UK-2: Toplu Yayınla leaves a card whose approval check still runs, as it leaves one whose send runs.
+    [PostgreSqlFact]
+    public async Task UK2_BulkPublishSkipsACardWhoseApprovalCheckStillRuns()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        await PartlyRefusedSendAsync(run, card.Id);
+
+        BulkPublicationResult result;
+        await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+        {
+            var bulk = await run.Catalog(db).EnqueueBulkPublicationAsync(run.TenantId, Guid.CreateVersion7(), new BulkPublicationCommand([card.Id], [run.Connection.Id]), $"bulk-{Guid.NewGuid():N}", "scan", CancellationToken.None);
+            Assert.True(bulk.Succeeded, bulk.Error?.Message);
+            result = bulk.Value!;
+        }
+
+        Assert.Equal(0, result.Queued);
+        Assert.Equal(1, result.Skipped);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(1, await check.IntegrationJobs.CountAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductCreate));
+        var approval = await check.IntegrationJobs.SingleAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile);
+        Assert.NotEqual(JobStatus.Cancelled, approval.Status);
+    }
+
     // UK-1: an earlier send whose variants a newer send of the card took over leaves the card's status to the newer send.
     [PostgreSqlFact]
     public async Task UK1_AnEarlierSendsOutcomeDoesNotOverwriteTheNewerSendsCardStatus()
