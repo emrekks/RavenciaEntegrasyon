@@ -90,6 +90,53 @@ public sealed class PostgreSqlInvoiceDeliveryIdentityTests(PostgreSqlTenantIsola
         }
     }
 
+    // Review of 2 Dec 2026 (SF-3, the rest of the race): the owner's cancellation completes while the link is on its way,
+    // after its link-removal pass looked at the delivery records. The delivery reads the invoice again once the link went
+    // out, marks the record for link removal itself and raises the notice; a cancellation still pending leaves that to its
+    // own end, which finds the record.
+    [PostgreSqlFact]
+    public async Task AnInvoiceCancelledWhileItsLinkIsSentMarksTheLinkForRemoval()
+    {
+        foreach (var (cancelledTo, marked) in new[] { (InvoiceStatus.Cancelled, true), (InvoiceStatus.CancellationPending, false) })
+        {
+            var seed = NewSeed($"identity-cancel-sent-{marked}");
+            var state = NewDeliveryState(seed, "RETRYABLE_FAILURE", Hash(InvoiceMarketplaceRetryPolicy.DeliveryIdentity(seed.Invoice.Id, seed.Package.ExternalPackageId, seed.Invoice.InvoiceNumber)));
+            await SeedAsync(seed, db => db.MarketplaceDeliveryStates.Add(state));
+            try
+            {
+                var marketplace = new ScriptedMarketplace
+                {
+                    Accepts = true,
+                    WhileSending = async () =>
+                    {
+                        await using var other = fixture.CreateContext();
+                        await other.Invoices.Where(item => item.Id == seed.Invoice.Id).ExecuteUpdateAsync(setter => setter
+                            .SetProperty(item => item.Status, cancelledTo)
+                            .SetProperty(item => item.Version, item => item.Version + 1));
+                    }
+                };
+                await using (var db = fixture.CreateContext())
+                {
+                    var result = await NewProcessor(db, marketplace).ProcessAsync(seed.Tenant.Id, seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery,
+                        DeliveryPayload(seed), $"identity-cancel-sent-{marked}", CancellationToken.None);
+                    Assert.Equal(JobCompletionKind.Blocked, result.Kind);
+                }
+
+                Assert.Single(marketplace.Deliveries);
+                await using var verification = fixture.CreateContext();
+                var stored = await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(item => item.Id == state.Id);
+                Assert.Equal(marked ? InvoiceAdjustmentTracking.RevocationRequiredStatus : "SUBMITTED", stored.Status);
+                Assert.Equal(marked, await verification.OperationalIssues.AnyAsync(issue => issue.TenantId == seed.Tenant.Id
+                    && issue.DedupeKey == InvoiceAdjustmentTracking.LinkRevocationIssueKey(seed.Invoice.Id) && issue.Status != IssueStatus.Resolved));
+                Assert.Equal(cancelledTo, (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+            }
+            finally
+            {
+                await DeleteTenantAsync(seed.Tenant.Id);
+            }
+        }
+    }
+
     // Scan 2 Dec 2026, SF-4: an uncertain n11/Pazarama delivery is reopened as RETRYABLE_FAILURE (UNCERTAIN_DELIVERY_RESEND)
     // before it is sent again, and a gate may stop the resend there; the first, uncertain send may have reached the
     // marketplace, so a cancellation marks its link for removal. A delivery the marketplace refused stays unmarked.
@@ -536,16 +583,21 @@ public sealed class PostgreSqlInvoiceDeliveryIdentityTests(PostgreSqlTenantIsola
         public AdapterError? DeliveryError { get; init; }
         public Exception? DeliveryThrows { get; init; }
 
-        public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
+        public async Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
         {
             Deliveries.Add(command);
+            if (WhileSending is not null) await WhileSending();
             if (DeliveryThrows is not null) throw DeliveryThrows;
-            return Task.FromResult(AdapterResult<InvoiceDeliveryResult>.Failure(DeliveryError
-                ?? new AdapterError(AdapterErrorClass.RateLimit, "TRENDYOL_RATE_LIMITED", "rate limited", 429, TimeSpan.FromSeconds(30), null)));
+            if (Accepts) return AdapterResult<InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "Accepted"), null);
+            return AdapterResult<InvoiceDeliveryResult>.Failure(DeliveryError
+                ?? new AdapterError(AdapterErrorClass.RateLimit, "TRENDYOL_RATE_LIMITED", "rate limited", 429, TimeSpan.FromSeconds(30), null));
         }
 
         // Runs while the delivery reads the marketplace, before it sends: what another request does meanwhile.
         public Func<Task>? WhileReading { get; init; }
+        // Runs while the link is being sent; Accepts: the marketplace takes the link.
+        public Func<Task>? WhileSending { get; init; }
+        public bool Accepts { get; init; }
 
         public async Task<AdapterResult<InvoiceDeliveryStatus>> QueryDeliveryAsync(AdapterContext context, ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken)
         {

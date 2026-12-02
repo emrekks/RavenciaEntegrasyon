@@ -1766,6 +1766,28 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             throw new JobProcessingException(JobExecutionResult.ManualReview("DELIVERY_RESULT_UNKNOWN", "Fatura bağlantısı sonucu kesinleşmedi; aynı dış işlem körlemesine tekrarlanmadı."));
         }
 
+        // Review of 2 Dec 2026 (SF-3): the owner's cancellation may have begun, or even ended, while the link was on its
+        // way; its link-removal pass may have looked at the delivery records before this one was saved. The send's outcome
+        // is kept on this record alone (the invoice row is the cancellation's now) and, when the cancellation already
+        // ended, this record is marked for link removal here, with its notice. A pending one marks it when it ends.
+        var statusAfterSend = await db.Invoices.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == invoice.Id)
+            .Select(x => x.Status)
+            .SingleAsync(CancellationToken.None);
+        if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(statusAfterSend))
+        {
+            var refused = !result.IsSuccess && InvoiceDeliveryFailurePolicy.Classify(result.Error!.Class) != InvoiceDeliveryFailureDisposition.Unknown;
+            AppendDeliveryHistory(state, result.IsSuccess ? "SUBMITTED" : refused ? "FAILED" : "UNKNOWN", result.Value?.ExternalReference, result.Error?.Code, timeProvider.GetUtcNow());
+            await db.SaveChangesAsync(CancellationToken.None);
+            if (statusAfterSend is InvoiceStatus.Cancelled or InvoiceStatus.CancelledLocal && !refused)
+            {
+                await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, timeProvider.GetUtcNow(), CancellationToken.None);
+                await db.SaveChangesAsync(CancellationToken.None);
+            }
+            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
+                "Fatura bağlantısı gönderilirken fatura iptal sürecine girdi; bağlantı pazaryerinde kaldıysa kaldırılması için işaretlendi."));
+        }
+
         if (!result.IsSuccess)
         {
             var disposition = InvoiceDeliveryFailurePolicy.Classify(result.Error!.Class);
