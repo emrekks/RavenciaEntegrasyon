@@ -743,7 +743,10 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // that fell back). Null: the composer decides by the connection's state.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? PttAvmPartialAllowed = null,
     // PTT AVM: reads after the send that failed so far (they are tried again before the check's result is unknown).
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int PttAvmVerifyReads = 0);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int PttAvmVerifyReads = 0,
+    // The variants that check held at the send (FS-4): the run counts them held, never missing, skipped or excluded. PTT AVM
+    // leaves their products out of the request; elsewhere they go with their stock alone.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? GuardHeldVariantIds = null);
 public sealed record BatchResult<T>(IReadOnlyList<T> Lines, string? ExternalOperationId, bool IsPartial);
 public sealed record OrderPollWindow(DateTimeOffset? ModifiedAfter, DateTimeOffset? ModifiedBefore, string? StoreFrontCode = null);
 // CancelledAt: when the marketplace says the line's cancelled quantity was cancelled; null when it does not say.

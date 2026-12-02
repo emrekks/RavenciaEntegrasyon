@@ -135,10 +135,18 @@ public sealed class CatalogAndOrderIngestionFixesTests
         var again = entries.Single(x => x.OrderId == first.OrderId);
         Assert.Equal((1, Now.AddMinutes(30) + TimeSpan.FromHours(2)), (again.Attempts, again.NextAt));
 
-        // An order that lands leaves the list; one refused at its last try leaves it too.
+        // An order that lands leaves the list.
         entries = RejectedOrderRereadPolicy.AfterRead(entries, due[1], stillRefused: false, Now.AddMinutes(30));
         Assert.DoesNotContain(entries, x => x.OrderId == due[1].OrderId);
-        Assert.Empty(RejectedOrderRereadPolicy.AfterRead(entries, again with { Attempts = 3 }, stillRefused: true, Now));
+        // Review of 2 Dec 2026 (SF-2): one refused at its last try is kept as spent for a week, read no more, and the next
+        // window read that refuses it again does not put it back with its tries started over; after the week it may.
+        var spent = RejectedOrderRereadPolicy.AfterRead(entries, again with { Attempts = 3 }, stillRefused: true, Now);
+        Assert.Empty(RejectedOrderRereadPolicy.Due(spent, Now.AddDays(6)));
+        var refusedAgain = RejectedOrderRereadPolicy.Note(spent, [first.OrderId], Now.AddHours(1));
+        Assert.Equal(RejectedOrderRereadPolicy.Delays.Count, refusedAgain.Single(x => x.OrderId == first.OrderId).Attempts);
+        Assert.Empty(RejectedOrderRereadPolicy.Due(refusedAgain, Now.AddDays(6)));
+        var afterTheWeek = RejectedOrderRereadPolicy.Note(spent, [first.OrderId], Now.AddDays(8));
+        Assert.Equal(0, afterTheWeek.Single(x => x.OrderId == first.OrderId).Attempts);
 
         var saved = RejectedOrderRereadPolicy.Serialize(entries);
         Assert.Equal(entries, RejectedOrderRereadPolicy.Parse(saved));

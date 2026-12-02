@@ -1200,8 +1200,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
 
     // The sent-price marker of the Trendyol, Hepsiburada and Shopify requests, over the outbound prices.
     // A two-decimal price keeps the marker it had before outbound rounding, so no offer is resent for it.
+    // Invariant culture, as N11's: the live server runs invariant, so the marks it stored keep their value, and a culture
+    // set on the machine later cannot turn every mark into a change (scan of 2 Dec 2026).
     internal static string StandardPriceHash(decimal listPrice, decimal salePrice, long priceVersion) =>
-        Hash($"{listPrice:0.####}|{salePrice:0.####}|TRY|{priceVersion}");
+        Hash(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{listPrice:0.####}|{salePrice:0.####}|TRY|{priceVersion}"));
 
     internal static string StandardPriceHash(ChannelOffer offer) =>
         StandardPriceHash(OutboundListPrice(offer), OutboundSalePrice(offer), offer.PriceVersion);

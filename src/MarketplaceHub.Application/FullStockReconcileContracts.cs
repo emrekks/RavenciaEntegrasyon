@@ -32,7 +32,16 @@ public static class FullStockReconcilePolicy
     // The jobs of a run: its batches (PRICE_INVENTORY_SYNC) and the rounds it schedules itself (STOCK_RECONCILIATION).
     public const string DedupPrefix = "full-stock-reconcile:";
     public static string BatchDedupKey(Guid runId, int cursor) => $"{DedupPrefix}{runId:N}:batch:{cursor}";
+    // A batch's send record is its job's own (FS-2, scan of 2 Dec 2026): a batch built again from the same cursor after a
+    // rewind must not find the record an earlier, dead batch left open and pass for one already sent.
+    public static string BatchEffectKey(Guid runId, int cursor, Guid jobId) => $"{BatchDedupKey(runId, cursor)}:job:{jobId:N}";
     public const string BatchWithdrawnCode = "FULL_STOCK_BATCH_WITHDRAWN";
+
+    // Why a run ends when its batch was cancelled: the job list's cancel says so; any other cancel (an emergency stop, a
+    // connection reset) gives its own summary.
+    public static string CancelledBatchReason(string? jobErrorCode, string? jobErrorSummary) =>
+        jobErrorCode == "CANCELLED_BY_OPERATOR" ? "Partinin işi İşlem Takibi’nden iptal edildi."
+        : string.IsNullOrWhiteSpace(jobErrorSummary) ? "Partinin işi iptal edildi." : $"Partinin işi iptal edildi: {jobErrorSummary.Trim()}";
 
     // The cursor a batch started at (its key); null for any other key.
     public static int? CursorOfBatchKey(string? key)

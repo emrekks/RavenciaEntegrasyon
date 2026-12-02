@@ -23,7 +23,6 @@ public static class JobFailureAlerts
         var since = utcNow - lookback;
         var blockedBefore = utcNow - JobFailureAlertPolicy.BlockedFor;
         var blockedSince = blockedBefore - lookback;
-        var preSend = JobRetentionService.PreSendBlockCodes;
         var blockedFor = JobFailureAlertPolicy.BlockedFor;
         // A stop that raises its own notice (a brand list refused for shrinking) is not alerted a second time.
         var ownNotice = JobFailureAlertPolicy.OwnNoticeCodes.ToArray();
@@ -31,10 +30,16 @@ public static class JobFailureAlerts
         // "invoice-problem:") is not alerted a second time: that notice names the order and the reason. A closed or older
         // notice covers nothing: the job is alerted as any other.
         var openSeverities = InvoiceProblemNoticePolicy.OpenSeverities.ToArray();
-        var flowJobTypes = OpenJobFailures.FlowJobTypes;
-        var coalesced = MarketplaceSyncExecutionLock.CoalescedCode;
-        var variantJobType = OpenJobFailures.VariantTargetJobType;
-        var takenResults = OpenJobFailures.TakenResults;
+        // WA-2 (scan 2 Dec 2026): which stopped jobs are a problem is the counters' own rule (OpenJobFailures: not a block of
+        // the owner's settings or replaced by a newer job, not marked as seen, not recovered from by a later success of the
+        // same target), read from that query, not copied here: the bell and the Sorun / Tamamlanamayan / Karar Bekleyen
+        // counts cannot drift apart again. Only the jobs of this pass's windows are read.
+        var open = await OpenJobFailures.QueryAllTenants(db)
+            .Where(x => (x.Status != JobStatus.Blocked && x.CompletedAt > since)
+                || (x.Status == JobStatus.Blocked && x.CompletedAt <= blockedBefore && x.CompletedAt > blockedSince))
+            .Select(x => x.Id)
+            .ToArrayAsync(cancellationToken);
+        if (open.Length == 0) return 0;
         string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
         // Review of 27 Nov 2026 (O2): the filters and the one-per-key reduction run in the database, newest first, before the
         // limit; a bulk run of superseded or pre-send-blocked jobs can no longer fill the pass and hide a new failure.
@@ -46,29 +51,8 @@ public static class JobFailureAlerts
                 FROM integration.jobs job
                 CROSS JOIN LATERAL (SELECT ((CASE WHEN job."Status" = 'BLOCKED' THEN job."CompletedAt" + {blockedFor} ELSE job."CompletedAt" END)
                     AT TIME ZONE 'Europe/Istanbul')::date AS day) raised
-                WHERE ((job."Status" IN ('DEAD', 'MANUAL_REVIEW') AND job."CompletedAt" > {since})
-                       OR (job."Status" = 'BLOCKED' AND job."CompletedAt" <= {blockedBefore} AND job."CompletedAt" > {blockedSince}
-                           AND (job."LastErrorCode" IS NULL OR NOT (job."LastErrorCode" = ANY({preSend})))))
-                  AND (job."LastErrorCode" IS NULL OR (job."LastErrorCode" NOT LIKE '%SUPERSEDED%' AND NOT (job."LastErrorCode" = ANY({ownNotice}))))
-                  -- A failure the owner already marked as seen in İşlem Takibi (JobAcknowledgements.Holds) is not alerted: a
-                  -- blocked job's day-later alert does not come after its mark.
-                  AND NOT EXISTS (SELECT 1 FROM integration.job_acknowledgements mark WHERE mark."JobId" = job."Id" AND mark."AcknowledgedAt" >= coalesce(job."CompletedAt", job."CreatedAt"))
-                  -- A dead or blocked job recovered from by a later success covering the same target (OpenJobFailures: the
-                  -- connection's stream for a flow job, every variant it carried for a price/stock send) is history, not a
-                  -- problem. A review is never recovered from this way, and another target's success silences nothing.
-                  AND NOT (job."Status" IN ('DEAD', 'BLOCKED') AND (
-                      (job."JobType" = ANY({flowJobTypes}) AND EXISTS (SELECT 1 FROM integration.jobs success
-                          WHERE success."TenantId" = job."TenantId" AND success."ConnectionId" IS NOT DISTINCT FROM job."ConnectionId" AND success."JobType" = job."JobType"
-                            AND success."Status" = 'SUCCEEDED' AND success."CompletedAt" > coalesce(job."CompletedAt", job."CreatedAt")
-                            AND (success."LastErrorCode" IS NULL OR success."LastErrorCode" <> {coalesced})))
-                      OR (job."JobType" = {variantJobType}
-                          AND EXISTS (SELECT 1 FROM integration.price_stock_send_log line WHERE line."TenantId" = job."TenantId" AND line."JobId" = job."Id")
-                          AND NOT EXISTS (SELECT 1 FROM integration.price_stock_send_log line
-                              WHERE line."TenantId" = job."TenantId" AND line."JobId" = job."Id" AND NOT (line."Result" = ANY({takenResults}))
-                                AND NOT EXISTS (SELECT 1 FROM integration.price_stock_send_log later
-                                    WHERE later."TenantId" = job."TenantId" AND later."VariantId" = line."VariantId" AND later."ConnectionId" = line."ConnectionId"
-                                      AND later."JobId" <> job."Id" AND later."Result" = ANY({takenResults})
-                                      AND later."CreatedAt" > coalesce(job."CompletedAt", job."CreatedAt"))))))
+                WHERE job."Id" = ANY({open})
+                  AND (job."LastErrorCode" IS NULL OR NOT (job."LastErrorCode" = ANY({ownNotice})))
                   AND NOT (job."JobType" = ANY({invoiceJobTypes}) AND EXISTS (SELECT 1 FROM ops.panel_notifications n
                       WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL
                         AND n."Severity" = ANY({openSeverities}) AND n."CreatedAt" >= job."CreatedAt"

@@ -255,15 +255,25 @@ public static partial class TrendyolJsonMapper
                     .ThenByDescending(x => x.candidate.Match.LastModifiedAt)
                     .Select(x => x.line)
                     .First();
-                var quantity = group.Sum(x => x.candidate.Package.Allocations
-                    .Where(allocation => string.Equals(allocation.ExternalLineId, x.line.ExternalLineId, StringComparison.Ordinal))
-                    // A line's ordered quantity is what its packages hold active plus what they cancelled. Trendyol never
-                    // reports a cancelled quantity here (0); PttAVM and Pazarama allocate a cancelled line as 0 active and
-                    // its quantity cancelled, and counting only the active part made it 0 ordered with 1 cancelled, which
-                    // the package check refused (audit 14 Nov 2026: PTT-0TEST0001-120926 was never imported).
-                    .Select(allocation => allocation.AllocatedQuantity + allocation.CancelledQuantity)
-                    .DefaultIfEmpty(x.line.Quantity)
-                    .Sum());
+                // A line's ordered quantity is what its packages hold active plus what they cancelled. Trendyol never
+                // reports a cancelled quantity here (0); PttAVM and Pazarama allocate a cancelled line as 0 active and
+                // its quantity cancelled, and counting only the active part made it 0 ordered with 1 cancelled, which
+                // the package check refused (audit 14 Nov 2026: PTT-0TEST0001-120926 was never imported).
+                // The line's own quantity stands in once per snapshot, and only when no package of that snapshot
+                // allocates the line. An already merged order carries every line and several packages; counting the
+                // line again for each package that does not hold it multiplied its quantity (scan 2 Dec 2026, SF-1).
+                var quantity = group
+                    .GroupBy(x => x.candidate.Match)
+                    .Sum(snapshot =>
+                    {
+                        var line = snapshot.First().line;
+                        bool Holds(RemotePackageAllocation allocation) =>
+                            string.Equals(allocation.ExternalLineId, line.ExternalLineId, StringComparison.Ordinal);
+                        return snapshot.Key.Packages.Any(package => package.Allocations.Any(Holds))
+                            ? snapshot.Sum(x => x.candidate.Package.Allocations.Where(Holds)
+                                .Sum(allocation => allocation.AllocatedQuantity + allocation.CancelledQuantity))
+                            : line.Quantity;
+                    });
                 return metadata with { Quantity = quantity };
             })
             .ToList();

@@ -108,6 +108,7 @@ internal sealed partial class PriceStockService(
         var phase = payload.Phase.Trim().ToUpperInvariant();
         if (phase == "SUBMIT")
         {
+            if (payload.Trigger == PriceStockSendTriggers.FullReconcile && await StoppedFullStockBatchAsync(tenantId, job, cancellationToken) is { } stopped) return stopped;
             var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
             if (connection is null) return JobExecutionResult.Blocked("CONNECTION_NOT_FOUND", "Bağlantı bulunamadı.");
             // The SIT inventory upload of a STAGE Hepsiburada connection is a manual Stage operation: it is
@@ -149,13 +150,18 @@ internal sealed partial class PriceStockService(
                 bad.ExceptWith(payload.PriceHeldVariantIds ?? []);
                 if (bad.Count > 0)
                 {
+                    IReadOnlyCollection<Guid> guardHeld = bad;
                     if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
                     {
                         var products = current.Value.Lines.GroupBy(line => line.ExternalVariantId ?? line.Barcode).Where(group => group.Any(line => bad.Contains(line.VariantId))).SelectMany(group => group.Select(line => line.VariantId)).ToHashSet();
                         resend = resend.Where(variant => !products.Contains(variant)).ToArray();
+                        guardHeld = products;
                     }
                     else payload = payload with { PriceHeldVariantIds = [.. (payload.PriceHeldVariantIds ?? []).Union(bad)] };
-                    payload = payload with { ResendVariantIds = resend };
+                    // FS-4: what the check held is named on the job, so the run counts it held once (FullStockChainAsync).
+                    payload = payload with { ResendVariantIds = resend, GuardHeldVariantIds = [.. (payload.GuardHeldVariantIds ?? []).Union(guardHeld)] };
+                    job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
+                    await db.SaveChangesAsync(cancellationToken);
                     jobComposer = new PriceInventoryComposer(db);
                     current = resend.Count == 0
                         ? ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Fiyatı onay bekleyen ürünler gönderilmedi.", 422)
@@ -244,12 +250,27 @@ internal sealed partial class PriceStockService(
                 TrackResultFailure(submit.Error);
                 // An unclear answer resends the same absolute values instead of waiting for review; the record stays open
                 // until then. PTT AVM refuses the same request again within five minutes, so its resend waits past that window.
-                if (send.Outcome == ExternalEffectSendOutcome.Uncertain) return JobExecutionResult.Retry("PRICE_INVENTORY_OUTCOME_UNKNOWN", $"Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: {submit.Error!.Code} (HTTP {submit.Error.HttpStatus?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "yok"}) {submit.Error.SafeMessage}", connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                if (send.Outcome == ExternalEffectSendOutcome.Uncertain)
+                {
+                    var unknown = $"Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: {submit.Error!.Code} (HTTP {submit.Error.HttpStatus?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "yok"}) {submit.Error.SafeMessage}";
+                    // CV-2 (scan of 2 Dec 2026): the last attempt's unclear answer ends the job (dead), and nothing follows
+                    // to log it: its lines are logged as unknown, so the send log shows what was tried.
+                    if (job.AttemptCount >= job.MaxAttempts)
+                    {
+                        await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
+                        await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Unknown, OutcomeUnknownCode, Short(unknown, 500), cancellationToken);
+                        await db.SaveChangesAsync(cancellationToken);
+                    }
+                    return JobExecutionResult.Retry(OutcomeUnknownCode, unknown, connection.PlatformCode == "PTTAVM" ? TimeSpan.FromMinutes(6) : TimeSpan.FromSeconds(30), submit.Error!.RemoteRequestId);
+                }
                 effectGuard.Release(effect);
                 // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.
                 var refusal = JobExecutionResult.FromAdapterError(submit.Error!);
                 if (!IsRepeatRequestRefusal(submit.Error!) && refusal.Kind != JobCompletionKind.Retry)
+                {
+                    await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
                     await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Failed, submit.Error.Code, submit.Error.SafeMessage, cancellationToken);
+                }
                 await db.SaveChangesAsync(cancellationToken);
                 // Trendyol (15 minutes) and PTT AVM (five) refuse a request identical to one they took a moment ago. When
                 // every value equals the one the marketplace last confirmed, it already holds them; otherwise the same
@@ -259,6 +280,7 @@ internal sealed partial class PriceStockService(
                     if (await SettleRepeatedPriceInventoryAsync(tenantId, connectionId, payload.Lines, cancellationToken))
                     {
                         const string heldNote = "Pazar yeri aynı isteği kısa süre önce almıştı; değerler son onaylanan değerlerle aynı olduğu için gönderilmiş sayıldı.";
+                        await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
                         await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Unchanged, submit.Error.Code, heldNote, cancellationToken);
                         await db.SaveChangesAsync(cancellationToken);
                         return JobExecutionResult.SuccessWithNote(submit.Error!.Code, heldNote);
@@ -270,6 +292,7 @@ internal sealed partial class PriceStockService(
             var op = send.Value;
             var next = payload with { Phase = "POLL", ExternalOperationId = op.ExternalOperationId, SubmittedAt = op.SubmittedAt };
             job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
+            await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
             await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, op.ExternalOperationId, timeProvider.GetUtcNow(), PriceStockSendResults.Submitted, null, null, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok batch sonucu bekleniyor.", TimeSpan.FromSeconds(15), op.ExternalOperationId);
@@ -427,7 +450,10 @@ internal sealed partial class PriceStockService(
                 // A part held back by the user's pick was not sent: its mark stays, so a later send still carries it.
                 if (priceCurrent && !line.PriceHeld) offer.LastPriceHash = line.PriceHash;
                 if (stockCurrent && !line.StockHeld) offer.LastStockProjectionVersion = line.ProjectionVersion;
-                PriceInventorySendPolicy.RecordSent(offer, line, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+                // Trendyol settles a value equal to the confirmed one without a request, so a stale line taken here may leave
+                // a newer mark naming a value Trendyol does not hold (FS-1); its mark is set back.
+                if (isTrendyol) PriceInventorySendPolicy.RecordSentSuperseded(offer, line, stockCurrent, priceCurrent, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+                else PriceInventorySendPolicy.RecordSent(offer, line, payload.SubmittedAt ?? timeProvider.GetUtcNow());
                 offer.Version++; success++;
                 succeededVariants.Add(line.VariantId);
                 // Trendyol took a price for the row: a refused price it held back before (TrendyolPriceRefusal) is no
@@ -496,6 +522,15 @@ internal sealed partial class PriceStockService(
 
     // ADAPTOR-DIGER-1: the line answers of a send cut off part-way (ShopifyHttpClient.InterruptedPriceInventory).
     internal const string NotSentLineStatus = "NOT_SENT";
+    internal const string OutcomeUnknownCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN";
+
+    // The rows an unclear last attempt left (CV-2) are replaced by the send that writes the job's rows next (the same answer
+    // again, or a send after the attempt was given back), in the same save: never two rows of one send for a line.
+    private async Task DropUnclearSendRowsAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken)
+    {
+        foreach (var row in await db.PriceStockSendLogs.Where(x => x.TenantId == tenantId && x.JobId == jobId && x.Result == PriceStockSendResults.Unknown && x.ErrorCode == OutcomeUnknownCode).ToListAsync(cancellationToken))
+            db.PriceStockSendLogs.Remove(row);
+    }
     internal const string PriceOnlyAppliedCode = "SHOPIFY_PRICE_ONLY_APPLIED";
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
 

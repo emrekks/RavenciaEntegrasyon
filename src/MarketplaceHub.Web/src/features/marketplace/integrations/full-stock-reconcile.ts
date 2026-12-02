@@ -9,6 +9,9 @@ export type FullStockPreview = ApiAnswer<'postConnectionsFullStockReconcilePrevi
 export type FullStockSummary = FullStockPreview['connections'][number]
 
 export const fullStockTitle = 'Tam Stok ve Fiyat Uzlaştırma'
+
+/** The window's info hint (the hint beside its title). */
+export const fullStockHint = (platformCode: string) => `Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.`
 export const fullStockStartLabel = 'Tam Stok ve Fiyat Uzlaştırmayı Başlat'
 
 const count = (value: number) => value.toLocaleString('tr-TR')

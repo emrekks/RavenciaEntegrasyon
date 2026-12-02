@@ -232,6 +232,37 @@ public sealed class PackageIngestionSafetyTests
         Assert.Equal(2m, normalized["line-1"].ActiveAllocatedQuantity);
     }
 
+    // Scan 2 Dec 2026, SF-1: an order the adapter already merged (n11, Trendyol GetAsync) goes through the merge again
+    // on ingestion; a line one package holds was counted again for every other package of that snapshot.
+    [Fact]
+    public void MergingAnAlreadyMergedMultiPackageOrderAgainKeepsEachLineQuantity()
+    {
+        var occurredAt = DateTimeOffset.Parse("2026-09-09T10:00:00Z");
+        var firstLine = new RemoteOrderLine("line-1", "SKU-1", "BAR-1", "Ürün 1", 1, 10, 20, "Created");
+        var secondLine = new RemoteOrderLine("line-2", "SKU-2", "BAR-2", "Ürün 2", 2, 10, 20, "Created");
+        var firstPackage = new RemotePackage("package-1", null, "Created", occurredAt, null, null, [new RemotePackageAllocation("line-1", 1, 0, 0, 0, 0)]);
+        var secondPackage = new RemotePackage("package-2", null, "Created", occurredAt.AddMinutes(1), null, null, [new RemotePackageAllocation("line-2", 2, 0, 0, 0, 0)]);
+        var first = new RemoteOrder("order-1", "order-1", occurredAt, occurredAt, "TRY", 10, 0, 10, "{}", "{}", "{}", [firstLine], [firstPackage], "{}");
+        var second = first with { LastModifiedAt = occurredAt.AddMinutes(1), Lines = [secondLine], Packages = [secondPackage] };
+
+        var merged = TrendyolJsonMapper.MergeOrderPackages([first, second], "order-1")!;
+        var mergedAgain = TrendyolJsonMapper.MergeOrderPackages([merged], "order-1")!;
+
+        foreach (var order in new[] { merged, mergedAgain })
+        {
+            Assert.Equal(1m, order.Lines.Single(line => line.ExternalLineId == "line-1").Quantity);
+            Assert.Equal(2m, order.Lines.Single(line => line.ExternalLineId == "line-2").Quantity);
+        }
+        // A fresh snapshot of one package next to the merged order replaces that package and still counts each line once.
+        var refreshed = second with { LastModifiedAt = occurredAt.AddMinutes(2), Packages = [secondPackage with { OccurredAt = occurredAt.AddMinutes(2) }] };
+        var withRefresh = TrendyolJsonMapper.MergeOrderPackages([merged, refreshed], "order-1")!;
+        Assert.Equal(1m, withRefresh.Lines.Single(line => line.ExternalLineId == "line-1").Quantity);
+        Assert.Equal(2m, withRefresh.Lines.Single(line => line.ExternalLineId == "line-2").Quantity);
+        // A snapshot whose packages allocate nothing still takes the line's own quantity, once.
+        var unallocated = first with { Packages = [firstPackage with { Allocations = [] }] };
+        Assert.Equal(1m, Assert.Single(TrendyolJsonMapper.MergeOrderPackages([unallocated], "order-1")!.Lines).Quantity);
+    }
+
     [Fact]
     public void SplitPackageOrder_CountsAReplacedPackageOnceInTheTotals()
     {

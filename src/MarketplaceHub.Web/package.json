@@ -13,6 +13,7 @@
     "build:assets": "vite build && node scripts/precompress-assets.mjs",
     "typecheck": "tsc -b --pretty false",
     "test": "vitest run",
+    "check:no-test-code": "node scripts/check-no-test-code.mjs",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
     "gen:api-types": "node scripts/generate-api-types.mjs",
     "check:api-types": "node scripts/generate-api-types.mjs --check",

@@ -20,9 +20,9 @@ export function JobAckControl({ allowed, pending, unseen, seen, seenTitle, onMar
     if (!allowed) return null
     const several = unseen.length > 1
     const label = several ? `${unseen.length} Hatayı Görüldü Olarak İşaretle` : 'Görüldü Olarak İşaretle'
-    return <button type="button" className="jobs-ack-mark" disabled={pending} aria-label={label} title={`${label}: iş değişmez, listede kalır; Genel Bakış’taki hata sayımından çıkar.`} onClick={event => { event.stopPropagation(); onMark([...unseen]) }} onKeyDown={event => event.stopPropagation()}><UiIcon name="eye" size={15} />{several && <span>{unseen.length}</span>}</button>
+    return <button type="button" className="jobs-ack-mark" disabled={pending} aria-label={label} title={`${label}: iş değişmez, listede kalır; Genel Bakış’taki hata sayımından çıkar.`} onClick={event => { event.stopPropagation(); onMark([...unseen]) }} onKeyDown={event => event.stopPropagation()}><UiIcon name="eye" size={14} />{several && <span>{unseen.length}</span>}</button>
   }
   if (seen.length === 0) return null
-  if (!allowed) return <span className="jobs-ack-chip" role="img" aria-label={seenTitle} title={seenTitle}><UiIcon name="eye" size={15} /></span>
-  return <button type="button" className="jobs-ack-chip" disabled={pending} aria-label={`Görüldü işaretini geri al${seen.length > 1 ? ` (${seen.length} iş)` : ''}`} title={`${seenTitle}\nGeri Al: işaret kaldırılır, hata yeniden sayılır.`} onClick={event => { event.stopPropagation(); onClear([...seen]) }} onKeyDown={event => event.stopPropagation()}><UiIcon name="eye" size={15} />{seen.length > 1 && <span>{seen.length}</span>}</button>
+  if (!allowed) return <span className="jobs-ack-chip" role="img" aria-label={seenTitle} title={seenTitle}><UiIcon name="eye" size={14} /></span>
+  return <button type="button" className="jobs-ack-chip" disabled={pending} aria-label={`Görüldü işaretini geri al${seen.length > 1 ? ` (${seen.length} iş)` : ''}`} title={`${seenTitle}\nGeri Al: işaret kaldırılır, hata yeniden sayılır.`} onClick={event => { event.stopPropagation(); onClear([...seen]) }} onKeyDown={event => event.stopPropagation()}><UiIcon name="eye" size={14} />{seen.length > 1 && <span>{seen.length}</span>}</button>
 }

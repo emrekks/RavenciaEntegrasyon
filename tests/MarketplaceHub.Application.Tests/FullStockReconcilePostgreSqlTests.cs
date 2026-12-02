@@ -40,7 +40,7 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             port.Answers["products.GetOperation"] = args =>
             {
                 var root = JsonNode.Parse(payloads[(string)args[0]!])!;
-                var keys = platform == "PTTAVM"
+                var keys = platform == "PTTAVM" && root is JsonArray
                     ? root.AsArray().Select(item => item!["Barcode"]?.GetValue<string>() ?? item!["barcode"]!.GetValue<string>()).ToList()
                     : root["items"]!.AsArray().Select(item => item!["barcode"]!.GetValue<string>()).ToList();
                 return AdapterResult<RemoteOperationStatus>.Success(new((string)args[0]!, "COMPLETED", keys.Select(key => new RemoteOperationLine(key, !RefuseAll, null, RefuseAll ? "REFUSED" : null, false)).ToList()));
@@ -326,6 +326,62 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             Assert.Equal((FullStockReconcilePolicy.ScheduledTrigger, FullStockReconcilePolicy.Completed), (run.Trigger, run.Status));
             Assert.False(await check.ConnectionSyncPolicies.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ResourceType.StartsWith("STOCK_RECONCILE")));
         }
+    }
+
+    // WA-3 (scan of 2 Dec 2026): a schedule that fails to start does not stop the pass. The next schedule still starts its
+    // run, the failed one keeps its slot due (tried again by the next pass) and says why on its flow row, and the failure
+    // still reaches the caller's log.
+    [PostgreSqlFact]
+    public async Task AScheduleThatFailsToStart_LeavesTheOthersToStart_AndSaysWhy()
+    {
+        var seed = await SeedAsync("TRENDYOL", false, ("N11", "ACTIVE", true));
+        var failing = Guid.CreateVersion7();
+        await using (var db = fixture.CreateContext())
+        {
+            db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = failing, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
+            db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Extra["N11"], Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => FullStockReconcileRuns.SweepAsync(db, SweepConfiguration(), Start.AddMinutes(1), CancellationToken.None,
+                new FullStockReconcileRuns.SweepFaults(BeforeStart: (schedule, _) => schedule.Id == failing ? throw new InvalidOperationException("plan failed") : Task.CompletedTask)));
+
+        await using var check = fixture.CreateContext();
+        Assert.True(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == seed.Extra["N11"]));
+        Assert.False(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == seed.Run.Connection.Id));
+        var failed = await check.FullStockReconcileSchedules.AsNoTracking().SingleAsync(x => x.Id == failing);
+        Assert.Null(failed.LastStartedAt);
+        Assert.StartsWith("Başlatılamadı", failed.LastSkipReason, StringComparison.Ordinal);
+    }
+
+    // Review of WA-3: a run whose watch fails does not leave the runs after it half-handled. Their connections are no
+    // longer eligible; each is cancelled with its state saved, not only its waiting round.
+    [PostgreSqlFact]
+    public async Task ARunWhoseWatchFails_LeavesTheNextRunsCancelledInFull()
+    {
+        var seed = await SeedAsync("TRENDYOL", false, ("N11", "ACTIVE", true), ("HEPSIBURADA", "ACTIVE", true));
+        var connections = new[] { seed.Run.Connection.Id, seed.Extra["N11"], seed.Extra["HEPSIBURADA"] };
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(3, (await Service(db).StartAsync(seed.Run.Tenant.Id, null, new(connections), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None)).Value!.Runs.Count);
+        List<Guid> runIds;
+        await using (var db = fixture.CreateContext())
+        {
+            runIds = await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+            await db.PlatformConnections.Where(x => connections.Contains(x.Id)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, "{\"ExternalWritesEnabled\":false}"));
+        }
+
+        await using (var db = fixture.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => FullStockReconcileRuns.SweepAsync(db, SweepConfiguration(), Start.AddMinutes(1), CancellationToken.None,
+                new FullStockReconcileRuns.SweepFaults(BeforeWatch: (runId, _) => runId == runIds[0] ? throw new InvalidOperationException("watch failed") : Task.CompletedTask)));
+
+        foreach (var runId in runIds.Skip(1))
+        {
+            var run = await RunRowAsync(runId);
+            Assert.Equal(FullStockReconcilePolicy.Cancelled, run.Status);
+            Assert.Null(run.CurrentJobId);
+        }
+        Assert.Equal(FullStockReconcilePolicy.Running, (await RunRowAsync(runIds[0])).Status);
     }
 
     // Switching the schedule on does not fire a slot that has already passed today.
@@ -1051,6 +1107,29 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((1, FullStockReconcilePolicy.GuardHeld), (after.PriceHeldCount, after.PriceHeldReason));
     }
 
+    // FS-4 (scan of 2 Dec 2026): a PTT AVM product the send-time check holds (its price edited beyond the bound after the
+    // batch was queued) is counted held once: the run ends complete, never missing it or counting it skipped.
+    [PostgreSqlFact]
+    public async Task ScheduledPttAvm_AProductHeldAtSendTime_IsCountedHeldOnly()
+    {
+        var seed = await SeedAsync("PTTAVM");
+        await SplitPttProductsAsync(seed);
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = 500m });
+        await AddDailyScheduleAsync(seed);
+        await SweepAsync();
+        var port = new Scripted().Port("PTTAVM");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 900m).SetProperty(x => x.ListPrice, 1000m).SetProperty(x => x.PriceVersion, 2L));
+
+        Assert.Equal(JobCompletionKind.Succeeded, (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1"))!.Kind);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s2");
+
+        await using var check = fixture.CreateContext();
+        var run = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+        Assert.Equal((FullStockReconcilePolicy.Completed, 1, FullStockReconcilePolicy.GuardHeld, 0, 0), (run.Status, run.PriceHeldCount, run.PriceHeldReason, run.MissingCount, run.SkippedCount));
+    }
+
     // The list price goes by the same rule: sale prices known and unchanged, a list price that changes beyond the bound (and
     // one never confirmed) is held at send time, stock only.
     [PostgreSqlFact]
@@ -1172,6 +1251,187 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.NotEqual(dead.Id, again.Id);
         Assert.Equal(seed.Variants["A-S"], Assert.Single(JsonSerializer.Deserialize<PriceInventoryJobPayload>(again.PayloadJson)!.Lines).VariantId);
         Assert.Equal((1, 1, 0), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).ProcessedCount, (await RunRowAsync(runId)).SkippedCount));
+    }
+
+    // FS-1 (scan of 2 Dec 2026), the whole pipeline on Trendyol: Trendyol confirmed 3; a reconcile sends 4 and waits for its
+    // answer; the stock goes back to 3 and the dispatch settles that without a request (3 is the confirmed value); the late
+    // answer of the 4 arrives. The next reconcile scan must send the 3, not take the settled mark as sent.
+    [PostgreSqlFact]
+    public async Task Trendyol_AStaleAnswerAfterASettledEqualStock_IsCorrectedByTheNextScan()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var answer = port.Answers["products.GetOperation"];
+        var answered = false;
+        port.Answers["products.GetOperation"] = args => answered ? answer(args) : AdapterResult<RemoteOperationStatus>.Success(new((string)args[0]!, "IN_PROGRESS", []));
+        var variant = seed.Variants["B-S"];
+        async Task SetStockAsync(decimal available, long projection)
+        {
+            await using var db = fixture.CreateContext();
+            await db.InventoryItems.Where(x => x.VariantId == variant && x.LocationCode == "MAIN").ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Available, available).SetProperty(x => x.OnHand, available).SetProperty(x => x.ProjectionVersion, projection));
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            var barcode = await db.ProductVariants.Where(x => x.Id == variant).Select(x => x.Barcode).SingleAsync();
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == seed.Run.Connection.Id && x.VariantId == variant)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentCode, barcode).SetProperty(x => x.LastSentQuantity, 3m).SetProperty(x => x.LastSentSalePrice, 500m).SetProperty(x => x.LastSentListPrice, 600m));
+        }
+        async Task<List<PriceInventoryPushLine>> LinesOfVariantAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var payloads = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(x => x.PayloadJson).ToListAsync();
+            return payloads.SelectMany(json => JsonSerializer.Deserialize<PriceInventoryJobPayload>(json)!.Lines).Where(line => line.VariantId == variant).ToList();
+        }
+
+        await SetStockAsync(4m, 5);
+        await AddRegularRoundAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "scan-1");
+        Assert.Equal(4m, Assert.Single(await LinesOfVariantAsync()).Quantity);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "send-4");
+        await SetStockAsync(3m, 6);
+        Assert.True((await seed.Run.RunAsync("dispatch", MarketplaceJobTypes.StockProjectionDispatch, port, JsonSerializer.Serialize(new { variantId = variant }))).Succeeded);
+        Assert.Single(await LinesOfVariantAsync());
+        answered = true;
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "answer-4");
+
+        await AddRegularRoundAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "scan-2");
+
+        var lines = await LinesOfVariantAsync();
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(3m, lines[1].Quantity);
+        Assert.False(lines[1].QuantityOmitted);
+    }
+
+    // CV-2 (scan of 2 Dec 2026): the last attempt of a batch ends unclear. Its lines are logged as unknown (before, the dead
+    // job left no row at all), and the run still pauses on the same batch so Devam Et sends it again.
+    [PostgreSqlFact]
+    public async Task ALastUnclearAttempt_LogsItsLinesUnknown_AndThePauseKeepsTheBatch()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        port.Answers["inventory.Push"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.TransientNetwork, "TRENDYOL_NETWORK_ERROR", "Bağlantı koptu.", null, null, null));
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var batch = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AttemptCount, x => x.MaxAttempts));
+
+        Assert.Equal("PRICE_INVENTORY_OUTCOME_UNKNOWN", (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1"))!.ErrorCode);
+        await using (var db = fixture.CreateContext())
+        {
+            var rows = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobId == batch.Id).ToListAsync();
+            Assert.NotEmpty(rows);
+            Assert.All(rows, row => Assert.Equal((PriceStockSendResults.Unknown, "PRICE_INVENTORY_OUTCOME_UNKNOWN"), (row.Result, row.ErrorCode)));
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead));
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_PAUSED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
+        var paused = await RunRowAsync(runId);
+        Assert.Equal((0, 0, (Guid?)null), (paused.Cursor, paused.SentCount, paused.CurrentJobId));
+    }
+
+    // Review of CV-2: the unclear last attempt's unknown rows are replaced, not doubled: by the same answer again (one row
+    // per line), and by the send that follows when the attempt was given back (a worker stopped): its own rows only.
+    [PostgreSqlFact]
+    public async Task UnknownRowsOfAnUnclearLastAttempt_AreReplacedByTheNextSend()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var send = port.Answers["inventory.Push"];
+        port.Answers["inventory.Push"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.TransientNetwork, "TRENDYOL_NETWORK_ERROR", "Bağlantı koptu.", null, null, null));
+        await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var batch = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AttemptCount, x => x.MaxAttempts));
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1");
+        var lines = JsonSerializer.Deserialize<PriceInventoryJobPayload>(batch.PayloadJson)!.Lines.Count;
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(lines, await db.PriceStockSendLogs.CountAsync(x => x.JobId == batch.Id && x.Result == PriceStockSendResults.Unknown));
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AttemptCount, 0).SetProperty(x => x.Status, JobStatus.RetryScheduled));
+        }
+        port.Answers["inventory.Push"] = send;
+
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b2");
+
+        await using var check = fixture.CreateContext();
+        var rows = await check.PriceStockSendLogs.AsNoTracking().Where(x => x.JobId == batch.Id).ToListAsync();
+        Assert.Equal(lines, rows.Count);
+        Assert.DoesNotContain(rows, row => row.Result == PriceStockSendResults.Unknown);
+    }
+
+    // FS-2 (scan of 2 Dec 2026): the dead batch left its send record open (an unclear answer). After Devam Et the same batch
+    // is built again from the same cursor; Durdur must still withdraw it before anything goes out.
+    [PostgreSqlFact]
+    public async Task ABatchBuiltAgainAfterADeadOne_IsWithdrawnByDurdur()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var dead = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(x => x.Id == dead.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead).SetProperty(x => x.LastErrorCode, "PRICE_INVENTORY_OUTCOME_UNKNOWN"));
+            db.ExternalEffectRecords.Add(new ExternalEffectRecord { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, EffectType = MarketplaceJobTypes.PriceInventorySync, IdempotencyKey = dead.EffectIdempotencyKey, CreatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_PAUSED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        var again = await OnlyBatchAsync(seed, ":batch:0");
+
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).StopAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var withdrawn = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == again.Id);
+        Assert.Equal((JobStatus.Cancelled, FullStockReconcilePolicy.BatchWithdrawnCode), (withdrawn.Status, withdrawn.LastErrorCode));
+        Assert.Equal((0, (Guid?)null), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).CurrentJobId));
+    }
+
+    // FS-2: a batch that reaches its SUBMIT while its run is not running (stopped, ended) sends nothing and its units return.
+    [PostgreSqlFact]
+    public async Task ABatchOfAStoppedRun_SendsNothingAtItsSubmit()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Paused));
+
+        var result = await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1");
+
+        Assert.Equal(FullStockReconcilePolicy.BatchWithdrawnCode, result!.ErrorCode);
+        Assert.Empty(script.Pushes);
+        Assert.Equal((0, (Guid?)null), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).CurrentJobId));
+    }
+
+    // Review of FS-2: a batch of a cancelled (ended) run sends nothing either, but the run's counts stay as its cancel
+    // notice gave them; only a paused run takes the units back for Devam Et.
+    [PostgreSqlFact]
+    public async Task ABatchOfACancelledRun_SendsNothing_AndLeavesTheRunsCounts()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var before = await RunRowAsync(runId);
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Cancelled));
+
+        Assert.Equal(FullStockReconcilePolicy.BatchWithdrawnCode, (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1"))!.ErrorCode);
+
+        Assert.Empty(script.Pushes);
+        var after = await RunRowAsync(runId);
+        Assert.Equal((before.Cursor, before.ProcessedCount, before.SentCount), (after.Cursor, after.ProcessedCount, after.SentCount));
     }
 
     // A run of the version before this fix that moved past a dead batch (the live Hepsiburada run: batch 0 dead, Devam Et

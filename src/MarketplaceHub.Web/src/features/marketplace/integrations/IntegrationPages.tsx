@@ -30,7 +30,7 @@ import { connectionFullResetSupported, type ConnectionFullResetJob } from '../co
 import { ConnectionFullResetPanel, fullResetFinishedFeedback } from './ConnectionFullResetPanel'
 import { useFullStockFlow } from './full-stock-flow'
 const FullStockFlowRow = lazy(() => import('./FullStockFlowRow').then(module => ({ default: module.FullStockFlowRow })))
-import { fullStockTitle as fullStockFlowTitle, fullStockNeedsOwner } from './full-stock-reconcile'
+import { fullStockTitle as fullStockFlowTitle } from './full-stock-reconcile'
 const FullStockReconcilePanel = lazy(() => import('./FullStockReconcilePanel').then(module => ({ default: module.FullStockReconcilePanel })))
 import { shopifyStoreDisplayName } from '../shopify-store-name'
 import { shouldLoadConnectionCapabilities } from '../connection-capability-query'
@@ -868,7 +868,8 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
   const fullFlow = flowsAvailable ? fullStock?.flow : undefined
   const extra = (test: (flow: NonNullable<typeof fullFlow>) => boolean) => fullFlow && test(fullFlow) ? 1 : 0
   const flowCounts = { all: allFlows.length + extra(() => true), ok: allFlows.filter(row => row.glyph === 'done').length + extra(flow => flow.glyph === 'done'), issue: allFlows.filter(row => row.issue).length + extra(flow => flow.issue), wait: allFlows.filter(row => row.waiting).length + extra(flow => flow.waiting), off: allFlows.filter(row => row.closed).length + extra(flow => flow.closed) }
-  const fullPanelOpen = fullPanelChoice ?? (!!fullStock && fullStockNeedsOwner(fullStock.item))
+  // The panel is a window now: it opens on a click or a deep link, never by itself (the row already shows a running or paused run).
+  const fullPanelOpen = fullPanelChoice === true
   const fullFlowPasses = !!fullFlow && (flowFilter === 'all' || (flowFilter === 'issue' && fullFlow.issue) || (flowFilter === 'wait' && fullFlow.waiting) || (flowFilter === 'off' && fullFlow.closed))
   const flowShare = (count: number) => `${allFlows.length ? (count / allFlows.length) * 100 : 0}%`
   const passesFlowFilter = (row: FlowRow) => flowFilter === 'all' || (flowFilter === 'issue' && row.issue) || (flowFilter === 'wait' && row.waiting) || (flowFilter === 'off' && row.closed)
@@ -899,7 +900,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
       {flowGroups.map(group => { const rows = group.rows.filter(passesFlowFilter); const withFull = group.key === 'reconciliation' && fullStock != null && fullFlow != null; const showFull = withFull && fullFlowPasses; if (!rows.length && !showFull) return null; const allOn = group.policies.every(policy => policy.enabled) && (!withFull || fullFlow.enabled); return <Fragment key={group.key}>
         <div className="cs-fgroup"><b>{group.label}</b><span className="cs-count">{rows.length + (showFull ? 1 : 0)}</span><span className="cs-grow" /><button type="button" className="secondary cs-quiet" disabled={saveFlowGroup.isPending || (withFull && fullStock.saving)} onClick={() => { saveFlowGroup.mutate({ policies: group.policies, enabled: !allOn, label: group.label }); if (withFull && fullFlow.enabled === allOn && fullStock.item.automaticWritesOpen) void fullStock.setEnabled(!allOn).catch(() => setFeedback({ kind: 'error', message: 'Tam stok ve fiyat uzlaştırmasının zamanlaması kaydedilemedi.' })) }}>{allOn ? 'Tümünü Kapat' : 'Tümünü Aç'}</button></div>
         {rows.map(row => <div className="cs-frow" role="row" key={row.policy.id}><button type="button" className="cs-fname" title="Çalışma sıklığı ve ayrıntılar" onClick={() => setSyncPolicyOpen(row.policy)}>{row.label}</button><span className="cs-fmeta"><span className={`cs-fstate${row.issue ? ' is-warn' : ''}`}><MappingStateGlyph state={row.glyph} />{row.health.label}</span><span className="cs-ftime"><DateText value={row.policy.lastSuccessAt ?? null} /></span></span><span className="cs-switch-field"><em className="cs-switch-state">{row.effectiveEnabled ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={row.effectiveEnabled} disabled={saveSyncPolicy.isPending || row.externalWriteBlocked} onChange={event => saveSyncPolicy.mutate({ policy: row.policy, intervalSeconds: row.policy.intervalSeconds, overlapSeconds: row.policy.overlapSeconds, enabled: event.target.checked })} aria-label={`${row.label} akışını ${row.effectiveEnabled ? 'kapat' : 'aç'}`} /></span></div>)}
-        {showFull && <Suspense fallback={null}><FullStockFlowRow state={fullStock} open={fullPanelOpen} onToggle={() => setFullPanelChoice(!fullPanelOpen)} panelId={`fsr-panel-${id}`} onFeedback={(kind, message) => setFeedback({ kind, message })}><Suspense fallback={null}><FullStockReconcilePanel connectionId={id} onOpenWrites={() => setSettingsSection('yaz')} /></Suspense></FullStockFlowRow></Suspense>}
+        {showFull && <Suspense fallback={null}><FullStockFlowRow state={fullStock} open={fullPanelOpen} onToggle={() => setFullPanelChoice(!fullPanelOpen)} onFeedback={(kind, message) => setFeedback({ kind, message })}><Suspense fallback={null}><FullStockReconcilePanel connectionId={id} onOpenWrites={() => setSettingsSection('yaz')} onClose={() => setFullPanelChoice(false)} /></Suspense></FullStockFlowRow></Suspense>}
       </Fragment> })}
       {!allFlows.some(passesFlowFilter) && !fullFlowPasses && <EmptyState icon="sync" title="Akış Bulunamadı">Bu filtrede akış yok.</EmptyState>}
     </div>

@@ -45,7 +45,8 @@ internal static class RejectedOrderRereadPolicy
     // (OverflowIssueCode) so the owner sees which orders will not be read again by themselves.
     public static IReadOnlyList<Entry> Note(IReadOnlyList<Entry> entries, IEnumerable<string> refusedOrderIds, DateTimeOffset now, out IReadOnlyList<string> dropped)
     {
-        var listed = entries.ToList();
+        // A spent entry whose week is over leaves the list, so the order may be noted again with its tries afresh.
+        var listed = entries.Where(entry => !IsSpent(entry) || entry.NextAt > now).ToList();
         var known = listed.Select(entry => entry.OrderId).ToHashSet(StringComparer.Ordinal);
         foreach (var orderId in refusedOrderIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.Ordinal))
             if (known.Add(orderId)) listed.Add(new Entry(orderId, 0, now + Delays[0]));
@@ -56,7 +57,8 @@ internal static class RejectedOrderRereadPolicy
         }
         var kept = listed.OrderBy(entry => entry.Attempts).ThenByDescending(entry => entry.NextAt).Take(MaxTracked).ToList();
         var keptIds = kept.Select(entry => entry.OrderId).ToHashSet(StringComparer.Ordinal);
-        dropped = listed.Where(entry => !keptIds.Contains(entry.OrderId)).Select(entry => entry.OrderId).ToList();
+        // A spent entry pushed off was to be read no more anyway: it is not reported as lost.
+        dropped = listed.Where(entry => !keptIds.Contains(entry.OrderId) && !IsSpent(entry)).Select(entry => entry.OrderId).ToList();
         return kept;
     }
 
@@ -77,18 +79,28 @@ internal static class RejectedOrderRereadPolicy
         $"Yeniden okunacak sipariş listesi dolu ({MaxTracked} sipariş); {dropped.Count} sipariş listeye alınamadı ve kendiliğinden yeniden okunmayacak: {string.Join(", ", dropped.Take(20))}{(dropped.Count > 20 ? "…" : "")}. Bu siparişler pazaryerinde kontrol edilmeli.";
 
     public static IReadOnlyList<Entry> Due(IReadOnlyList<Entry> entries, DateTimeOffset now) => entries
-        .Where(entry => entry.NextAt <= now)
+        .Where(entry => !IsSpent(entry) && entry.NextAt <= now)
         .OrderBy(entry => entry.NextAt)
         .ThenBy(entry => entry.OrderId, StringComparer.Ordinal)
         .Take(MaxPerRun)
         .ToList();
 
-    // An order that landed leaves the list; one still refused waits for its next try, and leaves after the last one.
+    // An order that landed leaves the list; one still refused waits for its next try. After the last one it stays a week
+    // as spent (read no more): a window read that refuses it again used to put it back with its tries started over, so a
+    // record that stays broken was read again without end (review 2 Dec 2026, SF-2). Its refusal notice stays open, and
+    // after the week it may be tried again, as the refusal notices are (RefusedOrderRetryInterval).
     public static IReadOnlyList<Entry> AfterRead(IReadOnlyList<Entry> entries, Entry read, bool stillRefused, DateTimeOffset now)
     {
         var rest = entries.Where(entry => !string.Equals(entry.OrderId, read.OrderId, StringComparison.Ordinal)).ToList();
         var tries = read.Attempts + 1;
-        if (stillRefused && tries < Delays.Count) rest.Add(read with { Attempts = tries, NextAt = now + Delays[tries] });
+        if (stillRefused) rest.Add(tries < Delays.Count
+            ? read with { Attempts = tries, NextAt = now + Delays[tries] }
+            : read with { Attempts = Delays.Count, NextAt = now + SpentHold });
         return rest;
     }
+
+    // How long an order whose tries are used up stays on the list as spent.
+    public static readonly TimeSpan SpentHold = TimeSpan.FromDays(7);
+
+    public static bool IsSpent(Entry entry) => entry.Attempts >= Delays.Count;
 }

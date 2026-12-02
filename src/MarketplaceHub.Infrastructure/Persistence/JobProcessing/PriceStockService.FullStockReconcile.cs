@@ -51,6 +51,21 @@ internal sealed partial class PriceStockService
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, at), cancellationToken);
     }
 
+    // FS-2 (scan of 2 Dec 2026): a batch whose run was stopped, ended or cancelled while it waited sends nothing at its
+    // SUBMIT; its units return to the run (Devam Et sends them again), as Durdur does for a batch it can still withdraw.
+    private async Task<JobExecutionResult?> StoppedFullStockBatchAsync(Guid tenantId, IntegrationJob job, CancellationToken cancellationToken)
+    {
+        if (FullStockReconcilePolicy.RunOfBatchKey(job.JobDedupKey) is not { } runId) return null;
+        var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        if (run is null || run.Status == FullStockReconcilePolicy.Running) return null;
+        var now = timeProvider.GetUtcNow();
+        // Only a paused run takes the units back (Devam Et sends them); an ended run keeps the counts its notice gave.
+        if (run.Status == FullStockReconcilePolicy.Paused && run.CurrentJobId == job.Id) FullStockReconcileRuns.ReturnBatch(run, job, now);
+        else job.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(job.JobDedupKey, job.Id);
+        await db.SaveChangesAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote(FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması çalışmıyor (durduruldu ya da bitti); parti pazaryerine gönderilmedi.");
+    }
+
     internal async Task<JobExecutionResult> FullStockChainAsync(Guid tenantId, Guid connectionId, Guid runId, Guid? roundJobId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -68,7 +83,7 @@ internal sealed partial class PriceStockService
         // The previous batch, once it ended. A missing job (removed by the retention) counts as ended.
         if (run.CurrentJobId is { } previous)
         {
-            var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == previous).Select(x => new { x.Status, x.LastErrorSummary, x.CreatedAt, x.JobDedupKey, x.PayloadJson }).SingleOrDefaultAsync(cancellationToken);
+            var job = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == previous).Select(x => new { x.Status, x.LastErrorCode, x.LastErrorSummary, x.CreatedAt, x.JobDedupKey, x.PayloadJson }).SingleOrDefaultAsync(cancellationToken);
             if (job is not null && job.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled)
             {
                 var recheck = FullStockReconcileRuns.InFlightRecheck(now - job.CreatedAt, FullStockReconcileRuns.MinGapSeconds(configuration, platformCode));
@@ -77,7 +92,7 @@ internal sealed partial class PriceStockService
                 return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_IN_FLIGHT", "Tam stok uzlaştırmasının partisi henüz bitmedi; sonraki tur devam edecek.");
             }
             var logged = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous)
-                .Select(x => new { x.Result, x.VariantId }).ToListAsync(cancellationToken);
+                .Select(x => new { x.Result, x.VariantId, x.ErrorCode }).ToListAsync(cancellationToken);
             int Count(params string[] results) => logged.Count(x => results.Contains(x.Result));
             var sent = logged.Count;
             var applied = Count(PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded);
@@ -86,7 +101,9 @@ internal sealed partial class PriceStockService
             // Live finding of 2 Dec 2026: a batch that ended without any recorded result (dead after its retries, blocked) is
             // never skipped. The cursor returns to the batch's start, its key is given up, the run pauses with the reason and
             // Devam Et sends the same batch again; the run never moves past unsent offers.
-            if (sent == 0 && job is not null && job.Status is not (JobStatus.Succeeded or JobStatus.Cancelled))
+            // A batch whose last attempt ended unclear logs its lines as unknown (CV-2) and is still such a batch.
+            var noResult = sent == 0 || logged.All(x => x.Result == PriceStockSendResults.Unknown && x.ErrorCode == OutcomeUnknownCode);
+            if (noResult && job is not null && job.Status is not (JobStatus.Succeeded or JobStatus.Cancelled))
             {
                 await FullStockReconcileRuns.RewindToBatchAsync(db, run, previous, job.JobDedupKey, now, cancellationToken);
                 return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Parti pazaryerine gönderilemedi: {job.LastErrorSummary ?? "neden kaydedilmedi"}. Devam Et aynı partiyi yeniden gönderir.", now, cancellationToken);
@@ -96,14 +113,19 @@ internal sealed partial class PriceStockService
             // Lines of the batch without a log row: a batch that ran to its end left them out at send time (an exclusion, never
             // missing); one that failed part-way did not send them (missing, found at the end from the send log).
             var notLogged = 0;
+            var heldOut = 0;
             if (job is not null && job.Status is not JobStatus.Cancelled)
             {
                 var loggedVariants = logged.Select(x => x.VariantId).ToHashSet();
-                var withoutLog = (FullStockReconcileRuns.PayloadLines(job.PayloadJson) ?? []).Select(line => line.VariantId).Where(variant => !loggedVariants.Contains(variant)).ToList();
+                // FS-4: what the price check held at the send is held, counted once: never excluded, missing or skipped.
+                var guardHeld = FullStockReconcileRuns.GuardHeld(job.PayloadJson);
+                FullStockReconcileRuns.AddHeld(run, guardHeld, FullStockReconcilePolicy.GuardHeld);
+                heldOut = guardHeld.Count(variant => !loggedVariants.Contains(variant));
+                var withoutLog = (FullStockReconcileRuns.PayloadLines(job.PayloadJson) ?? []).Select(line => line.VariantId).Where(variant => !loggedVariants.Contains(variant) && !guardHeld.Contains(variant)).ToList();
                 if (job.Status == JobStatus.Succeeded) FullStockReconcileRuns.AddExcluded(run, withoutLog);
                 else notLogged = withoutLog.Count;
             }
-            var skipped = Math.Max(0, run.CurrentJobLines - sent - notLogged);
+            var skipped = Math.Max(0, run.CurrentJobLines - sent - notLogged - heldOut);
             run.AppliedCount += applied; run.RejectedCount += rejected; run.UnknownCount += unknown; run.SkippedCount += skipped;
             run.SentCount += sent - run.CurrentJobLines;
             run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
@@ -112,7 +134,7 @@ internal sealed partial class PriceStockService
                     .Any(code => ApiHealthSignalPolicy.IsRateLimited(code) || LocalCircuitOpen.IsCode(code)))
                 run.PaceHalved = true;
             if (job?.Status == JobStatus.Cancelled)
-                return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, "Partinin işi İşlem Takibi’nden iptal edildi.", now, cancellationToken);
+                return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, FullStockReconcilePolicy.CancelledBatchReason(job.LastErrorCode, job.LastErrorSummary), now, cancellationToken);
             if (FullStockReconcilePolicy.Paces(sent == 0 ? 0 : (rejected + unknown) / (double)sent, sent, FullStockReconcileRuns.PauseShare(configuration)))
                 return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Son partide gönderilen {sent} satırın {rejected + unknown} tanesi reddedildi ya da sonucu belirsiz kaldı.", now, cancellationToken,
                     FullStockReconcilePolicy.PausedMessage(connection.DisplayName, sent, rejected + unknown));
@@ -187,6 +209,7 @@ internal sealed partial class PriceStockService
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, FullStockReconcilePolicy.BatchDedupKey(run.Id, cursor), correlationId, now)
             {
                 Id = id,
+                EffectIdempotencyKey = FullStockReconcilePolicy.BatchEffectKey(run.Id, cursor, id),
                 Priority = JobPriorityPolicy.For(MarketplaceJobTypes.PriceInventorySync, userInitiated: false),
                 MaxAttempts = 10,
                 CreatedAt = now

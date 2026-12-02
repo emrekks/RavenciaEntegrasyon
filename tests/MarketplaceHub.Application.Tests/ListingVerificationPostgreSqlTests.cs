@@ -183,7 +183,9 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
             Assert.Null(observed.HealthStatus);
             Assert.Equal(MarketplaceListingLookupOutcome.NotFound, observed.LastLookupOutcome);
             var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_VERIFY_OBSERVE");
-            Assert.Contains("Hiçbir durum değiştirilmedi", issue.Summary);
+            // Scan 2 Dec 2026, UK-5: the run records when codes were seen and asked; it says so, and changes no health state.
+            Assert.Contains("Bağların sağlık durumu değiştirilmedi; yalnız görülme ve sorgu zamanları kaydedildi.", issue.Summary);
+            Assert.DoesNotContain("Hiçbir durum değiştirilmedi", issue.Summary);
             Assert.Contains("1 kod bulunamadı", issue.Summary);
             Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_NOT_FOUND"));
         }

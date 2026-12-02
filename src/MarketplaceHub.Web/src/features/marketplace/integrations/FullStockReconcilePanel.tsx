@@ -3,17 +3,17 @@
 // Veri Eşitleme), the run's progress with Durdur / Devam Et / Çalışmayı Bitir, and Başlat, which first shows the server's
 // summary of what would be sent, prices included, and its Excel list, and sends nothing until the confirm button that
 // names the numbers. Devam Et shows the same summary for what is left.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubFile, hubPoll } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { TitleHint } from '../../../shared/components'
 import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
+import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  frequencyOptions, fullStockStartLabel, fullStockTitle, paceText, priceFigures, priceSentence, resumeText, endText, runFigures, runPercent, runStatusText, scheduleText, summaryFigures, weekdayOptions,
+  frequencyOptions, fullStockHint, fullStockStartLabel, fullStockTitle, paceText, priceFigures, priceSentence, resumeText, endText, runFigures, runPercent, runStatusText, scheduleText, summaryFigures, weekdayOptions,
   type FullStockSummary,
   type FullStockOverview, type FullStockPreview
 } from './full-stock-reconcile'
@@ -27,13 +27,18 @@ function saveBlob(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export function FullStockReconcilePanel({ connectionId, onOpenWrites }: { connectionId: string; onOpenWrites?: () => void }) {
+/** The "Tam Stok ve Fiyat Uzlaştırma" window of a flow row, built like the other flows' settings windows (SyncPolicyEditorModal). */
+export function FullStockReconcilePanel({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
   const lacksRole = useLacksElevatedRole()
-  if (lacksRole) return <section className="panel fsr-panel"><h2>{fullStockTitle}</h2><p className="fsr-muted">Tam stok ve fiyat uzlaştırması yalnız hesap sahibi ve yöneticiler içindir.</p></section>
-  return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} />
+  if (lacksRole) return <FullStockWindow onClose={onClose}><p className="fsr-muted">Tam stok ve fiyat uzlaştırması yalnız hesap sahibi ve yöneticiler içindir.</p></FullStockWindow>
+  return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} onClose={onClose} />
 }
 
-function FullStockReconcileBody({ connectionId, onOpenWrites }: { connectionId: string; onOpenWrites?: () => void }) {
+function FullStockWindow({ onClose, platformCode, foot, locked, children }: { onClose: () => void; platformCode?: string; foot?: ReactNode; locked?: boolean; children: ReactNode }) {
+  return <RrModal title={fullStockTitle} hint={platformCode ? fullStockHint(platformCode) : undefined} label={`${fullStockTitle} ayarları`} size="md" flush locked={locked} modalClass="sync-policy-modal sp-sade fsr-window" onClose={onClose} foot={foot}><div className="sync-policy-modal-body">{children}</div></RrModal>
+}
+
+function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
   const client = useQueryClient()
   const overview = useQuery({
     queryKey: queryKeys.fullStockReconcile(connectionId),
@@ -49,21 +54,45 @@ function FullStockReconcileBody({ connectionId, onOpenWrites }: { connectionId: 
     onSuccess: () => { setError(''); void refresh() },
     onError: reason => setError(reason instanceof Error ? reason.message : 'İşlem yapılamadı.')
   })
-  if (overview.isLoading) return <section className="panel fsr-panel"><RrLoading text="Tam stok ve fiyat uzlaştırması okunuyor…" /></section>
-  if (overview.isError || !item) return <section className="panel fsr-panel"><RrError error={overview.error} onRetry={() => void overview.refetch()} /></section>
+  // The schedule form: its values are the server's stored ones (the form only exists once they are read) and are saved with Ayarı Kaydet.
+  const schedule = item?.schedule
+  const [frequency, setFrequency] = useState(schedule?.frequency ?? 'OFF')
+  const [hour, setHour] = useState(schedule?.hour ?? 0)
+  const [minute, setMinute] = useState(schedule?.minute ?? 0)
+  const [day, setDay] = useState(schedule?.dayOfWeek ?? 1)
+  useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek]) // eslint-disable-line react-hooks/exhaustive-deps
+  const save = useMutation({
+    mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day }) }),
+    onSuccess: () => { void refresh(); onClose() }
+  })
+  const formId = useId()
+  if (overview.isLoading) return <FullStockWindow onClose={onClose}><RrLoading text="Okunuyor…" /></FullStockWindow>
+  if (overview.isError || !item || !schedule) return <FullStockWindow onClose={onClose}><RrError error={overview.error} onRetry={() => void overview.refetch()} /></FullStockWindow>
   const run = item.run
   const open = run?.status === 'RUNNING' || run?.status === 'PAUSED'
-  return <section className="panel fsr-panel" aria-labelledby={`fsr-title-${connectionId}`}>
-    <div className="fsr-head">
-      <div><h2 id={`fsr-title-${connectionId}`}>{fullStockTitle}<TitleHint label={fullStockTitle}>Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.{item.platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.</TitleHint></h2><p className="fsr-muted">{scheduleText(item.schedule, item.automaticWritesOpen)}</p></div>
-      <button type="button" className="fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : undefined} onClick={() => setConfirmOpen(true)}>{fullStockStartLabel}</button>
-    </div>
-    {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.{onOpenWrites && <button type="button" className="secondary fsr-linkbtn" onClick={onOpenWrites}>Pazaryerine Yazma</button>}</p>}
+  const minutes = [...new Set([...Array.from({ length: 12 }, (_, value) => value * 5), schedule.minute ?? 0])].sort((x, y) => x - y)
+  const changed = frequency !== schedule.frequency || hour !== schedule.hour || minute !== (schedule.minute ?? 0) || day !== schedule.dayOfWeek
+  const enabled = frequency !== 'OFF'
+  const chosen = { ...schedule, frequency, hour, minute, dayOfWeek: day }
+  const lastRun = item.lastCompletedAt ? ` · son çalışma ${new Date(item.lastCompletedAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}` : ''
+  const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string }>) => <label htmlFor={`${formId}-${key}`}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
+  const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
+  return <FullStockWindow onClose={onClose} platformCode={item.platformCode} foot={foot} locked={save.isPending}>
+    <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); save.mutate() }}>
+      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitle} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
+      <div className="sync-policy-modal-fields">
+        {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptions)}
+        {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
+        {frequency !== 'OFF' && field('hour', 'Saat', String(hour), next => setHour(Number(next)), Array.from({ length: 24 }, (_, value) => ({ value: String(value), label: String(value).padStart(2, '0') })))}
+        {frequency !== 'OFF' && field('minute', 'Dakika', String(minute), next => setMinute(Number(next)), minutes.map(value => ({ value: String(value), label: String(value).padStart(2, '0') })))}
+      </div>
+      <p className="sync-policy-modal-cadence"><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong><span>Gece çalışması ilk kez gidecek fiyatı göndermez; onayınız için bekletir.</span></p>
+      {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.{onOpenWrites && <button type="button" className="rr-btn fsr-linkbtn" onClick={() => { onClose(); onOpenWrites() }}>Pazaryerine Yazma Ayarları</button>}</p>}
+    </form>
     {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} onEnd={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/end` })} onSent={() => void refresh()} />}
     {error && <p className="fsr-error" role="alert">{error}</p>}
-    <ScheduleForm connectionId={connectionId} schedule={item.schedule} onSaved={() => void refresh()} />
     {confirmOpen && <ConfirmDialog connectionId={connectionId} onClose={() => setConfirmOpen(false)} onStarted={() => { setConfirmOpen(false); void refresh() }} />}
-  </section>
+  </FullStockWindow>
 }
 
 function PriceBlock({ summary }: { summary: FullStockSummary }) {
@@ -120,11 +149,12 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNu
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [missingOpen, setMissingOpen] = useState(false)
   const percent = runPercent(run)
-  return <div className={`fsr-run fsr-run-${run.status.toLowerCase()}`}>
-    <div className="fsr-run-head"><b>{runStatusText(run)}</b><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif {run.status === 'RUNNING' || run.status === 'PAUSED' ? '0 yazılıyor' : 'için 0 planlandı'} · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
-      <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="secondary" disabled={busy} onClick={() => setConfirmResume(true)}>Devam Et</button>}{run.status === 'PAUSED' && <button type="button" className="secondary danger" disabled={busy} onClick={() => setConfirmEnd(true)}>Çalışmayı Bitir</button>}{run.status === 'RUNNING' && <button type="button" className="secondary danger" disabled={busy} onClick={onCancel}>Durdur</button>}{(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <button type="button" className="secondary" disabled={busy} onClick={() => setMissingOpen(true)}>Eksikleri Gönder</button>}</span></div>
+  return <section className={`sync-policy-modal-telemetry fsr-run fsr-run-${run.status.toLowerCase()}`} aria-label="Son uzlaştırma">
+    <h3>{runStatusText(run)}</h3>
+    <div className="fsr-run-body"><div className="fsr-run-head"><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif {run.status === 'RUNNING' || run.status === 'PAUSED' ? '0 yazılıyor' : 'için 0 planlandı'} · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
+      <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="rr-btn" disabled={busy} onClick={() => setConfirmResume(true)}>Devam Et</button>}{run.status === 'PAUSED' && <button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => setConfirmEnd(true)}>Çalışmayı Bitir</button>}{run.status === 'RUNNING' && <button type="button" className="rr-btn rr-danger" disabled={busy} onClick={onCancel}>Durdur</button>}{(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <button type="button" className="rr-btn" disabled={busy} onClick={() => setMissingOpen(true)}>Eksikleri Gönder</button>}</span></div>
     <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Tam stok ve fiyat uzlaştırması ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
-    <dl className="fsr-figs">{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
+    <dl>{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
     {run.paceHalved && <p className="fsr-note" role="note"><RrIcon name="info" />Pazaryeri istek sınırı yanıtı verdi; bu çalışmanın hızı yarıya indirildi.</p>}
     {run.priceMode === 'STOCK' && (run.status === 'RUNNING' || run.status === 'PAUSED') && <p className="fsr-muted">Bu çalışma yalnız stok gönderir; başlatıldığı biçimde biter.</p>}
@@ -135,29 +165,7 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNu
     {missingOpen && <MissingDialog runId={run.id} onClose={() => setMissingOpen(false)} onSent={() => { setMissingOpen(false); onSent() }} />}
     {confirmEnd && <RrModal crumb={fullStockTitle} title="Çalışmayı Bitir" size="sm" onClose={() => setConfirmEnd(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmEnd(false)}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => { setConfirmEnd(false); onEnd() }}>Çalışmayı Bitir</button></>}><p className="fsr-resume">{endText(run)}</p></RrModal>}
     <p className="fsr-muted">Satır satır sonuçlar: <a className="fsr-link" href="/jobs">İşlem Takibi</a> › Loglar › Fiyat-Stok Gönderimleri, tetikleyici “Tam Uzlaştırma”.</p>
-  </div>
-}
-
-function ScheduleForm({ connectionId, schedule, onSaved }: { connectionId: string; schedule: FullStockOverview['schedule']; onSaved: () => void }) {
-  const [frequency, setFrequency] = useState(schedule.frequency)
-  const [hour, setHour] = useState(schedule.hour)
-  const [minute, setMinute] = useState(schedule.minute ?? 0)
-  const [day, setDay] = useState(schedule.dayOfWeek)
-  useEffect(() => { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek) }, [schedule.frequency, schedule.hour, schedule.minute, schedule.dayOfWeek])
-  const save = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day }) }),
-    onSuccess: onSaved
-  })
-  const minutes = [...new Set([...Array.from({ length: 12 }, (_, value) => value * 5), schedule.minute ?? 0])].sort((a, b) => a - b)
-  const changed = frequency !== schedule.frequency || hour !== schedule.hour || minute !== (schedule.minute ?? 0) || day !== schedule.dayOfWeek
-  return <form className="fsr-schedule" onSubmit={event => { event.preventDefault(); save.mutate() }}>
-    <label><span>Zamanlama</span><select value={frequency} onChange={event => setFrequency(event.target.value)}>{frequencyOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
-    {frequency === 'WEEKLY' && <label><span>Gün</span><select value={day} onChange={event => setDay(Number(event.target.value))}>{weekdayOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>}
-    {frequency !== 'OFF' && <label><span>Saat</span><select value={hour} onChange={event => setHour(Number(event.target.value))}>{Array.from({ length: 24 }, (_, value) => <option key={value} value={value}>{String(value).padStart(2, '0')}</option>)}</select></label>}
-    {frequency !== 'OFF' && <label><span>Dakika</span><select value={minute} onChange={event => setMinute(Number(event.target.value))}>{minutes.map(value => <option key={value} value={value}>{String(value).padStart(2, '0')}</option>)}</select></label>}
-    <button type="submit" className="secondary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Kaydet'}</button>
-    {save.isError && <small role="alert" className="fsr-error">{save.error instanceof Error ? save.error.message : 'Kaydedilemedi.'}</small>}
-  </form>
+  </div></section>
 }
 
 function ConfirmDialog({ connectionId, onClose, onStarted }: { connectionId: string; onClose: () => void; onStarted: () => void }) {

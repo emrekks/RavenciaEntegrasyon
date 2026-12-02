@@ -22,6 +22,7 @@ changes: commit first (English message, no attribution lines).
    then queues for `main` behind a lock shared by every worktree (`<git-common-dir>/ship.lock`, taken over after
    60 minutes), so only one ship moves `main` at a time. If `main` moved, it merges `origin/main` while holding the
    lock, validates that merge and pushes it. This takes 15 to 60 minutes when other ships are queued.
+   The Validate run is found by the branch/sha filter and, when GitHub's filtered index lags, in the unfiltered run list by exact name, full sha and branch.
 3. Read its result lines when it ends:
    - `validate=0` / `validate=1`: CI result; on failure the failing tests are printed. Fix, commit, ship again.
    - `waiting for ship lock: <branch> <time>`: another ship is ahead; nothing to do.

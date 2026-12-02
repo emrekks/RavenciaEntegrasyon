@@ -2,13 +2,15 @@ using System.Globalization;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.Hepsiburada;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // A return's amounts as the marketplace wrote them for the returned line, never calculated from the order's totals.
 // They are read from the line's stored marketplace snapshot (order_lines.SourceSnapshotJson: the order package line,
 // or the claim's own line when the order was built from the claim), per returned unit × the returned quantity:
-// - Trendyol: amount (sale price per unit), discount (discount per unit), price (invoiced price per unit); the
+// - Trendyol: amount or lineGrossAmount (sale price per unit), discount or lineTotalDiscount (discount per unit), price
+//   or lineUnitPrice (invoiced price per unit); the
 //   per-unit discountDetails are summed when the whole line is returned. A line built from a claim carries only
 //   price (getClaims orderLine), so only the invoiced amount is known there.
 // - Hepsiburada: merchantUnitPrice, hbDiscount and unitPrice of the line (sale, discount, invoiced per unit; see
@@ -21,10 +23,17 @@ public static class ReturnMarketplaceAmounts
 {
     // claimRefundAmount: the amount the marketplace reported refunding for the whole claim (ReturnClaim.RefundAmount);
     // the caller passes it only when this line is the claim's only line, so it is never counted twice.
-    public static ReturnAmountsView? Line(string? platformCode, string? sourceSnapshotJson, decimal returnedQuantity, string? externalClaimId, decimal? claimRefundAmount = null)
+    public static ReturnAmountsView? Line(string? platformCode, string? sourceSnapshotJson, decimal returnedQuantity, string? externalClaimId, decimal? claimRefundAmount = null, string? claimRawStatus = null)
     {
         var view = Snapshot(platformCode, sourceSnapshotJson, returnedQuantity, externalClaimId);
-        if (claimRefundAmount is not { } refund || returnedQuantity <= 0 || view?.RefundAmount is not null) return view;
+        // The claim as last read no longer says Refunded (the refund was taken back): the snapshot's old amount is not
+        // shown; unknown stays unknown (review 2 Dec 2026).
+        if (view?.RefundAmount is not null && claimRawStatus is not null
+            && !string.Equals(claimRawStatus.Trim(), HepsiburadaJsonMapper.RefundedClaimStatus, StringComparison.OrdinalIgnoreCase))
+            view = view with { RefundAmount = null } is { SaleAmount: null, DiscountAmount: null, InvoicedAmount: null } ? null : view with { RefundAmount = null };
+        // The amount kept with the claim is its latest read (only once refunded); a snapshot of the claim is the record
+        // as it was when the order was built from it, so the kept amount wins (scan 2 Dec 2026, SF-7).
+        if (claimRefundAmount is not { } refund || returnedQuantity <= 0) return view;
         return (view ?? new ReturnAmountsView(null, null, null, null)) with { RefundAmount = MoneyRounding.Round(refund) };
     }
 
@@ -73,7 +82,9 @@ public static class ReturnMarketplaceAmounts
     private static ReturnAmountsView? Trendyol(JsonElement line, decimal quantity)
     {
         var price = Number(line, "price") ?? Number(line, "lineUnitPrice");
-        var amount = Number(line, "amount");
+        // Trendyol's v2 names (lineGrossAmount, lineTotalDiscount, lineUnitPrice; per unit lineItemSellerDiscount +
+        // lineItemTyDiscount) stand in for the old ones, which are still read first (scan 2 Dec 2026, SF-5).
+        var amount = Number(line, "amount") ?? Number(line, "lineGrossAmount");
         var discount = Number(line, "discount") ?? Number(line, "lineTotalDiscount");
         if (amount is null)
             return price is { } claimPrice ? new(null, null, MoneyRounding.Round(claimPrice * quantity), null) : null;
@@ -86,9 +97,13 @@ public static class ReturnMarketplaceAmounts
             var complete = true;
             foreach (var unit in details.EnumerateArray())
             {
-                if (Number(unit, "lineItemPrice") is not { } unitPrice || Number(unit, "lineItemDiscount") is not { } unitDiscount) { complete = false; break; }
+                var unitDiscount = Number(unit, "lineItemDiscount")
+                    ?? (Number(unit, "lineItemSellerDiscount") is { } sellerDiscount && Number(unit, "lineItemTyDiscount") is { } trendyolDiscount
+                        ? sellerDiscount + trendyolDiscount
+                        : null);
+                if (Number(unit, "lineItemPrice") is not { } unitPrice || unitDiscount is null) { complete = false; break; }
                 unitPrices += unitPrice;
-                unitDiscounts += unitDiscount;
+                unitDiscounts += unitDiscount.Value;
             }
             if (complete) return new(MoneyRounding.Round(unitPrices + unitDiscounts), MoneyRounding.Round(unitDiscounts), MoneyRounding.Round(unitPrices), null);
         }
@@ -118,10 +133,13 @@ public static class ReturnMarketplaceAmounts
     {
         var claimNumber = Text(line, "number") ?? Text(line, "claimNumber");
         if (claimNumber is null || externalClaimId is null || !string.Equals(claimNumber.Trim(), externalClaimId.Trim(), StringComparison.Ordinal)) return null;
+        // The same rule as the claim read (HepsiburadaJsonMapper.ClaimRefundAmount): only a refunded claim's positive amount.
+        if (!string.Equals(Text(line, "status")?.Trim(), HepsiburadaJsonMapper.RefundedClaimStatus, StringComparison.OrdinalIgnoreCase)) return null;
+        if (line.TryGetProperty("refundDate", out var refundDate) && (refundDate.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(refundDate.GetString()))) return null;
         var refund = Number(line, "refundAmount");
         if (refund is null && line.TryGetProperty("refundAmount", out var refundObject) && refundObject.ValueKind == JsonValueKind.Object)
             refund = Number(refundObject, "amount");
-        return refund is { } amount ? MoneyRounding.Round(amount) : null;
+        return refund is { } amount and > 0 ? MoneyRounding.Round(amount) : null;
     }
 
     // A Hepsiburada money field: {amount, currency} (currency absent or TRY) or a plain number; path walks nested objects.

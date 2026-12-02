@@ -338,6 +338,13 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   REJECTED, and turns an existing SUSPECT/REJECTED link of that size into LISTING_PENDING. An update approval
   (`UPDATE_APPROVED`) is of a listing on sale and writes no pending mark. The other marketplaces' approvals come from
   their approved/product lists (the listing itself), so the gap is Hepsiburada's only.
+- A create file line with that message (live 1–2 Dec 2026: two creates of cards already in the catalog process were
+  refused whole as PRODUCT_BATCH_REJECTED) is no refusal either (owner, 2 Dec: "bekliyor say"). The create's result read
+  takes it as CREATE_RESULT_UNKNOWN and queues the approval check, which keeps it APPROVAL_PENDING (writing
+  `LISTING_PENDING` on an existing link) and reads the trackingId seldom (`CatalogProcessRecheck`: half the wait, 30 min
+  to 6 h), since its answer does not change; a listing read that saw the variant on sale, or the check's 7-day deadline,
+  settles it. Yayınla does not send those barcodes again meanwhile. Text: "Ürün Hepsiburada'da önceki yüklemeden katalog
+  sürecinde; Merchant Panel > Aksiyon Bekleyen Ürünler'den kontrol edin."
 - `PARTIAL_APPROVED` in the update result is taken as partly applied (`UPDATE_PARTIALLY_APPROVED`, job note
   HEPSIBURADA_UPDATE_PARTIALLY_APPROVED), not as a full approval.
 
@@ -403,9 +410,14 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
 - A request mixing both is split (2 Dec 2026): priced lines to inventory-uploads, the others to stock-uploads, op id
   `LISTING_SPLIT:{listing op}|{stock op}`. The poll reads both: either running → waiting; both refused whole → REJECTED;
   one half failed → the other half's lines read as usual and the failed half's unnamed lines stay unconfirmed
-  (`RemoteOperationStatus.UnconfirmedPart`; a line belongs to the stock half when it was sent without a price). A half
-  whose send fails fails the request and the retry sends both halves again: harmless, both carry absolute values (the
-  same price), at the cost of one more upload against the daily/pending upload limits. Jobs with a single
+  (`RemoteOperationStatus.UnconfirmedPart`; a line belongs to the stock half when it was sent without a price). The
+  listing half failing at its send, or the stock half ending unclear (network, 5xx, no upload id), rate-limited (429, the
+  panel's open circuit) or refused for credentials, fails the request and
+  the retry sends both halves again: harmless, both carry absolute values (the same price), at the cost of one more
+  upload against the daily/pending upload limits. The stock half refused for good (validation, conflict, not found,
+  unsupported) after the listing half was taken
+  (scan of 2 Dec 2026, FS-3): the op id names it `LISTING_SPLIT:{listing op}|LISTING_STOCK_REFUSED:{code}`, the listing
+  lines are read and recorded as usual and only the stock half's lines are logged failed (sent again next time). Jobs with a single
   `LISTING_INVENTORY:`/`LISTING_STOCK:` id are read as before.
 
 ## Product update result (ticket-api status, 1 Dec 2026)

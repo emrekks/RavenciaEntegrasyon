@@ -331,6 +331,13 @@ internal static class FullStockReconcileRuns
         catch (JsonException) { return null; }
     }
 
+    // The variants a batch's price check held at its send (FS-4); empty for a batch that held none.
+    internal static HashSet<Guid> GuardHeld(string payloadJson)
+    {
+        try { return [.. JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson)?.GuardHeldVariantIds ?? []]; }
+        catch (JsonException) { return []; }
+    }
+
     // A batch that ended without a result: the cursor and counts return to its start and its job gives up its key, so the
     // same batch goes again from the same cursor (the round builds it anew, with the send path as it is then).
     internal static async Task RewindToBatchAsync(AppDbContext db, FullStockReconcileRun run, Guid jobId, string dedupKey, DateTimeOffset now, CancellationToken cancellationToken)
@@ -477,7 +484,8 @@ internal static class FullStockReconcileRuns
     // Scan of 1 Dec 2026 (O-1): what a stop (Durdur) or the end of a run takes back. The run's waiting round goes. Its batch
     // goes only while nothing of it can have reached the marketplace (not leased, still at SUBMIT, no send record): then the
     // cursor and the counts return to the batch's start, so Devam Et sends those units again. A batch already submitted (in
-    // its poll, or sent with an unclear outcome) is left to finish: its answer is read and recorded as usual.
+    // its poll) is left to finish: its answer is read and recorded as usual. One sent with an unclear outcome waits for its
+    // next SUBMIT, which sends nothing while the run is not running (PriceStockService.StoppedFullStockBatchAsync, FS-2).
     internal static async Task StopWaitingWorkAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var roundPrefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
@@ -488,6 +496,13 @@ internal static class FullStockReconcileRuns
         if (batch is null || batch.Status is not (JobStatus.Pending or JobStatus.RetryScheduled) || !AtSubmit(batch.PayloadJson)) return;
         if (await db.ExternalEffectRecords.AnyAsync(x => x.TenantId == run.TenantId && x.EffectType == MarketplaceJobTypes.PriceInventorySync && x.IdempotencyKey == batch.EffectIdempotencyKey, cancellationToken)) return;
         Jobs.JobStateMachine.Cancel(db, batch, now, FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması durduruldu; parti pazaryerine gönderilmeden geri alındı.", Jobs.JobEvent.Publish);
+        ReturnBatch(run, batch, now);
+    }
+
+    // The units of a batch that was not sent return to the run: the cursor and the counts go back to its start and its job
+    // gives up its key, so the same units can be batched again from the same cursor.
+    internal static void ReturnBatch(FullStockReconcileRun run, IntegrationJob batch, DateTimeOffset now)
+    {
         var start = FullStockReconcilePolicy.CursorOfBatchKey(batch.JobDedupKey) ?? run.Cursor;
         // The withdrawn job gives up its key, so the same units can be batched again from the same cursor.
         batch.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(batch.JobDedupKey, batch.Id);
@@ -555,83 +570,140 @@ internal static class FullStockReconcileRuns
     // due starts a run once, after the same checks as Başlat (a slot that finds the connection not eligible or a run open is
     // used up); (2) a running run whose connection is no longer eligible is paused; (3) a running run without a waiting or
     // running round gets one now, so no chain is ever stranded (a cancelled or removed job included).
-    internal static async Task<int> SweepAsync(AppDbContext db, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken)
+    // WA-3 (scan of 2 Dec 2026): one schedule or run that fails no longer ends the pass. Each is tried on its own; a schedule
+    // that could not start says why on its flow row (LastSkipReason) and is tried again by the next pass while its slot is
+    // due; the watchdog loop always runs. The first failure is rethrown at the end, so the caller still logs it.
+    internal static Task<int> SweepAsync(AppDbContext db, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken) =>
+        SweepAsync(db, configuration, now, cancellationToken, SweepFaults.None);
+
+    // A test's way to make one schedule or one run fail inside the pass (WA-3); production passes none.
+    internal sealed record SweepFaults(Func<FullStockReconcileSchedule, CancellationToken, Task>? BeforeStart = null, Func<Guid, CancellationToken, Task>? BeforeWatch = null)
+    {
+        public static readonly SweepFaults None = new();
+    }
+
+    internal static async Task<int> SweepAsync(AppDbContext db, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken, SweepFaults faults)
     {
         var changed = 0;
         var global = GlobalWritesEnabled(configuration);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
         foreach (var due in schedules)
         {
             if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now, due.Minute) is not { } slot) continue;
-            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-            await LockTenantAsync(db, due.TenantId, cancellationToken);
-            var schedule = await db.FullStockReconcileSchedules.SingleAsync(x => x.Id == due.Id, cancellationToken);
-            if (FullStockReconcilePolicy.DueSlot(schedule.Frequency, schedule.Hour, schedule.DayOfWeek, schedule.LastStartedAt, now, schedule.Minute) is null) { await transaction.RollbackAsync(cancellationToken); continue; }
-            schedule.LastStartedAt = slot; schedule.Version++;
-            var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == schedule.TenantId && x.Id == schedule.ConnectionId, cancellationToken);
-            var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
-            // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.
-            var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
-            if (skipped is null && await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
-                skipped = FullStockReconcilePolicy.SkippedOpenRunReason;
-            if (skipped is null)
+            try
             {
-                var plan = await PlanAsync(db, schedule.TenantId, connection!, cancellationToken);
-                await RecordDraftHeldAsync(db, schedule.TenantId, connection!.Id, plan, now, cancellationToken);
-                if (plan.Units.Count > 0)
+                if (faults.BeforeStart is not null) await faults.BeforeStart(due, cancellationToken);
+                if (await StartScheduleAsync(db, configuration, due, slot, global, now, cancellationToken)) changed++;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
+                db.ChangeTracker.Clear();
+                var reason = $"Başlatılamadı: {exception.GetType().Name}";
+                try
                 {
-                    var (held, heldReason, tripped) = ScheduledPriceHolds(plan, connection.PlatformCode, configuration);
-                    // The guard asks the owner once per slot; the first-ever prices only show on the flow row (no nightly bell).
-                    if (tripped)
-                        await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.HeldSetKey(connection.Id, "price-guard", held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
-                            FullStockReconcilePolicy.PriceGuardMessage(connection.DisplayName, plan.PriceChanges, plan.PriceChangeLargestShare), now, cancellationToken);
-                    // PTT AVM leaves held products out entirely: one notice for the same held set, not one every night.
-                    else if (IsPttAvm(connection.PlatformCode) && held.Count > 0)
-                        await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.PttHeldKey(connection.Id, held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
-                            FullStockReconcilePolicy.PttHeldMessage(connection.DisplayName, held.Count), now, cancellationToken);
-                    var run = NewRun(schedule.TenantId, connection.Id, plan, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHHmm}", BatchSize(configuration, connection.PlatformCode), now,
-                        heldPrices: held, heldReason: heldReason);
-                    db.FullStockReconcileRuns.Add(run);
-                    await QueueRoundAsync(db, run, "full-stock-schedule", now, now, null, cancellationToken);
+                    await db.FullStockReconcileSchedules.Where(x => x.Id == due.Id)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSkippedAt, now.ToUniversalTime()).SetProperty(x => x.LastSkipReason, reason), cancellationToken);
                 }
-                else skipped = FullStockReconcilePolicy.SkippedNothingReason;
+                catch (Exception recordFailure) when (recordFailure is not OperationCanceledException) { db.ChangeTracker.Clear(); }
             }
-            schedule.LastSkippedAt = skipped is null ? null : now;
-            schedule.LastSkipReason = skipped;
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            db.ChangeTracker.Clear();
-            changed++;
         }
-        var running = await db.FullStockReconcileRuns.Where(x => x.Status == FullStockReconcilePolicy.Running).ToListAsync(cancellationToken);
-        foreach (var run in running)
+        // By id: each run is loaded by its own watch, so a failure (and the tracker cleared after it) never leaves a later run
+        // detached with only part of its changes saved.
+        var running = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.Status == FullStockReconcilePolicy.Running).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken);
+        foreach (var runId in running)
         {
-            var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId, cancellationToken);
-            var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, run.TenantId, run.ConnectionId, cancellationToken);
-            var skip = connection is null ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
-            if (skip is not null)
+            try
             {
-                await CancelRunAsync(db, run, connection, skip, now, cancellationToken);
-                changed++;
-                continue;
+                if (faults.BeforeWatch is not null) await faults.BeforeWatch(runId, cancellationToken);
+                if (await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.Id == runId && x.Status == FullStockReconcilePolicy.Running, cancellationToken) is { } run)
+                    changed += await WatchRunAsync(db, configuration, run, global, now, cancellationToken);
             }
-            // A round queued by the fixed 15-minute pace before 2 Dec 2026 is brought forward to the new pace.
-            var roundPrefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
-            var late = (now + LongestRoundWait(configuration, connection!.PlatformCode)).ToUniversalTime();
-            var dueNow = now.ToUniversalTime();
-            if (await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.StockReconciliation && x.JobDedupKey.StartsWith(roundPrefix)
-                    && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.AvailableAt > late)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, dueNow), cancellationToken) > 0)
-                changed++;
-            var before = db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added);
-            await QueueRoundAsync(db, run, "full-stock-watchdog", now, now, null, cancellationToken);
-            if (db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added) > before)
+            catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                await db.SaveChangesAsync(cancellationToken);
-                changed++;
+                failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
+                db.ChangeTracker.Clear();
             }
         }
         db.ChangeTracker.Clear();
+        failure?.Throw();
+        return changed;
+    }
+
+    // A due schedule's slot: a run starts, or the slot is used up with the reason it started nothing. One transaction.
+    // False when another pass took the slot first.
+    private static async Task<bool> StartScheduleAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileSchedule due, DateTimeOffset slot, bool global, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await LockTenantAsync(db, due.TenantId, cancellationToken);
+        var schedule = await db.FullStockReconcileSchedules.SingleAsync(x => x.Id == due.Id, cancellationToken);
+        if (FullStockReconcilePolicy.DueSlot(schedule.Frequency, schedule.Hour, schedule.DayOfWeek, schedule.LastStartedAt, now, schedule.Minute) is null) { await transaction.RollbackAsync(cancellationToken); return false; }
+        schedule.LastStartedAt = slot; schedule.Version++;
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == schedule.TenantId && x.Id == schedule.ConnectionId, cancellationToken);
+        var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
+        // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.
+        var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
+        if (skipped is null && await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
+            skipped = FullStockReconcilePolicy.SkippedOpenRunReason;
+        if (skipped is null)
+        {
+            var plan = await PlanAsync(db, schedule.TenantId, connection!, cancellationToken);
+            await RecordDraftHeldAsync(db, schedule.TenantId, connection!.Id, plan, now, cancellationToken);
+            if (plan.Units.Count > 0)
+            {
+                var (held, heldReason, tripped) = ScheduledPriceHolds(plan, connection.PlatformCode, configuration);
+                // The guard asks the owner once per slot; the first-ever prices only show on the flow row (no nightly bell).
+                if (tripped)
+                    await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.HeldSetKey(connection.Id, "price-guard", held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
+                        FullStockReconcilePolicy.PriceGuardMessage(connection.DisplayName, plan.PriceChanges, plan.PriceChangeLargestShare), now, cancellationToken);
+                // PTT AVM leaves held products out entirely: one notice for the same held set, not one every night.
+                else if (IsPttAvm(connection.PlatformCode) && held.Count > 0)
+                    await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.PttHeldKey(connection.Id, held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
+                        FullStockReconcilePolicy.PttHeldMessage(connection.DisplayName, held.Count), now, cancellationToken);
+                var run = NewRun(schedule.TenantId, connection.Id, plan, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHHmm}", BatchSize(configuration, connection.PlatformCode), now,
+                    heldPrices: held, heldReason: heldReason);
+                db.FullStockReconcileRuns.Add(run);
+                await QueueRoundAsync(db, run, "full-stock-schedule", now, now, null, cancellationToken);
+            }
+            else skipped = FullStockReconcilePolicy.SkippedNothingReason;
+        }
+        schedule.LastSkippedAt = skipped is null ? null : now;
+        schedule.LastSkipReason = skipped;
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return true;
+    }
+
+    // The watchdog for one running run: cancelled when its connection is no longer eligible, its late round brought forward,
+    // a round queued when it has none. How many changes it made.
+    private static async Task<int> WatchRunAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, bool global, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var changed = 0;
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == run.ConnectionId, cancellationToken);
+        var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, run.TenantId, run.ConnectionId, cancellationToken);
+        var skip = connection is null ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
+        if (skip is not null)
+        {
+            await CancelRunAsync(db, run, connection, skip, now, cancellationToken);
+            return 1;
+        }
+        // A round queued by the fixed 15-minute pace before 2 Dec 2026 is brought forward to the new pace.
+        var roundPrefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
+        var late = (now + LongestRoundWait(configuration, connection!.PlatformCode)).ToUniversalTime();
+        var dueNow = now.ToUniversalTime();
+        if (await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.StockReconciliation && x.JobDedupKey.StartsWith(roundPrefix)
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.AvailableAt > late)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, dueNow), cancellationToken) > 0)
+            changed++;
+        var before = db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added);
+        await QueueRoundAsync(db, run, "full-stock-watchdog", now, now, null, cancellationToken);
+        if (db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added) > before)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            changed++;
+        }
         return changed;
     }
 

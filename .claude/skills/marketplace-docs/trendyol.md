@@ -421,6 +421,13 @@ purpose (`TurkeyTime.cs`).
   product waits for approval the seller panel shows these URLs from partner.trendyol.com itself, so the response must
   carry `Cross-Origin-Resource-Policy: cross-origin` or Chrome shows broken pictures there (live 2026-11-06, MZ028IH-10
   Zümrüt: two empty picture slots; `deploy/caddy/Caddyfile.production`).
+- Order line amounts, v2 names (offline docs `trendyol-api-son.md`, order line fields ~4041-4059 and the discount
+  table ~5614-5657): `lineGrossAmount` (unit gross, was `amount`), `lineTotalDiscount` = `lineSellerDiscount` +
+  `lineTyDiscount` (was `discount`), `lineUnitPrice` (net unit price, was `price`); per unit in `discountDetails[]`
+  `lineItemPrice` = `lineGrossAmount` − `lineItemSellerDiscount` − `lineItemTyDiscount` (was `lineItemDiscount`). Live
+  2 Dec 2026 every stored line still carries both names. The order mapper and reports read the v2 names
+  (`TrendyolJsonMapper.Orders.cs`, `ReportsService.cs`); return amounts (`ReturnMarketplaceAmounts`) read the old name
+  first and fall back to the v2 one.
 
 ## Micro export flags (16 Nov 2026)
 - The order package carries `micro` (true for a micro-export order; independent of `countryCode`) and `3pByTrendyol`

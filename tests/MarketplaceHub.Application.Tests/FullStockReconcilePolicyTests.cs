@@ -105,4 +105,28 @@ public sealed class FullStockReconcilePolicyTests
         Assert.Contains(PriceStockSendTriggers.FullReconcile, PriceStockSendTriggers.All);
         Assert.StartsWith(JobFailureAlertPolicy.KeyPrefix, FullStockReconcilePolicy.DoneKey(Guid.NewGuid()), StringComparison.Ordinal);
     }
+
+    // Scan of 2 Dec 2026 (unverified item 5): a batch cancelled by anything but the job list (an emergency stop, a connection
+    // made passive) does not end its run saying the owner cancelled it from İşlem Takibi.
+    [Fact]
+    public void ACancelledBatch_EndsItsRunWithTheCancellationsOwnReason()
+    {
+        Assert.Equal("Partinin işi İşlem Takibi’nden iptal edildi.", FullStockReconcilePolicy.CancelledBatchReason("CANCELLED_BY_OPERATOR", "İş kullanıcı tarafından iptal edildi."));
+        Assert.Equal("Partinin işi iptal edildi: Tüm otomatik yazmalar acil durdurmayla kapatıldı.", FullStockReconcilePolicy.CancelledBatchReason("AUTOMATIC_WRITES_STOPPED", "Tüm otomatik yazmalar acil durdurmayla kapatıldı."));
+        Assert.Equal("Partinin işi iptal edildi.", FullStockReconcilePolicy.CancelledBatchReason(null, null));
+    }
+
+    // FS-2 (scan of 2 Dec 2026): a batch built again from the same cursor after a rewind keeps the batch's job key but gets
+    // a send record key of its own, so it never finds the record a dead batch left open and passes for one already sent.
+    [Fact]
+    public void ABatchBuiltAgainFromTheSameCursor_HasASendRecordKeyOfItsOwn()
+    {
+        var run = Guid.NewGuid();
+        var dead = FullStockReconcilePolicy.BatchEffectKey(run, 500, Guid.NewGuid());
+        var again = FullStockReconcilePolicy.BatchEffectKey(run, 500, Guid.NewGuid());
+
+        Assert.NotEqual(dead, again);
+        Assert.StartsWith(FullStockReconcilePolicy.BatchDedupKey(run, 500) + ":", again, StringComparison.Ordinal);
+        Assert.True(again.Length <= 256);
+    }
 }

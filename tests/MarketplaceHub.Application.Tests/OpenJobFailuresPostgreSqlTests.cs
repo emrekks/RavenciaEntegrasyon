@@ -139,6 +139,121 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
         finally { await CleanupAsync(tenantId); }
     }
 
+    // WA-2 (scan 2 Dec 2026): the bell and the counters skip the same blocks (the owner's settings, a write a newer job
+    // replaced) and count the same real ones (the connection gone, out of scope or missing, an invalid payload).
+    [PostgreSqlFact]
+    public async Task The_bell_and_the_counters_skip_and_count_the_same_block_codes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var hb = Connection(tenantId, "HEPSIBURADA");
+        IntegrationJob Blocked(string code) => Job(hb, MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, now.AddHours(-25), code);
+        var setting = new[] { Blocked("EXTERNAL_WRITE_POLICY_DISABLED"), Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED"), Blocked("PAZARAMA_EXTERNAL_WRITES_DISABLED"), Blocked("CONNECTION_INACTIVE"), Blocked("PRODUCT_UPDATE_SUPERSEDED"), Blocked("PRICE_INVENTORY_SUPERSEDED"), Blocked("INVOICE_CREATION_DISABLED") };
+        // A "..._DISABLED" code not on the settings list is a problem (LISTING_PROFILE_DISABLED: switch the profile on).
+        var real = new[] { Blocked("LISTING_PROFILE_DISABLED"), Blocked("CONNECTION_NOT_FOUND"), Blocked("CONNECTION_OUT_OF_SCOPE"), Blocked("CONNECTION_REQUIRED"), Blocked("STOCK_PROJECTION_PAYLOAD_INVALID"), Blocked("PRODUCT_PUBLICATION_SUPERSEDED") };
+        await SeedAsync(now, tenantId, [hb], [.. setting, .. real]);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var counted = await OpenJobFailures.Query(db, tenantId).Select(x => x.Id).ToListAsync();
+            await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None);
+            var alerted = await db.PanelNotifications.Where(x => x.TenantId == tenantId && x.Href != null).Select(x => x.Href!).ToListAsync();
+            Assert.Equal(real.Select(x => x.Id).Order(), counted.Order());
+            Assert.Equal(real.Select(x => JobFailureAlertPolicy.Href(x.Id)).Order(), alerted.Order());
+        }
+        finally { await CleanupAsync(tenantId); }
+    }
+
+    // WA-1 (scan 2 Dec 2026): the job retention never deletes a failure the counters still count (unseen, not recovered
+    // from), however old; a seen or recovered one, and a block of the owner's settings, go after the failed retention.
+    [PostgreSqlFact]
+    public async Task The_retention_keeps_every_open_failure_and_removes_the_seen_and_recovered_ones()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var hb = Connection(tenantId, "HEPSIBURADA");
+        var old = now.AddDays(-40);
+        var reviewUnseen = Job(hb, MarketplaceJobTypes.HepsiburadaReferenceSync, JobStatus.ManualReview, old);
+        var reviewSeen = Job(hb, MarketplaceJobTypes.HepsiburadaReferenceSync, JobStatus.ManualReview, old.AddMinutes(1));
+        var readUnseen = Job(hb, MarketplaceJobTypes.HepsiburadaReturnSync, JobStatus.Dead, old);
+        var readRecovered = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Dead, old);
+        var readSuccess = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Succeeded, old.AddHours(1), null);
+        var blockedReal = Job(hb, MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, old, "CONNECTION_NOT_FOUND");
+        var blockedSetting = Job(hb, MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, old, "EXTERNAL_WRITES_DISABLED");
+        await SeedAsync(now, tenantId, [hb], reviewUnseen, reviewSeen, readUnseen, readRecovered, readSuccess, blockedReal, blockedSetting);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            await JobAcknowledgements.MarkAsync(db, tenantId, Guid.CreateVersion7(), new([reviewSeen.Id]), old.AddDays(1), "test", CancellationToken.None);
+            await new JobRetentionService(db, new FixedClock(now)).PurgeAsync(TimeSpan.FromDays(14), TimeSpan.FromDays(30), TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
+
+            var remaining = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.Id).ToListAsync();
+            // The read's last success stays too: it is the stream's newest, the proof its failure was recovered from.
+            Assert.Equal(new[] { reviewUnseen.Id, readUnseen.Id, blockedReal.Id, readSuccess.Id }.Order(), remaining.Order());
+            Assert.Equal(new[] { reviewUnseen.Id, readUnseen.Id, blockedReal.Id }.Order(), (await OpenJobFailures.Query(db, tenantId).Select(x => x.Id).ToListAsync()).Order());
+        }
+        finally { await CleanupAsync(tenantId); }
+    }
+
+    // Review of WA-1: the send log keeps 90 days. A recovered price/stock send older than that must not lose the lines
+    // that tell it was recovered while the job itself is still kept: it would read as "no line, open" and stay for ever.
+    [PostgreSqlFact]
+    public async Task A_recovered_send_older_than_the_send_log_retention_is_not_reopened_and_goes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var hb = Connection(tenantId, "HEPSIBURADA");
+        var variant = Guid.CreateVersion7();
+        var refused = Job(hb, MarketplaceJobTypes.PriceInventorySync, JobStatus.Dead, now.AddDays(-100));
+        var taken = Job(hb, MarketplaceJobTypes.PriceInventorySync, JobStatus.Succeeded, now.AddDays(-99), null);
+        refused.JobDedupKey = $"price-inventory:{Guid.NewGuid():N}:revision:A";
+        taken.JobDedupKey = $"price-inventory:{Guid.NewGuid():N}:revision:B";
+        await SeedAsync(now, tenantId, [hb], refused, taken);
+        await LogAsync(
+            Line(hb, refused, variant, PriceStockSendResults.Rejected, refused.CreatedAt),
+            Line(hb, taken, variant, PriceStockSendResults.Applied, taken.CreatedAt));
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var retention = new JobRetentionService(db, new FixedClock(now));
+            // The worker's order: jobs, then the send log; twice, as on two nights.
+            for (var night = 0; night < 2; night++)
+            {
+                await retention.PurgePriceStockSendLogAsync(TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
+                Assert.Empty(await OpenJobFailures.Query(db, tenantId).Select(x => x.Id).ToListAsync());
+                await retention.PurgeAsync(TimeSpan.FromDays(14), TimeSpan.FromDays(30), TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
+            }
+            Assert.Empty(await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync());
+            Assert.Empty(await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync());
+        }
+        finally { await CleanupAsync(tenantId); }
+    }
+
+    // Review of WA-1: a scheduled read's success goes after 14 days. On a stopped flow (connection passive) it was the last
+    // proof that an older failure was recovered from: the failure must not open again when that success would go.
+    [PostgreSqlFact]
+    public async Task A_stopped_flow_keeps_the_success_that_recovered_its_old_failure()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var hb = Connection(tenantId, "HEPSIBURADA");
+        var failed = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Dead, now.AddDays(-20));
+        var recovered = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Succeeded, now.AddDays(-19), null);
+        var olderSuccess = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Succeeded, now.AddDays(-21), null);
+        foreach (var job in new[] { failed, recovered, olderSuccess }) job.JobDedupKey = $"scheduled:{Guid.NewGuid():N}";
+        await SeedAsync(now, tenantId, [hb], failed, recovered, olderSuccess);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            await new JobRetentionService(db, new FixedClock(now)).PurgeAsync(TimeSpan.FromDays(14), TimeSpan.FromDays(30), TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
+            Assert.Empty(await OpenJobFailures.Query(db, tenantId).Select(x => x.Id).ToListAsync());
+            // Fifteen days on the failure is past the failed retention and goes; the stream's last success stays.
+            await new JobRetentionService(db, new FixedClock(now.AddDays(15))).PurgeAsync(TimeSpan.FromDays(14), TimeSpan.FromDays(30), TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
+            Assert.Equal([recovered.Id], await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.Id).ToListAsync());
+        }
+        finally { await CleanupAsync(tenantId); }
+    }
+
     private async Task<(PriceStockConnectionMonitorView Row, List<Guid> Failed, List<Guid> Reviews)> MonitorAsync(Guid tenantId, Guid connectionId, DateTimeOffset now)
     {
         await using var db = fixture.CreateContext();
