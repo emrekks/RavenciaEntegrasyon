@@ -28,7 +28,9 @@ export const personalStorageKeyPrefixes = [
   // Background notices already raised, and the store and tariff the commission tab last opened on.
   'ravencia.attention-notices', 'ravencia.new-order-notices', 'price-stock-monitor-notified', 'rv-commission-tariff-last',
   // sessionStorage: "Sonra Karar Ver" on the workspace invitations window, for this tab until sign-out.
-  'rv-invitations-later'
+  'rv-invitations-later',
+  // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
+  'ravencia.reset-marketplace-rows'
 ] as const
 
 // Keys that belong to this browser rather than to the person signed in, kept at sign-out on purpose: layout and theme
