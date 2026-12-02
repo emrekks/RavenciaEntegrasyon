@@ -3,9 +3,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FullStockFlowRow } from './FullStockFlowRow'
 import type { FullStockFlowState } from './full-stock-flow'
-import { fullStockFlow } from './full-stock-reconcile'
+import { fullStockFlow, fullStockNeedsOwner } from './full-stock-reconcile'
 
-// Made-up store; nothing reaches a marketplace. The row's switch saves the same schedule the Pazaryerine Yazma panel saves.
+// Made-up store; nothing reaches a marketplace. The row's switch saves the same schedule the panel under the row saves.
 const item = {
   connectionId: 'c1', platformCode: 'PTTAVM', displayName: 'PttAVM Mağazam', automaticWritesOpen: true, run: null, lastCompletedAt: null,
   schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }
@@ -17,20 +17,42 @@ describe('FullStockFlowRow', () => {
   beforeEach(() => { container = document.createElement('div'); document.body.appendChild(container); root = createRoot(container) })
   afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
-  it('switches the schedule off and shows the PttAVM price note', async () => {
+  it('summarises the closed row, switches the schedule without toggling the row, and toggles on a row click', async () => {
     const setEnabled = vi.fn(() => Promise.resolve())
-    const onOpenPanel = vi.fn()
+    const onToggle = vi.fn()
     const state: FullStockFlowState = { item, flow: fullStockFlow(item), saving: false, setEnabled }
-    await act(async () => { root.render(<FullStockFlowRow state={state} onOpenPanel={onOpenPanel} onFeedback={() => undefined} />) })
+    const render = (open: boolean) => root.render(<FullStockFlowRow state={state} open={open} onToggle={onToggle} panelId="p1" onFeedback={() => undefined}><i className="inner" /></FullStockFlowRow>)
+    await act(async () => { render(false) })
     expect(container.textContent).toContain('Tam Stok ve Fiyat Uzlaştırma')
+    expect(container.textContent).toContain('Her gün 02:10')
     expect(container.textContent).toContain('İlk Çalışma Bekleniyor')
+    expect(container.querySelector('.inner')).toBeNull()
+    expect(container.querySelector('.cs-fname')!.getAttribute('aria-expanded')).toBe('false')
+    // Structure: name and schedule are siblings inside one column wrapper, the chevron sits beside that wrapper.
+    const column = container.querySelector('.cs-fname > .cs-fcol')!
+    const title = column.querySelector('.cs-ftitle')!
+    expect(title.textContent).toBe('Tam Stok ve Fiyat Uzlaştırma')
+    expect(title.nextElementSibling!.classList.contains('cs-fsub')).toBe(true)
+    expect(title.nextElementSibling!.textContent).toBe('Her gün 02:10')
+    expect(column.previousElementSibling!.classList.contains('cs-fchev')).toBe(true)
     const toggle = container.querySelector<HTMLInputElement>('input[role=switch]')!
     expect(toggle.checked).toBe(true)
     await act(async () => { toggle.click() })
     expect(setEnabled).toHaveBeenCalledWith(false)
+    expect(onToggle).not.toHaveBeenCalled()
     await act(async () => { container.querySelector<HTMLButtonElement>('.cs-fname')!.click() })
-    expect(document.body.textContent).toContain('PttAVM’ye fiyat stokla birlikte')
-    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Paneli Göster')!.click() })
-    expect(onOpenPanel).toHaveBeenCalled()
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    await act(async () => { render(true) })
+    expect(container.querySelector('#p1 .inner')).not.toBeNull()
+  })
+
+  it('needs the owner while a run runs, is paused or finished incompletely', () => {
+    const run = (status: string, recoveryRunId: string | null = null) => ({ ...item, run: { status, recoveryRunId } }) as unknown as Parameters<typeof fullStockNeedsOwner>[0]
+    expect(fullStockNeedsOwner(item as never)).toBe(false)
+    expect(fullStockNeedsOwner(run('RUNNING'))).toBe(true)
+    expect(fullStockNeedsOwner(run('PAUSED'))).toBe(true)
+    expect(fullStockNeedsOwner(run('INCOMPLETE'))).toBe(true)
+    expect(fullStockNeedsOwner(run('INCOMPLETE', 'r2'))).toBe(false)
+    expect(fullStockNeedsOwner(run('COMPLETED'))).toBe(false)
   })
 })

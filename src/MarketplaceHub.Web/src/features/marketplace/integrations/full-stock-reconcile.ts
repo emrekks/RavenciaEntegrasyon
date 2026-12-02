@@ -161,3 +161,9 @@ export function endText(run: Pick<FullStockRun, 'planned' | 'processed' | 'sent'
   const left = Math.max(0, run.planned - run.processed)
   return `Uzlaştırma bitirilir ve sürdürülemez. ${run.sent.toLocaleString('tr-TR')} teklif gönderildi; ${left.toLocaleString('tr-TR')} teklif gönderilmeden kalır. Onları göndermek için yeni bir uzlaştırma başlatın.`
 }
+
+/** True while the owner has something to watch or do: a running, a paused or an incompletely finished run. */
+export function fullStockNeedsOwner(item: FullStockOverview): boolean {
+  const run = item.run
+  return run?.status === 'RUNNING' || run?.status === 'PAUSED' || (run?.status === 'INCOMPLETE' && !run.recoveryRunId)
+}
