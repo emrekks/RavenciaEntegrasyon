@@ -139,11 +139,14 @@ public static class FullStockReconcilePolicy
     public const string FirstPriceHeld = "FIRST_PRICE";
     public const string GuardHeld = "PRICE_GUARD";
     // PTT AVM: products held out of a scheduled run (a first-ever price or one beyond the bound); one notice per held set.
-    public static string PttHeldKey(Guid connectionId, IEnumerable<Guid> variantIds)
+    public static string PttHeldKey(Guid connectionId, IEnumerable<Guid> variantIds) => HeldSetKey(connectionId, "ptt-held", variantIds);
+
+    // A held-price notice once per unchanged held set (a changed set notifies again), not once per night.
+    public static string HeldSetKey(Guid connectionId, string kind, IEnumerable<Guid> variantIds)
     {
         var joined = string.Join(",", variantIds.Order().Select(id => id.ToString("N")));
         var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(joined)))[..16];
-        return $"{NoticeKeyPrefix}{connectionId:N}:ptt-held:{hash}";
+        return $"{NoticeKeyPrefix}{connectionId:N}:{kind}:{hash}";
     }
     public static string PttHeldMessage(string store, int variants) =>
         $"{store}: {Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi. Onaylamak için özeti görüp elle başlatın.";

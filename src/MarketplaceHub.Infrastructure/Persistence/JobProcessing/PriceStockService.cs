@@ -145,7 +145,7 @@ internal sealed partial class PriceStockService(
             // round that would be a first-ever price or beyond the bound is held (PTT AVM: its product stays out).
             if (payload.GuardPrices && resend is not null && current.Succeeded && current.Value!.Lines.Count > 0)
             {
-                var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, current.Value.Lines, configuration, cancellationToken);
+                var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, current.Value.Lines, configuration, cancellationToken, connection.PlatformCode);
                 bad.ExceptWith(payload.PriceHeldVariantIds ?? []);
                 if (bad.Count > 0)
                 {

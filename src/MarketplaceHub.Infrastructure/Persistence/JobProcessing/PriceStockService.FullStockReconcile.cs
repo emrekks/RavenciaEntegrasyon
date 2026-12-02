@@ -141,7 +141,7 @@ internal sealed partial class PriceStockService
             // A scheduled run checks the batch's prices again now (a price edited while the run goes cannot slip past the bound).
             if (guarded && build is { Succeeded: true } && build.Value!.Lines.Count > 0)
             {
-                var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, build.Value.Lines, configuration, cancellationToken);
+                var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, build.Value.Lines, configuration, cancellationToken, platformCode);
                 if (held is not null) bad.ExceptWith(held);
                 if (bad.Count > 0)
                 {

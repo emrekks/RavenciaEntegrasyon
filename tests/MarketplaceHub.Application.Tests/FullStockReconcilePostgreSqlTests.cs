@@ -858,7 +858,7 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         var seed = await SeedAsync();
         await using (var db = fixture.CreateContext())
         {
-            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentSalePrice, 480m));
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentSalePrice, 480m).SetProperty(x => x.LastSentListPrice, 600m));
             db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
             await db.SaveChangesAsync();
         }
@@ -947,7 +947,7 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         {
             var barcode = await db.ProductVariants.Where(x => x.Id == seed.Variants[key]).Select(x => x.Barcode).SingleAsync();
             await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == connectionId && x.VariantId == seed.Variants[key])
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentCode, price == null ? null : barcode).SetProperty(x => x.LastSentSalePrice, price));
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentCode, price == null ? null : barcode).SetProperty(x => x.LastSentSalePrice, price).SetProperty(x => x.LastSentListPrice, price == null ? null : 600m));
         }
     }
 
@@ -1047,6 +1047,61 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.False(lines[seed.Variants["B-S"]].PriceOmitted);
         var after = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
         Assert.Equal((1, FullStockReconcilePolicy.GuardHeld), (after.PriceHeldCount, after.PriceHeldReason));
+    }
+
+    // The list price goes by the same rule: sale prices known and unchanged, a list price that changes beyond the bound (and
+    // one never confirmed) is held at send time, stock only.
+    [PostgreSqlFact]
+    public async Task ScheduledRun_HoldsAListPriceBeyondTheBound_OrNeverConfirmed()
+    {
+        var seed = await SeedAsync();
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = 500m });
+        await using (var db = fixture.CreateContext())
+        {
+            // A-M: Trendyol last confirmed a list price of 300 (the panel's is 600, 100 % up); B-S: no list price confirmed.
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentListPrice, 300m));
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentListPrice, (decimal?)null));
+        }
+        await AddDailyScheduleAsync(seed);
+        await SweepAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        await using var check = fixture.CreateContext();
+        var lines = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync)).PayloadJson)!.Lines.ToDictionary(x => x.VariantId);
+        Assert.False(lines[seed.Variants["A-S"]].PriceOmitted);
+        Assert.True(lines[seed.Variants["A-M"]].PriceOmitted && lines[seed.Variants["B-S"]].PriceOmitted);
+        Assert.All(lines.Values, line => Assert.False(line.QuantityOmitted));
+    }
+
+    // The guard's notice rings once for an unchanged held set, not every night; a changed set rings again.
+    [PostgreSqlFact]
+    public async Task GuardNotice_RingsOncePerUnchangedHeldSet()
+    {
+        var seed = await SeedAsync();
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 300m, ["A-M"] = 300m, ["B-S"] = 500m });
+        await AddDailyScheduleAsync(seed);
+        async Task NightAsync(int day)
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Completed));
+                await db.IntegrationJobs.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+            }
+            await SweepAsync(Start.AddDays(day).AddMinutes(1));
+        }
+        async Task<int> NoticesAsync()
+        {
+            await using var check = fixture.CreateContext();
+            return await check.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.Contains(":price-guard:"));
+        }
+        await NightAsync(0);
+        await NightAsync(1);
+        Assert.Equal(1, await NoticesAsync());
+        // A new offer joins the held set: the next night rings again.
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "PASSIVE"));
+        await NightAsync(2);
+        Assert.Equal(2, await NoticesAsync());
     }
 
     // No surprise first run: a default given within the slot's grace (writes switched on at 02:30 for the 01:55 slot) does
