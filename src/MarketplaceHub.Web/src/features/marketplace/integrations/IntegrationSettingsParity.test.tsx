@@ -12,7 +12,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, version: 3 })
   const policy = (resourceType: string, enabled: boolean, requiresExternalWrites = false) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: requiresExternalWrites ? 0 : 300, overlapSeconds: 0, jitterSeconds: 0, enabled, version: 1, lastSuccessAt: '2026-10-28T10:00:00Z', lastModifiedWatermark: null, healthStatus: requiresExternalWrites ? 'PERMISSION' : 'HEALTHY', requiresExternalWrites })
-  const policies = () => [policy('ORDERS', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true)]
+  const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_DAILY', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true)]
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
@@ -26,6 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (apiState.groupConflict) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.', 409, 'CONCURRENCY_CONFLICT')
       return []
     }
+    if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: true, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }, run: null, lastCompletedAt: null }]
     if (path.endsWith('/sync-policies')) return policies()
     if (path.endsWith('/capabilities')) return ['PRICE_WRITE', 'INVENTORY_WRITE', 'SHIPMENT_WRITE', 'RETURN_READ', 'RETURN_WRITE'].map(code => ({ code, supportLevel: 'SUPPORTED', verifiedForConnection: true, verifiedAt: '2026-10-28T10:00:00Z' }))
     if (path.endsWith('/instant-notifications')) return { state: 'OFF', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null }
@@ -116,6 +117,22 @@ describe('integration settings parity', () => {
     expect(container.querySelector('[data-external-write-group="automatic-external-writes"]')).not.toBeNull()
     expect(container.querySelector('[data-external-write-group="manual-external-writes"]')).not.toBeNull()
     expect(container.textContent).toContain('Dış Yazma Ana Anahtarı')
+  })
+
+  it.each(marketplaces.filter(code => code !== 'SHOPIFY'))('%s draws the full stock panel under its flow row on Veri Eşitleme, not on Pazaryerine Yazma', async platformCode => {
+    await renderFor(platformCode)
+    openSection('Veri Eşitleme')
+    await settle()
+    await settle()
+    const row = container.querySelector('[data-flow="full-stock-reconcile"]')!
+    const panel = container.querySelector('.cs-fpanel .fsr-panel')!
+    expect(row).not.toBeNull()
+    expect(panel).not.toBeNull()
+    expect(row.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(panel.textContent).toContain('Her gün 02:10')
+    expect(Array.from(panel.querySelectorAll('button')).map(button => button.textContent)).toContain('Tam Stok ve Fiyat Uzlaştırmayı Başlat')
+    openSection('Pazaryerine Yazma')
+    expect(container.querySelector('.fsr-panel')).toBeNull()
   })
 
   it('PTT AVM manual writes have their own switch, saved on the MANUAL_WRITE policy', async () => {
