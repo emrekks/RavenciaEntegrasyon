@@ -3019,6 +3019,38 @@ public sealed class StockPricePostgreSqlTests(PostgreSqlTenantIsolationFixture f
         await db.IntegrationOutboxEvents.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
     }
 
+    // Review of 2 Dec 2026, item 4: Toplu Yayınla leaves a card whose approval check runs, but not on PTT AVM, where a send
+    // retires the waiting check and goes again whole (as Yayınla does).
+    [PostgreSqlFact]
+    public async Task BulkPublication_SendsAPttAvmCardAgainThoughItsApprovalCheckWaits()
+    {
+        var (tenant, pttAvm, black, _, _) = await SeedPttAvmFamilyAsync("pttavm-bulk-waiting-check");
+        var now = DateTimeOffset.UtcNow;
+        await using (var first = fixture.CreateContext())
+        {
+            var sent = await NewCatalogService(first).EnqueueBulkPublicationAsync(tenant.Id, Guid.CreateVersion7(), new BulkPublicationCommand([black.Id], [pttAvm.Id]), $"bulk-{Guid.NewGuid():N}", "trace", CancellationToken.None);
+            Assert.True(sent.Succeeded && sent.Value!.Failed.Count == 0, sent.Error?.Message);
+            await first.IntegrationJobs.Where(x => x.TenantId == tenant.Id && x.JobType == MarketplaceJobTypes.ProductCreate)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded).SetProperty(x => x.CompletedAt, now));
+            await first.ChannelListingProfiles.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "PARTIAL_FAILURE"));
+        }
+        await using (var seed = fixture.CreateContext())
+        {
+            var profile = await seed.ChannelListingProfiles.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ConnectionId == pttAvm.Id && x.ProductId == black.Id);
+            var dedup = $"product-approval:{pttAvm.Id:N}:{profile.Id:N}:OLDHASH";
+            seed.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, JobType = MarketplaceJobTypes.ProductApprovalReconcile, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = $"{dedup}:key", Priority = 10, Status = JobStatus.RetryScheduled, AvailableAt = now.AddHours(2), MaxAttempts = 50, CorrelationId = "review4", CreatedAt = now.AddHours(-1), Version = 1 });
+            await seed.SaveChangesAsync();
+        }
+
+        await using var db = fixture.CreateContext();
+        var again = await NewCatalogService(db).EnqueueBulkPublicationAsync(tenant.Id, Guid.CreateVersion7(), new BulkPublicationCommand([black.Id], [pttAvm.Id]), $"bulk-{Guid.NewGuid():N}", "trace", CancellationToken.None);
+
+        Assert.True(again.Succeeded, again.Error?.Message);
+        Assert.Equal(0, again.Value!.Skipped);
+        Assert.Empty(again.Value.Failed);
+        await db.IntegrationOutboxEvents.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+    }
+
     [PostgreSqlFact]
     public async Task StatusRefresh_LeavesAPttAvmCardTheFamilysLatestSendDidNotCarry()
     {

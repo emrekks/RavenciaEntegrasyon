@@ -77,7 +77,9 @@ public sealed class HepsiburadaNewSizesCreatePostgreSqlTests(PostgreSqlTenantIso
 
         var checkedOnce = await RunAsync(seed, port, MarketplaceJobTypes.ProductApprovalReconcile, approvalId);
 
-        Assert.Equal("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", checkedOnce.ErrorCode);
+        // It waits under its own code and is read again seldom (review of 2 Dec 2026, item 7).
+        Assert.Equal("HEPSIBURADA_PRODUCT_CATALOG_PROCESS", checkedOnce.ErrorCode);
+        Assert.True(checkedOnce.RetryAfter >= TimeSpan.FromMinutes(30));
         await using var after = fixture.CreateContext();
         Assert.Equal("APPROVAL_PENDING", (await after.ChannelListingVariants.AsNoTracking().SingleAsync(x => x.ProfileId == seed.ProfileId && x.VariantId == seed.NewVariantId)).ActualStatus);
         Assert.Equal(MarketplaceVariantLinkHealth.ListingPending, (await after.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.VariantId == seed.NewVariantId)).HealthStatus);

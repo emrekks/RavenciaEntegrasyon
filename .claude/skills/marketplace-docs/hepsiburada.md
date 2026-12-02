@@ -338,6 +338,13 @@ cursor `PACKAGES`), _ORDER_STATUS_SYNC, _WEBHOOK_INGEST, _RETURN_SYNC, _ORDER_IN
   REJECTED, and turns an existing SUSPECT/REJECTED link of that size into LISTING_PENDING. An update approval
   (`UPDATE_APPROVED`) is of a listing on sale and writes no pending mark. The other marketplaces' approvals come from
   their approved/product lists (the listing itself), so the gap is Hepsiburada's only.
+- A create file line with that message (live 1–2 Dec 2026: two creates of cards already in the catalog process were
+  refused whole as PRODUCT_BATCH_REJECTED) is no refusal either (owner, 2 Dec: "bekliyor say"). The create's result read
+  takes it as CREATE_RESULT_UNKNOWN and queues the approval check, which keeps it APPROVAL_PENDING (writing
+  `LISTING_PENDING` on an existing link) and reads the trackingId seldom (`CatalogProcessRecheck`: half the wait, 30 min
+  to 6 h), since its answer does not change; a listing read that saw the variant on sale, or the check's 7-day deadline,
+  settles it. Yayınla does not send those barcodes again meanwhile. Text: "Ürün Hepsiburada'da önceki yüklemeden katalog
+  sürecinde; Merchant Panel > Aksiyon Bekleyen Ürünler'den kontrol edin."
 - `PARTIAL_APPROVED` in the update result is taken as partly applied (`UPDATE_PARTIALLY_APPROVED`, job note
   HEPSIBURADA_UPDATE_PARTIALLY_APPROVED), not as a full approval.
 
