@@ -10,7 +10,7 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pd { width: 31%; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-var { width: 12%; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pr { width: 9%; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-st { width: 9%; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-st { width: max(11%, 126px); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pl { width: 16%; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-status { width: 12%; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-act { width: 11%; }

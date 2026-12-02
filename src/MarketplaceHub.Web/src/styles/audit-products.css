@@ -26,7 +26,6 @@
 @media (min-width: 1025px) {
   :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pd { width: 25%; }
   :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pl { width: 18%; }
-  :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-st { width: max(11%, 126px); }
   :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-pmarks { flex-wrap: nowrap; }
 }
 
