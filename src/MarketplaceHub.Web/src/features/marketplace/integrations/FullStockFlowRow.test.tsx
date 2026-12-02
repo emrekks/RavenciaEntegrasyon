@@ -21,7 +21,7 @@ describe('FullStockFlowRow', () => {
     const setEnabled = vi.fn(() => Promise.resolve())
     const onToggle = vi.fn()
     const state: FullStockFlowState = { item, flow: fullStockFlow(item), saving: false, setEnabled }
-    const render = (open: boolean) => root.render(<FullStockFlowRow state={state} open={open} onToggle={onToggle} panelId="p1" onFeedback={() => undefined}><i className="inner" /></FullStockFlowRow>)
+    const render = (open: boolean) => root.render(<FullStockFlowRow state={state} open={open} onToggle={onToggle} onFeedback={() => undefined}><i className="inner" /></FullStockFlowRow>)
     await act(async () => { render(false) })
     expect(container.textContent).toContain('Tam Stok ve Fiyat Uzlaştırma')
     expect(container.textContent).toContain('Her gün 02:10')
@@ -43,9 +43,7 @@ describe('FullStockFlowRow', () => {
     await act(async () => { container.querySelector<HTMLButtonElement>('.cs-fname')!.click() })
     expect(onToggle).toHaveBeenCalledTimes(1)
     await act(async () => { render(true) })
-    expect(document.querySelector('.rr-modal #p1 .inner')).not.toBeNull()
-    expect(document.querySelector('.rr-modal h2')!.textContent).toContain('Tam Stok ve Fiyat Uzlaştırma')
-    expect(document.querySelector('.rr-m-head .rr-crumb')!.textContent).toBe('PttAVM Mağazam')
+    expect(container.querySelector('.inner')).not.toBeNull()
   })
 
   it('needs the owner while a run runs, is paused or finished incompletely', () => {

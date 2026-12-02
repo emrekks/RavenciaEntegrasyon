@@ -1,6 +1,4 @@
 /* Entegrasyonlar › Veri Eşitleme › the "Tam Stok ve Fiyat Uzlaştırma" flow row (FullStockFlowRow) and the slot its panel opens in. Loaded with the row, not with the panel. */
-/* The panel opens in the standard window; the window has no frame of its own inside, so the panel drops its card. */
-.fsr-flow-modal .fsr-panel { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
 .cs-workspace .cs-frow-expand { position: relative; }
 .cs-workspace .cs-frow-expand .cs-fname::after { content: ""; position: absolute; inset: 0; }
 .cs-workspace .cs-frow-expand .cs-switch-field { position: relative; z-index: 1; }

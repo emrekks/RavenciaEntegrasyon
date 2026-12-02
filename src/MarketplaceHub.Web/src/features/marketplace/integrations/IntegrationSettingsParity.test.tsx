@@ -130,40 +130,40 @@ describe('integration settings parity', () => {
     const name = row.querySelector<HTMLButtonElement>('.cs-fname')!
     expect(name.getAttribute('aria-expanded')).toBe('false')
     expect(row.textContent).toContain('Her gün 02:10')
-    expect(document.querySelector('.fsr-panel')).toBeNull()
+    expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
     await act(async () => { row.querySelector<HTMLInputElement>('input[role=switch]')!.click() })
     await settle()
-    expect(document.querySelector('.fsr-panel')).toBeNull()
+    expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
     await act(async () => { name.click() })
     await settle()
-    const panel = document.querySelector('.cs-fpanel .fsr-panel')!
+    const panel = document.querySelector('.rr-modal.fsr-window')!
     expect(panel).not.toBeNull()
     expect(name.getAttribute('aria-expanded')).toBe('true')
     expect(panel.closest('.rr-modal')).not.toBeNull()
-    expect(Array.from(panel.querySelectorAll('button')).map(button => button.textContent)).toContain('Tam Stok ve Fiyat Uzlaştırmayı Başlat')
+    expect(Array.from(panel.querySelectorAll('button')).map(button => button.textContent)).toContain('Şimdi Çalıştır')
     await act(async () => { document.querySelector<HTMLButtonElement>('.rr-modal .rr-icon-btn')!.click() })
-    expect(document.querySelector('.fsr-panel')).toBeNull()
+    expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
     openSection('Pazaryerine Yazma')
-    expect(document.querySelector('.fsr-panel')).toBeNull()
+    expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
   })
 
   it.each(['RUNNING', 'PAUSED', 'INCOMPLETE'])('keeps the full stock window closed for a %s run (the row shows the state) and opens it on a click', async status => {
     apiState.fullRun = { id: 'r1', connectionId: 'c1', status, trigger: 'MANUAL', planned: 100, zero: 10, neverSent: 0, units: 100, processed: 40, sent: 40, applied: 40, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 5, missing: 7, recoveryRunId: null, pauseReason: null, priceMode: 'FULL', priceHeld: 0, createdAt: '2026-12-02T01:00:00Z' }
     await renderFor('TRENDYOL')
     await openVeriEsitleme()
-    expect(document.querySelector('.fsr-panel')).toBeNull()
+    expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
     const name = container.querySelector<HTMLElement>('[data-flow="full-stock-reconcile"]')!.querySelector<HTMLButtonElement>('.cs-fname')!
     if (status === 'RUNNING') expect(container.textContent).toContain('Sürüyor %40')
     if (status === 'INCOMPLETE') expect(container.textContent).toContain('Eksik Bitti · 7 eksik')
     await act(async () => { name.click() })
     await settle()
-    expect(document.querySelector('.rr-modal .fsr-panel')).not.toBeNull()
+    expect(document.querySelector('.rr-modal.fsr-window')).not.toBeNull()
   })
 
   it('opens the full stock panel from a deep link (?ac=tam-uzlastirma)', async () => {
     await renderFor('TRENDYOL', '?ac=tam-uzlastirma')
     await openVeriEsitleme()
-    expect(document.querySelector('.rr-modal .fsr-panel')).not.toBeNull()
+    expect(document.querySelector('.rr-modal.fsr-window')).not.toBeNull()
   })
 
   it('PTT AVM manual writes have their own switch, saved on the MANUAL_WRITE policy', async () => {

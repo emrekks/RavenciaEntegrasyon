@@ -15,12 +15,13 @@ const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan
 const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null })
 const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null }]
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null }>, run: null as unknown }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const answer = async (path: string, init?: RequestInit) => {
-    state.calls.push({ path, key: new Headers(init?.headers).get('Idempotency-Key') })
+    state.calls.push({ path, key: new Headers(init?.headers).get('Idempotency-Key'), body: typeof init?.body === 'string' ? init.body : undefined })
+    if (path.endsWith('/schedule')) return {}
     if (path.startsWith('/connections/full-stock-reconcile?')) return overview(state.run)
     if (path === '/connections/full-stock-reconcile/preview') return preview
     if (path === '/connections/full-stock-reconcile/runs') return { runs: [], skipped: [], replayed: false }
@@ -88,7 +89,7 @@ describe('FullStockReconcilePanel incomplete run', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(queryKeys.me(), { role: 'OWNER' })
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" /></QueryClientProvider>) })
+    await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" onClose={() => undefined} /></QueryClientProvider>) })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(document.body.textContent).toContain('Eksik Bitti')
     expect(document.body.textContent).toContain('500 teklif başarıyla gönderilemedi')
@@ -126,14 +127,14 @@ describe('FullStockReconcilePanel', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(queryKeys.me(), { role: 'OWNER' })
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" /></QueryClientProvider>) })
+    await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" onClose={() => undefined} /></QueryClientProvider>) })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
   }
 
   it('shows the server summary before anything is sent and starts once with one key', async () => {
     await render()
     expect(document.body.textContent).toContain('Kapalı: yalnız siz başlatınca çalışır.')
-    const startButton = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok ve Fiyat Uzlaştırmayı Başlat')!
+    const startButton = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Şimdi Çalıştır')!
     await act(async () => { startButton.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(state.calls.map(call => call.path)).not.toContain('/connections/full-stock-reconcile/runs')
@@ -153,6 +154,20 @@ describe('FullStockReconcilePanel', () => {
     expect(starts[0].key).toMatch(/\S/)
   })
 
+  it('shows the stored schedule in the window, saves only a changed form and sends the stored hour', async () => {
+    await render()
+    const save = () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!
+    expect(document.querySelector('.rr-modal.fsr-window')).not.toBeNull()
+    expect(save().disabled).toBe(true)
+    const toggle = document.querySelector<HTMLInputElement>('input[role=switch]')!
+    await act(async () => { toggle.click() })
+    expect(document.body.textContent).toContain('Her gün 03:00')
+    expect(save().disabled).toBe(false)
+    await act(async () => { save().click() })
+    const put = state.calls.find(call => call.path.endsWith('/schedule'))!
+    expect(JSON.parse(put.body!)).toMatchObject({ frequency: 'DAILY', hour: 3, minute: 0 })
+  })
+
   it('shows a running run with its progress and Durdur, and no second start', async () => {
     state.run = { id: 'r1', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()
@@ -161,7 +176,7 @@ describe('FullStockReconcilePanel', () => {
     expect(document.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('32')
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Durdur')).toBe(true)
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Çalışmayı Bitir')).toBe(false)
-    expect([...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Tam Stok ve Fiyat Uzlaştırmayı Başlat')!.disabled).toBe(true)
+    expect([...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Şimdi Çalıştır')!.disabled).toBe(true)
   })
 
   it('continues a paused run only after Devam Et shows what is left', async () => {

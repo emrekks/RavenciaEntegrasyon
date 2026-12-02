@@ -1,18 +1,11 @@
 /* Entegrasyonlar › Veri Eşitleme › Tam Stok Uzlaştırma (FullStockReconcilePanel). */
-.fsr-panel { display: flex; flex-direction: column; gap: 12px; }
-.fsr-panel h2 { margin: 0; }
-.fsr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.fsr-head p { margin: 4px 0 0; }
 .fsr-muted { margin: 0; color: var(--rr-muted, var(--muted)); font-size: 12.5px; }
-.fsr-start { min-height: 0; height: 36px; padding: 0 14px; white-space: nowrap; border-radius: 7px; }
 .fsr-note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rr-muted, var(--muted)); font-size: 12.5px; }
 .fsr-error { margin: 0; color: var(--rr-bad, #c0392b); font-size: 12.5px; }
-.fsr-run { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--rr-line-strong, var(--line)); border-radius: 12px; }
-.fsr-run-paused { border-color: color-mix(in srgb, var(--rr-warn, #b7791f) 45%, var(--rr-line-strong, #ddd)); }
-.fsr-run-completed { border-color: color-mix(in srgb, var(--rr-ok, #2f855a) 45%, var(--rr-line-strong, #ddd)); }
+.fsr-run-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
 .fsr-run-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .fsr-run-actions { display: inline-flex; gap: 8px; margin-left: auto; }
-.fsr-run-actions button, .fsr-schedule button { min-height: 0; height: 36px; padding: 0 12px; border-radius: 7px; }
+.fsr-run-actions button { min-height: 0; height: 36px; padding: 0 12px; border-radius: 7px; }
 .fsr-bar { position: relative; display: block; height: 8px; overflow: hidden; background: var(--rr-bg, #eee); border-radius: 7px; }
 .fsr-bar i { position: absolute; inset: 0 auto 0 0; background: var(--rr-accent, #7c3aed); border-radius: 7px; }
 .fsr-figs, .fsr-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; }
@@ -20,9 +13,6 @@
 .fsr-figs dt, .fsr-summary dt { color: var(--rr-muted, var(--muted)); white-space: nowrap; font-size: 12px; }
 .fsr-figs dd, .fsr-summary dd { margin: 2px 0 0; white-space: nowrap; color: var(--rr-ink, inherit); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .fsr-summary .fsr-warn dd { color: var(--rr-bad, #c0392b); }
-.fsr-schedule { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
-.fsr-schedule label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-.fsr-schedule select { height: 36px; min-width: 140px; border-radius: 7px; }
 .fsr-link { font-size: 12.5px; }
 .fsr-excluded h3, .fsr-prices h3 { margin: 0 0 6px; font-size: 13px; }
 .fsr-prices { margin-top: 12px; }
@@ -32,10 +22,8 @@
 .fsr-excluded li b { min-width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
 .rr-layer .fsr-modal .rr-m-body { display: flex; flex-direction: column; gap: 12px; }
 .rr-layer .fsr-modal .rr-m-body > * { min-width: 0; }
-
 @media (max-width: 760px) {
   .fsr-figs, .fsr-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fsr-run-actions { margin-left: 0; }
 }
-
 .fsr-linkbtn { min-height: 0; height: 36px; padding: 0 12px; border-radius: 7px; }
