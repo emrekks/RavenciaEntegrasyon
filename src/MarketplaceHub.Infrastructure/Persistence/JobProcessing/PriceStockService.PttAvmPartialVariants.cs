@@ -6,92 +6,149 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // PTT AVM sends of only the changed variants (owner, 2 Dec 2026; PttAvmPartialVariantPolicy). The composer decides what a
-// send carries; here a due send reads its first such product on PTT AVM before it goes (SUBMIT) and again once PTT AVM
-// confirmed it (POLL), and the outcome either counts towards the checks, or sends the family whole at once (and, when the
-// send proved unsafe, turns partial sends off for the connection for good; after three unproven checks, pauses them).
-// The state is a sync cursor row: a full reset that deletes the connection's sync cursors forgets it, accepted on purpose
-// (review of 2 Dec 2026): the next partial send is checked again from the start.
+// send may carry; at SUBMIT the request takes the connection's check lease and reads each partial product on PTT AVM before
+// it goes (a product that cannot be read goes whole), and once PTT AVM confirmed it (POLL) the products are read again and
+// judged: a check that held counts, an unsafe one turns partial sends off for the connection for good and sends the
+// products whole, an unproven one sends that family whole, and a read after the send that never comes leaves the result
+// unknown without a second write. The state is a sync cursor row written with its version (two jobs never lose each
+// other's change; the unsafe mark is a column of its own no counter write touches). A full reset that deletes the
+// connection's sync cursors forgets it, accepted on purpose (review of 2 Dec 2026): the next partial send is checked again
+// from the start.
 internal sealed partial class PriceStockService
 {
-    // SUBMIT: when the connection's next partial send is due a check, what PTT AVM holds for the first partial product, kept
-    // in the job's payload before the request goes. A check kept by an earlier attempt of the same job is reused: a resent
-    // request must be judged against what PTT AVM held before the first one. Rebuild: the product list does not hold the
-    // product, so it is taken off the partial path before anything goes and the request must be built again.
-    private async Task<(PriceInventoryJobPayload Payload, bool Rebuild)> PreparePttAvmPartialCheckAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
+    // SUBMIT: the checks of the request's partial products. Checks kept by an earlier attempt of the same job are reused: a
+    // resent request must be judged against what PTT AVM held before the first one. Rebuild: the only products the request
+    // may still carry partially (the others go whole), null when the request stays as built.
+    private async Task<(PriceInventoryJobPayload Payload, IReadOnlyList<string>? Rebuild)> PreparePttAvmPartialChecksAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
     {
-        if (payload.PttAvmPartial is not { Count: > 0 } partial) return (payload with { PttAvmCheck = null }, false);
-        if (payload.PttAvmCheck is { } kept && partial.Any(product => string.Equals(product.ProductCode, kept.ProductCode, StringComparison.OrdinalIgnoreCase))) return (payload, false);
-        var (_, state) = await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken);
+        if (payload.PttAvmPartial is not { Count: > 0 } partial) return (payload with { PttAvmChecks = null }, null);
+        if (payload.PttAvmChecks is { } kept && partial.All(product => kept.Any(check => SameCode(check.ProductCode, product.ProductCode)))) return (payload, null);
+        var (unsafeMarked, state) = await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken);
         var now = timeProvider.GetUtcNow();
-        if (!PttAvmPartialVariantPolicy.CheckDue(state, now)) return (payload with { PttAvmCheck = null }, false);
-        var product = partial[0];
-        var (before, code) = await ReadPttAvmProductStockAsync(tenantId, connectionId, product.ProductCode, correlationId, job.EffectIdempotencyKey, "before", cancellationToken);
-        if (code == PttAvmPartialVariantPolicy.NotListedCode)
+        // Found unsafe or paused since the request was built, or another checked request still on its way: everything whole.
+        if (unsafeMarked || !PttAvmPartialVariantPolicy.PartialAllowed(state, now)
+            || !await ClaimPttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, now, cancellationToken))
+            return (payload with { PttAvmChecks = null }, []);
+        var reads = await ReadPttAvmProductsAsync(tenantId, connectionId, partial.Select(product => product.ProductCode).ToList(), correlationId, job.EffectIdempotencyKey, "before", cancellationToken);
+        var checks = new List<PttAvmPartialCheck>();
+        var notListed = new List<string>();
+        foreach (var product in partial)
         {
-            await SavePttAvmPartialStateAsync(tenantId, connectionId, PttAvmPartialVariantPolicy.Exclude(state, product.ProductCode), cancellationToken);
-            return (payload with { PttAvmCheck = null }, true);
+            var read = reads?.GetValueOrDefault(product.ProductCode);
+            if (read?.ErrorCode == PttAvmPartialVariantPolicy.NotListedCode) notListed.Add(product.ProductCode);
+            // A read that failed or lacks the stock, the price or a record's price difference proves nothing to compare
+            // against: that product goes whole.
+            else if (read?.Read is { } before && PttAvmPartialVariantPolicy.Complete(before)) checks.Add(new(product.ProductCode, before));
         }
-        // The try after a pause: only this one goes until its answer is in.
-        if (PttAvmPartialVariantPolicy.InTrial(state, now)) await SavePttAvmPartialStateAsync(tenantId, connectionId, state with { TrialAt = now.ToUniversalTime() }, cancellationToken);
-        payload = payload with { PttAvmCheck = new(product.ProductCode, before) };
-        job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
-        await db.SaveChangesAsync(cancellationToken);
-        return (payload, false);
+        if (notListed.Count > 0 || checks.Count > 0 && PttAvmPartialVariantPolicy.InTrial(state, now))
+            await UpdatePttAvmPartialStateAsync(tenantId, connectionId, current =>
+            {
+                var next = notListed.Aggregate(current, PttAvmPartialVariantPolicy.Exclude);
+                // The try after a pause: only this one goes until its answer is in.
+                return checks.Count > 0 && PttAvmPartialVariantPolicy.InTrial(next, now) ? next with { TrialAt = now.ToUniversalTime() } : next;
+            }, cancellationToken);
+        if (checks.Count == 0) await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
+        payload = payload with { PttAvmChecks = checks.Count > 0 ? checks : null };
+        return (payload, checks.Count == partial.Count ? null : checks.Select(check => check.ProductCode).ToList());
     }
 
-    // POLL, after the lines were recorded: the checked product read again and judged; an unchecked partial send counts
-    // towards the next check. Null: nothing to add to the job's own result.
-    private async Task<JobExecutionResult?> SettlePttAvmPartialAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, IReadOnlySet<Guid> succeeded, string correlationId, CancellationToken cancellationToken)
+    // POLL, before anything is recorded: the checked products read again. Null reads: nothing to check. A read that failed is
+    // tried again later (the job waits without using an attempt) up to VerifyReadsMax times, then the result is unknown.
+    private async Task<(IReadOnlyDictionary<string, PttAvmProductStockResult>? Reads, JobExecutionResult? Wait)> ReadPttAvmAfterAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
     {
-        if (payload.PttAvmPartial is not { Count: > 0 } partial) return null;
-        var applied = partial.Where(product => product.SentVariantIds.All(succeeded.Contains)).ToList();
-        var check = payload.PttAvmCheck;
-        var checkedProduct = check is null ? null : applied.FirstOrDefault(product => string.Equals(product.ProductCode, check.ProductCode, StringComparison.OrdinalIgnoreCase));
-        var (_, state) = await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken);
-        if (checkedProduct is null)
+        if (payload.PttAvmChecks is not { Count: > 0 } checks) return (null, null);
+        var reads = await ReadPttAvmProductsAsync(tenantId, connectionId, checks.Select(check => check.ProductCode).ToList(), correlationId, job.EffectIdempotencyKey, $"after:{payload.PttAvmVerifyReads}", cancellationToken);
+        var failed = reads is null || checks.Any(check => reads.GetValueOrDefault(check.ProductCode) is not { } read
+            || read.ErrorCode is not null && read.ErrorCode != PttAvmPartialVariantPolicy.NotListedCode
+            || read.ErrorCode is null && !PttAvmPartialVariantPolicy.Complete(read.Read));
+        var failures = payload.PttAvmVerifyReads + 1;
+        if (!failed || failures > PttAvmPartialVariantPolicy.VerifyReadsMax) return (reads, null);
+        var next = payload with { PttAvmVerifyReads = failures };
+        job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
+        await db.SaveChangesAsync(cancellationToken);
+        var delay = PttAvmPartialVariantPolicy.VerifyDelay(failures);
+        return (null, JobExecutionResult.Deferred(PttAvmPartialVariantPolicy.VerifyPendingCode, $"PttAVM gönderimi aldı; ürünün gönderim sonrası durumu okunamadı, {delay.TotalMinutes:0} dakika sonra yeniden okunacak (deneme {failures}/{PttAvmPartialVariantPolicy.VerifyReadsMax}).", delay));
+    }
+
+    // POLL, after the lines were recorded: each checked product whose lines were applied is judged. Null: nothing to add to
+    // the job's own result.
+    private async Task<JobExecutionResult?> SettlePttAvmPartialAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, IReadOnlySet<Guid> succeeded, IReadOnlyDictionary<string, PttAvmProductStockResult>? afterReads, string correlationId, CancellationToken cancellationToken)
+    {
+        if (payload.PttAvmPartial is not { Count: > 0 } partial || payload.PttAvmChecks is not { Count: > 0 } checks) return null;
+        try
         {
-            // Not checked this time (or its lines were not applied, which leaves their marks for the next send).
-            if (check is null && applied.Count > 0) await SavePttAvmPartialStateAsync(tenantId, connectionId, state with { SinceCheck = state.SinceCheck + 1 }, cancellationToken);
-            return null;
-        }
-        PttAvmProductStockRead? after = null;
-        string? afterCode = null;
-        if (check!.Before is not null) (after, afterCode) = await ReadPttAvmProductStockAsync(tenantId, connectionId, checkedProduct.ProductCode, correlationId, job.EffectIdempotencyKey, "after", cancellationToken);
-        var (verdict, reason) = PttAvmPartialVariantPolicy.Judge(checkedProduct, check.Before, after);
-        var now = timeProvider.GetUtcNow();
-        if (verdict == PttAvmPartialVerdict.Verified)
-        {
-            await SavePttAvmPartialStateAsync(tenantId, connectionId, PttAvmPartialVariantPolicy.AfterVerified(state, checkedProduct.ProductCode), cancellationToken);
-            return null;
-        }
-        // Not proven: the family goes whole now (its stock and price as a due send would carry them). An unsafe send also
-        // casts doubt on the other products the same request carried partially.
-        var unsafeSend = verdict == PttAvmPartialVerdict.Unsafe;
-        var paused = false;
-        if (unsafeSend) await MarkPttAvmPartialUnsafeAsync(tenantId, connectionId, reason, cancellationToken);
-        // A product the list no longer holds is sent whole from now on; it does not count as an unproven check.
-        else if (afterCode == PttAvmPartialVariantPolicy.NotListedCode) await SavePttAvmPartialStateAsync(tenantId, connectionId, PttAvmPartialVariantPolicy.Exclude(state, checkedProduct.ProductCode), cancellationToken);
-        else
-        {
-            var (next, pausedNow) = PttAvmPartialVariantPolicy.AfterUnproven(state, checkedProduct.ProductCode, now);
-            await SavePttAvmPartialStateAsync(tenantId, connectionId, next, cancellationToken);
-            paused = next.PausedAt is not null;
+            var applied = partial.Where(product => product.SentVariantIds.All(succeeded.Contains)).ToList();
+            var judged = new List<(PttAvmPartialProduct Product, PttAvmPartialVerdict Verdict, string Reason, bool NotListed)>();
+            foreach (var product in applied)
+            {
+                if (checks.FirstOrDefault(check => SameCode(check.ProductCode, product.ProductCode)) is not { } check) continue;
+                var after = afterReads?.GetValueOrDefault(product.ProductCode);
+                if (after?.ErrorCode == PttAvmPartialVariantPolicy.NotListedCode)
+                {
+                    judged.Add((product, PttAvmPartialVerdict.Inconclusive, $"PttAVM ürün listesi gönderimden sonra {product.ProductCode} ürününü döndürmedi.", true));
+                    continue;
+                }
+                var (verdict, reason) = PttAvmPartialVariantPolicy.Judge(product, check.Before, after?.Read);
+                judged.Add((product, verdict, reason, false));
+            }
+            if (judged.Count == 0) return null;
+            var now = timeProvider.GetUtcNow();
+            if (judged.Any(x => x.Verdict == PttAvmPartialVerdict.Unsafe))
+            {
+                var reason = string.Join(" ", judged.Where(x => x.Verdict == PttAvmPartialVerdict.Unsafe).Select(x => x.Reason));
+                await MarkPttAvmPartialUnsafeAsync(tenantId, connectionId, reason, cancellationToken);
+                // An unsafe send casts doubt on every product the same request carried partially: all of them go whole.
+                var codes = applied.Select(product => product.ProductCode).ToList();
+                await RaisePttAvmPartialUnsafeNoticeAsync(tenantId, connectionId, codes, cancellationToken);
+                await RecordIssue(tenantId, $"pttavm-partial-unsafe:{connectionId:N}", PttAvmPartialVariantPolicy.UnsafeCode, Short($"{reason} {UnsafeTail}", 1000), cancellationToken);
+                await db.SaveChangesAsync(cancellationToken);
+                var fallback = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, applied.SelectMany(product => product.SentVariantIds).Distinct().ToArray(), correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
+                return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.UnsafeCode, $"{reason} {UnsafeTail}{fallback}", payload.ExternalOperationId);
+            }
+            var pausedNow = false; var paused = false;
+            await UpdatePttAvmPartialStateAsync(tenantId, connectionId, current =>
+            {
+                pausedNow = false;
+                foreach (var (product, verdict, _, notListed) in judged)
+                {
+                    if (verdict == PttAvmPartialVerdict.Verified) { current = PttAvmPartialVariantPolicy.AfterVerified(current, product.ProductCode); continue; }
+                    // A product the list no longer holds is sent whole from now on; it does not count as an unproven check.
+                    if (notListed) { current = PttAvmPartialVariantPolicy.Exclude(current, product.ProductCode); continue; }
+                    var (next, pausedHere) = PttAvmPartialVariantPolicy.AfterUnproven(current, product.ProductCode, now);
+                    current = next; pausedNow |= pausedHere;
+                }
+                paused = current.PausedAt is not null;
+                return current;
+            }, cancellationToken);
+            var unproven = judged.Where(x => x.Verdict != PttAvmPartialVerdict.Verified).ToList();
+            if (unproven.Count == 0) return null;
+            // An unexplained difference PTT AVM answered goes whole at once with the panel's values; a result left unknown
+            // (the read after the send never came) is not written again on no evidence.
+            var wholeAgain = unproven.Where(x => x.Verdict != PttAvmPartialVerdict.Unreadable).SelectMany(x => x.Product.SentVariantIds).Distinct().ToArray();
+            var fallbackNote = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, wholeAgain, correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
+            var notes = string.Join(" ", unproven.Select(x => x.Verdict == PttAvmPartialVerdict.Unreadable
+                ? $"{x.Reason} Sonuç bilinmiyor; ürün yeniden yazılmadı, gece tam uzlaştırma bütün gönderir."
+                : $"{x.Reason} Ürün ailesi güvenli tarafta kalmak için bütün olarak yeniden gönderiliyor."));
             if (pausedNow)
             {
-                var fallbackPaused = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, checkedProduct.SentVariantIds.ToArray(), correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
                 // Review of 2 Dec 2026: nothing for the owner to decide, so no review job; one bell notice says it.
-                await RaisePttAvmPartialPausedNoticeAsync(tenantId, connectionId, next.PausedAt!.Value, cancellationToken);
-                return JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode, $"{reason} PttAVM'de art arda {PttAvmPartialVariantPolicy.PauseAfterUnproven} kısmi gönderim doğrulanamadı; yalnız değişen varyantı göndermek {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün beklemeye alındı, bu sürede ürün aileleri bütün gider.{fallbackPaused}");
+                var state = (await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken)).State;
+                if (state.PausedAt is { } pausedAt) await RaisePttAvmPartialPausedNoticeAsync(tenantId, connectionId, pausedAt, cancellationToken);
+                return JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode, $"{notes} PttAVM'de art arda {PttAvmPartialVariantPolicy.PauseAfterUnproven} kısmi gönderim doğrulanamadı; yalnız değişen varyantı göndermek {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün beklemeye alındı, bu sürede ürün aileleri bütün gider.{fallbackNote}");
             }
+            return paused
+                ? JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode, $"{notes} Kısmi gönderim {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün daha beklemede.{fallbackNote}")
+                : JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.UnverifiedCode, $"{notes}{fallbackNote}");
         }
-        var wholeAgain = unsafeSend ? applied : [checkedProduct];
-        var fallback = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, wholeAgain.SelectMany(product => product.SentVariantIds).Distinct().ToArray(), correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
-        if (unsafeSend)
-            return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.UnsafeCode, $"{reason} PttAVM'de yalnız değişen varyantı göndermek bu bağlantıda kalıcı olarak kapatıldı; ürün ailesi bütün olarak yeniden gönderiliyor.{fallback}", payload.ExternalOperationId);
-        return paused
-            ? JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode, $"{reason} Beklemeden sonraki deneme de doğrulanamadı; kısmi gönderim {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün daha beklemede, ürün ailesi bütün gönderiliyor.{fallback}")
-            : JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.UnverifiedCode, $"{reason} Ürün ailesi güvenli tarafta kalmak için bütün olarak yeniden gönderiliyor.{fallback}");
+        finally
+        {
+            await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
+        }
     }
+
+    private const string UnsafeTail = "PttAVM'de yalnız değişen varyantı göndermek bu bağlantıda kalıcı olarak kapatıldı; ürünler tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
+
+    private static bool SameCode(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
     // The family of the given variants as one whole send (a resend of them with the other cards of the PTT AVM product riding
     // along): every variant with its stock and price in force, whatever the marks say. Returns a note when it could not go.
@@ -113,70 +170,137 @@ internal sealed partial class PriceStockService
 
     internal const string PausedNoticeMessage = "PTT AVM'de yalnız değişen varyantı gönderme doğrulanamadı; 7 gün boyunca tüm aile gönderilecek.";
 
+    internal static string UnsafeNoticeMessage(IReadOnlyList<string> productCodes) =>
+        $"PTT AVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant fiyatsız gönderildi ve kontrol, PTT AVM'nin gönderilmeyen varyantları veya fiyatları değiştirdiğini gösterdi. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor. Bu bağlantıda PTT AVM gönderimleri artık hep tüm varyant listesiyle gidiyor.";
+
     // The bell's notice for a pause, once per pause (its key names the connection and the pause's start).
-    private async Task RaisePttAvmPartialPausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedAt, CancellationToken cancellationToken)
+    private Task RaisePttAvmPartialPausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedAt, CancellationToken cancellationToken) =>
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PTT AVM Kısmi Gönderim Beklemede", PausedNoticeMessage, cancellationToken);
+
+    // The bell's notice that partial sends were found unsafe: once per connection, as the mark itself is for good.
+    private Task RaisePttAvmPartialUnsafeNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, CancellationToken cancellationToken) =>
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unsafe:{connectionId:N}", PanelNotificationSeverities.Error, "PTT AVM Kısmi Gönderim Kapatıldı", UnsafeNoticeMessage(productCodes), cancellationToken);
+
+    private async Task RaisePttAvmNoticeAsync(Guid tenantId, Guid connectionId, string key, string severity, string title, string message, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => new { x.PlatformCode, x.DisplayName }).SingleOrDefaultAsync(cancellationToken);
         var now = timeProvider.GetUtcNow().ToUniversalTime();
-        var key = $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}";
         var storeName = Short(connection?.DisplayName, 160);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
                 "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {PanelNotificationSeverities.Warning}, {PanelNotificationCategories.Attention}, {"PTT AVM Kısmi Gönderim Beklemede"}, {PausedNoticeMessage},
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {severity}, {PanelNotificationCategories.Attention}, {title}, {message},
                 NULL, NULL, {connection?.PlatformCode ?? "PTTAVM"}, {storeName}, 1, NULL, {now}, {now}, NULL, NULL)
             ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
             """, cancellationToken);
     }
 
-    // The read and, when it failed, the marketplace's error code.
-    private async Task<(PttAvmProductStockRead? Read, string? ErrorCode)> ReadPttAvmProductStockAsync(Guid tenantId, Guid connectionId, string productCode, string correlationId, string idempotency, string step, CancellationToken cancellationToken)
+    // The products read on PTT AVM by code; null when the read failed as a whole (or the port cannot read).
+    private async Task<IReadOnlyDictionary<string, PttAvmProductStockResult>?> ReadPttAvmProductsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, string correlationId, string idempotency, string step, CancellationToken cancellationToken)
     {
-        if (inventoryPrice is not IPttAvmProductStockPort reader) return (null, null);
+        if (inventoryPrice is not IPttAvmProductStockPort reader || productCodes.Count == 0) return null;
         TrackRequest();
-        var read = await reader.ReadProductStockAsync(Context(tenantId, connectionId, correlationId, $"{idempotency}:pttavm-check:{step}"), productCode, cancellationToken);
-        if (!read.IsSuccess) { TrackResultFailure(read.Error); return (null, read.Error?.Code); }
+        var read = await reader.ReadProductStocksAsync(Context(tenantId, connectionId, correlationId, $"{idempotency}:pttavm-check:{step}"), productCodes, cancellationToken);
+        if (!read.IsSuccess) { TrackResultFailure(read.Error); return null; }
         TrackReceived();
-        return (read.Value, null);
+        return read.Value!.GroupBy(x => x.ProductCode, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
     }
 
-    // The connection's partial-send state: whether partial sends were found unsafe, and the counters.
-    private async Task<(bool Unsafe, PttAvmPartialVariantState State)> PttAvmPartialStateAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    private Task<(bool Unsafe, PttAvmPartialVariantState State)> PttAvmPartialStateAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
+        PttAvmPartialStateStore.ReadAsync(db, tenantId, connectionId, cancellationToken);
+
+    private Task<PttAvmPartialVariantState> UpdatePttAvmPartialStateAsync(Guid tenantId, Guid connectionId, Func<PttAvmPartialVariantState, PttAvmPartialVariantState> change, CancellationToken cancellationToken) =>
+        PttAvmPartialStateStore.UpdateAsync(db, tenantId, connectionId, change, cancellationToken);
+
+    private Task<bool> ClaimPttAvmCheckLeaseAsync(Guid tenantId, Guid connectionId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        PttAvmPartialStateStore.ClaimLeaseAsync(db, tenantId, connectionId, jobId, now, cancellationToken);
+
+    private Task ReleasePttAvmCheckLeaseAsync(Guid tenantId, Guid connectionId, Guid jobId, CancellationToken cancellationToken) =>
+        PttAvmPartialStateStore.ReleaseLeaseAsync(db, tenantId, connectionId, jobId, cancellationToken);
+
+    private Task MarkPttAvmPartialUnsafeAsync(Guid tenantId, Guid connectionId, string reason, CancellationToken cancellationToken) =>
+        PttAvmPartialStateStore.MarkUnsafeAsync(db, tenantId, connectionId, Short(reason, 1024), timeProvider.GetUtcNow(), cancellationToken);
+}
+
+// The connection's partial-send state row (integration.sync_cursors, PttAvmPartialVariantPolicy.StateResource). Review of 2 Dec
+// 2026: the counters (OpaqueCursor) are read, changed and written back only if the row's version is still the one read, so two
+// jobs of the connection never lose each other's change (an exclusion, a count, the lease); a lost race reads again. The unsafe
+// mark (LastErrorAt, LastError) is set once and is a column no counter write touches, so it is never lost.
+internal static class PttAvmPartialStateStore
+{
+    private static IQueryable<SyncCursor> Row(AppDbContext db, Guid tenantId, Guid connectionId) =>
+        db.SyncCursors.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource);
+
+    // Whether partial sends were found unsafe, and the counters.
+    public static async Task<(bool Unsafe, PttAvmPartialVariantState State)> ReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
-        var row = await db.SyncCursors.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource)
+        var row = await Row(db, tenantId, connectionId).AsNoTracking()
             .Select(x => new { x.OpaqueCursor, x.LastErrorAt })
             .SingleOrDefaultAsync(cancellationToken);
         return (row?.LastErrorAt is not null, PttAvmPartialVariantState.Parse(row?.OpaqueCursor));
     }
 
-    // The counters and the unsafe mark are written to separate columns without the row's version check, so a counter
-    // written by one job can never clear the mark another job set.
-    private async Task SavePttAvmPartialStateAsync(Guid tenantId, Guid connectionId, PttAvmPartialVariantState state, CancellationToken cancellationToken)
+    public static async Task<PttAvmPartialVariantState> UpdateAsync(AppDbContext db, Guid tenantId, Guid connectionId, Func<PttAvmPartialVariantState, PttAvmPartialVariantState> change, CancellationToken cancellationToken)
     {
-        await EnsurePttAvmPartialStateRowAsync(tenantId, connectionId, cancellationToken);
-        var json = state.ToJson();
-        await db.SyncCursors.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource)
-            .ExecuteUpdateAsync(set => set.SetProperty(x => x.OpaqueCursor, json), cancellationToken);
+        await EnsureRowAsync(db, tenantId, connectionId, cancellationToken);
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            var row = await Row(db, tenantId, connectionId).AsNoTracking().Select(x => new { x.OpaqueCursor, x.Version }).SingleAsync(cancellationToken);
+            var next = change(PttAvmPartialVariantState.Parse(row.OpaqueCursor));
+            var json = next.ToJson();
+            if (string.Equals(json, row.OpaqueCursor, StringComparison.Ordinal)) return next;
+            var written = await Row(db, tenantId, connectionId).Where(x => x.Version == row.Version)
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.OpaqueCursor, json).SetProperty(x => x.Version, row.Version + 1), cancellationToken);
+            if (written == 1) return next;
+        }
+        throw new DbUpdateConcurrencyException("PttAVM kısmi gönderim durumu art arda başka bir işle çakıştı; yazılamadı.");
     }
 
-    private async Task MarkPttAvmPartialUnsafeAsync(Guid tenantId, Guid connectionId, string reason, CancellationToken cancellationToken)
+    // One checked request on its way per connection: the lease is taken when no other job holds it, its time ran out, or its
+    // job no longer runs (it ended without settling). The same job takes it again on a later attempt.
+    public static async Task<bool> ClaimLeaseAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        await EnsurePttAvmPartialStateRowAsync(tenantId, connectionId, cancellationToken);
-        var now = timeProvider.GetUtcNow().ToUniversalTime();
-        var text = Short(reason, 1024);
-        await db.SyncCursors.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource && x.LastErrorAt == null)
-            .ExecuteUpdateAsync(set => set.SetProperty(x => x.LastErrorAt, now).SetProperty(x => x.LastError, text), cancellationToken);
+        var (_, state) = await ReadAsync(db, tenantId, connectionId, cancellationToken);
+        Guid? holder = null;
+        if (PttAvmPartialVariantPolicy.LeasedToOther(state, jobId, now))
+        {
+            holder = state.CheckJobId;
+            var holderRuns = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == holder
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
+            if (holderRuns) return false;
+        }
+        var claimed = false;
+        await UpdateAsync(db, tenantId, connectionId, current =>
+        {
+            // Another job took the lease since it was looked at: this request goes whole.
+            claimed = !PttAvmPartialVariantPolicy.LeasedToOther(current, jobId, now) || current.CheckJobId == holder;
+            return claimed ? current with { CheckJobId = jobId, CheckUntil = (now + PttAvmPartialVariantPolicy.CheckLease).ToUniversalTime() } : current;
+        }, cancellationToken);
+        return claimed;
     }
 
-    private async Task EnsurePttAvmPartialStateRowAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    public static Task ReleaseLeaseAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, CancellationToken cancellationToken) =>
+        UpdateAsync(db, tenantId, connectionId, current => current.CheckJobId == jobId ? current with { CheckJobId = null, CheckUntil = null } : current, cancellationToken);
+
+    // Set once, never cleared by the worker (only a full reset that deletes the row forgets it).
+    public static async Task MarkUnsafeAsync(AppDbContext db, Guid tenantId, Guid connectionId, string reason, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (await db.SyncCursors.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource, cancellationToken)) return;
+        await EnsureRowAsync(db, tenantId, connectionId, cancellationToken);
+        var at = now.ToUniversalTime();
+        await Row(db, tenantId, connectionId).Where(x => x.LastErrorAt == null)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.LastErrorAt, at).SetProperty(x => x.LastError, reason), cancellationToken);
+    }
+
+    private static async Task EnsureRowAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (await Row(db, tenantId, connectionId).AsNoTracking().AnyAsync(cancellationToken)) return;
         await db.SaveChangesAsync(cancellationToken);
         var row = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ResourceType = PttAvmPartialVariantPolicy.StateResource, Version = 1 };
         db.SyncCursors.Add(row);
-        // Another job of the connection may make the row at the same moment (unique per connection and resource).
+        // Another job of the connection may make the row at the same moment (unique per connection and resource). The row is
+        // not kept tracked: it is written by version from here on.
         try { await db.SaveChangesAsync(cancellationToken); }
-        catch (DbUpdateException) { db.Entry(row).State = EntityState.Detached; }
+        catch (DbUpdateException) { }
+        finally { db.Entry(row).State = EntityState.Detached; }
     }
 }

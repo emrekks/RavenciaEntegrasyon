@@ -17,29 +17,52 @@ namespace MarketplaceHub.Infrastructure.Adapters.PttAvm;
 // code) with each variant's colour/size, stock and price difference in Variants.
 public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProductStockPort
 {
-    // The check after a stock-only send of some variants (PttAvmPartialVariantPolicy): the product's own stock
-    // (StokKontrolListesi by barcode, Miktar: "Ürünün stok bilgisini içerir") and the entries GetProductsWithVariants lists
-    // for it, read fresh. Live (2 Dec 2026) those entries are the model's colour and size values with no stock of their
-    // own, so a variant's stock cannot be read; the product's stock and the list of entries can.
-    public async Task<AdapterResult<PttAvmProductStockRead>> ReadProductStockAsync(AdapterContext context, string productBarcode, CancellationToken cancellationToken)
+    // The check of a stock-only send of some variants (PttAvmPartialVariantPolicy), read fresh: per product its own stock and
+    // VAT-inclusive price (StokKontrolListesi by barcode: Miktar "Ürünün stok bilgisini içerir", KDVli) and the records
+    // GetProductsWithVariants lists for it with their PriceDifference and Quantity (the variant list is read once for all
+    // the products). Live (2 Dec 2026) the records are the model's colour and size values, each with its price difference
+    // and Quantity 0.
+    public async Task<AdapterResult<IReadOnlyList<PttAvmProductStockResult>>> ReadProductStocksAsync(AdapterContext context, IReadOnlyList<string> productBarcodes, CancellationToken cancellationToken)
     {
         var load = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
-        if (load.Account is null) return CredentialFailure<PttAvmProductStockRead>(load);
-        var code = productBarcode.Trim();
-        var list = await SendSoapAsync(load.Account, StockList, StockListParameters(load.Account.Connection.ExternalStoreId, 0, code), cancellationToken);
-        if (!list.IsSuccess) return AdapterResult<PttAvmProductStockRead>.Failure(list.Error!, list.RateLimit);
-        var row = ContractItems(list.Value!, "StokKontrolDetay").FirstOrDefault(x => string.Equals(ContractValue(x, "Barkod"), code, StringComparison.OrdinalIgnoreCase));
-        if (row is null)
-            return Failure<PttAvmProductStockRead>(AdapterErrorClass.ContractViolation, PttAvmPartialVariantPolicy.NotListedCode, $"PttAVM ürün listesi {code} barkodlu ürünü döndürmedi.", HttpStatusCode.BadGateway);
-        var variants = await VariantListAsync(load.Account, refresh: true, cancellationToken);
-        if (!variants.IsSuccess) return AdapterResult<PttAvmProductStockRead>.Failure(variants.Error!, variants.RateLimit);
-        var entries = (variants.Value!.GetValueOrDefault(code) ?? [])
-            .SelectMany(PttAvmVariantMapper.Read)
-            .Select(read => read.Barcode ?? (read.VariantId is { } id ? PttAvmVariantMapper.ModelVariantId(code, id) : null))
-            .OfType<string>()
-            .Distinct(StringComparer.OrdinalIgnoreCase)
+        if (load.Account is null) return CredentialFailure<IReadOnlyList<PttAvmProductStockResult>>(load);
+        return await ReadProductStocksAsync(load.Account, productBarcodes, cancellationToken);
+    }
+
+    internal async Task<AdapterResult<IReadOnlyList<PttAvmProductStockResult>>> ReadProductStocksAsync(PttAvmRequestContext account, IReadOnlyList<string> productBarcodes, CancellationToken cancellationToken)
+    {
+        var rows = new List<(string Code, XElement? Row, string? ErrorCode)>();
+        RateLimitMetadata? rate = null;
+        foreach (var code in productBarcodes.Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var list = await SendSoapAsync(account, StockList, StockListParameters(account.Connection.ExternalStoreId, 0, code), cancellationToken);
+            rate = list.RateLimit ?? rate;
+            if (!list.IsSuccess) { rows.Add((code, null, list.Error!.Code)); continue; }
+            var row = ContractItems(list.Value!, "StokKontrolDetay").FirstOrDefault(x => string.Equals(ContractValue(x, "Barkod"), code, StringComparison.OrdinalIgnoreCase));
+            rows.Add((code, row, row is null ? PttAvmPartialVariantPolicy.NotListedCode : null));
+        }
+        if (rows.All(x => x.Row is null)) return AdapterResult<IReadOnlyList<PttAvmProductStockResult>>.Success(rows.Select(x => new PttAvmProductStockResult(x.Code, null, x.ErrorCode)).ToList(), rate);
+        var variants = await VariantListAsync(account, refresh: true, cancellationToken);
+        if (!variants.IsSuccess) return AdapterResult<IReadOnlyList<PttAvmProductStockResult>>.Failure(variants.Error!, variants.RateLimit ?? rate);
+        var results = rows.Select(x => x.Row is null
+                ? new PttAvmProductStockResult(x.Code, null, x.ErrorCode)
+                : new PttAvmProductStockResult(x.Code, ProductStockRead(x.Code, x.Row, variants.Value!.GetValueOrDefault(x.Code) ?? []), null))
             .ToList();
-        return AdapterResult<PttAvmProductStockRead>.Success(new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), entries), variants.RateLimit ?? list.RateLimit);
+        return AdapterResult<IReadOnlyList<PttAvmProductStockResult>>.Success(results, variants.RateLimit ?? rate);
+    }
+
+    // A record is keyed as the variant links name it: its barcode, else "{product barcode}/{VariantId}". KDVli 0 or missing
+    // is no price (the check then cannot judge the product).
+    internal static PttAvmProductStockRead ProductStockRead(string code, XElement row, IReadOnlyList<XElement> entries)
+    {
+        var records = entries
+            .SelectMany(PttAvmVariantMapper.Read)
+            .Select(read => (Key: read.Barcode ?? (read.VariantId is { } id ? PttAvmVariantMapper.ModelVariantId(code, id) : null), Read: read))
+            .Where(x => x.Key is not null)
+            .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new PttAvmVariantRecordRead(group.Key, group.First().Read.Price, group.First().Read.Quantity))
+            .ToList();
+        return new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), PttAvmProductMapper.SalePrice(row, null), records);
     }
 
     internal const string StockPriceUpdate = "UpdateProductsStockPrice";
