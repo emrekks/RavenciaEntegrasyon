@@ -56,6 +56,22 @@ node tests/visual/shots.mjs --out <folder> --prefix tablet --widths 769,820,1024
 - Fixtures: `fixtures/monitoring.mjs` (overview and İşlem Takibi logs), `fixtures/reports.mjs` (Raporlar; its data is
   `report-sales.mjs` and `report-more.mjs`, shared with `.claude/skills/reports-design/serve.mjs`).
 
+## Layout check
+
+```bash
+npm run test:layout                                              # build, self-test, 7 screens x 1440/1085/375 x dark/light
+npm run test:layout -- --only orders,returns --widths 1085 --themes dark --no-build
+npm run check:layout-allow                                       # the exceptions file: owned, no wildcards, count only goes down
+```
+
+- `layout-rules.mjs` holds the rules (K1 sideways scroll, K2 overflow and cut text, K3 36 px controls / 44 px touch
+  targets at ≤ 768 px, K4 radii 7/12/14, K5 round 16 px checkboxes, K6 one line when it fits, K9 six cards or 3+3,
+  K11 column alignment, K13 health), their selectors and tolerances (±1 px); `layout-scenarios.mjs` the screens.
+- Each finding is one line with its measurement; `.out/layout/` gets a cut-out picture with the element framed in
+  magenta, a full-page picture, `report.json` and `report.md`. A selector that finds nothing is a finding too.
+- `layout-selftest.mjs` rebuilds four bugs found on the live panel inside a real page; every run fails when a rule
+  stops catching one. Fix the CSS rather than loosening a rule; `layout-allow.mjs` takes only the owner's dated words.
+
 ## Cascade check
 
 ```bash
