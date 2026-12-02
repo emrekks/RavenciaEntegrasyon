@@ -43,3 +43,5 @@ export const reports = [
   ['GET /reports/price-assumptions', priceAssumptions],
   ['GET /reports/profit-rate', { months: [{ from: '2026-07-01', to: '2026-07-31', rate: 1.42 }, { from: '2026-08-01', to: '2026-08-31', rate: 1.51 }, { from: '2026-09-01', to: '2026-09-30', rate: 1.5875 }] }],
 ]
+
+export { FIXTURE_SENTINEL } from './sentinel.mjs'

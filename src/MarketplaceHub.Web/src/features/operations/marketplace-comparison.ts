@@ -62,18 +62,18 @@ const count = (value: number) => value.toLocaleString('tr-TR')
 
 /** The result chips: each outcome with its count, the same ones last. */
 /** missing is null when the run did not read every page: what the marketplace lacks is then not known. */
-export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing' | 'notApproved'>): Array<{ value: ComparisonOutcomeFilter; label: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
+export function outcomeChips(run: Pick<ComparisonRun, 'same' | 'different' | 'skipped' | 'unmatched' | 'missing' | 'unreadable' | 'passiveOffer' | 'secondListing' | 'notApproved'>): Array<{ value: ComparisonOutcomeFilter; label: string; title: string; count: number | null; tone: 'danger' | 'warning' | 'muted' | 'success' }> {
   return [
-    { value: 'DIFFERENT', label: 'Farklı', count: run.different, tone: 'danger' },
-    { value: 'SKIPPED', label: 'Farklı, Gönderim Atlıyor', count: run.skipped, tone: 'muted' },
-    { value: 'UNMATCHED', label: 'Pazaryerinde Var, Panelde Eşleşme Yok', count: run.unmatched, tone: 'warning' },
-    { value: 'MISSING', label: 'Panelde Var, Pazaryerinde Yok', count: run.missing ?? null, tone: 'warning' },
-    { value: 'PASSIVE_OFFER', label: 'Pasif Teklif', count: run.passiveOffer, tone: 'muted' },
-    { value: 'SECOND_LISTING', label: 'İkinci İlan', count: run.secondListing, tone: 'muted' },
+    { value: 'DIFFERENT', label: 'Farklı', title: 'Farklı', count: run.different, tone: 'danger' },
+    { value: 'SKIPPED', label: 'Gönderim Atlıyor', title: 'Farklı, Gönderim Atlıyor', count: run.skipped, tone: 'muted' },
+    { value: 'UNMATCHED', label: 'Eşleşmeyen', title: 'Pazaryerinde Var, Panelde Eşleşme Yok', count: run.unmatched, tone: 'warning' },
+    { value: 'MISSING', label: 'Pazaryerinde Yok', title: 'Panelde Var, Pazaryerinde Yok', count: run.missing ?? null, tone: 'warning' },
+    { value: 'PASSIVE_OFFER', label: 'Pasif Teklif', title: 'Pasif Teklif', count: run.passiveOffer, tone: 'muted' },
+    { value: 'SECOND_LISTING', label: 'İkinci İlan', title: 'İkinci İlan', count: run.secondListing, tone: 'muted' },
     // A linked variant whose only listing awaits approval or was rejected: named by that state, never missing (scan O-4).
-    { value: 'NOT_APPROVED', label: 'Pazaryerinde Onaylanmamış', count: run.notApproved, tone: 'warning' },
-    { value: 'UNREADABLE', label: 'Okunamadı', count: run.unreadable, tone: 'muted' },
-    { value: 'SAME', label: 'Aynı', count: run.same, tone: 'success' }
+    { value: 'NOT_APPROVED', label: 'Onaylanmamış', title: 'Pazaryerinde Onaylanmamış', count: run.notApproved, tone: 'warning' },
+    { value: 'UNREADABLE', label: 'Okunamadı', title: 'Okunamadı', count: run.unreadable, tone: 'muted' },
+    { value: 'SAME', label: 'Aynı', title: 'Aynı', count: run.same, tone: 'success' }
   ]
 }
 
@@ -295,3 +295,4 @@ export function orderedSections(groups: Pick<ComparisonGroups, 'models' | 'unmat
     ...groups.unmatched.filter(group => !group.hasDifference).map(group => ({ group, unmatched: true }))
   ]
 }
+export const scopeText = (run: Pick<ComparisonRun, 'scope' | 'scopeModelCount'>) => run.scope === 'MODELS' ? `${run.scopeModelCount.toLocaleString('tr-TR')} Model` : 'Tüm Ürünler'

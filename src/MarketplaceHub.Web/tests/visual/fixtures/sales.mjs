@@ -390,3 +390,5 @@ export const sales = [
   ]],
   ['^/returns/([^/]+)$', returnDetail],
 ]
+
+export { FIXTURE_SENTINEL } from './sentinel.mjs'
