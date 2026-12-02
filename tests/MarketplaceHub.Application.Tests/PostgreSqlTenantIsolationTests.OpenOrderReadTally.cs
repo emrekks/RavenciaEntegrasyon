@@ -2,6 +2,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -403,6 +404,62 @@ public sealed partial class PostgreSqlTenantIsolationTests
         });
         await seedDb.SaveChangesAsync();
         return (tenant, connection, watermark, jobId);
+    }
+
+    // Scan 2 Dec 2026, SF-9: the Hepsiburada package status pass goes on after the last package it read. A package that
+    // leaves the set during the pass (delivered long ago) made an offset skip the package that slid into its place.
+    [PostgreSqlFact]
+    public async Task ThePackageStatusPassSkipsNoPackageWhenTheSetShrinks()
+    {
+        var (tenant, connection, _, jobId) = await SeedOpenOrderTallyAsync("tally-reconcile-keyset", "HEPSIBURADA", 4);
+        var reconciled = new List<string>();
+        var port = new ShrinkingReconcilePort(reconciled, async orderNumber =>
+        {
+            // The package of the order just read is delivered and past the one-month limit: it leaves the pass's set.
+            await using var other = fixture.CreateContext();
+            var orderId = await other.Orders.Where(x => x.TenantId == tenant.Id && x.ExternalOrderId == orderNumber).Select(x => x.Id).SingleAsync();
+            await other.ShipmentPackages.Where(x => x.TenantId == tenant.Id && x.OrderId == orderId).ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.Status, ShipmentPackageStatus.Delivered)
+                .SetProperty(x => x.StatusOccurredAt, fixture.Now.AddMonths(-3)));
+        });
+        try
+        {
+            for (var run = 0; run < 2; run++)
+            {
+                await using (var db = fixture.CreateContext())
+                    await db.IntegrationJobs.Where(x => x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JobType, MarketplaceJobTypes.HepsiburadaOrderStatusSync));
+                await using var runDb = fixture.CreateContext();
+                var configuration = new ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?> { ["MarketplaceSync:HepsiburadaPackageStatusReconciliation:BatchSize"] = "1" }).Build();
+                var processor = new MarketplaceJobProcessor(runDb, null!, null!, null!, null!, port, new EmptyCancelledListPort(), null!, null!, null!, null!, configuration, fixture.TimeProvider);
+                await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.HepsiburadaOrderStatusSync, "{}", $"tally-reconcile-keyset-{run}", CancellationToken.None, jobId);
+            }
+            Assert.Equal(["tally-reconcile-keyset-00", "tally-reconcile-keyset-01"], reconciled);
+        }
+        finally { await DeleteOpenOrderTallyAsync(tenant.Id); }
+    }
+
+    // Answers an order read with "not found"; a package status pass read also runs what the test does meanwhile.
+    private sealed class ShrinkingReconcilePort(List<string> reconciled, Func<string, Task> whileReconciling) : IOrderPort
+    {
+        public async Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken)
+        {
+            if (context.IdempotencyKey.StartsWith("hepsiburada-package-reconcile:", StringComparison.Ordinal))
+            {
+                reconciled.Add(externalOrderId);
+                await whileReconciling(externalOrderId);
+            }
+            return AdapterResult<RemoteOrder>.Failure(Remote("NOT_FOUND", AdapterErrorClass.NotFound));
+        }
+
+        public Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<IReadOnlyList<RemoteCargoCompany>>> GetChangeableCargoCompaniesAsync(AdapterContext context, string externalPackageId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<IReadOnlyList<RemotePackageableLine>>> GetPackageableLineItemsAsync(AdapterContext context, string externalLineItemId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<PackageActionResult>> ExecutePackageActionAsync(AdapterContext context, PackageActionCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<bool>> CreateCommonLabelAsync(AdapterContext context, CommonLabelRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<CommonLabelDocument>> GetCommonLabelAsync(AdapterContext context, string cargoTrackingNumber, CancellationToken cancellationToken, string format = "ZPL") => throw new NotSupportedException();
+        public Task<AdapterResult<StageTestOrderResult>> CreateStageTestOrderAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 
     private async Task<JobExecutionResult> RunTallyJobAsync(Guid tenantId, Guid connectionId, string jobType, IOrderPort orders, Guid jobId, IHepsiburadaInvoiceStatusPort? hepsiburada = null)
