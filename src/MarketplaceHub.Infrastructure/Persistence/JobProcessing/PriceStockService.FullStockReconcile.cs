@@ -110,14 +110,19 @@ internal sealed partial class PriceStockService
             // Lines of the batch without a log row: a batch that ran to its end left them out at send time (an exclusion, never
             // missing); one that failed part-way did not send them (missing, found at the end from the send log).
             var notLogged = 0;
+            var heldOut = 0;
             if (job is not null && job.Status is not JobStatus.Cancelled)
             {
                 var loggedVariants = logged.Select(x => x.VariantId).ToHashSet();
-                var withoutLog = (FullStockReconcileRuns.PayloadLines(job.PayloadJson) ?? []).Select(line => line.VariantId).Where(variant => !loggedVariants.Contains(variant)).ToList();
+                // FS-4: what the price check held at the send is held, counted once: never excluded, missing or skipped.
+                var guardHeld = FullStockReconcileRuns.GuardHeld(job.PayloadJson);
+                FullStockReconcileRuns.AddHeld(run, guardHeld, FullStockReconcilePolicy.GuardHeld);
+                heldOut = guardHeld.Count(variant => !loggedVariants.Contains(variant));
+                var withoutLog = (FullStockReconcileRuns.PayloadLines(job.PayloadJson) ?? []).Select(line => line.VariantId).Where(variant => !loggedVariants.Contains(variant) && !guardHeld.Contains(variant)).ToList();
                 if (job.Status == JobStatus.Succeeded) FullStockReconcileRuns.AddExcluded(run, withoutLog);
                 else notLogged = withoutLog.Count;
             }
-            var skipped = Math.Max(0, run.CurrentJobLines - sent - notLogged);
+            var skipped = Math.Max(0, run.CurrentJobLines - sent - notLogged - heldOut);
             run.AppliedCount += applied; run.RejectedCount += rejected; run.UnknownCount += unknown; run.SkippedCount += skipped;
             run.SentCount += sent - run.CurrentJobLines;
             run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;

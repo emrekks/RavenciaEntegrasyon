@@ -1051,6 +1051,29 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((1, FullStockReconcilePolicy.GuardHeld), (after.PriceHeldCount, after.PriceHeldReason));
     }
 
+    // FS-4 (scan of 2 Dec 2026): a PTT AVM product the send-time check holds (its price edited beyond the bound after the
+    // batch was queued) is counted held once: the run ends complete, never missing it or counting it skipped.
+    [PostgreSqlFact]
+    public async Task ScheduledPttAvm_AProductHeldAtSendTime_IsCountedHeldOnly()
+    {
+        var seed = await SeedAsync("PTTAVM");
+        await SplitPttProductsAsync(seed);
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = 500m });
+        await AddDailyScheduleAsync(seed);
+        await SweepAsync();
+        var port = new Scripted().Port("PTTAVM");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 900m).SetProperty(x => x.ListPrice, 1000m).SetProperty(x => x.PriceVersion, 2L));
+
+        Assert.Equal(JobCompletionKind.Succeeded, (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1"))!.Kind);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s2");
+
+        await using var check = fixture.CreateContext();
+        var run = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+        Assert.Equal((FullStockReconcilePolicy.Completed, 1, FullStockReconcilePolicy.GuardHeld, 0, 0), (run.Status, run.PriceHeldCount, run.PriceHeldReason, run.MissingCount, run.SkippedCount));
+    }
+
     // The list price goes by the same rule: sale prices known and unchanged, a list price that changes beyond the bound (and
     // one never confirmed) is held at send time, stock only.
     [PostgreSqlFact]

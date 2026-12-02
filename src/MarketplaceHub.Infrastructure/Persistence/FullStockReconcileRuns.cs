@@ -331,6 +331,13 @@ internal static class FullStockReconcileRuns
         catch (JsonException) { return null; }
     }
 
+    // The variants a batch's price check held at its send (FS-4); empty for a batch that held none.
+    internal static HashSet<Guid> GuardHeld(string payloadJson)
+    {
+        try { return [.. JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson)?.GuardHeldVariantIds ?? []]; }
+        catch (JsonException) { return []; }
+    }
+
     // A batch that ended without a result: the cursor and counts return to its start and its job gives up its key, so the
     // same batch goes again from the same cursor (the round builds it anew, with the send path as it is then).
     internal static async Task RewindToBatchAsync(AppDbContext db, FullStockReconcileRun run, Guid jobId, string dedupKey, DateTimeOffset now, CancellationToken cancellationToken)

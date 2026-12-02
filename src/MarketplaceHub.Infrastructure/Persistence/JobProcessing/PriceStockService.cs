@@ -150,13 +150,18 @@ internal sealed partial class PriceStockService(
                 bad.ExceptWith(payload.PriceHeldVariantIds ?? []);
                 if (bad.Count > 0)
                 {
+                    IReadOnlyCollection<Guid> guardHeld = bad;
                     if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
                     {
                         var products = current.Value.Lines.GroupBy(line => line.ExternalVariantId ?? line.Barcode).Where(group => group.Any(line => bad.Contains(line.VariantId))).SelectMany(group => group.Select(line => line.VariantId)).ToHashSet();
                         resend = resend.Where(variant => !products.Contains(variant)).ToArray();
+                        guardHeld = products;
                     }
                     else payload = payload with { PriceHeldVariantIds = [.. (payload.PriceHeldVariantIds ?? []).Union(bad)] };
-                    payload = payload with { ResendVariantIds = resend };
+                    // FS-4: what the check held is named on the job, so the run counts it held once (FullStockChainAsync).
+                    payload = payload with { ResendVariantIds = resend, GuardHeldVariantIds = [.. (payload.GuardHeldVariantIds ?? []).Union(guardHeld)] };
+                    job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
+                    await db.SaveChangesAsync(cancellationToken);
                     jobComposer = new PriceInventoryComposer(db);
                     current = resend.Count == 0
                         ? ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Fiyatı onay bekleyen ürünler gönderilmedi.", 422)
