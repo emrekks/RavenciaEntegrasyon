@@ -588,6 +588,7 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
     public async Task DueScan_AnExhaustedUncertainN11DeliveryGoesToReview()
     {
         var seed = NewSeed("audit-uncertain-exhausted");
+        seed.Marketplace.SettingsJson = """{"ExternalWritesEnabled":true}""";
         seed.Marketplace.PlatformCode = "N11";
         var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.MarketplacePending);
         invoice.IssuedAt = fixture.Now.AddDays(-20);
@@ -596,6 +597,9 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
         state.ExternalReference = null;
         state.CompletedAt = null;
         state.UpdatedAt = fixture.Now.AddMinutes(-3);
+        // The state of this very delivery (its identity), as the delivery job wrote it.
+        state.RequestHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            InvoiceMarketplaceRetryPolicy.DeliveryIdentity(invoice.Id, seed.Package.ExternalPackageId, invoice.InvoiceNumber))));
         var asset = NewFileAsset(seed.Tenant.Id);
         var document = new InvoiceDocument
         {
@@ -625,6 +629,31 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
             var reviewed = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
             Assert.Equal((InvoiceStatus.ManualReview, InvoiceMarketplaceRetryPolicy.AutomaticRecoveryExhausted), (reviewed.Status, reviewed.LastErrorCode));
             Assert.Equal("UNKNOWN", (await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(item => item.Id == state.Id)).Status);
+
+            // Review of 2 Dec 2026: the owner's "Tekrar Gönder" works from that review. The panel offers it (deliveryRetry),
+            // the job sends the link at once as the owner's own action, past the 14-day window, and the invoice leaves review.
+            Guid retryJobId;
+            await using (var db = fixture.CreateContext())
+            {
+                var service = NewBillingService(db, null, DeliveryWritesOn);
+                var view = (await service.GetAsync(seed.Tenant.Id, invoice.Id, CancellationToken.None)).Value!;
+                Assert.NotNull(view.DeliveryRetry);
+                Assert.Contains(InvoicingBillingService.RetryDeliveryAction, view.AllowedActions);
+                var retry = await service.RetryDeliveryAsync(seed.Tenant.Id, invoice.Id, "sf6-owner", "sf6-owner", CancellationToken.None);
+                Assert.True(retry.Succeeded, retry.Error?.Message);
+                retryJobId = retry.Value;
+            }
+            var marketplace = new SendingMarketplace();
+            await using (var db = fixture.CreateContext())
+            {
+                var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(item => item.Id == retryJobId);
+                Assert.Equal(InvoicingJobTypes.MarketplaceDelivery, job.JobType);
+                var sent = await NewProcessor(db, null, new Dictionary<string, string?>(DeliveryWritesOn) { ["Marketplace:PublicBaseUrl"] = "https://panel.example.test" }, marketplace).ProcessAsync(seed.Tenant.Id, job.ConnectionId, job.JobType, job.PayloadJson, "sf6-owner-job", CancellationToken.None);
+                Assert.True(marketplace.Deliveries == 1, $"{sent.Kind} {sent.ErrorCode} {sent.ErrorSummary}");
+            }
+            Assert.Equal(1, marketplace.Deliveries);
+            await using var after = fixture.CreateContext();
+            Assert.NotEqual(InvoiceStatus.ManualReview, (await after.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id)).Status);
         }
         finally
         {
@@ -1491,9 +1520,24 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
             new ConfigurationBuilder().AddInMemoryCollection(configuration ?? new Dictionary<string, string?>()).Build(), fixture.TimeProvider, provider!);
     }
 
-    private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceProviderPort? provider, IDictionary<string, string?>? configuration = null) =>
-        new(db, provider!, null!, null!, fixture.TimeProvider,
+    private InvoicingJobProcessor NewProcessor(AppDbContext db, IInvoiceProviderPort? provider, IDictionary<string, string?>? configuration = null, IInvoiceMarketplacePort? marketplace = null) =>
+        new(db, provider!, marketplace!, null!, fixture.TimeProvider,
             new ConfigurationBuilder().AddInMemoryCollection(configuration ?? new Dictionary<string, string?>()).Build(), new EphemeralDataProtectionProvider());
+
+    // Accepts every link it is sent; a read says nothing is there yet.
+    private sealed class SendingMarketplace : IInvoiceMarketplacePort
+    {
+        public int Deliveries { get; private set; }
+
+        public Task<AdapterResult<InvoiceDeliveryResult>> DeliverAsync(AdapterContext context, InvoiceDeliveryCommand command, CancellationToken cancellationToken)
+        {
+            Deliveries++;
+            return Task.FromResult(AdapterResult<InvoiceDeliveryResult>.Success(new(command.ExternalPackageId, "Accepted"), null));
+        }
+
+        public Task<AdapterResult<InvoiceDeliveryStatus>> QueryDeliveryAsync(AdapterContext context, ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, "NotInvoiced", true)));
+    }
 
     private sealed record Seed(Tenant Tenant, PlatformConnection Marketplace, PlatformConnection Provider, Order Order, ShipmentPackage Package, LegalEntityProfile Profile, InvoicePolicy Policy);
 
