@@ -264,8 +264,8 @@ function capabilities({ match }) {
 
 function instantNotifications({ match }) {
   const platform = platformOf(match[1])
-  if (platform === 'TRENDYOL') return { state: 'ACTIVE', endpoint: 'https://panel.ravencia.com/webhooks/trendyol/c-ty', registeredAt: '2026-10-02T10:00:00+03:00', lastReceivedAt: '2026-10-20T09:12:00+03:00', receivedLast24Hours: 148, message: null, setup: null }
-  if (platform === 'SHOPIFY') return { state: 'QUIET', endpoint: 'https://panel.ravencia.com/webhooks/shopify/c-sh', registeredAt: '2026-09-21T14:00:00+03:00', lastReceivedAt: '2026-10-19T22:40:00+03:00', receivedLast24Hours: 0, message: 'Son 24 saatte bildirim gelmedi.', setup: null }
+  if (platform === 'TRENDYOL') return { state: 'ACTIVE', endpoint: 'https://panel.example.invalid/webhooks/trendyol/c-ty', registeredAt: '2026-10-02T10:00:00+03:00', lastReceivedAt: '2026-10-20T09:12:00+03:00', receivedLast24Hours: 148, message: null, setup: null }
+  if (platform === 'SHOPIFY') return { state: 'QUIET', endpoint: 'https://panel.example.invalid/webhooks/shopify/c-sh', registeredAt: '2026-09-21T14:00:00+03:00', lastReceivedAt: '2026-10-19T22:40:00+03:00', receivedLast24Hours: 0, message: 'Son 24 saatte bildirim gelmedi.', setup: null }
   return { state: 'UNSUPPORTED', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: 'Bu platform anlık bildirim sunmuyor.', setup: null }
 }
 
@@ -547,3 +547,5 @@ export const catalog = [
   // İşlem Takibi › Loglar: no price/stock line has been sent yet (automatic writes are off).
   ['GET /price-stock-send-log', { items: [], nextCursor: null, hasMore: false }],
 ]
+
+export { FIXTURE_SENTINEL } from './sentinel.mjs'

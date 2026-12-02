@@ -46,3 +46,5 @@ const order = (index) => ({ orderId: `o${index}`, orderNumber: `1093${index}4471
   state: 'SOLD', amount: 863.4, cost: 320, profit: 168.2, profitOnCost: 0.5256, margin: 0.1948, costs: [], lines: [], unreadableLines: 0 })
 export const orderProfit = { items: Array.from({ length: 10 }, (_, index) => order(index)), totalCount: 582, page: 0, pageSize: 50, amount: 502516.4, profit: 97884.12, missingCost: 23,
   profitAmount: 480120.3, profitOrders: 559, margin: 20.39, missingCargo: 4, missingCommission: 0, nextCursor: null, hasMore: true }
+
+export { FIXTURE_SENTINEL } from './sentinel.mjs'

@@ -21,20 +21,20 @@ describe('FullStockFlowRow', () => {
     const setEnabled = vi.fn(() => Promise.resolve())
     const onToggle = vi.fn()
     const state: FullStockFlowState = { item, flow: fullStockFlow(item), saving: false, setEnabled }
-    const render = (open: boolean) => root.render(<FullStockFlowRow state={state} open={open} onToggle={onToggle} panelId="p1" onFeedback={() => undefined}><i className="inner" /></FullStockFlowRow>)
+    const render = (open: boolean) => root.render(<FullStockFlowRow state={state} open={open} onToggle={onToggle} onFeedback={() => undefined}><i className="inner" /></FullStockFlowRow>)
     await act(async () => { render(false) })
     expect(container.textContent).toContain('Tam Stok ve Fiyat Uzlaştırma')
     expect(container.textContent).toContain('Her gün 02:10')
     expect(container.textContent).toContain('İlk Çalışma Bekleniyor')
     expect(container.querySelector('.inner')).toBeNull()
     expect(container.querySelector('.cs-fname')!.getAttribute('aria-expanded')).toBe('false')
-    // Structure: name and schedule are siblings inside one column wrapper, the chevron sits beside that wrapper.
+    // Structure: name and schedule are siblings inside one column wrapper; no chevron (the row opens a window).
     const column = container.querySelector('.cs-fname > .cs-fcol')!
     const title = column.querySelector('.cs-ftitle')!
     expect(title.textContent).toBe('Tam Stok ve Fiyat Uzlaştırma')
     expect(title.nextElementSibling!.classList.contains('cs-fsub')).toBe(true)
     expect(title.nextElementSibling!.textContent).toBe('Her gün 02:10')
-    expect(column.previousElementSibling!.classList.contains('cs-fchev')).toBe(true)
+    expect(container.querySelector('.cs-fchev')).toBeNull()
     const toggle = container.querySelector<HTMLInputElement>('input[role=switch]')!
     expect(toggle.checked).toBe(true)
     await act(async () => { toggle.click() })
@@ -43,7 +43,7 @@ describe('FullStockFlowRow', () => {
     await act(async () => { container.querySelector<HTMLButtonElement>('.cs-fname')!.click() })
     expect(onToggle).toHaveBeenCalledTimes(1)
     await act(async () => { render(true) })
-    expect(container.querySelector('#p1 .inner')).not.toBeNull()
+    expect(container.querySelector('.inner')).not.toBeNull()
   })
 
   it('needs the owner while a run runs, is paused or finished incompletely', () => {
