@@ -256,14 +256,16 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
           const shownTitle = modelTitle && modelTitle !== group.modelCode ? modelTitle : null
           return <tbody key={group.key} className={`mpc-model${open ? ' is-open' : ''}${unmatched ? ' is-unmatched' : ''}`}>
             <tr className="mpc-model-head" onClick={() => toggle(group.key)}>
-              <td className="mpc-head-main" colSpan={hasStock ? 5 : columns + 2}>
+              <td className="mpc-head-pad" colSpan={2} aria-hidden="true" />
+              <td className="mpc-head-main" colSpan={2}>
                 <button type="button" className="mpc-toggle" aria-expanded={open}>
                   <UiIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
-                  <span className="mpc-model-name">{unmatched ? <em>Eşleşmeyen</em> : null}<strong>{group.modelCode ?? 'Model kodu yok'}</strong>{shownTitle ? <span className="mpc-model-title" title={shownTitle}>{shownTitle}</span> : null}{group.colours.length === 1 && group.colours[0].colour ? <small>{group.colours[0].colour}</small> : null}{group.brand ? <small>{group.brand}</small> : null}</span>
-                  <CountsLine counts={group.counts} />
+                  <span className="mpc-model-name"><strong>{group.modelCode ?? 'Model kodu yok'}</strong>{shownTitle ? <span className="mpc-model-title" title={shownTitle}>{shownTitle}</span> : null}{group.colours.length === 1 && group.colours[0].colour ? <small>{group.colours[0].colour}</small> : null}{group.brand ? <small>{group.brand}</small> : null}</span>
                   {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
                 </button>
               </td>
+              {/* The summary sits under the "Sonuç" column; the totals below sit under their own number columns. */}
+              <td className="mpc-head-result" colSpan={hasStock ? 1 : 3}>{unmatched ? <em className="mpc-unmatched-badge">Eşleşmeyen</em> : null}<CountsLine counts={group.counts} /></td>
               {hasStock && <><TotalCells panel={group.panelTotal} marketplace={group.marketplaceTotal} unmatched={unmatched} /><td className="mpc-col-fill" colSpan={2} /></>}
             </tr>
             {open && group.colours.length > 0 && <>
