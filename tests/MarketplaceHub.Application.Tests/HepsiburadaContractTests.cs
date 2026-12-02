@@ -470,6 +470,36 @@ public sealed class HepsiburadaContractTests
         Assert.EndsWith($"/inventory-uploads/id/{ListingId}", handler.Requests[2].Uri.AbsolutePath, StringComparison.Ordinal);
     }
 
+    // Review of FS-3: only a refusal that will not change on a retry (validation, conflict, not found, unsupported) keeps
+    // the listing half. A quota answer (429), the panel's own open circuit, refused credentials or an unclear answer fail
+    // the request as before, so both halves go again together.
+    [Theory]
+    [InlineData(AdapterErrorClass.Validation, "HEPSIBURADA_VALIDATION", true)]
+    [InlineData(AdapterErrorClass.BusinessConflict, "HEPSIBURADA_CONFLICT", true)]
+    [InlineData(AdapterErrorClass.NotFound, "HEPSIBURADA_NOT_FOUND", true)]
+    [InlineData(AdapterErrorClass.NotSupported, "HEPSIBURADA_NOT_SUPPORTED", true)]
+    [InlineData(AdapterErrorClass.RateLimit, "HEPSIBURADA_RATE_LIMITED", false)]
+    [InlineData(AdapterErrorClass.RateLimit, "HEPSIBURADA_LOCAL_CIRCUIT_OPEN", false)]
+    [InlineData(AdapterErrorClass.Authentication, "HEPSIBURADA_CREDENTIAL_INVALID", false)]
+    [InlineData(AdapterErrorClass.Remote5xx, "HEPSIBURADA_SERVER_ERROR", false)]
+    [InlineData(AdapterErrorClass.TransientNetwork, "HEPSIBURADA_NETWORK_ERROR", false)]
+    [InlineData(AdapterErrorClass.ContractViolation, "HEPSIBURADA_INVENTORY_UPLOAD_CONTRACT_INVALID", false)]
+    public void OnlyAFinalRefusalOfTheStockHalfKeepsTheListingHalf(AdapterErrorClass errorClass, string code, bool keeps) =>
+        Assert.Equal(keeps, HepsiburadaHttpClient.StockHalfRefusedForGood(new AdapterError(errorClass, code, "x", null, null, null)));
+
+    [Fact]
+    public async Task AStockHalfAnsweredWithAQuotaRefusal_FailsTheRequest()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}"}""") },
+            new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = Json("""{"message":"Too many requests"}""") });
+
+        var sent = await Client(handler).UploadInventoryAsync(Account(), Mixed, CancellationToken.None);
+
+        Assert.False(sent.IsSuccess);
+        Assert.Equal(AdapterErrorClass.RateLimit, sent.Error!.Class);
+    }
+
     // A half whose send ends unclear after the other half was taken: the request reads as that failure, and the retry sends
     // both halves again with the same absolute values (the priced half the same price), so the taken half is not changed twice.
     [Fact]

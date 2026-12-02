@@ -55,10 +55,15 @@ public sealed partial class HepsiburadaHttpClient
         var listing = await UploadOneAsync(account, priced, stockOnly: false, cancellationToken);
         if (!listing.IsSuccess) return listing;
         var stock = await UploadOneAsync(account, stockOnly, stockOnly: true, cancellationToken);
-        if (!stock.IsSuccess && WriteOutcomePolicy.IsUncertain(stock.Error!)) return stock;
+        if (!stock.IsSuccess && !StockHalfRefusedForGood(stock.Error!)) return stock;
         var stockId = stock.IsSuccess ? stock.Value!.ExternalOperationId : $"{FailedHalfPrefix}{stock.Error!.Code}";
         return AdapterResult<RemoteOperationRef>.Success(new($"{SplitUploadPrefix}{listing.Value!.ExternalOperationId}|{stockId}", "LISTING_SPLIT_UPLOAD", timeProvider.GetUtcNow()), stock.RateLimit ?? listing.RateLimit);
     }
+
+    // A refusal of the stock half that a retry would not change. A quota answer, the panel's own open circuit, refused
+    // credentials or an unclear answer fail the request instead, so both halves go again together (review of FS-3).
+    internal static bool StockHalfRefusedForGood(AdapterError error) =>
+        error.Class is AdapterErrorClass.Validation or AdapterErrorClass.BusinessConflict or AdapterErrorClass.NotFound or AdapterErrorClass.NotSupported;
 
     internal const string SplitUploadPrefix = "LISTING_SPLIT:";
     // The half of a split request Hepsiburada refused at its send: there is no upload to read, its lines were not taken.
