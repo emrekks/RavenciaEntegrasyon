@@ -109,15 +109,9 @@ function ResumeDialog({ run, busy, onClose, onResume }: { run: NonNullable<FullS
     staleTime: 0, gcTime: 0, retry: false
   })
   const summary = preview.data?.connections[0]
-  const ready = preview.isSuccess && Boolean(summary) && !preview.isFetching
-  const body = preview.isLoading ? <RrLoading text="Kalan teklifler hesaplanıyor…" />
-    : preview.isError || !summary ? <RrError error={preview.error} onRetry={() => void preview.refetch()} />
-      : <ResumeFigures summary={summary} confirmText={preview.data!.confirmText} />
-  return <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={onClose} foot={<><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy || !ready} onClick={() => { onClose(); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p>{body}</RrModal>
-}
-
-function ResumeFigures({ summary, confirmText }: { summary: FullStockSummary; confirmText: string }) {
-  return <><dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl><PriceBlock summary={summary} /><p className="fsr-muted">{summary.priceNote}</p><p className="fsr-resume"><b>{confirmText}</b></p></>
+  return <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={onClose} foot={<><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy || !summary || preview.isError} onClick={() => { onClose(); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p>
+    {preview.isLoading ? <RrLoading text="Kalan teklifler hesaplanıyor…" /> : preview.isError || !summary ? <RrError error={preview.error} onRetry={() => void preview.refetch()} />
+      : <><dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl><PriceBlock summary={summary} /><p className="fsr-muted">{summary.priceNote}</p><p className="fsr-resume"><b>{preview.data!.confirmText}</b></p></>}</RrModal>
 }
 
 // Eksikleri Gönder (review of 2 Dec 2026): the server's summary of the missing offers first, as Başlat shows its own; of a
