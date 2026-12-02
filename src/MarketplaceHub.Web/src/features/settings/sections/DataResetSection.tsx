@@ -4,13 +4,13 @@ import { marketplaceResetTotal, progressText, type BulkResetProgress } from '../
 import { PlatformSquareMark } from '../../../shared/platform-square-mark'
 import { UiIcon, type UiIconName } from '../../../shared/components/UiIcon'
 import { PanelFactoryResetSection } from '../PanelFactoryResetSection'
-import { dataResetConfirmWord, panelResetConfirmed, type PanelFactoryResetView } from '../panel-factory-reset'
+import { dataResetConfirmWord, panelResetConfirmed } from '../panel-factory-reset'
 import { ReauthInputs, reauthReady } from '../../../shared/reauth'
 import { SettingsIcon, SettingsPaneHead } from '../settings-ui'
 
 // The categories of Ayarlar › Veri come from the server (PanelFactoryResetInventory): together they are Paneli Tamamen
 // Sıfırla, so nothing of the tenant's records is left out of them.
-export function resetGroupsOf(view: PanelFactoryResetView | undefined): DataResetGroup[] {
+export function resetGroupsOf(view: { groups: ReadonlyArray<{ key: string; label: string; description: string; section: string }> } | undefined): DataResetGroup[] {
   if (!view) return []
   const sections = Array.from(new Set(view.groups.map(group => group.section)))
   return sections.map(section => ({ label: section, description: '', options: view.groups.filter(group => group.section === section).map(group => ({ scope: group.key, label: group.label, description: group.description, unit: 'kayıt' })) }))
@@ -23,7 +23,7 @@ const resetGroupIcons: Record<string, UiIconName> = { 'Satış ve Faturalar': 'o
 // a whole-row tile (checkbox beside the title, count as a tag); the notes sit in one callout and the sticky bar shows
 // what goes as chips, the total, the typed confirmation and the reset button.
 export type ResetMarketplace = { id: string; platformCode: string; displayName: string; passive: boolean; count: number | undefined }
-export function SettingsDataReset({ forbidden, groups, counts, countsFailed, picked, onToggle, marketplaces, marketplacePicked, onToggleMarketplaces, progress, confirmation, onConfirmation, password, onPassword, factor, onFactor, mfa, busy, onConfirm }: { forbidden: boolean; groups: DataResetGroup[]; counts?: Record<string, number>; countsFailed: boolean; picked: string[]; onToggle: (scopes: string[], checked: boolean) => void; marketplaces: ResetMarketplace[]; marketplacePicked: string[]; onToggleMarketplaces: (ids: string[], checked: boolean) => void; progress: Record<string, BulkResetProgress>; confirmation: string; onConfirmation: (value: string) => void; password: string; onPassword: (value: string) => void; factor: string; onFactor: (value: string) => void; mfa: boolean; busy: boolean; onConfirm: () => void }) {
+export function SettingsDataReset({ forbidden, groups, counts, countsFailed, picked, onToggle, marketplaces, reservedMarketplaces, marketplacesPending, marketplacePicked, onToggleMarketplaces, progress, confirmation, onConfirmation, password, onPassword, factor, onFactor, mfa, busy, onConfirm }: { forbidden: boolean; groups: DataResetGroup[]; counts?: Record<string, number>; countsFailed: boolean; picked: string[]; onToggle: (scopes: string[], checked: boolean) => void; marketplaces: ResetMarketplace[]; reservedMarketplaces: number; marketplacesPending: boolean; marketplacePicked: string[]; onToggleMarketplaces: (ids: string[], checked: boolean) => void; progress: Record<string, BulkResetProgress>; confirmation: string; onConfirmation: (value: string) => void; password: string; onPassword: (value: string) => void; factor: string; onFactor: (value: string) => void; mfa: boolean; busy: boolean; onConfirm: () => void }) {
   const options = groups.flatMap(group => group.options)
   const going = options.filter(option => picked.includes(option.scope))
   const goingMarketplaces = marketplaces.filter(entry => marketplacePicked.includes(entry.id))
@@ -70,6 +70,20 @@ export function SettingsDataReset({ forbidden, groups, counts, countsFailed, pic
           })}</div>
         </section>
       })}
+      {marketplaces.length === 0 && marketplacesPending && reservedMarketplaces > 0 && <section className="ss-dr-group" aria-label="Pazaryerleri" aria-busy="true">
+        <header className="ss-dr-gh">
+          <span className="ss-tile is-sm ss-dr-ico"><SettingsIcon name="truck" /></span>
+          <div><h3>Pazaryerleri</h3><p>Tam Sıfırlama: bağlantının tüm kayıtları silinir, bağlantı ayarları korunur.</p></div>
+          <span className="ss-tag ss-dr-sel">0/{reservedMarketplaces} Seçili</span>
+          <button type="button" className="ss-btn is-xs" disabled>Tümünü Seç</button>
+        </header>
+        <div className="ss-dr-list">{Array.from({ length: reservedMarketplaces }, (_, index) => <label key={index} className="ss-dr-opt is-mk">
+          <input type="checkbox" className="ss-cb" disabled />
+          <span className="ss-tile is-sm" aria-hidden="true" />
+          <span className="ss-dr-text"><b>…</b><small>Sipariş, iade, fatura, ürün bağı, kategori listeleri ve finans kayıtları; ayarlar korunur.</small></span>
+          <span className="ss-tag ss-dr-count">Sayılıyor…</span>
+        </label>)}</div>
+      </section>}
       {marketplaces.length > 0 && <section className="ss-dr-group" aria-label="Pazaryerleri">
         <header className="ss-dr-gh">
           <span className="ss-tile is-sm ss-dr-ico"><SettingsIcon name="truck" /></span>

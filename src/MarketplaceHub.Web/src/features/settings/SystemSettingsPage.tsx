@@ -18,6 +18,8 @@ import { useLacksElevatedRole } from '../elevated-role'
 import { reauthBody } from './user-management'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
 import { type SettingsSectionKey, type ShippingSection, type AppearanceSection, settingsSectionGroups, settingsSections, formatSettingsDate, SettingsIcon, SettingsGlyph, SettingsPaneHead, mfaErrorMessage } from './settings-ui'
+import { scopedStorageKey } from '../../shared/storage-scope'
+import { staticResetGroups } from './data-reset-inventory'
 import { resetGroupsOf, type ResetMarketplace, SettingsDataReset } from './sections/DataResetSection'
 import { AppearanceSettingsSection } from './sections/AppearanceSection'
 import { ShippingLabelSettingsPanel } from './sections/ShippingLabelSection'
@@ -64,6 +66,9 @@ const mfaSteps: Array<{ key: 'password' | 'verify' | 'recovery'; label: string; 
   { key: 'recovery', label: 'Kurtarma Kodları', hint: 'Güvenle sakla' }
 ]
 const emptyOtp = ['', '', '', '', '', '']
+const reservedRowsKey = 'ravencia.reset-marketplace-rows'
+const readReservedRows = () => { try { return Math.min(12, Math.max(0, Number(localStorage.getItem(scopedStorageKey(reservedRowsKey))) || 0)) } catch { return 0 } }
+const writeReservedRows = (count: number) => { try { localStorage.setItem(scopedStorageKey(reservedRowsKey), String(count)) } catch { /* only the placeholder is lost */ } }
 
 // The key an authenticator app asks for when the QR code cannot be scanned: the base32 secret, in groups of four.
 export function manualSetupKey(otpauthUri: string) {
@@ -111,10 +116,14 @@ export function SystemSettingsPage() {
   // other roles the server answers 403 and the page asks nothing else.
   const resetView = useQuery({ queryKey: queryKeys.panelFactoryReset(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getSettingsFactoryReset'>>('/settings/factory-reset', { signal }), enabled: section === 'database', staleTime: 0, retry: false })
   const resetForbidden = resetView.error instanceof ApiRequestError && resetView.error.status === 403
-  const resetGroups = resetGroupsOf(resetView.data)
+  // The static list stands in until the server's answer (same categories, plus the counts) arrives: no sections appear late.
+  const resetGroups = resetGroupsOf(resetView.data ?? { groups: staticResetGroups })
   // The active marketplace connections, each with what its Tam Sıfırlama would remove (the same view its window shows).
   const resetConnections = useQuery({ ...connectionQueries.list<Connection>(), select: resetConnectionsOf, enabled: section === 'database' && resetView.isSuccess, staleTime: 0 })
   const resetViews = useQueries({ queries: (resetConnections.data ?? []).map(item => ({ queryKey: queryKeys.connectionFullReset(item.id), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getConnectionsByIdFullReset'>>(`/connections/${item.id}/full-reset`, { signal }), enabled: section === 'database' && resetView.isSuccess, staleTime: 0 })) })
+  // How many marketplaces the last visit listed: that many placeholder rows keep the page from jumping when the list arrives.
+  const reservedMarketplaceRows = readReservedRows()
+  useEffect(() => { if (resetConnections.data) writeReservedRows(resetConnections.data.length) }, [resetConnections.data])
   const resetMarketplaces: ResetMarketplace[] = (resetConnections.data ?? []).map((item, index) => ({ id: item.id, platformCode: item.platformCode, displayName: item.displayName, passive: item.status !== 'ACTIVE' && item.status !== 'VERIFIED', count: marketplaceResetCount(resetViews[index]?.data) }))
   // Through hubApi: a session that ended shows the sign-in screen instead of an error box.
   const status = useQuery({ queryKey: queryKeys.security(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getAuthSecurityStatus'>>('/auth/security-status', { signal }) })
@@ -344,7 +353,7 @@ export function SystemSettingsPage() {
         {section === 'alerts' && <AlertEmailSettingsSection />}
         {section === 'offsite' && <OffsiteBackupSection mfa={totpEnabled} />}
         {section === 'ai' && <AiSettingsSection />}
-        {section === 'database' && <SettingsDataReset forbidden={resetForbidden} groups={resetGroups} counts={resetView.data ? Object.fromEntries(resetView.data.groups.map(entry => [entry.key, entry.count])) : undefined} countsFailed={resetView.isError} picked={resetScopes} onToggle={toggleResetScopes} marketplaces={resetMarketplaces} marketplacePicked={marketplacePicked} onToggleMarketplaces={toggleMarketplaces} progress={marketplaceProgress} confirmation={resetConfirmation} onConfirmation={setResetConfirmation} password={resetPassword} onPassword={setResetPassword} factor={resetFactor} onFactor={setResetFactor} mfa={totpEnabled} busy={resetBusy} onConfirm={() => void resetOperationalData()} />}
+        {section === 'database' && <SettingsDataReset forbidden={resetForbidden} groups={resetGroups} counts={resetView.data ? Object.fromEntries(resetView.data.groups.map(entry => [entry.key, entry.count])) : undefined} countsFailed={resetView.isError} picked={resetScopes} onToggle={toggleResetScopes} marketplaces={resetMarketplaces} reservedMarketplaces={reservedMarketplaceRows} marketplacesPending={resetView.isPending || (resetView.isSuccess && resetConnections.isPending)} marketplacePicked={marketplacePicked} onToggleMarketplaces={toggleMarketplaces} progress={marketplaceProgress} confirmation={resetConfirmation} onConfirmation={setResetConfirmation} password={resetPassword} onPassword={setResetPassword} factor={resetFactor} onFactor={setResetFactor} mfa={totpEnabled} busy={resetBusy} onConfirm={() => void resetOperationalData()} />}
         <ShippingLabelSettingsPanel section={isShipping ? section as ShippingSection : null} settings={labelSettings} saved={savedLabelSettings} dirty={shippingDirty} saving={labelSaving} loadFailed={shippingSettings.isError} loading={shippingSettings.isPending} format={labelFormat} setFormat={setLabelFormat} onChange={shippingSettings.setSettings} onSave={() => void saveLabelSettings()} saveDenied={labelSaveDenied} conflict={shippingSettings.conflict} onAcceptServer={shippingSettings.acceptServer} onOverwrite={() => void saveLabelSettings(true)} />
         <AppearanceSettingsSection section={isAppearance ? section as AppearanceSection : null} onStatus={setAppearanceStatus} />
       </div>
