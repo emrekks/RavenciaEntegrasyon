@@ -246,6 +246,7 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
     {data?.truncated && <div role="status" className="jobs-reference-state">Sonuç çok büyük; ilk 50.000 satır gruplandı. Excel ile ya da arama ile daraltın.</div>}
     {run.rowsPurged ? <div role="status" className="jobs-reference-state">{rowsPurgedText}</div> : groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={groups.error} onRetry={() => void groups.refetch()} /> : <>
       <div className="mpc-table-scroll"><table className="mpc-table mpc-grouped">
+        <colgroup>{hasStock ? <><col className="mpc-col-gutter" /><col className="mpc-col-pick" /><col className="mpc-col-variant" /><col className="mpc-col-code" /><col className="mpc-col-result" /><col className="mpc-col-stock" /><col className="mpc-col-stock-mp" /><col className="mpc-col-diff" /><col /><col className="mpc-col-gutter" /></> : <><col className="mpc-col-gutter" /><col className="mpc-col-pick" /><col className="mpc-col-variant" /><col className="mpc-col-code" /><col className="mpc-col-result" /><col /><col className="mpc-col-gutter" /></>}</colgroup>
         <thead><tr><th className="mpc-gutter" aria-hidden="true" /><th><span className="sr-only">Seç</span></th><th>Varyant</th><th>Barkod</th><th>Sonuç</th>{hasStock && <><th className="is-num">Panel Stok</th><th className="is-num">{marketplaceName} Stok</th><th className="is-num">Fark</th></>}<th title={`Her çipte ilk değer panelin, ikinci değer ${marketplaceName} değeridir.`}>Farklı Alanlar (Panel → Pazaryeri)</th><th className="mpc-gutter" aria-hidden="true" /></tr></thead>
         {sections.map(({ group, unmatched }) => {
           const open = opened.has(group.key)
@@ -326,7 +327,7 @@ function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, mark
     {showRows && colour.rows.map(row => {
       const secondary = secondaryVariantCode(row)
       const last = row.id === lastRowId
-      return <Fragment key={row.id}><tr className={`mpc-row mpc-block is-${rowTone(row)}${row.note ? ' has-note' : ''}${last && !row.note ? ' is-last' : ''}`}>
+      return <Fragment key={row.id}><tr className={`mpc-row mpc-block is-${rowTone(row)}${last ? ' is-last' : ''}`}>
         <td className="mpc-gutter" />
         <td className="mpc-pick mpc-edge-l"><input type="checkbox" className="rr-cb" aria-label={`${row.sku ?? row.externalCode ?? ''} satırını seç`} checked={Boolean(chosen[row.id])} onChange={() => onPick(row)} /></td>
         <td className="mpc-variant" data-label="Varyant"><strong>{row.size ?? '—'}</strong>{secondary ? <small>{secondary}</small> : null}</td>
@@ -339,12 +340,11 @@ function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, mark
         </>}
         <td className="mpc-fields mpc-edge-r" data-label="Farklı Alanlar (Panel → Pazaryeri)">{differingCells(row, hasStock).map(cell => <span key={cell.field} className="mpc-field-chip" title={`${cell.fieldLabel}: panel ${cellText(cell.panel)} · ${marketplaceName} ${cellText(cell.marketplace)}`}>
           <b>{cell.fieldLabel}</b><span>{cellText(cell.panel)} → {cellText(cell.marketplace)}</span>
-        </span>)}</td>
+        </span>)}{row.note ? <small className="mpc-row-note">{row.note}</small> : null}</td>
         {/* On a phone the row is a card and the note one of its lines; on a wider screen it reads under the row. */}
         <td className="mpc-note" data-label="Not">{row.note ?? ''}</td>
         <td className="mpc-gutter" />
       </tr>
-      {row.note && <tr className={`mpc-note-line mpc-block${last ? ' is-last' : ''}`}><td className="mpc-gutter" /><td className="mpc-edge-l" aria-hidden="true" /><td className="mpc-edge-r" colSpan={columns - 1}>{row.note}</td><td className="mpc-gutter" /></tr>}
       </Fragment>
     })}
   </>
