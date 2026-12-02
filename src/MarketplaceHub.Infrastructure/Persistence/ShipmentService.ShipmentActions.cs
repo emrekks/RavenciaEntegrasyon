@@ -18,12 +18,13 @@ internal sealed partial class ShipmentService
     // in the same transaction ("orders" outbox event, as a saved order is), so the order lists, the
     // "Etiket Durumu" filter and the counters open on other computers read it again instead of waiting
     // for their next poll.
-    public async Task<bool> MarkLabelPrintedAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken)
+    public async Task<ServiceResult<bool>> MarkLabelPrintedAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var order = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == orderId)
             .Select(x => new { x.Version }).SingleOrDefaultAsync(cancellationToken);
-        if (order is null) return false;
+        if (order is null) return ServiceResult<bool>.Ok(false);
+        if (await LabelBlockedByInvoiceAsync(tenantId, orderId, cancellationToken) is { } blocked) return ServiceResult<bool>.Fail(LabelInvoiceGatePolicy.Code, blocked, 409);
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var marked = await db.Orders.Where(x => x.TenantId == tenantId && x.Id == orderId && x.LabelPrintedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LabelPrintedAt, now), cancellationToken);
@@ -33,7 +34,22 @@ internal sealed partial class ShipmentService
             await db.SaveChangesAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
-        return true;
+        return ServiceResult<bool>.Ok(true);
+    }
+
+    // SK-1: the order screen's "no cargo label before the invoice" (LabelInvoiceGatePolicy), held here too: the export state
+    // is the one rule's (MicroExportRule, as the list's micro-export flag and "Belirsiz" mark read it), the invoice state the
+    // order's invoice label as the order detail shows it. Null: the label may be printed.
+    private async Task<string?> LabelBlockedByInvoiceAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken)
+    {
+        var order = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == orderId)
+            .Select(x => new { x.StoreFrontCode, x.CustomerSnapshotJson, PlatformCode = db.PlatformConnections.Where(c => c.TenantId == x.TenantId && c.Id == x.ConnectionId).Select(c => c.PlatformCode).FirstOrDefault() })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (order is null) return null;
+        var exportState = MicroExportRule.Classify(order.PlatformCode, order.StoreFrontCode, order.CustomerSnapshotJson).State;
+        if (exportState == MicroExportState.Domestic) return null;
+        var detail = await jobs.OrderAsync(tenantId, orderId, cancellationToken);
+        return detail.Succeeded ? LabelInvoiceGatePolicy.BlockReason(detail.Value!.InvoiceStatus, exportState) : null;
     }
 
     internal static IntegrationOutboxEvent LabelPrintedOutboxEvent(Guid tenantId, Guid orderId, long version, DateTimeOffset now) => new()
@@ -369,6 +385,7 @@ internal sealed partial class ShipmentService
     public async Task<ServiceResult<Guid>> EnqueueCommonLabelAsync(Guid tenantId, Guid packageId, long expectedVersion, int boxQuantity, decimal volumetricHeight, string idempotencyKey, string correlationId, CancellationToken cancellationToken, string format = "ZPL")
     {
         var package = await db.ShipmentPackages.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == packageId, cancellationToken); if (package is null) return NotFound<Guid>(); if (package.Version != expectedVersion) return Precondition<Guid>(package.Version);
+        if (await LabelBlockedByInvoiceAsync(tenantId, package.OrderId, cancellationToken) is { } blocked) return ServiceResult<Guid>.Fail(LabelInvoiceGatePolicy.Code, blocked, 409);
         var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == package.ConnectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
         var hepsiburada = platform == "HEPSIBURADA";
         var requestedFormat = hepsiburada ? (format ?? string.Empty).Trim().ToUpperInvariant() : "ZPL";

@@ -48,7 +48,7 @@ public sealed class OrderSummaryCachePostgreSqlTests(PostgreSqlTenantIsolationFi
             await using (var db = fixture.CreateContext())
                 Assert.Equal(2, (await Service(db).OrderSummaryAsync(tenant.Id, notPrinted, CancellationToken.None, ["ALL"], allowCached: true)).All);
             await using (var db = fixture.CreateContext())
-                Assert.True(await Service(db).MarkLabelPrintedAsync(tenant.Id, orders[0].Id, CancellationToken.None));
+                Assert.True((await Service(db).MarkLabelPrintedAsync(tenant.Id, orders[0].Id, CancellationToken.None)).Value);
             await using (var db = fixture.CreateContext())
             {
                 var service = Service(db);
