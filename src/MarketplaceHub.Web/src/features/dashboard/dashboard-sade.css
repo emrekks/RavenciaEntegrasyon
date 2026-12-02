@@ -544,3 +544,8 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
 :root:root:root main .rr.rr.rr-dashboard .rr-kc > strong .rr-op-x { display: inline; }
 :root:root:root main .rr.rr.rr-dashboard .rr-kc .rr-op-drop { display: none; }
 }
+/* Gelecek Hakediş note: amount, day, separator, logos and name sit on one rhythm (6 px), the separator hugging both
+   neighbours equally (4 px) like "8 Bekleyen | 2 Yaklaşan" on the other cards. */
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-x { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; vertical-align: baseline; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-x .rr-op-sep { margin-inline: -2px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp { gap: 6px; vertical-align: baseline; }
