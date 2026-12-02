@@ -93,6 +93,45 @@ public sealed class PublicationEffectSettlementPostgreSqlTests(PostgreSqlTenantI
         }
     }
 
+    // Scan 2 Dec 2026, UK-3: 500 older failures no later success answers (cards nobody sent again) no longer hide a newer
+    // failure a later success answers; the pass goes on past them, for the jobs and for the effect records alike.
+    [PostgreSqlFact]
+    public async Task A_sweep_reaches_a_superseded_failure_behind_five_hundred_older_unanswered_ones()
+    {
+        var now = fixture.Now;
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"effect-starve-{Guid.NewGuid():N}", DisplayName = "effect-starve", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
+        CreatedTenants.Add(tenant.Id);
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        var ancient = new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        var profile = Guid.CreateVersion7();
+        var reviewKey = $"product-create:{connection.Id:N}:starved";
+        var review = Effect(tenant, reviewKey, now.AddDays(-3), completedAt: null, outcome: null);
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(connection);
+            for (var index = 0; index < 501; index++)
+            {
+                var key = $"product-create:{connection.Id:N}:old-{index}";
+                seed.IntegrationJobs.Add(Job(tenant, connection, Guid.CreateVersion7(), key, JobStatus.Blocked, "PRODUCT_BATCH_REJECTED", ancient.AddMinutes(index)));
+                seed.ExternalEffectRecords.Add(Effect(tenant, key, ancient.AddMinutes(index), completedAt: null, outcome: null));
+            }
+            seed.IntegrationJobs.AddRange(
+                Job(tenant, connection, profile, reviewKey, JobStatus.ManualReview, "EXTERNAL_EFFECT_AMBIGUOUS", now.AddDays(-3)),
+                Job(tenant, connection, profile, $"product-create:{connection.Id:N}:starved-later", JobStatus.Succeeded, null, now.AddDays(-1)));
+            seed.ExternalEffectRecords.Add(review);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+            await PublicationJobSupersession.CloseAsync(db, now, CancellationToken.None);
+
+        await using var verify = fixture.CreateContext();
+        Assert.Equal(JobStatus.Cancelled, (await verify.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.EffectIdempotencyKey == reviewKey)).Status);
+        Assert.Equal(ExternalEffectReconcilePolicy.SupersededOutcome, (await verify.ExternalEffectRecords.AsNoTracking().SingleAsync(x => x.Id == review.Id)).Outcome);
+        Assert.Equal(501, await verify.IntegrationJobs.CountAsync(x => x.TenantId == tenant.Id && x.Status == JobStatus.Blocked));
+    }
+
     private static ExternalEffectRecord Effect(Tenant tenant, string key, DateTimeOffset createdAt, DateTimeOffset? completedAt, string? outcome) => new()
     {
         Id = Guid.CreateVersion7(),

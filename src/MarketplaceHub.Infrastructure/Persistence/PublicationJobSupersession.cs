@@ -45,20 +45,49 @@ public static class PublicationJobSupersession
     internal const string Summary =
         "Aynı ürünün bu mağazadaki sonraki yayını ya da onay kontrolü başarılı oldu; bu eski hata kaydı kapatıldı.";
 
-    // Closes the superseded failures; returns how many. Each pass looks at a bounded number of failures.
+    internal const int PageSize = 500;
+
+    // How many pages of failures (or effect records) one pass reads at most.
+    internal const int MaxPages = 20;
+
+    // Closes the superseded failures; returns how many. Each pass reads the failures a page at a time, each page after the
+    // last one, so failures nothing answers (cards nobody sent again) no longer hold every pass on the oldest 500 (scan
+    // 2 Dec 2026, UK-3); at most MaxPages pages per pass.
     internal static async Task<int> CloseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var failed = (await db.IntegrationJobs.AsNoTracking()
-                .Where(x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview) && x.ConnectionId != null && JobTypes.Contains(x.JobType))
-                .OrderBy(x => x.CreatedAt)
-                .Select(x => new { x.Id, x.TenantId, ConnectionId = x.ConnectionId!.Value, x.JobType, x.Status, x.CreatedAt, x.LastErrorCode, x.PayloadJson })
-                .Take(500)
-                .ToListAsync(cancellationToken))
-            .Select(x => new { x.Id, x.TenantId, x.ConnectionId, x.JobType, x.Status, x.CreatedAt, x.LastErrorCode, ProfileId = ProfileIdOf(x.PayloadJson) })
-            .Where(x => x.ProfileId != Guid.Empty)
-            .ToList();
         var closed = 0;
         var byTenant = new Dictionary<Guid, int>();
+        DateTimeOffset? afterAt = null;
+        var afterId = Guid.Empty;
+        for (var page = 0; page < MaxPages; page++)
+        {
+            var query = db.IntegrationJobs.AsNoTracking()
+                .Where(x => (x.Status == JobStatus.Blocked || x.Status == JobStatus.ManualReview) && x.ConnectionId != null && JobTypes.Contains(x.JobType));
+            if (afterAt is { } at) query = query.Where(x => x.CreatedAt > at || x.CreatedAt == at && x.Id.CompareTo(afterId) > 0);
+            var rows = await query
+                .OrderBy(x => x.CreatedAt).ThenBy(x => x.Id)
+                .Select(x => new { x.Id, x.TenantId, ConnectionId = x.ConnectionId!.Value, x.JobType, x.Status, x.CreatedAt, x.PayloadJson })
+                .Take(PageSize)
+                .ToListAsync(cancellationToken);
+            if (rows.Count == 0) break;
+            (afterAt, afterId) = (rows[^1].CreatedAt, rows[^1].Id);
+            var failed = rows
+                .Select(x => (x.Id, x.TenantId, x.ConnectionId, x.JobType, x.Status, x.CreatedAt, ProfileId: ProfileIdOf(x.PayloadJson)))
+                .Where(x => x.ProfileId != Guid.Empty)
+                .ToList();
+            closed += await CloseSupersededAsync(db, failed, byTenant, now, cancellationToken);
+            if (rows.Count < PageSize) break;
+        }
+        // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
+        await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
+        await SettleCreateEffectsAsync(db, now, cancellationToken);
+        return closed;
+    }
+
+    private static async Task<int> CloseSupersededAsync(AppDbContext db, IReadOnlyList<(Guid Id, Guid TenantId, Guid ConnectionId, string JobType, JobStatus Status, DateTimeOffset CreatedAt, Guid ProfileId)> failed,
+        Dictionary<Guid, int> byTenant, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var closed = 0;
         foreach (var profile in failed.GroupBy(x => (x.TenantId, x.ConnectionId, x.ProfileId)))
         {
             var profileText = profile.Key.ProfileId.ToString("D");
@@ -87,9 +116,6 @@ public static class PublicationJobSupersession
                 byTenant[job.TenantId] = byTenant.GetValueOrDefault(job.TenantId) + one;
             }
         }
-        // K2: one "jobs" event per tenant for the whole sweep, not one per closed job.
-        await Jobs.JobStateMachine.PublishBulkAsync(db, byTenant, now, JobStatus.Cancelled, cancellationToken);
-        await SettleCreateEffectsAsync(db, now, cancellationToken);
         return closed;
     }
 
@@ -99,14 +125,28 @@ public static class PublicationJobSupersession
     // product on the same connection answers what that notice asks, so the record is settled as superseded and its notice
     // resolved; a record the sweep already closed as unresolved is settled the same way. Idempotent: a settled record no
     // longer matches.
+    // Read a page at a time like the jobs (UK-3), at most MaxPages pages per pass.
     internal static async Task<int> SettleCreateEffectsAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var effects = await db.ExternalEffectRecords
-            .Where(x => x.EffectType == MarketplaceJobTypes.ProductCreate && (x.CompletedAt == null || x.Outcome == ExternalEffectReconcilePolicy.UnresolvedOutcome))
-            .OrderBy(x => x.CreatedAt)
-            .Take(500)
-            .ToListAsync(cancellationToken);
-        if (effects.Count == 0) return 0;
+        var settledCount = 0;
+        DateTimeOffset? afterAt = null;
+        var afterId = Guid.Empty;
+        for (var page = 0; page < MaxPages; page++)
+        {
+            var query = db.ExternalEffectRecords
+                .Where(x => x.EffectType == MarketplaceJobTypes.ProductCreate && (x.CompletedAt == null || x.Outcome == ExternalEffectReconcilePolicy.UnresolvedOutcome));
+            if (afterAt is { } at) query = query.Where(x => x.CreatedAt > at || x.CreatedAt == at && x.Id.CompareTo(afterId) > 0);
+            var effects = await query.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Take(PageSize).ToListAsync(cancellationToken);
+            if (effects.Count == 0) break;
+            (afterAt, afterId) = (effects[^1].CreatedAt, effects[^1].Id);
+            settledCount += await SettleAsync(db, effects, now, cancellationToken);
+            if (effects.Count < PageSize) break;
+        }
+        return settledCount;
+    }
+
+    private static async Task<int> SettleAsync(AppDbContext db, List<ExternalEffectRecord> effects, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         var keys = effects.Select(x => x.IdempotencyKey).Distinct(StringComparer.Ordinal).ToArray();
         var superseded = (await db.IntegrationJobs.AsNoTracking()
                 .Where(x => x.JobType == MarketplaceJobTypes.ProductCreate && x.Status == JobStatus.Cancelled
