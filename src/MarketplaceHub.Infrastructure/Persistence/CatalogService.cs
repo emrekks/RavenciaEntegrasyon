@@ -2239,6 +2239,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // Every card is priced and given its listing profile before any is queued: a PTT AVM or Shopify family request
         // needs the price of every card of the family, so a card queued before its siblings were priced was refused
         // (live 2026-10-29: MZ053TCD, eight cards; seven refused with CHANNEL_OFFER_REQUIRED, only the last went out).
+        var running = await RunningPublicationWorkAsync(tenantId, connectionIds, cancellationToken);
         var ready = new List<(CatalogCard Product, Guid ConnectionId)>();
         foreach (var product in products.OrderBy(x => x.Title, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.CreatedAt).ThenBy(x => x.Id))
         {
@@ -2259,8 +2260,8 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
                 // (PARTIAL_FAILURE) still has its accepted variants under review (scan 2 Dec 2026, UK-2).
                 if (IsPlatformUpdateInProgress(profile?.ActualStatus)
                     || !hasMissingVariant && !refused && (cardLinks.Count > 0 || profile?.ActualStatus?.Trim().ToUpperInvariant() is "LIVE" or "ACTIVE" or "ON_SALE")
-                    || await HasRunningProductWriteAsync(tenantId, product.Id, connectionId, cancellationToken)
-                    || profile is not null && await HasWaitingApprovalCheckAsync(tenantId, connectionId, profile.Id, cancellationToken))
+                    || running.Writes.Contains((connectionId, product.Id))
+                    || profile is not null && running.Checks.Contains((connectionId, profile.Id)) && connections.Single(x => x.Id == connectionId).PlatformCode != "PTTAVM")
                 {
                     if (selectedIds.Contains(product.Id)) skipped++;
                     continue;
@@ -2964,6 +2965,27 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
             && (x.JobDedupKey.StartsWith($"product-create:{connectionId:N}:{productId:N}:")
                 || x.JobDedupKey.StartsWith($"product-update:{connectionId:N}:{productId:N}:")
                 || x.JobDedupKey.StartsWith($"product-archive:{connectionId:N}:{productId:N}:")), cancellationToken);
+
+    // The product writes (connection, product) and approval checks (connection, listing profile) still queued, running or
+    // waiting on these connections, read once for a bulk publication (from their dedup keys, "<kind>:<connection>:<id>:...").
+    private async Task<(HashSet<(Guid, Guid)> Writes, HashSet<(Guid, Guid)> Checks)> RunningPublicationWorkAsync(Guid tenantId, IReadOnlyCollection<Guid> connectionIds, CancellationToken cancellationToken)
+    {
+        var keys = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId != null && connectionIds.Contains(x.ConnectionId.Value)
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled)
+                && (x.JobType == MarketplaceJobTypes.ProductCreate || x.JobType == MarketplaceJobTypes.ProductUpdate || x.JobType == MarketplaceJobTypes.ProductArchive || x.JobType == MarketplaceJobTypes.ProductApprovalReconcile))
+            .Select(x => x.JobDedupKey)
+            .ToListAsync(cancellationToken);
+        var writes = new HashSet<(Guid, Guid)>();
+        var checks = new HashSet<(Guid, Guid)>();
+        foreach (var parts in keys.Select(key => key.Split(':')))
+        {
+            if (parts.Length < 3 || !Guid.TryParseExact(parts[1], "N", out var connection) || !Guid.TryParseExact(parts[2], "N", out var id)) continue;
+            if (parts[0] is "product-create" or "product-update" or "product-archive") writes.Add((connection, id));
+            else if (parts[0] == "product-approval") checks.Add((connection, id));
+        }
+        return (writes, checks);
+    }
 
     // An approval check of the card's listing on this connection still queued, running or waiting for its next read.
     private Task<bool> HasWaitingApprovalCheckAsync(Guid tenantId, Guid connectionId, Guid profileId, CancellationToken cancellationToken) =>
