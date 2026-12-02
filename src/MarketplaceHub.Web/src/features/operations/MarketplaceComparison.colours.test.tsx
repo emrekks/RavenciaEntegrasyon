@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MarketplaceComparison } from './MarketplaceComparison'
+
+const hubPoll = vi.fn()
+vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: vi.fn() }))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+let container: HTMLDivElement
+let root: Root
+beforeEach(() => { hubPoll.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
+afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
+
+async function settle() { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+
+const counts = { different: 1, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, same: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
+const row = (id: string, size: string) => ({ id, size, sku: `SKU-${id}`, externalCode: null, barcode: `869${id}`, outcome: 'DIFFERENT', direction: 'MARKETPLACE_HIGHER', panelValue: '1', marketplaceValue: '2', difference: 1, cells: [], note: null })
+const colour = (key: string, name: string, ids: string[]) => ({ key, colour: name, title: null, counts, panelTotal: 1, marketplaceTotal: 2, rows: ids.map(id => row(id, `B${id}`)) })
+const model = (key: string, colours: ReturnType<typeof colour>[]) => ({ key, modelCode: key, brand: null, counts, panelTotal: 1, marketplaceTotal: 2, hasDifference: true, colours })
+const groups = { models: [model('MZ1', [colour('siyah', 'Siyah', ['1', '2']), colour('beyaz', 'Beyaz', ['3'])]), model('MZ2', [colour('mavi', 'Mavi', ['4'])])], unmatched: [], rowCount: 4, truncated: false }
+const run = { id: 'run-1', connectionId: 'c1', connectionName: 'Mağaza', platformCode: 'HEPSIBURADA', status: 'COMPLETED', statusLabel: 'Tamamlandı', fields: ['STOCK'], createdAt: '2026-12-02T08:00:00Z', pagesRead: 1, listingsRead: 4, scope: 'ALL', scopeModelCount: 0, rowsPurged: false, previous: null, error: null, cancelRequested: false, same: 0, different: 4, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
+
+async function openResult() {
+  hubPoll.mockImplementation(async (path: string) => path.includes('/groups') ? groups : [run])
+  root = createRoot(container)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><MarketplaceComparison /></MemoryRouter></QueryClientProvider>) })
+  await settle()
+  await act(async () => { container.querySelector<HTMLButtonElement>('.mpc-card-open')!.click() })
+  await settle()
+}
+const click = async (element: Element) => { await act(async () => { (element as HTMLElement).click() }); await settle() }
+const sizes = () => Array.from(container.querySelectorAll('tr.mpc-row .mpc-variant strong')).map(cell => cell.textContent)
+const colourToggles = () => Array.from(container.querySelectorAll<HTMLButtonElement>('tr.mpc-colour-head button.mpc-toggle'))
+
+describe('Pazaryeri Karşılaştırması colour groups', () => {
+  it('starts closed, lists the colours when a model opens and the sizes when a colour opens', async () => {
+    await openResult()
+    expect(container.querySelectorAll('tr.mpc-colour-head')).toHaveLength(0)
+    await click(container.querySelector('tbody.mpc-model .mpc-toggle')!)
+    // The two-colour model lists both colours closed; the one-colour model is still closed.
+    expect(colourToggles().map(button => button.getAttribute('aria-expanded'))).toEqual(['false', 'false'])
+    expect(sizes()).toEqual([])
+    await click(colourToggles()[0])
+    expect(colourToggles()[0].getAttribute('aria-expanded')).toBe('true')
+    expect(sizes()).toEqual(['B1', 'B2'])
+    await click(colourToggles()[0])
+    expect(sizes()).toEqual([])
+  })
+
+  it('a model with one colour shows its sizes under the model without a colour level', async () => {
+    await openResult()
+    await click(container.querySelectorAll('tbody.mpc-model .mpc-toggle')[1])
+    expect(container.querySelectorAll('tr.mpc-colour-head.is-level')).toHaveLength(0)
+    expect(sizes()).toEqual(['B4'])
+  })
+
+  it('keeps a picked row picked and counted on its closed colour, and Tümünü Aç opens the colours too', async () => {
+    await openResult()
+    await click(container.querySelector('tbody.mpc-model .mpc-toggle')!)
+    await click(colourToggles()[0])
+    await click(container.querySelector('tr.mpc-row input[type=checkbox]')!)
+    await click(colourToggles()[0])
+    expect(container.querySelector('tr.mpc-colour-head .mpc-picked')?.textContent).toBe('1 seçili')
+    expect(container.querySelector('.mpc-selected')?.textContent).toContain('1 satır seçildi')
+    await click(container.querySelector('.mpc-open-all')!)
+    expect(sizes()).toEqual(['B1', 'B2', 'B3', 'B4'])
+    await click(container.querySelector('.mpc-open-all')!)
+    expect(container.querySelectorAll('tr.mpc-colour-head')).toHaveLength(0)
+  })
+})

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  allGroupsOpen, cellText, deltaText, figureSlots, latestPerConnection, retentionText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
-  type ComparisonOption, type ComparisonRun
+  colourIsLevel, colourOpenKey, everythingOpen, cellText, deltaText, figureSlots, latestPerConnection, retentionText, shareBar, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, outcomeShortLabel, rowTone, directionTone, emptyComparisonFilters, outcomeChips, progressText, queryString, resendProductIds, startFields, startableConnections, valueText,
+  type ComparisonColourGroup, type ComparisonOption, type ComparisonRun
 } from './marketplace-comparison'
 import { jobsMainTab, withJobsMainTab } from './jobs-url-state'
 
@@ -88,12 +88,19 @@ describe('marketplace comparison', () => {
   })
 
   it('starts with every group closed and opens or closes them all at once', () => {
-    const sections = [{ group: { key: 'm:1' } }, { group: { key: 'm:2' } }]
+    const colour = (key: string) => ({ key }) as ComparisonColourGroup
+    const sections = [{ group: { key: 'm:1', colours: [colour('a'), colour('b')] } }, { group: { key: 'm:2', colours: [colour('c')] } }]
     // Nothing is open by default (owner, 2 Dec 2026: "Default kapalı gelsin"), a group with differences included.
-    expect(allGroupsOpen(sections, new Set())).toBe(false)
-    expect(allGroupsOpen(sections, new Set(['m:1']))).toBe(false)
-    expect(allGroupsOpen(sections, new Set(['m:1', 'm:2', 'other']))).toBe(true)
-    expect(allGroupsOpen([], new Set())).toBe(false)
+    expect(everythingOpen(sections, new Set())).toBe(false)
+    expect(everythingOpen(sections, new Set(['m:1', 'm:2']))).toBe(false)
+    // A single-colour model has no colour level to open; a many-colour model needs every colour open.
+    expect(everythingOpen(sections, new Set(['m:1', 'm:2', colourOpenKey('m:1', 'a')]))).toBe(false)
+    expect(everythingOpen(sections, new Set(['m:1', 'm:2', colourOpenKey('m:1', 'a'), colourOpenKey('m:1', 'b'), 'other']))).toBe(true)
+    expect(everythingOpen([], new Set())).toBe(false)
+    expect(colourIsLevel(sections[0].group)).toBe(true)
+    expect(colourIsLevel(sections[1].group)).toBe(false)
+    // The same colour key under two models stays apart.
+    expect(colourOpenKey('m:1', 'a')).not.toBe(colourOpenKey('m:2', 'a'))
   })
 
   it('opens from İşlem Takibi ?sekme=pazaryeri-karsilastirma', () => {
