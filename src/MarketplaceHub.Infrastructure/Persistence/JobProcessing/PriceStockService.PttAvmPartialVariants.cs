@@ -79,7 +79,9 @@ internal sealed partial class PriceStockService
             if (pausedNow)
             {
                 var fallbackPaused = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, checkedProduct.SentVariantIds.ToArray(), correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
-                return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.PausedCode, $"{reason} PttAVM'de art arda {PttAvmPartialVariantPolicy.PauseAfterUnproven} kısmi gönderim doğrulanamadı; yalnız değişen varyantı göndermek {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün beklemeye alındı, bu sürede ürün aileleri bütün gider.{fallbackPaused}", payload.ExternalOperationId);
+                // Review of 2 Dec 2026: nothing for the owner to decide, so no review job; one bell notice says it.
+                await RaisePttAvmPartialPausedNoticeAsync(tenantId, connectionId, next.PausedAt!.Value, cancellationToken);
+                return JobExecutionResult.SuccessWithNote(PttAvmPartialVariantPolicy.PausedCode, $"{reason} PttAVM'de art arda {PttAvmPartialVariantPolicy.PauseAfterUnproven} kısmi gönderim doğrulanamadı; yalnız değişen varyantı göndermek {PttAvmPartialVariantPolicy.PauseFor.TotalDays:0} gün beklemeye alındı, bu sürede ürün aileleri bütün gider.{fallbackPaused}");
             }
         }
         var wholeAgain = unsafeSend ? applied : [checkedProduct];
@@ -107,6 +109,24 @@ internal sealed partial class PriceStockService
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return $" Bütün gönderim hazırlanamadı: {build.Error!.Message}";
+    }
+
+    internal const string PausedNoticeMessage = "PTT AVM'de yalnız değişen varyantı gönderme doğrulanamadı; 7 gün boyunca tüm aile gönderilecek.";
+
+    // The bell's notice for a pause, once per pause (its key names the connection and the pause's start).
+    private async Task RaisePttAvmPartialPausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedAt, CancellationToken cancellationToken)
+    {
+        var connection = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => new { x.PlatformCode, x.DisplayName }).SingleOrDefaultAsync(cancellationToken);
+        var now = timeProvider.GetUtcNow().ToUniversalTime();
+        var key = $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}";
+        var storeName = Short(connection?.DisplayName, 160);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
+                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {PanelNotificationSeverities.Warning}, {PanelNotificationCategories.Attention}, {"PTT AVM Kısmi Gönderim Beklemede"}, {PausedNoticeMessage},
+                NULL, NULL, {connection?.PlatformCode ?? "PTTAVM"}, {storeName}, 1, NULL, {now}, {now}, NULL, NULL)
+            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
+            """, cancellationToken);
     }
 
     // The read and, when it failed, the marketplace's error code.

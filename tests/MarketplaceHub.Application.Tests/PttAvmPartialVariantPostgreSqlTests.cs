@@ -238,10 +238,13 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
 
         var (_, poll) = await SendAsync(seeded, new CheckPort(new(15m, ["PS-MODEL/1"]), null));
 
-        Assert.Equal(JobCompletionKind.ManualReview, poll.Kind);
+        // Nothing for the owner to decide: a success with its code, and one bell notice.
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
         Assert.Equal(PttAvmPartialVariantPolicy.PausedCode, poll.ErrorCode);
         await using (var db = fixture.CreateContext())
         {
+            var notice = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == seeded.TenantId);
+            Assert.Equal((PriceStockService.PausedNoticeMessage, (Guid?)null), (notice.Message, notice.UserId));
             var state = await StateAsync(db, seeded);
             Assert.Null(state.LastErrorAt);
             var counters = PttAvmPartialVariantState.Parse(state.OpaqueCursor);
@@ -259,6 +262,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((120m, 3), (whole.PriceWithVat!.Value, whole.Variants!.Count));
         await using var check = fixture.CreateContext();
         Assert.Equal(3, await check.IntegrationJobs.CountAsync(x => x.TenantId == seeded.TenantId));
+        Assert.Equal(1, await check.PanelNotifications.CountAsync(x => x.TenantId == seeded.TenantId));
     }
 
     // A week into the pause one try goes again: a check that holds ends the pause.
@@ -295,6 +299,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.True(counters.PausedAt > DateTimeOffset.UtcNow.AddMinutes(-5));
         Assert.True(counters.Unproven >= 3);
         Assert.False(PttAvmPartialVariantPolicy.PartialAllowed(counters, DateTimeOffset.UtcNow));
+        Assert.False(await db.PanelNotifications.AnyAsync(x => x.TenantId == seeded.TenantId));
     }
 
     // PTT AVM's stock also changes outside the panel: the product stock moved exactly as the sent variant did (5 → 4).
