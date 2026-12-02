@@ -1253,6 +1253,57 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((1, 1, 0), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).ProcessedCount, (await RunRowAsync(runId)).SkippedCount));
     }
 
+    // FS-1 (scan of 2 Dec 2026), the whole pipeline on Trendyol: Trendyol confirmed 3; a reconcile sends 4 and waits for its
+    // answer; the stock goes back to 3 and the dispatch settles that without a request (3 is the confirmed value); the late
+    // answer of the 4 arrives. The next reconcile scan must send the 3, not take the settled mark as sent.
+    [PostgreSqlFact]
+    public async Task Trendyol_AStaleAnswerAfterASettledEqualStock_IsCorrectedByTheNextScan()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var answer = port.Answers["products.GetOperation"];
+        var answered = false;
+        port.Answers["products.GetOperation"] = args => answered ? answer(args) : AdapterResult<RemoteOperationStatus>.Success(new((string)args[0]!, "IN_PROGRESS", []));
+        var variant = seed.Variants["B-S"];
+        async Task SetStockAsync(decimal available, long projection)
+        {
+            await using var db = fixture.CreateContext();
+            await db.InventoryItems.Where(x => x.VariantId == variant && x.LocationCode == "MAIN").ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Available, available).SetProperty(x => x.OnHand, available).SetProperty(x => x.ProjectionVersion, projection));
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            var barcode = await db.ProductVariants.Where(x => x.Id == variant).Select(x => x.Barcode).SingleAsync();
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == seed.Run.Connection.Id && x.VariantId == variant)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentCode, barcode).SetProperty(x => x.LastSentQuantity, 3m).SetProperty(x => x.LastSentSalePrice, 500m).SetProperty(x => x.LastSentListPrice, 600m));
+        }
+        async Task<List<PriceInventoryPushLine>> LinesOfVariantAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var payloads = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync).OrderBy(x => x.CreatedAt).ThenBy(x => x.Id).Select(x => x.PayloadJson).ToListAsync();
+            return payloads.SelectMany(json => JsonSerializer.Deserialize<PriceInventoryJobPayload>(json)!.Lines).Where(line => line.VariantId == variant).ToList();
+        }
+
+        await SetStockAsync(4m, 5);
+        await AddRegularRoundAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "scan-1");
+        Assert.Equal(4m, Assert.Single(await LinesOfVariantAsync()).Quantity);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "send-4");
+        await SetStockAsync(3m, 6);
+        Assert.True((await seed.Run.RunAsync("dispatch", MarketplaceJobTypes.StockProjectionDispatch, port, JsonSerializer.Serialize(new { variantId = variant }))).Succeeded);
+        Assert.Single(await LinesOfVariantAsync());
+        answered = true;
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "answer-4");
+
+        await AddRegularRoundAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "scan-2");
+
+        var lines = await LinesOfVariantAsync();
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(3m, lines[1].Quantity);
+        Assert.False(lines[1].QuantityOmitted);
+    }
+
     // CV-2 (scan of 2 Dec 2026): the last attempt of a batch ends unclear. Its lines are logged as unknown (before, the dead
     // job left no row at all), and the run still pauses on the same batch so Devam Et sends it again.
     [PostgreSqlFact]
