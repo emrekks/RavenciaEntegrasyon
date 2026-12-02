@@ -50,6 +50,77 @@ public sealed class PostgreSqlInvoiceDeliveryIdentityTests(PostgreSqlTenantIsola
         }
     }
 
+    // Scan 2 Dec 2026, SF-3: the owner asks to cancel the invoice while its delivery job is already past its first check.
+    // The delivery reads the invoice again once its STARTED record is saved and sends nothing; the record goes back to
+    // what it was, so a cancellation that marks the links to remove sees either no send or the STARTED record.
+    [PostgreSqlFact]
+    public async Task AnInvoiceCancelledWhileItsDeliveryRunsIsNotSent()
+    {
+        var seed = NewSeed("identity-cancel-race");
+        var state = NewDeliveryState(seed, "RETRYABLE_FAILURE", Hash(InvoiceMarketplaceRetryPolicy.DeliveryIdentity(seed.Invoice.Id, seed.Package.ExternalPackageId, seed.Invoice.InvoiceNumber)));
+        await SeedAsync(seed, db => db.MarketplaceDeliveryStates.Add(state));
+        try
+        {
+            var marketplace = new ScriptedMarketplace
+            {
+                WhileReading = async () =>
+                {
+                    await using var other = fixture.CreateContext();
+                    await other.Invoices.Where(item => item.Id == seed.Invoice.Id).ExecuteUpdateAsync(setter => setter
+                        .SetProperty(item => item.Status, InvoiceStatus.CancellationPending)
+                        .SetProperty(item => item.Version, item => item.Version + 1));
+                }
+            };
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await NewProcessor(db, marketplace).ProcessAsync(seed.Tenant.Id, seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery,
+                    DeliveryPayload(seed), "identity-cancel-race", CancellationToken.None);
+                Assert.Equal(JobCompletionKind.Blocked, result.Kind);
+                Assert.Equal(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode, result.ErrorCode);
+            }
+
+            Assert.Empty(marketplace.Deliveries);
+            await using var verification = fixture.CreateContext();
+            Assert.Equal("RETRYABLE_FAILURE", (await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(item => item.Id == state.Id)).Status);
+            Assert.Equal(InvoiceStatus.CancellationPending, (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // Scan 2 Dec 2026, SF-4: an uncertain n11/Pazarama delivery is reopened as RETRYABLE_FAILURE (UNCERTAIN_DELIVERY_RESEND)
+    // before it is sent again, and a gate may stop the resend there; the first, uncertain send may have reached the
+    // marketplace, so a cancellation marks its link for removal. A delivery the marketplace refused stays unmarked.
+    [PostgreSqlFact]
+    public async Task ACancelledInvoiceMarksTheLinkOfAnUncertainDeliveryAwaitingItsResend()
+    {
+        foreach (var (errorCode, marked) in new[] { (InvoiceDeliveryAutoRetryPolicy.UncertainResendCode, true), ("N11_RATE_LIMITED", false) })
+        {
+            var seed = NewSeed($"identity-revoke-{marked}");
+            var state = NewDeliveryState(seed, "RETRYABLE_FAILURE", "hash");
+            state.ErrorCode = errorCode;
+            await SeedAsync(seed, db => db.MarketplaceDeliveryStates.Add(state));
+            try
+            {
+                await using (var db = fixture.CreateContext())
+                {
+                    var invoice = await db.Invoices.SingleAsync(item => item.Id == seed.Invoice.Id);
+                    Assert.Equal(marked ? 1 : 0, await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, IssuedAt.AddDays(1), CancellationToken.None));
+                    await db.SaveChangesAsync();
+                }
+                await using var verification = fixture.CreateContext();
+                Assert.Equal(marked ? InvoiceAdjustmentTracking.RevocationRequiredStatus : "RETRYABLE_FAILURE",
+                    (await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(item => item.Id == state.Id)).Status);
+            }
+            finally
+            {
+                await DeleteTenantAsync(seed.Tenant.Id);
+            }
+        }
+    }
+
     // A state written before the identity key holds the hash of its payload: the same payload is still the same delivery.
     [PostgreSqlFact]
     public async Task AStateKeyedByTheSamePayloadIsTakenOverByTheIdentity()
@@ -473,7 +544,13 @@ public sealed class PostgreSqlInvoiceDeliveryIdentityTests(PostgreSqlTenantIsola
                 ?? new AdapterError(AdapterErrorClass.RateLimit, "TRENDYOL_RATE_LIMITED", "rate limited", 429, TimeSpan.FromSeconds(30), null)));
         }
 
-        public Task<AdapterResult<InvoiceDeliveryStatus>> QueryDeliveryAsync(AdapterContext context, ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, "NotInvoiced", true)));
+        // Runs while the delivery reads the marketplace, before it sends: what another request does meanwhile.
+        public Func<Task>? WhileReading { get; init; }
+
+        public async Task<AdapterResult<InvoiceDeliveryStatus>> QueryDeliveryAsync(AdapterContext context, ExternalInvoiceDeliveryReference reference, CancellationToken cancellationToken)
+        {
+            if (WhileReading is not null) await WhileReading();
+            return AdapterResult<InvoiceDeliveryStatus>.Success(new(reference.ExternalReference, "NotInvoiced", true));
+        }
     }
 }

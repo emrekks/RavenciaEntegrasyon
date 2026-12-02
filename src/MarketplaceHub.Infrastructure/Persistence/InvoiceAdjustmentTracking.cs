@@ -176,7 +176,10 @@ internal static class InvoiceAdjustmentTracking
     {
         var states = await db.MarketplaceDeliveryStates
             .Where(state => state.TenantId == invoice.TenantId && state.InvoiceId == invoice.Id
-                && (state.Status == "CONFIRMED" || state.Status == "SUBMITTED" || state.Status == "CONFIRMATION_RETRYABLE" || state.Status == "UNKNOWN" || state.Status == "STARTED"))
+                && (state.Status == "CONFIRMED" || state.Status == "SUBMITTED" || state.Status == "CONFIRMATION_RETRYABLE" || state.Status == "UNKNOWN" || state.Status == "STARTED"
+                    // An uncertain delivery reopened for its resend (SettleUncertainDeliveryAsync) whose resend a gate
+                    // stopped: the first send may have reached the marketplace (scan 2 Dec 2026, SF-4).
+                    || state.Status == "RETRYABLE_FAILURE" && state.ErrorCode == InvoiceDeliveryAutoRetryPolicy.UncertainResendCode))
             .ToListAsync(cancellationToken);
         foreach (var state in states)
             AppendDeliveryHistory(db, state, RevocationRequiredStatus, state.ExternalReference, LinkRevocationRequiredCode, now);

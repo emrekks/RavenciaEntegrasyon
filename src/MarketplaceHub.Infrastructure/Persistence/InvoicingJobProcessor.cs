@@ -1709,8 +1709,27 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         // The link this delivery sends, kept with it: a resend, the confirmation and the Hepsiburada exchange re-send use
         // exactly this link whatever the setting says later.
         state.InvoiceLink = link.AbsoluteUri;
+        var stateIsNew = db.Entry(state).State == EntityState.Added;
+        var (statusBefore, errorBefore) = (state.Status, state.ErrorCode);
         AppendDeliveryHistory(state, "STARTED", null, null, now);
         await db.SaveChangesAsync(cancellationToken);
+
+        // Scan 2 Dec 2026, SF-3: the invoice was checked from the row this job loaded at its start. The owner may have
+        // asked to cancel it since; the cancellation marks the links to remove from the delivery records it finds. Read
+        // after the STARTED record is saved, the invoice either still allows the delivery (and a cancellation from now
+        // on finds STARTED and marks it) or no longer does, and nothing is sent: the record goes back to what it was.
+        var currentStatus = await db.Invoices.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == invoice.Id)
+            .Select(x => x.Status)
+            .SingleAsync(cancellationToken);
+        if (InvoiceDeliveryGuardPolicy.InvoiceBlocksDelivery(currentStatus))
+        {
+            if (stateIsNew) AppendDeliveryHistory(state, "FAILED", null, InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode, timeProvider.GetUtcNow());
+            else AppendDeliveryHistory(state, statusBefore, null, errorBefore, timeProvider.GetUtcNow());
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw new JobProcessingException(JobExecutionResult.Blocked(InvoiceDeliveryGuardPolicy.InvoiceNotDeliverableCode,
+                "Fatura bu iş çalışırken iptal sürecine girdi veya artık gönderilemez; pazaryerine fatura linki gönderilmedi."));
+        }
 
         AdapterResult<InvoiceDeliveryResult> result;
         try
