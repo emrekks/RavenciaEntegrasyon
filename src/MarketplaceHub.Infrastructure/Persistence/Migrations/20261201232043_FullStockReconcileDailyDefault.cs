@@ -10,7 +10,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
     // to its end), the prices a run holds (PriceHeld*) and its paused time (PausedAt, PausedSeconds) and whether a rate-limit answer halved its pace (PaceHalved). Schedules: the minute
     // and the reason of the last slot that started nothing; every marketplace connection without a stored schedule gets the
     // daily default at its marketplace's staggered Istanbul time (FullStockReconcilePolicy.DefaultTime). A schedule the owner
-    // saved is never touched. A passive connection, or one whose automatic writes are off, gets the row too but stays
+    // saved is never touched, a STAGE or test connection gets none, and a default first fires at the next day's slot (its
+    // LastStartedAt is the slot that already passed). A passive connection, or one whose automatic writes are off, gets the row too but stays
     // ineligible at run time (FullStockReconcileRuns.SkipReason) until its writes are on. Each tenant's count per marketplace
     // goes to ops.audit_logs (FULL_STOCK_SCHEDULE_DEFAULTED). A second run inserts nothing. The rows carry
     // UpdatedAt = DefaultedAt until the owner saves them, so Down removes only the defaults nobody changed.
@@ -23,10 +24,17 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 VALUES ('TRENDYOL', 1, 10), ('HEPSIBURADA', 1, 25), ('N11', 1, 40), ('PAZARAMA', 1, 55), ('PTTAVM', 2, 10), ('SHOPIFY', 2, 25)),
             inserted AS (
                 INSERT INTO integration.full_stock_reconcile_schedules ("Id", "TenantId", "ConnectionId", "Frequency", "Hour", "Minute", "DayOfWeek", "LastStartedAt", "LastSkippedAt", "LastSkipReason", "UpdatedAt", "Version")
-                SELECT gen_random_uuid(), c."TenantId", c."Id", 'DAILY', d."Hour", d."Minute", 1, NULL, NULL, NULL, TIMESTAMPTZ '{DefaultedAt}', 1
+                SELECT gen_random_uuid(), c."TenantId", c."Id", 'DAILY', d."Hour", d."Minute", 1,
+                       -- Not before the next day's slot: the slot of today (Istanbul) that has passed, else yesterday's, counts as
+                       -- used, so a deploy inside the night window starts nothing at once.
+                       CASE WHEN date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') + make_interval(hours => d."Hour", mins => d."Minute") <= now() AT TIME ZONE 'Europe/Istanbul'
+                            THEN (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') + make_interval(hours => d."Hour", mins => d."Minute")) AT TIME ZONE 'Europe/Istanbul'
+                            ELSE (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') - INTERVAL '1 day' + make_interval(hours => d."Hour", mins => d."Minute")) AT TIME ZONE 'Europe/Istanbul' END,
+                       NULL, NULL, TIMESTAMPTZ '{DefaultedAt}', 1
                 FROM integration.platform_connections c
                 JOIN defaults d ON d."PlatformCode" = c."PlatformCode"
-                WHERE c."Status" <> 'DELETED'
+                -- Production stores only (Shopify keeps no environment of its own); a STAGE or test connection gets no default.
+                WHERE c."Status" <> 'DELETED' AND (c."Environment" = 'PRODUCTION' OR c."PlatformCode" = 'SHOPIFY')
                   AND NOT EXISTS (SELECT 1 FROM integration.full_stock_reconcile_schedules s WHERE s."TenantId" = c."TenantId" AND s."ConnectionId" = c."Id")
                 ON CONFLICT ("TenantId", "ConnectionId") DO NOTHING
                 RETURNING "TenantId", "ConnectionId")
@@ -37,6 +45,12 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             FROM inserted i
             JOIN integration.platform_connections c ON c."TenantId" = i."TenantId" AND c."Id" = i."ConnectionId"
             GROUP BY i."TenantId", c."PlatformCode";
+            """;
+
+        internal const string AddCheck = """
+            ALTER TABLE integration.full_stock_reconcile_schedules ADD CONSTRAINT ck_full_stock_reconcile_schedule
+                CHECK ("Hour" BETWEEN 0 AND 23 AND "Minute" BETWEEN 0 AND 59 AND "DayOfWeek" BETWEEN 0 AND 6 AND "Frequency" IN ('OFF', 'DAILY', 'WEEKLY')) NOT VALID;
+            ALTER TABLE integration.full_stock_reconcile_schedules VALIDATE CONSTRAINT ck_full_stock_reconcile_schedule;
             """;
 
         internal const string RemoveDefaults = $"""
@@ -129,11 +143,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: "STOCK");
 
-            migrationBuilder.AddCheckConstraint(
-                name: "ck_full_stock_reconcile_schedule",
-                schema: "integration",
-                table: "full_stock_reconcile_schedules",
-                sql: "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
+            // The check gains the minute: added NOT VALID, then validated, so the table is not held under an exclusive lock
+            // while its rows are checked (the repo's NOT VALID + VALIDATE pattern, ScanFixesSchema).
+            migrationBuilder.Sql(AddCheck);
 
             migrationBuilder.Sql(InsertDefaults);
         }

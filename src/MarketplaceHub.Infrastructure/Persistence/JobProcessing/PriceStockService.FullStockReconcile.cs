@@ -106,6 +106,9 @@ internal sealed partial class PriceStockService
         var withPrice = run.PriceMode == FullStockReconcilePolicy.StockPriceMode;
         var holdPrice = !withPrice && StockResendPolicy.HoldsPriceInRequest(platformCode);
         var heldPrices = withPrice ? FullStockReconcileRuns.HeldPrices(run).ToHashSet() : [];
+        // A scheduled run with prices keeps checking them at send time; PTT AVM holds whole products.
+        var guarded = withPrice && run.Trigger == FullStockReconcilePolicy.ScheduledTrigger;
+        var ptt = FullStockReconcileRuns.IsPttAvm(platformCode);
         if (run.Cursor < units.Count)
         {
             // The answer is recorded above; the next batch keeps its gap and lets the connection's normal work go first.
@@ -128,19 +131,37 @@ internal sealed partial class PriceStockService
         {
             var cursor = run.Cursor;
             var batch = units.Skip(cursor).Take(Math.Max(1, run.BatchSize)).ToList();
-            var variantIds = batch.SelectMany(unit => unit).Distinct().ToArray();
-            var composer = new PriceInventoryComposer(db);
+            var allVariants = batch.SelectMany(unit => unit).Distinct().ToArray();
+            // PTT AVM: a held product stays out of a scheduled run entirely (no stock without its price there).
+            var variantIds = ptt && heldPrices.Count > 0 ? batch.Where(unit => !unit.Any(heldPrices.Contains)).SelectMany(unit => unit).Distinct().ToArray() : allVariants;
             // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
-            var held = heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
-            var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held);
+            var held = ptt || heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
+            var composer = new PriceInventoryComposer(db);
+            var build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held);
+            // A scheduled run checks the batch's prices again now (a price edited while the run goes cannot slip past the bound).
+            if (guarded && build is { Succeeded: true } && build.Value!.Lines.Count > 0)
+            {
+                var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, build.Value.Lines, configuration, cancellationToken);
+                if (held is not null) bad.ExceptWith(held);
+                if (bad.Count > 0)
+                {
+                    var newlyHeld = ptt ? FullStockReconcileRuns.WholeUnits(bad, batch) : bad;
+                    FullStockReconcileRuns.AddHeld(run, newlyHeld, FullStockReconcilePolicy.GuardHeld);
+                    heldPrices.UnionWith(newlyHeld);
+                    if (ptt) variantIds = variantIds.Where(variant => !heldPrices.Contains(variant)).ToArray();
+                    else held = variantIds.Where(heldPrices.Contains).ToArray();
+                    composer = new PriceInventoryComposer(db);
+                    build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held);
+                }
+            }
             foreach (var invalid in composer.InvalidOffers)
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
-            run.Cursor += batch.Count; run.ProcessedCount += variantIds.Length; run.UpdatedAt = now; run.Version++;
-            if (!build.Succeeded || build.Value!.Lines.Count == 0) continue;
+            run.Cursor += batch.Count; run.ProcessedCount += allVariants.Length; run.UpdatedAt = now; run.Version++;
+            if (build is null || !build.Succeeded || build.Value!.Lines.Count == 0) continue;
             var draft = build.Value;
             var id = Guid.CreateVersion7();
             var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null,
-                Automatic: true, Trigger: PriceStockSendTriggers.FullReconcile, HoldPrice: holdPrice, ResendVariantIds: variantIds, ResendRideAlong: true, ResendPrice: withPrice, PriceHeldVariantIds: held is { Length: > 0 } ? held : null));
+                Automatic: true, Trigger: PriceStockSendTriggers.FullReconcile, HoldPrice: holdPrice, ResendVariantIds: variantIds, ResendRideAlong: true, ResendPrice: withPrice, PriceHeldVariantIds: held is { Length: > 0 } ? held : null, GuardPrices: guarded));
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, FullStockReconcilePolicy.BatchDedupKey(run.Id, cursor), correlationId, now)
             {
                 Id = id,

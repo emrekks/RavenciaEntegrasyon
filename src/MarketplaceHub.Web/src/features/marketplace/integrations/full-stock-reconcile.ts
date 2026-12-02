@@ -69,10 +69,12 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
   // A scheduled run holds prices: all of them when the guard tripped (the owner decides), first-ever ones every night until
   // the owner starts a run by hand (no bell; the row says how many wait).
-  if (run?.trigger === 'SCHEDULED' && (run.priceHeld ?? 0) > 0 && run.priceHeldReason === 'PRICE_GUARD')
-    return { ...base, label: 'Fiyatlar Bekletildi', glyph: 'partial', issue: true, lastSuccessAt, detail: 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
-  const heldFirst = run?.trigger === 'SCHEDULED' && run.priceHeldReason === 'FIRST_PRICE' ? run.priceHeld ?? 0 : 0
-  if (heldFirst > 0) return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', waiting: true, detail: `${count(heldFirst)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
+  // PTT AVM takes no stock without its price: there a held product was not sent at all.
+  const ptt = item.platformCode === 'PTTAVM'
+  const held = run?.trigger === 'SCHEDULED' ? run.priceHeld ?? 0 : 0
+  if (held > 0 && run?.priceHeldReason === 'PRICE_GUARD')
+    return { ...base, label: 'Fiyatlar Bekletildi', glyph: 'partial', issue: true, lastSuccessAt, detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
+  if (held > 0 && run?.priceHeldReason === 'FIRST_PRICE') return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', waiting: true, detail: ptt ? `${count(held)} teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
   if (!lastSuccessAt) return { ...base, label: 'İlk Çalışma Bekleniyor', waiting: true, detail: 'İlk çalışma zamanlamadaki saatte.' }
   const period = (schedule.frequency === 'WEEKLY' ? 7 * 24 : 24) * 3_600_000
   if (now - Date.parse(lastSuccessAt) > period + 3 * 3_600_000) return { ...base, label: 'Gecikiyor', glyph: 'partial', issue: true, detail: 'Son başarılı çalışma beklenenden eski.' }

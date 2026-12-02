@@ -138,6 +138,15 @@ public static class FullStockReconcilePolicy
     // sends every stock and holds every price (PRICE_GUARD).
     public const string FirstPriceHeld = "FIRST_PRICE";
     public const string GuardHeld = "PRICE_GUARD";
+    // PTT AVM: products held out of a scheduled run (a first-ever price or one beyond the bound); one notice per held set.
+    public static string PttHeldKey(Guid connectionId, IEnumerable<Guid> variantIds)
+    {
+        var joined = string.Join(",", variantIds.Order().Select(id => id.ToString("N")));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(joined)))[..16];
+        return $"{NoticeKeyPrefix}{connectionId:N}:ptt-held:{hash}";
+    }
+    public static string PttHeldMessage(string store, int variants) =>
+        $"{store}: {Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi. Onaylamak için özeti görüp elle başlatın.";
     public static string FirstPriceHeldText(int count) => $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor.";
     public const string PriceGuardTitle = "Tam Stok ve Fiyat Uzlaştırma Onay Bekliyor";
     public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";

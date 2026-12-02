@@ -159,7 +159,7 @@ internal static class FullStockReconcileRuns
                             join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                             join product in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }
                             where offer.TenantId == tenantId && offer.ConnectionId == connection.Id && offer.Status == "ACTIVE"
-                            select new { offer.VariantId, variant.Sku, variant.ModelCode, Draft = product.Status == ProductStatus.Draft, offer.SafetyStock, offer.LastSentQuantity, offer.LastSentAt, offer.LastSentSalePrice })
+                            select new { offer.VariantId, variant.Sku, variant.ModelCode, Draft = product.Status == ProductStatus.Draft, offer.SafetyStock, offer.LastSentQuantity, offer.LastSentAt, offer.LastSentSalePrice, offer.LastSentCode })
             .ToListAsync(cancellationToken);
         var byVariant = offers.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
         var onlySet = only?.ToHashSet();
@@ -188,7 +188,7 @@ internal static class FullStockReconcileRuns
         var planned = lines.Values.Select(line =>
         {
             var offer = byVariant[line.VariantId];
-            return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock, line.Quantity, offer.LastSentQuantity, offer.LastSentAt, line.PriceOmitted ? null : line.SalePrice, offer.LastSentSalePrice);
+            return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock, line.Quantity, offer.LastSentQuantity, offer.LastSentAt, line.PriceOmitted ? null : line.SalePrice, ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode));
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units
         // holding a zero-stock offer go first (the oversell risk), then by code.
@@ -259,13 +259,73 @@ internal static class FullStockReconcileRuns
     // The owner's nightly rule (2 Dec 2026): a scheduled run never sends a first-ever price by itself. Variants whose price the
     // marketplace never confirmed go stock only; when the known changes trip the guard, every price is held and every stock
     // goes. PTT AVM takes no stock without its price, so its rule is unchanged there.
+    // The price the marketplace confirmed for the offer: its last sent values while they name the same code (the send log's
+    // "previous" rule, PriceStockSendLogPolicy.Row); another code's price says nothing of this one. Null: not known.
+    internal static decimal? ConfirmedPrice(string? lastSentCode, decimal? lastSentSalePrice, string barcode) =>
+        lastSentCode is not null && string.Equals(lastSentCode, barcode, StringComparison.Ordinal) ? lastSentSalePrice : null;
+
+    internal static bool IsPttAvm(string platformCode) => string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+
+    // PTT AVM takes no stock without its price, so a held price cannot go stock only there: the whole product (the unit)
+    // holding such a variant is left out of the scheduled run (neither stock nor price) and waits for the owner.
+    internal static IReadOnlyCollection<Guid> WholeUnits(IEnumerable<Guid> variantIds, IReadOnlyList<IReadOnlyList<Guid>> units)
+    {
+        var bad = variantIds.ToHashSet();
+        return units.Where(unit => unit.Any(bad.Contains)).SelectMany(unit => unit).Distinct().ToList();
+    }
+
     internal static (IReadOnlyCollection<Guid> Held, string? Reason, bool GuardTripped) ScheduledPriceHolds(Plan plan, string platformCode, IConfiguration configuration)
     {
-        if (string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase)) return ([], null, false);
-        if (FullStockReconcilePolicy.PriceGuardTrips(plan.PriceChanges, plan.PriceChangeLargestShare, ScheduledPriceChangeLimit(configuration), ScheduledPriceChangeMaxShare(configuration)))
+        var maxShare = ScheduledPriceChangeMaxShare(configuration);
+        var tripped = FullStockReconcilePolicy.PriceGuardTrips(plan.PriceChanges, plan.PriceChangeLargestShare, ScheduledPriceChangeLimit(configuration), maxShare);
+        if (IsPttAvm(platformCode))
+        {
+            // Per product: one that holds a first-ever price, a change beyond the share or, when the count trips, any change.
+            var bad = plan.Lines.Where(line => line.SalePrice is not null && (line.PreviousSalePrice is null || line.PriceChangeShare > maxShare || tripped && line.PriceChange is not null)).Select(line => line.VariantId);
+            var held = WholeUnits(bad, plan.Units);
+            return (held, held.Count == 0 ? null : tripped ? FullStockReconcilePolicy.GuardHeld : FullStockReconcilePolicy.FirstPriceHeld, tripped);
+        }
+        if (tripped)
             return (plan.Lines.Where(line => line.SalePrice is not null).Select(line => line.VariantId).Distinct().ToList(), FullStockReconcilePolicy.GuardHeld, true);
         var firstEver = plan.Lines.Where(line => line.SalePrice is not null && line.PreviousSalePrice is null).Select(line => line.VariantId).Distinct().ToList();
         return (firstEver, firstEver.Count > 0 ? FullStockReconcilePolicy.FirstPriceHeld : null, false);
+    }
+
+    // At send time (a scheduled run): the batch's priced lines checked again against the confirmed prices, so a price edited
+    // while the run goes cannot slip past the bound: a first-ever price or a change beyond the share, and every change when the
+    // batch holds more than the limit. Returns the variants whose price must be held (PTT AVM: whose product stays out).
+    internal static async Task<HashSet<Guid>> ScheduledViolationsAsync(AppDbContext db, Guid tenantId, IReadOnlyList<PriceInventoryPushLine> lines, IConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var priced = lines.Where(line => !line.PriceOmitted).ToList();
+        var offerIds = priced.Select(line => line.OfferId).Distinct().ToArray();
+        var confirmed = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && offerIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.LastSentCode, x.LastSentSalePrice }).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var maxShare = (decimal)ScheduledPriceChangeMaxShare(configuration);
+        var bad = new HashSet<Guid>();
+        var changed = new List<Guid>();
+        foreach (var line in priced)
+        {
+            var offer = confirmed.GetValueOrDefault(line.OfferId);
+            var previous = offer is null ? null : ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode);
+            if (previous is not { } before) { bad.Add(line.VariantId); continue; }
+            if (before == line.SalePrice) continue;
+            changed.Add(line.VariantId);
+            if (before <= 0 || Math.Abs(line.SalePrice - before) / before > maxShare) bad.Add(line.VariantId);
+        }
+        if (changed.Count > ScheduledPriceChangeLimit(configuration)) bad.UnionWith(changed);
+        return bad;
+    }
+
+    // Adds held variants to a run (its count on the flow row); the first reason stays unless the guard now holds them.
+    internal static void AddHeld(FullStockReconcileRun run, IEnumerable<Guid> variantIds, string reason)
+    {
+        var held = HeldPrices(run).ToHashSet();
+        var before = held.Count;
+        held.UnionWith(variantIds);
+        if (held.Count == before) return;
+        run.PriceHeldJson = JsonSerializer.Serialize(held.Order().ToList());
+        run.PriceHeldCount = held.Count;
+        run.PriceHeldReason = run.PriceHeldReason == FullStockReconcilePolicy.GuardHeld ? run.PriceHeldReason : reason;
     }
 
     internal static IReadOnlyList<IReadOnlyList<Guid>> Units(FullStockReconcileRun run) =>
@@ -394,6 +454,10 @@ internal static class FullStockReconcileRuns
                     if (tripped)
                         await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.PriceGuardKey(connection.Id, slot), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
                             FullStockReconcilePolicy.PriceGuardMessage(connection.DisplayName, plan.PriceChanges, plan.PriceChangeLargestShare), now, cancellationToken);
+                    // PTT AVM leaves held products out entirely: one notice for the same held set, not one every night.
+                    else if (IsPttAvm(connection.PlatformCode) && held.Count > 0)
+                        await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.PttHeldKey(connection.Id, held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
+                            FullStockReconcilePolicy.PttHeldMessage(connection.DisplayName, held.Count), now, cancellationToken);
                     var run = NewRun(schedule.TenantId, connection.Id, plan, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHHmm}", BatchSize(configuration, connection.PlatformCode), now,
                         heldPrices: held, heldReason: heldReason);
                     db.FullStockReconcileRuns.Add(run);
@@ -462,8 +526,23 @@ internal static class FullStockReconcileRuns
         if (!Platforms.Contains(platformCode.ToUpperInvariant())) return;
         if (db.FullStockReconcileSchedules.Local.Any(x => x.TenantId == tenantId && x.ConnectionId == connectionId)) return;
         if (await db.FullStockReconcileSchedules.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken)) return;
+        // A STAGE or test connection gets no default (Shopify keeps no environment of its own).
+        var environment = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.Environment).SingleOrDefaultAsync(cancellationToken);
+        if (environment != "PRODUCTION" && !string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)) return;
         var (hour, minute) = FullStockReconcilePolicy.DefaultTime(platformCode);
-        db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, Frequency = FullStockReconcilePolicy.Daily, Hour = hour, Minute = minute, DayOfWeek = 1, UpdatedAt = now });
+        // Never the slot that already passed today: it counts as used, the first run comes at the next slot.
+        db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            Frequency = FullStockReconcilePolicy.Daily,
+            Hour = hour,
+            Minute = minute,
+            DayOfWeek = 1,
+            UpdatedAt = now,
+            LastStartedAt = FullStockReconcilePolicy.DueSlot(FullStockReconcilePolicy.Daily, hour, 1, null, now, minute)
+        });
     }
 
     // One shared bell notice ("job-alert:" key, listed with the job alerts), written once per key.

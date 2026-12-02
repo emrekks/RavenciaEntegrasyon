@@ -68,6 +68,8 @@ describe('full stock flow row state', () => {
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
     expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', waiting: true, issue: false, detail: '209 teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.' })
     expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyatlar Bekletildi', issue: true })
+    // PttAVM takes no stock without its price: a held product was not sent at all.
+    expect(fullStockFlow({ ...base, platformCode: 'PTTAVM', run: { ...done, priceHeld: 12, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', detail: '12 teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.' })
   })
 })
 

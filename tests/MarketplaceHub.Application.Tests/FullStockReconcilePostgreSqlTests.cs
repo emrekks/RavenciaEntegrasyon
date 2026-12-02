@@ -937,4 +937,151 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             Assert.Equal(FullStockReconcilePolicy.Off, (await db.FullStockReconcileSchedules.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id)).Frequency);
         }
     }
+
+    // ---- Review of 2 Dec 2026: PTT AVM per product, prices checked again at send time, no surprise first run ----
+
+    private async Task ConfirmPricesAsync(Seed seed, Guid connectionId, Dictionary<string, decimal?> confirmed)
+    {
+        await using var db = fixture.CreateContext();
+        foreach (var (key, price) in confirmed)
+        {
+            var barcode = await db.ProductVariants.Where(x => x.Id == seed.Variants[key]).Select(x => x.Barcode).SingleAsync();
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == connectionId && x.VariantId == seed.Variants[key])
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSentCode, price == null ? null : barcode).SetProperty(x => x.LastSentSalePrice, price));
+        }
+    }
+
+    // Card B as a PTT AVM product of its own (the seed links both cards to one model code).
+    private async Task SplitPttProductsAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        await db.MarketplaceProductLinks.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ProductId == seed.CardB).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ExternalCode, "FSR002"));
+        await db.ProductVariants.Where(x => x.TenantId == seed.Run.Tenant.Id && x.ProductId == seed.CardB).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ModelCode, "FSR002"));
+    }
+
+    private async Task AddDailyScheduleAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = FullStockReconcilePolicy.Daily, Hour = 11, DayOfWeek = 1, UpdatedAt = Start });
+        await db.SaveChangesAsync();
+    }
+
+    private async Task<HashSet<Guid>> BatchVariantsAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext();
+        var payloads = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync).Select(x => x.PayloadJson).ToListAsync();
+        return payloads.SelectMany(json => JsonSerializer.Deserialize<PriceInventoryJobPayload>(json)!.Lines.Select(line => line.VariantId)).ToHashSet();
+    }
+
+    // PTT AVM takes no stock without its price: a product holding a first-ever price is left out of the nightly run entirely
+    // (neither stock nor price), a product with known, unchanged prices goes; one notice for the held set, not every night.
+    [PostgreSqlFact]
+    public async Task ScheduledPttAvm_LeavesOutAProductWithAFirstEverPrice_SendsTheCleanOne_AndNotifiesOnce()
+    {
+        var seed = await SeedAsync("PTTAVM");
+        await SplitPttProductsAsync(seed);
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = null });
+        await AddDailyScheduleAsync(seed);
+        await SweepAsync();
+        var port = new Scripted().Port("PTTAVM");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        var sent = await BatchVariantsAsync(seed);
+        Assert.Equal(new[] { seed.Variants["A-S"], seed.Variants["A-M"] }.Order(), sent.Order());
+        await using (var check = fixture.CreateContext())
+        {
+            var run = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+            Assert.Equal((1, FullStockReconcilePolicy.FirstPriceHeld), (run.PriceHeldCount, run.PriceHeldReason));
+            Assert.Equal(1, await check.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.Contains(":ptt-held:")));
+        }
+        // The next night holds the same product: no second notice.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Completed));
+            await db.IntegrationJobs.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Succeeded));
+        }
+        await SweepAsync(Start.AddDays(1).AddMinutes(1));
+        await using (var check = fixture.CreateContext())
+        {
+            Assert.Equal(2, await check.FullStockReconcileRuns.CountAsync(x => x.TenantId == seed.Run.Tenant.Id));
+            Assert.Equal(1, await check.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.Contains(":ptt-held:")));
+        }
+    }
+
+    // PTT AVM: a product whose known price changes beyond the bound stays out too; the clean product goes.
+    [PostgreSqlFact]
+    public async Task ScheduledPttAvm_LeavesOutAProductBeyondTheBound_SendsTheCleanOne()
+    {
+        var seed = await SeedAsync("PTTAVM");
+        await SplitPttProductsAsync(seed);
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 300m, ["A-M"] = 300m, ["B-S"] = 500m });
+        await AddDailyScheduleAsync(seed);
+        await SweepAsync();
+        var port = new Scripted().Port("PTTAVM");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        Assert.Equal([seed.Variants["B-S"]], (await BatchVariantsAsync(seed)).ToArray());
+        await using var check = fixture.CreateContext();
+        var run = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+        Assert.Equal((2, FullStockReconcilePolicy.GuardHeld), (run.PriceHeldCount, run.PriceHeldReason));
+    }
+
+    // A price edited while a scheduled run goes is checked at send time: beyond the bound, its price is held (stock only).
+    [PostgreSqlFact]
+    public async Task ScheduledRun_ChecksPricesAgainAtSendTime()
+    {
+        var seed = await SeedAsync();
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, new() { ["A-S"] = 500m, ["A-M"] = 500m, ["B-S"] = 500m });
+        await AddDailyScheduleAsync(seed);
+        await SweepAsync();
+        await using (var db = fixture.CreateContext())
+        {
+            var run = await db.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+            Assert.Equal(0, run.PriceHeldCount);
+            // After the start, the panel price of A-M goes to 900 (80 % up).
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["A-M"]).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 900m).SetProperty(x => x.ListPrice, 1000m).SetProperty(x => x.PriceVersion, 2L));
+        }
+        var port = new Scripted().Port("TRENDYOL");
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "s1"))!.ErrorCode);
+        await using var check = fixture.CreateContext();
+        var lines = JsonSerializer.Deserialize<PriceInventoryJobPayload>((await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync)).PayloadJson)!.Lines.ToDictionary(x => x.VariantId);
+        Assert.True(lines[seed.Variants["A-M"]].PriceOmitted && !lines[seed.Variants["A-M"]].QuantityOmitted);
+        Assert.False(lines[seed.Variants["B-S"]].PriceOmitted);
+        var after = await check.FullStockReconcileRuns.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id);
+        Assert.Equal((1, FullStockReconcilePolicy.GuardHeld), (after.PriceHeldCount, after.PriceHeldReason));
+    }
+
+    // No surprise first run: a default given within the slot's grace (writes switched on at 02:30 for the 01:55 slot) does
+    // not start tonight; the next day's slot does.
+    [PostgreSqlFact]
+    public async Task DefaultSchedule_GivenAfterTodaysSlot_FirstRunsAtTheNextSlot()
+    {
+        var seed = await SeedAsync("PAZARAMA");
+        var at = new DateTimeOffset(2030, 1, 1, 23, 30, 0, TimeSpan.Zero); // 02:30 Istanbul, 2 Jan
+        await using (var db = fixture.CreateContext())
+        {
+            await FullStockReconcileRuns.EnsureDefaultScheduleAsync(db, seed.Run.Tenant.Id, seed.Run.Connection.Id, "PAZARAMA", at, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        await SweepAsync(at.AddMinutes(1));
+        await using (var check = fixture.CreateContext())
+            Assert.False(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
+        await SweepAsync(new DateTimeOffset(2030, 1, 2, 22, 56, 0, TimeSpan.Zero)); // 01:56 Istanbul, 3 Jan
+        await using (var check = fixture.CreateContext())
+            Assert.True(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger));
+    }
+
+    // The same when the owner switches a schedule on after today's slot (minute included): never that slot.
+    [PostgreSqlFact]
+    public async Task SwitchingOnAfterTodaysSlot_NeverFiresThatSlot()
+    {
+        var seed = await SeedAsync();
+        await using (var db = fixture.CreateContext())
+        {
+            // Start is 12:00 Istanbul; the slot 11:40 passed twenty minutes ago.
+            var saved = await Service(db).SetScheduleAsync(seed.Run.Tenant.Id, null, seed.Run.Connection.Id, new(FullStockReconcilePolicy.Daily, 11, 1, 40), CancellationToken.None);
+            Assert.True(saved.Succeeded, saved.Error?.Message);
+        }
+        await SweepAsync();
+        await using var check = fixture.CreateContext();
+        Assert.False(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
+    }
 }
