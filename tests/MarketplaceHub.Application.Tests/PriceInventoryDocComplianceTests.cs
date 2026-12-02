@@ -142,6 +142,49 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.Equal(("NEW-BARCODE", 3m, (decimal?)null, (decimal?)null), (offer.LastSentCode, offer.LastSentQuantity, offer.LastSentSalePrice, offer.LastSentListPrice));
     }
 
+    // FS-1 (scan of 2 Dec 2026): Trendyol confirmed 5 (projection 1); 6 goes out (projection 2) and waits for its answer;
+    // the stock is back at 5 (projection 3), which equals the confirmed value, so the dispatch settles projection 3 without
+    // a request. The late answer of the 6 must leave the 5 to be sent, not a mark saying projection 3 is on Trendyol.
+    [Fact]
+    public void Trendyol_AStaleStockAnswerAfterASettledEqualValue_LeavesTheCurrentStockToSend()
+    {
+        var offer = Offer(lastPriceHash: PriceHash);
+        var inFlight = Line(quantity: 6, priceOmitted: true);
+        Assert.False(PriceInventorySendPolicy.TrendyolFields(offer, Barcode, 5, 120m, 150m, PriceHash, 3).Any);
+        offer.LastStockProjectionVersion = 3;
+
+        PriceInventorySendPolicy.RecordSentSuperseded(offer, inFlight, PriceInventorySendPolicy.StockCurrent(inFlight, 3, 0m), true, DateTimeOffset.UtcNow);
+
+        Assert.Equal(6m, offer.LastSentQuantity);
+        Assert.True(PriceInventorySendPolicy.TrendyolFields(offer, Barcode, 5, 120m, 150m, PriceHash, 3).Quantity);
+    }
+
+    // The same race for the price: 110 in flight, the price back at 120 (the confirmed one) settled without a request.
+    [Fact]
+    public void Trendyol_AStalePriceAnswerAfterASettledEqualValue_LeavesTheCurrentPriceToSend()
+    {
+        var offer = Offer(lastProjection: 2);
+        var inFlight = Line(sale: 110m, quantityOmitted: true);
+        Assert.False(PriceInventorySendPolicy.TrendyolFields(offer, Barcode, 5, 120m, 150m, "PRICE-V3", 2).Any);
+        offer.LastPriceHash = "PRICE-V3";
+
+        PriceInventorySendPolicy.RecordSentSuperseded(offer, inFlight, true, false, DateTimeOffset.UtcNow);
+
+        Assert.Equal(110m, offer.LastSentSalePrice);
+        Assert.True(PriceInventorySendPolicy.TrendyolFields(offer, Barcode, 5, 120m, 150m, "PRICE-V3", 2).Price);
+    }
+
+    // A stale line that carried the value already confirmed changes nothing Trendyol holds: the marks stay.
+    [Fact]
+    public void Trendyol_AStaleAnswerOfTheConfirmedValue_KeepsTheMarks()
+    {
+        var offer = Offer(lastPriceHash: "PRICE-V3", lastProjection: 3);
+
+        PriceInventorySendPolicy.RecordSentSuperseded(offer, Line(), false, false, DateTimeOffset.UtcNow);
+
+        Assert.Equal(("PRICE-V3", (long?)3), (offer.LastPriceHash, offer.LastStockProjectionVersion));
+    }
+
     // Rule 1/5: a repeat refusal means "already held" only for the values last confirmed under the same code.
     [Fact]
     public void MatchesLastSent_ComparesOnlyTheFieldsSent()

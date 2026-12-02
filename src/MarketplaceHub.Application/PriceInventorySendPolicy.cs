@@ -91,6 +91,21 @@ public static class PriceInventorySendPolicy
         offer.LastSentAt = sentAt.ToUniversalTime();
     }
 
+    // A Trendyol line taken after its stock or price moved on (scan of 2 Dec 2026, FS-1). While it waited for its answer a
+    // newer version may have been settled without a request because its value equalled the one confirmed before this line
+    // (TrendyolFields; 5 → 6 in flight → 5). Trendyol now holds what this line carried, so a field whose carried value is not
+    // the one confirmed before is marked as not sent: the stock mark is cleared and the price mark names this line's price,
+    // and the next send compares the current value with what Trendyol holds instead of keeping the stale one.
+    public static void RecordSentSuperseded(ChannelOffer offer, PriceInventoryPushLine line, bool stockCurrent, bool priceCurrent, DateTimeOffset sentAt)
+    {
+        var sameCode = offer.LastSentCode is not null && string.Equals(offer.LastSentCode, line.Barcode, StringComparison.Ordinal);
+        var quantityMoved = !stockCurrent && !line.QuantityOmitted && !line.StockHeld && !(sameCode && offer.LastSentQuantity == line.Quantity);
+        var priceMoved = !priceCurrent && !line.PriceOmitted && !line.PriceHeld && !(sameCode && offer.LastSentSalePrice == line.SalePrice && offer.LastSentListPrice == line.ListPrice);
+        RecordSent(offer, line, sentAt);
+        if (quantityMoved) offer.LastStockProjectionVersion = null;
+        if (priceMoved) offer.LastPriceHash = line.PriceHash;
+    }
+
     // Whether a polled line's stock still is the offer's current one: the same stock projection and, when the line names
     // it, the same safety stock (a safety stock edit clears the stock mark; the answer of an older send must not set it
     // back). A line queued before lines carried the safety stock is judged by the projection alone.

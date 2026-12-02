@@ -384,7 +384,10 @@ internal sealed partial class PriceStockService(
                 // A part held back by the user's pick was not sent: its mark stays, so a later send still carries it.
                 if (priceCurrent && !line.PriceHeld) offer.LastPriceHash = line.PriceHash;
                 if (stockCurrent && !line.StockHeld) offer.LastStockProjectionVersion = line.ProjectionVersion;
-                PriceInventorySendPolicy.RecordSent(offer, line, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+                // Trendyol settles a value equal to the confirmed one without a request, so a stale line taken here may leave
+                // a newer mark naming a value Trendyol does not hold (FS-1); its mark is set back.
+                if (isTrendyol) PriceInventorySendPolicy.RecordSentSuperseded(offer, line, stockCurrent, priceCurrent, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+                else PriceInventorySendPolicy.RecordSent(offer, line, payload.SubmittedAt ?? timeProvider.GetUtcNow());
                 offer.Version++; success++;
                 // Trendyol took a price for the row: a refused price it held back before (TrendyolPriceRefusal) is no
                 // longer the case, so the row goes with its price again. A stock-only line says nothing of the price.
