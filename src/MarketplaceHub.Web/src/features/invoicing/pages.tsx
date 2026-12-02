@@ -251,7 +251,7 @@ function InvoiceDetailLineImage({ url, title }: { url: string; title: string }) 
   </>
 }
 
-function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, canRefreshInvoiceStatus, invoiceStatusRefreshing, deliverySending, deliveryPending, returnMovePending, onCreateInvoice, onRetryDelivery, onSyncOrder, onRefreshInvoiceStatus, onReturnMove, onConfirmNoRemoteInvoice, onReplaceCancelledInvoice, onConfirmDelivered, onAddManualInvoice, onSendManualInvoice, onMarkReviewed, onClearReviewMark }: {
+function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, canRefreshInvoiceStatus, invoiceStatusRefreshing, retryDeliveryPending, deliverySending, deliveryPending, returnMovePending, onCreateInvoice, onRetryDelivery, onSyncOrder, onRefreshInvoiceStatus, onReturnMove, onConfirmNoRemoteInvoice, onReplaceCancelledInvoice, onConfirmDelivered, onAddManualInvoice, onSendManualInvoice, onMarkReviewed, onClearReviewMark }: {
   item: InvoiceWorkspace
   // İncelenecekler: the owner's "Çözüldü Olarak İşaretle" (a mark only) and its undo.
   onMarkReviewed: () => void
@@ -260,6 +260,8 @@ function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, can
   canSyncOrder: boolean
   canRefreshInvoiceStatus: boolean
   invoiceStatusRefreshing: boolean
+  // This row's confirmed Tekrar Gönder is on its way: a second one would queue a second delivery beside it.
+  retryDeliveryPending: boolean
   // This row's manual delivery request is on its way (Kuyruğa Alınıyor…); deliveryPending also covers a queued one.
   deliverySending: boolean
   deliveryPending: boolean
@@ -340,7 +342,7 @@ function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, can
       <span>İşlemler</span><UiIcon name="chevronDown" />
     </button>
     {open && createPortal(<div ref={menuRef} className="invoice-reference-actions-popover" role="menu" aria-label={`${displayInvoiceOrderNumber(item.orderNumber)} sipariş işlemleri`} style={{ left: position.left, top: position.top, minWidth: position.minWidth || undefined }}>
-      <button type="button" role="menuitem" disabled={!invoiceActionAvailable || canRetryDelivery && !canSend} title={!invoiceActionAvailable ? 'Bu sipariş için fatura oluşturma şu anda uygun değil.' : canRetryDelivery && !canSend ? invoiceSendDeniedReason : undefined} onClick={() => { setOpen(false); if (canRetryDelivery) onRetryDelivery(); else onCreateInvoice() }}><UiIcon name="invoice" size={16} />{invoiceActionLabel}</button>
+      <button type="button" role="menuitem" disabled={!invoiceActionAvailable || canRetryDelivery && (!canSend || retryDeliveryPending)} title={!invoiceActionAvailable ? 'Bu sipariş için fatura oluşturma şu anda uygun değil.' : canRetryDelivery && !canSend ? invoiceSendDeniedReason : canRetryDelivery && retryDeliveryPending ? 'Yeniden gönderim başlatılıyor.' : undefined} onClick={() => { setOpen(false); if (canRetryDelivery) onRetryDelivery(); else onCreateInvoice() }}><UiIcon name="invoice" size={16} />{invoiceActionLabel}</button>
       {(item.movedToReturns || item.returnChip === 'TAM_IPTAL' || item.returnChip === 'KISMI_IPTAL') && <button type="button" role="menuitem" disabled={!canSend || returnMovePending} title={!canSend ? invoiceSendDeniedReason : item.movedToReturns ? 'Siparişi İadeler’den çıkarıp Fatura Bekliyor listesine geri alır.' : 'Faturası olmayan iade siparişini İadeler listesine taşır; fatura durumunu değiştirmez.'} onClick={() => { setOpen(false); onReturnMove(item.movedToReturns === true) }}><UiIcon name={item.movedToReturns ? 'undo' : 'returns'} size={16} />{item.movedToReturns ? 'Geri Al' : 'İadeler’e Taşı'}</button>}
       {item.platformCode !== 'SHOPIFY' && item.platformCode !== 'TRENDYOL' && <button type="button" role="menuitem" disabled={!canSyncOrder} title={!canSyncOrder ? 'Pazaryeri sipariş bilgileri bulunamadı veya bağlantı etkin değil.' : undefined} onClick={() => { setOpen(false); onSyncOrder() }}><UiIcon name="refresh" size={16} />Sipariş Durumunu Güncelle</button>}
       <button type="button" role="menuitem" disabled={!canRefreshInvoiceStatus || invoiceStatusRefreshing} title={handSetInvoiceStatusPlatforms.has(item.platformCode) ? 'Bu pazaryeri siparişteki faturayı bildirmez; fatura durumunu elle değiştirirsiniz. İptal edilen faturanın yerine yenisi için “Fatura Bekliyor”u seçin.' : canRefreshInvoiceStatus ? 'Fatura durumunu pazaryerinden yeniden okur; hiçbir şey göndermez.' : 'Pazaryeri bağlantısı etkin değil veya sipariş bilgileri eksik.'} onClick={() => { setOpen(false); onRefreshInvoiceStatus() }}><UiIcon name="refresh" size={16} />{invoiceStatusRefreshing ? 'Fatura Durumu Güncelleniyor…' : 'Fatura Durumu Güncelle'}</button>
@@ -702,6 +704,7 @@ export function InvoicesPage() {
               canSyncOrder={canSyncOrder(item)}
               canRefreshInvoiceStatus={handSetInvoiceStatusPlatforms.has(item.platformCode) || (canSyncOrder(item) && Boolean(item.allowedActions?.includes('CHECK_PLATFORM')))}
               invoiceStatusRefreshing={invoiceReconcile.isPending && invoiceReconcile.variables?.orderId === item.orderId}
+              retryDeliveryPending={deliveryRetry.isPending && deliveryRetry.variables?.orderId === item.orderId}
               deliverySending={manualInvoiceDelivery.isPending && manualInvoiceDelivery.variables?.orderId === item.orderId}
               deliveryPending={(manualInvoiceDelivery.isPending && manualInvoiceDelivery.variables?.orderId === item.orderId) || manualDeliveryQueued(item)}
               onCreateInvoice={() => openInvoicePreview([item])}

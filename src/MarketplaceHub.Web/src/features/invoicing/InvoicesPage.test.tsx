@@ -17,7 +17,7 @@ function pageOf(path: string) {
   return after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(params.get('limit') ?? 20) + 1 : 1
 }
 
-const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null }))
+const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[] }))
 
 vi.mock('../../shared/api', () => ({
   // polling reads go through hubPoll; the fixture answers them like any read
@@ -59,6 +59,12 @@ vi.mock('../../shared/api', () => ({
       return { jobId: 'invoice-check-job' }
     }
     if (path === '/jobs/invoice-check-job') return { job: { status: 'SUCCEEDED' } }
+    if (path.endsWith('/delivery-retry-jobs')) {
+      apiState.retryRequests.push(path)
+      if (apiState.holdDelivery) await apiState.holdDelivery
+      return { jobId: 'delivery-retry-job' }
+    }
+    if (path === '/jobs/delivery-retry-job') return { job: { status: 'PENDING' } }
     if (path === '/invoice-workspace/manual-documents/manual-doc-2/delivery-jobs') {
       apiState.deliveryKeys.push((init?.headers as Record<string, string>)['Idempotency-Key'])
       if (apiState.holdDelivery) await apiState.holdDelivery
@@ -99,6 +105,7 @@ beforeEach(async () => {
   apiState.totalPages = 1
   apiState.pageDelayMs = 0
   apiState.holdDelivery = null
+  apiState.retryRequests = []
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
@@ -545,6 +552,35 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(send[0].title).not.toBe('Fatura iletimi zaten sırada.')
     await act(async () => { release() })
     await settle()
+  })
+
+  it('keeps Tekrar Gönder shut on its row while the resend it confirmed is on its way', async () => {
+    const original = { ...invoiceFixtures[2] }
+    Object.assign(invoiceFixtures[2], { invoiceId: 'invoice-3', invoiceStatus: 'FATURA_PLATFORMA_AKTARILMADI', deliveryRetry: { state: 'MANUAL_ONLY', nextAttemptAt: null } })
+    try {
+      await act(async () => { await client.invalidateQueries() })
+      await settle()
+      let release: () => void = () => undefined
+      apiState.holdDelivery = new Promise<void>(resolve => { release = resolve })
+      const resendItem = async () => {
+        const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes('TY-1003'))!
+        act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        await settle()
+        return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Tekrar Gönder'))!
+      }
+      act(() => { void resendItem().then(item => item.click()) })
+      await settle()
+      await settle()
+      act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(item => item.textContent?.trim() === 'Tekrar Gönder')!.click())
+      await settle()
+      expect(apiState.retryRequests).toHaveLength(1)
+      expect((await resendItem()).disabled).toBe(true)
+      await act(async () => { release() })
+      await settle()
+    } finally {
+      Object.keys(invoiceFixtures[2]).forEach(key => { if (!(key in original)) delete (invoiceFixtures[2] as Record<string, unknown>)[key] })
+      Object.assign(invoiceFixtures[2], original)
+    }
   })
 
   it('opens manual invoice upload from the row actions menu without sending it', async () => {
