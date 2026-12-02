@@ -621,9 +621,79 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: npm run check:bundle
 
+      - name: Check the bundle holds no test code
+        working-directory: src/MarketplaceHub.Web
+        run: npm run check:no-test-code
+
       - name: Audit npm dependencies
         working-directory: src/MarketplaceHub.Web
         run: npm audit --omit=dev --audit-level=high
+
+  # Layout smoke (tests/visual/smoke.mjs) in report mode: its findings are listed in the run and the .out folder is kept as an
+  # artifact, but they stop nothing. Not in the gate's needs and continue-on-error, so a finding or a Chromium problem never
+  # blocks a deploy. It becomes a gate once the findings are cleared.
+  ui-layout:
+    needs: plan
+    if: needs.plan.outputs.frontend_needed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.18.1
+          cache: npm
+          cache-dependency-path: src/MarketplaceHub.Web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: src/MarketplaceHub.Web
+        run: npm ci --ignore-scripts
+
+      - name: Read Playwright version
+        id: playwright
+        working-directory: src/MarketplaceHub.Web
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Chromium cache
+        id: chromium-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # A cache hit has the browser already; the system libraries are not cached, so they are installed either way.
+      - name: Install Chromium
+        working-directory: src/MarketplaceHub.Web
+        run: |
+          if [[ "${{ steps.chromium-cache.outputs.cache-hit }}" == "true" ]]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      - name: Build frontend
+        working-directory: src/MarketplaceHub.Web
+        run: npx vite build --logLevel warn
+
+      - name: Layout smoke
+        working-directory: src/MarketplaceHub.Web
+        run: |
+          set -o pipefail
+          mkdir -p tests/visual/.out
+          node tests/visual/smoke.mjs 2>&1 | tee tests/visual/.out/smoke.log
+
+      - name: Upload layout output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-layout-out
+          path: src/MarketplaceHub.Web/tests/visual/.out
+          retention-days: 7
+          if-no-files-found: ignore
 
   # Single required result for the Deploy workflow: skipped jobs count as passed,
   # failed or cancelled ones do not. Markers are written only for content that passed.
