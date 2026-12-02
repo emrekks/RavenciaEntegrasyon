@@ -345,7 +345,7 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
 
         await using (var db = fixture.CreateContext())
             await Assert.ThrowsAsync<InvalidOperationException>(() => FullStockReconcileRuns.SweepAsync(db, SweepConfiguration(), Start.AddMinutes(1), CancellationToken.None,
-                (schedule, _) => schedule.Id == failing ? throw new InvalidOperationException("plan failed") : Task.CompletedTask));
+                new FullStockReconcileRuns.SweepFaults(BeforeStart: (schedule, _) => schedule.Id == failing ? throw new InvalidOperationException("plan failed") : Task.CompletedTask)));
 
         await using var check = fixture.CreateContext();
         Assert.True(await check.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ConnectionId == seed.Extra["N11"]));
@@ -353,6 +353,35 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         var failed = await check.FullStockReconcileSchedules.AsNoTracking().SingleAsync(x => x.Id == failing);
         Assert.Null(failed.LastStartedAt);
         Assert.StartsWith("Başlatılamadı", failed.LastSkipReason, StringComparison.Ordinal);
+    }
+
+    // Review of WA-3: a run whose watch fails does not leave the runs after it half-handled. Their connections are no
+    // longer eligible; each is cancelled with its state saved, not only its waiting round.
+    [PostgreSqlFact]
+    public async Task ARunWhoseWatchFails_LeavesTheNextRunsCancelledInFull()
+    {
+        var seed = await SeedAsync("TRENDYOL", false, ("N11", "ACTIVE", true), ("HEPSIBURADA", "ACTIVE", true));
+        var connections = new[] { seed.Run.Connection.Id, seed.Extra["N11"], seed.Extra["HEPSIBURADA"] };
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(3, (await Service(db).StartAsync(seed.Run.Tenant.Id, null, new(connections), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None)).Value!.Runs.Count);
+        List<Guid> runIds;
+        await using (var db = fixture.CreateContext())
+        {
+            runIds = await db.FullStockReconcileRuns.Where(x => x.TenantId == seed.Run.Tenant.Id).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync();
+            await db.PlatformConnections.Where(x => connections.Contains(x.Id)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SettingsJson, "{\"ExternalWritesEnabled\":false}"));
+        }
+
+        await using (var db = fixture.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() => FullStockReconcileRuns.SweepAsync(db, SweepConfiguration(), Start.AddMinutes(1), CancellationToken.None,
+                new FullStockReconcileRuns.SweepFaults(BeforeWatch: (runId, _) => runId == runIds[0] ? throw new InvalidOperationException("watch failed") : Task.CompletedTask)));
+
+        foreach (var runId in runIds.Skip(1))
+        {
+            var run = await RunRowAsync(runId);
+            Assert.Equal(FullStockReconcilePolicy.Cancelled, run.Status);
+            Assert.Null(run.CurrentJobId);
+        }
+        Assert.Equal(FullStockReconcilePolicy.Running, (await RunRowAsync(runIds[0])).Status);
     }
 
     // Switching the schedule on does not fire a slot that has already passed today.

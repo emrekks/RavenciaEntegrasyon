@@ -573,8 +573,16 @@ internal static class FullStockReconcileRuns
     // WA-3 (scan of 2 Dec 2026): one schedule or run that fails no longer ends the pass. Each is tried on its own; a schedule
     // that could not start says why on its flow row (LastSkipReason) and is tried again by the next pass while its slot is
     // due; the watchdog loop always runs. The first failure is rethrown at the end, so the caller still logs it.
-    internal static async Task<int> SweepAsync(AppDbContext db, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken,
-        Func<FullStockReconcileSchedule, CancellationToken, Task>? beforeStart = null)
+    internal static Task<int> SweepAsync(AppDbContext db, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken) =>
+        SweepAsync(db, configuration, now, cancellationToken, SweepFaults.None);
+
+    // A test's way to make one schedule or one run fail inside the pass (WA-3); production passes none.
+    internal sealed record SweepFaults(Func<FullStockReconcileSchedule, CancellationToken, Task>? BeforeStart = null, Func<Guid, CancellationToken, Task>? BeforeWatch = null)
+    {
+        public static readonly SweepFaults None = new();
+    }
+
+    internal static async Task<int> SweepAsync(AppDbContext db, IConfiguration configuration, DateTimeOffset now, CancellationToken cancellationToken, SweepFaults faults)
     {
         var changed = 0;
         var global = GlobalWritesEnabled(configuration);
@@ -585,7 +593,7 @@ internal static class FullStockReconcileRuns
             if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now, due.Minute) is not { } slot) continue;
             try
             {
-                if (beforeStart is not null) await beforeStart(due, cancellationToken);
+                if (faults.BeforeStart is not null) await faults.BeforeStart(due, cancellationToken);
                 if (await StartScheduleAsync(db, configuration, due, slot, global, now, cancellationToken)) changed++;
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
@@ -601,10 +609,17 @@ internal static class FullStockReconcileRuns
                 catch (Exception recordFailure) when (recordFailure is not OperationCanceledException) { db.ChangeTracker.Clear(); }
             }
         }
-        var running = await db.FullStockReconcileRuns.Where(x => x.Status == FullStockReconcilePolicy.Running).ToListAsync(cancellationToken);
-        foreach (var run in running)
+        // By id: each run is loaded by its own watch, so a failure (and the tracker cleared after it) never leaves a later run
+        // detached with only part of its changes saved.
+        var running = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.Status == FullStockReconcilePolicy.Running).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(cancellationToken);
+        foreach (var runId in running)
         {
-            try { changed += await WatchRunAsync(db, configuration, run, global, now, cancellationToken); }
+            try
+            {
+                if (faults.BeforeWatch is not null) await faults.BeforeWatch(runId, cancellationToken);
+                if (await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.Id == runId && x.Status == FullStockReconcilePolicy.Running, cancellationToken) is { } run)
+                    changed += await WatchRunAsync(db, configuration, run, global, now, cancellationToken);
+            }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
