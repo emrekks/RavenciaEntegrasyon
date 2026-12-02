@@ -18,16 +18,106 @@ internal static class FullStockReconcileRuns
     private const int PlanChunk = 700;
     private static readonly JsonSerializerOptions NoticeJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
-    internal sealed record PlannedLine(Guid VariantId, string Sku, string? ModelCode, decimal Available, decimal SafetyStock, decimal Quantity, decimal? LastSentQuantity, DateTimeOffset? LastSentAt, decimal? SalePrice);
+    // SalePrice: the price the line sends (null: it goes without a price); PreviousSalePrice: the one the marketplace last
+    // confirmed for the offer (null: not known).
+    internal sealed record PlannedLine(Guid VariantId, string Sku, string? ModelCode, decimal Available, decimal SafetyStock, decimal Quantity, decimal? LastSentQuantity, DateTimeOffset? LastSentAt, decimal? SalePrice, decimal? PreviousSalePrice = null)
+    {
+        public decimal? PriceChange => SalePrice is { } sent && PreviousSalePrice is { } before && sent != before ? sent - before : null;
+        public double PriceChangeShare => PriceChange is { } change && PreviousSalePrice is > 0 ? (double)(Math.Abs(change) / PreviousSalePrice.Value) : 0;
+    }
 
     internal sealed record Plan(IReadOnlyList<PlannedLine> Lines, IReadOnlyList<IReadOnlyList<Guid>> Units, IReadOnlyList<FullStockReconcileExclusion> Excluded, IReadOnlyList<InvalidPriceInventoryOffer> DraftHeld)
     {
         public int Zero => Lines.Count(line => line.Quantity == 0);
         public int NeverSent => Lines.Count(line => line.LastSentQuantity is null);
+        public int PriceChanges => Lines.Count(line => line.PriceChange is not null);
+        public int PriceUp => Lines.Count(line => line.PriceChange > 0);
+        public int PriceDown => Lines.Count(line => line.PriceChange < 0);
+        public int PriceUnknown => Lines.Count(line => line.SalePrice is not null && line.PreviousSalePrice is null);
+        public decimal PriceChangeTotal => Lines.Sum(line => Math.Abs(line.PriceChange ?? 0));
+        public decimal PriceChangeLargest => Lines.Select(line => Math.Abs(line.PriceChange ?? 0)).DefaultIfEmpty(0).Max();
+        public double PriceChangeLargestShare => Lines.Select(line => line.PriceChangeShare).DefaultIfEmpty(0).Max();
     }
 
-    internal static int PaceMinutes(IConfiguration configuration) =>
-        Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:PaceMinutes", FullStockReconcilePolicy.DefaultPaceMinutes), 1, 24 * 60);
+    internal static int ScheduledPriceChangeLimit(IConfiguration configuration) =>
+        Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:ScheduledPriceChangeLimit", FullStockReconcilePolicy.DefaultScheduledPriceChangeLimit), 0, 100_000);
+
+    internal static double ScheduledPriceChangeMaxShare(IConfiguration configuration) =>
+        Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:ScheduledPriceChangeMaxShare", FullStockReconcilePolicy.DefaultScheduledPriceChangeMaxShare), 0, 10);
+
+    // The pace (FullStockReconcilePolicy.BatchGap): MarketplaceSync:FullStockReconcile:MinGapSeconds and
+    // MarketplaceSync:FullStockReconcile:MaxBatchesPerHour:{PLATFORM}.
+    internal static int MinGapSeconds(IConfiguration configuration, string? platformCode = null)
+    {
+        var general = configuration.GetValue("MarketplaceSync:FullStockReconcile:MinGapSeconds", platformCode is null ? FullStockReconcilePolicy.DefaultMinGapSeconds : FullStockReconcilePolicy.DefaultMinGapSecondsFor(platformCode));
+        var value = platformCode is null ? general : configuration.GetValue($"MarketplaceSync:FullStockReconcile:MinGapSeconds:{platformCode.ToUpperInvariant()}", general);
+        return Math.Clamp(value, 10, 3600);
+    }
+
+    internal static int MaxBatchesPerHour(IConfiguration configuration, string platformCode) =>
+        Math.Clamp(configuration.GetValue($"MarketplaceSync:FullStockReconcile:MaxBatchesPerHour:{platformCode.ToUpperInvariant()}", FullStockReconcilePolicy.DefaultMaxBatchesPerHour(platformCode)), 1, 360);
+
+    // halved: the run met a rate-limit answer; its gap doubles and its hourly cap halves for the rest of it.
+    internal static TimeSpan BatchGap(IConfiguration configuration, string platformCode, bool halved = false)
+    {
+        var gap = FullStockReconcilePolicy.BatchGap(MinGapSeconds(configuration, platformCode), MaxBatchesPerHour(configuration, platformCode));
+        return halved ? gap * 2 : gap;
+    }
+
+    internal static double MinutesPerBatch(IConfiguration configuration, string platformCode) =>
+        FullStockReconcilePolicy.MinutesPerBatch(BatchGap(configuration, platformCode));
+
+    internal static readonly TimeSpan InFlightRecheckMaximum = TimeSpan.FromMinutes(5);
+
+    // The longest a round of the new pace waits (its gap or the in-flight recheck); a round waiting longer was queued by
+    // the fixed 15-minute pace before 2 Dec 2026 and is brought forward by the scheduler's pass.
+    internal static TimeSpan LongestRoundWait(IConfiguration configuration, string platformCode)
+    {
+        var gap = BatchGap(configuration, platformCode);
+        return (gap > InFlightRecheckMaximum ? gap : InFlightRecheckMaximum) + TimeSpan.FromMinutes(1);
+    }
+
+    // A batch still on its way is looked at again after half its age, between the minimum gap and five minutes; its own end
+    // brings the round forward (PriceStockService.NudgeFullStockRoundAsync), so this is only the fallback.
+    internal static TimeSpan InFlightRecheck(TimeSpan batchAge, int minGapSeconds)
+    {
+        var floor = TimeSpan.FromSeconds(minGapSeconds);
+        var ceiling = floor > InFlightRecheckMaximum ? floor : InFlightRecheckMaximum;
+        var half = batchAge / 2;
+        return half < floor ? floor : half > ceiling ? ceiling : half;
+    }
+
+    // When the run's next batch may go: the gap after its last batch and the hourly cap over its batches of the last hour.
+    // Withdrawn batches gave up their key and do not count. Null: now.
+    internal static async Task<DateTimeOffset?> NextBatchAtAsync(AppDbContext db, FullStockReconcileRun run, IConfiguration configuration, string platformCode, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:batch:";
+        var hourAgo = now.AddHours(-1).ToUniversalTime();
+        var recent = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix) && !x.JobDedupKey.Contains(":retired:") && x.CreatedAt > hourAgo)
+            .Select(x => x.CreatedAt).ToListAsync(cancellationToken);
+        if (recent.Count == 0) return null;
+        var earliest = recent.Max() + BatchGap(configuration, platformCode, run.PaceHalved);
+        var cap = run.PaceHalved ? Math.Max(1, MaxBatchesPerHour(configuration, platformCode) / 2) : MaxBatchesPerHour(configuration, platformCode);
+        if (recent.Count >= cap)
+        {
+            var freed = recent.Order().ElementAt(recent.Count - cap).AddHours(1);
+            if (freed > earliest) earliest = freed;
+        }
+        return earliest > now ? earliest : null;
+    }
+
+    // Normal work of the connection goes first: a run's next batch waits while an order read or an automatic price/stock
+    // send of the same connection is running or due, instead of taking the slot and the quota before it.
+    internal static Task<bool> NormalWorkWaitingAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var orderReads = Jobs.DispatcherLanes.OrderReadJobTypes.ToArray();
+        var batchPrefix = FullStockReconcilePolicy.DedupPrefix;
+        var due = now.ToUniversalTime();
+        return db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId
+            && (orderReads.Contains(x.JobType) || x.JobType == MarketplaceJobTypes.StockProjectionDispatch || (x.JobType == MarketplaceJobTypes.PriceInventorySync && !x.JobDedupKey.StartsWith(batchPrefix)))
+            && (x.Status == JobStatus.Leased || ((x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.AvailableAt <= due)), cancellationToken);
+    }
 
     internal static int BatchSize(IConfiguration configuration, string platformCode) =>
         Math.Clamp(configuration.GetValue($"MarketplaceSync:FullStockReconcile:BatchSize:{platformCode.ToUpperInvariant()}", FullStockReconcilePolicy.DefaultBatchSize(platformCode)), 1, 1000);
@@ -62,18 +152,19 @@ internal static class FullStockReconcileRuns
 
     // Every active offer of the connection on a non-draft card, built in chunks by the normal composer (stock marks
     // bypassed, price held where the marketplace takes stock alone, a PTT AVM product whole and never with a draft card).
-    internal static async Task<Plan> PlanAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken)
+    // only: the remaining units of a paused run (Devam Et's summary); null plans every offer.
+    internal static async Task<Plan> PlanAsync(AppDbContext db, Guid tenantId, PlatformConnection connection, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? only = null)
     {
         var offers = await (from offer in db.ChannelOffers.AsNoTracking()
                             join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                             join product in db.Products.AsNoTracking() on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }
                             where offer.TenantId == tenantId && offer.ConnectionId == connection.Id && offer.Status == "ACTIVE"
-                            select new { offer.VariantId, variant.Sku, variant.ModelCode, Draft = product.Status == ProductStatus.Draft, offer.SafetyStock, offer.LastSentQuantity, offer.LastSentAt })
+                            select new { offer.VariantId, variant.Sku, variant.ModelCode, Draft = product.Status == ProductStatus.Draft, offer.SafetyStock, offer.LastSentQuantity, offer.LastSentAt, offer.LastSentSalePrice, offer.LastSentCode })
             .ToListAsync(cancellationToken);
         var byVariant = offers.GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.First());
-        var candidates = byVariant.Values.Where(x => !x.Draft).Select(x => x.VariantId).Order().ToList();
+        var onlySet = only?.ToHashSet();
+        var candidates = byVariant.Values.Where(x => !x.Draft && (onlySet == null || onlySet.Contains(x.VariantId))).Select(x => x.VariantId).Order().ToList();
         var candidateSet = candidates.ToHashSet();
-        var holdPrice = StockResendPolicy.HoldsPriceInRequest(connection.PlatformCode);
         var lines = new Dictionary<Guid, PriceInventoryPushLine>();
         var invalid = new Dictionary<Guid, string>();
         var draftHeld = new Dictionary<Guid, InvalidPriceInventoryOffer>();
@@ -81,7 +172,7 @@ internal static class FullStockReconcileRuns
         {
             var chunk = candidates.Skip(start).Take(PlanChunk).ToArray();
             var composer = new PriceInventoryComposer(db);
-            var build = await composer.BuildAsync(tenantId, connection.Id, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: chunk, resendRideAlong: true);
+            var build = await composer.BuildAsync(tenantId, connection.Id, cancellationToken, automatic: true, resendVariantIds: chunk, resendRideAlong: true, resendPrice: true);
             if (build.Succeeded)
                 foreach (var line in build.Value!.Lines.Where(line => candidateSet.Contains(line.VariantId))) lines.TryAdd(line.VariantId, line);
             foreach (var refused in composer.InvalidOffers)
@@ -97,7 +188,7 @@ internal static class FullStockReconcileRuns
         var planned = lines.Values.Select(line =>
         {
             var offer = byVariant[line.VariantId];
-            return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock, line.Quantity, offer.LastSentQuantity, offer.LastSentAt, line.PriceOmitted ? null : line.SalePrice);
+            return new PlannedLine(line.VariantId, offer.Sku, offer.ModelCode, available.GetValueOrDefault(line.VariantId), offer.SafetyStock, line.Quantity, offer.LastSentQuantity, offer.LastSentAt, line.PriceOmitted ? null : line.SalePrice, ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode));
         }).ToList();
         // A unit is what one request carries for one offer: a variant, or on PTT AVM a whole product (its barcode). Units
         // holding a zero-stock offer go first (the oversell risk), then by code.
@@ -109,7 +200,7 @@ internal static class FullStockReconcileRuns
             .ToList();
         var ordered = units.SelectMany(unit => unit).ToList();
         var excluded = new List<FullStockReconcileExclusion>();
-        var drafts = byVariant.Values.Count(x => x.Draft);
+        var drafts = onlySet is null ? byVariant.Values.Count(x => x.Draft) : 0;
         if (drafts > 0) excluded.Add(new("Taslak kart; taslak hiçbir pazaryerine gönderilmez.", drafts));
         var left = candidates.Where(id => !lines.ContainsKey(id)).ToList();
         foreach (var group in left.Where(invalid.ContainsKey).GroupBy(id => ExclusionLabel(invalid[id])))
@@ -136,24 +227,182 @@ internal static class FullStockReconcileRuns
         return db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", cancellationToken);
     }
 
-    internal static FullStockReconcileRun NewRun(Guid tenantId, Guid connectionId, Plan plan, string trigger, Guid? actorUserId, string requestKey, int batchSize, DateTimeOffset now) => new()
+    // priceMode: a run started from 2 Dec 2026 sends stock with price (STOCK_PRICE) and keeps it to its end; heldPrices: the
+    // variants whose price it holds and why.
+    internal static FullStockReconcileRun NewRun(Guid tenantId, Guid connectionId, Plan plan, string trigger, Guid? actorUserId, string requestKey, int batchSize, DateTimeOffset now,
+        string priceMode = FullStockReconcilePolicy.StockPriceMode, IReadOnlyCollection<Guid>? heldPrices = null, string? heldReason = null) => new()
+        {
+            PriceMode = priceMode,
+            ExcludedJson = "[]",
+            PriceHeldJson = heldPrices is { Count: > 0 } ? JsonSerializer.Serialize(heldPrices) : null,
+            PriceHeldCount = heldPrices?.Count ?? 0,
+            PriceHeldReason = heldPrices is { Count: > 0 } ? heldReason : null,
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            Status = FullStockReconcilePolicy.Running,
+            Trigger = trigger,
+            RequestedByUserId = actorUserId,
+            RequestKey = requestKey,
+            PlannedJson = JsonSerializer.Serialize(plan.Units),
+            PlannedCount = plan.Lines.Count,
+            UnitCount = plan.Units.Count,
+            ZeroCount = plan.Zero,
+            NeverSentCount = plan.NeverSent,
+            BatchSize = batchSize,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+    internal static IReadOnlyList<Guid> HeldPrices(FullStockReconcileRun run) =>
+        run.PriceHeldJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.PriceHeldJson) ?? [];
+
+    // The owner's nightly rule (2 Dec 2026): a scheduled run never sends a first-ever price by itself. Variants whose price the
+    // marketplace never confirmed go stock only; when the known changes trip the guard, every price is held and every stock
+    // goes. PTT AVM takes no stock without its price, so its rule is unchanged there.
+    // The price the marketplace confirmed for the offer: its last sent values while they name the same code (the send log's
+    // "previous" rule, PriceStockSendLogPolicy.Row); another code's price says nothing of this one. Null: not known.
+    internal static decimal? ConfirmedPrice(string? lastSentCode, decimal? lastSentSalePrice, string barcode) =>
+        lastSentCode is not null && string.Equals(lastSentCode, barcode, StringComparison.Ordinal) ? lastSentSalePrice : null;
+
+    internal static bool IsPttAvm(string platformCode) => string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
+
+    // PTT AVM takes no stock without its price, so a held price cannot go stock only there: the whole product (the unit)
+    // holding such a variant is left out of the scheduled run (neither stock nor price) and waits for the owner.
+    internal static IReadOnlyCollection<Guid> WholeUnits(IEnumerable<Guid> variantIds, IReadOnlyList<IReadOnlyList<Guid>> units)
     {
-        Id = Guid.CreateVersion7(),
-        TenantId = tenantId,
-        ConnectionId = connectionId,
-        Status = FullStockReconcilePolicy.Running,
-        Trigger = trigger,
-        RequestedByUserId = actorUserId,
-        RequestKey = requestKey,
-        PlannedJson = JsonSerializer.Serialize(plan.Units),
-        PlannedCount = plan.Lines.Count,
-        UnitCount = plan.Units.Count,
-        ZeroCount = plan.Zero,
-        NeverSentCount = plan.NeverSent,
-        BatchSize = batchSize,
-        CreatedAt = now,
-        UpdatedAt = now
-    };
+        var bad = variantIds.ToHashSet();
+        return units.Where(unit => unit.Any(bad.Contains)).SelectMany(unit => unit).Distinct().ToList();
+    }
+
+    internal static (IReadOnlyCollection<Guid> Held, string? Reason, bool GuardTripped) ScheduledPriceHolds(Plan plan, string platformCode, IConfiguration configuration)
+    {
+        var maxShare = ScheduledPriceChangeMaxShare(configuration);
+        var tripped = FullStockReconcilePolicy.PriceGuardTrips(plan.PriceChanges, plan.PriceChangeLargestShare, ScheduledPriceChangeLimit(configuration), maxShare);
+        if (IsPttAvm(platformCode))
+        {
+            // Per product: one that holds a first-ever price, a change beyond the share or, when the count trips, any change.
+            var bad = plan.Lines.Where(line => line.SalePrice is not null && (line.PreviousSalePrice is null || line.PriceChangeShare > maxShare || tripped && line.PriceChange is not null)).Select(line => line.VariantId);
+            var held = WholeUnits(bad, plan.Units);
+            return (held, held.Count == 0 ? null : tripped ? FullStockReconcilePolicy.GuardHeld : FullStockReconcilePolicy.FirstPriceHeld, tripped);
+        }
+        if (tripped)
+            return (plan.Lines.Where(line => line.SalePrice is not null).Select(line => line.VariantId).Distinct().ToList(), FullStockReconcilePolicy.GuardHeld, true);
+        var firstEver = plan.Lines.Where(line => line.SalePrice is not null && line.PreviousSalePrice is null).Select(line => line.VariantId).Distinct().ToList();
+        return (firstEver, firstEver.Count > 0 ? FullStockReconcilePolicy.FirstPriceHeld : null, false);
+    }
+
+    // At send time (a scheduled run): the batch's priced lines checked again against the confirmed prices, so a price edited
+    // while the run goes cannot slip past the bound: a first-ever price or a change beyond the share, and every change when the
+    // batch holds more than the limit. Returns the variants whose price must be held (PTT AVM: whose product stays out).
+    // The list price goes by the same rule where the marketplace takes one (Trendyol, n11, Pazarama, Shopify; Hepsiburada
+    // takes none and PTT AVM writes its one price as both).
+    internal static async Task<HashSet<Guid>> ScheduledViolationsAsync(AppDbContext db, Guid tenantId, IReadOnlyList<PriceInventoryPushLine> lines, IConfiguration configuration, CancellationToken cancellationToken, string? platformCode = null)
+    {
+        var takesListPrice = platformCode is not null && platformCode.ToUpperInvariant() is not ("HEPSIBURADA" or "PTTAVM");
+        var priced = lines.Where(line => !line.PriceOmitted).ToList();
+        var offerIds = priced.Select(line => line.OfferId).Distinct().ToArray();
+        var confirmed = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == tenantId && offerIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.LastSentCode, x.LastSentSalePrice, x.LastSentListPrice }).ToDictionaryAsync(x => x.Id, cancellationToken);
+        var maxShare = (decimal)ScheduledPriceChangeMaxShare(configuration);
+        var bad = new HashSet<Guid>();
+        var changed = new List<Guid>();
+        foreach (var line in priced)
+        {
+            var offer = confirmed.GetValueOrDefault(line.OfferId);
+            var previous = offer is null ? null : ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode);
+            if (previous is not { } before) { bad.Add(line.VariantId); continue; }
+            var previousList = offer is null ? null : ConfirmedPrice(offer.LastSentCode, offer.LastSentListPrice, line.Barcode);
+            if (takesListPrice && previousList is null) { bad.Add(line.VariantId); continue; }
+            var saleChanged = before != line.SalePrice;
+            var listChanged = takesListPrice && previousList != line.ListPrice;
+            if (!saleChanged && !listChanged) continue;
+            changed.Add(line.VariantId);
+            if (saleChanged && (before <= 0 || Math.Abs(line.SalePrice - before) / before > maxShare)) bad.Add(line.VariantId);
+            if (listChanged && previousList is { } beforeList && (beforeList <= 0 || Math.Abs(line.ListPrice - beforeList) / beforeList > maxShare)) bad.Add(line.VariantId);
+        }
+        if (changed.Count > ScheduledPriceChangeLimit(configuration)) bad.UnionWith(changed);
+        return bad;
+    }
+
+    internal static IReadOnlyList<PriceInventoryPushLine>? PayloadLines(string payloadJson)
+    {
+        try { return JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson)?.Lines; }
+        catch (JsonException) { return null; }
+    }
+
+    // A batch that ended without a result: the cursor and counts return to its start and its job gives up its key, so the
+    // same batch goes again from the same cursor (the round builds it anew, with the send path as it is then).
+    internal static async Task RewindToBatchAsync(AppDbContext db, FullStockReconcileRun run, Guid jobId, string dedupKey, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var start = FullStockReconcilePolicy.CursorOfBatchKey(dedupKey) ?? run.Cursor;
+        var withdrawn = Units(run).Skip(start).Take(Math.Max(0, run.Cursor - start)).SelectMany(unit => unit).Distinct().Count();
+        run.Cursor = start;
+        run.ProcessedCount = Math.Max(0, run.ProcessedCount - withdrawn);
+        run.SentCount = Math.Max(0, run.SentCount - run.CurrentJobLines);
+        run.CurrentJobId = null; run.CurrentJobLines = 0; run.UpdatedAt = now; run.Version++;
+        var retired = PriceInventoryOutboxPolicy.RetiredDedupKey(dedupKey, jobId);
+        await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.Id == jobId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JobDedupKey, retired), cancellationToken);
+    }
+
+    internal static IReadOnlyList<Guid> Missing(FullStockReconcileRun run) =>
+        run.MissingJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.MissingJson) ?? [];
+
+    internal static void AddMissing(FullStockReconcileRun run, IEnumerable<Guid> variantIds)
+    {
+        var missing = Missing(run).ToHashSet();
+        var before = missing.Count;
+        missing.UnionWith(variantIds);
+        if (missing.Count == before) return;
+        run.MissingJson = JsonSerializer.Serialize(missing.Order().ToList());
+        run.MissingCount = missing.Count;
+    }
+
+    internal static IReadOnlyList<Guid> Excluded(FullStockReconcileRun run) =>
+        run.ExcludedJson is null ? [] : JsonSerializer.Deserialize<List<Guid>>(run.ExcludedJson) ?? [];
+
+    internal static void AddExcluded(FullStockReconcileRun run, IEnumerable<Guid> variantIds)
+    {
+        var excluded = Excluded(run).ToHashSet();
+        var before = excluded.Count;
+        excluded.UnionWith(variantIds);
+        if (excluded.Count == before) return;
+        run.ExcludedJson = JsonSerializer.Serialize(excluded.Order().ToList());
+    }
+
+    private static readonly string[] Recorded = [PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded, PriceStockSendResults.Rejected, PriceStockSendResults.Failed];
+
+    // The run's offers never sent, from its own plan and its recorded results (review of 2 Dec 2026), so the job retention
+    // cannot lose them: every planned offer up to the cursor without an applied or refused result in the run's send log
+    // (its batch jobs, or its connection, trigger Tam Uzlaştırma and time since its start), less those the composer left out for its own reasons and,
+    // on PTT AVM, the products held for the owner's approval.
+    internal static async Task<HashSet<Guid>> UnsentAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken, string? platformCode = null)
+    {
+        var planned = Units(run).Take(run.Cursor).SelectMany(unit => unit).ToHashSet();
+        var since = run.CreatedAt.ToUniversalTime();
+        // The run's rows: those of its batch jobs still kept, and by its connection, trigger and time those whose job is gone.
+        var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:batch:";
+        var jobIds = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)).Select(x => x.Id).ToListAsync(cancellationToken);
+        var recorded = await db.PriceStockSendLogs.AsNoTracking()
+            .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Trigger == PriceStockSendTriggers.FullReconcile && (jobIds.Contains(x.JobId) || x.CreatedAt >= since) && Recorded.Contains(x.Result))
+            .Select(x => x.VariantId).Distinct().ToListAsync(cancellationToken);
+        planned.ExceptWith(recorded);
+        planned.ExceptWith(Excluded(run));
+        if (platformCode is not null && IsPttAvm(platformCode)) planned.ExceptWith(HeldPrices(run));
+        return planned;
+    }
+
+    // Adds held variants to a run (its count on the flow row); the first reason stays unless the guard now holds them.
+    internal static void AddHeld(FullStockReconcileRun run, IEnumerable<Guid> variantIds, string reason)
+    {
+        var held = HeldPrices(run).ToHashSet();
+        var before = held.Count;
+        held.UnionWith(variantIds);
+        if (held.Count == before) return;
+        run.PriceHeldJson = JsonSerializer.Serialize(held.Order().ToList());
+        run.PriceHeldCount = held.Count;
+        run.PriceHeldReason = run.PriceHeldReason == FullStockReconcilePolicy.GuardHeld ? run.PriceHeldReason : reason;
+    }
 
     internal static IReadOnlyList<IReadOnlyList<Guid>> Units(FullStockReconcileRun run) =>
         JsonSerializer.Deserialize<List<List<Guid>>>(run.PlannedJson) ?? [];
@@ -226,7 +475,7 @@ internal static class FullStockReconcileRuns
     internal static async Task<JobExecutionResult> PauseAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string? message = null)
     {
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
-        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = reason.Length > 500 ? reason[..500] : reason; run.UpdatedAt = now; run.Version++;
+        run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = reason.Length > 500 ? reason[..500] : reason; run.PausedAt = now; run.UpdatedAt = now; run.Version++;
         await db.SaveChangesAsync(cancellationToken);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.PausedKey(run.Id, run.Cursor), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PausedTitle,
             message ?? $"{connection?.DisplayName ?? "Bağlantı"}: {run.PauseReason}", now, cancellationToken);
@@ -236,13 +485,36 @@ internal static class FullStockReconcileRuns
 
     internal static async Task<JobExecutionResult> CompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // A run that leaves offers unsent ends "Eksik Bitti" with their count; Eksikleri Gönder sends exactly those.
+        var unsent = await UnsentAsync(db, run, cancellationToken, connection?.PlatformCode);
+        if (unsent.Count > 0)
+        {
+            run.MissingJson = JsonSerializer.Serialize(unsent.Order().ToList());
+            run.MissingCount = unsent.Count;
+            // A tracked run's skipped offers are its exclusions; an older run counted failed batches as skipped too.
+            run.SkippedCount = run.ExcludedJson is null ? Math.Max(0, run.SkippedCount - unsent.Count) : Excluded(run).Count;
+            return await IncompleteAsync(db, run, connection, now, cancellationToken);
+        }
         await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
         run.Status = FullStockReconcilePolicy.Completed; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
         await db.SaveChangesAsync(cancellationToken);
-        await NotifyAsync(db, run, connection, FullStockReconcilePolicy.DoneKey(run.Id), PanelNotificationSeverities.Success, FullStockReconcilePolicy.DoneTitle,
+        // A scheduled run that finished cleanly rings nothing every night: it shows in the flow row and the send log.
+        if (run.Trigger != FullStockReconcilePolicy.ScheduledTrigger || run.RejectedCount > 0 || run.UnknownCount > 0)
+            await NotifyAsync(db, run, connection, FullStockReconcilePolicy.DoneKey(run.Id), PanelNotificationSeverities.Success, FullStockReconcilePolicy.DoneTitle,
             FullStockReconcilePolicy.DoneMessage(connection?.DisplayName ?? "Bağlantı", run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_COMPLETED", "Tam stok uzlaştırması tamamlandı.");
+    }
+
+    private static async Task<JobExecutionResult> IncompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        run.Status = FullStockReconcilePolicy.Incomplete; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
+        await db.SaveChangesAsync(cancellationToken);
+        await NotifyAsync(db, run, connection, FullStockReconcilePolicy.IncompleteKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.IncompleteTitle,
+            FullStockReconcilePolicy.IncompleteMessage(connection?.DisplayName ?? "Bağlantı", run.MissingCount), now, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_INCOMPLETE", FullStockReconcilePolicy.IncompleteMessage(connection?.DisplayName ?? "Bağlantı", run.MissingCount));
     }
 
     // The scheduler's pass (ScheduledJobProducer), independent of the reconciliation policies: (1) a schedule whose slot is
@@ -256,26 +528,42 @@ internal static class FullStockReconcileRuns
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
         foreach (var due in schedules)
         {
-            if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now) is not { } slot) continue;
+            if (FullStockReconcilePolicy.DueSlot(due.Frequency, due.Hour, due.DayOfWeek, due.LastStartedAt, now, due.Minute) is not { } slot) continue;
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             await LockTenantAsync(db, due.TenantId, cancellationToken);
             var schedule = await db.FullStockReconcileSchedules.SingleAsync(x => x.Id == due.Id, cancellationToken);
-            if (FullStockReconcilePolicy.DueSlot(schedule.Frequency, schedule.Hour, schedule.DayOfWeek, schedule.LastStartedAt, now) is null) { await transaction.RollbackAsync(cancellationToken); continue; }
+            if (FullStockReconcilePolicy.DueSlot(schedule.Frequency, schedule.Hour, schedule.DayOfWeek, schedule.LastStartedAt, now, schedule.Minute) is null) { await transaction.RollbackAsync(cancellationToken); continue; }
             schedule.LastStartedAt = slot; schedule.Version++;
             var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == schedule.TenantId && x.Id == schedule.ConnectionId, cancellationToken);
             var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
-            if (connection is not null && Platforms.Contains(connection.PlatformCode) && SkipReason(connection, open, global) is null
-                && !await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
+            // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.
+            var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
+            if (skipped is null && await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
+                skipped = FullStockReconcilePolicy.SkippedOpenRunReason;
+            if (skipped is null)
             {
-                var plan = await PlanAsync(db, schedule.TenantId, connection, cancellationToken);
-                await RecordDraftHeldAsync(db, schedule.TenantId, connection.Id, plan, now, cancellationToken);
+                var plan = await PlanAsync(db, schedule.TenantId, connection!, cancellationToken);
+                await RecordDraftHeldAsync(db, schedule.TenantId, connection!.Id, plan, now, cancellationToken);
                 if (plan.Units.Count > 0)
                 {
-                    var run = NewRun(schedule.TenantId, connection.Id, plan, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHH}", BatchSize(configuration, connection.PlatformCode), now);
+                    var (held, heldReason, tripped) = ScheduledPriceHolds(plan, connection.PlatformCode, configuration);
+                    // The guard asks the owner once per slot; the first-ever prices only show on the flow row (no nightly bell).
+                    if (tripped)
+                        await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.HeldSetKey(connection.Id, "price-guard", held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
+                            FullStockReconcilePolicy.PriceGuardMessage(connection.DisplayName, plan.PriceChanges, plan.PriceChangeLargestShare), now, cancellationToken);
+                    // PTT AVM leaves held products out entirely: one notice for the same held set, not one every night.
+                    else if (IsPttAvm(connection.PlatformCode) && held.Count > 0)
+                        await NotifyAsync(db, schedule.TenantId, connection.Id, connection, FullStockReconcilePolicy.PttHeldKey(connection.Id, held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
+                            FullStockReconcilePolicy.PttHeldMessage(connection.DisplayName, held.Count), now, cancellationToken);
+                    var run = NewRun(schedule.TenantId, connection.Id, plan, FullStockReconcilePolicy.ScheduledTrigger, null, $"schedule:{slot:yyyyMMddHHmm}", BatchSize(configuration, connection.PlatformCode), now,
+                        heldPrices: held, heldReason: heldReason);
                     db.FullStockReconcileRuns.Add(run);
                     await QueueRoundAsync(db, run, "full-stock-schedule", now, now, null, cancellationToken);
                 }
+                else skipped = FullStockReconcilePolicy.SkippedNothingReason;
             }
+            schedule.LastSkippedAt = skipped is null ? null : now;
+            schedule.LastSkipReason = skipped;
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             db.ChangeTracker.Clear();
@@ -293,6 +581,14 @@ internal static class FullStockReconcileRuns
                 changed++;
                 continue;
             }
+            // A round queued by the fixed 15-minute pace before 2 Dec 2026 is brought forward to the new pace.
+            var roundPrefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
+            var late = (now + LongestRoundWait(configuration, connection!.PlatformCode)).ToUniversalTime();
+            var dueNow = now.ToUniversalTime();
+            if (await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.StockReconciliation && x.JobDedupKey.StartsWith(roundPrefix)
+                    && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled) && x.AvailableAt > late)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, dueNow), cancellationToken) > 0)
+                changed++;
             var before = db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added);
             await QueueRoundAsync(db, run, "full-stock-watchdog", now, now, null, cancellationToken);
             if (db.ChangeTracker.Entries<IntegrationJob>().Count(entry => entry.State == EntityState.Added) > before)
@@ -305,17 +601,56 @@ internal static class FullStockReconcileRuns
         return changed;
     }
 
-    internal static FullStockReconcileRunView View(FullStockReconcileRun run, int paceMinutes) => new(run.Id, run.ConnectionId, run.Status, run.Trigger, run.PlannedCount, run.ZeroCount, run.NeverSentCount, run.UnitCount,
-        run.ProcessedCount, run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount, run.SkippedCount,
-        run.Status is FullStockReconcilePolicy.Running or FullStockReconcilePolicy.Paused ? FullStockReconcilePolicy.ExpectedMinutes(run.UnitCount - run.Cursor, run.BatchSize, paceMinutes) : 0,
-        run.PauseReason, run.CreatedAt, run.CompletedAt);
+    // Kalan Süre from the run's own pace once two batches have finished (FullStockReconcilePolicy.RemainingMinutes). The units
+    // of the batch still on its way are not done yet; a paused run's time is counted up to its pause.
+    internal static FullStockReconcileRunView View(FullStockReconcileRun run, DateTimeOffset now, double minutesPerBatch)
+    {
+        var open = run.Status is FullStockReconcilePolicy.Running or FullStockReconcilePolicy.Paused;
+        var done = run.CurrentJobId is null ? run.Cursor : Math.Max(0, run.Cursor - Math.Min(run.BatchSize, run.Cursor));
+        // Paused time does not count: up to the pause while paused, without the earlier pauses (PausedSeconds).
+        var end = run.Status == FullStockReconcilePolicy.Running ? now : run.PausedAt ?? run.UpdatedAt;
+        var elapsed = end - run.CreatedAt - TimeSpan.FromSeconds(run.PausedSeconds);
+        return new(run.Id, run.ConnectionId, run.Status, run.Trigger, run.PlannedCount, run.ZeroCount, run.NeverSentCount, run.UnitCount,
+            run.ProcessedCount, run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount, run.SkippedCount,
+            open ? FullStockReconcilePolicy.RemainingMinutes(run.UnitCount, done, run.BatchSize, elapsed, minutesPerBatch) : 0,
+            run.PauseReason, run.CreatedAt, run.CompletedAt, run.PriceMode, run.PriceHeldCount, run.PriceHeldReason, run.PaceHalved, run.MissingCount, run.RecoveryRunId);
+    }
+
+    // Owner decision of 2 Dec 2026: a marketplace connection without a stored schedule gets the daily default when its
+    // automatic writes are first switched on (the migration gave every existing connection one). A saved one is never touched.
+    internal static async Task EnsureDefaultScheduleAsync(AppDbContext db, Guid tenantId, Guid connectionId, string platformCode, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (!Platforms.Contains(platformCode.ToUpperInvariant())) return;
+        if (db.FullStockReconcileSchedules.Local.Any(x => x.TenantId == tenantId && x.ConnectionId == connectionId)) return;
+        if (await db.FullStockReconcileSchedules.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken)) return;
+        // A STAGE or test connection gets no default (Shopify keeps no environment of its own).
+        var environment = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.Environment).SingleOrDefaultAsync(cancellationToken);
+        if (environment != "PRODUCTION" && !string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase)) return;
+        var (hour, minute) = FullStockReconcilePolicy.DefaultTime(platformCode);
+        // Never the slot that already passed today: it counts as used, the first run comes at the next slot.
+        db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            Frequency = FullStockReconcilePolicy.Daily,
+            Hour = hour,
+            Minute = minute,
+            DayOfWeek = 1,
+            UpdatedAt = now,
+            LastStartedAt = FullStockReconcilePolicy.DueSlot(FullStockReconcilePolicy.Daily, hour, 1, null, now, minute)
+        });
+    }
 
     // One shared bell notice ("job-alert:" key, listed with the job alerts), written once per key.
-    internal static Task NotifyAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static Task NotifyAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now, CancellationToken cancellationToken) =>
+        NotifyAsync(db, run.TenantId, run.ConnectionId, connection, key, severity, title, message, now, cancellationToken);
+
+    internal static Task NotifyAsync(AppDbContext db, Guid tenantId, Guid connectionId, PlatformConnection? connection, string key, string severity, string title, string message, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var platformCode = connection?.PlatformCode.ToUpperInvariant();
         var store = connection?.DisplayName;
-        var href = $"/integrations?baglanti={run.ConnectionId:D}&sekme=yaz";
+        var href = $"/integrations?baglanti={connectionId:D}&sekme=yaz";
         var payload = JsonSerializer.Serialize(new
         {
             id = key,
@@ -324,11 +659,11 @@ internal static class FullStockReconcileRuns
             createdAt = now,
             read = false,
             title,
-            operation = "Tam Stok Uzlaştırma",
+            operation = "Tam Stok ve Fiyat Uzlaştırma",
             href,
             actionLabel = "Bağlantıya Git",
             platformCode,
-            connectionId = run.ConnectionId.ToString("D"),
+            connectionId = connectionId.ToString("D"),
             storeName = store,
             groupKey = key,
             recorded = true,
@@ -338,7 +673,7 @@ internal static class FullStockReconcileRuns
         return db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
                 "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {run.TenantId}, NULL, {key}, {severity}, {JobFailureAlertPolicy.Category}, {title}, {message},
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {severity}, {JobFailureAlertPolicy.Category}, {title}, {message},
                 {href}, {"Bağlantıya Git"}, {platformCode}, {store}, 1, {stored}, {now}, {now}, NULL, NULL)
             ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
             """, cancellationToken);

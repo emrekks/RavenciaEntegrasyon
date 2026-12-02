@@ -912,6 +912,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.ToTable("full_stock_reconcile_runs", "integration"); entity.HasKey(x => x.Id);
             entity.Property(x => x.Status).HasMaxLength(16); entity.Property(x => x.Trigger).HasMaxLength(16);
             entity.Property(x => x.RequestKey).HasMaxLength(100); entity.Property(x => x.PauseReason).HasMaxLength(500);
+            entity.Property(x => x.PriceMode).HasMaxLength(16).HasDefaultValue("STOCK"); entity.Property(x => x.PriceHeldReason).HasMaxLength(16);
             entity.Property(x => x.Version).IsConcurrencyToken();
             // One running or paused run per connection; the same request key names one start.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique().HasFilter("\"Status\" IN ('RUNNING', 'PAUSED')").HasDatabaseName("ux_full_stock_reconcile_runs_open");
@@ -921,9 +922,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         });
         builder.Entity<FullStockReconcileSchedule>(entity =>
         {
-            entity.ToTable("full_stock_reconcile_schedules", "integration", table => table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')"));
+            entity.ToTable("full_stock_reconcile_schedules", "integration", table => table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')"));
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Frequency).HasMaxLength(8);
+            entity.Property(x => x.LastSkipReason).HasMaxLength(300);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique();
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);

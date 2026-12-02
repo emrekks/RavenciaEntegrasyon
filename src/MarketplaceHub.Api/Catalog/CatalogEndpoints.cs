@@ -354,6 +354,15 @@ public static partial class CatalogEndpoints
         api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/end", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant ? Result(await service.EndAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("ends a running or paused run; a repeat is refused as already ended (409)");
+        api.MapGet("/connections/full-stock-reconcile/runs/{runId:guid}/missing-preview", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.MissingPreviewAsync(tenant.TenantId, runId, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileMissingPreview>();
+        api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/send-missing", async (Guid runId, FullStockReconcileMissingCommand command, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.SendMissingAsync(tenant.TenantId, tenant.UserId, runId, command, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("starts one run for the unsent offers; a repeat is refused as already started (409)");
+        api.MapGet("/connections/full-stock-reconcile/runs/{runId:guid}/resume-preview", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.ResumePreviewAsync(tenant.TenantId, runId, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<FullStockReconcilePreview>();
         api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/resume", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant ? Result(await service.ResumeAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("resumes a paused run; a repeat is refused as not paused (409)");

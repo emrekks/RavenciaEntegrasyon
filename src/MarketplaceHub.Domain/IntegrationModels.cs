@@ -152,6 +152,27 @@ public sealed class FullStockReconcileRun
     public Guid? CurrentJobId { get; set; }
     public int CurrentJobLines { get; set; }
     public string? PauseReason { get; set; }
+    // The mode the run was started with, kept to its end (2 Dec 2026): STOCK (stock only, every run before that day) or
+    // STOCK_PRICE (stock with the price in force).
+    public string PriceMode { get; set; } = "STOCK";
+    // Variants whose price this run holds back (stock-only lines): never confirmed on the marketplace in a scheduled run,
+    // or all of them when the nightly price guard tripped. PriceHeldReason says which (FIRST_PRICE, PRICE_GUARD).
+    public string? PriceHeldJson { get; set; }
+    public int PriceHeldCount { get; set; }
+    public string? PriceHeldReason { get; set; }
+    // Time spent paused, so Kalan Süre counts only the time the run ran.
+    public DateTimeOffset? PausedAt { get; set; }
+    public int PausedSeconds { get; set; }
+    // A rate-limit answer during the run halved its pace for the rest of it.
+    public bool PaceHalved { get; set; }
+    // Offers the run never sent (a batch that failed): Eksik Bitti with their count; Eksikleri Gönder sends exactly these in
+    // a new run (RecoveryRunId).
+    public string? MissingJson { get; set; }
+    public int MissingCount { get; set; }
+    public Guid? RecoveryRunId { get; set; }
+    // Variants the composer legitimately left out at build or send time (its own reasons): never missing. Null: a run of
+    // the version before this was tracked, whose skipped count also held failed batches.
+    public string? ExcludedJson { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
@@ -167,8 +188,12 @@ public sealed class FullStockReconcileSchedule
     public Guid ConnectionId { get; set; }
     public required string Frequency { get; set; }
     public int Hour { get; set; }
+    public int Minute { get; set; }
     public int DayOfWeek { get; set; }
     public DateTimeOffset? LastStartedAt { get; set; }
+    // Why the last due slot started nothing; null after a slot that started a run.
+    public DateTimeOffset? LastSkippedAt { get; set; }
+    public string? LastSkipReason { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;
 }

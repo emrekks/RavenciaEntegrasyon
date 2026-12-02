@@ -91,6 +91,14 @@ internal sealed partial class PriceStockService(
 
     internal async Task<JobExecutionResult> SyncPriceInventory(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
+        var result = await SyncPriceInventoryOnce(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
+        // A full reconciliation batch that ended brings its run's next round forward.
+        if (result.Kind != JobCompletionKind.Retry) await NudgeFullStockRoundAsync(tenantId, payloadJson, cancellationToken);
+        return result;
+    }
+
+    private async Task<JobExecutionResult> SyncPriceInventoryOnce(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
+    {
         PriceInventoryJobPayload? payload;
         try { payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson, JsonOptions); }
         catch (JsonException) { return JobExecutionResult.Blocked("PRICE_INVENTORY_PAYLOAD_INVALID", "Fiyat-stok işi payload sözleşmesini sağlamıyor."); }
@@ -132,7 +140,28 @@ internal sealed partial class PriceStockService(
             var jobComposer = new PriceInventoryComposer(db);
             var current = hepsiburadaStageManual
                 ? await jobComposer.BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
-                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong);
+                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds);
+            // A scheduled full reconciliation batch checks its prices again at the moment it is sent: a price edited since the
+            // round that would be a first-ever price or beyond the bound is held (PTT AVM: its product stays out).
+            if (payload.GuardPrices && resend is not null && current.Succeeded && current.Value!.Lines.Count > 0)
+            {
+                var bad = await FullStockReconcileRuns.ScheduledViolationsAsync(db, tenantId, current.Value.Lines, configuration, cancellationToken, connection.PlatformCode);
+                bad.ExceptWith(payload.PriceHeldVariantIds ?? []);
+                if (bad.Count > 0)
+                {
+                    if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var products = current.Value.Lines.GroupBy(line => line.ExternalVariantId ?? line.Barcode).Where(group => group.Any(line => bad.Contains(line.VariantId))).SelectMany(group => group.Select(line => line.VariantId)).ToHashSet();
+                        resend = resend.Where(variant => !products.Contains(variant)).ToArray();
+                    }
+                    else payload = payload with { PriceHeldVariantIds = [.. (payload.PriceHeldVariantIds ?? []).Union(bad)] };
+                    payload = payload with { ResendVariantIds = resend };
+                    jobComposer = new PriceInventoryComposer(db);
+                    current = resend.Count == 0
+                        ? ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Fiyatı onay bekleyen ürünler gönderilmedi.", 422)
+                        : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds);
+                }
+            }
             await RecordListingPendingAsync(tenantId, connectionId, jobComposer.ListingPendingSkus, payload.VariantId is null && payload.ProductId is null && resend is null, cancellationToken);
             if (!current.Succeeded)
             {

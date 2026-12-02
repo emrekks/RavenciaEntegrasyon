@@ -187,6 +187,8 @@ internal static class AutomaticPriceStockWrites
             {
                 opened = await PanelPriceOffers.OpenAsync(db, tenantId, connectionId, platformCode, actorUserId, now ?? DateTimeOffset.UtcNow, cancellationToken);
                 await MarkCurrentValuesSentAsync(db, tenantId, connectionId, platformCode, cancellationToken);
+                // Owner decision of 2 Dec 2026: the daily full reconciliation is on by default once the writes are first on.
+                await FullStockReconcileRuns.EnsureDefaultScheduleAsync(db, tenantId, connectionId, platformCode, now ?? DateTimeOffset.UtcNow, cancellationToken);
             }
             try
             {

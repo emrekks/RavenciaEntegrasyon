@@ -3496,6 +3496,55 @@
         }
       }
     },
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/missing-preview": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsFullStockReconcileRunsByRunIdMissingPreview",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullStockReconcileMissingPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume": {
       "post": {
         "tags": [
@@ -3530,6 +3579,137 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullStockReconcileRunView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/resume-preview": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsFullStockReconcileRunsByRunIdResumePreview",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullStockReconcilePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/send-missing": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "postConnectionsFullStockReconcileRunsByRunIdSendMissing",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FullStockReconcileMissingCommand"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -30629,7 +30809,14 @@
           "batchSize",
           "expectedMinutes",
           "priceNote",
-          "excluded"
+          "excluded",
+          "priceChanges",
+          "priceUp",
+          "priceDown",
+          "priceUnknown",
+          "priceChangeTotal",
+          "priceChangeLargest",
+          "priceChangeLargestShare"
         ],
         "type": "object",
         "properties": {
@@ -30695,6 +30882,41 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "priceChanges": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceUp": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceDown": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceUnknown": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceChangeTotal": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "priceChangeLargest": {
+            "type": "number",
+            "format": "double",
+            "default": 0
+          },
+          "priceChangeLargestShare": {
+            "type": "number",
+            "format": "double",
+            "default": 0
           }
         }
       },
@@ -30733,6 +30955,13 @@
                 "$ref": "#/components/schemas/FullStockReconcileRunView"
               }
             ]
+          },
+          "lastCompletedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -30747,6 +30976,39 @@
             "type": "string"
           },
           "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FullStockReconcileMissingCommand": {
+        "type": "object",
+        "properties": {
+          "sendHeldPrices": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "FullStockReconcileMissingPreview": {
+        "required": [
+          "preview",
+          "priceMode",
+          "scheduledOrigin",
+          "heldPrices"
+        ],
+        "type": "object",
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/FullStockReconcilePreview"
+          },
+          "priceMode": {
+            "type": "string"
+          },
+          "scheduledOrigin": {
+            "type": "boolean"
+          },
+          "heldPrices": {
             "type": "integer",
             "format": "int32"
           }
@@ -30816,7 +31078,11 @@
           "unknown",
           "skipped",
           "remainingMinutes",
-          "createdAt"
+          "createdAt",
+          "priceMode",
+          "priceHeld",
+          "paceHalved",
+          "missing"
         ],
         "type": "object",
         "properties": {
@@ -30894,6 +31160,37 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "priceMode": {
+            "type": "string",
+            "default": "STOCK"
+          },
+          "priceHeld": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceHeldReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "paceHalved": {
+            "type": "boolean",
+            "default": false
+          },
+          "missing": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "recoveryRunId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -30923,6 +31220,15 @@
               "string"
             ],
             "format": "int32"
+          },
+          "minute": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -30931,7 +31237,8 @@
           "frequency",
           "hour",
           "dayOfWeek",
-          "version"
+          "version",
+          "minute"
         ],
         "type": "object",
         "properties": {
@@ -30956,6 +31263,24 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "minute": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "lastSkippedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastSkipReason": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
