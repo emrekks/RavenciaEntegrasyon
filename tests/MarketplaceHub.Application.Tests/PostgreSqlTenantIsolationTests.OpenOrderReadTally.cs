@@ -422,6 +422,15 @@ public sealed partial class PostgreSqlTenantIsolationTests
                 .SetProperty(x => x.Status, ShipmentPackageStatus.Delivered)
                 .SetProperty(x => x.StatusOccurredAt, fixture.Now.AddMonths(-3)));
         });
+        // The pass goes by package id; ids made in the same millisecond (Guid v7) are not in the seeding order, so the
+        // expected order is the database's own.
+        List<string> byPackageId;
+        await using (var seeded = fixture.CreateContext())
+            byPackageId = await (from package in seeded.ShipmentPackages
+                                 join order in seeded.Orders on package.OrderId equals order.Id
+                                 where package.TenantId == tenant.Id
+                                 orderby package.Id
+                                 select order.ExternalOrderId).ToListAsync();
         try
         {
             for (var run = 0; run < 2; run++)
@@ -434,7 +443,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
                 var processor = new MarketplaceJobProcessor(runDb, null!, null!, null!, null!, port, new EmptyCancelledListPort(), null!, null!, null!, null!, configuration, fixture.TimeProvider);
                 await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.HepsiburadaOrderStatusSync, "{}", $"tally-reconcile-keyset-{run}", CancellationToken.None, jobId);
             }
-            Assert.Equal(["tally-reconcile-keyset-00", "tally-reconcile-keyset-01"], reconciled);
+            // The first package leaves the set once read; the second pass reads the package right after it, none skipped.
+            Assert.Equal(byPackageId.Take(2), reconciled);
         }
         finally { await DeleteOpenOrderTallyAsync(tenant.Id); }
     }
