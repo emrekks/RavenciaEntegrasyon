@@ -27,3 +27,6 @@
   .fsr-run-actions { margin-left: 0; }
 }
 .fsr-linkbtn { min-height: 0; height: 36px; padding: 0 12px; border-radius: 7px; }
+/* The window's blocks sit 16 px apart; the schedule fields stay in one row whatever their number. */
+.rr-layer.rr-layer .fsr-window .fsr-form { display: grid; gap: 16px; }
+.rr-layer.rr-layer .fsr-window .fsr-form .sync-policy-modal-fields { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
