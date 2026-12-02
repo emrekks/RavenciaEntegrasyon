@@ -205,6 +205,59 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(JobVariantResultPolicy.AwaitingApprovalReason, waiting.Reason);
     }
 
+    // Review of 2 Dec 2026, item 6: İşlem Takibi's retry of an old create does not run it while another send of the card runs.
+    [PostgreSqlFact]
+    public async Task Review6_RetryOfAnOldCreateWaitsForTheCardsRunningSend()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        var old = await run.PublishAsync(card.Id, "old");
+        Assert.True(old.Succeeded, old.Error?.Message);
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(x => x.Id == old.Value).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Blocked));
+            var dedup = $"product-update:{run.Connection.Id:N}:{card.Id:N}:running";
+            db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.Connection.Id, JobType = MarketplaceJobTypes.ProductUpdate, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedup, EffectIdempotencyKey = dedup, Priority = 10, Status = JobStatus.Pending, AvailableAt = Start, MaxAttempts = 10, CorrelationId = "review6", CreatedAt = Start, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+
+        await using var retry = fixture.CreateContext();
+        var result = await new JobOperationsService(retry, TimeProvider.System).RetryAsync(run.TenantId, old.Value, CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal("PUBLICATION_WRITE_IN_PROGRESS", result.Error!.Code);
+        Assert.Equal(JobStatus.Blocked, (await run.JobAsync(old.Value)).Status);
+    }
+
+    // Review of 2 Dec 2026, item 6: a create's answer that a newer send of the card took over leaves the card's status to it
+    // on the normal result path too.
+    [PostgreSqlFact]
+    public async Task Review6_ACreatesAnswerLeavesTheNewerSendsCardStatus()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        var queued = await run.PublishAsync(card.Id, "first");
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+        await run.StoreAsync(queued.Value, await run.RunAsync(queued.Value, Port("IN_PROGRESS")));
+        var profile = await run.ProfileAsync(card.Id);
+        await using (var db = fixture.CreateContext())
+        {
+            var variants = await db.ProductVariants.Where(x => x.ProductId == card.Id).Select(x => new { x.Id, x.Barcode }).ToListAsync();
+            var small = variants.Single(x => x.Barcode == "869000000011").Id;
+            var large = variants.Single(x => x.Barcode == "869000000111").Id;
+            // The newer send carries S; M's state row is gone, so this job's answer for M still reads.
+            await db.MarketplaceListingStates.Where(x => x.ConnectionId == run.Connection.Id && x.VariantId == small).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PayloadHash, "NEWERSEND"));
+            await db.MarketplaceListingStates.Where(x => x.ConnectionId == run.Connection.Id && x.VariantId == large).ExecuteDeleteAsync();
+            await db.ChannelListingProfiles.Where(x => x.Id == profile.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ActualStatus, "QUEUED"));
+        }
+
+        await run.RunAsync(queued.Value, Port("COMPLETED", [new RemoteOperationLine("869000000111", true, "remote-l", null, false)]));
+
+        Assert.Equal("QUEUED", (await run.ProfileAsync(card.Id)).ActualStatus);
+    }
+
     // UK-2: Toplu Yayınla leaves a card whose approval check still runs, as it leaves one whose send runs.
     [PostgreSqlFact]
     public async Task UK2_BulkPublishSkipsACardWhoseApprovalCheckStillRuns()

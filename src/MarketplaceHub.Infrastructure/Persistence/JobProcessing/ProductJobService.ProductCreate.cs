@@ -289,9 +289,13 @@ internal sealed partial class ProductJobService
             }
         }
         var refused = listings.Count - succeeded - unknown;
-        profile.ActualStatus = refused == 0 ? (isHepsiburada ? "IMPORT_ACCEPTED" : isShopify && unknown == 0 ? "LIVE" : "APPROVAL_PENDING") : succeeded + unknown == 0 ? "CREATE_REJECTED" : "PARTIAL_FAILURE";
-        profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => x is not null);
-        profile.Version++;
+        // A newer send of the card that carries its other variants keeps the card status (review of 2 Dec 2026, item 6).
+        if (!await AnotherSendOwnsProfile(tenantId, connectionId, profile.Id, payload.PayloadHash, cancellationToken))
+        {
+            profile.ActualStatus = refused == 0 ? (isHepsiburada ? "IMPORT_ACCEPTED" : isShopify && unknown == 0 ? "LIVE" : "APPROVAL_PENDING") : succeeded + unknown == 0 ? "CREATE_REJECTED" : "PARTIAL_FAILURE";
+            profile.LastRejectionCode = listings.Select(x => x.RejectionCode).FirstOrDefault(x => x is not null);
+            profile.Version++;
+        }
         // Shopify has no approval step, but a SKU its answer left out is read by the same check (by SKU).
         // The card's variants this file did not carry (Yayınla of a matched card sends only its new sizes; the others keep
         // an earlier payload's hash) are named to the check as not sent: holding another hash, they made it cancel itself
