@@ -219,6 +219,7 @@ internal sealed partial class PriceStockService(
                     // to log it: its lines are logged as unknown, so the send log shows what was tried.
                     if (job.AttemptCount >= job.MaxAttempts)
                     {
+                        await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
                         await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Unknown, OutcomeUnknownCode, Short(unknown, 500), cancellationToken);
                         await db.SaveChangesAsync(cancellationToken);
                     }
@@ -228,7 +229,8 @@ internal sealed partial class PriceStockService(
                 // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.
                 var refusal = JobExecutionResult.FromAdapterError(submit.Error!);
                 if (!IsRepeatRequestRefusal(submit.Error!) && refusal.Kind != JobCompletionKind.Retry)
-                    await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Failed, submit.Error.Code, submit.Error.SafeMessage, cancellationToken);
+                    await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
+                await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Failed, submit.Error.Code, submit.Error.SafeMessage, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
                 // Trendyol (15 minutes) and PTT AVM (five) refuse a request identical to one they took a moment ago. When
                 // every value equals the one the marketplace last confirmed, it already holds them; otherwise the same
@@ -238,6 +240,7 @@ internal sealed partial class PriceStockService(
                     if (await SettleRepeatedPriceInventoryAsync(tenantId, connectionId, payload.Lines, cancellationToken))
                     {
                         const string heldNote = "Pazar yeri aynı isteği kısa süre önce almıştı; değerler son onaylanan değerlerle aynı olduğu için gönderilmiş sayıldı.";
+                        await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
                         await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Unchanged, submit.Error.Code, heldNote, cancellationToken);
                         await db.SaveChangesAsync(cancellationToken);
                         return JobExecutionResult.SuccessWithNote(submit.Error!.Code, heldNote);
@@ -249,6 +252,7 @@ internal sealed partial class PriceStockService(
             var op = send.Value;
             var next = payload with { Phase = "POLL", ExternalOperationId = op.ExternalOperationId, SubmittedAt = op.SubmittedAt };
             job.PayloadJson = JsonSerializer.Serialize(next); job.PayloadHash = Hash(job.PayloadJson);
+            await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
             await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, op.ExternalOperationId, timeProvider.GetUtcNow(), PriceStockSendResults.Submitted, null, null, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok batch sonucu bekleniyor.", TimeSpan.FromSeconds(15), op.ExternalOperationId);
@@ -456,6 +460,14 @@ internal sealed partial class PriceStockService(
     // ADAPTOR-DIGER-1: the line answers of a send cut off part-way (ShopifyHttpClient.InterruptedPriceInventory).
     internal const string NotSentLineStatus = "NOT_SENT";
     internal const string OutcomeUnknownCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN";
+
+    // The rows an unclear last attempt left (CV-2) are replaced by the send that writes the job's rows next (the same answer
+    // again, or a send after the attempt was given back), in the same save: never two rows of one send for a line.
+    private async Task DropUnclearSendRowsAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken)
+    {
+        foreach (var row in await db.PriceStockSendLogs.Where(x => x.TenantId == tenantId && x.JobId == jobId && x.Result == PriceStockSendResults.Unknown && x.ErrorCode == OutcomeUnknownCode).ToListAsync(cancellationToken))
+            db.PriceStockSendLogs.Remove(row);
+    }
     internal const string PriceOnlyAppliedCode = "SHOPIFY_PRICE_ONLY_APPLIED";
     internal const string StockOnlyAppliedCode = "SHOPIFY_STOCK_ONLY_APPLIED";
 

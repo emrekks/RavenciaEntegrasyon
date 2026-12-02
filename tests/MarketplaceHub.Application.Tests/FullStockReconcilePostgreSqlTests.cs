@@ -1280,6 +1280,38 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((0, 0, (Guid?)null), (paused.Cursor, paused.SentCount, paused.CurrentJobId));
     }
 
+    // Review of CV-2: the unclear last attempt's unknown rows are replaced, not doubled: by the same answer again (one row
+    // per line), and by the send that follows when the attempt was given back (a worker stopped): its own rows only.
+    [PostgreSqlFact]
+    public async Task UnknownRowsOfAnUnclearLastAttempt_AreReplacedByTheNextSend()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var send = port.Answers["inventory.Push"];
+        port.Answers["inventory.Push"] = _ => AdapterResult<RemoteOperationRef>.Failure(new(AdapterErrorClass.TransientNetwork, "TRENDYOL_NETWORK_ERROR", "Bağlantı koptu.", null, null, null));
+        await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var batch = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AttemptCount, x => x.MaxAttempts));
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1");
+        var lines = JsonSerializer.Deserialize<PriceInventoryJobPayload>(batch.PayloadJson)!.Lines.Count;
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(lines, await db.PriceStockSendLogs.CountAsync(x => x.JobId == batch.Id && x.Result == PriceStockSendResults.Unknown));
+            await db.IntegrationJobs.Where(x => x.Id == batch.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AttemptCount, 0).SetProperty(x => x.Status, JobStatus.RetryScheduled));
+        }
+        port.Answers["inventory.Push"] = send;
+
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b2");
+
+        await using var check = fixture.CreateContext();
+        var rows = await check.PriceStockSendLogs.AsNoTracking().Where(x => x.JobId == batch.Id).ToListAsync();
+        Assert.Equal(lines, rows.Count);
+        Assert.DoesNotContain(rows, row => row.Result == PriceStockSendResults.Unknown);
+    }
+
     // FS-2 (scan of 2 Dec 2026): the dead batch left its send record open (an unclear answer). After Devam Et the same batch
     // is built again from the same cursor; Durdur must still withdraw it before anything goes out.
     [PostgreSqlFact]
