@@ -155,7 +155,7 @@ public static class ReactivationCatchUpPolicy
     public static string Href(Guid connectionId, string platformCode, int stoppedCount) =>
         stoppedCount > 0
             ? $"/jobs?yon=yazma&statu=BLOCKED&aralik=tum&ara={InactiveCode}&platform={platformCode.Trim().ToLowerInvariant()}"
-            : $"/integrations/{connectionId}";
+            : $"/integrations?baglanti={connectionId}";
 
     private static string Day(DateTimeOffset value) => value.ToOffset(TurkeyClock.Offset).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
 }

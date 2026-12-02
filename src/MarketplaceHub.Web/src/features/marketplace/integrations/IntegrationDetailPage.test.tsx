@@ -23,7 +23,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   return { ...original, hubApi: api, hubPoll: api, loadAllPages: vi.fn(async () => ({ items: [connection()], nextCursor: null, hasMore: false })) }
 })
 
-import { IntegrationDetailPage, IntegrationsPage } from './IntegrationPages'
+import { IntegrationDetailPage, IntegrationDetailRedirect, IntegrationsPage } from './IntegrationPages'
 
 let container: HTMLDivElement
 let root: Root
@@ -161,6 +161,27 @@ describe('IntegrationsPage filters (W16)', () => {
     await settle()
     expect(currentSearch).toBe('?platform=trendyol')
     expect(container.querySelector('.integration-filter-summary')!.textContent).toContain('1 bağlantı')
+  })
+
+  it('opens a connection as the window over the list from ?baglanti=, on the tab ?sekme= names, and closing leaves the list', async () => {
+    await renderList('/integrations?baglanti=c1&sekme=yaz')
+    const dialog = document.querySelector('.integration-settings-modal')!
+    expect(dialog).not.toBeNull()
+    expect(dialog.querySelector('.integration-inline-workspace')).not.toBeNull()
+    expect(dialog.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toContain('Pazaryerine Yazma')
+    expect(container.querySelector('.integrations-reference-page')).not.toBeNull()
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    expect(document.querySelector('.integration-settings-modal')).toBeNull()
+    expect(currentSearch).toBe('')
+  })
+
+  it('sends the old /integrations/<id> path to the same window, keeping the tab', async () => {
+    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    root = createRoot(container)
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/integrations/c1?sekme=yaz']}><Routes><Route path="/integrations" element={<IntegrationsPage />} /><Route path="/integrations/:id" element={<IntegrationDetailRedirect />} /></Routes><LocationProbe /></MemoryRouter></QueryClientProvider>) })
+    await settle()
+    expect(currentSearch).toBe('?baglanti=c1&sekme=yaz')
+    expect(document.querySelector('.integration-settings-modal .integration-inline-workspace')).not.toBeNull()
   })
 
   it('opens the new connection form from ?yeni=1 and drops it from the address', async () => {

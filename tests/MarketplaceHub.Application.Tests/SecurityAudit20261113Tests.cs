@@ -62,7 +62,7 @@ public sealed class SecurityAudit20261113Tests
     {
         var connection = Guid.NewGuid();
         var input = AttentionNoticePolicy.CenterInput(new AttentionNoticeView("cursor:c1:RETURNS", "100", AttentionNoticePolicy.SyncCursorFailingCode, "İade okuması art arda başarısız", "Üç kez hata.", connection, "trendyol", "Mağaza", "RETURNS", 3, null, null, null, []));
-        Assert.Equal(("attention:cursor:c1:RETURNS:100", true, PanelNotificationCategories.Attention, $"/integrations/{connection}", "TRENDYOL"), (input.ClientKey, input.Shared, input.Category, input.Href, input.PlatformCode));
+        Assert.Equal(("attention:cursor:c1:RETURNS:100", true, PanelNotificationCategories.Attention, $"/integrations?baglanti={connection}&sekme=akis", "TRENDYOL"), (input.ClientKey, input.Shared, input.Category, input.Href, input.PlatformCode));
         var product = Guid.NewGuid();
         var expired = AttentionNoticePolicy.CenterInput(new AttentionNoticeView("approval", "7", AttentionNoticePolicy.ApprovalDeadlineExpiredCode, "Onay süresi doldu", "x", connection, "trendyol", "Mağaza", null, 1, null, null, null, [new AttentionNoticeItemView(product, "Kart", [])]));
         Assert.Equal($"/products/{product}", expired.Href);

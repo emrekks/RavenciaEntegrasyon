@@ -2,7 +2,7 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { Fragment, Suspense, lazy, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { platformDisplayName, platformDisplayNames, platformDisplayOrder, knownPlatformName, connectionTitle, TRENDYOL_EFATURAM_CODE } from '../../../shared/platform-names'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
 import { automaticWritesBaselineMessage, cadenceChoices, connectionActiveFeedback, disconnectDialogDescription, cadenceNote, cadenceShortText, idleRuleText, type SyncCadence, connectionEnvironmentLabel, connectionStatusLabel, connectionTestFeedback, credentialRequestBody, integrationPlatformFilters, invoiceCreationFeedback, priceStockMonitorQueryKey, readIntegrationListState, stageTestOrderAvailable, trendyolUserAgentNotice, writeIntegrationListState, type IntegrationListState } from './integration-helpers'
@@ -22,7 +22,7 @@ import { PanelPriceOffersLine } from './PanelPriceOffersLine'
 import { panelPriceOfferNotice, panelPriceOffersPath, panelPriceOffersQueryKey, type PanelPriceOfferPreview } from './panel-price-offers'
 import { saveExternalWriteGroup as saveExternalWriteGroupRequest } from '../external-write-group-save'
 import { lockPageScroll } from '../../../shared/hooks/useScrollLock'
-import { appendNotification, failureNotice, inferNotificationTarget, notificationError, notificationPlatformName } from '../../../shared/notifications'
+import { appendNotification, failureNotice, inferNotificationTarget, isExternalWriteMessage, notificationError, notificationLinks, notificationPlatformName } from '../../../shared/notifications'
 import { isOrderMarketplacePlatform, supportsSyncPolicy, supportsSyncPolicyManagement, syncIntervalText, syncPolicyIntervalChoices } from '../marketplace-platform-support'
 import { flowsNeedingAttention, syncPolicyHealthPresentation } from '../sync-policy-health'
 import { SyncPolicyStalledAlert } from '../sync-policy-stalled-alert'
@@ -55,7 +55,7 @@ function IntegrationFeedbackToast({ feedback, connectionId, onClose }: { feedbac
     const scopedConnectionId = feedback.context?.connectionId ?? connectionId
     // A notice about the connection itself opens that connection, not the list of every integration.
     const inferred = inferNotificationTarget(feedback.message)
-    const connectionTarget = scopedConnectionId && (!inferred || inferred.href === '/integrations') ? { href: `/integrations/${scopedConnectionId}`, label: 'Entegrasyona Git' } : undefined
+    const connectionTarget = scopedConnectionId && (!inferred || inferred.href === '/integrations') ? { href: notificationLinks.connection(scopedConnectionId, isExternalWriteMessage(feedback.message) ? 'yaz' : undefined), label: 'Entegrasyona Git' } : undefined
     const target = feedback.target !== undefined ? feedback.target : feedback.context?.target !== undefined ? feedback.context.target : connectionTarget
     appendNotification({ ...feedback.context, connectionId: scopedConnectionId, title: feedback.title ?? feedback.context?.title, message: feedback.message, kind: feedback.kind, target, details: feedback.details ?? feedback.context?.details })
   }, [feedback, connectionId])
@@ -252,6 +252,10 @@ export function IntegrationsPage() {
   const setPlatformFilter = (next: IntegrationListState['platform']) => updateList({ platform: next })
   // ?yeni=1 opens the new connection form: a connection's settings send a seller there for another store or environment.
   const newConnectionRequested = searchParams.get('yeni') === '1'
+  // ?baglanti=<id>[&sekme=<tab>] opens that connection's window over the list (links from the bell, the dashboard, old
+  // /integrations/<id> links); closing it drops the two and leaves the list.
+  const openConnectionId = searchParams.get('baglanti')
+  const closeOpenConnection = () => setSearchParams(current => { const next = new URLSearchParams(current); next.delete('baglanti'); next.delete('sekme'); return next }, { replace: true })
   useEffect(() => {
     if (!newConnectionRequested) return
     setCreateOpen(true)
@@ -295,7 +299,15 @@ export function IntegrationsPage() {
       </DialogSurface></div>}
     </>}
      {feedback && <IntegrationFeedbackToast feedback={feedback} onClose={() => setFeedback(null)} />}
+     {openConnectionId && <div className="integration-settings-modal-backdrop" role="presentation" onMouseDown={closeOpenConnection}><DialogSurface as="section" onClose={closeOpenConnection} className="integration-settings-modal" aria-label="Bağlantı ayarları" onMouseDown={event => event.stopPropagation()}><IntegrationDetailWorkspace key={openConnectionId} id={openConnectionId} inline initialSection={searchParams.get('sekme') ?? undefined} onClose={closeOpenConnection} onSwitch={id => setSearchParams(current => { const next = new URLSearchParams(current); next.set('baglanti', id); next.delete('sekme'); return next }, { replace: true })} /></DialogSurface></div>}
   </section>
+}
+
+// A link to a connection's detail (a bell notice, the dashboard, an old bookmark) opens this page with that connection's window.
+export function IntegrationDetailRedirect() {
+  const { id = '' } = useParams()
+  const [searchParams] = useSearchParams()
+  return <Navigate to={notificationLinks.connection(id, searchParams.get('sekme') ?? undefined)} replace />
 }
 type SyncPolicyEditorModalProps = {
   policy: SyncPolicy
@@ -623,7 +635,7 @@ const settingsIconPaths: Record<SettingsIconName, string[]> = {
 function SettingsIcon({ name }: { name: SettingsIconName }) {
   return <svg className="cs-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'info' && <circle cx="8" cy="8" r="6.2" />}{name === 'key' && <circle cx="5.5" cy="10.5" r="3" />}{settingsIconPaths[name].map(path => <path key={path} d={path} />)}</svg>
 }
-function IntegrationDetailWorkspace({ id, inline = false, onClose, onSwitch }: { id: string; inline?: boolean; onClose?: () => void; onSwitch?: (id: string) => void }) {
+function IntegrationDetailWorkspace({ id, inline = false, initialSection, onClose, onSwitch }: { id: string; inline?: boolean; initialSection?: string; onClose?: () => void; onSwitch?: (id: string) => void }) {
   const shellBack = Boolean(useDockHost()?.phone)
   // The other connections the title can switch to (same list the integrations page shows).
   const switchable = useQuery({ ...connectionQueries.list<Connection>(), enabled: Boolean(onSwitch) })
@@ -671,7 +683,7 @@ function IntegrationDetailWorkspace({ id, inline = false, onClose, onSwitch }: {
   const [confirm, confirmDialog] = useConfirmDialog()
   const externalWriteGroupBusy = useRef(false)
    const [displayName, setDisplayName] = useState(() => connection.data?.displayName ?? '')
-  const [settingsSection, setSettingsSection] = useState('genel')
+  const [settingsSection, setSettingsSection] = useState(initialSection ?? 'genel')
   // Phones: the summary above the tabs is folded to one row until it is opened.
   const [summaryOpen, setSummaryOpen] = useState(false)
   // The summary's webhook row reads the same status (and cache entry) the Webhook card does.

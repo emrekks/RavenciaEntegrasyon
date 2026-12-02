@@ -133,7 +133,8 @@ export const notificationLinks = {
   package: (id: string) => `/shipments/${id}`,
   invoice: (id: string) => `/invoices/${id}`,
   return: (id: string) => `/returns/${id}`,
-  connection: (id: string) => `/integrations/${id}`,
+  // A connection opens as the window over Entegrasyonlar (?baglanti=), on a tab (?sekme=: genel, akis, yaz, fatura, magaza).
+  connection: (id: string, section?: string) => `/integrations?baglanti=${id}${section ? `&sekme=${section}` : ''}`,
   job: (search: string) => `/jobs?ara=${encodeURIComponent(search)}`
 }
 
@@ -293,7 +294,7 @@ export function isExternalWriteMessage(message: string): boolean {
 }
 
 export function integrationNotificationTarget(connectionId: string | null | undefined, platformName: string): NotificationTarget {
-  return connectionId ? { href: `/integrations/${connectionId}`, label: `${platformName} Entegrasyonuna Git` } : { href: '/integrations', label: 'Entegrasyonlara Git' }
+  return connectionId ? { href: notificationLinks.connection(connectionId), label: `${platformName} Entegrasyonuna Git` } : { href: '/integrations', label: 'Entegrasyonlara Git' }
 }
 
 // The shell knows the connections it has loaded; a producer that names only a connection gets its store name from it.
@@ -635,7 +636,7 @@ function attentionNotification(notice: AttentionNotice, previous?: AppNotificati
   }))
   const target = expired
     ? items.length === 1 && items[0].href ? { href: items[0].href, label: 'Ürüne Git' } : { href: notificationLinks.job('PRODUCT_APPROVAL_DEADLINE_EXPIRED'), label: 'İşlem Takibine Git' }
-    : backup ? { href: '/settings?tab=offsite', label: 'Ayarlara Git' } : { href: notificationLinks.connection(notice.connectionId), label: 'Entegrasyona Git' }
+    : backup ? { href: '/settings?tab=offsite', label: 'Ayarlara Git' } : { href: notificationLinks.connection(notice.connectionId, 'akis'), label: 'Entegrasyona Git' }
   return {
     // One id per notice and revision: every browser of the tenant names it alike, so the center keeps it once.
     id: previous?.id ?? `attention:${notice.key}:${notice.revision}`.slice(0, 120),

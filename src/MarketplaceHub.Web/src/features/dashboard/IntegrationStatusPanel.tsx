@@ -8,6 +8,7 @@ import { formatIstanbul } from '../../shared/format-date'
 import { InvoiceGlyph } from '../../shared/ui/invoice-state-glyph'
 import { RrLogo } from '../../shared/ui/rr-components'
 import type { Connection } from '../marketplace/shared'
+import { notificationLinks } from '../../shared/notifications'
 import { connectionAuthSummary } from '../marketplace/integrations/connection-auth-alert'
 import { instantNotificationsQueryKey, type InstantNotificationStatus } from '../marketplace/instant-notification-status'
 import { webhookCell } from './integration-health'
@@ -114,7 +115,7 @@ export type IntegrationHealth = ReturnType<typeof useIntegrationHealth>
 
 /** Where a store's "İncele" goes: its integration page for credentials or webhook trouble, its failed jobs otherwise. */
 export function healthLink({ row, auth, webhook }: IntegrationHealth['health'][number]) {
-  if (auth || (!row.issue && (webhook.tone === 'bad' || webhook.tone === 'warn'))) return `/integrations/${row.connectionId}`
+  if (auth || (!row.issue && (webhook.tone === 'bad' || webhook.tone === 'warn'))) return notificationLinks.connection(row.connectionId, auth ? 'magaza' : 'akis')
   return row.issue || Object.values(row.cells).some(cell => cell.state === 'bad' || cell.state === 'warn') ? matrixJobsLink(row.platformCode) : null
 }
 
