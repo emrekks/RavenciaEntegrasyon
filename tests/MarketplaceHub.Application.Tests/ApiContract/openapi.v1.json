@@ -36024,6 +36024,70 @@
           }
         }
       },
+      "MarketplaceComparisonPreviousRun": {
+        "required": [
+          "id",
+          "createdAt",
+          "same",
+          "different",
+          "skipped",
+          "unmatched",
+          "unreadable",
+          "passiveOffer",
+          "secondListing",
+          "notApproved"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "same": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "different": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missing": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passiveOffer": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "secondListing": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notApproved": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "MarketplaceComparisonRowPage": {
         "required": [
           "items",
@@ -36226,7 +36290,10 @@
           "notApproved",
           "scopeModelCount",
           "cancelRequested",
-          "createdAt"
+          "createdAt",
+          "rowsPurged",
+          "retentionRunsKept",
+          "retentionRowsKept"
         ],
         "type": "object",
         "properties": {
@@ -36354,6 +36421,30 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "rowsPurged": {
+            "type": "boolean",
+            "default": false
+          },
+          "previous": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MarketplaceComparisonPreviousRun"
+              }
+            ]
+          },
+          "retentionRunsKept": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "retentionRowsKept": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },

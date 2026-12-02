@@ -14,7 +14,8 @@ internal sealed class MarketplaceComparisonJob(
     AppDbContext db,
     IProductPort products,
     TimeProvider timeProvider,
-    JobRunContext run)
+    JobRunContext run,
+    MarketplaceComparisonRetention.Settings? retention = null)
 {
     // Adapters bring it to their own page limit (Trendyol and Pazarama 100, Hepsiburada 10, Shopify 5, n11 250).
     internal const int PageSize = 250;
@@ -117,6 +118,8 @@ internal sealed class MarketplaceComparisonJob(
         comparison.CompletedAt = timeProvider.GetUtcNow().ToUniversalTime();
         comparison.Version++;
         await db.SaveChangesAsync(cancellationToken);
+        // A run that ended makes the connection's history move on (MarketplaceComparisonRetention).
+        await MarketplaceComparisonRetention.ApplyAsync(db, retention ?? MarketplaceComparisonRetention.Settings.Default, timeProvider.GetUtcNow(), comparison.TenantId, comparison.ConnectionId, cancellationToken);
         var summary = $"Pazaryeri karşılaştırması {MarketplaceComparisonPolicy.StatusLabel(status).ToLowerInvariant()}: {comparison.ListingsRead:N0} ilan okundu; {comparison.Same:N0} aynı, {comparison.Different:N0} farklı, "
             + $"{comparison.Unmatched:N0} pazaryerinde var panelde eşleşme yok, {(comparison.Missing is { } missing ? missing.ToString("N0") : "hesaplanmadı")} panelde var pazaryerinde yok, {comparison.Skipped:N0} gönderimin atladığı ilanda farklı, {comparison.Unreadable:N0} okunamadı. Hiçbir şey gönderilmedi.";
         return blocked is not null
