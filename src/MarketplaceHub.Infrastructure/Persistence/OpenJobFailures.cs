@@ -9,9 +9,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // cards (DashboardReadService), the bell (JobFailureAlerts picks its jobs from this query) and the job retention
 // (JobRetentionService keeps every job this query still returns). A failed job counts while it is
 // - failed (dead, blocked or awaiting review), and not a block the owner's settings or a newer job made on purpose
-//   (writes off, a connection switched off, the Hepsiburada write evidence missing, every other "..._DISABLED" setting,
-//   and ReplacedCodes: a newer payload that replaced it). A real block (the connection gone, out of scope or
-//   missing, an invalid payload, a publish whose model family changed) counts;
+//   (SettingBlockCodes: writes off, a connection switched off, the Hepsiburada write evidence missing, invoice creation
+//   off; ReplacedCodes: a newer payload that replaced it). A real block (the connection gone, out of scope or missing,
+//   an invalid payload, a publish whose model family changed, a listing profile switched off) counts;
 // - not marked as seen in İşlem Takibi (JobAcknowledgements.Holds; a job that failed again after its mark counts again);
 // - not recovered from. Only a dead or blocked job can be recovered from, and only by a later success that covers the
 //   same target (the "Hedef" table below). A job awaiting review (MANUAL_REVIEW) never closes by itself, however old
@@ -58,9 +58,18 @@ public static class OpenJobFailures
 
     public const string VariantTargetJobType = MarketplaceJobTypes.PriceInventorySync;
 
-    // No problem (WA-2, scan 2 Dec 2026): a block of the owner's settings (the matrix's policy codes, and any code ending
-    // in "_DISABLED"), and a job of any failed status a newer job of the same target replaced (ReplacedCodes: that newer
-    // job carries the change). PRODUCT_PUBLICATION_SUPERSEDED is not replaced: the owner has to publish the card again.
+    // No problem (WA-2, scan 2 Dec 2026): a block of the owner's settings or a release flag (SettingBlockCodes, an explicit
+    // list: a new "..._DISABLED" code is a problem until it is added here on purpose, OpenJobFailuresSettingCodesTests),
+    // and a job of any failed status a newer job of the same target replaced (ReplacedCodes: that newer job carries the
+    // change). PRODUCT_PUBLICATION_SUPERSEDED is not replaced: the owner has to publish the card again.
+    public static readonly string[] SettingBlockCodes =
+    [
+        "EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED",
+        "N11_EXTERNAL_WRITES_DISABLED", "PAZARAMA_EXTERNAL_WRITES_DISABLED", "PTTAVM_EXTERNAL_WRITES_DISABLED",
+        "HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED", "CONNECTION_INACTIVE",
+        "INVOICE_CREATION_DISABLED", "HEPSIBURADA_EXCHANGE_INVOICE_DELIVERY_DISABLED"
+    ];
+
     public static readonly string[] ReplacedCodes =
         ["PRICE_INVENTORY_SUPERSEDED", "PRODUCT_UPDATE_SUPERSEDED", "PRODUCT_ARCHIVE_SUPERSEDED", "PRODUCT_APPROVAL_SUPERSEDED"];
 
@@ -74,7 +83,7 @@ public static class OpenJobFailures
     private static IQueryable<IntegrationJob> Open(AppDbContext db, IQueryable<IntegrationJob> jobs, IReadOnlyCollection<JobStatus>? statuses)
     {
         var wanted = (statuses ?? FailedStatuses).Intersect(FailedStatuses).ToArray();
-        var policyCodes = DashboardIntegrationMatrix.PolicyBlockCodes;
+        var settingCodes = SettingBlockCodes;
         var replaced = ReplacedCodes;
         var flow = FlowJobTypes;
         var recoverable = RecoverableStatuses;
@@ -84,7 +93,7 @@ public static class OpenJobFailures
         var retiredMarker = PriceInventoryOutboxPolicy.RetiredMarker;
         return jobs
             .Where(x => wanted.Contains(x.Status))
-            .Where(x => !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && (policyCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_DISABLED"))))
+            .Where(x => !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && settingCodes.Contains(x.LastErrorCode)))
             .Where(x => x.LastErrorCode == null || !replaced.Contains(x.LastErrorCode))
             .Where(x => !db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)))
             .Where(x => !(recoverable.Contains(x.Status) && (

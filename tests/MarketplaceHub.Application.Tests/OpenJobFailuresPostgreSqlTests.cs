@@ -148,8 +148,9 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
         var tenantId = Guid.CreateVersion7();
         var hb = Connection(tenantId, "HEPSIBURADA");
         IntegrationJob Blocked(string code) => Job(hb, MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, now.AddHours(-25), code);
-        var setting = new[] { Blocked("EXTERNAL_WRITE_POLICY_DISABLED"), Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED"), Blocked("PAZARAMA_EXTERNAL_WRITES_DISABLED"), Blocked("CONNECTION_INACTIVE"), Blocked("PRODUCT_UPDATE_SUPERSEDED"), Blocked("PRICE_INVENTORY_SUPERSEDED") };
-        var real = new[] { Blocked("CONNECTION_NOT_FOUND"), Blocked("CONNECTION_OUT_OF_SCOPE"), Blocked("CONNECTION_REQUIRED"), Blocked("STOCK_PROJECTION_PAYLOAD_INVALID"), Blocked("PRODUCT_PUBLICATION_SUPERSEDED") };
+        var setting = new[] { Blocked("EXTERNAL_WRITE_POLICY_DISABLED"), Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED"), Blocked("PAZARAMA_EXTERNAL_WRITES_DISABLED"), Blocked("CONNECTION_INACTIVE"), Blocked("PRODUCT_UPDATE_SUPERSEDED"), Blocked("PRICE_INVENTORY_SUPERSEDED"), Blocked("INVOICE_CREATION_DISABLED") };
+        // A "..._DISABLED" code not on the settings list is a problem (LISTING_PROFILE_DISABLED: switch the profile on).
+        var real = new[] { Blocked("LISTING_PROFILE_DISABLED"), Blocked("CONNECTION_NOT_FOUND"), Blocked("CONNECTION_OUT_OF_SCOPE"), Blocked("CONNECTION_REQUIRED"), Blocked("STOCK_PROJECTION_PAYLOAD_INVALID"), Blocked("PRODUCT_PUBLICATION_SUPERSEDED") };
         await SeedAsync(now, tenantId, [hb], [.. setting, .. real]);
         try
         {
