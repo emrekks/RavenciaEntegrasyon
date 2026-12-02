@@ -28,6 +28,20 @@ export function trackProductSyncJobs(tracked: readonly string[], added: readonly
   return [...new Set([...tracked, ...added])]
 }
 
+// One import request per connection: a refusal on one connection does not undo the jobs the others queued. The started
+// jobs are followed, the refused connections are named and stay selected for a retry, so none of the others runs twice.
+export function splitProductImportStarts(connectionIds: readonly string[], results: readonly PromiseSettledResult<{ jobId: string }>[], nameOf: (connectionId: string) => string) {
+  const jobIds: string[] = []
+  const startedConnectionIds: string[] = []
+  const failed: { connectionId: string; name: string; message: string }[] = []
+  results.forEach((result, index) => {
+    const connectionId = connectionIds[index]
+    if (result.status === 'fulfilled') { jobIds.push(result.value.jobId); startedConnectionIds.push(connectionId); return }
+    failed.push({ connectionId, name: nameOf(connectionId), message: result.reason instanceof Error ? result.reason.message : 'Çekim başlatılamadı.' })
+  })
+  return { jobIds, startedConnectionIds, failed }
+}
+
 // The followed jobs split by whether they ended: the ended ones refresh the list and are no longer followed.
 export function settleTrackedProductSyncJobs(jobIds: readonly string[], jobs: ProductSyncJobStatus[]) {
   const finished = jobIds.filter(jobId => productSyncJobsFinished([jobId], jobs))
