@@ -258,6 +258,63 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal("QUEUED", (await run.ProfileAsync(card.Id)).ActualStatus);
     }
 
+    // Review of 2 Dec 2026, item 7 (owner: "bekliyor say"): a Hepsiburada create line "Can not update product in matched or
+    // in catalog progress status" is the product in Hepsiburada's catalog process from an earlier upload, not a refusal.
+    // The send waits for the approval check, which reads it seldom (the trackingId answer does not change) and says where
+    // to look; nothing is sent again.
+    [PostgreSqlFact]
+    public async Task Review7_AHepsiburadaCatalogProcessLineWaitsForTheApprovalCheckInsteadOfARefusal()
+    {
+        const string catalogProcess = "Can not update product in matched or in catalog progress status";
+        var run = new Run(fixture);
+        await run.SeedAsync("HEPSIBURADA");
+        var card = run.Seeded.Cards[0];
+        // A card not on Hepsiburada yet: the seed's links of it go.
+        await using (var db = fixture.CreateContext())
+        {
+            var variantIds = await db.ProductVariants.Where(x => x.ProductId == card.Id).Select(x => x.Id).ToListAsync();
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == run.Connection.Id && variantIds.Contains(x.VariantId)).ExecuteDeleteAsync();
+        }
+        var queued = await run.PublishAsync(card.Id, "first");
+        Assert.True(queued.Succeeded, queued.Error?.Message);
+        var skus = await SkusAsync(card.Id);
+        GoldenMarketplace HbPort() => Port("COMPLETED", [.. skus.Select(sku => new RemoteOperationLine(sku, false, null, catalogProcess, false))]);
+        await run.StoreAsync(queued.Value, await run.RunAsync(queued.Value, Port("IN_PROGRESS")));
+
+        var created = await run.RunAsync(queued.Value, HbPort());
+
+        Assert.NotEqual("PRODUCT_BATCH_REJECTED", created.ErrorCode);
+        Assert.NotEqual(JobCompletionKind.Blocked, created.Kind);
+        Assert.Contains(ProductBatchResultPolicy.HepsiburadaCatalogProcessNote, created.ErrorSummary ?? "", StringComparison.Ordinal);
+        var profile = await run.ProfileAsync(card.Id);
+        IntegrationJob approval;
+        await using (var check = fixture.CreateContext())
+        {
+            Assert.All(await check.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).Select(x => x.ActualStatus).ToListAsync(),
+                status => Assert.Equal(ProductBatchResultPolicy.ResultUnknownStatus, status));
+            approval = await check.IntegrationJobs.SingleAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile);
+        }
+        // Yayınla does not send these barcodes again while their check runs.
+        Assert.Equal("PUBLICATION_WRITE_IN_PROGRESS", (await run.PublishAsync(card.Id, "again")).Error?.Code);
+
+        var port = HbPort();
+        var checkResult = await run.RunAsync(approval.Id, port);
+
+        Assert.Equal(JobCompletionKind.Retry, checkResult.Kind);
+        Assert.True(checkResult.RetryAfter >= TimeSpan.FromMinutes(30), $"{checkResult.RetryAfter}");
+        Assert.Contains(ProductBatchResultPolicy.HepsiburadaCatalogProcessNote, checkResult.ErrorSummary ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain(port.Calls, call => call.StartsWith("products.Create", StringComparison.Ordinal));
+        await using var after = fixture.CreateContext();
+        Assert.All(await after.ChannelListingVariants.Where(x => x.ProfileId == profile.Id).Select(x => x.ActualStatus).ToListAsync(),
+            status => Assert.Equal("APPROVAL_PENDING", status));
+    }
+
+    private async Task<List<string>> SkusAsync(Guid productId)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.ProductVariants.Where(x => x.ProductId == productId).OrderBy(x => x.SortOrder).Select(x => x.Sku).ToListAsync();
+    }
+
     // UK-2: Toplu Yayınla leaves a card whose approval check still runs, as it leaves one whose send runs.
     [PostgreSqlFact]
     public async Task UK2_BulkPublishSkipsACardWhoseApprovalCheckStillRuns()

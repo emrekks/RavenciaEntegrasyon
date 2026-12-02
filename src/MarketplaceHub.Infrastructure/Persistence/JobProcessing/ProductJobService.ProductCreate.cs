@@ -253,6 +253,13 @@ internal sealed partial class ProductJobService
         // A barcode the marketplace refuses as one the store already holds (each marketplace in its own words) is read
         // by barcode in the approval check, as an unlisted one is: the product may be there, only the panel does not know it.
         var existingKeys = resultByKey.Where(x => !missingKeys.Contains(x.Key) && !x.Value.Succeeded && ProductBatchResultPolicy.SaysBarcodeExists(LineReason(x.Value))).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Hepsiburada's "Can not update product in matched or in catalog progress status" on a create line is no refusal:
+        // the product waits in its catalog process from an earlier upload. It waits for the approval check like an
+        // unlisted line, by the rule the check itself uses (review of 2 Dec 2026, item 7; marketplace-docs hepsiburada.md).
+        var catalogKeys = isHepsiburada
+            ? resultByKey.Where(x => !missingKeys.Contains(x.Key) && !x.Value.Succeeded && !x.Value.Retryable && !IsHepsiburadaUpdateLine(x.Value) && HepsiburadaListingPendingPolicy.SaysInCatalogProcess(x.Value)).Select(x => x.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        existingKeys.UnionWith(catalogKeys);
         var succeeded = 0;
         var unknown = 0;
         var missingReason = ProductBatchResultPolicy.MissingReason(marketplaceName);
@@ -317,7 +324,8 @@ internal sealed partial class ProductJobService
         if (succeeded == listings.Count && operationStatus.IssueCode is { } issueCode)
             return JobExecutionResult.Blocked(issueCode, operationStatus.IssueSummary ?? issueCode, payload.ExternalOperationId);
         if (succeeded == listings.Count) return JobExecutionResult.Success();
-        var incomplete = unknown > 0 ? " " + ProductBatchResultPolicy.IncompleteSummary(marketplaceName, unknown - existingKeys.Count, existingKeys.Count, listings.Count) : string.Empty;
+        var incomplete = unknown > 0 ? " " + ProductBatchResultPolicy.IncompleteSummary(marketplaceName, unknown - existingKeys.Count, existingKeys.Count - catalogKeys.Count, listings.Count) : string.Empty;
+        if (catalogKeys.Count > 0) incomplete = $"{incomplete} {ProductBatchResultPolicy.HepsiburadaCatalogProcessNote}";
         if (refused == 0) return JobExecutionResult.SuccessWithNote(ProductBatchResultPolicy.IncompleteResultCode, incomplete.Trim());
         // The marketplace's own reason per refused SKU (Trendyol failureReasons, n11's task line text), so it shows on the card.
         var reasons = RejectionReasons(listings
@@ -836,6 +844,7 @@ internal sealed partial class ProductJobService
         var pending = 0;
         var manualReview = 0;
         var partlyApproved = 0;
+        var catalogPending = 0;
         var pendingListing = new HashSet<Guid>();
         string? firstCode = null;
         foreach (var listing in listings)
@@ -849,7 +858,12 @@ internal sealed partial class ProductJobService
             // Hepsiburada's catalog process: it waits for Hepsiburada, it is not refused (live 1 Dec 2026, RYP003T04/11/12).
             // A create's file line only: an update of a listing on sale refused with that text keeps its normal handling.
             var inCatalogProcess = !line.Succeeded && !line.Retryable && !IsHepsiburadaUpdateLine(line) && HepsiburadaListingPendingPolicy.SaysInCatalogProcess(line);
-            var localStatus = !line.Succeeded && line.Retryable || inCatalogProcess
+            // The trackingId's answer does not change while the product waits there: a listing read (Ürün Aktar,
+            // LISTING_VERIFY) that saw the variant on sale since settles it (review of 2 Dec 2026, item 7).
+            var seenOnSale = inCatalogProcess && existingLinks.TryGetValue(listing.VariantId, out var seenLink) && seenLink.HealthStatus is null && await LinkEverConfirmedLiveAsync(seenLink, cancellationToken);
+            if (inCatalogProcess && !seenOnSale) catalogPending++;
+            var localStatus = seenOnSale ? "LIVE"
+                : !line.Succeeded && line.Retryable || inCatalogProcess
                 ? "APPROVAL_PENDING"
                 : !line.Succeeded || remoteStatus is "MISSING_INFO" or "URUN_BILGILERI_EKSIK" or "REJECTED"
                 ? "REJECTED"
@@ -864,7 +878,7 @@ internal sealed partial class ProductJobService
                 "MANUAL_REVIEW" => "HEPSIBURADA_PRODUCT_STATUS_UNKNOWN",
                 _ => null
             };
-            if (localStatus == "LIVE")
+            if (localStatus == "LIVE" && !seenOnSale)
             {
                 if (string.IsNullOrWhiteSpace(line.ExternalId)
                     || await db.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalId == line.ExternalId && x.VariantId != listing.VariantId, cancellationToken)
@@ -924,6 +938,10 @@ internal sealed partial class ProductJobService
             listings.ToDictionary(x => x.VariantId, x => pendingListing.Contains(x.VariantId) ? MarketplaceVariantLinkHealth.ListingPendingReason : LineReason(byMerchantSku[x.ExternalSku!])), cancellationToken, payload.PayloadHash, states);
         await db.SaveChangesAsync(cancellationToken);
         if (manualReview > 0) return JobExecutionResult.ManualReview(firstCode ?? "HEPSIBURADA_PRODUCT_STATUS_UNKNOWN", "Hepsiburada ürün durum eşlemesi veya HB SKU kimliği belirsiz; manuel inceleme gerekir.", payload.ExternalOperationId);
+        // A product waiting in Hepsiburada's catalog process from an earlier upload: the trackingId answers the same until a
+        // listing read sees it or the deadline ends the wait, so it is read seldom (HepsiburadaListingPendingPolicy.CatalogProcessRecheck).
+        if (pending > 0 && pending == catalogPending)
+            return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_CATALOG_PROCESS", $"Hepsiburada ürün katalog sürecinde. {ProductBatchResultPolicy.HepsiburadaCatalogProcessNote}", HepsiburadaListingPendingPolicy.CatalogProcessRecheck(timeProvider.GetUtcNow() - payload.StartedAt), payload.ExternalOperationId);
         if (pending > 0) return JobExecutionResult.Retry("HEPSIBURADA_PRODUCT_APPROVAL_PENDING", "Hepsiburada ürün inceleme/eşleşme süreci henüz tamamlanmadı.", TimeSpan.FromMinutes(5), payload.ExternalOperationId);
         if (rejected > 0) return JobExecutionResult.Blocked(rejected == allListings.Count ? "HEPSIBURADA_PRODUCT_REJECTED" : "HEPSIBURADA_PRODUCT_PARTIAL_REJECTION", $"Hepsiburada ürün import sonucu eksik bilgi veya ret içeriyor.{RejectionReasons(listings.Where(x => x.ActualStatus == "REJECTED").Select(x => byMerchantSku[x.ExternalSku!]))}", payload.ExternalOperationId);
         if (partlyApproved > 0) return JobExecutionResult.SuccessWithNote("HEPSIBURADA_UPDATE_PARTIALLY_APPROVED", $"{partlyApproved} varyantın güncellemesi Hepsiburada'da kısmen onaylandı; yalnız onaylanan alanlar uygulandı.");

@@ -41,6 +41,10 @@ public static class ProductBatchResultPolicy
 
     // What the job's summary says about the variants it left to the approval check: the ones the result did not list and
     // the ones Trendyol named as already in the store, each in its own words.
+    // Hepsiburada's "in matched or in catalog progress status" on a create line: the product waits in its catalog process
+    // from an earlier upload (review of 2 Dec 2026, item 7; marketplace-docs hepsiburada.md).
+    public const string HepsiburadaCatalogProcessNote = "Ürün Hepsiburada'da önceki yüklemeden katalog sürecinde; Merchant Panel > Aksiyon Bekleyen Ürünler'den kontrol edin.";
+
     public static string IncompleteSummary(string marketplaceName, int missing, int alreadyThere, int sent)
     {
         var parts = new List<string>(2);

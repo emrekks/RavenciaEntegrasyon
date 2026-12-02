@@ -40,6 +40,7 @@ public static class JobErrorMessages
         ["PRODUCT_PUBLICATION_PAYLOAD_INVALID"] = "Yayın isteği eksik ya da hatalı hazırlandı; pazaryerine gönderilmedi. Ürünü kaydedip yeniden yayınlayın.",
         ["PRODUCT_PUBLICATION_STATE_MISSING"] = "Bu ürünün yayın bilgisi panelde bulunamadı; gönderim yapılmadı. Ürünü yeniden yayınlayın.",
         ["PRODUCT_BATCH_CONTRACT_INVALID"] = "Pazaryerinin gönderim sonucu gönderilen barkodlarla bire bir eşleşmedi; varyantların gerçek durumu bilinmiyor. İşlem Takibi'nde bu işin Manuel Yeniden Dene düğmesi sonucu pazaryerinden yeniden sorgular, ürünü yeniden göndermez.",
+        ["HEPSIBURADA_PRODUCT_CATALOG_PROCESS"] = ProductBatchResultPolicy.HepsiburadaCatalogProcessNote,
         ["PRODUCT_BATCH_RESULT_EXPIRED"] = "Pazaryeri gönderimin sonucunu dört saat içinde bildirmedi; sonuç bilinmiyor, onay kontrolü ürünlerin durumunu pazaryerinden okuyor.",
         ["PRODUCT_BATCH_STATUS_UNKNOWN"] = "Pazaryeri gönderim için panelin tanımadığı bir durum bildirdi; sonuç bilinmiyor. Ürünün pazaryeri kartında durumu yenileyin.",
         ["PRODUCT_APPROVAL_IDENTIFIERS_MISSING"] = "Pazaryeri ürünü onayladı ama ürün numaralarını bildirmedi; eşleşme tamamlanamadı. Ürünün pazaryeri kartında durumu yenileyin.",
