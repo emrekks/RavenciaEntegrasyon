@@ -20,6 +20,8 @@ export function cancelledLineText(line: { quantity: number; cancelledQuantity?: 
 export function returnChipLabel(chip: string | null | undefined) {
   return chip ? returnChipLabels[chip] ?? null : null
 }
+// "Fatura Durumu" options for the return chips (InvoiceNoInvoiceDuePolicy.ReturnChipFilter).
+export const returnChipFilterPrefix = 'CHIP:'
 export const reviewFilterPrefix = 'REVIEW:'
 export const reviewMarkedFilter = 'REVIEW_MARKED'
 export const reviewMarkConfirmationText = "Bu yalnız bir işarettir; fatura durumunu değiştirmez, pazaryerine ya da E-Faturam'a bir şey göndermez."
@@ -48,6 +50,7 @@ export function reviewReasonLabel(reason: string | null | undefined) {
 
 /** A "Fatura Durumu" option of any tab: İncelenecekler's reasons and marked rows, else the invoice status. */
 export function invoiceStatusFilterOptionLabel(value: string) {
+  if (value.startsWith(returnChipFilterPrefix)) return returnChipLabel(value.slice(returnChipFilterPrefix.length)) ?? value
   if (value === reviewMarkedFilter) return 'Çözüldü Olarak İşaretlenenler'
   if (value.startsWith(reviewFilterPrefix)) return reviewReasonLabel(value.slice(reviewFilterPrefix.length))
   return workspaceInvoiceStatusFilterLabel(value)

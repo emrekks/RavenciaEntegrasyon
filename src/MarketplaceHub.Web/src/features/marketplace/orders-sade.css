@@ -225,6 +225,10 @@
    in the İptal tab every product shown is a cancelled one. */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-pline-off > div > b { text-decoration: line-through; color: var(--rr-muted); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-pline-off .rr-thumb { opacity: .55; }
+/* The other details of a cancelled line (Birim Fiyatı, Barkod, Stok Kodu, Model Kodu, Renk, Beden) are struck through
+   with their labels, as in a wholly cancelled order. */
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-pline-off > div > small:not(.rr-pline-cut) { text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-pline-off > div > small:not(.rr-pline-cut) b { color: var(--rr-muted); }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-pline .rr-badge { margin: 3px 0 2px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-pr-off > b { text-decoration: line-through; color: var(--rr-muted); }
 /* A fully cancelled order reads as one quiet row: all text muted, the picture and cargo logo faded, and a thin, faint

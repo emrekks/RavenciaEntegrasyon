@@ -392,9 +392,8 @@
   .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-modal .invoice-detail-summary-facts .badge { max-width: 100%; height: auto; min-height: 24px; overflow: visible; text-overflow: clip; white-space: normal; text-align: left; }
   .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-modal .invoice-detail-summary-facts > div > strong { overflow-wrap: break-word; letter-spacing: -.01em; }
 }
-/* Dark theme: the carrier logos are dark text on a transparent picture; a light plate keeps "trendyol express" readable
-   in the invoice detail. */
-html[data-theme="dark"] .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-modal .invoice-detail-cargo .cargo-provider-icon { box-sizing: content-box; padding: 3px 6px; background: #f4f4f6; border-radius: 7px; }
+/* Dark theme: the carrier logos are dark artwork; as in the lists they are lightened (invert, hue back), no plate behind them. */
+:root:not([data-theme="light"]) .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-modal .invoice-detail-cargo .cargo-provider-icon { filter: invert(1) hue-rotate(180deg); }
 
 /* Phones: the filter card is a raised block under the top bar (z-index 80 < the bar's 85), as on Siparişler, İadeler
    and Ürünler (.rr-fshell). Without it the open sheet and its scrim covered the top bar. */
