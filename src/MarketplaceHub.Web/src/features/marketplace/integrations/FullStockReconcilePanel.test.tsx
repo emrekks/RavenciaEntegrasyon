@@ -27,7 +27,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.endsWith('/resume')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/end')) return { ...(state.run as object), status: 'CANCELLED' }
     if (path.endsWith('/send-missing')) return { ...(state.run as object), status: 'RUNNING' }
-    if (path.endsWith('/missing-preview')) return { preview: { ...preview, toSend: 500, confirmText: 'Gönder: 500 teklif, 120 tanesi 0 stok', connections: [{ ...summary, toSend: 500 }] }, priceMode: 'STOCK', scheduledOrigin: false, heldPrices: 0 }
+    if (path.endsWith('/missing-preview')) return { preview: { ...preview, toSend: 500, confirmText: 'Gönder: 500 teklif, 120 tanesi 0 stok', connections: [{ ...summary, toSend: 500 }] }, priceMode: 'STOCK', scheduledOrigin: false, heldPrices: 0, previouslyRefused: 500, refusals: [{ reason: 'HEPSIBURADA_INVENTORY_UPLOAD_REFUSED', count: 500 }] }
     if (path.endsWith('/resume-preview')) return { ...preview, toSend: 2140, confirmText: 'Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor', connections: [{ ...summary, toSend: 2140, priceChanges: 40 }] }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
@@ -89,12 +89,14 @@ describe('FullStockReconcilePanel incomplete run', () => {
     await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" /></QueryClientProvider>) })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(document.body.textContent).toContain('Eksik Bitti')
-    expect(document.body.textContent).toContain('500 teklif gönderilemedi')
+    expect(document.body.textContent).toContain('500 teklif başarıyla gönderilemedi')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Eksikleri Gönder')!.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     // The summary comes first; nothing is sent until its confirm button.
     expect(state.calls.some(call => call.path.endsWith('/send-missing'))).toBe(false)
     expect(document.body.textContent).toContain('Bu çalışma yalnız stok gönderir.')
+    expect(document.body.textContent).toContain('500 teklif daha önce reddedildi, yeniden gönderilecek')
+    expect(document.body.textContent).toContain('HEPSIBURADA_INVENTORY_UPLOAD_REFUSED')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Gönder: 500 teklif, 120 tanesi 0 stok')!.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/send-missing')).toHaveLength(1)

@@ -1028,6 +1028,8 @@ export type FullStockReconcileMissingPreview = {
   priceMode: string
   scheduledOrigin: boolean
   heldPrices: number
+  previouslyRefused: number
+  refusals?: null | FullStockReconcileExclusion[]
 }
 
 export type FullStockReconcilePreview = {

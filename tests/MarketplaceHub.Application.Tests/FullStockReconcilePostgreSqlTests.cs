@@ -613,7 +613,9 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
             Assert.Equal(FullStockReconcilePolicy.Running, resumed.Value!.Status);
         }
         script.RefuseAll = false;
-        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        // The refused offers were never sent successfully: the run ends Eksik Bitti with them (live finding of 2 Dec 2026).
+        Assert.Equal("FULL_STOCK_RECONCILE_INCOMPLETE", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        Assert.Equal(6, (await RunRowAsync(runId)).MissingCount);
     }
 
     // ---- Pace (owner, 2 Dec 2026: "1,30 saat neden, hızlandıramıyor muyuz?") ----
@@ -1345,5 +1347,98 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
     {
         var (_, runId) = await IncompleteScheduledRunAsync(deleteJobs: true);
         Assert.Equal(3, (await RunRowAsync(runId)).MissingCount);
+    }
+
+    // ---- Live finding of 2 Dec 2026 (Hepsiburada): a refused line is still missing ----
+
+    // A run whose first offer is applied and the other two refused: it ends Eksik Bitti with the two refused (only a
+    // successful result counts as sent).
+    private async Task<(Seed Seed, Scripted Script, GoldenMarketplace Port, Guid RunId)> RunWithRefusalsAsync()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        for (var round = 1; round <= 3; round++)
+        {
+            script.RefuseAll = round > 1;
+            Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"r{round}"))!.ErrorCode);
+            await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, $"b{round}");
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_INCOMPLETE", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "end"))!.ErrorCode);
+        var ended = await RunRowAsync(runId);
+        Assert.Equal((FullStockReconcilePolicy.Incomplete, 2, 1, 2), (ended.Status, ended.MissingCount, ended.AppliedCount, ended.RejectedCount));
+        return (seed, script, port, runId);
+    }
+
+    private async Task<HashSet<Guid>> PlannedOfAsync(Guid runId)
+    {
+        var run = await RunRowAsync(runId);
+        return FullStockReconcileRuns.Units(run).SelectMany(unit => unit).ToHashSet();
+    }
+
+    // The refused offers go into Eksikleri Gönder (the applied one does not); the summary names them and their last code.
+    [PostgreSqlFact]
+    public async Task SendMissing_TakesTheRefusedOffers_NotTheApplied_AndShowsTheirLastRefusal()
+    {
+        var (seed, _, _, runId) = await RunWithRefusalsAsync();
+        await using var db = fixture.CreateContext();
+        var preview = (await Service(db).MissingPreviewAsync(seed.Run.Tenant.Id, runId, CancellationToken.None)).Value!;
+        Assert.Equal((2, 2), (preview.Preview.ToSend, preview.PreviouslyRefused));
+        Assert.Equal(2, Assert.Single(preview.Refusals!).Count);
+        var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None);
+        Assert.True(recovery.Succeeded, recovery.Error?.Message);
+        Assert.Equal(new[] { seed.Variants["A-M"], seed.Variants["B-S"] }.Order(), (await PlannedOfAsync(recovery.Value!.Id)).Order());
+    }
+
+    // No double sending: while the recovery runs the button is refused; once it has sent everything, nothing is missing.
+    [PostgreSqlFact]
+    public async Task SendMissing_Twice_SendsNothingTwice()
+    {
+        var (seed, script, port, runId) = await RunWithRefusalsAsync();
+        Guid recoveryId;
+        await using (var db = fixture.CreateContext())
+        {
+            recoveryId = (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None)).Value!.Id;
+            Assert.Equal(409, (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None)).Error!.Status);
+        }
+        script.RefuseAll = false;
+        for (var round = 1; round <= 2; round++)
+        {
+            Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"m{round}"))!.ErrorCode);
+            await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, $"mb{round}");
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "mend"))!.ErrorCode);
+        Assert.Equal(FullStockReconcilePolicy.Completed, (await RunRowAsync(recoveryId)).Status);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(422, (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None)).Error!.Status);
+    }
+
+    // The live case: the first run's recovery took only some of its missing offers (the version before this counted refused
+    // ones as sent). When that recovery ends, the first run's refused offers are still missing: it ends Eksik Bitti too and
+    // its own Eksikleri Gönder takes them.
+    [PostgreSqlFact]
+    public async Task RecoveryOfARecovery_StillCoversTheFirstRunsRefusedOffers()
+    {
+        var (seed, script, port, runId) = await RunWithRefusalsAsync();
+        Guid recoveryId;
+        await using (var db = fixture.CreateContext())
+        {
+            recoveryId = (await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None)).Value!.Id;
+            // As the earlier version planned it: the recovery holds only one of the two missing offers.
+            var units = JsonSerializer.Serialize(new[] { new[] { seed.Variants["A-M"] } });
+            await db.FullStockReconcileRuns.Where(x => x.Id == recoveryId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.PlannedJson, units).SetProperty(x => x.UnitCount, 1).SetProperty(x => x.PlannedCount, 1));
+        }
+        script.RefuseAll = false;
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "m1"))!.ErrorCode);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "mb1");
+        Assert.Equal("FULL_STOCK_RECONCILE_INCOMPLETE", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "mend"))!.ErrorCode);
+        Assert.Equal((FullStockReconcilePolicy.Incomplete, 1), ((await RunRowAsync(recoveryId)).Status, (await RunRowAsync(recoveryId)).MissingCount));
+        await using (var db = fixture.CreateContext())
+        {
+            var next = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, recoveryId, new(), "test", CancellationToken.None);
+            Assert.True(next.Succeeded, next.Error?.Message);
+            Assert.Equal([seed.Variants["B-S"]], (await PlannedOfAsync(next.Value!.Id)).ToArray());
+        }
     }
 }

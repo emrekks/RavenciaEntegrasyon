@@ -203,15 +203,17 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     {
         var run = await db.FullStockReconcileRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (run is null) return ServiceResult<FullStockReconcileMissingPreview>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status != FullStockReconcilePolicy.Incomplete || run.MissingCount == 0) return ServiceResult<FullStockReconcileMissingPreview>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir uzlaştırmanın eksikleri gösterilir.", 409);
+        if (run.Status != FullStockReconcilePolicy.Incomplete) return ServiceResult<FullStockReconcileMissingPreview>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir uzlaştırmanın eksikleri gösterilir.", 409);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == run.ConnectionId, cancellationToken);
         if (connection is null) return ServiceResult<FullStockReconcileMissingPreview>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
-        var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, FullStockReconcileRuns.Missing(run));
+        // Counted now, from the plan and every result since: what a recovery already sent is not sent again.
+        var unsent = await FullStockReconcileRuns.UnsentDetailAsync(db, run, cancellationToken, connection.PlatformCode);
+        var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, unsent.Variants);
         var summary = Summary(connection, plan, run.BatchSize, null);
         var scheduled = run.Trigger == FullStockReconcilePolicy.ScheduledTrigger && run.PriceMode == FullStockReconcilePolicy.StockPriceMode;
         var held = scheduled ? KeptHeld(run, plan).Count : 0;
         var preview = new FullStockReconcilePreview(FullStockReconcilePolicy.Warning, summary.ToSend, summary.Zero, FullStockReconcilePolicy.ConfirmText(summary.ToSend, summary.Zero, summary.PriceUp, summary.PriceDown, summary.PriceUnknown), [summary]);
-        return ServiceResult<FullStockReconcileMissingPreview>.Ok(new(preview, run.PriceMode, scheduled, held));
+        return ServiceResult<FullStockReconcileMissingPreview>.Ok(new(preview, run.PriceMode, scheduled, held, unsent.Refused, unsent.Refusals));
     }
 
     // Of a scheduled run with prices: the missing offers whose price was held in it or would go for the first time.
@@ -230,14 +232,17 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         await FullStockReconcileRuns.LockTenantAsync(db, tenantId, cancellationToken);
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
         if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status != FullStockReconcilePolicy.Incomplete || run.MissingCount == 0) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir uzlaştırmanın eksikleri gönderilir.", 409);
-        if (run.RecoveryRunId is not null) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_MISSING_STARTED", "Bu uzlaştırmanın eksikleri için çalışma zaten başlatıldı.", 409);
+        if (run.Status != FullStockReconcilePolicy.Incomplete) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir uzlaştırmanın eksikleri gönderilir.", 409);
+        // A recovery still open blocks a second one (one open run per connection, below); once it has ended, the button works
+        // again and sends only what is still missing.
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
         if (target is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
         if (target.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);
         if (await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == run.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
             return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.AlreadyRunningCode, FullStockReconcilePolicy.AlreadyRunningMessage, 409);
-        var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, target.Connection, cancellationToken, FullStockReconcileRuns.Missing(run));
+        var unsent = await FullStockReconcileRuns.UnsentAsync(db, run, cancellationToken, target.Connection.PlatformCode);
+        if (unsent.Count == 0) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.NothingToSendCode, "Eksik teklif kalmadı; hepsi başarıyla gönderildi.", 422);
+        var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, target.Connection, cancellationToken, unsent);
         if (plan.Units.Count == 0) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.NothingToSendCode, "Eksik tekliflerden gönderilecek bağlı teklif kalmadı.", 422);
         // A scheduled run's recovery keeps its price rules unless the owner sends the held prices too in the summary: the
         // prices it held stay held (stock only) and the run checks them again at send time, as a scheduled run does.
