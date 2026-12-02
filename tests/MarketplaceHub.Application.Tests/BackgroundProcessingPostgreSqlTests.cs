@@ -324,41 +324,51 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
     }
 
     // Q-1/K-1: a failed price/stock write that gave up its key guards nothing and goes after the failed retention;
-    // one still holding its key is kept for the guard retention.
+    // one still holding its key is kept for the guard retention. Review of WA-1: an unseen retired write is recovered
+    // from when a later job of the same values (its base key) succeeded; with no replacement, or a failed one, it stays a
+    // problem and is kept.
     [PostgreSqlFact]
     public async Task ARetiredPriceStockJobGoesAfterTheFailedRetention()
     {
         var aged = DateTimeOffset.UtcNow.AddDays(-40);
         var tenant = NewTenant("bg-retired-push");
-        IntegrationJob Push(string dedup)
+        IntegrationJob Push(string dedup, JobStatus status = JobStatus.Dead, int laterDays = 0)
         {
             var job = NewJob(tenant.Id, MarketplaceJobTypes.PriceInventorySync);
             job.JobDedupKey = dedup;
-            job.Status = JobStatus.Dead;
+            job.Status = status;
             job.AttemptCount = job.MaxAttempts;
-            job.LastErrorCode = "REMOTE_5XX";
-            job.CreatedAt = aged;
-            job.CompletedAt = aged;
+            job.LastErrorCode = status == JobStatus.Succeeded ? null : "REMOTE_5XX";
+            job.CreatedAt = aged.AddDays(laterDays);
+            job.CompletedAt = aged.AddDays(laterDays);
             return job;
         }
-        var dedup = $"price-inventory:{Guid.NewGuid():N}:revision:ABC";
-        var holding = Push($"price-inventory:{Guid.NewGuid():N}:revision:DEF");
-        var retired = Push(dedup);
-        retired.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(dedup, retired.Id);
+        IntegrationJob Retired(string dedup)
+        {
+            var job = Push(dedup);
+            job.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(dedup, job.Id);
+            return job;
+        }
+        string Key() => $"price-inventory:{Guid.NewGuid():N}:revision:{Guid.NewGuid():N}";
+        var holding = Push(Key());
+        var (keyA, keyB, keyC) = (Key(), Key(), Key());
+        var replacedBySuccess = Retired(keyA);
+        var success = Push(keyA, JobStatus.Succeeded, laterDays: 1);
+        var notReplaced = Retired(keyB);
+        var replacedByFailure = Retired(keyC);
+        var failure = Push(keyC, laterDays: 1);
 
         await using var db = fixture.CreateContext();
         await using var transaction = await db.Database.BeginTransactionAsync();
         db.Tenants.Add(tenant);
-        db.IntegrationJobs.AddRange(holding, retired);
+        db.IntegrationJobs.AddRange(holding, replacedBySuccess, success, notReplaced, replacedByFailure, failure);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
-        // WA-1: an unseen failure the counters still count is kept whatever its age; once seen it goes by the rules.
-        await JobAcknowledgements.MarkAsync(db, tenant.Id, Guid.CreateVersion7(), new MarketplaceHub.Application.JobAcknowledgeCommand([retired.Id]), aged.AddDays(1), "test", CancellationToken.None);
-        db.ChangeTracker.Clear();
 
+        Assert.Equal(new[] { holding.Id, notReplaced.Id, replacedByFailure.Id, failure.Id }.Order(), (await OpenJobFailures.Query(db, tenant.Id).Select(x => x.Id).ToListAsync()).Order());
         await new JobRetentionService(db, fixture.TimeProvider).PurgeAsync(TimeSpan.FromDays(14), TimeSpan.FromDays(30), TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
 
-        Assert.Equal([holding.Id], await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.Id).ToListAsync());
+        Assert.Equal(new[] { holding.Id, success.Id, notReplaced.Id, replacedByFailure.Id, failure.Id }.Order(), (await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.Id).ToListAsync()).Order());
         await transaction.RollbackAsync();
     }
 

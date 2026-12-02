@@ -813,7 +813,9 @@ public static class PriceInventoryOutboxPolicy
     public static bool HoldsDedupKey(JobStatus status) =>
         status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled or JobStatus.Succeeded;
 
-    public static string RetiredDedupKey(string dedup, Guid jobId) => $"{dedup}:retired:{jobId:N}";
+    public const string RetiredMarker = ":retired:";
+
+    public static string RetiredDedupKey(string dedup, Guid jobId) => $"{dedup}{RetiredMarker}{jobId:N}";
 
     // Codes of a job that stopped before its request: the automatic send checks the same switches first.
     private static readonly string[] PreSendStopCodes = ["EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "CONNECTION_NOT_FOUND"];

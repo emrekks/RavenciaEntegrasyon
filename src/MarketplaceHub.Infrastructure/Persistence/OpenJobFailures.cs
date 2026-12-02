@@ -28,7 +28,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // | Variants     | PRICE_INVENTORY_SYNC                               | every variant the job's send-log lines name was taken |
 // |              |                                                    | (APPLIED/UNCHANGED) by the job itself or by a send     |
 // |              |                                                    | logged after the job ended; a job with no send-log     |
-// |              |                                                    | line stays open                                       |
+// |              |                                                    | line stays open; a retired send (its key given up for  |
+// |              |                                                    | the same values queued again) also by a later success  |
+// |              |                                                    | of the job that took its key                           |
 // | Record       | everything else (product writes and approvals,     | nothing: the mark only (a later job of the same target |
 // |              | stock dispatches, return actions, webhook events,  | is another job; the dedupe key is unique, so the same  |
 // |              | invoices, questions, unknown types)                | job cannot succeed later)                              |
@@ -79,6 +81,7 @@ public static class OpenJobFailures
         var taken = TakenResults;
         // A scheduled read folded into one already running did nothing itself: no sign the flow works (as in the matrix).
         var coalesced = MarketplaceSyncExecutionLock.CoalescedCode;
+        var retiredMarker = PriceInventoryOutboxPolicy.RetiredMarker;
         return jobs
             .Where(x => wanted.Contains(x.Status))
             .Where(x => !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && (policyCodes.Contains(x.LastErrorCode) || x.LastErrorCode.EndsWith("_DISABLED"))))
@@ -94,6 +97,11 @@ public static class OpenJobFailures
                     && db.PriceStockSendLogs.Any(line => line.TenantId == x.TenantId && line.JobId == x.Id)
                     && !db.PriceStockSendLogs.Any(line => line.TenantId == x.TenantId && line.JobId == x.Id && !taken.Contains(line.Result)
                         && !db.PriceStockSendLogs.Any(later => later.TenantId == x.TenantId && later.VariantId == line.VariantId && later.ConnectionId == line.ConnectionId
-                            && later.JobId != x.Id && taken.Contains(later.Result) && later.CreatedAt > (x.CompletedAt ?? x.CreatedAt))))));
+                            && later.JobId != x.Id && taken.Contains(later.Result) && later.CreatedAt > (x.CompletedAt ?? x.CreatedAt)))
+                // A send that gave up its key for the same values queued again ("{key}:retired:{id}"): the job that took
+                // the key (or a later one of it) succeeded after it. A failed replacement closes nothing.
+                || x.JobType == VariantTargetJobType && x.JobDedupKey.Contains(retiredMarker)
+                    && db.IntegrationJobs.Any(success => success.TenantId == x.TenantId && success.JobType == x.JobType && success.Status == JobStatus.Succeeded
+                        && x.JobDedupKey.StartsWith(success.JobDedupKey + retiredMarker) && success.CompletedAt > (x.CompletedAt ?? x.CreatedAt)))));
     }
 }
