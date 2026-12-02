@@ -83,6 +83,7 @@ public static class JobSentPayloadReader
     private static string OperationId(string value)
     {
         if (value.StartsWith("LISTING_INVENTORY:", StringComparison.Ordinal)) return value["LISTING_INVENTORY:".Length..];
+        if (value.StartsWith("LISTING_STOCK:", StringComparison.Ordinal)) return value["LISTING_STOCK:".Length..];
         if (value.StartsWith("t:", StringComparison.Ordinal)) return value[2..];
         return value;
     }

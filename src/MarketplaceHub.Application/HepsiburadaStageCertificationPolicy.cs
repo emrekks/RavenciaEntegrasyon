@@ -64,6 +64,7 @@ public static class HepsiburadaStageCertificationPolicy
                 var value = property.Value.GetString()?.Trim();
                 if (string.IsNullOrEmpty(value)) return null;
                 if (value.StartsWith(InventoryUploadPrefix, StringComparison.Ordinal)) value = value[InventoryUploadPrefix.Length..];
+                else if (value.StartsWith("LISTING_STOCK:", StringComparison.Ordinal)) value = value["LISTING_STOCK:".Length..];
                 else if (value.StartsWith(ProductUpdatePrefix, StringComparison.Ordinal)) value = value[ProductUpdatePrefix.Length..];
                 // PTT AVM tracking ids ("t:{trackingId}"); Pazarama batches ("b:{batchId}:{count}:{lines}") show their batch
                 // id, and its "c:{lines}" marker (no remote batch) shows nothing. Trendyol's batchRequestId is plain.

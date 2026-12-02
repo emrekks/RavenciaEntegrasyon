@@ -32,9 +32,22 @@ public sealed partial class HepsiburadaHttpClient
     // The upload itself, for a payload the gates and the contract check already passed.
     internal async Task<AdapterResult<RemoteOperationRef>> UploadInventoryAsync(HepsiburadaRequestContext account, string payloadJson, CancellationToken cancellationToken)
     {
-        using var content = new StringContent(BuildInventoryUploadXml(payloadJson), Encoding.UTF8, "application/xml");
-        var response = await SendAsync(account, account.ListingBaseAddress, HttpMethod.Post, InventoryUpload(account), content, cancellationToken);
+        // The listing upload (inventory-uploads) needs a Price on every listing: live 2 Dec 2026 a stock-only full
+        // reconciliation batch (500 lines, no price, by the owner's "fiyat değiştirilmez" rule) was refused whole with
+        // "The element 'listing' has incomplete content. List of possible elements expected: 'Price'". The documented
+        // stock-only upload (stock-uploads: hepsiburadaSku, merchantSku, availableStock; read back by its id) carries a
+        // request without prices instead, so no price is sent or changed. A request mixing lines with and without a price
+        // is refused here: a listing line never goes without its Price.
+        var kind = InventoryRequestKind(payloadJson);
+        if (kind == InventoryRequest.Mixed)
+            return Failure<RemoteOperationRef>(AdapterErrorClass.Validation, "HEPSIBURADA_PRICE_INVENTORY_MIXED", "Hepsiburada fiyat/stok isteğinde fiyatlı ve fiyatsız satırlar bir arada; fiyatsız listing satırı gönderilmez.", HttpStatusCode.BadRequest);
+        var stockOnly = kind == InventoryRequest.StockOnly;
+        using var content = stockOnly
+            ? new StringContent(BuildStockUploadJson(payloadJson), Encoding.UTF8, "application/json")
+            : new StringContent(BuildInventoryUploadXml(payloadJson), Encoding.UTF8, "application/xml");
+        var response = await SendAsync(account, account.ListingBaseAddress, HttpMethod.Post, stockOnly ? StockUpload(account) : InventoryUpload(account), content, cancellationToken);
         using var responseDocument = response.Value;
+        var prefix = stockOnly ? StockUploadPrefix : "LISTING_INVENTORY:";
         // A 2xx answer that is not JSON is as unclear as one without an upload id: both are read back below.
         var unreadable2xx = !response.IsSuccess && response.Error is { Code: "HEPSIBURADA_JSON_INVALID", HttpStatus: >= 200 and < 300 };
         if (!response.IsSuccess && !unreadable2xx) return AdapterResult<RemoteOperationRef>.Failure(response.Error!, response.RateLimit);
@@ -44,7 +57,7 @@ public sealed partial class HepsiburadaHttpClient
             try
             {
                 var uploadId = HepsiburadaJsonMapper.InventoryUploadId(response.Value!.RootElement);
-                return AdapterResult<RemoteOperationRef>.Success(new($"LISTING_INVENTORY:{uploadId}", "LISTING_INVENTORY_UPLOAD", timeProvider.GetUtcNow()), response.RateLimit);
+                return AdapterResult<RemoteOperationRef>.Success(new($"{prefix}{uploadId}", stockOnly ? "LISTING_STOCK_UPLOAD" : "LISTING_INVENTORY_UPLOAD", timeProvider.GetUtcNow()), response.RateLimit);
             }
             catch (JsonException) { shape = InventoryUploadAnswerShape(response.Value!.RootElement); }
             // Live 2 Dec 2026: the full reconciliation's 500-line batch was answered 2xx with {"errors": [...]} and no
@@ -67,6 +80,33 @@ public sealed partial class HepsiburadaHttpClient
             return AdapterResult<RemoteOperationRef>.Success(new($"{InventoryVerifiedPrefix}{timeProvider.GetUtcNow():yyyyMMddHHmmss}", "LISTING_INVENTORY_VERIFIED", timeProvider.GetUtcNow()), response.RateLimit);
         return Failure<RemoteOperationRef>(AdapterErrorClass.ContractViolation, "HEPSIBURADA_INVENTORY_UPLOAD_CONTRACT_INVALID",
             $"Hepsiburada listing yanıtında inventoryUploadId bulunamadı ({shape}); listing okumasında {(differing is { } count ? $"{count} satır gönderilen değerde değil" : "değerler okunamadı")}.", HttpStatusCode.BadGateway);
+    }
+
+    internal const string StockUploadPrefix = "LISTING_STOCK:";
+    internal static string StockUpload(HepsiburadaRequestContext context) => $"listings/merchantid/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}/stock-uploads";
+    internal static string StockUploadStatus(HepsiburadaRequestContext context, string uploadId) => $"listings/merchantid/{Uri.EscapeDataString(context.Connection.ExternalStoreId)}/stock-uploads/id/{Uri.EscapeDataString(uploadId)}";
+
+    internal enum InventoryRequest { WithPrice, StockOnly, Mixed }
+
+    // Every line with a price: the listing upload. No line with a price (a stock-only send): the stock upload. Both: mixed.
+    internal static InventoryRequest InventoryRequestKind(string payloadJson)
+    {
+        using var document = JsonDocument.Parse(payloadJson);
+        var items = document.RootElement.GetProperty("items").EnumerateArray().ToList();
+        var priced = items.Count(item => item.TryGetProperty("price", out _));
+        return priced == items.Count ? InventoryRequest.WithPrice : priced == 0 ? InventoryRequest.StockOnly : InventoryRequest.Mixed;
+    }
+
+    // The stock upload body (StockUploadRequestModel, offline doc :6916): hepsiburadaSku, merchantSku, availableStock.
+    internal static string BuildStockUploadJson(string payloadJson)
+    {
+        using var document = JsonDocument.Parse(payloadJson);
+        return JsonSerializer.Serialize(document.RootElement.GetProperty("items").EnumerateArray().Select(item => new
+        {
+            hepsiburadaSku = item.GetProperty("hepsiburadaSku").GetString(),
+            merchantSku = item.GetProperty("merchantSku").GetString(),
+            availableStock = item.GetProperty("availableStock").GetInt32()
+        }));
     }
 
     // An upload whose answer named no upload id but whose every line the listing read showed at the value sent: there is

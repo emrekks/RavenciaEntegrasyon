@@ -335,6 +335,55 @@ public sealed class HepsiburadaContractTests
         Assert.Single(handler.Requests);
     }
 
+    // Live 2 Dec 2026 09:12 UTC: the stock-only full reconciliation batch went to inventory-uploads without Price and was
+    // refused whole ("The element 'listing' has incomplete content ... expected: 'Price'"). A request without prices goes to
+    // the documented stock-uploads (JSON: hepsiburadaSku, merchantSku, availableStock) and is read back by its id; no price
+    // is sent. Synthetic values.
+    [Fact]
+    public async Task AStockOnlyRequestGoesToTheStockUpload_WithoutAnyPrice()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"0f8fad5b-d9cb-469f-a165-70867728950e"}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","status":"Done","total":2,"errors":[]}""") });
+        var client = Client(handler);
+
+        var sent = await client.UploadInventoryAsync(Account(), TwoLines, CancellationToken.None);
+
+        Assert.True(sent.IsSuccess, sent.Error?.SafeMessage);
+        Assert.Equal("LISTING_STOCK:0f8fad5b-d9cb-469f-a165-70867728950e", sent.Value!.ExternalOperationId);
+        var post = handler.Requests[0];
+        Assert.Equal("https://listing.example/listings/merchantid/m-1/stock-uploads", post.Uri.AbsoluteUri);
+        Assert.Equal("application/json", post.ContentType);
+        Assert.Equal("""[{"hepsiburadaSku":"HBCV0000001","merchantSku":"SKU-1","availableStock":4},{"hepsiburadaSku":"HBCV0000002","merchantSku":"SKU-2","availableStock":0}]""", post.Body);
+        Assert.DoesNotContain("rice", post.Body!, StringComparison.Ordinal);
+
+        var settled = await client.GetOperationAsync(Account(), sent.Value.ExternalOperationId, CancellationToken.None);
+        Assert.Equal("https://listing.example/listings/merchantid/m-1/stock-uploads/id/0f8fad5b-d9cb-469f-a165-70867728950e", handler.Requests[1].Uri.AbsoluteUri);
+        Assert.Equal(("COMPLETED", 0), (settled.Value!.Status, settled.Value.Lines.Count));
+    }
+
+    // A request with prices keeps the listing upload, and every listing line carries its Price; a request mixing lines with
+    // and without a price is refused before anything is sent (no listing line ever goes without its Price).
+    [Fact]
+    public async Task APricedRequestKeepsTheListingUploadWithAPriceOnEveryLine_AndAMixedOneIsRefused()
+    {
+        const string priced = """{"merchantId":"m-1","items":[{"merchantSku":"SKU-1","hepsiburadaSku":"HBCV0000001","availableStock":4,"price":129.9},{"merchantSku":"SKU-2","hepsiburadaSku":"HBCV0000002","price":99.5}]}""";
+        var handler = new Script(new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"8c5b0d6e-2f1a-4b7e-9d3c-1a2b3c4d5e6f"}""") });
+
+        var sent = await Client(handler).UploadInventoryAsync(Account(), priced, CancellationToken.None);
+
+        Assert.Equal("LISTING_INVENTORY:8c5b0d6e-2f1a-4b7e-9d3c-1a2b3c4d5e6f", sent.Value!.ExternalOperationId);
+        var body = System.Xml.Linq.XDocument.Parse(handler.Requests[0].Body!);
+        Assert.All(body.Root!.Elements("listing"), listing => Assert.NotNull(listing.Element("Price")));
+        Assert.EndsWith("/inventory-uploads", handler.Requests[0].Uri.AbsolutePath, StringComparison.Ordinal);
+
+        const string mixed = """{"merchantId":"m-1","items":[{"merchantSku":"SKU-1","hepsiburadaSku":"HBCV0000001","availableStock":4,"price":129.9},{"merchantSku":"SKU-2","hepsiburadaSku":"HBCV0000002","availableStock":1}]}""";
+        var none = new Script();
+        var refused = await Client(none).UploadInventoryAsync(Account(), mixed, CancellationToken.None);
+        Assert.Equal(("HEPSIBURADA_PRICE_INVENTORY_MIXED", AdapterErrorClass.Validation), (refused.Error?.Code, refused.Error!.Class));
+        Assert.Empty(none.Requests);
+    }
+
     private static HepsiburadaHttpClient Client(Script handler) => Client(new Factory(handler));
 
     private static HepsiburadaHttpClient Client(Factory factory) => new(
@@ -345,7 +394,7 @@ public sealed class HepsiburadaContractTests
         new Uri("https://oms.example/"), new Uri("https://listing.example/"), "integrator", "fixture-key")
     { IntegratorName = "ravencia_tests/1.0" };
 
-    private sealed record Recorded(HttpMethod Method, Uri Uri, string[] Accept);
+    private sealed record Recorded(HttpMethod Method, Uri Uri, string[] Accept, string? Body = null, string? ContentType = null);
 
     private sealed class Script(params HttpResponseMessage[] responses) : HttpMessageHandler
     {
@@ -354,7 +403,7 @@ public sealed class HepsiburadaContractTests
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests.Add(new(request.Method, request.RequestUri!, request.Headers.Accept.Select(value => value.MediaType ?? "").ToArray()));
+            Requests.Add(new(request.Method, request.RequestUri!, request.Headers.Accept.Select(value => value.MediaType ?? "").ToArray(), request.Content?.ReadAsStringAsync(cancellationToken).GetAwaiter().GetResult(), request.Content?.Headers.ContentType?.MediaType));
             if (next >= responses.Length) throw new InvalidOperationException($"Unexpected request {request.Method} {request.RequestUri}");
             return Task.FromResult(responses[next++]);
         }
