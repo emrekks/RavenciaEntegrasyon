@@ -109,23 +109,27 @@ async function pictures(page, run, findings) {
 }
 
 async function selfTest() {
-  const { context, page, problems } = await openPage({ path: '/orders', width: 1440, theme: 'dark', ready: ['.rr-metrics > *'] })
+  const located = [...await selfTestPage(1440, html => {
+    document.querySelector('.app-shell main section.content')?.insertAdjacentHTML('afterbegin', html.main)
+    document.body.insertAdjacentHTML('beforeend', html.layer)
+  }), ...await selfTestPage(375, html => document.querySelector('.app-shell main section.content')?.insertAdjacentHTML('afterbegin', html.phone))]
+  const failures = judgeSelfTest(located)
+  if (flag('verbose')) for (const finding of located) console.log(`öz-test bulgusu ${finding.case ?? '-'} ${finding.rule} ${finding.el}: ${finding.msg}`)
+  if (failures.length) failures.push(...located.map(finding => `  (öz-test bulgusu) ${finding.case ?? '-'} ${finding.rule} ${finding.el}: ${finding.msg}`))
+  return failures
+}
+
+// One page with the self-test fixtures injected (inject runs inside the page with selfTestHtml); its located findings.
+async function selfTestPage(width, inject) {
+  const { context, page, problems } = await openPage({ path: '/orders', width, theme: 'dark', ready: ['.rr-metrics > *'] })
   try {
-    if (problems.length) return [`öz-test sayfası açılmadı: ${problems.join(' | ')}`]
-    await page.evaluate(html => {
-      document.querySelector('.app-shell main section.content')?.insertAdjacentHTML('afterbegin', html.main)
-      document.body.insertAdjacentHTML('beforeend', html.layer)
-    }, selfTestHtml)
+    if (problems.length) return [{ rule: 'K13', case: null, el: null, msg: `öz-test sayfası (${width} px) açılmadı: ${problems.join(' | ')}` }]
+    await page.evaluate(inject, selfTestHtml)
     await settle(page)
     const findings = await page.evaluate(auditLayout, auditConfig({ scope: '.lt-fixture' }))
     const located = await page.evaluate(list => list.map(finding => ({ ...finding, case: finding.mark ? document.querySelector(`[data-layout-mark~="${finding.mark}"]`)?.closest('[data-case]')?.dataset.case ?? null : null })), findings)
-    const failures = judgeSelfTest(located)
-    if (flag('verbose')) for (const finding of located) console.log(`öz-test bulgusu ${finding.case ?? '-'} ${finding.rule} ${finding.el}: ${finding.msg}`)
-    if (failures.length) {
-      await page.screenshot({ path: resolve(outDir, 'self-test.png'), fullPage: true }).catch(() => undefined)
-      failures.push(...located.map(finding => `  (öz-test bulgusu) ${finding.case ?? '-'} ${finding.rule} ${finding.el}: ${finding.msg}`))
-    }
-    return failures
+    if (judgeSelfTest(located).length) await page.screenshot({ path: resolve(outDir, `self-test-${width}.png`), fullPage: true }).catch(() => undefined)
+    return located
   } finally { await context.close() }
 }
 

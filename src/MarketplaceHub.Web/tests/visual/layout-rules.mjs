@@ -3,14 +3,14 @@
 // change them only when CLAUDE.md changes. Loosening a selector or a tolerance to silence a finding is not a fix: fix
 // the CSS, or ask the owner and record the dated exception in layout-allow.mjs.
 //
-// Rules (plan §4): K1 no sideways scroll, K2 nothing runs past or is cut, K3 controls 36 px (44 px touch target on a
-// phone, ≤ 768 px), K4 radii 7 / 12 / 14 (or a pill), K5 round 16 px checkboxes, K6 one line when it fits, K9 six
+// Rules (plan §4): K1 no sideways scroll, K2 nothing runs past or is cut, K3 controls 36 px (on a phone, ≤ 768 px,
+// 36 or 44 px: the phone design was approved with 36 px controls, 44 px touch targets stay allowed), K4 radii 7 / 12 / 14 (or a pill), K5 round 16 px checkboxes, K6 one line when it fits, K9 six
 // cards in a row only when every text fits, else 3 + 3, K11 table heads line up with their cells, K13 health.
 
 /** Every measured edge may differ by this much (Windows and Linux Chromium round differently). */
 export const TOLERANCE = 1
 export const CONTROL_HEIGHT = 36
-/** At or below this viewport width the panel is a phone: controls are touch targets of at least TOUCH_TARGET px. */
+/** At or below this viewport width the panel is a phone: a control is CONTROL_HEIGHT or TOUCH_TARGET px high (manager's decision of 3 Dec 2026, replacing "44 px enforced" of 2 Dec). */
 export const PHONE_MAX_WIDTH = 768
 export const TOUCH_TARGET = 44
 export const RADII = [7, 12, 14]
@@ -238,7 +238,7 @@ export function auditLayout(cfg) {
     for (const el of controls) {
       if (el.closest(cfg.controlExempt)) continue
       const h = el.getBoundingClientRect().height
-      if (phone && h < cfg.touch - tol) add('K3', el, `dokunma hedefi ${h.toFixed(1)} px < ${cfg.touch} px`)
+      if (phone && Math.abs(h - cfg.controlHeight) > tol && Math.abs(h - cfg.touch) > tol) add('K3', el, `telefonda kontrol yüksekliği ${h.toFixed(1)} px; ${cfg.controlHeight} ya da ${cfg.touch} px olmalı`)
       if (!phone && Math.abs(h - cfg.controlHeight) > tol) add('K3', el, `kontrol yüksekliği ${h.toFixed(1)} px ≠ ${cfg.controlHeight} px`)
     }
   })

@@ -64,8 +64,8 @@ npm run test:layout -- --only orders,returns --widths 1085 --themes dark --no-bu
 npm run check:layout-allow                                       # the exceptions file: owned, no wildcards, count only goes down
 ```
 
-- `layout-rules.mjs` holds the rules (K1 sideways scroll, K2 overflow and cut text, K3 36 px controls / 44 px touch
-  targets at ≤ 768 px, K4 radii 7/12/14, K5 round 16 px checkboxes, K6 one line when it fits, K9 six cards or 3+3,
+- `layout-rules.mjs` holds the rules (K1 sideways scroll, K2 overflow and cut text, K3 36 px controls (36 or 44 px at
+  ≤ 768 px), K4 radii 7/12/14, K5 round 16 px checkboxes, K6 one line when it fits, K9 six cards or 3+3,
   K11 column alignment, K13 health), their selectors and tolerances (±1 px); `layout-scenarios.mjs` the screens.
 - Each finding is one line with its measurement; `.out/layout/` gets a cut-out picture with the element framed in
   magenta, a full-page picture, `report.json` and `report.md`. A selector that finds nothing is a finding too.

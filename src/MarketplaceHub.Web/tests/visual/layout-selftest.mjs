@@ -5,6 +5,7 @@
 //   2  table: a group row laid out on its own grid, its cells off the head's columns                         → K11
 //   3  window: three fields fit on one line, the third drops to a line of its own                             → K6
 //   4  window: an unstyled native <select> and a plain grey button (not 36 px, radius off the scale)          → K3, K4
+//   5  phone (375 px): a 40 px button is caught; 36 px and 44 px buttons both pass                           → K3
 
 const ring = (state, width) => `<span class="status-ring" data-case="1-${state}" style="display:inline-grid;grid-template-columns:16px minmax(0,1fr);align-items:center;gap:9px;width:${width}px;height:34px;padding:0 10px;border:1px solid currentColor;border-radius:17px">
   <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="false"><circle cx="8" cy="8" r="6" fill="currentColor"/></svg>
@@ -19,7 +20,10 @@ const table = state => `<table data-case="2-${state}" style="width:600px;border-
 const field = label => `<div class="lt-field" style="display:grid;gap:6px"><small>${label}</small><span style="display:block;height:36px;padding:0 12px;line-height:34px;border:1px solid currentColor;border-radius:7px">09:00</span></div>`
 const fields = state => `<div class="sync-policy-modal-fields lt-${state}-fields" data-case="3-${state}">${field('Başlangıç')}${field('Bitiş')}${field('Sıklık')}</div>`
 
+const phoneButton = (id, height) => `<button type="button" class="rr-btn" data-case="${id}" style="height:${height}px;min-height:0;border-radius:7px">Kaydet</button>`
+
 export const selfTestHtml = {
+  phone: `<div class="lt-fixture" style="display:flex;gap:8px;padding:16px;align-items:flex-start">${phoneButton('5-bad', 40)}${phoneButton('5-good', 36)}${phoneButton('5-good', 44)}</div>`,
   main: `<div class="lt-fixture" style="display:grid;gap:16px;padding:16px">${ring('bad', 110)}${ring('good', 240)}${table('bad')}${table('good')}</div>`,
   layer: `<div class="rr-layer"><div class="rr-overlay" role="presentation"><div class="rr-modal lt-fixture" role="dialog" aria-label="Düzen öz-testi" style="width:760px;max-width:calc(100vw - 32px)">
     <style>
@@ -39,6 +43,7 @@ export const selfTestExpectations = [
   { case: '1', rules: ['K2'], what: 'ikon–yazı boşluğu 0 (inline-grid halka, nowrap yazı sola taşıyor)' },
   { case: '2', rules: ['K11'], what: 'grup satırı hücreleri başlık sütunlarıyla hizasız' },
   { case: '3', rules: ['K6'], what: 'pencerede sığan üç alandan biri alt satıra düşüyor' },
+  { case: '5', rules: ['K3'], what: 'telefonda 40 px düğme yakalanır; 36 ve 44 px geçer' },
   { case: '4', rules: ['K3', 'K4'], what: 'pencerede stilsiz yerel select ve gri düğme (yükseklik ≠ 36, köşe kural dışı)' },
 ]
 
