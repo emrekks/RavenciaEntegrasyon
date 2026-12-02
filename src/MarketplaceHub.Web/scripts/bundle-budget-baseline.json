@@ -1,5 +1,5 @@
 {
-  "totalJs": 3406660,
+  "totalJs": 3413074,
   "chunks": {
     "ApiHealthView.css": [
       5123
@@ -80,7 +80,7 @@
       2701
     ],
     "FullStockReconcilePanel.js": [
-      12650
+      13652
     ],
     "GoogleDriveCallbackPage.js": [
       1443
@@ -92,13 +92,13 @@
       64655
     ],
     "IntegrationPages.js": [
-      139280
+      140541
     ],
     "IntegrationStatusPanel.css": [
       47495
     ],
     "IntegrationStatusPanel.js": [
-      9120
+      9173
     ],
     "InvoiceNoInvoiceDueWarning.js": [
       3181
@@ -161,10 +161,10 @@
       250
     ],
     "MarketplaceComparison.css": [
-      16852
+      22884
     ],
     "MarketplaceComparison.js": [
-      21800
+      25857
     ],
     "metric-value.js": [
       353
