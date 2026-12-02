@@ -175,6 +175,11 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-gap td { height: 6px; padding: 0; background: none; border: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tbody.mpc-model:last-of-type tr.mpc-model-gap { display: none; }
 /* A colour block: head bar, sizes and the frame around them (the edge cells carry the left and right lines). */
+/* What shows outside a rounded corner is the open model's body tone (the tr behind the cells), never the table's dark
+   surface: the cells paint their own tone only inside their radius. */
+.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block { background: var(--mpc-model-body); }
+/* The result badge stays in its cell: long texts wrap to two lines (the row grows a little). */
+.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped .mpc-pill { box-sizing: border-box; max-width: 100%; height: auto; min-height: 24px; padding: 2px 10px; line-height: 1.25; white-space: normal; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block td:not(.mpc-gutter) { background: var(--rv-color-surface); border-top: 1px solid var(--mpc-line); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-first td:not(.mpc-gutter) { border-top-color: var(--mpc-frame); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-last td:not(.mpc-gutter) { border-bottom: 1px solid var(--mpc-frame); }
@@ -226,8 +231,8 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-gutter { width: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-pick { width: 36px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-variant { width: 14%; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-code { width: 18%; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-result { width: 15%; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-code { width: 15%; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-result { width: 18%; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-stock { width: 90px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-stock-mp { width: 130px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-diff { width: 60px; }
@@ -246,6 +251,7 @@
   .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped colgroup,
   .app-shell.stitch-shell main .jobs-reference-page .mpc-row-note { display: none; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-table-scroll { padding: 0; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-row.mpc-block { background: var(--rv-color-surface); }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tbody { display: grid; gap: 8px; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-spacer,
   .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-gap,

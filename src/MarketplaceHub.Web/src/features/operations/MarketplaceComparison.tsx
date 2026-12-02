@@ -251,12 +251,13 @@ function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: () => v
         {sections.map(({ group, unmatched }) => {
           const open = opened.has(group.key)
           const modelTitle = sharedProductTitle(group.colours)
+          const shownTitle = modelTitle && modelTitle !== group.modelCode ? modelTitle : null
           return <tbody key={group.key} className={`mpc-model${open ? ' is-open' : ''}${unmatched ? ' is-unmatched' : ''}`}>
             <tr className="mpc-model-head" onClick={() => toggle(group.key)}>
               <td className="mpc-head-main" colSpan={hasStock ? 5 : columns + 2}>
                 <button type="button" className="mpc-toggle" aria-expanded={open}>
                   <UiIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
-                  <span className="mpc-model-name">{unmatched ? <em>Eşleşmeyen</em> : null}<strong>{group.modelCode ?? 'Model kodu yok'}</strong>{modelTitle ? <span className="mpc-model-title" title={modelTitle}>{modelTitle}</span> : null}{group.brand ? <small>{group.brand}</small> : null}</span>
+                  <span className="mpc-model-name">{unmatched ? <em>Eşleşmeyen</em> : null}<strong>{group.modelCode ?? 'Model kodu yok'}</strong>{shownTitle ? <span className="mpc-model-title" title={shownTitle}>{shownTitle}</span> : null}{group.colours.length === 1 && group.colours[0].colour ? <small>{group.colours[0].colour}</small> : null}{group.brand ? <small>{group.brand}</small> : null}</span>
                   <CountsLine counts={group.counts} />
                   {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
                 </button>
@@ -313,7 +314,7 @@ function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, mark
   const lastRowId = colour.rows[colour.rows.length - 1]?.id
   return <>
     <tr className="mpc-spacer" aria-hidden="true"><td colSpan={columns + 2} /></tr>
-    <tr className={`mpc-colour-head ${headClass}${level ? ' is-level' : ''}`} onClick={level ? onToggle : undefined}>
+    {level && <tr className={`mpc-colour-head ${headClass}${level ? ' is-level' : ''}`} onClick={level ? onToggle : undefined}>
       <td className="mpc-gutter" />
       <td className={`mpc-edge-l${hasStock ? '' : ' mpc-edge-r'}`} colSpan={hasStock ? 4 : columns}>
         {level ? <button type="button" className="mpc-toggle mpc-colour-toggle" aria-expanded={open}>
@@ -323,15 +324,15 @@ function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, mark
       </td>
       {hasStock && <><TotalCells panel={colour.panelTotal} marketplace={colour.marketplaceTotal} unmatched={unmatched} /><td className="mpc-edge-r mpc-col-fill" /></>}
       <td className="mpc-gutter" />
-    </tr>
+    </tr>}
     {showRows && colour.rows.map(row => {
       const secondary = secondaryVariantCode(row)
       const last = row.id === lastRowId
-      return <Fragment key={row.id}><tr className={`mpc-row mpc-block is-${rowTone(row)}${last ? ' is-last' : ''}`}>
+      return <Fragment key={row.id}><tr className={`mpc-row mpc-block is-${rowTone(row)}${!level && row.id === colour.rows[0]?.id ? ' is-first' : ''}${last ? ' is-last' : ''}`}>
         <td className="mpc-gutter" />
         <td className="mpc-pick mpc-edge-l"><input type="checkbox" className="rr-cb" aria-label={`${row.sku ?? row.externalCode ?? ''} satırını seç`} checked={Boolean(chosen[row.id])} onChange={() => onPick(row)} /></td>
-        <td className="mpc-variant" data-label="Varyant"><strong>{row.size ?? '—'}</strong>{secondary ? <small>{secondary}</small> : null}</td>
-        <td className="mpc-code" data-label="Barkod">{row.barcode ?? '—'}</td>
+        <td className="mpc-variant" data-label="Varyant"><strong>{row.size ?? secondary ?? row.externalCode ?? "—"}</strong>{row.size && secondary ? <small>{secondary}</small> : null}</td>
+        <td className="mpc-code" data-label="Barkod">{row.barcode ?? (row.size ? "—" : "")}</td>
         <td data-label="Sonuç"><span className={`mpc-pill is-${rowTone(row)}`}>{rowResultLabel(row)}</span></td>
         {hasStock && <>
           <td className="is-num" data-label="Panel Stok">{valueText(row.panelValue)}</td>

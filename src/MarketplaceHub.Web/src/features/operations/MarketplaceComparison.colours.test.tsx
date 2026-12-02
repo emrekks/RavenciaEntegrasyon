@@ -55,7 +55,8 @@ describe('Pazaryeri Karşılaştırması colour groups', () => {
   it('a model with one colour shows its sizes under the model without a colour level', async () => {
     await openResult()
     await click(container.querySelectorAll('tbody.mpc-model .mpc-toggle')[1])
-    expect(container.querySelectorAll('tr.mpc-colour-head.is-level')).toHaveLength(0)
+    expect(container.querySelectorAll('tr.mpc-colour-head')).toHaveLength(0)
+    expect(container.querySelector('tr.mpc-row.is-first')).not.toBeNull()
     expect(sizes()).toEqual(['B4'])
   })
 
