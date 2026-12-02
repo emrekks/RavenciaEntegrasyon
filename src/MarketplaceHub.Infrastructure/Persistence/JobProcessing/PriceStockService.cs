@@ -229,8 +229,10 @@ internal sealed partial class PriceStockService(
                 // A refused request is logged once the refusal is final; one to be sent again is logged by the send that follows.
                 var refusal = JobExecutionResult.FromAdapterError(submit.Error!);
                 if (!IsRepeatRequestRefusal(submit.Error!) && refusal.Kind != JobCompletionKind.Retry)
+                {
                     await DropUnclearSendRowsAsync(tenantId, job.Id, cancellationToken);
-                await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Failed, submit.Error.Code, submit.Error.SafeMessage, cancellationToken);
+                    await PriceStockSendLogRecorder.AddAsync(db, tenantId, connectionId, connection.PlatformCode, job, payload, submit.Error!.RemoteRequestId, timeProvider.GetUtcNow(), PriceStockSendResults.Failed, submit.Error.Code, submit.Error.SafeMessage, cancellationToken);
+                }
                 await db.SaveChangesAsync(cancellationToken);
                 // Trendyol (15 minutes) and PTT AVM (five) refuse a request identical to one they took a moment ago. When
                 // every value equals the one the marketplace last confirmed, it already holds them; otherwise the same
