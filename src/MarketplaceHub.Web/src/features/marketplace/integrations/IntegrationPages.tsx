@@ -30,7 +30,7 @@ import { connectionFullResetSupported, type ConnectionFullResetJob } from '../co
 import { ConnectionFullResetPanel, fullResetFinishedFeedback } from './ConnectionFullResetPanel'
 import { useFullStockFlow } from './full-stock-flow'
 const FullStockFlowRow = lazy(() => import('./FullStockFlowRow').then(module => ({ default: module.FullStockFlowRow })))
-import { fullStockTitle as fullStockFlowTitle, fullStockNeedsOwner } from './full-stock-reconcile'
+import { fullStockTitle as fullStockFlowTitle } from './full-stock-reconcile'
 const FullStockReconcilePanel = lazy(() => import('./FullStockReconcilePanel').then(module => ({ default: module.FullStockReconcilePanel })))
 import { shopifyStoreDisplayName } from '../shopify-store-name'
 import { shouldLoadConnectionCapabilities } from '../connection-capability-query'
@@ -868,7 +868,8 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
   const fullFlow = flowsAvailable ? fullStock?.flow : undefined
   const extra = (test: (flow: NonNullable<typeof fullFlow>) => boolean) => fullFlow && test(fullFlow) ? 1 : 0
   const flowCounts = { all: allFlows.length + extra(() => true), ok: allFlows.filter(row => row.glyph === 'done').length + extra(flow => flow.glyph === 'done'), issue: allFlows.filter(row => row.issue).length + extra(flow => flow.issue), wait: allFlows.filter(row => row.waiting).length + extra(flow => flow.waiting), off: allFlows.filter(row => row.closed).length + extra(flow => flow.closed) }
-  const fullPanelOpen = fullPanelChoice ?? (!!fullStock && fullStockNeedsOwner(fullStock.item))
+  // The panel is a window now: it opens on a click or a deep link, never by itself (the row already shows a running or paused run).
+  const fullPanelOpen = fullPanelChoice === true
   const fullFlowPasses = !!fullFlow && (flowFilter === 'all' || (flowFilter === 'issue' && fullFlow.issue) || (flowFilter === 'wait' && fullFlow.waiting) || (flowFilter === 'off' && fullFlow.closed))
   const flowShare = (count: number) => `${allFlows.length ? (count / allFlows.length) * 100 : 0}%`
   const passesFlowFilter = (row: FlowRow) => flowFilter === 'all' || (flowFilter === 'issue' && row.issue) || (flowFilter === 'wait' && row.waiting) || (flowFilter === 'off' && row.closed)

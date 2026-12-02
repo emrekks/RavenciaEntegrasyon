@@ -28,13 +28,13 @@ describe('FullStockFlowRow', () => {
     expect(container.textContent).toContain('İlk Çalışma Bekleniyor')
     expect(container.querySelector('.inner')).toBeNull()
     expect(container.querySelector('.cs-fname')!.getAttribute('aria-expanded')).toBe('false')
-    // Structure: name and schedule are siblings inside one column wrapper, the chevron sits beside that wrapper.
+    // Structure: name and schedule are siblings inside one column wrapper; no chevron (the row opens a window).
     const column = container.querySelector('.cs-fname > .cs-fcol')!
     const title = column.querySelector('.cs-ftitle')!
     expect(title.textContent).toBe('Tam Stok ve Fiyat Uzlaştırma')
     expect(title.nextElementSibling!.classList.contains('cs-fsub')).toBe(true)
     expect(title.nextElementSibling!.textContent).toBe('Her gün 02:10')
-    expect(column.previousElementSibling!.classList.contains('cs-fchev')).toBe(true)
+    expect(container.querySelector('.cs-fchev')).toBeNull()
     const toggle = container.querySelector<HTMLInputElement>('input[role=switch]')!
     expect(toggle.checked).toBe(true)
     await act(async () => { toggle.click() })
@@ -43,7 +43,9 @@ describe('FullStockFlowRow', () => {
     await act(async () => { container.querySelector<HTMLButtonElement>('.cs-fname')!.click() })
     expect(onToggle).toHaveBeenCalledTimes(1)
     await act(async () => { render(true) })
-    expect(container.querySelector('#p1 .inner')).not.toBeNull()
+    expect(document.querySelector('.rr-modal #p1 .inner')).not.toBeNull()
+    expect(document.querySelector('.rr-modal h2')!.textContent).toContain('Tam Stok ve Fiyat Uzlaştırma')
+    expect(document.querySelector('.rr-m-head .rr-crumb')!.textContent).toBe('PttAVM Mağazam')
   })
 
   it('needs the owner while a run runs, is paused or finished incompletely', () => {

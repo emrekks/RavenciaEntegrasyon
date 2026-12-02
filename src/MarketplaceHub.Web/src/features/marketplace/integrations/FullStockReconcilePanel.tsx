@@ -8,7 +8,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiRequestError, hubApi, hubFile, hubPoll } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { TitleHint } from '../../../shared/components'
 import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotency'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
@@ -29,7 +28,7 @@ function saveBlob(blob: Blob, fileName: string) {
 
 export function FullStockReconcilePanel({ connectionId, onOpenWrites }: { connectionId: string; onOpenWrites?: () => void }) {
   const lacksRole = useLacksElevatedRole()
-  if (lacksRole) return <section className="panel fsr-panel"><h2>{fullStockTitle}</h2><p className="fsr-muted">Tam stok ve fiyat uzlaştırması yalnız hesap sahibi ve yöneticiler içindir.</p></section>
+  if (lacksRole) return <section className="panel fsr-panel"><p className="fsr-muted">Tam stok ve fiyat uzlaştırması yalnız hesap sahibi ve yöneticiler içindir.</p></section>
   return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} />
 }
 
@@ -53,9 +52,9 @@ function FullStockReconcileBody({ connectionId, onOpenWrites }: { connectionId: 
   if (overview.isError || !item) return <section className="panel fsr-panel"><RrError error={overview.error} onRetry={() => void overview.refetch()} /></section>
   const run = item.run
   const open = run?.status === 'RUNNING' || run?.status === 'PAUSED'
-  return <section className="panel fsr-panel" aria-labelledby={`fsr-title-${connectionId}`}>
+  return <section className="panel fsr-panel" aria-label={fullStockTitle}>
     <div className="fsr-head">
-      <div><h2 id={`fsr-title-${connectionId}`}>{fullStockTitle}<TitleHint label={fullStockTitle}>Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.{item.platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.</TitleHint></h2><p className="fsr-muted">{scheduleText(item.schedule, item.automaticWritesOpen)}</p></div>
+      <div><p className="fsr-muted">{scheduleText(item.schedule, item.automaticWritesOpen)}</p></div>
       <button type="button" className="fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : undefined} onClick={() => setConfirmOpen(true)}>{fullStockStartLabel}</button>
     </div>
     {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.{onOpenWrites && <button type="button" className="secondary fsr-linkbtn" onClick={onOpenWrites}>Pazaryerine Yazma</button>}</p>}
