@@ -33457,6 +33457,35 @@
           }
         }
       },
+      "JobBarcodeModelView": {
+        "required": [
+          "barcode"
+        ],
+        "type": "object",
+        "properties": {
+          "barcode": {
+            "type": "string"
+          },
+          "modelCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "productTitle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "optionSignature": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "JobChangeCounts": {
         "type": "object",
         "properties": {
@@ -35247,6 +35276,15 @@
             ],
             "items": {
               "$ref": "#/components/schemas/JobSentItemView"
+            }
+          },
+          "barcodeModels": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/JobBarcodeModelView"
             }
           }
         }

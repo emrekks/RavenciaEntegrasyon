@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { formatDateTime } from '../../shared/format-date'
 import { sendLogTriggerLabel } from './price-stock-send-log'
 import { isSentProblem, sentItemStatus, sentItemSummary, writeAttributeNames, writeFieldLabels, writePartCount, writePartLabel, writePartShared, writeRequestLabel, type JobSentItem, type JobWritePart, type JobWriteSummary } from './job-write-summary'
+import { JobBarcodeList } from './JobBarcodeList'
+import type { BarcodeModel } from './job-barcode-groups'
 import '../catalog/product-editor/publication-job-variants.css'
 import './job-write-detail.css'
 
 // One row per marketplace (or E-Faturam) request: its field names, how many items it carried, and "istek yapılmadı" when
 // there was nothing to send. Values are never listed: only which fields went.
-export function JobWriteParts({ parts, showBarcodes }: { parts: readonly JobWritePart[]; showBarcodes: boolean }) {
+export function JobWriteParts({ parts, showBarcodes, barcodeModels }: { parts: readonly JobWritePart[]; showBarcodes: boolean; barcodeModels?: readonly BarcodeModel[] | null }) {
   return <ul>{parts.map(part => {
     const fields = writeFieldLabels(part.fields, part.clearedFields ?? [])
     const attributes = writeAttributeNames(part.attributes)
@@ -17,7 +19,7 @@ export function JobWriteParts({ parts, showBarcodes }: { parts: readonly JobWrit
       {shared && <p><small>Ortak İstek</small>{shared}</p>}
       {fields.length > 0 && <p><small>Alanlar</small>{fields.join(', ')}</p>}
       {attributes.length > 0 && <p><small>Özellikler ({attributes.length})</small>{attributes.join(', ')}</p>}
-      {showBarcodes && part.barcodes.length > 0 && <p><small>Barkodlar</small>{part.barcodes.join(', ')}</p>}
+      {showBarcodes && part.barcodes.length > 0 && <JobBarcodeList barcodes={part.barcodes} models={barcodeModels} />}
     </li>
   })}</ul>
 }
@@ -39,7 +41,7 @@ export function JobSentDetail({ write }: { write: JobWriteSummary }) {
           {write.requests.map(request => <div key={`${request.key}-${request.id}`}><dt>{writeRequestLabel(request.key)}</dt><dd className="is-code">{request.id}</dd></div>)}
           {write.requests.length === 0 && <div><dt>İstek No</dt><dd>Kaydedilmedi</dd></div>}
         </dl>
-        <JobWriteParts parts={write.parts} showBarcodes />
+        <JobWriteParts parts={write.parts} showBarcodes barcodeModels={write.barcodeModels} />
       </>}
     </section>
     {!sendsNothing && <JobSentResults items={items} />}

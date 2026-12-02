@@ -18,7 +18,12 @@ public sealed record JobWriteSummaryView(
     public string? Note { get; init; }
     public string? Trigger { get; init; }
     public IReadOnlyList<JobSentItemView>? Items { get; init; }
+    // The model, product title and options of the panel variant each listed barcode belongs to (read-only lookup, only
+    // for a long list; a barcode the panel does not know is left out). The drawer groups a large batch by model with it.
+    public IReadOnlyList<JobBarcodeModelView>? BarcodeModels { get; init; }
 }
+
+public sealed record JobBarcodeModelView(string Barcode, string? ModelCode, string? ProductTitle, string? OptionSignature);
 
 // Key: CREATE, UNAPPROVED (the whole product, a card not yet approved), CONTENT, VARIANTS or DELIVERY. ClearedFields:
 // the fields an item sent as null. Trendyol deletes such a field on the product, so the drawer lists them ("silinir")

@@ -24,6 +24,25 @@ html body .jobs-reference-drawer-body .jobs-write-heading .jobs-reference-relate
 .jobs-reference-drawer-body .jobs-write-parts li.is-empty .jobs-write-part-head strong { color: var(--rv-color-muted); font-weight: 500; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-drawer-body .jobs-write-parts li p { margin: 0; color: var(--rv-color-ink); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
 .jobs-reference-drawer-body .jobs-write-parts li p small { display: block; color: var(--rv-color-muted); font-size: 11.5px; }
+/* The barcodes of a request: chips (a long list: summary, search, copy and models that open in place, 360 px at most). */
+.jobs-reference-drawer-body .jobs-barcodes { display: grid; gap: 6px; min-width: 0; }
+.jobs-reference-drawer-body .jobs-barcodes-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.jobs-reference-drawer-body .jobs-barcodes-bar small { color: var(--rv-color-muted); font-size: 11.5px; }
+.jobs-reference-drawer-body .jobs-barcodes-bar b { color: var(--rv-color-ink); font-size: 12.5px; font-weight: 600; }
+.jobs-reference-drawer-body .jobs-barcodes-copy { min-height: 0; height: 28px; margin-left: auto; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font: inherit; font-size: 12px; cursor: pointer; }
+.jobs-reference-drawer-body .jobs-barcodes-search { box-sizing: border-box; width: 100%; min-height: 0; height: 36px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font: inherit; font-size: 13px; }
+.jobs-reference-drawer-body .jobs-barcodes-list { display: grid; align-content: start; gap: 4px; max-height: 360px; overflow-y: auto; }
+.jobs-reference-drawer-body .jobs-barcodes-empty { margin: 0; color: var(--rv-color-muted); font-size: 12.5px; }
+.jobs-reference-drawer-body .jobs-barcode-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.jobs-reference-drawer-body .jobs-barcode-chips code { padding: 2px 6px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-family: var(--rv-font-mono); font-size: 11.5px; font-variant-numeric: tabular-nums; user-select: text; }
+.jobs-reference-drawer-body .jobs-barcode-group { border: 1px solid var(--rv-color-border); border-radius: 12px; }
+.jobs-reference-drawer-body .jobs-barcode-group > button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; height: 36px; padding: 0 10px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 12px; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.jobs-reference-drawer-body .jobs-barcode-group > button:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; }
+.jobs-reference-drawer-body .jobs-barcode-group strong { font-weight: 600; white-space: nowrap; }
+.jobs-reference-drawer-body .jobs-barcode-title { min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.jobs-reference-drawer-body .jobs-barcode-group em { margin-left: auto; color: var(--rv-color-muted); font-size: 12px; font-style: normal; white-space: nowrap; }
+.jobs-reference-drawer-body .jobs-barcode-body { display: grid; gap: 8px; padding: 4px 10px 10px; }
+.jobs-reference-drawer-body .jobs-barcode-body small { display: block; margin-bottom: 4px; color: var(--rv-color-muted); font-size: 11.5px; }
 /* The variant table sits on the section card itself: no second bordered box around it. */
 .jobs-reference-drawer-body .publication-job-variants .publication-job-variants-scroll { border: 0; border-top: 1px solid var(--rv-color-border); border-radius: 0; }
 @media (max-width: 760px) {

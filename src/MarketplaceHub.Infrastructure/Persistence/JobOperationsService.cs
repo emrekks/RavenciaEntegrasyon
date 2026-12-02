@@ -527,6 +527,30 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     // marketplace's names for the attribute ids it carried (the connection's reference data; null when not known).
     private async Task<JobWriteSummaryView?> WriteSummaryAsync(IntegrationJob job, Guid? productId, CancellationToken cancellationToken)
     {
+        var summary = await WriteSummaryCoreAsync(job, productId, cancellationToken);
+        return summary is null ? null : summary with { BarcodeModels = await BarcodeModelsAsync(job.TenantId, summary, cancellationToken) };
+    }
+
+    // Above this many barcodes the drawer groups them by model; fewer are shown as they are.
+    private const int BarcodeGroupingThreshold = 12;
+
+    private async Task<IReadOnlyList<JobBarcodeModelView>?> BarcodeModelsAsync(Guid tenantId, JobWriteSummaryView summary, CancellationToken cancellationToken)
+    {
+        var barcodes = summary.Parts.SelectMany(x => x.Barcodes).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.Ordinal).ToArray();
+        if (barcodes.Length <= BarcodeGroupingThreshold) return null;
+        var found = await (from variant in db.ProductVariants.AsNoTracking()
+                           join card in EffectiveCatalog.Products(db) on new { variant.TenantId, Id = variant.ProductId } equals new { card.TenantId, card.Id }
+                           where variant.TenantId == tenantId && variant.Barcode != null && barcodes.Contains(variant.Barcode)
+                           select new { Barcode = variant.Barcode!, variant.ModelCode, card.Title, variant.OptionSignature })
+            .ToListAsync(cancellationToken);
+        return found.GroupBy(x => x.Barcode, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .Select(x => new JobBarcodeModelView(x.Barcode, string.IsNullOrWhiteSpace(x.ModelCode) ? null : x.ModelCode, x.Title, x.OptionSignature))
+            .ToList();
+    }
+
+    private async Task<JobWriteSummaryView?> WriteSummaryCoreAsync(IntegrationJob job, Guid? productId, CancellationToken cancellationToken)
+    {
         if (JobSentPayloadReader.Read(job.JobType, job.PayloadJson) is { } sent) return await WithSentItemsAsync(job, sent, cancellationToken);
         if (JobWritePayloadReader.Read(job.JobType, job.PayloadJson) is not { } write) return null;
         if (productId is { } cardId)
