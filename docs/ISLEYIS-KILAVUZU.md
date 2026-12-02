@@ -71,7 +71,7 @@ Panel pazaryerleri ile satıcı arasında duran tek bir kayıt merkezidir. Veri 
 3. **Panelden pazaryerine (yazma).** Bir düğme (İşleme Al, İadeyi Onayla, Yayınla, Platformlarda Güncelle…) bir
    **yazma işi** açar. İş ancak kapılar açıksa gider: sunucu yazma bayrağı, bağlantının **Dış Yazma Ana Anahtarı**,
    işin türüne göre akış izni ve bağlantının **Bağlı ve Aktif** olması (2.5). Otomatik fiyat/stok gönderimi sahip
-   kararıyla bütün bağlantılarda kapalıdır; elle gönderim çalışır.
+   kararıyla bütün bağlantılarda açıktır (30 Kas 2026); elle gönderim de çalışır.
 4. **Faturalar → E-Faturam.** Panel hiçbir zaman kendiliğinden fatura kesmez. Sahip ya da yönetici önizlemede
    **Onayla ve Faturayı Kes** dediğinde iş E-Faturam'a gider; kesilen faturanın **linki** sonra pazaryerine
    kendiliğinden iletilir ve gerekirse yeniden denenir (4.4).
@@ -281,7 +281,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 |---|---|---|
 | Sipariş Akışları | Siparişler ve Paket Durumları · Sipariş Geçmişi Kurtarma · Açık Sipariş Yaşam Döngüsü | `ORDERS`, `ORDER_RECOVERY`, `ORDER_LIFECYCLE` |
 | İade Akışları | İade Talepleri · Açık İade Yaşam Döngüsü | `RETURNS`, `RETURN_LIFECYCLE` |
-| Uzlaştırma Akışları | Kısa / Orta / Günlük Sipariş Uzlaştırması (Shopify'da günlük olan "Üç Günlük") · Kısa / Orta / Günlük İade Uzlaştırması · Kısa / Orta / Günlük Stok Uzlaştırması · Günlük Yayın Doğrulaması | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_*`, `LISTING_VERIFY` |
+| Uzlaştırma Akışları | Kısa / Orta / Günlük Sipariş Uzlaştırması (Shopify'da günlük olan "Üç Günlük") · Kısa / Orta / Günlük İade Uzlaştırması · Stok ve Fiyat Yeniden Deneme · Günlük Yayın Doğrulaması | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_SHORT`, `LISTING_VERIFY` |
 | Faturalama Akışları | Paket Fatura Kontrolü | `ORDER_INVOICE_RECONCILIATION` |
 | Finans Akışları | Cari Hesap ve Masraflar | `FINANCE` |
 | Referans Veri Akışları | Katalog Referansları | `REFERENCE_DATA` |
@@ -329,7 +329,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraflar | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
 | Katalog Referansları (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
-| Stok Uzlaştırması kısa / orta / günlük | 15 dk / 1 sa / 1 gün, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir** (`ScheduledJobProducer.cs:105-118`) |||||
+| Stok ve Fiyat Yeniden Deneme | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Yeniden Deneme satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.StockRetryEnabled`) |||||
 | Günlük Yayın Doğrulaması | her gece 03:00–06:00, hepsinde |||||
 | Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||
 | Kargo ve Etiket İşlemleri / İade Kararları (izin) | Açık | Açık | Açık | Açık | **Kapalı** | Açık |
@@ -455,7 +455,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   migration teklif açmaz (`PanelPriceOffers.cs`, `PanelPriceOfferPolicy.cs`, `AutomaticPriceStockWrites.cs`).
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o
-  pazaryerinin **geçerli fiyatı** da gider. Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
+  pazaryerinin **geçerli fiyatı** da gider. İstisna: **Stok ve Fiyat Yeniden Deneme** ve gece **Tam Stok ve Fiyat
+  Uzlaştırma** ilk kez gidecek fiyatı (pazaryerinin o kod için hiç onaylamadığı fiyat) kendiliğinden göndermez (aşağıda). Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
   fiyatı; kayıtlı panel fiyatı yoksa (18 Kas'ta canlıdaki 3.721 bedenin hepsi) teklifin kayıtlı fiyatı. Fiyat, Trendyol'un
   son onayladığı değerle aynı olsa da gider (pazaryerinde elle değiştirilmiş olabilir; panel kaynaktır). Geçerli fiyat
   boş, 0 ya da liste < satış ise fiyat gitmez: Trendyol, Hepsiburada, Shopify, N11 ve Pazarama'da stok tek başına gider
@@ -510,7 +511,23 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Güncelle** elle yazma sayılır; yalnız 1. ve 2. kapıya bakar (sahip, 9 Kas 2026; `SynchronizationPolicies.cs:643-666`).
 - Otomatik açıkken nasıl işler: panel stokta mutlak efendidir, pazaryerine mutlak sayı gider. Bir değişiklik, kendisinden
   sonra başlayan bir sipariş okuması bitene kadar bekler (en çok 10 dk; webhook sağlıklıysa 2 dk), böylece araya düşen
-  sipariş önce stoktan düşer (`SynchronizationPolicies.cs:670-718`). Gönderilemeyenleri Stok Uzlaştırması yeniden dener.
+  sipariş önce stoktan düşer (`SynchronizationPolicies.cs:670-718`). Gönderilemeyenleri Stok ve Fiyat Yeniden Deneme
+  yeniden dener.
+- **Stok ve Fiyat Yeniden Deneme** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
+  imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.
+  Pazaryerinden okuma yapmaz, yalnız panelin gönderim imlerine bakar. **İlk kez gidecek fiyatı göndermez**: pazaryerinin o
+  kod için hiç onaylamadığı fiyat tutulur, stok tek başına gider; PttAVM fiyatsız stok almadığı için o ürün bütünüyle
+  dışarıda kalır. Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
+  bedenin bir sonraki panel olayında (stok ya da fiyat değişikliği) ya da sahibin elle gönderiminde gider
+  (`PriceStockService.ReconcileStock`, `PriceInventoryComposer.BuildAsync(holdFirstPrices)`).
+- **Tam Stok ve Fiyat Uzlaştırma** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
+  tekliflerinin stoğunu, imlerine bakmadan, geçerli fiyatla birlikte gönderir; turlar hâlinde (her tur bir
+  `STOCK_RECONCILIATION` işi, İşlem Takibi'nde "Tam Stok ve Fiyat Uzlaştırma Turu") normal fiyat-stok gönderim hattından
+  geçer. Veri Eşitleme › Tam Stok ve Fiyat Uzlaştırma satırından elle başlatılır ya da her gece zamanlanır (İstanbul
+  saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify). Zamanlanmış
+  çalışma ilk kez gidecek fiyatı tutar (stok yalnız gider; PttAVM'de ürün dışarıda kalır) ve fiyat koruması (50 değişiklik
+  ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
+  **Eksik Bitti** ve **Eksikleri Gönder** (`FullStockReconcileRuns.cs`, `PriceStockService.FullStockReconcile.cs`).
 - Platform sınırları: Trendyol aynı isteği 15 dk tekrar kabul etmez, barkod başına stok ≤20.000; Hepsiburada sonuçta yalnız
   reddedilen SKU'ları sayar; N11'de `listPrice ≥ salePrice`, n11depom SKU'su yalnız fiyat alır; Pazarama mevcut değere eşit
   fiyat/stoğu reddeder, %70+ indirim onaya düşer; PttAVM aynı istek 5 dk tekrar edilemez.
@@ -1645,9 +1662,10 @@ Hareketleri (3.14).
 
 **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs:21-46`). Kapalı bağlantıda stok dağıtım işi kuyruğa
-hiç girmez ve Stok Uzlaştırması çalışmaz (`StockProjectionOutbox.cs:27-34`). (canlı, 2 Ara 2026: 6 bağlantının hepsinde açık.)
-Her gece ayrıca Tam Stok ve Fiyat Uzlaştırma çalışır (İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11,
-01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify); gece çalışması ilk kez gidecek fiyatı göndermez.
+hiç girmez ve Stok ve Fiyat Yeniden Deneme çalışmaz (`StockProjectionOutbox.cs:27-34`). (canlı, 3 Ara 2026: 6 bağlantının
+hepsinde açık.) Yeniden Deneme ilk kez gidecek fiyatı göndermez (2.5). Her gece ayrıca Tam Stok ve Fiyat Uzlaştırma çalışır
+(İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify; 2.5); gece
+çalışması da ilk kez gidecek fiyatı göndermez.
 Kapalıyken yapılan değişiklikler, politika sonradan açılsa da geriye dönük gönderilmez. Elle gönderim (Hızlı Güncelle, Platformlarda Güncelle)
 bu politikalara bakmaz (`InventoryService.cs:467`).
 
@@ -2066,7 +2084,7 @@ işlenmiş 30 gün, en geç 90 gün; kota kullanım satırları 2 gün. (canlı,
 | `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300) |
 | `PRICE_INVENTORY_SYNC` | Fiyat ve Stok Gönderme | Yazma | Sistem (otomatik yazma açıksa) ya da elle güncelleme |
 | `STOCK_PROJECTION_DISPATCH` | Stok Gönderim Hazırlığı | Panel İçi | Sistem (stok değişimi) |
-| `STOCK_RECONCILIATION` | Stok Uzlaştırması | Panel İçi | Zamanlayıcı — yalnız otomatik fiyat-stok yazması açık bağlantıda |
+| `STOCK_RECONCILIATION` | Stok ve Fiyat Yeniden Deneme; anahtarı `full-stock-reconcile:` ile başlayan Tam Stok ve Fiyat Uzlaştırma Turu | Panel İçi | Zamanlayıcı — yalnız otomatik fiyat-stok yazması açık bağlantıda; tur: Tam Stok ve Fiyat Uzlaştırma çalışması |
 | `RETURN_SYNC`, `HEPSIBURADA_RETURN_SYNC` | Yeni İade Çekme | Okuma | Zamanlayıcı (İade Talepleri) |
 | `RETURN_STATUS_SYNC` | Açık İade Durumu Kontrolü | Okuma | Zamanlayıcı; açık iade yoksa konmaz |
 | `RETURN_RECONCILIATION` | İade Uzlaştırması | Okuma | Zamanlayıcı |
@@ -2622,6 +2640,8 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Seyrekleşme** / **Seyrek Sıklık** | Sessizken aralığın büyümesi ve üst sınırı | "uyku modu", "durdurma" |
 | İmleç | Bir okumanın kaldığı yer | "cursor" (ekranda "İmleç Durumu") |
 | **Uzlaştırma** (akış ve iş adı) | Bir pencereyi baştan okuyup panelle karşılaştırma. Akış adı "Kısa/Orta/Günlük Sipariş Uzlaştırması", ürettiği işin adı "Sipariş Uzlaştırması" (eski "Mutabakat" adı kalktı). | Hakedişle karıştırmak |
+| **Stok ve Fiyat Yeniden Deneme** | 15 dakikada bir, gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatı yeniden gönderen akış; pazaryerinden okumaz, ilk kez gidecek fiyatı göndermez (eski Kısa / Orta / Günlük Stok Uzlaştırması) | "Stok Uzlaştırması" (eski ad) |
+| **Tam Stok ve Fiyat Uzlaştırma** (ve **Turu**) | Bağlantının bütün tekliflerinin stoğunu geçerli fiyatla, imlere bakmadan gönderen çalışma (elle ya da gece); her turu bir iş | Yeniden Deneme ile karıştırmak |
 | **Sipariş Geçmişi Kurtarma** | Kaçan siparişleri arayan okuma | "recovery" |
 | Webhook (anlık bildirim) | Pazaryerinin panele anında attığı bildirim; doğruluk kaynağı yine okumadır | "anlık senkron"; zildeki bildirimle karıştırmak |
 | **Dış Yazma Ana Anahtarı** | Bağlantı başına her türlü pazaryeri yazmasının ana kapısı | sunucu genel yazma bayrağıyla karıştırmak; "otomatik gönderim" |
@@ -2798,8 +2818,10 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    olur; fatura politikası `AutoSubmit=false` yazılır, Fatura Süresi Taraması fatura kesmez. Tür seçimi (e-Arşiv / e-Fatura)
    otomatiktir ama mükellef sorgusu başarısızsa fatura durur; son kontrolde sipariş değiştiyse yeniden onay istenir. Kendiliğinden
    olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoicingBillingService.cs:2176`).
-2. **Otomatik fiyat/stok yazması kapalı** (1 Kas 2026, bütün bağlantılarda). Açılmaz; elle gönderim (Yayınla, Hızlı Güncelle,
-   Platformlarda/Platformlara Güncelle) çalışır (2.5; `SynchronizationPolicies.cs:631-666`).
+2. **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026, bütün bağlantılarda; 1 Kas – 30 Kas arası kapalıydı). Elle
+   gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Kendiliğinden çalışan akışlar (Stok ve
+   Fiyat Yeniden Deneme, gece Tam Stok ve Fiyat Uzlaştırma) ilk kez gidecek fiyatı göndermez (2.5;
+   `SynchronizationPolicies.cs:631-666`).
 3. **İşleyiş ayarları veri değildir.** Stok kuralları, kargo eşleşmeleri, eşitleme kuralları, depo tanımları ve eşleşmeleri,
    fatura kuralları ve Excel kolon profilleri **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
    de **anılmaz**. Yalnız silinmiş bir bağlantının ayarları bağlantıyla birlikte kalkar (7.2 d; `PanelFactoryResetInventory.cs`).
