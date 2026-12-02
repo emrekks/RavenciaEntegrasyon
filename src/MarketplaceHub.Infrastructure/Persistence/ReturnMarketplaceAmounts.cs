@@ -8,7 +8,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // A return's amounts as the marketplace wrote them for the returned line, never calculated from the order's totals.
 // They are read from the line's stored marketplace snapshot (order_lines.SourceSnapshotJson: the order package line,
 // or the claim's own line when the order was built from the claim), per returned unit × the returned quantity:
-// - Trendyol: amount (sale price per unit), discount (discount per unit), price (invoiced price per unit); the
+// - Trendyol: amount or lineGrossAmount (sale price per unit), discount or lineTotalDiscount (discount per unit), price
+//   or lineUnitPrice (invoiced price per unit); the
 //   per-unit discountDetails are summed when the whole line is returned. A line built from a claim carries only
 //   price (getClaims orderLine), so only the invoiced amount is known there.
 // - Hepsiburada: merchantUnitPrice, hbDiscount and unitPrice of the line (sale, discount, invoiced per unit; see
@@ -73,7 +74,9 @@ public static class ReturnMarketplaceAmounts
     private static ReturnAmountsView? Trendyol(JsonElement line, decimal quantity)
     {
         var price = Number(line, "price") ?? Number(line, "lineUnitPrice");
-        var amount = Number(line, "amount");
+        // Trendyol's v2 names (lineGrossAmount, lineTotalDiscount, lineUnitPrice; per unit lineItemSellerDiscount +
+        // lineItemTyDiscount) stand in for the old ones, which are still read first (scan 2 Dec 2026, SF-5).
+        var amount = Number(line, "amount") ?? Number(line, "lineGrossAmount");
         var discount = Number(line, "discount") ?? Number(line, "lineTotalDiscount");
         if (amount is null)
             return price is { } claimPrice ? new(null, null, MoneyRounding.Round(claimPrice * quantity), null) : null;
@@ -86,9 +89,13 @@ public static class ReturnMarketplaceAmounts
             var complete = true;
             foreach (var unit in details.EnumerateArray())
             {
-                if (Number(unit, "lineItemPrice") is not { } unitPrice || Number(unit, "lineItemDiscount") is not { } unitDiscount) { complete = false; break; }
+                var unitDiscount = Number(unit, "lineItemDiscount")
+                    ?? (Number(unit, "lineItemSellerDiscount") is { } sellerDiscount && Number(unit, "lineItemTyDiscount") is { } trendyolDiscount
+                        ? sellerDiscount + trendyolDiscount
+                        : null);
+                if (Number(unit, "lineItemPrice") is not { } unitPrice || unitDiscount is null) { complete = false; break; }
                 unitPrices += unitPrice;
-                unitDiscounts += unitDiscount;
+                unitDiscounts += unitDiscount.Value;
             }
             if (complete) return new(MoneyRounding.Round(unitPrices + unitDiscounts), MoneyRounding.Round(unitDiscounts), MoneyRounding.Round(unitPrices), null);
         }

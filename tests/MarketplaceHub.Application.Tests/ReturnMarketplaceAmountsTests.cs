@@ -35,6 +35,20 @@ public sealed class ReturnMarketplaceAmountsTests
         Assert.Equal(new ReturnAmountsView(699.00m, 41.66m, 657.34m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", line, 1, "c"));
     }
 
+    // Scan 2 Dec 2026, SF-5: Trendyol's v2 line names only (trendyol-api-son.md, order line fields): lineGrossAmount for
+    // amount, lineTotalDiscount for discount, lineUnitPrice for price, and per unit lineItemSellerDiscount +
+    // lineItemTyDiscount for lineItemDiscount. A snapshot without the old names still shows Satış and İndirim.
+    [Fact]
+    public void Trendyol_return_reads_the_v2_line_names_without_the_old_ones()
+    {
+        const string single = """{"quantity":1,"lineGrossAmount":799.00,"lineTotalDiscount":40.49,"lineSellerDiscount":30.00,"discountDetails":[{"lineItemPrice":758.51,"lineItemSellerDiscount":30.00,"lineItemTyDiscount":10.49}],"lineUnitPrice":758.51}""";
+        const string units = """{"quantity":2,"lineGrossAmount":699.00,"lineTotalDiscount":41.66,"lineUnitPrice":657.34,"discountDetails":[{"lineItemPrice":657.33,"lineItemSellerDiscount":41.67,"lineItemTyDiscount":0},{"lineItemPrice":657.34,"lineItemSellerDiscount":41.66,"lineItemTyDiscount":0}]}""";
+
+        Assert.Equal(new ReturnAmountsView(799.00m, 40.49m, 758.51m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", single, 1, "c"));
+        Assert.Equal(new ReturnAmountsView(1398.00m, 83.33m, 1314.67m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", units, 2, "c"));
+        Assert.Equal(new ReturnAmountsView(699.00m, 41.66m, 657.34m, null), ReturnMarketplaceAmounts.Line("TRENDYOL", units, 1, "c"));
+    }
+
     [Fact]
     public void Trendyol_line_built_from_a_claim_knows_only_the_invoiced_price()
     {
