@@ -185,6 +185,22 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.Equal(("PRICE-V3", (long?)3), (offer.LastPriceHash, offer.LastStockProjectionVersion));
     }
 
+    // Scan of 2 Dec 2026 (unverified item 4): the price mark must not depend on the machine's culture, or a server running
+    // tr-TR (decimal comma) would see every Trendyol, Hepsiburada and Shopify mark as changed and send everything again.
+    [Fact]
+    public void StandardPriceHash_IsTheSameUnderAnyCulture()
+    {
+        var before = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            var invariant = PriceInventoryComposer.StandardPriceHash(149.9m, 129.5m, 3);
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+            Assert.Equal(invariant, PriceInventoryComposer.StandardPriceHash(149.9m, 129.5m, 3));
+        }
+        finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+    }
+
     // Rule 1/5: a repeat refusal means "already held" only for the values last confirmed under the same code.
     [Fact]
     public void MatchesLastSent_ComparesOnlyTheFieldsSent()
