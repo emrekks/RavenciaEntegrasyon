@@ -156,6 +156,29 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(["869000000111"], draft.Value!.Variants.Select(x => x.Barcode).ToArray());
     }
 
+    // Review of 2 Dec 2026, item 1: a card whose accepted variant still waits behind its approval check is not sent again
+    // while the check runs (a send of only the refused variant would take the variant out of the check, which would then
+    // stop as superseded and leave the accepted one unfollowed).
+    [PostgreSqlFact]
+    public async Task Review1_PublishRefusesWhileTheCardsApprovalCheckRuns()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        await PartlyRefusedSendAsync(run, card.Id);
+        await using (var db = fixture.CreateContext())
+            await Rebarcode(db, card.Id, "869000000111", "869000000199");
+
+        var again = await run.PublishAsync(card.Id, "fixed");
+
+        Assert.False(again.Succeeded);
+        Assert.Equal("PUBLICATION_WRITE_IN_PROGRESS", again.Error!.Code);
+        Assert.Contains("İşlem Takibi", again.Error.Message, StringComparison.Ordinal);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(1, await check.IntegrationJobs.CountAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductCreate));
+        Assert.NotEqual(JobStatus.Cancelled, (await check.IntegrationJobs.SingleAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Status);
+    }
+
     // UK-2: Toplu Yayınla leaves a card whose approval check still runs, as it leaves one whose send runs.
     [PostgreSqlFact]
     public async Task UK2_BulkPublishSkipsACardWhoseApprovalCheckStillRuns()

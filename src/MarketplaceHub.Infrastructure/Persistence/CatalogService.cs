@@ -2398,6 +2398,11 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     private async Task<ServiceResult<PublicationEnqueued>> EnqueuePublicationAsync(Guid tenantId, Guid productId, Guid connectionId, string idempotencyKey, string correlationId, bool shopifyUpdateOnly, CancellationToken cancellationToken)
     {
         if (await IsDraftProductAsync(tenantId, productId, cancellationToken)) return DraftSendBlocked<PublicationEnqueued>();
+        // A card whose approval check still follows accepted variants is not sent again meanwhile: a send of its other
+        // variants takes them out of that check, which then stops as superseded and leaves the accepted ones unfollowed
+        // (review of 2 Dec 2026). PTT AVM is the exception: its send retires the waiting check and goes again whole.
+        if (await ApprovalCheckHoldsCardAsync(tenantId, productId, connectionId, cancellationToken))
+            return ServiceResult<PublicationEnqueued>.Fail(PublicationWriteInProgressCode, PublicationWriteInProgressMessage, 409);
         // A product Trendyol holds on its unapproved list (imported from it, waiting or rejected) is already there: a
         // create would send the same barcodes again. Yayınla sends the whole card to unapproved-bulk-update instead,
         // which puts a rejected product back into review (owner, 14 Nov 2026; offline doc "Ürün Filtreleme - Onaysız
@@ -2462,7 +2467,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // Another send of the card (a create with an older payload, an update or an archive) still running would answer for
         // the same barcodes: a second create is not queued beside it (scan 2 Dec 2026, UK-1; Durumu Yenile's rule).
         if (await HasRunningProductWriteAsync(tenantId, productId, connectionId, cancellationToken))
-            return ServiceResult<PublicationEnqueued>.Fail(PublicationWriteInProgressCode, "Ürün için devam eden bir yayın veya güncelleme var. Gönderim tamamlandıktan sonra yeniden yayınlayın.", 409);
+            return ServiceResult<PublicationEnqueued>.Fail(PublicationWriteInProgressCode, PublicationWriteInProgressMessage, 409);
 
         var profile = await db.ChannelListingProfiles.SingleAsync(x => x.TenantId == tenantId && x.Id == draft.ProfileId && x.ConnectionId == connectionId, cancellationToken);
         if (isPttAvm) await RetireWaitingApprovalChecksAsync(tenantId, connectionId, profile.Id, cancellationToken);
@@ -2939,6 +2944,17 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     }
 
     internal const string PublicationWriteInProgressCode = "PUBLICATION_WRITE_IN_PROGRESS";
+
+    internal const string PublicationWriteInProgressMessage = "Ürün için devam eden bir yayın, güncelleme ya da onay kontrolü var. İş bitince yeniden deneyin ya da İşlem Takibi'nden işi iptal edin.";
+
+    // The card's approval check on this connection still runs (PTT AVM excepted: a send there retires it).
+    private async Task<bool> ApprovalCheckHoldsCardAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        if (platformCode is null or "PTTAVM") return false;
+        var profileId = await db.ChannelListingProfiles.AsNoTracking().Where(x => x.TenantId == tenantId && x.ProductId == productId && x.ConnectionId == connectionId).Select(x => (Guid?)x.Id).SingleOrDefaultAsync(cancellationToken);
+        return profileId is { } id && await HasWaitingApprovalCheckAsync(tenantId, connectionId, id, cancellationToken);
+    }
 
     // A product create, update or archive of the card on this connection still queued, running or waiting to retry.
     private Task<bool> HasRunningProductWriteAsync(Guid tenantId, Guid productId, Guid connectionId, CancellationToken cancellationToken) =>
