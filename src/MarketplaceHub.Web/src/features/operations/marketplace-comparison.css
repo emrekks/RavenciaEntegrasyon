@@ -92,7 +92,9 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table td { height: 44px; padding: 6px 10px; vertical-align: middle; background: none; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 13px; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table tbody tr:first-child td { border-top: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table td small { display: block; color: var(--rv-color-muted); font-size: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }.app-shell.stitch-shell main .jobs-reference-page .mpc-row:hover td { background: var(--rv-hover, var(--rv-color-surface-soft)); }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }/* The header rule above (th, text-align left) outranks .is-num: the number headings share the values' right edge. */
+.app-shell.stitch-shell main .jobs-reference-page .mpc-table th.is-num { text-align: right; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-row:hover td { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-pick { width: 1%; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-product { min-width: 160px; white-space: normal; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-code { font-variant-numeric: tabular-nums; }
