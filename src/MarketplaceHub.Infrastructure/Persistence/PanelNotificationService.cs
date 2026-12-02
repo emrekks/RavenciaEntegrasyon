@@ -149,7 +149,14 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(InvoiceProblemNoticePolicy.ListLimit)
             .ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
+        // "Sipariş İçeri Alınamadı" (OrderQuarantinePolicy, "order-quarantine:"): one per quarantined order, with a limit of its own.
+        var quarantinePattern = $"{CatalogService.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%";
+        var quarantined = await Visible(tenantId, userId).AsNoTracking()
+            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, quarantinePattern, LikeEscape))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(OrderQuarantinePolicy.ListLimit)
+            .ToListAsync(cancellationToken);
+        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
     }
 
     private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)

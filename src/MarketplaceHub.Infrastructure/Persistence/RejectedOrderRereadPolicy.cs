@@ -73,6 +73,27 @@ internal static class RejectedOrderRereadPolicy
         return listed;
     }
 
+    // Orders the owner asked to read again (Okunamayan Siparişler › "Yeniden Oku", OrderQuarantinePolicy.RereadRequested):
+    // due now. A listed one keeps its count but gets one more try even when its tries were used up; a full list makes room
+    // by dropping the entry with the most tries (spent ones first), since the owner's request comes first.
+    public static IReadOnlyList<Entry> Hurry(IReadOnlyList<Entry> entries, IEnumerable<string> orderIds, DateTimeOffset now)
+    {
+        var listed = entries.ToList();
+        foreach (var orderId in orderIds.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).Distinct(StringComparer.Ordinal))
+        {
+            var index = listed.FindIndex(entry => string.Equals(entry.OrderId, orderId, StringComparison.Ordinal));
+            if (index >= 0)
+            {
+                listed[index] = listed[index] with { Attempts = Math.Min(listed[index].Attempts, Delays.Count - 1), NextAt = now };
+                continue;
+            }
+            if (listed.Count >= MaxTracked)
+                listed.Remove(listed.OrderByDescending(entry => entry.Attempts).ThenByDescending(entry => entry.NextAt).First());
+            listed.Add(new Entry(orderId, 0, now));
+        }
+        return listed;
+    }
+
     public const string OverflowIssueCode = "ORDER_REREAD_LIST_FULL";
 
     public static string OverflowSummary(IReadOnlyList<string> dropped) =>

@@ -400,6 +400,11 @@ internal sealed partial class OrderReadService
         // refused new orders, or one whose tries ran out a week ago) are read again now.
         var seeded = await RefusedOrdersToRereadAsync(tenantId, connectionId, entries.Select(entry => entry.OrderId).ToHashSet(StringComparer.Ordinal), now, cancellationToken);
         if (seeded.Count > 0) entries = RejectedOrderRereadPolicy.Seed(entries, seeded, now);
+        // Sipariş karantinası: a row whose order another path stored is resolved, and the orders the owner's "Yeniden Oku"
+        // could not read at once are read first now.
+        await OrderQuarantine.ResolveStoredAsync(db, tenantId, connectionId, cancellationToken);
+        var requested = await OrderQuarantine.RereadRequestedAsync(db, tenantId, connectionId, cancellationToken);
+        if (requested.Count > 0) entries = RejectedOrderRereadPolicy.Hurry(entries, requested, now);
         if (dropped.Count > 0)
             await RecordIssue(tenantId, $"order-reread-full:{connectionId}", RejectedOrderRereadPolicy.OverflowIssueCode, RejectedOrderRereadPolicy.OverflowSummary(dropped), cancellationToken);
         if (saved is null && entries.Count == 0)
@@ -425,6 +430,9 @@ internal sealed partial class OrderReadService
             else if (read.Error?.Class is AdapterErrorClass.NotFound or AdapterErrorClass.ContractViolation || read.Error?.HttpStatus == 404) stillRefused = true;
             else break;
             entries = RejectedOrderRereadPolicy.AfterRead(entries, entry, stillRefused, now);
+            if (stillRefused)
+                await OrderQuarantine.AfterRereadAsync(db, tenantId, connectionId, entry.OrderId,
+                    entries.FirstOrDefault(listed => string.Equals(listed.OrderId, entry.OrderId, StringComparison.Ordinal)) is { } after && RejectedOrderRereadPolicy.IsSpent(after), cancellationToken);
         }
         run.RereadOrderIds.Clear();
         var serialized = RejectedOrderRereadPolicy.Serialize(entries);

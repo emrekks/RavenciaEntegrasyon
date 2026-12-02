@@ -19,11 +19,13 @@ internal sealed partial class OrderIngestionService
     // The order-level refusal keys UpsertOrderCore records (each ends with the event's time in ms).
     private static readonly string[] OrderRefusalKinds = ["order-contract", "order-lines", "order-coverage"];
 
-    private async Task NoteRefusedOrderAsync(Guid tenantId, Guid connectionId, RemoteOrder remote, bool isTrendyol, bool isNew, CancellationToken cancellationToken)
+    private async Task NoteRefusedOrderAsync(Guid tenantId, Guid connectionId, RemoteOrder remote, bool isTrendyol, bool isNew, string reasonCode, string? platformCode, CancellationToken cancellationToken)
     {
         // Trendyol re-reads every refused order (T2-O8); every other marketplace the orders the panel does not have yet.
         if (isTrendyol || isNew) run.RereadOrderIds.Add(remote.ExternalOrderId);
         if (!isNew) return;
+        // Sipariş karantinası: the order the panel does not have keeps a row the owner sees (OrderQuarantinePolicy).
+        await OrderQuarantine.NoteAsync(db, tenantId, connectionId, platformCode, remote.ExternalOrderId, reasonCode, cancellationToken);
         await RecordIssue(tenantId, OrderNotImportedKey(connectionId, remote.ExternalOrderId), OperationalIssueRetentionService.OrderNotImportedCode,
             $"{remote.OrderNumber} numaralı sipariş pazaryeri kaydı eksik veya tutarsız olduğu için içeri alınamadı; panel siparişi numarasıyla aralıklarla yeniden okuyor. Sipariş içeri alınınca bu uyarı kendiliğinden kapanır; kapanmazsa siparişi pazaryeri panelinden kontrol edin.",
             cancellationToken);
@@ -49,6 +51,12 @@ internal sealed partial class OrderIngestionService
         {
             issue.Status = IssueStatus.Resolved;
             issue.ResolvedAt = now;
+        }
+        // Its quarantine row closes with the same save that stores the order (OrderQuarantinePolicy: resolved by the data).
+        foreach (var entry in await db.OrderQuarantine.Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ExternalOrderId == remote.ExternalOrderId && x.Status != OrderQuarantinePolicy.Resolved).ToListAsync(cancellationToken))
+        {
+            entry.Status = OrderQuarantinePolicy.Resolved;
+            entry.ResolvedAt = now;
         }
     }
 
@@ -90,6 +98,14 @@ internal sealed partial class OrderIngestionService
                 .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
         foreach (var orderId in marked.Where(stored.Contains)) await ResolveIssue(tenantId, OrderNotImportedKey(connectionId, orderId), cancellationToken);
+        // Older notices name an order that was refused before the quarantine existed: it gets its row too.
+        var unstored = marked.Where(id => !stored.Contains(id)).ToArray();
+        var quarantined = unstored.Length == 0 ? new HashSet<string>(StringComparer.Ordinal) : (await db.OrderQuarantine.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && unstored.Contains(x.ExternalOrderId) && x.Status != OrderQuarantinePolicy.Resolved)
+                .Select(x => x.ExternalOrderId).ToListAsync(cancellationToken))
+            .ToHashSet(StringComparer.Ordinal);
+        var unstoredMarked = unstored.Where(id => !quarantined.Contains(id)).ToDictionary(id => id, _ => OperationalIssueRetentionService.OrderNotImportedCode, StringComparer.Ordinal);
+        if (unstoredMarked.Count > 0) await OrderQuarantine.NoteMissingAsync(db, tenantId, connectionId, await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), unstoredMarked, cancellationToken);
         var due = candidates.Where(id => !stored.Contains(id)).ToList();
         foreach (var orderId in due)
             await RecordIssue(tenantId, OrderNotImportedKey(connectionId, orderId), OperationalIssueRetentionService.OrderNotImportedCode,
