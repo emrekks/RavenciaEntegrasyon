@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The settings window of every marketplace has the same common sections (Genel Bakış, Pazaryerine Yazma with Automatic
 // and Manual, Faturalama); only Veri Eşitleme and Mağaza ve Kimlik differ per platform.
-const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, externalWritesEnabled: true, groupConflict: false, calls: [] as Array<{ path: string; method: string; body?: string }> }))
+const apiState = vi.hoisted(() => ({ platformCode: 'TRENDYOL', invoiceCreationEnabled: false, externalWritesEnabled: true, groupConflict: false, fullRun: null as unknown, calls: [] as Array<{ path: string; method: string; body?: string }> }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -26,7 +26,7 @@ vi.mock('../../../shared/api', async importOriginal => {
       if (apiState.groupConflict) throw new original.ApiRequestError('Kayıt başka bir oturumda değişti; sayfayı yenileyip yeniden deneyin.', 409, 'CONCURRENCY_CONFLICT')
       return []
     }
-    if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: true, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }, run: null, lastCompletedAt: null }]
+    if (path.startsWith('/connections/full-stock-reconcile?')) return [{ connectionId: 'c1', platformCode: apiState.platformCode, displayName: 'Mağaza', automaticWritesOpen: true, schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null }, run: apiState.fullRun, lastCompletedAt: null }]
     if (path.endsWith('/sync-policies')) return policies()
     if (path.endsWith('/capabilities')) return ['PRICE_WRITE', 'INVENTORY_WRITE', 'SHIPMENT_WRITE', 'RETURN_READ', 'RETURN_WRITE'].map(code => ({ code, supportLevel: 'SUPPORTED', verifiedForConnection: true, verifiedAt: '2026-10-28T10:00:00Z' }))
     if (path.endsWith('/instant-notifications')) return { state: 'OFF', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: null }
@@ -51,6 +51,7 @@ beforeEach(() => {
   apiState.invoiceCreationEnabled = false
   apiState.externalWritesEnabled = true
   apiState.groupConflict = false
+  apiState.fullRun = null
   Element.prototype.scrollIntoView = vi.fn()
   container = document.createElement('div')
   document.body.append(container)
@@ -62,11 +63,11 @@ afterEach(() => {
   container.remove()
 })
 
-async function renderFor(platformCode: string) {
+async function renderFor(platformCode: string, query = '') {
   apiState.platformCode = platformCode
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   root = createRoot(container)
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/integrations/c1']}><Routes><Route path="/integrations/:id" element={<IntegrationDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[`/integrations/c1${query}`]}><Routes><Route path="/integrations/:id" element={<IntegrationDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>) })
   await settle()
   await settle()
 }
@@ -119,20 +120,49 @@ describe('integration settings parity', () => {
     expect(container.textContent).toContain('Dış Yazma Ana Anahtarı')
   })
 
-  it.each(marketplaces.filter(code => code !== 'SHOPIFY'))('%s draws the full stock panel under its flow row on Veri Eşitleme, not on Pazaryerine Yazma', async platformCode => {
+  const marketplacesWithFull = marketplaces.filter(code => code !== 'SHOPIFY')
+  const openVeriEsitleme = async () => { openSection('Veri Eşitleme'); await settle(); await settle() }
+
+  it.each(marketplacesWithFull)('%s keeps the full stock panel closed under its flow row, opens it on a click and not on the switch', async platformCode => {
     await renderFor(platformCode)
-    openSection('Veri Eşitleme')
+    await openVeriEsitleme()
+    const row = container.querySelector<HTMLElement>('[data-flow="full-stock-reconcile"]')!
+    const name = row.querySelector<HTMLButtonElement>('.cs-fname')!
+    expect(name.getAttribute('aria-expanded')).toBe('false')
+    expect(row.textContent).toContain('Her gün 02:10')
+    expect(container.querySelector('.fsr-panel')).toBeNull()
+    await act(async () => { row.querySelector<HTMLInputElement>('input[role=switch]')!.click() })
     await settle()
+    expect(container.querySelector('.fsr-panel')).toBeNull()
+    await act(async () => { name.click() })
     await settle()
-    const row = container.querySelector('[data-flow="full-stock-reconcile"]')!
     const panel = container.querySelector('.cs-fpanel .fsr-panel')!
-    expect(row).not.toBeNull()
     expect(panel).not.toBeNull()
+    expect(name.getAttribute('aria-expanded')).toBe('true')
     expect(row.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(panel.textContent).toContain('Her gün 02:10')
     expect(Array.from(panel.querySelectorAll('button')).map(button => button.textContent)).toContain('Tam Stok ve Fiyat Uzlaştırmayı Başlat')
+    await act(async () => { name.click() })
+    expect(container.querySelector('.fsr-panel')).toBeNull()
     openSection('Pazaryerine Yazma')
     expect(container.querySelector('.fsr-panel')).toBeNull()
+  })
+
+  it.each(['RUNNING', 'PAUSED', 'INCOMPLETE'])('opens the full stock panel by itself for a %s run, and stays closed once the owner closes it', async status => {
+    apiState.fullRun = { id: 'r1', connectionId: 'c1', status, trigger: 'MANUAL', planned: 100, zero: 10, neverSent: 0, units: 100, processed: 40, sent: 40, applied: 40, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 5, missing: 7, recoveryRunId: null, pauseReason: null, priceMode: 'FULL', priceHeld: 0, createdAt: '2026-12-02T01:00:00Z' }
+    await renderFor('TRENDYOL')
+    await openVeriEsitleme()
+    expect(container.querySelector('.cs-fpanel .fsr-panel')).not.toBeNull()
+    const name = container.querySelector<HTMLElement>('[data-flow="full-stock-reconcile"]')!.querySelector<HTMLButtonElement>('.cs-fname')!
+    if (status === 'RUNNING') expect(container.textContent).toContain('Sürüyor %40')
+    if (status === 'INCOMPLETE') expect(container.textContent).toContain('Eksik Bitti · 7 eksik')
+    await act(async () => { name.click() })
+    expect(container.querySelector('.fsr-panel')).toBeNull()
+  })
+
+  it('opens the full stock panel from a deep link (?ac=tam-uzlastirma)', async () => {
+    await renderFor('TRENDYOL', '?ac=tam-uzlastirma')
+    await openVeriEsitleme()
+    expect(container.querySelector('.cs-fpanel .fsr-panel')).not.toBeNull()
   })
 
   it('PTT AVM manual writes have their own switch, saved on the MANUAL_WRITE policy', async () => {

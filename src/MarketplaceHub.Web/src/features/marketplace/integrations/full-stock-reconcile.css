@@ -38,6 +38,15 @@
   .fsr-run-actions { margin-left: 0; }
 }
 
-.cs-fpanel { padding: 4px 0 12px; }
-.cs-fpanel .fsr-panel { margin: 0; }
 .fsr-linkbtn { min-height: 0; height: 36px; padding: 0 12px; border-radius: 7px; }
+/* The panel opens as the row's continuation: one border (the table's), the row's own side padding, no card inside the table. */
+.cs-workspace .cs-fpanel { display: block; padding: 0 16px 14px; border-top: 0; background: var(--rv-color-surface); }
+.cs-workspace .cs-fpanel .fsr-panel { margin: 0; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+.cs-workspace .cs-frow-expand { position: relative; }
+.cs-workspace .cs-frow-expand .cs-fname::after { content: ""; position: absolute; inset: 0; }
+.cs-workspace .cs-frow-expand .cs-switch-field { position: relative; z-index: 1; }
+.cs-workspace .cs-frow-expand.is-open { border-bottom: 0; }
+.cs-workspace .cs-frow-expand .cs-fname { display: flex; align-items: center; gap: 8px; }
+.cs-workspace .cs-fchev { flex: none; width: 7px; height: 7px; margin: 0 3px 0 1px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+.cs-workspace .cs-frow-expand.is-open .cs-fchev { transform: rotate(45deg); }
+.cs-workspace .cs-fsub { color: var(--rv-color-muted); font-size: 13px; }

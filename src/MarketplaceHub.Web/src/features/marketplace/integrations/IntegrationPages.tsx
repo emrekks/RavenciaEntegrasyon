@@ -30,7 +30,7 @@ import { connectionFullResetSupported, type ConnectionFullResetJob } from '../co
 import { ConnectionFullResetPanel, fullResetFinishedFeedback } from './ConnectionFullResetPanel'
 import { useFullStockFlow } from './full-stock-flow'
 const FullStockFlowRow = lazy(() => import('./FullStockFlowRow').then(module => ({ default: module.FullStockFlowRow })))
-import { fullStockTitle as fullStockFlowTitle } from './full-stock-reconcile'
+import { fullStockTitle as fullStockFlowTitle, fullStockNeedsOwner } from './full-stock-reconcile'
 const FullStockReconcilePanel = lazy(() => import('./FullStockReconcilePanel').then(module => ({ default: module.FullStockReconcilePanel })))
 import { shopifyStoreDisplayName } from '../shopify-store-name'
 import { shouldLoadConnectionCapabilities } from '../connection-capability-query'
@@ -255,7 +255,7 @@ export function IntegrationsPage() {
   // ?baglanti=<id>[&sekme=<tab>] opens that connection's window over the list (links from the bell, the dashboard, old
   // /integrations/<id> links); closing it drops the two and leaves the list.
   const openConnectionId = searchParams.get('baglanti')
-  const closeOpenConnection = () => setSearchParams(current => { const next = new URLSearchParams(current); next.delete('baglanti'); next.delete('sekme'); return next }, { replace: true })
+  const closeOpenConnection = () => setSearchParams(current => { const next = new URLSearchParams(current); next.delete('baglanti'); next.delete('sekme'); next.delete('ac'); return next }, { replace: true })
   useEffect(() => {
     if (!newConnectionRequested) return
     setCreateOpen(true)
@@ -299,7 +299,7 @@ export function IntegrationsPage() {
       </DialogSurface></div>}
     </>}
      {feedback && <IntegrationFeedbackToast feedback={feedback} onClose={() => setFeedback(null)} />}
-     {openConnectionId && <div className="integration-settings-modal-backdrop" role="presentation" onMouseDown={closeOpenConnection}><DialogSurface as="section" onClose={closeOpenConnection} className="integration-settings-modal" aria-label="Bağlantı ayarları" onMouseDown={event => event.stopPropagation()}><IntegrationDetailWorkspace key={openConnectionId} id={openConnectionId} inline initialSection={searchParams.get('sekme') ?? undefined} onClose={closeOpenConnection} onSwitch={id => setSearchParams(current => { const next = new URLSearchParams(current); next.set('baglanti', id); next.delete('sekme'); return next }, { replace: true })} /></DialogSurface></div>}
+     {openConnectionId && <div className="integration-settings-modal-backdrop" role="presentation" onMouseDown={closeOpenConnection}><DialogSurface as="section" onClose={closeOpenConnection} className="integration-settings-modal" aria-label="Bağlantı ayarları" onMouseDown={event => event.stopPropagation()}><IntegrationDetailWorkspace key={openConnectionId} id={openConnectionId} inline initialSection={searchParams.get('sekme') ?? undefined} initialOpenFull={searchParams.get('ac') === 'tam-uzlastirma'} onClose={closeOpenConnection} onSwitch={id => setSearchParams(current => { const next = new URLSearchParams(current); next.set('baglanti', id); next.delete('sekme'); return next }, { replace: true })} /></DialogSurface></div>}
   </section>
 }
 
@@ -635,7 +635,7 @@ const settingsIconPaths: Record<SettingsIconName, string[]> = {
 function SettingsIcon({ name }: { name: SettingsIconName }) {
   return <svg className="cs-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{name === 'info' && <circle cx="8" cy="8" r="6.2" />}{name === 'key' && <circle cx="5.5" cy="10.5" r="3" />}{settingsIconPaths[name].map(path => <path key={path} d={path} />)}</svg>
 }
-function IntegrationDetailWorkspace({ id, inline = false, initialSection, onClose, onSwitch }: { id: string; inline?: boolean; initialSection?: string; onClose?: () => void; onSwitch?: (id: string) => void }) {
+function IntegrationDetailWorkspace({ id, inline = false, initialSection, initialOpenFull = false, onClose, onSwitch }: { id: string; inline?: boolean; initialSection?: string; initialOpenFull?: boolean; onClose?: () => void; onSwitch?: (id: string) => void }) {
   const shellBack = Boolean(useDockHost()?.phone)
   // The other connections the title can switch to (same list the integrations page shows).
   const switchable = useQuery({ ...connectionQueries.list<Connection>(), enabled: Boolean(onSwitch) })
@@ -702,6 +702,8 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, onClos
   const [flowFilter, setFlowFilter] = useState<'all' | 'issue' | 'wait' | 'off'>('all')
   // "Tam Stok ve Fiyat Uzlaştırma" as a flow row of Uzlaştırma Akışları (owner, 2 Dec 2026); marketplaces only.
   const fullStock = useFullStockFlow(id, isOrderMarketplacePlatform(connection.data?.platformCode ?? '') && (connection.data?.status === 'ACTIVE' || connection.data?.status === 'VERIFIED'))
+  // The panel under that row opens by itself while a run needs the owner and for a deep link; the owner's own click wins for the session.
+  const [fullPanelChoice, setFullPanelChoice] = useState<boolean | null>(initialOpenFull ? true : null)
   const savedExternalWrites = connection.data?.externalWritesEnabled
   useLayoutEffect(() => { if (savedExternalWrites !== undefined) setExternalWritesEnabled(savedExternalWrites) }, [savedExternalWrites])
    const savedDisplayName = connection.data?.displayName
@@ -866,6 +868,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, onClos
   const fullFlow = flowsAvailable ? fullStock?.flow : undefined
   const extra = (test: (flow: NonNullable<typeof fullFlow>) => boolean) => fullFlow && test(fullFlow) ? 1 : 0
   const flowCounts = { all: allFlows.length + extra(() => true), ok: allFlows.filter(row => row.glyph === 'done').length + extra(flow => flow.glyph === 'done'), issue: allFlows.filter(row => row.issue).length + extra(flow => flow.issue), wait: allFlows.filter(row => row.waiting).length + extra(flow => flow.waiting), off: allFlows.filter(row => row.closed).length + extra(flow => flow.closed) }
+  const fullPanelOpen = fullPanelChoice ?? (!!fullStock && fullStockNeedsOwner(fullStock.item))
   const fullFlowPasses = !!fullFlow && (flowFilter === 'all' || (flowFilter === 'issue' && fullFlow.issue) || (flowFilter === 'wait' && fullFlow.waiting) || (flowFilter === 'off' && fullFlow.closed))
   const flowShare = (count: number) => `${allFlows.length ? (count / allFlows.length) * 100 : 0}%`
   const passesFlowFilter = (row: FlowRow) => flowFilter === 'all' || (flowFilter === 'issue' && row.issue) || (flowFilter === 'wait' && row.waiting) || (flowFilter === 'off' && row.closed)
@@ -887,7 +890,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, onClos
     {marketplace && flowCardEmpty && <div className="cs-card"><p className="cs-label">Dikkat İsteyenler</p><p className="cs-empty">{!flowsAvailable ? 'Bağlantı doğrulanmadan akış uyarısı üretilmez.' : syncPolicies.isLoading || syncPolicies.isError ? 'Akış durumu okununca dikkat isteyenler burada listelenir.' : 'Dikkat isteyen akış yok.'}</p></div>}
     {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Akış Sağlığı</p><div className="cs-health-big"><b>{flowCounts.ok} / {flowCounts.all}</b><span>Akış Güncel</span></div><div className="cs-meter" aria-hidden="true"><i className="is-ok" style={{ width: flowShare(flowCounts.ok) }} /><i className="is-warn" style={{ width: flowShare(flowCounts.issue) }} /><i className="is-rest" style={{ width: flowShare(flowCounts.wait + flowCounts.off) }} /></div><div className="cs-legend"><span><i className="is-ok" />Güncel {flowCounts.ok}</span><span><i className="is-warn" />Dikkat {flowCounts.issue}</span><span><i className="is-rest" />Bekleyen / Kapalı {flowCounts.wait + flowCounts.off}</span></div></div>}
     {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Akış Durumları</p>{allFlows.map(row => <div className="cs-issue" key={row.policy.id}><MappingStateGlyph state={row.glyph} /><div><b>{row.label}</b><small>{row.health.label}{row.policy.lastSuccessAt ? <> · son başarılı <DateText value={row.policy.lastSuccessAt} /></> : null}</small></div></div>)}{fullFlow && <div className="cs-issue"><MappingStateGlyph state={fullFlow.glyph} /><div><b>{fullStockFlowTitle}</b><small>{fullFlow.label}{fullFlow.lastSuccessAt ? <> · son başarılı <DateText value={fullFlow.lastSuccessAt} /></> : null}</small></div></div>}</div>}
-    {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Dikkat İsteyenler</p>{fullFlow && (fullFlow.issue || fullFlow.waiting) && <div className="cs-issue"><MappingStateGlyph state={fullFlow.glyph} /><div><b>{fullStockFlowTitle}</b><small>{fullFlow.label} · {fullFlow.detail}</small></div><span className="cs-issue-actions"><button type="button" className="secondary" onClick={() => setSettingsSection('akis')}>Veri Eşitleme</button></span></div>}{attentionFlows.length ? attentionFlows.map(row => <div className="cs-issue" key={row.policy.id}><MappingStateGlyph state={row.glyph} /><div><b>{row.label}</b><small>{row.health.label}{row.policy.lastSuccessAt ? <> · son başarılı <DateText value={row.policy.lastSuccessAt} /></> : null}</small></div><span className="cs-issue-actions"><button type="button" className="secondary" onClick={() => setSyncPolicyOpen(row.policy)}>Ayarlar</button><Link className="cs-link" to="/jobs">İşlem Takibi</Link></span></div>) : fullFlow && (fullFlow.issue || fullFlow.waiting) ? null : <EmptyState icon="circleCheck" title="Akış Sorunsuz">Dikkat isteyen akış yok.</EmptyState>}</div>}
+    {flowsAvailable && allFlows.length > 0 && <div className="cs-card"><p className="cs-label">Dikkat İsteyenler</p>{fullFlow && (fullFlow.issue || fullFlow.waiting) && <div className="cs-issue"><MappingStateGlyph state={fullFlow.glyph} /><div><b>{fullStockFlowTitle}</b><small>{fullFlow.label} · {fullFlow.detail}</small></div><span className="cs-issue-actions"><button type="button" className="secondary" onClick={() => { setFullPanelChoice(true); setSettingsSection('akis') }}>Uzlaştırmayı Aç</button></span></div>}{attentionFlows.length ? attentionFlows.map(row => <div className="cs-issue" key={row.policy.id}><MappingStateGlyph state={row.glyph} /><div><b>{row.label}</b><small>{row.health.label}{row.policy.lastSuccessAt ? <> · son başarılı <DateText value={row.policy.lastSuccessAt} /></> : null}</small></div><span className="cs-issue-actions"><button type="button" className="secondary" onClick={() => setSyncPolicyOpen(row.policy)}>Ayarlar</button><Link className="cs-link" to="/jobs">İşlem Takibi</Link></span></div>) : fullFlow && (fullFlow.issue || fullFlow.waiting) ? null : <EmptyState icon="circleCheck" title="Akış Sorunsuz">Dikkat isteyen akış yok.</EmptyState>}</div>}
   </>
   const flowTable = syncPolicies.isLoading ? <Busy text="Eşitleme ayarları yükleniyor…" /> : syncPolicies.isError ? <ErrorBox error={syncPolicies.error} onRetry={() => void syncPolicies.refetch()} /> : <>
     <div className="cs-chips">{([['all', 'Tümü', flowCounts.all], ['issue', 'Dikkat', flowCounts.issue], ['wait', 'Bekleyen', flowCounts.wait], ['off', 'Kapalı', flowCounts.off]] as const).map(([key, label, count]) => <button type="button" key={key} className={`cs-chip${flowFilter === key ? ' is-on' : ''}`} aria-pressed={flowFilter === key} onClick={() => setFlowFilter(key)}>{label}<b>{count}</b></button>)}</div>
@@ -896,8 +899,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, onClos
       {flowGroups.map(group => { const rows = group.rows.filter(passesFlowFilter); const withFull = group.key === 'reconciliation' && fullStock != null && fullFlow != null; const showFull = withFull && fullFlowPasses; if (!rows.length && !showFull) return null; const allOn = group.policies.every(policy => policy.enabled) && (!withFull || fullFlow.enabled); return <Fragment key={group.key}>
         <div className="cs-fgroup"><b>{group.label}</b><span className="cs-count">{rows.length + (showFull ? 1 : 0)}</span><span className="cs-grow" /><button type="button" className="secondary cs-quiet" disabled={saveFlowGroup.isPending || (withFull && fullStock.saving)} onClick={() => { saveFlowGroup.mutate({ policies: group.policies, enabled: !allOn, label: group.label }); if (withFull && fullFlow.enabled === allOn && fullStock.item.automaticWritesOpen) void fullStock.setEnabled(!allOn).catch(() => setFeedback({ kind: 'error', message: 'Tam stok ve fiyat uzlaştırmasının zamanlaması kaydedilemedi.' })) }}>{allOn ? 'Tümünü Kapat' : 'Tümünü Aç'}</button></div>
         {rows.map(row => <div className="cs-frow" role="row" key={row.policy.id}><button type="button" className="cs-fname" title="Çalışma sıklığı ve ayrıntılar" onClick={() => setSyncPolicyOpen(row.policy)}>{row.label}</button><span className="cs-fmeta"><span className={`cs-fstate${row.issue ? ' is-warn' : ''}`}><MappingStateGlyph state={row.glyph} />{row.health.label}</span><span className="cs-ftime"><DateText value={row.policy.lastSuccessAt ?? null} /></span></span><span className="cs-switch-field"><em className="cs-switch-state">{row.effectiveEnabled ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={row.effectiveEnabled} disabled={saveSyncPolicy.isPending || row.externalWriteBlocked} onChange={event => saveSyncPolicy.mutate({ policy: row.policy, intervalSeconds: row.policy.intervalSeconds, overlapSeconds: row.policy.overlapSeconds, enabled: event.target.checked })} aria-label={`${row.label} akışını ${row.effectiveEnabled ? 'kapat' : 'aç'}`} /></span></div>)}
-        {showFull && <Suspense fallback={null}><FullStockFlowRow state={fullStock} onOpenPanel={() => document.getElementById(`fsr-panel-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })} onFeedback={(kind, message) => setFeedback({ kind, message })} /></Suspense>}
-        {showFull && <div className="cs-fpanel" id={`fsr-panel-${id}`} role="row"><div role="cell"><Suspense fallback={null}><FullStockReconcilePanel connectionId={id} onOpenWrites={() => setSettingsSection('yaz')} /></Suspense></div></div>}
+        {showFull && <Suspense fallback={null}><FullStockFlowRow state={fullStock} open={fullPanelOpen} onToggle={() => setFullPanelChoice(!fullPanelOpen)} panelId={`fsr-panel-${id}`} onFeedback={(kind, message) => setFeedback({ kind, message })}><Suspense fallback={null}><FullStockReconcilePanel connectionId={id} onOpenWrites={() => setSettingsSection('yaz')} /></Suspense></FullStockFlowRow></Suspense>}
       </Fragment> })}
       {!allFlows.some(passesFlowFilter) && !fullFlowPasses && <EmptyState icon="sync" title="Akış Bulunamadı">Bu filtrede akış yok.</EmptyState>}
     </div>
@@ -963,6 +965,7 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, onClos
 }
 export function IntegrationDetailPage() {
   const { id = '' } = useParams()
+  const [searchParams] = useSearchParams()
   useBackTarget({ to: '/integrations', label: 'Platformlar' })
-  return <IntegrationDetailWorkspace id={id} />
+  return <IntegrationDetailWorkspace id={id} initialOpenFull={searchParams.get('ac') === 'tam-uzlastirma'} />
 }
