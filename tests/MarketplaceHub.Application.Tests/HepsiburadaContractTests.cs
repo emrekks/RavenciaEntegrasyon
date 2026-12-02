@@ -446,14 +446,38 @@ public sealed class HepsiburadaContractTests
         Assert.Equal("REJECTED", both.Value!.Status);
     }
 
-    // A half whose send fails after the other half was taken: the request reads as that failure, and the retry sends both
-    // halves again with the same absolute values (the priced half the same price), so the taken half is not changed twice.
+    // FS-3 (scan of 2 Dec 2026): the stock half refused for good after the listing half was taken. The request keeps the
+    // listing upload (its lines are read and recorded as usual) and its stock half reads as failed: only those lines stay
+    // unsent. Before, the refusal of the stock half was the whole request's, and the taken listing lines were logged failed.
+    [Fact]
+    public async Task AStockHalfRefusedAfterTheListingHalfWasTaken_KeepsTheListingUpload()
+    {
+        var handler = new Script(
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}"}""") },
+            new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = Json("""{"message":"Geçersiz istek"}""") },
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}","status":"Done","errors":[]}""") });
+        var client = Client(handler);
+
+        var sent = await client.UploadInventoryAsync(Account(), Mixed, CancellationToken.None);
+
+        Assert.True(sent.IsSuccess, sent.Error?.SafeMessage);
+        Assert.StartsWith($"LISTING_SPLIT:LISTING_INVENTORY:{ListingId}|{HepsiburadaHttpClient.FailedHalfPrefix}", sent.Value!.ExternalOperationId, StringComparison.Ordinal);
+        var read = await client.GetOperationAsync(Account(), sent.Value.ExternalOperationId, CancellationToken.None);
+        Assert.Equal(("COMPLETED", false, RemoteOperationParts.StockOnly), (read.Value!.Status, read.Value.UnlistedLinesUnconfirmed, read.Value.UnconfirmedPart));
+        Assert.Empty(read.Value.Lines);
+        // The failed half has no upload to read: only the listing upload is asked.
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.EndsWith($"/inventory-uploads/id/{ListingId}", handler.Requests[2].Uri.AbsolutePath, StringComparison.Ordinal);
+    }
+
+    // A half whose send ends unclear after the other half was taken: the request reads as that failure, and the retry sends
+    // both halves again with the same absolute values (the priced half the same price), so the taken half is not changed twice.
     [Fact]
     public async Task AFailedHalfFailsTheRequest_AndTheRetrySendsTheSameValuesAgain()
     {
         var handler = new Script(
             new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{ListingId}}"}""") },
-            new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = Json("""{"message":"Geçersiz istek"}""") },
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = Json("""{"message":"Geçici hata"}""") },
             new HttpResponseMessage(HttpStatusCode.OK) { Content = Json("""{"id":"11111111-2222-4333-8444-555555555555"}""") },
             new HttpResponseMessage(HttpStatusCode.OK) { Content = Json($$"""{"id":"{{StockId}}"}""") });
         var client = Client(handler);

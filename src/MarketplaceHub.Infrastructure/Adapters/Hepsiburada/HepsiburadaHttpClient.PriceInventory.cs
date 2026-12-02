@@ -43,20 +43,26 @@ public sealed partial class HepsiburadaHttpClient
         return await UploadOneAsync(account, payloadJson, kind == InventoryRequest.StockOnly, cancellationToken);
     }
 
-    // A mixed request in two uploads. Both taken: one operation naming both ids. One half refused or unclear: the request
-    // reads as that half's outcome, and a retry sends both halves again. Sending the taken half again is harmless: its
-    // stock and price are absolute values (the same price that half already carried), so nothing is applied twice.
+    // A mixed request in two uploads. Both taken: one operation naming both ids. The listing half refused or unclear, or the
+    // stock half unclear: the request reads as that half's outcome, and a retry sends both halves again. Sending the taken
+    // half again is harmless: its stock and price are absolute values (the same price that half already carried), so
+    // nothing is applied twice. The stock half refused for good after the listing half was taken (FS-3, scan of 2 Dec 2026):
+    // the listing upload is kept and the stock half is named failed ({FailedHalfPrefix}{code}), so the poll records the
+    // listing lines by their own answer and only the stock half's lines as not sent.
     private async Task<AdapterResult<RemoteOperationRef>> UploadSplitAsync(HepsiburadaRequestContext account, string payloadJson, CancellationToken cancellationToken)
     {
         var (priced, stockOnly) = SplitByPrice(payloadJson);
         var listing = await UploadOneAsync(account, priced, stockOnly: false, cancellationToken);
         if (!listing.IsSuccess) return listing;
         var stock = await UploadOneAsync(account, stockOnly, stockOnly: true, cancellationToken);
-        if (!stock.IsSuccess) return stock;
-        return AdapterResult<RemoteOperationRef>.Success(new($"{SplitUploadPrefix}{listing.Value!.ExternalOperationId}|{stock.Value!.ExternalOperationId}", "LISTING_SPLIT_UPLOAD", timeProvider.GetUtcNow()), stock.RateLimit ?? listing.RateLimit);
+        if (!stock.IsSuccess && WriteOutcomePolicy.IsUncertain(stock.Error!)) return stock;
+        var stockId = stock.IsSuccess ? stock.Value!.ExternalOperationId : $"{FailedHalfPrefix}{stock.Error!.Code}";
+        return AdapterResult<RemoteOperationRef>.Success(new($"{SplitUploadPrefix}{listing.Value!.ExternalOperationId}|{stockId}", "LISTING_SPLIT_UPLOAD", timeProvider.GetUtcNow()), stock.RateLimit ?? listing.RateLimit);
     }
 
     internal const string SplitUploadPrefix = "LISTING_SPLIT:";
+    // The half of a split request Hepsiburada refused at its send: there is no upload to read, its lines were not taken.
+    internal const string FailedHalfPrefix = "LISTING_STOCK_REFUSED:";
 
     // A split request is read from both uploads, each line's result from its own half. It is finished only when both are:
     // either half still running keeps it waiting. Both refused whole: refused. One half failed: the other half's lines read
@@ -65,12 +71,14 @@ public sealed partial class HepsiburadaHttpClient
     {
         var parts = externalOperationId[SplitUploadPrefix.Length..].Split('|');
         static bool PricedHalf(string id) => id.StartsWith("LISTING_INVENTORY:", StringComparison.Ordinal) || id.StartsWith(InventoryVerifiedPrefix, StringComparison.Ordinal);
-        static bool StockHalf(string id) => id.StartsWith(StockUploadPrefix, StringComparison.Ordinal) || id.StartsWith(InventoryVerifiedPrefix, StringComparison.Ordinal);
+        static bool StockHalf(string id) => id.StartsWith(StockUploadPrefix, StringComparison.Ordinal) || id.StartsWith(InventoryVerifiedPrefix, StringComparison.Ordinal) || id.StartsWith(FailedHalfPrefix, StringComparison.Ordinal);
         if (parts.Length != 2 || !PricedHalf(parts[0]) || !StockHalf(parts[1]))
             return Failure<RemoteOperationStatus>(AdapterErrorClass.Validation, "HEPSIBURADA_TRACKING_ID_INVALID", "Hepsiburada bölünmüş yükleme numarası geçersiz.", HttpStatusCode.BadRequest);
         var priced = await GetOperationAsync(account, parts[0], cancellationToken);
         if (!priced.IsSuccess) return priced;
-        var stock = await GetOperationAsync(account, parts[1], cancellationToken);
+        var stock = parts[1].StartsWith(FailedHalfPrefix, StringComparison.Ordinal)
+            ? AdapterResult<RemoteOperationStatus>.Success(new(parts[1], "REJECTED", []))
+            : await GetOperationAsync(account, parts[1], cancellationToken);
         if (!stock.IsSuccess) return stock;
         var rateLimit = stock.RateLimit ?? priced.RateLimit;
         var (pricedStatus, stockStatus) = (priced.Value!, stock.Value!);
