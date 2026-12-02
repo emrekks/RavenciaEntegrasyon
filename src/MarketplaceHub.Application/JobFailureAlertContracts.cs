@@ -49,8 +49,6 @@ public static class JobFailureAlertPolicy
     // come back every day, since the next day's read is blocked again until the owner decides.
     public static readonly IReadOnlyList<string> OwnNoticeCodes = ["REFERENCE_LIST_SHRANK"];
 
-    public static bool IsSuperseded(string? errorCode) => errorCode is not null && errorCode.Contains("SUPERSEDED", StringComparison.Ordinal);
-
     public static string Severity(Kind kind) => kind == Kind.Dead ? PanelNotificationSeverities.Error : PanelNotificationSeverities.Warning;
 
     public static string Title(Kind kind) => kind switch

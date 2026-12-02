@@ -95,9 +95,6 @@ public sealed class QueuePhase1ASchedulingTests
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(A, MarketplaceJobTypes.ReturnSync, "PTTAVM_TIMEOUT", at));
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(B, MarketplaceJobTypes.ReturnSync, "PTTAVM_NETWORK_ERROR", at));
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(A, MarketplaceJobTypes.PttAvmOrderSync, "PTTAVM_NETWORK_ERROR", at));
-        Assert.True(JobFailureAlertPolicy.IsSuperseded("PRODUCT_UPDATE_SUPERSEDED"));
-        Assert.True(JobFailureAlertPolicy.IsSuperseded("SUPERSEDED_BY_LATER_RUN"));
-        Assert.False(JobFailureAlertPolicy.IsSuperseded("PTTAVM_NETWORK_ERROR"));
         var message = JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, "Deneme Mağaza", "PttAVM", MarketplaceJobTypes.ReturnSync, "Pazaryeri · yanıt vermedi");
         Assert.Equal("Deneme Mağaza: Yeni İadeler işi denemeleri bittiği için durdu. Neden: Pazaryeri, yanıt vermedi", message);
         Assert.DoesNotContain(" · ", message);

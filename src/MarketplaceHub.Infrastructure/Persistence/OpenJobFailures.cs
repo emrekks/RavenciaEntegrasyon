@@ -77,7 +77,7 @@ public static class OpenJobFailures
         Open(db, db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId), statuses);
 
     // Every tenant's open failures: the bell's pass and the job retention run for all tenants at once.
-    public static IQueryable<IntegrationJob> QueryAllTenants(AppDbContext db, IReadOnlyCollection<JobStatus>? statuses = null) =>
+    internal static IQueryable<IntegrationJob> QueryAllTenants(AppDbContext db, IReadOnlyCollection<JobStatus>? statuses = null) =>
         Open(db, db.IntegrationJobs.AsNoTracking(), statuses);
 
     private static IQueryable<IntegrationJob> Open(AppDbContext db, IQueryable<IntegrationJob> jobs, IReadOnlyCollection<JobStatus>? statuses)
