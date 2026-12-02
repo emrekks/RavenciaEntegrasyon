@@ -58,9 +58,8 @@ function CopyCode({ value, label }: { value: string | null | undefined; label: s
 // A failed attempt's error: a known code reads as its existing Turkish sentence, otherwise the stored sentence stays
 // as it came; the raw code is the small second line. An unknown code stays as it is.
 function ErrorCell({ code, summary }: { code?: string | null; summary?: string | null }) {
-  const text = code && hasInvoiceFailureReason(code) ? invoiceFailureReason(code) : summary?.trim() || null
-  if (!text && !code) return <>—</>
-  return <span className="md-err">{text && <span>{text}</span>}{code && <small className="md-errcode">{code}</small>}</span>
+  const text = hasInvoiceFailureReason(code) ? invoiceFailureReason(code!) : summary ?? null
+  return <span className="md-err"><span>{text ?? '—'}</span>{code && <small className="md-errcode">{code}</small>}</span>
 }
 
 function Identity({ barcode, sku }: { barcode?: string | null; sku?: string | null }) {

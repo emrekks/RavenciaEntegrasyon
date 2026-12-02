@@ -2,15 +2,17 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pop.rr-pfp { width: 340px; min-width: 0; max-width: calc(100vw - 24px); box-sizing: border-box; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scopes { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 6px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope { display: inline-flex; align-items: center; justify-content: center; height: 36px; min-height: 0; min-width: 36px; padding: 0 6px; color: var(--rr-ink); font-size: 13px; background: none; border: 1px solid var(--rr-line); border-radius: 7px; cursor: pointer; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope.rr-all { padding: 0 12px; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope:not(:has(> .rr-logo)) { padding: 0 12px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope .rr-logo { width: 24px; height: 24px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope:hover { background: var(--rv-hover, var(--rr-soft)); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-scope.rr-on { color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) 12%, transparent); border-color: var(--rr-violet); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-head { padding: 5px 10px 3px; color: var(--rr-muted); font-size: 12px; font-weight: 600; border-top: 1px solid var(--rr-line); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-list { display: grid; gap: 0; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-opt { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; min-height: 0; padding: 0 10px; color: var(--rr-ink); font-size: 13px; text-align: left; background: none; border: 0; border-radius: 7px; cursor: pointer; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-opt { display: flex; flex-wrap: wrap; align-content: flex-start; overflow: hidden; gap: 0 10px; width: 100%; height: 32px; min-height: 0; padding: 0 10px; color: var(--rr-ink); font-size: 13px; text-align: left; background: none; border: 0; border-radius: 7px; cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-opt:hover { background: var(--rv-hover, var(--rr-soft)); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-opt.rr-on { color: var(--rr-violet); background: color-mix(in srgb, var(--rr-primary) 12%, transparent); }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-opt > * { line-height: 32px; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-opt > .rr-radio { align-self: center; line-height: 0; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-name { flex: none; white-space: nowrap; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-sub { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--rr-subtle); font-size: 11.5px; text-align: right; white-space: nowrap; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pfp-sub { flex: 1 1 auto; text-align: right; color: var(--rr-subtle); font-size: 11.5px; white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pop.rr-pfp > .rr-ph { padding: 3px 8px 6px; }

@@ -23,7 +23,6 @@ import { productSyncLabel, productSyncPercent } from '../product-sync-progress'
 import { activeProductSyncJobs as filterActiveProductSyncJobs, productSyncJobsPath, settleTrackedProductSyncJobs, trackProductSyncJobs } from '../product-sync-tracking'
 import { productImportConnection, singleProductLookupHint, singleProductLookupLabel } from '../product-import-platforms'
 import { productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility as getProductImportOptionVisibility, productImportWritesContent, type PriceImportPreview, productImportWritesPriceStock, productImportOverwriteConfirmation, productImportStartedMessage, type ProductImportMethod, type ProductImportMode } from '../product-import-options'
-import { productPlatformFilterGroups } from '../product-platform-filter'
 import { ProductPlatformFilterPop } from './ProductPlatformFilterPop'
 import { QUICK_EDIT_SYNC_KEYS } from '../quick-price-edit'
 import { bulkStatusPlan, bulkStatusResultMessage, runInChunks } from '../bulk-status-run'
@@ -710,7 +709,7 @@ export function ProductsPage() {
   const sortOptions = productCatalogSortOptions
   const sortValue = productCatalogSortValue(catalogSort) || 'default'
   const setSortValue = (value: string) => setCatalogSort(parseProductCatalogSort(value))
-  const platformPop = (close: () => void) => <ProductPlatformFilterPop value={platform} extraPlatforms={platforms.filter(item => !productPlatformFilterGroups.some(group => group.label.localeCompare(item, 'tr-TR', { sensitivity: 'base' }) === 0))} onPick={setPlatform} close={close} />
+  const platformPop = (close: () => void) => <ProductPlatformFilterPop value={platform} platforms={platforms} onPick={setPlatform} close={close} />
   const columnPop = (label: string, options: Array<{ value: string; label: string }>, current: string, pick: (value: string) => void, right?: boolean) => (close: () => void) => <RrColumnPop label={label} options={options} value={current || 'ALL'} right={right} onPick={value => { pick(value === 'ALL' ? '' : value); close() }} />
   // "Platformlara Güncelle" stays off, saying why, while none of the selected products is on a store that takes an update.
   const bulkUpdateMenu = bulkPlatformUpdateMenuState(Object.values(selectedProductCache), (connectionsQuery.data?.items ?? []).filter(isProductUpdateConnection))

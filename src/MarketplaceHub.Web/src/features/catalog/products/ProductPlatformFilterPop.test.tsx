@@ -15,10 +15,10 @@ afterEach(() => { act(() => root?.unmount()); container.remove() })
 function render(value: string) {
   const onPick = vi.fn(); const close = vi.fn()
   root = createRoot(container)
-  act(() => root.render(<ProductPlatformFilterPop value={value} extraPlatforms={[]} onPick={onPick} close={close} />))
+  act(() => root.render(<ProductPlatformFilterPop value={value} platforms={[]} onPick={onPick} close={close} />))
   return { onPick, close }
 }
-const radio = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(node => node.getAttribute('aria-label') === label || node.querySelector('.rr-pfp-name')?.textContent === label)!
+const radio = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find(node => node.getAttribute('title') === label || node.querySelector('.rr-pfp-name')?.textContent === label)!
 
 describe('ProductPlatformFilterPop', () => {
   it('offers Tümü and one named logo per platform in a radiogroup, and the statuses as one flat list', () => {
