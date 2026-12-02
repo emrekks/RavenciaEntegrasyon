@@ -108,6 +108,7 @@ internal sealed partial class PriceStockService(
         var phase = payload.Phase.Trim().ToUpperInvariant();
         if (phase == "SUBMIT")
         {
+            if (payload.Trigger == PriceStockSendTriggers.FullReconcile && await StoppedFullStockBatchAsync(tenantId, job, cancellationToken) is { } stopped) return stopped;
             var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
             if (connection is null) return JobExecutionResult.Blocked("CONNECTION_NOT_FOUND", "Bağlantı bulunamadı.");
             // The SIT inventory upload of a STAGE Hepsiburada connection is a manual Stage operation: it is

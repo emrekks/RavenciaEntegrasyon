@@ -477,7 +477,8 @@ internal static class FullStockReconcileRuns
     // Scan of 1 Dec 2026 (O-1): what a stop (Durdur) or the end of a run takes back. The run's waiting round goes. Its batch
     // goes only while nothing of it can have reached the marketplace (not leased, still at SUBMIT, no send record): then the
     // cursor and the counts return to the batch's start, so Devam Et sends those units again. A batch already submitted (in
-    // its poll, or sent with an unclear outcome) is left to finish: its answer is read and recorded as usual.
+    // its poll) is left to finish: its answer is read and recorded as usual. One sent with an unclear outcome waits for its
+    // next SUBMIT, which sends nothing while the run is not running (PriceStockService.StoppedFullStockBatchAsync, FS-2).
     internal static async Task StopWaitingWorkAsync(AppDbContext db, FullStockReconcileRun run, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var roundPrefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
@@ -488,6 +489,13 @@ internal static class FullStockReconcileRuns
         if (batch is null || batch.Status is not (JobStatus.Pending or JobStatus.RetryScheduled) || !AtSubmit(batch.PayloadJson)) return;
         if (await db.ExternalEffectRecords.AnyAsync(x => x.TenantId == run.TenantId && x.EffectType == MarketplaceJobTypes.PriceInventorySync && x.IdempotencyKey == batch.EffectIdempotencyKey, cancellationToken)) return;
         Jobs.JobStateMachine.Cancel(db, batch, now, FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması durduruldu; parti pazaryerine gönderilmeden geri alındı.", Jobs.JobEvent.Publish);
+        ReturnBatch(run, batch, now);
+    }
+
+    // The units of a batch that was not sent return to the run: the cursor and the counts go back to its start and its job
+    // gives up its key, so the same units can be batched again from the same cursor.
+    internal static void ReturnBatch(FullStockReconcileRun run, IntegrationJob batch, DateTimeOffset now)
+    {
         var start = FullStockReconcilePolicy.CursorOfBatchKey(batch.JobDedupKey) ?? run.Cursor;
         // The withdrawn job gives up its key, so the same units can be batched again from the same cursor.
         batch.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(batch.JobDedupKey, batch.Id);

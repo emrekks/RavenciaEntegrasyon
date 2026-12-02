@@ -51,6 +51,20 @@ internal sealed partial class PriceStockService
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAt, at), cancellationToken);
     }
 
+    // FS-2 (scan of 2 Dec 2026): a batch whose run was stopped, ended or cancelled while it waited sends nothing at its
+    // SUBMIT; its units return to the run (Devam Et sends them again), as Durdur does for a batch it can still withdraw.
+    private async Task<JobExecutionResult?> StoppedFullStockBatchAsync(Guid tenantId, IntegrationJob job, CancellationToken cancellationToken)
+    {
+        if (FullStockReconcilePolicy.RunOfBatchKey(job.JobDedupKey) is not { } runId) return null;
+        var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
+        if (run is null || run.Status == FullStockReconcilePolicy.Running) return null;
+        var now = timeProvider.GetUtcNow();
+        if (run.CurrentJobId == job.Id) FullStockReconcileRuns.ReturnBatch(run, job, now);
+        else job.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(job.JobDedupKey, job.Id);
+        await db.SaveChangesAsync(cancellationToken);
+        return JobExecutionResult.SuccessWithNote(FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması çalışmıyor (durduruldu ya da bitti); parti pazaryerine gönderilmedi.");
+    }
+
     internal async Task<JobExecutionResult> FullStockChainAsync(Guid tenantId, Guid connectionId, Guid runId, Guid? roundJobId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -187,6 +201,7 @@ internal sealed partial class PriceStockService
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, FullStockReconcilePolicy.BatchDedupKey(run.Id, cursor), correlationId, now)
             {
                 Id = id,
+                EffectIdempotencyKey = FullStockReconcilePolicy.BatchEffectKey(run.Id, cursor, id),
                 Priority = JobPriorityPolicy.For(MarketplaceJobTypes.PriceInventorySync, userInitiated: false),
                 MaxAttempts = 10,
                 CreatedAt = now

@@ -32,6 +32,9 @@ public static class FullStockReconcilePolicy
     // The jobs of a run: its batches (PRICE_INVENTORY_SYNC) and the rounds it schedules itself (STOCK_RECONCILIATION).
     public const string DedupPrefix = "full-stock-reconcile:";
     public static string BatchDedupKey(Guid runId, int cursor) => $"{DedupPrefix}{runId:N}:batch:{cursor}";
+    // A batch's send record is its job's own (FS-2, scan of 2 Dec 2026): a batch built again from the same cursor after a
+    // rewind must not find the record an earlier, dead batch left open and pass for one already sent.
+    public static string BatchEffectKey(Guid runId, int cursor, Guid jobId) => $"{BatchDedupKey(runId, cursor)}:job:{jobId:N}";
     public const string BatchWithdrawnCode = "FULL_STOCK_BATCH_WITHDRAWN";
 
     // The cursor a batch started at (its key); null for any other key.

@@ -105,4 +105,18 @@ public sealed class FullStockReconcilePolicyTests
         Assert.Contains(PriceStockSendTriggers.FullReconcile, PriceStockSendTriggers.All);
         Assert.StartsWith(JobFailureAlertPolicy.KeyPrefix, FullStockReconcilePolicy.DoneKey(Guid.NewGuid()), StringComparison.Ordinal);
     }
+
+    // FS-2 (scan of 2 Dec 2026): a batch built again from the same cursor after a rewind keeps the batch's job key but gets
+    // a send record key of its own, so it never finds the record a dead batch left open and passes for one already sent.
+    [Fact]
+    public void ABatchBuiltAgainFromTheSameCursor_HasASendRecordKeyOfItsOwn()
+    {
+        var run = Guid.NewGuid();
+        var dead = FullStockReconcilePolicy.BatchEffectKey(run, 500, Guid.NewGuid());
+        var again = FullStockReconcilePolicy.BatchEffectKey(run, 500, Guid.NewGuid());
+
+        Assert.NotEqual(dead, again);
+        Assert.StartsWith(FullStockReconcilePolicy.BatchDedupKey(run, 500) + ":", again, StringComparison.Ordinal);
+        Assert.True(again.Length <= 256);
+    }
 }

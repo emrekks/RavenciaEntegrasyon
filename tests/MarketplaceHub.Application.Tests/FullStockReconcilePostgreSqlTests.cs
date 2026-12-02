@@ -1174,6 +1174,56 @@ public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal((1, 1, 0), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).ProcessedCount, (await RunRowAsync(runId)).SkippedCount));
     }
 
+    // FS-2 (scan of 2 Dec 2026): the dead batch left its send record open (an unclear answer). After Devam Et the same batch
+    // is built again from the same cursor; Durdur must still withdraw it before anything goes out.
+    [PostgreSqlFact]
+    public async Task ABatchBuiltAgainAfterADeadOne_IsWithdrawnByDurdur()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        var dead = await OnlyBatchAsync(seed);
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(x => x.Id == dead.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead).SetProperty(x => x.LastErrorCode, "PRICE_INVENTORY_OUTCOME_UNKNOWN"));
+            db.ExternalEffectRecords.Add(new ExternalEffectRecord { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, EffectType = MarketplaceJobTypes.PriceInventorySync, IdempotencyKey = dead.EffectIdempotencyKey, CreatedAt = Start });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("FULL_STOCK_RECONCILE_PAUSED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r2"))!.ErrorCode);
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).ResumeAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r3"))!.ErrorCode);
+        var again = await OnlyBatchAsync(seed, ":batch:0");
+
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).StopAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var withdrawn = await check.IntegrationJobs.AsNoTracking().SingleAsync(x => x.Id == again.Id);
+        Assert.Equal((JobStatus.Cancelled, FullStockReconcilePolicy.BatchWithdrawnCode), (withdrawn.Status, withdrawn.LastErrorCode));
+        Assert.Equal((0, (Guid?)null), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).CurrentJobId));
+    }
+
+    // FS-2: a batch that reaches its SUBMIT while its run is not running (stopped, ended) sends nothing and its units return.
+    [PostgreSqlFact]
+    public async Task ABatchOfAStoppedRun_SendsNothingAtItsSubmit()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted();
+        var port = script.Port("TRENDYOL");
+        var runId = await StartOneByOneAsync(seed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "r1");
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, FullStockReconcilePolicy.Paused));
+
+        var result = await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "b1");
+
+        Assert.Equal(FullStockReconcilePolicy.BatchWithdrawnCode, result!.ErrorCode);
+        Assert.Empty(script.Pushes);
+        Assert.Equal((0, (Guid?)null), ((await RunRowAsync(runId)).Cursor, (await RunRowAsync(runId)).CurrentJobId));
+    }
+
     // A run of the version before this fix that moved past a dead batch (the live Hepsiburada run: batch 0 dead, Devam Et
     // counted it skipped and went on) ends "Eksik Bitti" with the dead batch's offers; Eksikleri Gönder sends exactly those.
     [PostgreSqlFact]
