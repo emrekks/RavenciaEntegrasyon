@@ -331,7 +331,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Katalog Referansları (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
 | Stok Uzlaştırması kısa / orta / günlük | 15 dk / 1 sa / 1 gün, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir** (`ScheduledJobProducer.cs:105-118`) |||||
 | Günlük Yayın Doğrulaması | her gece 03:00–06:00, hepsinde |||||
-| Fiyat / Stok Gönderimleri (izin) | Kapalı, hepsinde |||||
+| Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||
 | Kargo ve Etiket İşlemleri / İade Kararları (izin) | Açık | Açık | Açık | Açık | **Kapalı** | Açık |
 | Manuel Dış Yazmalar (PttAVM izni) | — | — | — | — | Açık | — |
 
@@ -438,10 +438,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
    Kararları** (PttAVM'de **Manuel Dış Yazmalar**).
 4. Canlı bağlantı **Bağlı ve Aktif** olmalı; **Bağlı, Aktifleştirilmedi** bağlantı pazaryerine yazmaz.
 
-**Fiyat/stok — otomatik gönderim bütün bağlantılarda kapalı** (sahip kararı, 1 Kas 2026; 30 Eki'den beri kapalı).
+**Fiyat/stok — otomatik gönderim bütün bağlantılarda açık** (sahip, 30 Kas 2026; öncesinde 30 Eki'den beri kapalıydı).
 
-- (canlı) 6 pazaryeri bağlantısının hepsinde Fiyat ve Stok Gönderimleri kapalı; ana anahtar açık.
-- Açılırsa: açıldığı an tüm teklifler "gönderilmiş" sayılır; kapalıyken yapılan değişiklikler geriye dönük **gönderilmez**.
+- (canlı, 2 Ara 2026) 6 pazaryeri bağlantısının hepsinde Fiyat ve Stok Gönderimleri açık; ana anahtar açık.
+- Açılırken (yeniden açılırsa da): açıldığı an tüm teklifler "gönderilmiş" sayılır; kapalıyken yapılan değişiklikler geriye dönük **gönderilmez**.
   Açmadan önce pazaryerindeki stok/fiyatı elle düzeltmek gerekir (onay penceresi uyarısı, `integration-helpers.ts:6-8`;
   `SynchronizationPolicies.cs:636-640`).
 - **Teklifsiz bağlı beden — panel fiyatı** (sahip kuralı, 18 Kas 2026: "teklif kaydı yoksa panel fiyatı ve stoğuyla
@@ -1194,7 +1194,7 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   önceden kayıtlı panel fiyatı olmalı) yeni panel fiyatına çekilir; aynı dosyada o teklife Mağaza Fiyatı da yazıldıysa o
   kazanır (`PanelPriceOffers.RepriceFollowersAsync`).
 - **Mağaza Fiyatları** değişen etkin teklifler için fiyat gönderim işi açar — ama yalnız bağlantının otomatik fiyat **ve**
-  stok yazması açıksa; bugün hepsi kapalı olduğu için fiilen gitmez (`ProductTransferService.cs:446`).
+  stok yazması açıksa; bugün hepsi açık olduğu için fiilen gider (`ProductTransferService.cs:446`).
 - Kolon profilleri bir **işleyiş ayarıdır**, hiçbir sıfırlamada silinmez (10).
 
 ### 3.13 Yayınlama ve güncelleme
@@ -1458,7 +1458,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs:14-31`).
 
 Koşullar: stok yalnız onaylanmış satıra eklenir; toplam iade adedini aşamaz; konum her zaman ana depo (`MAIN`), kayıt yoksa
 `INVENTORY_MAPPING_REQUIRED` (`ReturnDecisionService.Disposition.cs:45-47`). Stoğa eklenen adet pazaryerine yalnız otomatik stok
-yazması açıksa gider; bugün kapalı.
+yazması açıksa gider; bugün hepsinde açık.
 
 **Kısmi iade, değişim, Hepsiburada para iadesi**
 
@@ -1643,10 +1643,12 @@ Hareketleri (3.14).
   Toplu Değer Ata'da değişir, sınır 0–100.000.
 - Trendyol: barkod başına en çok 20.000; aynı istek 15 dk içinde tekrarlanamaz (`TrendyolStockRules.cs:7-18`).
 
-**Otomatik fiyat/stok yazması kapalı** (sahip tercihi): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
+**Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs:21-46`). Kapalı bağlantıda stok dağıtım işi kuyruğa
-hiç girmez ve Stok Uzlaştırması çalışmaz (`StockProjectionOutbox.cs:27-34`). (canlı: 6 bağlantının hepsinde kapalı.)
-Açılırsa kapalıyken yapılan değişiklikler geriye dönük gönderilmez. Elle gönderim (Hızlı Güncelle, Platformlarda Güncelle)
+hiç girmez ve Stok Uzlaştırması çalışmaz (`StockProjectionOutbox.cs:27-34`). (canlı, 2 Ara 2026: 6 bağlantının hepsinde açık.)
+Her gece ayrıca Tam Stok ve Fiyat Uzlaştırma çalışır (İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11,
+01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify); gece çalışması ilk kez gidecek fiyatı göndermez.
+Kapalıyken yapılan değişiklikler, politika sonradan açılsa da geriye dönük gönderilmez. Elle gönderim (Hızlı Güncelle, Platformlarda Güncelle)
 bu politikalara bakmaz (`InventoryService.cs:467`).
 
 ### 4.6 Ürün Soruları
@@ -2107,7 +2109,7 @@ işlemcide değil; iki yoldan birindedir:
 | Gönderim sonucu doğrulama | `ExternalEffectReconcileService` | Okuma |
 | Paket işlemi, iade kararı | `ActionJobService` | Yazma |
 | Ortak kargo etiketi, Stage yetki kontrolü, Stage test siparişi | `LabelJobService` | Yazma |
-| Fiyat ve stok gönderme, stok gönderim hazırlığı, stok uzlaştırması | `PriceStockService` | Yazma (otomatik yazma canlıda kapalı; taşıma hiçbir anahtarı değiştirmedi) |
+| Fiyat ve stok gönderme, stok gönderim hazırlığı, stok uzlaştırması | `PriceStockService` | Yazma (otomatik yazma canlıda açık, 30 Kas 2026) |
 | Ürün oluşturma, güncelleme, satışa kapatma (Pazarama satış durumu), onay durumu kontrolü | `ProductJobService` (yayın tarafı bağ yazımları dahil) | Yazma |
 | Anlık bildirim işleme ×3 | `WebhookIngestService` | Okuma |
 
@@ -2623,7 +2625,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Sipariş Geçmişi Kurtarma** | Kaçan siparişleri arayan okuma | "recovery" |
 | Webhook (anlık bildirim) | Pazaryerinin panele anında attığı bildirim; doğruluk kaynağı yine okumadır | "anlık senkron"; zildeki bildirimle karıştırmak |
 | **Dış Yazma Ana Anahtarı** | Bağlantı başına her türlü pazaryeri yazmasının ana kapısı | sunucu genel yazma bayrağıyla karıştırmak; "otomatik gönderim" |
-| **Otomatik Dış Yazmalar** (Fiyat Gönderimleri + Stok Gönderimleri) | Panel değişince kendiliğinden fiyat/stok gönderimi; **kapalı** | "stok senkronu" |
+| **Otomatik Dış Yazmalar** (Fiyat Gönderimleri + Stok Gönderimleri) | Panel değişince kendiliğinden fiyat/stok gönderimi; **açık** (30 Kas 2026) | "stok senkronu" |
 | **Manuel Dış Yazmalar** | Panelden başlatılan kargo/etiket ve iade kararı izni (PttAVM'de fiyat-stok ve ürün gönderimi izni) | "elle senkron" |
 | Vitrin | Trendyol'un ülke vitrini (TR, DE, SA…) | "mağaza", "kanal" |
 | Yurt dışı vitrin siparişi | TR dışı vitrinin siparişi; adres İstanbul ihracat deposu, ülkesi vitrin | "İstanbul siparişi" |
