@@ -30995,7 +30995,8 @@
           "preview",
           "priceMode",
           "scheduledOrigin",
-          "heldPrices"
+          "heldPrices",
+          "previouslyRefused"
         ],
         "type": "object",
         "properties": {
@@ -31011,6 +31012,20 @@
           "heldPrices": {
             "type": "integer",
             "format": "int32"
+          },
+          "previouslyRefused": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "refusals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/FullStockReconcileExclusion"
+            }
           }
         }
       },

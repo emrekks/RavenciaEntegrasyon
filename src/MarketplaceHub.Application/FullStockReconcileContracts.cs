@@ -292,7 +292,9 @@ public sealed record FullStockReconcileConnectionSummary(
 
 // Eksikleri Gönder (review of 2 Dec 2026): the summary of the missing offers before anything goes; HeldPrices: of a
 // scheduled run with prices, the offers whose price stays held (stock only) unless the owner sends them too.
-public sealed record FullStockReconcileMissingPreview(FullStockReconcilePreview Preview, string PriceMode, bool ScheduledOrigin, int HeldPrices);
+// PreviouslyRefused: of the missing offers, those refused, failed or left unknown before (they go again), with their last
+// codes counted (Refusals), so the owner sees a lasting refusal before sending it again.
+public sealed record FullStockReconcileMissingPreview(FullStockReconcilePreview Preview, string PriceMode, bool ScheduledOrigin, int HeldPrices, int PreviouslyRefused = 0, IReadOnlyList<FullStockReconcileExclusion>? Refusals = null);
 
 public sealed record FullStockReconcileMissingCommand(bool SendHeldPrices = false);
 

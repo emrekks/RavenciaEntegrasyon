@@ -370,27 +370,61 @@ internal static class FullStockReconcileRuns
         run.ExcludedJson = JsonSerializer.Serialize(excluded.Order().ToList());
     }
 
-    private static readonly string[] Recorded = [PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded, PriceStockSendResults.Rejected, PriceStockSendResults.Failed];
+    // Live finding of 2 Dec 2026 (Hepsiburada): only a successful result means an offer went. A refused, failed, unknown or
+    // superseded line is still missing and goes again with Eksikleri Gönder (its last refusal is shown, the owner decides).
+    private static readonly string[] Succeeded = [PriceStockSendResults.Applied, PriceStockSendResults.Unchanged];
 
-    // The run's offers never sent, from its own plan and its recorded results (review of 2 Dec 2026), so the job retention
-    // cannot lose them: every planned offer up to the cursor without an applied or refused result in the run's send log
-    // (its batch jobs, or its connection, trigger Tam Uzlaştırma and time since its start), less those the composer left out for its own reasons and,
-    // on PTT AVM, the products held for the owner's approval.
-    internal static async Task<HashSet<Guid>> UnsentAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken, string? platformCode = null)
+    // A recovery run (Eksikleri Gönder) names the run it recovers in its request key; the chain ends at the first run.
+    internal static async Task<List<FullStockReconcileRun>> ChainAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken)
     {
-        var planned = Units(run).Take(run.Cursor).SelectMany(unit => unit).ToHashSet();
-        var since = run.CreatedAt.ToUniversalTime();
-        // The run's rows: those of its batch jobs still kept, and by its connection, trigger and time those whose job is gone.
-        var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{run.Id:N}:batch:";
-        var jobIds = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)).Select(x => x.Id).ToListAsync(cancellationToken);
-        var recorded = await db.PriceStockSendLogs.AsNoTracking()
-            .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Trigger == PriceStockSendTriggers.FullReconcile && (jobIds.Contains(x.JobId) || x.CreatedAt >= since) && Recorded.Contains(x.Result))
-            .Select(x => x.VariantId).Distinct().ToListAsync(cancellationToken);
-        planned.ExceptWith(recorded);
-        planned.ExceptWith(Excluded(run));
-        if (platformCode is not null && IsPttAvm(platformCode)) planned.ExceptWith(HeldPrices(run));
-        return planned;
+        var chain = new List<FullStockReconcileRun> { run };
+        var current = run;
+        for (var step = 0; step < 50 && current.RequestKey.StartsWith(FullStockReconcilePolicy.MissingRequestPrefix, StringComparison.Ordinal); step++)
+        {
+            if (!Guid.TryParseExact(current.RequestKey[FullStockReconcilePolicy.MissingRequestPrefix.Length..], "N", out var parentId)) break;
+            var parent = await db.FullStockReconcileRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == parentId, cancellationToken);
+            if (parent is null || chain.Any(x => x.Id == parent.Id)) break;
+            chain.Add(parent);
+            current = parent;
+        }
+        return chain;
     }
+
+    internal sealed record Unsent(HashSet<Guid> Variants, int Refused, IReadOnlyList<FullStockReconcileExclusion> Refusals);
+
+    // The offers never sent successfully, from the first run's plan and every result since (review of 2 Dec 2026), so the
+    // job retention cannot lose them and a recovery of a recovery still covers the first run: every planned offer of the
+    // chain without an applied or unchanged result in the send log (the chain's batch jobs, or its connection, trigger Tam
+    // Uzlaştırma and time since the first run started), less the composer's own exclusions and PTT AVM's held products.
+    // Refused: how many of them were refused, failed or left unknown before, by their last code.
+    internal static async Task<Unsent> UnsentDetailAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken, string? platformCode = null)
+    {
+        var chain = await ChainAsync(db, run, cancellationToken);
+        var first = chain[^1];
+        var planned = chain.SelectMany(member => Units(member).Take(member.Cursor).SelectMany(unit => unit)).ToHashSet();
+        var since = first.CreatedAt.ToUniversalTime();
+        var jobIds = new List<Guid>();
+        foreach (var member in chain)
+        {
+            var prefix = $"{FullStockReconcilePolicy.DedupPrefix}{member.Id:N}:batch:";
+            jobIds.AddRange(await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix)).Select(x => x.Id).ToListAsync(cancellationToken));
+        }
+        var rows = await db.PriceStockSendLogs.AsNoTracking()
+            .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Trigger == PriceStockSendTriggers.FullReconcile && (jobIds.Contains(x.JobId) || x.CreatedAt >= since))
+            .Select(x => new { x.VariantId, x.Result, x.ErrorCode, x.CreatedAt }).ToListAsync(cancellationToken);
+        planned.ExceptWith(rows.Where(x => Succeeded.Contains(x.Result)).Select(x => x.VariantId));
+        foreach (var member in chain) planned.ExceptWith(Excluded(member));
+        if (platformCode is not null && IsPttAvm(platformCode))
+            foreach (var member in chain) planned.ExceptWith(HeldPrices(member));
+        var last = rows.Where(x => planned.Contains(x.VariantId) && x.Result != PriceStockSendResults.Submitted)
+            .GroupBy(x => x.VariantId).Select(group => group.OrderBy(x => x.CreatedAt).Last()).ToList();
+        var refusals = last.GroupBy(x => string.IsNullOrWhiteSpace(x.ErrorCode) ? x.Result : x.ErrorCode!).Select(group => new FullStockReconcileExclusion(group.Key, group.Count()))
+            .OrderByDescending(x => x.Count).ThenBy(x => x.Reason, StringComparer.Ordinal).ToList();
+        return new(planned, last.Count, refusals);
+    }
+
+    internal static async Task<HashSet<Guid>> UnsentAsync(AppDbContext db, FullStockReconcileRun run, CancellationToken cancellationToken, string? platformCode = null) =>
+        (await UnsentDetailAsync(db, run, cancellationToken, platformCode)).Variants;
 
     // Adds held variants to a run (its count on the flow row); the first reason stays unless the guard now holds them.
     internal static void AddHeld(FullStockReconcileRun run, IEnumerable<Guid> variantIds, string reason)
