@@ -66,7 +66,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
     onSuccess: () => { void refresh(); onClose() }
   })
   const formId = useId()
-  if (overview.isLoading) return <FullStockWindow onClose={onClose}><RrLoading text="Tam stok ve fiyat uzlaştırması okunuyor…" /></FullStockWindow>
+  if (overview.isLoading) return <FullStockWindow onClose={onClose}><RrLoading text="Okunuyor…" /></FullStockWindow>
   if (overview.isError || !item || !schedule) return <FullStockWindow onClose={onClose}><RrError error={overview.error} onRetry={() => void overview.refetch()} /></FullStockWindow>
   const run = item.run
   const open = run?.status === 'RUNNING' || run?.status === 'PAUSED'
@@ -79,7 +79,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
   return <FullStockWindow onClose={onClose} platformCode={item.platformCode} foot={foot} locked={save.isPending}>
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); save.mutate() }}>
-      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : enabled ? 'Zamanlamadaki saatte kendiliğinden çalışır.' : 'Kapalı; yalnız siz başlatınca çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={`${fullStockTitle} akışını ${enabled ? 'kapat' : 'aç'}`} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
+      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitle} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
       <div className="sync-policy-modal-fields">
         {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptions)}
         {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
