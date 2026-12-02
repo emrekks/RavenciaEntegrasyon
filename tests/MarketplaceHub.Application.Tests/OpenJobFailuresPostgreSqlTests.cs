@@ -163,6 +163,36 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
         finally { await CleanupAsync(tenantId); }
     }
 
+    // WA-1 (scan 2 Dec 2026): the job retention never deletes a failure the counters still count (unseen, not recovered
+    // from), however old; a seen or recovered one, and a block of the owner's settings, go after the failed retention.
+    [PostgreSqlFact]
+    public async Task The_retention_keeps_every_open_failure_and_removes_the_seen_and_recovered_ones()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var hb = Connection(tenantId, "HEPSIBURADA");
+        var old = now.AddDays(-40);
+        var reviewUnseen = Job(hb, MarketplaceJobTypes.HepsiburadaReferenceSync, JobStatus.ManualReview, old);
+        var reviewSeen = Job(hb, MarketplaceJobTypes.HepsiburadaReferenceSync, JobStatus.ManualReview, old.AddMinutes(1));
+        var readUnseen = Job(hb, MarketplaceJobTypes.HepsiburadaReturnSync, JobStatus.Dead, old);
+        var readRecovered = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Dead, old);
+        var readSuccess = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Succeeded, old.AddHours(1), null);
+        var blockedReal = Job(hb, MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, old, "CONNECTION_NOT_FOUND");
+        var blockedSetting = Job(hb, MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, old, "EXTERNAL_WRITES_DISABLED");
+        await SeedAsync(now, tenantId, [hb], reviewUnseen, reviewSeen, readUnseen, readRecovered, readSuccess, blockedReal, blockedSetting);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            await JobAcknowledgements.MarkAsync(db, tenantId, Guid.CreateVersion7(), new([reviewSeen.Id]), old.AddDays(1), "test", CancellationToken.None);
+            await new JobRetentionService(db, new FixedClock(now)).PurgeAsync(TimeSpan.FromDays(14), TimeSpan.FromDays(30), TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
+
+            var remaining = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId).Select(x => x.Id).ToListAsync();
+            Assert.Equal(new[] { reviewUnseen.Id, readUnseen.Id, blockedReal.Id }.Order(), remaining.Order());
+            Assert.Equal(remaining.Order(), (await OpenJobFailures.Query(db, tenantId).Select(x => x.Id).ToListAsync()).Order());
+        }
+        finally { await CleanupAsync(tenantId); }
+    }
+
     private async Task<(PriceStockConnectionMonitorView Row, List<Guid> Failed, List<Guid> Reviews)> MonitorAsync(Guid tenantId, Guid connectionId, DateTimeOffset now)
     {
         await using var db = fixture.CreateContext();

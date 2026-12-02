@@ -21,6 +21,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   A guard job that never sent anything (cancelled before its first run, or blocked before the send because
 //   the connection was off or writes were disabled) guards nothing and goes after the failed retention, and so
 //   does a failed price/stock write that gave up its key ("...:retired:{id}") when the same values were queued again.
+// - Never, whatever the rules above say: a failed job the problem counters still count (OpenJobFailures). It goes by the
+//   rules above once the owner marked it as seen or a later success of its target recovered from it.
 public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvider)
 {
     public const int BatchSize = 2_000;
@@ -69,6 +71,13 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         var succeededCutoff = now - succeededRetention;
         var failedCutoff = now - failedRetention;
         var guardCutoff = now - (guardRetention < failedRetention ? failedRetention : guardRetention);
+        // WA-1 (scan 2 Dec 2026): a failure the problem counters still count (OpenJobFailures: unseen and not recovered
+        // from; a review until the owner marks it) is kept whatever its age, so it never drops off the counters by itself.
+        // Read once, from the one rule, before the batches: a job the batches delete is never open.
+        var open = await OpenJobFailures.QueryAllTenants(db)
+            .Where(x => (x.CompletedAt ?? x.CreatedAt) < failedCutoff)
+            .Select(x => x.Id)
+            .ToArrayAsync(cancellationToken);
         var deleted = 0;
         for (var batch = 0; batch < maximumBatches; batch++)
         {
@@ -76,6 +85,7 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
                 WITH doomed AS (
                     SELECT "Id" FROM integration.jobs
                     WHERE "Status" IN ('SUCCEEDED', 'CANCELLED', 'DEAD', 'MANUAL_REVIEW', 'BLOCKED')
+                      AND NOT ("Id" = ANY({open}))
                       AND NOT ("JobType" = ANY({KeptJobTypes}::text[]))
                       AND (
                         (("JobDedupKey" LIKE 'scheduled:%'

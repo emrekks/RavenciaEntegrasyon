@@ -352,6 +352,9 @@ public sealed class BackgroundProcessingPostgreSqlTests(PostgreSqlTenantIsolatio
         db.IntegrationJobs.AddRange(holding, retired);
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
+        // WA-1: an unseen failure the counters still count is kept whatever its age; once seen it goes by the rules.
+        await JobAcknowledgements.MarkAsync(db, tenant.Id, Guid.CreateVersion7(), new MarketplaceHub.Application.JobAcknowledgeCommand([retired.Id]), aged.AddDays(1), "test", CancellationToken.None);
+        db.ChangeTracker.Clear();
 
         await new JobRetentionService(db, fixture.TimeProvider).PurgeAsync(TimeSpan.FromDays(14), TimeSpan.FromDays(30), TimeSpan.FromDays(90), maximumBatches: 1_000, CancellationToken.None);
 
