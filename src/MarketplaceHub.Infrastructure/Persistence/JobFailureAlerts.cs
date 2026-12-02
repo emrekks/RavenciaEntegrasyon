@@ -33,6 +33,8 @@ public static class JobFailureAlerts
         var openSeverities = InvoiceProblemNoticePolicy.OpenSeverities.ToArray();
         var flowJobTypes = OpenJobFailures.FlowJobTypes;
         var coalesced = MarketplaceSyncExecutionLock.CoalescedCode;
+        var variantJobType = OpenJobFailures.VariantTargetJobType;
+        var takenResults = OpenJobFailures.TakenResults;
         string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
         // Review of 27 Nov 2026 (O2): the filters and the one-per-key reduction run in the database, newest first, before the
         // limit; a bulk run of superseded or pre-send-blocked jobs can no longer fill the pass and hide a new failure.
@@ -51,12 +53,22 @@ public static class JobFailureAlerts
                   -- A failure the owner already marked as seen in İşlem Takibi (JobAcknowledgements.Holds) is not alerted: a
                   -- blocked job's day-later alert does not come after its mark.
                   AND NOT EXISTS (SELECT 1 FROM integration.job_acknowledgements mark WHERE mark."JobId" = job."Id" AND mark."AcknowledgedAt" >= coalesce(job."CompletedAt", job."CreatedAt"))
-                  -- A flow job its flow has recovered from (OpenJobFailures: a later success of the same connection and job
-                  -- type) is history, not a problem: a blocked job's day-later alert does not come after the recovery.
-                  AND NOT (job."JobType" = ANY({flowJobTypes}) AND EXISTS (SELECT 1 FROM integration.jobs success
-                      WHERE success."TenantId" = job."TenantId" AND success."ConnectionId" IS NOT DISTINCT FROM job."ConnectionId" AND success."JobType" = job."JobType"
-                        AND success."Status" = 'SUCCEEDED' AND success."CompletedAt" > coalesce(job."CompletedAt", job."CreatedAt")
-                        AND (success."LastErrorCode" IS NULL OR success."LastErrorCode" <> {coalesced})))
+                  -- A dead or blocked job recovered from by a later success covering the same target (OpenJobFailures: the
+                  -- connection's stream for a flow job, every variant it carried for a price/stock send) is history, not a
+                  -- problem. A review is never recovered from this way, and another target's success silences nothing.
+                  AND NOT (job."Status" IN ('DEAD', 'BLOCKED') AND (
+                      (job."JobType" = ANY({flowJobTypes}) AND EXISTS (SELECT 1 FROM integration.jobs success
+                          WHERE success."TenantId" = job."TenantId" AND success."ConnectionId" IS NOT DISTINCT FROM job."ConnectionId" AND success."JobType" = job."JobType"
+                            AND success."Status" = 'SUCCEEDED' AND success."CompletedAt" > coalesce(job."CompletedAt", job."CreatedAt")
+                            AND (success."LastErrorCode" IS NULL OR success."LastErrorCode" <> {coalesced})))
+                      OR (job."JobType" = {variantJobType}
+                          AND EXISTS (SELECT 1 FROM integration.price_stock_send_log line WHERE line."TenantId" = job."TenantId" AND line."JobId" = job."Id")
+                          AND NOT EXISTS (SELECT 1 FROM integration.price_stock_send_log line
+                              WHERE line."TenantId" = job."TenantId" AND line."JobId" = job."Id" AND NOT (line."Result" = ANY({takenResults}))
+                                AND NOT EXISTS (SELECT 1 FROM integration.price_stock_send_log later
+                                    WHERE later."TenantId" = job."TenantId" AND later."VariantId" = line."VariantId" AND later."ConnectionId" = line."ConnectionId"
+                                      AND later."JobId" <> job."Id" AND later."Result" = ANY({takenResults})
+                                      AND later."CreatedAt" > coalesce(job."CompletedAt", job."CreatedAt"))))))
                   AND NOT (job."JobType" = ANY({invoiceJobTypes}) AND EXISTS (SELECT 1 FROM ops.panel_notifications n
                       WHERE n."TenantId" = job."TenantId" AND n."UserId" IS NULL
                         AND n."Severity" = ANY({openSeverities}) AND n."CreatedAt" >= job."CreatedAt"

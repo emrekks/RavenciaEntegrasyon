@@ -46,7 +46,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .GroupBy(x => x.ConnectionId!.Value)
             .Select(group => new { ConnectionId = group.Key, Count = group.Count(), Waiting = group.Count(x => x.LastErrorCode == OrderFreshnessGatePolicy.WaitCode) })
             .ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
-        var failed = await FailedPushes(db, tenantId, ids, now)
+        var failed = await FailedPushes(db, tenantId, ids)
             .Select(x => new { ConnectionId = x.ConnectionId!.Value, x.Id, x.Status, x.LastErrorCode, x.LastErrorSummary, x.CompletedAt })
             .ToListAsync(cancellationToken);
         var issuePrefix = PriceInventoryOfferIssues.KeyPrefix;
@@ -108,10 +108,10 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         return new PriceStockMonitorView(now, rows);
     }
 
-    // The automatic sends still open by the shared rule (OpenJobFailures: unseen, within the week, no later success of the
-    // connection's push): the monitor's FailedPushes7d and ManualReviewPushes and the failed-pushes list read the same rows.
-    private static IQueryable<IntegrationJob> FailedPushes(AppDbContext db, Guid tenantId, Guid[] ids, DateTimeOffset now) =>
-        OpenJobFailures.Query(db, tenantId, now)
+    // The sends still open by the shared rule (OpenJobFailures: unseen, a review always, a failure until every variant it
+    // carried was taken by a later send): the monitor's FailedPushes7d and ManualReviewPushes and the failed-pushes list read the same rows.
+    private static IQueryable<IntegrationJob> FailedPushes(AppDbContext db, Guid tenantId, Guid[] ids) =>
+        OpenJobFailures.Query(db, tenantId)
             .Where(x => x.ConnectionId != null && ids.Contains(x.ConnectionId.Value) && x.JobType == MarketplaceJobTypes.PriceInventorySync);
 
     // The links the marketplace no longer holds or refused: the monitor's NotFoundLinks/RejectedLinks and the lost-links list.
@@ -229,7 +229,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             _ => throw new ArgumentException("kind failed ya da manual-review olmalıdır.")
         };
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockFailedPushesView>();
-        var query = FailedPushes(db, tenantId, [connectionId], timeProvider.GetUtcNow()).Where(x => manualReview ? x.Status == JobStatus.ManualReview : x.Status != JobStatus.ManualReview);
+        var query = FailedPushes(db, tenantId, [connectionId]).Where(x => manualReview ? x.Status == JobStatus.ManualReview : x.Status != JobStatus.ManualReview);
         var total = await query.CountAsync(cancellationToken);
         var items = await query.OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)

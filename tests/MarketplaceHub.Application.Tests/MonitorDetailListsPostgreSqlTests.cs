@@ -114,7 +114,7 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
                 Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, now.AddDays(-1), "SHOPIFY_REQUEST_REJECTED"),
                 Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.Dead, now.AddDays(-2), "SHOPIFY_REMOTE_ERROR"),
                 Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.Dead, now.AddDays(-9), "SHOPIFY_REMOTE_ERROR"),
-                Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, now.AddDays(-3), "EXTERNAL_EFFECT_UNKNOWN"),
+                Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, now.AddDays(-20), "EXTERNAL_EFFECT_UNKNOWN"),
                 Job(tenant, shopify, MarketplaceJobTypes.OrderSync, JobStatus.Dead, now.AddDays(-1), "SHOPIFY_REMOTE_ERROR"));
             await seed.SaveChangesAsync();
         }
@@ -124,7 +124,7 @@ public sealed class MonitorDetailListsPostgreSqlTests(PostgreSqlTenantIsolationF
         var row = Assert.Single((await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections);
 
         var failed = (await service.FailedPushesAsync(tenant.Id, shopify.Id, null, 1, 50, CancellationToken.None)).Value!;
-        Assert.Equal((2, row.FailedPushes7d), (failed.TotalCount, failed.TotalCount));
+        Assert.Equal((3, row.FailedPushes7d), (failed.TotalCount, failed.TotalCount));
         Assert.Equal("SHOPIFY_REQUEST_REJECTED", failed.Items[0].ErrorCode);
         var review = (await service.FailedPushesAsync(tenant.Id, shopify.Id, "manual-review", 1, 50, CancellationToken.None)).Value!;
         Assert.Equal((1, row.ManualReviewPushes), (review.TotalCount, review.TotalCount));

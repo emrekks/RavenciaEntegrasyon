@@ -7,124 +7,152 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// Owner, 2 Dec 2026: Hepsiburada's Sorun showed 9 while six of its failed pushes had been followed by successful ones and
-// five were marked as seen. One rule (OpenJobFailures) for the Sorun column, its window, the Tamamlanamayan / Karar
-// Bekleyen cards and the bell: a seen failure does not count; a one-off flow failure drops at the flow's next success;
-// a review push no longer stays forever; a record job (product, invoice) is closed by neither another success nor age.
+// Owner, 2 Dec 2026: Hepsiburada's Sorun showed 9 while most of its failed pushes were marked as seen. One rule
+// (OpenJobFailures) for the Sorun column, its window, the Tamamlanamayan / Karar Bekleyen cards and the bell: a seen
+// failure does not count; a dead or blocked job drops only when a later success covers its own target (the connection's
+// stream for a read, every variant it carried for a price/stock send); a review job never drops by itself; another
+// target's success hides nothing, and a send with no logged line stays open (unknown stays unknown).
 [Collection("postgres-integration")]
 public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     [PostgreSqlFact]
-    public async Task The_sorun_count_and_its_window_leave_out_seen_recovered_and_week_old_failures()
+    public async Task A_refused_variant_stays_open_until_that_variant_is_taken_and_a_review_never_closes_by_itself()
     {
         var now = DateTimeOffset.UtcNow;
         var tenantId = Guid.CreateVersion7();
         var hb = Connection(tenantId, "HEPSIBURADA");
-        var other = Connection(tenantId, "TRENDYOL");
         var push = MarketplaceJobTypes.PriceInventorySync;
-        var recovered = Job(hb, push, JobStatus.Blocked, now.AddHours(-30));
+        Guid variantX = Guid.CreateVersion7(), variantY = Guid.CreateVersion7(), variantR = Guid.CreateVersion7();
+        // X refused; Y's send succeeded afterwards: X stays open.
+        var refusedX = Job(hb, push, JobStatus.Blocked, now.AddHours(-30));
+        var takenY = Job(hb, push, JobStatus.Succeeded, now.AddHours(-10), null);
+        // A failed send that logged no line: nothing tells what it carried, it stays open whatever succeeds.
+        var unlogged = Job(hb, push, JobStatus.Blocked, now.AddHours(-20));
         var seen = Job(hb, push, JobStatus.Dead, now.AddHours(-20));
-        var reviewRecovered = Job(hb, push, JobStatus.ManualReview, now.AddHours(-26));
-        var reviewOld = Job(hb, push, JobStatus.ManualReview, now.AddDays(-8));
         var policy = Job(hb, push, JobStatus.Blocked, now.AddHours(-1), "PRICE_INVENTORY_SUPERSEDED");
-        var success = Job(hb, push, JobStatus.Succeeded, now.AddHours(-10), null);
-        var open = Job(hb, push, JobStatus.Blocked, now.AddHours(-2));
-        var openReview = Job(hb, push, JobStatus.ManualReview, now.AddHours(-3));
-        // Another connection's success says nothing about this one.
-        var otherSuccess = Job(other, push, JobStatus.Succeeded, now.AddMinutes(-1), null);
-        await SeedAsync(now, tenantId, [hb, other], recovered, seen, reviewRecovered, reviewOld, policy, success, open, openReview, otherSuccess);
+        // A review eight days old whose variant was taken since and after which sends succeeded: still the owner's call.
+        var review = Job(hb, push, JobStatus.ManualReview, now.AddDays(-8), "EXTERNAL_EFFECT_AMBIGUOUS");
+        var reviewTaken = Job(hb, push, JobStatus.Succeeded, now.AddDays(-7), null);
+        await SeedAsync(now, tenantId, [hb], refusedX, takenY, unlogged, seen, policy, review, reviewTaken);
+        await LogAsync(
+            Line(hb, refusedX, variantX, PriceStockSendResults.Rejected, refusedX.CreatedAt),
+            Line(hb, takenY, variantY, PriceStockSendResults.Applied, takenY.CreatedAt),
+            Line(hb, review, variantR, PriceStockSendResults.Unknown, review.CreatedAt),
+            Line(hb, reviewTaken, variantR, PriceStockSendResults.Applied, reviewTaken.CreatedAt));
         try
         {
             await using (var db = fixture.CreateContext())
                 await JobAcknowledgements.MarkAsync(db, tenantId, Guid.CreateVersion7(), new([seen.Id]), now, "test", CancellationToken.None);
 
-            await using (var db = fixture.CreateContext())
-            {
-                var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), new FixedClock(now));
-                var row = (await service.MonitorAsync(tenantId, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hb.Id);
-                Assert.Equal((1, 1), (row.FailedPushes7d, row.ManualReviewPushes));
-                Assert.Equal(open.Id, row.LatestFailure!.JobId);
-                // The window lists the same rows.
-                var failed = (await service.FailedPushesAsync(tenantId, hb.Id, null, 1, 50, CancellationToken.None)).Value!;
-                Assert.Equal(open.Id, Assert.Single(failed.Items).JobId);
-                var review = (await service.FailedPushesAsync(tenantId, hb.Id, "manual-review", 1, 50, CancellationToken.None)).Value!;
-                Assert.Equal(openReview.Id, Assert.Single(review.Items).JobId);
-            }
+            var (row, failed, reviews) = await MonitorAsync(tenantId, hb.Id, now);
+            Assert.Equal((2, 1), (row.FailedPushes7d, row.ManualReviewPushes));
+            Assert.Equal(unlogged.Id, row.LatestFailure!.JobId);
+            Assert.Equal([refusedX.Id, unlogged.Id], failed.Order());
+            Assert.Equal(review.Id, Assert.Single(reviews));
 
-            // The next success of the connection's push closes the rest at once.
-            await using (var seed = fixture.CreateContext())
-            {
-                seed.IntegrationJobs.Add(Job(hb, push, JobStatus.Succeeded, now.AddMinutes(-1), null));
-                await seed.SaveChangesAsync();
-            }
-            await using (var db = fixture.CreateContext())
-            {
-                var row = (await new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), new FixedClock(now)).MonitorAsync(tenantId, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hb.Id);
-                Assert.Equal((0, 0), (row.FailedPushes7d, row.ManualReviewPushes));
-                Assert.Null(row.LatestFailure);
-            }
+            // X itself is taken by a later send: X drops; the unlogged send and the review stay.
+            var takenX = Job(hb, push, JobStatus.Succeeded, now.AddMinutes(-5), null);
+            await SeedJobsAsync(takenX);
+            await LogAsync(Line(hb, takenX, variantX, PriceStockSendResults.Applied, takenX.CreatedAt));
+            (row, failed, reviews) = await MonitorAsync(tenantId, hb.Id, now);
+            Assert.Equal((1, 1), (row.FailedPushes7d, row.ManualReviewPushes));
+            Assert.Equal(unlogged.Id, Assert.Single(failed));
         }
         finally { await CleanupAsync(tenantId); }
     }
 
     [PostgreSqlFact]
-    public async Task The_dead_and_review_cards_count_by_the_same_rule_and_record_jobs_wait_for_the_owner()
+    public async Task The_dead_and_review_cards_count_by_the_same_rule()
     {
         var now = DateTimeOffset.UtcNow;
         var tenantId = Guid.CreateVersion7();
         var hb = Connection(tenantId, "HEPSIBURADA");
-        var deadRecovered = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Dead, now.AddHours(-5));
-        var orderSuccess = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Succeeded, now.AddHours(-4), null);
-        var deadSeen = Job(hb, MarketplaceJobTypes.ReturnSync, JobStatus.Dead, now.AddHours(-5));
-        var deadOld = Job(hb, MarketplaceJobTypes.ReturnSync, JobStatus.Dead, now.AddDays(-9));
-        var deadOpen = Job(hb, MarketplaceJobTypes.ReturnSync, JobStatus.Dead, now.AddHours(-1));
-        // A product write and an invoice delivery: another record's success and the week passing close neither.
+        // A read is one stream per connection: its next success closes it.
+        var readRecovered = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Dead, now.AddHours(-5));
+        var readSuccess = Job(hb, MarketplaceJobTypes.HepsiburadaOrderSync, JobStatus.Succeeded, now.AddHours(-4), null);
+        var readSeen = Job(hb, MarketplaceJobTypes.ReturnSync, JobStatus.Dead, now.AddHours(-5));
+        // No age rule: an old read nothing recovered from still counts.
+        var readOld = Job(hb, MarketplaceJobTypes.ReturnSync, JobStatus.Dead, now.AddDays(-9));
+        // A product write: another product's success closes nothing.
         var productOld = Job(hb, MarketplaceJobTypes.ProductUpdate, JobStatus.Dead, now.AddDays(-12));
         var productSuccess = Job(hb, MarketplaceJobTypes.ProductUpdate, JobStatus.Succeeded, now.AddHours(-1), null);
+        // Reviews: an invoice's and a send's, each followed by successes of their type; neither closes by itself.
         var invoiceReview = Job(hb, InvoicingJobTypes.MarketplaceDelivery, JobStatus.ManualReview, now.AddDays(-10));
         var invoiceSuccess = Job(hb, InvoicingJobTypes.MarketplaceDelivery, JobStatus.Succeeded, now.AddHours(-1), null);
         var pushReview = Job(hb, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, now.AddDays(-8));
-        await SeedAsync(now, tenantId, [hb], deadRecovered, orderSuccess, deadSeen, deadOld, deadOpen, productOld, productSuccess, invoiceReview, invoiceSuccess, pushReview);
+        var pushSuccess = Job(hb, MarketplaceJobTypes.PriceInventorySync, JobStatus.Succeeded, now.AddHours(-1), null);
+        await SeedAsync(now, tenantId, [hb], readRecovered, readSuccess, readSeen, readOld, productOld, productSuccess, invoiceReview, invoiceSuccess, pushReview, pushSuccess);
         try
         {
             await using (var db = fixture.CreateContext())
-                await JobAcknowledgements.MarkAsync(db, tenantId, Guid.CreateVersion7(), new([deadSeen.Id]), now, "test", CancellationToken.None);
-            await using (var db = fixture.CreateContext())
-            {
-                var metrics = (await new DashboardReadService(db, new FixedClock(now)).BootstrapAsync(tenantId, CancellationToken.None)).Metrics;
-                Assert.Equal((2, 1), (metrics.DeadJobCount, metrics.ManualReviewJobCount));
-            }
+                await JobAcknowledgements.MarkAsync(db, tenantId, Guid.CreateVersion7(), new([readSeen.Id]), now, "test", CancellationToken.None);
+            Assert.Equal((2, 2), await CardsAsync(tenantId, now));
             // A mark changes the cards at once (read live, not from the snapshot).
             await using (var db = fixture.CreateContext())
                 await JobAcknowledgements.MarkAsync(db, tenantId, Guid.CreateVersion7(), new([productOld.Id, invoiceReview.Id]), now, "test", CancellationToken.None);
-            await using (var db = fixture.CreateContext())
-            {
-                var metrics = (await new DashboardReadService(db, new FixedClock(now)).BootstrapAsync(tenantId, CancellationToken.None)).Metrics;
-                Assert.Equal((1, 0), (metrics.DeadJobCount, metrics.ManualReviewJobCount));
-            }
+            Assert.Equal((1, 1), await CardsAsync(tenantId, now));
         }
         finally { await CleanupAsync(tenantId); }
     }
 
     [PostgreSqlFact]
-    public async Task A_blocked_job_its_flow_recovered_from_raises_no_day_later_bell_alert()
+    public async Task The_bell_is_silenced_only_by_a_success_of_the_same_target()
     {
         var now = DateTimeOffset.UtcNow;
         var tenantId = Guid.CreateVersion7();
-        var hb = Connection(tenantId, "HEPSIBURADA");
-        var other = Connection(tenantId, "TRENDYOL");
-        var recovered = Job(hb, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, now.AddHours(-25));
-        var success = Job(hb, MarketplaceJobTypes.PriceInventorySync, JobStatus.Succeeded, now.AddHours(-24.9), null);
-        var stillBlocked = Job(other, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, now.AddHours(-25));
-        await SeedAsync(now, tenantId, [hb, other], recovered, success, stillBlocked);
+        Guid variantX = Guid.CreateVersion7(), variantY = Guid.CreateVersion7(), variantW = Guid.CreateVersion7(), variantR = Guid.CreateVersion7();
+        var first = Connection(tenantId, "HEPSIBURADA");
+        var second = Connection(tenantId, "TRENDYOL");
+        var third = Connection(tenantId, "N11");
+        var fourth = Connection(tenantId, "PAZARAMA");
+        // X refused, then another variant taken: alerted a day later.
+        var refusedX = Job(first, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, now.AddHours(-25));
+        var takenY = Job(first, MarketplaceJobTypes.PriceInventorySync, JobStatus.Succeeded, now.AddHours(-24.9), null);
+        // W refused, then W itself taken: no alert.
+        var refusedW = Job(second, MarketplaceJobTypes.PriceInventorySync, JobStatus.Blocked, now.AddHours(-25));
+        var takenW = Job(second, MarketplaceJobTypes.PriceInventorySync, JobStatus.Succeeded, now.AddHours(-24.9), null);
+        // A read blocked, then the connection's read succeeded: no alert.
+        var readBlocked = Job(third, MarketplaceJobTypes.N11OrderSync, JobStatus.Blocked, now.AddHours(-25));
+        var readSuccess = Job(third, MarketplaceJobTypes.N11OrderSync, JobStatus.Succeeded, now.AddHours(-24.9), null);
+        // A review whose variant was taken since: alerted all the same.
+        var review = Job(fourth, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, now.AddHours(-2));
+        var reviewTaken = Job(fourth, MarketplaceJobTypes.PriceInventorySync, JobStatus.Succeeded, now.AddHours(-1), null);
+        await SeedAsync(now, tenantId, [first, second, third, fourth], refusedX, takenY, refusedW, takenW, readBlocked, readSuccess, review, reviewTaken);
+        await LogAsync(
+            Line(first, refusedX, variantX, PriceStockSendResults.Rejected, refusedX.CreatedAt),
+            Line(first, takenY, variantY, PriceStockSendResults.Applied, takenY.CreatedAt),
+            Line(second, refusedW, variantW, PriceStockSendResults.Rejected, refusedW.CreatedAt),
+            Line(second, takenW, variantW, PriceStockSendResults.Applied, takenW.CreatedAt),
+            Line(fourth, review, variantR, PriceStockSendResults.Unknown, review.CreatedAt),
+            Line(fourth, reviewTaken, variantR, PriceStockSendResults.Applied, reviewTaken.CreatedAt));
         try
         {
             await using var db = fixture.CreateContext();
             await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None);
-            Assert.False(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.Href == JobFailureAlertPolicy.Href(recovered.Id)));
-            Assert.True(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.Href == JobFailureAlertPolicy.Href(stillBlocked.Id)));
+            var alerted = await db.PanelNotifications.Where(x => x.TenantId == tenantId && x.Href != null).Select(x => x.Href!).ToListAsync();
+            Assert.Contains(JobFailureAlertPolicy.Href(refusedX.Id), alerted);
+            Assert.Contains(JobFailureAlertPolicy.Href(review.Id), alerted);
+            Assert.DoesNotContain(JobFailureAlertPolicy.Href(refusedW.Id), alerted);
+            Assert.DoesNotContain(JobFailureAlertPolicy.Href(readBlocked.Id), alerted);
         }
         finally { await CleanupAsync(tenantId); }
+    }
+
+    private async Task<(PriceStockConnectionMonitorView Row, List<Guid> Failed, List<Guid> Reviews)> MonitorAsync(Guid tenantId, Guid connectionId, DateTimeOffset now)
+    {
+        await using var db = fixture.CreateContext();
+        var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), new FixedClock(now));
+        var row = (await service.MonitorAsync(tenantId, CancellationToken.None)).Connections.Single(x => x.ConnectionId == connectionId);
+        var failed = (await service.FailedPushesAsync(tenantId, connectionId, null, 1, 50, CancellationToken.None)).Value!.Items.Select(x => x.JobId).ToList();
+        var reviews = (await service.FailedPushesAsync(tenantId, connectionId, "manual-review", 1, 50, CancellationToken.None)).Value!.Items.Select(x => x.JobId).ToList();
+        return (row, failed, reviews);
+    }
+
+    private async Task<(int Dead, int Review)> CardsAsync(Guid tenantId, DateTimeOffset now)
+    {
+        await using var db = fixture.CreateContext();
+        var metrics = (await new DashboardReadService(db, new FixedClock(now)).BootstrapAsync(tenantId, CancellationToken.None)).Metrics;
+        return (metrics.DeadJobCount, metrics.ManualReviewJobCount);
     }
 
     private async Task SeedAsync(DateTimeOffset now, Guid tenantId, PlatformConnection[] connections, params IntegrationJob[] jobs)
@@ -136,10 +164,25 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
         await seed.SaveChangesAsync();
     }
 
+    private async Task SeedJobsAsync(params IntegrationJob[] jobs)
+    {
+        await using var seed = fixture.CreateContext();
+        seed.IntegrationJobs.AddRange(jobs);
+        await seed.SaveChangesAsync();
+    }
+
+    private async Task LogAsync(params PriceStockSendLog[] lines)
+    {
+        await using var seed = fixture.CreateContext();
+        seed.PriceStockSendLogs.AddRange(lines);
+        await seed.SaveChangesAsync();
+    }
+
     private async Task CleanupAsync(Guid tenantId)
     {
         await using var cleanup = fixture.CreateContext();
         await cleanup.PanelNotifications.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+        await cleanup.PriceStockSendLogs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanup.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanup.DashboardSnapshots.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
     }
@@ -148,6 +191,24 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
     {
         public override DateTimeOffset GetUtcNow() => now;
     }
+
+    // One send-log line of the given job for a variant, written when the job was created.
+    private static PriceStockSendLog Line(PlatformConnection connection, IntegrationJob job, Guid variantId, string result, DateTimeOffset at) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = connection.TenantId,
+        ConnectionId = connection.Id,
+        PlatformCode = connection.PlatformCode,
+        JobId = job.Id,
+        VariantId = variantId,
+        OfferId = Guid.CreateVersion7(),
+        Barcode = $"ojf-{variantId:N}",
+        Currency = "TRY",
+        Trigger = "AUTOMATIC",
+        Result = result,
+        CreatedAt = at,
+        CompletedAt = job.CompletedAt
+    };
 
     // A job that ended at the given moment (created a minute before).
     private static IntegrationJob Job(PlatformConnection connection, string type, JobStatus status, DateTimeOffset completedAt, string? code = "REMOTE_ERROR") => new()
