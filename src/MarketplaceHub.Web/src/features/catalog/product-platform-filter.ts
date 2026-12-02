@@ -31,5 +31,5 @@ export const productPlatformFilterGroups: ProductPlatformFilterGroup[] = platfor
 // Tüm Platformlar › a state (owner, 14 Nov 2026): the family is in that state on at least one marketplace (server ALL).
 export const allPlatformsFilterGroup: ProductPlatformFilterGroup = {
   label: 'Tüm Platformlar',
-  options: platformFilterStates.map(item => ({ value: `ALL:${item.state}`, label: item.label, sub: `${item.sub} (en az bir pazaryerinde)` }))
+  options: platformFilterStates.map(item => ({ value: `ALL:${item.state}`, label: item.label, sub: item.sub }))
 }

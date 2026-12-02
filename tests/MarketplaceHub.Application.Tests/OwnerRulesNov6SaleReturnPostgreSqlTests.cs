@@ -92,6 +92,12 @@ public sealed class OwnerRulesNov6SaleReturnPostgreSqlTests(PostgreSqlTenantIsol
             Assert.Equal(item.PackageId, Assert.Single(all.Items).PackageId);
             Assert.True(item.CanCreateInvoice);
             Assert.Equal(("FATURA_BEKLIYOR", "TAM_IPTAL", "RETURNED", false), (item.InvoiceStatus, item.ReturnChip, item.NoInvoiceDue, item.MovedToReturns));
+            // "Fatura Durumu" offers the chip and filters by it (server side, so the page count follows).
+            Assert.Contains("CHIP:TAM_IPTAL", uninvoiced.InvoiceStatuses);
+            var chipRows = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED", InvoiceStatus: "CHIP:TAM_IPTAL"), CancellationToken.None);
+            Assert.Equal(item.PackageId, Assert.Single(chipRows.Items).PackageId);
+            var otherChip = await service.WorkspacePageAsync(seed.Tenant.Id, new InvoiceWorkspacePageQuery(Tab: "UNINVOICED", InvoiceStatus: "CHIP:KISMI_IPTAL"), CancellationToken.None);
+            Assert.Empty(otherChip.Items);
             Assert.Equal("FULL", item.SaleReturnScope);
             Assert.Equal(3m, Assert.Single(item.Lines!).ReturnedQuantity);
             Assert.Equal(1, summary.UninvoicedCount);

@@ -79,6 +79,7 @@ describe('invoice copy', () => {
     for (const [reason, label] of Object.entries(reviewReasonLabels)) expect(invoiceStatusFilterOptionLabel(`REVIEW:${reason}`)).toBe(label)
     expect(invoiceStatusFilterOptionLabel('REVIEW:shopify-unconfirmed')).toBe('Faturalandığı Bilinmiyor')
     expect(invoiceStatusFilterOptionLabel('REVIEW_MARKED')).toBe('Çözüldü Olarak İşaretlenenler')
+    expect(['TAM_IPTAL', 'KISMI_IPTAL', 'TAM_IADE', 'KISMI_IADE'].map(chip => invoiceStatusFilterOptionLabel(`CHIP:${chip}`))).toEqual(['Tam İptal', 'Kısmi İptal', 'Tam İade', 'Kısmi İade'])
     expect(invoiceStatusFilterOptionLabel('FATURA_DUZELTME_GEREKLI')).toBe('Düzeltme Gerekiyor')
   })
 

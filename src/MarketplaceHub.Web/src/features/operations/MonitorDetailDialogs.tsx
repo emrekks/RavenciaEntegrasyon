@@ -11,6 +11,8 @@ import { formatMoney } from '../../shared/format-money'
 import { PanelSelect } from '../../shared/PanelSelect'
 import { RrError, RrLoading, RrModal } from '../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../elevated-role'
+import { hasInvoiceFailureReason, invoiceFailureReason } from '../invoicing/invoice-failure-reasons'
+import { jobStatusLabel } from '../../shared/job-status-labels'
 import { jobTitle } from './job-presentation'
 import './monitor-detail.css'
 
@@ -51,6 +53,13 @@ function CopyCode({ value, label }: { value: string | null | undefined; label: s
   const [copied, setCopied] = useState(false)
   if (!value) return <span className="md-code md-none">—</span>
   return <button type="button" className="md-code" title={`${label} kopyala: ${value}`} onClick={() => { void copyText(value).then(done => { if (done) { setCopied(true); window.setTimeout(() => setCopied(false), 1200) } }) }}>{copied ? 'Kopyalandı' : value}</button>
+}
+
+// A failed attempt's error: a known code reads as its existing Turkish sentence, otherwise the stored sentence stays
+// as it came; the raw code is the small second line. An unknown code stays as it is.
+function ErrorCell({ code, summary }: { code?: string | null; summary?: string | null }) {
+  const text = hasInvoiceFailureReason(code) ? invoiceFailureReason(code!) : summary ?? null
+  return <span className="md-err"><span>{text ?? '—'}</span>{code && <small className="md-errcode">{code}</small>}</span>
 }
 
 function Identity({ barcode, sku }: { barcode?: string | null; sku?: string | null }) {
@@ -143,8 +152,8 @@ function FailedPushesTab({ connectionId, kind, onOpenJob }: { connectionId: stri
     <div className="md-wrap"><table className="md-tbl"><thead><tr><th>Zaman</th><th>Durum</th><th>Hata</th><th /></tr></thead><tbody>
       {data.items.map(item => <tr key={item.jobId}>
         <td className="md-nowrap">{item.at ? formatDateTime(item.at) : '—'}</td>
-        <td>{item.status}</td>
-        <td title={item.errorSummary ?? undefined}>{item.errorCode ? <b className="md-errcode">{item.errorCode}</b> : null}{item.errorSummary ?? (item.errorCode ? '' : '—')}</td>
+        <td>{jobStatusLabel(item.status)}</td>
+        <td title={item.errorSummary ?? undefined}><ErrorCell code={item.errorCode} summary={item.errorSummary} /></td>
         <td className="md-act"><OpenJob jobId={item.jobId} onOpenJob={onOpenJob} /></td></tr>)}
     </tbody></table></div>
     <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
@@ -227,7 +236,7 @@ export function ApiHealthAttemptsDialog({ connectionId, displayName, kind, onClo
         {data.items.map(item => <tr key={`${item.jobId}-${item.attemptedAt}`}>
           <td className="md-nowrap">{formatDateTime(item.attemptedAt)}</td>
           <td>{jobTitle(item.jobType)}</td>
-          <td title={item.errorSummary ?? undefined}>{item.errorCode ? <b className="md-errcode">{item.errorCode}</b> : null}{item.errorSummary ?? (item.errorCode ? '' : '—')}</td>
+          <td title={item.errorSummary ?? undefined}><ErrorCell code={item.errorCode} summary={item.errorSummary} /></td>
           <td>{sideText(item.class)}</td>
           <td className="md-act"><OpenJob jobId={item.jobId} onOpenJob={openJob} /></td></tr>)}
       </tbody></table></div>

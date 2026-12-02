@@ -59,6 +59,22 @@ function niceStep(max: number) {
   return Math.ceil(rough / magnitude) * magnitude
 }
 
+// The breakdown list is measured before it is placed: shown invisibly first, then put under the card, above it when
+// the screen has no room below, and against the card's right edge when it would run off the screen's right side. Done on
+// every hover or focus, so the very first opening already sits on the right side, fully visible.
+function placeBreakdown(card: HTMLElement) {
+  const tip = card.querySelector<HTMLElement>(':scope > .rr-bd')
+  if (!tip) return
+  tip.style.cssText = 'display:grid;visibility:hidden'
+  const { width, height } = tip.getBoundingClientRect()
+  const box = card.getBoundingClientRect()
+  const below = innerHeight - box.bottom - 14
+  tip.style.cssText = !width ? '' : `${height > below && box.top > below ? 'top:auto;bottom:calc(100% + 6px);' : ''}${box.left + width > innerWidth - 8 ? 'left:auto;right:0' : ''}`
+}
+
+const placeTip = (event: { currentTarget: HTMLElement }) => placeBreakdown(event.currentTarget)
+const placeOnHover = { onMouseEnter: placeTip, onFocus: placeTip }
+
 // One breakdown per store, shown when the card is hovered.
 function Breakdown({ rows }: { rows: BreakdownRow[] }) {
   return rows.length ? <div className="rr-tip rr-bd" role="tooltip">{rows.map(row => <div className="rr-bd-r" key={row.key}><RrLogo code={row.code} /><span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}</div> : null
@@ -320,7 +336,7 @@ export function DashboardPage() {
       const className = `rr-opcard${tone && value ? ` rr-${tone}` : ''}${kind === 'packageX' && !partialCancels ? ' rr-nodot' : ''}${breakdownOpen === kind ? ' rr-bd-open' : ''}`
       // A narrow four-column grid leaves the second figure out (dashboard-sade.css); Faturalar keeps both under the pointer.
       const title = kind === 'invoicePending' && value != null && dueSoon !== null ? `${count(value)} Bekleyen | ${count(dueSoon)} Yaklaşan` : undefined
-      return <Link key={kind} className={className} to={to} title={title}>{body}</Link>
+      return <Link key={kind} className={className} to={to} title={title} {...placeOnHover}>{body}</Link>
     })}{(() => {
       // Gelecek Hakediş: the nearest payout to come, as the Hakediş tab's Sıradaki Ödeme shows it; two columns wide.
       const label = 'Gelecek Hakediş'
@@ -328,7 +344,7 @@ export function DashboardPage() {
       const toggle = (event: ReactMouseEvent | ReactKeyboardEvent) => { event.preventDefault(); event.stopPropagation(); setBreakdownOpen(open => open === 'payout' ? null : 'payout') }
       const mark = rows.length ? <span className="rr-op-q" role="button" tabIndex={0} aria-label={`${label}: pazaryerlerine göre`} aria-expanded={breakdownOpen === 'payout'} onClick={toggle} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') toggle(event) }}><UiIcon name="alert" size={14} /></span> : null
       const note = payout.state === 'none' ? 'Bekleyen Hakediş Yok' : payout.state === 'unread' ? 'Hakediş Kayıtları Okunmadı' : null
-      return <Link key="payout" className={`rr-opcard rr-op-payout${breakdownOpen === 'payout' ? ' rr-bd-open' : ''}`} to="/reports?view=payouts">
+      return <Link key="payout" className={`rr-opcard rr-op-payout${breakdownOpen === 'payout' ? ' rr-bd-open' : ''}`} to="/reports?view=payouts" {...placeOnHover}>
         <CardBackgroundIcon name="wallet" /><span className="rr-op-t"><small>{label}{mark}</small>
           {payout.state === 'known'
             ? <strong className="rr-num">{formatTl(payout.amount)}<span className="rr-op-x"><span className="rr-op-day" data-short={payoutDayShort(payout.day)}><span>{payoutDayText(payout.day)}</span></span>{payout.platforms.length > 0 && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-mp">{payout.platforms.map(item => <RrLogo key={item.code} code={item.code} />)}{payout.platforms.length === 1 ? <span className="rr-op-mp-n">{platformName(payout.platforms[0].code)}</span> : <span className="rr-op-mp-n">{payout.platforms.length} Pazaryeri</span>}</span></>}</span></strong>

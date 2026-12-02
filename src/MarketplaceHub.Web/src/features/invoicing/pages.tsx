@@ -361,7 +361,7 @@ export function InvoicesPage() {
   // are two tabs with neutral counts (InvoiceNoInvoiceDuePolicy); Gizlenenler is gone ("Gizlenenleri kaldır"). The
   // pending tab reads "Fatura Bekleyen" (its card's name and the owner's "Fatura Bekliyor bölümü") so every tab fits in the
   // row at 1181 px without "Diğer" (measured: 863 of 883 px in the compact look).
-  const tabs = [['ALL', 'Tümü'], ['REVIEW', 'İncelenecekler'], ['UNINVOICED', 'Fatura Bekleyen'], ['INVOICED', 'Faturalandırılmışlar'], ['DUE_SOON', 'Süresi Yaklaşanlar'], [cancelledTab, 'İptaller'], [returnsTab, 'İadeler']] as const
+  const tabs = [['ALL', 'Tümü'], ['UNINVOICED', 'Fatura Bekleyen'], ['INVOICED', 'Faturalandırılmışlar'], ['DUE_SOON', 'Süresi Yaklaşanlar'], ['REVIEW', 'İncelenecekler'], [cancelledTab, 'İptaller'], [returnsTab, 'İadeler']] as const
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const initialTab = resolveInvoiceTab(requestedTab)

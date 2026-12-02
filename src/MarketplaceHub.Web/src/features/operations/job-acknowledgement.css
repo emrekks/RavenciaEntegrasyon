@@ -3,12 +3,12 @@
    "+N Görüldü" and the drawer's line. The global button rule's 44 px floor is reset. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-model-group-state { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; height: 26px; min-height: 0; margin: 0; padding: 0 8px; color: var(--rv-color-muted); background: none; border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-ack-mark { min-width: 26px; padding: 0 6px; }
+.app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip) { min-width: 28px; height: 28px; padding: 0 6px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-ack-mark:hover:not(:disabled) { color: var(--rv-color-primary-text); border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border)); background: color-mix(in srgb, var(--rv-color-primary) 8%, transparent); }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-ack-chip { color: var(--rv-color-subtle); background: var(--rv-color-surface-soft, transparent); border-style: dashed; }
-.app-shell.stitch-shell main .jobs-reference-page button.jobs-ack-chip:hover:not(:disabled) { color: var(--rv-color-ink); border-style: solid; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-ack-chip { color: var(--rv-color-accent); background: color-mix(in srgb, var(--rv-color-accent) 14%, transparent); border-color: color-mix(in srgb, var(--rv-color-accent) 40%, transparent); }
+.app-shell.stitch-shell main .jobs-reference-page button.jobs-ack-chip:hover:not(:disabled) { color: var(--rv-color-ink); border-color: var(--rv-color-border-strong); }
+.app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):focus-visible { outline: 2px solid color-mix(in srgb, var(--rv-color-primary) 70%, transparent); outline-offset: 1px; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):disabled { opacity: .55; cursor: default; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-ack-count { margin-left: 2px; color: var(--rv-color-subtle); font-size: 12px; font-weight: 400; }
 .jobs-reference-drawer .jobs-ack-drawer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
-.jobs-reference-drawer .jobs-ack-drawer .jobs-ack-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; color: var(--rv-color-subtle); border: 1px dashed var(--rv-color-border); border-radius: 7px; font-size: 12px; }
+.jobs-reference-drawer .jobs-ack-drawer .jobs-ack-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 8px; color: var(--rv-color-accent); border: 1px solid color-mix(in srgb, var(--rv-color-accent) 40%, transparent); border-radius: 7px; font-size: 12px; }
 .jobs-reference-drawer .jobs-ack-drawer > button { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 0; }

@@ -103,9 +103,9 @@
 }
 
 .app-shell.stitch-shell main .product-top-layout > .product-basics-card { display: flex; flex-direction: column; }
-.app-shell.stitch-shell main .product-basics-card > .product-basics-grid { flex: 1 1 auto; align-content: space-between; }
+.app-shell.stitch-shell main .product-basics-card > .product-basics-grid { flex: 1 1 auto; align-content: start; grid-auto-rows: auto; }
 /* The codes box (Stok Kodu, Barkod, Desi, then Garanti and Teslimat) is two rows of its own inside the grid: its rows join the
-   grid's rows (subgrid), so the leftover height is spread over all four rows by the same amount. */
+   grid's rows (subgrid); the rows keep their content height from the top, like the price card beside it. */
 @media (min-width: 1201px) {
   .app-shell.stitch-shell main .product-basics-card .product-basics-grid > .product-identifiers-grid { grid-row: span 2; grid-template-rows: subgrid; row-gap: normal; }
 }

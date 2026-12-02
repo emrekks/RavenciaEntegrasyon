@@ -23,7 +23,8 @@
 .rr-layer.rr-layer .md-prod { display: grid; min-width: 0; max-width: 340px; }
 .rr-layer.rr-layer .md-prod b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .rr-layer.rr-layer .md-prod small { color: var(--rr-muted); }
-.rr-layer.rr-layer .md-errcode { margin-right: 6px; font-weight: 600; }
+.rr-layer.rr-layer .md-err { display: grid; min-width: 0; }
+.rr-layer.rr-layer .md-errcode { color: var(--rr-muted); font-family: var(--rv-font-mono); font-size: 11.5px; font-weight: 400; overflow-wrap: anywhere; }
 .rr-layer.rr-layer .md-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
 .rr-layer.rr-layer .md-empty { padding: 24px 0; text-align: center; }
 @media (max-width: 640px) {
