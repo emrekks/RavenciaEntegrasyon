@@ -15,9 +15,14 @@ internal static class PublicationUnsentVariants
 {
     private static readonly string[] AwaitingOrLive = ["LIVE", "CREATE_ACCEPTED", "APPROVAL_PENDING", "IMPORT_ACCEPTED", ProductBatchResultPolicy.ResultUnknownStatus];
 
-    internal static async Task<HashSet<Guid>> PresentAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
+    internal static async Task<HashSet<Guid>> PresentAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken) =>
+        (await PresenceAsync(db, tenantId, connectionId, variantIds, cancellationToken)).Present;
+
+    // Present as above; Awaiting: those present only because the marketplace still reviews them (no link it knows, no
+    // LIVE listing), which İşlem Takibi names as waiting for approval (review of 2 Dec 2026, item 5b).
+    internal static async Task<(HashSet<Guid> Present, HashSet<Guid> Awaiting)> PresenceAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
     {
-        if (variantIds.Count == 0) return [];
+        if (variantIds.Count == 0) return ([], []);
         var links = await db.MarketplaceVariantLinks.AsNoTracking()
             .Where(link => link.TenantId == tenantId && link.ConnectionId == connectionId && variantIds.Contains(link.VariantId))
             .Select(link => new { link.VariantId, link.HealthStatus })
@@ -29,9 +34,12 @@ internal static class PublicationUnsentVariants
         var liveListings = await (from listing in db.ChannelListingVariants.AsNoTracking()
                                   join profile in db.ChannelListingProfiles.AsNoTracking() on new { listing.TenantId, Id = listing.ProfileId } equals new { profile.TenantId, profile.Id }
                                   where listing.TenantId == tenantId && profile.ConnectionId == connectionId && variantIds.Contains(listing.VariantId) && listing.ActualStatus != null && AwaitingOrLive.Contains(listing.ActualStatus)
-                                  select listing.VariantId).ToListAsync(cancellationToken);
-        present.UnionWith(liveListings.Where(variantId => !broken.Contains(variantId)));
-        return present;
+                                  select new { listing.VariantId, listing.ActualStatus }).ToListAsync(cancellationToken);
+        var linked = present.ToHashSet();
+        present.UnionWith(liveListings.Where(listing => !broken.Contains(listing.VariantId)).Select(listing => listing.VariantId));
+        var live = liveListings.Where(listing => listing.ActualStatus == "LIVE").Select(listing => listing.VariantId).ToHashSet();
+        var awaiting = present.Where(variantId => !linked.Contains(variantId) && !live.Contains(variantId)).ToHashSet();
+        return (present, awaiting);
     }
 
     // The card's variants still to send; the whole card when none is there. Null when every variant is there already.

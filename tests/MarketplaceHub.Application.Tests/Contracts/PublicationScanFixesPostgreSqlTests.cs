@@ -179,6 +179,32 @@ public sealed class PublicationScanFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.NotEqual(JobStatus.Cancelled, (await check.IntegrationJobs.SingleAsync(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile)).Status);
     }
 
+    // Review of 2 Dec 2026, item 5b: İşlem Takibi names a variant left out of a send because it still waits for approval
+    // as waiting, not as already on the marketplace.
+    [PostgreSqlFact]
+    public async Task Review5b_JobVariantResultsNameAVariantAwaitingApprovalAsWaiting()
+    {
+        var run = new Run(fixture);
+        await run.SeedAsync("TRENDYOL");
+        var card = run.Seeded.Cards[0];
+        await PartlyRefusedSendAsync(run, card.Id);
+        // The owner cancelled the waiting check and sent the refused size again.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobType == MarketplaceJobTypes.ProductApprovalReconcile).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Cancelled));
+            await Rebarcode(db, card.Id, "869000000111", "869000000199");
+        }
+        var resend = await run.PublishAsync(card.Id, "resend");
+        Assert.True(resend.Succeeded, resend.Error?.Message);
+
+        await using var read = fixture.CreateContext();
+        var detail = await new JobOperationsService(read, TimeProvider.System).GetAsync(run.TenantId, resend.Value, CancellationToken.None);
+
+        Assert.True(detail.Succeeded, detail.Error?.Message);
+        var waiting = Assert.Single(detail.Value!.VariantResults!.Items, x => x.Barcode == "869000000011");
+        Assert.Equal(JobVariantResultPolicy.AwaitingApprovalReason, waiting.Reason);
+    }
+
     // UK-2: Toplu Yayınla leaves a card whose approval check still runs, as it leaves one whose send runs.
     [PostgreSqlFact]
     public async Task UK2_BulkPublishSkipsACardWhoseApprovalCheckStillRuns()
