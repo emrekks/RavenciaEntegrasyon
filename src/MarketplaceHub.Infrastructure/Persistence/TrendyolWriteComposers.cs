@@ -1030,7 +1030,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 if (partial)
                 {
                     items.Add(new(productCode, null, null, null, variants));
-                    partialProducts.Add(new(productCode, sentVariantIds, sentQuantity, familyQuantity, previousFamilyQuantity, sentPreviousQuantity, sentCodes));
+                    partialProducts.Add(new(productCode, sentVariantIds, sentQuantity, familyQuantity, previousFamilyQuantity, sentPreviousQuantity, sentCodes, priced.Select(x => x.Line.VariantId).ToList()));
                 }
                 else items.Add(new(productCode, basePrice, priced[0].VatRate, null, variants));
             }

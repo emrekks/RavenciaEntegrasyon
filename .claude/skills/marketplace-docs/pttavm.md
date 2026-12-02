@@ -87,10 +87,14 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
     that product goes whole) and after PTT AVM's tracking answer. Unsafe (mark for good on sync cursor
     `PTTAVM_PARTIAL_VARIANT_STATE.LastErrorAt`, products re-sent whole, one bell notice, issue and job code
     `PTTAVM_PARTIAL_VARIANT_UNSAFE`): a record gone, `KDVli` or any `PriceDifference` changed, a record not sent dropped
-    to 0, or `Miktar` explained only by the unsent variants being zeroed. A read after the send that fails is read again
-    (2, 4, 8, 16 min, `PTTAVM_PARTIAL_VARIANT_VERIFY_PENDING`) and then left unknown without a second write. Live
-    (2 Dec 2026) the records carry `Quantity` 0, so per-variant stock proves nothing there; stock is checked at product
-    level (difference rule where PTT AVM's stock differed from the panel before). Three unproven checks pause partial
+    to 0 (only when every sent variant's code is found among the records), or the zeroing signature (`Miktar` after =
+    the sent variants' stock while the panel holds more), looked at before the difference rule. Any other stock miss,
+    PTT AVM already holding only the sent variants' stock, or a family that moved between the two reads (another job's
+    send log row, a stock ledger entry) is inconclusive: the family goes whole, the trial starts over, nothing counts
+    towards a pause (a record gone stays unsafe). A read after the send that fails is read again (2, 4, 8, 16 min,
+    `PTTAVM_PARTIAL_VARIANT_VERIFY_PENDING`); if it never comes the result is unknown: the family goes whole at once, one
+    bell notice (once per connection), counted as unproven. Live (2 Dec 2026) the records carry `Quantity` 0, so per-variant
+    stock proves nothing there. Three unknown results pause partial
     sends 7 days (`PTTAVM_PARTIAL_VARIANT_PAUSED_UNVERIFIED`); a product unproven twice or not listed
     (`PTTAVM_PRODUCT_NOT_LISTED`) goes whole for good. Tam Sıfırlama deleting the sync cursor forgets the state on purpose.
 - No return service: returns come from "iade" lines, already completed; return actions are refused. RETURN_SYNC reads

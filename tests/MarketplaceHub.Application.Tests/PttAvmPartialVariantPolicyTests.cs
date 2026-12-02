@@ -67,7 +67,50 @@ public sealed class PttAvmPartialVariantPolicyTests
 
     [Fact]
     public void AProductStockThePanelCannotExplainBeforeTheSend_ProvesNothing() =>
-        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Product, R(9m), R(4m)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Product, R(9m), R(6m)).Verdict);
+
+    // Delta review of 2 Dec 2026: of the stock differences only the zeroing signature (the product down to exactly the sent
+    // variants' stock while the panel holds more) is unsafe; any other miss of the family total proves nothing (another
+    // sale on PTT AVM, a send between the two reads).
+    [Fact]
+    public void AStockOffTheFamilyTotal_IsUnsafeOnlyWithTheZeroingSignature()
+    {
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Product, R(15m), R(13m)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(Product, R(9m), R(4m)).Verdict);
+    }
+
+    // Something else moved the family between the two reads: a stock or price difference proves nothing; a record gone stays
+    // unsafe.
+    [Fact]
+    public void AFamilyThatMovedBetweenTheReads_ProvesNothingButARecordGoneStaysUnsafe()
+    {
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Product, R(15m), R(4m), interfered: true).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Product, R(15m), R(14m, price: 110m), interfered: true).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(Product, R(15m), R(14m), interfered: true).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(Product, R(15m), R(14m, keys: ["PS-MODEL/1"]), interfered: true).Verdict);
+    }
+
+    // Delta review of 2 Dec 2026: A=5, B=5; A went out at 4, PTT AVM zeroed B (Miktar 4) and the read after never came. The
+    // next order sends A=3: before 4 (= A's last confirmed), after 3. The difference rule would hold (-1 = -1); the zeroing
+    // signature is looked at first, and a product whose unsent variants PTT AVM already holds at 0 proves nothing anyway.
+    [Fact]
+    public void AnEarlierZeroingIsNotTakenForAHoldingDifference()
+    {
+        var second = new PttAvmPartialProduct("PS-MODEL", [Guid.NewGuid()], SentQuantity: 3, FamilyQuantity: 8, PreviousFamilyQuantity: 9, SentPreviousQuantity: 4, SentCodes: ["PS-MODEL/1"]);
+
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(second, R(4m), R(3m)).Verdict);
+        Assert.NotEqual(PttAvmPartialVerdict.Verified, PttAvmPartialVariantPolicy.Judge(second, R(4m), R(4m)).Verdict);
+    }
+
+    // Record stock is evidence only when every sent variant is found among the records by its code.
+    [Fact]
+    public void RecordStockCountsOnlyWhenTheSentRecordsAreFound()
+    {
+        var unmatched = Product with { SentCodes = ["PS-S"] };
+
+        Assert.Equal(PttAvmPartialVerdict.Verified, PttAvmPartialVariantPolicy.Judge(unmatched, R(15m, unsentStock: 3m), R(14m, unsentStock: 0m)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(Product, R(15m, unsentStock: 3m), R(14m, unsentStock: 0m)).Verdict);
+    }
 
     [Fact]
     public void AReadThatFailed_ProvesNothing()

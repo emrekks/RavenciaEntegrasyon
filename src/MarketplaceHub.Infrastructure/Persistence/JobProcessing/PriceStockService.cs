@@ -189,6 +189,8 @@ internal sealed partial class PriceStockService(
                 if (resend is null && isPttAvmSend && (payload.PttAvmPartial is not null || draft.PttAvmPartial is not null) && payload.PttAvmPartialAllowed is not { Count: 0 })
                 {
                     payload = payload with { PttAvmPartialAllowed = [], PttAvmChecks = null };
+                    // A lease an earlier attempt of this job took is given back: nothing of this request is checked now.
+                    await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
                     var whole = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed);
                     if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                     draft = whole.Value!;

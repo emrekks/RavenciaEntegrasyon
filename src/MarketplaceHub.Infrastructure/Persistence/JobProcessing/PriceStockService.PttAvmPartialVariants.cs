@@ -22,9 +22,12 @@ internal sealed partial class PriceStockService
     private async Task<(PriceInventoryJobPayload Payload, IReadOnlyList<string>? Rebuild)> PreparePttAvmPartialChecksAsync(Guid tenantId, Guid connectionId, IntegrationJob job, PriceInventoryJobPayload payload, string correlationId, CancellationToken cancellationToken)
     {
         if (payload.PttAvmPartial is not { Count: > 0 } partial) return (payload with { PttAvmChecks = null }, null);
-        if (payload.PttAvmChecks is { } kept && partial.All(product => kept.Any(check => SameCode(check.ProductCode, product.ProductCode)))) return (payload, null);
         var (unsafeMarked, state) = await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken);
         var now = timeProvider.GetUtcNow();
+        // Review of 2 Dec 2026: the checks an earlier attempt kept stand only while this job still holds the lease (it may
+        // have run out, or another job taken it over); otherwise the request goes whole.
+        if (payload.PttAvmChecks is { } kept && partial.All(product => kept.Any(check => SameCode(check.ProductCode, product.ProductCode))))
+            return !unsafeMarked && state.CheckJobId == job.Id && state.CheckUntil > now ? (payload, null) : (payload with { PttAvmChecks = null }, []);
         // Found unsafe or paused since the request was built, or another checked request still on its way: everything whole.
         if (unsafeMarked || !PttAvmPartialVariantPolicy.PartialAllowed(state, now)
             || !await ClaimPttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, now, cancellationToken))
@@ -38,7 +41,7 @@ internal sealed partial class PriceStockService
             if (read?.ErrorCode == PttAvmPartialVariantPolicy.NotListedCode) notListed.Add(product.ProductCode);
             // A read that failed or lacks the stock, the price or a record's price difference proves nothing to compare
             // against: that product goes whole.
-            else if (read?.Read is { } before && PttAvmPartialVariantPolicy.Complete(before)) checks.Add(new(product.ProductCode, before));
+            else if (read?.Read is { } before && PttAvmPartialVariantPolicy.Complete(before)) checks.Add(new(product.ProductCode, before, now.ToUniversalTime()));
         }
         if (notListed.Count > 0 || checks.Count > 0 && PttAvmPartialVariantPolicy.InTrial(state, now))
             await UpdatePttAvmPartialStateAsync(tenantId, connectionId, current =>
@@ -88,7 +91,8 @@ internal sealed partial class PriceStockService
                     judged.Add((product, PttAvmPartialVerdict.Inconclusive, $"PttAVM ürün listesi gönderimden sonra {product.ProductCode} ürününü döndürmedi.", true));
                     continue;
                 }
-                var (verdict, reason) = PttAvmPartialVariantPolicy.Judge(product, check.Before, after?.Read);
+                var interfered = after?.Read is not null && await PttAvmFamilyMovedAsync(tenantId, connectionId, job.Id, product, check.ReadAt, cancellationToken);
+                var (verdict, reason) = PttAvmPartialVariantPolicy.Judge(product, check.Before, after?.Read, interfered);
                 judged.Add((product, verdict, reason, false));
             }
             if (judged.Count == 0) return null;
@@ -114,6 +118,9 @@ internal sealed partial class PriceStockService
                     if (verdict == PttAvmPartialVerdict.Verified) { current = PttAvmPartialVariantPolicy.AfterVerified(current, product.ProductCode); continue; }
                     // A product the list no longer holds is sent whole from now on; it does not count as an unproven check.
                     if (notListed) { current = PttAvmPartialVariantPolicy.Exclude(current, product.ProductCode); continue; }
+                    // Review of 2 Dec 2026: an unexplained difference PTT AVM answered does not count against the connection
+                    // (the trial starts over); a result left unknown counts as unproven (pause after three) and ends the trial.
+                    if (verdict == PttAvmPartialVerdict.Inconclusive) { current = PttAvmPartialVariantPolicy.AfterInconclusive(current); continue; }
                     var (next, pausedHere) = PttAvmPartialVariantPolicy.AfterUnproven(current, product.ProductCode, now);
                     current = next; pausedNow |= pausedHere;
                 }
@@ -122,12 +129,15 @@ internal sealed partial class PriceStockService
             }, cancellationToken);
             var unproven = judged.Where(x => x.Verdict != PttAvmPartialVerdict.Verified).ToList();
             if (unproven.Count == 0) return null;
-            // An unexplained difference PTT AVM answered goes whole at once with the panel's values; a result left unknown
-            // (the read after the send never came) is not written again on no evidence.
-            var wholeAgain = unproven.Where(x => x.Verdict != PttAvmPartialVerdict.Unreadable).SelectMany(x => x.Product.SentVariantIds).Distinct().ToArray();
+            // Every product the check did not prove goes whole at once with the panel's stock and prices: one whose result
+            // stayed unknown too (review of 2 Dec 2026: never left without evidence; the whole request differs from the partial
+            // one and goes at least half an hour after it, past PTT AVM's five-minute window for a repeated request).
+            var wholeAgain = unproven.SelectMany(x => x.Product.SentVariantIds).Distinct().ToArray();
             var fallbackNote = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, wholeAgain, correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
+            var unknown = unproven.Where(x => x.Verdict == PttAvmPartialVerdict.Unreadable).Select(x => x.Product.ProductCode).ToList();
+            if (unknown.Count > 0) await RaisePttAvmPartialUnknownNoticeAsync(tenantId, connectionId, unknown, cancellationToken);
             var notes = string.Join(" ", unproven.Select(x => x.Verdict == PttAvmPartialVerdict.Unreadable
-                ? $"{x.Reason} Sonuç bilinmiyor; ürün yeniden yazılmadı, gece tam uzlaştırma bütün gönderir."
+                ? $"{x.Reason} Sonuç bilinmiyor; ürün ailesi bütün olarak (tüm varyantlar ve fiyatlarıyla) yeniden gönderiliyor."
                 : $"{x.Reason} Ürün ailesi güvenli tarafta kalmak için bütün olarak yeniden gönderiliyor."));
             if (pausedNow)
             {
@@ -145,6 +155,28 @@ internal sealed partial class PriceStockService
             await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
         }
     }
+
+    // Review of 2 Dec 2026: between the read before the send and the one after, another job sent a variant of the family
+    // (send log) or the family's stock moved in the panel (stock ledger: an order, a cancellation, an edit).
+    private async Task<bool> PttAvmFamilyMovedAsync(Guid tenantId, Guid connectionId, Guid jobId, PttAvmPartialProduct product, DateTimeOffset? since, CancellationToken cancellationToken)
+    {
+        if (since is not { } readAt) return false;
+        var start = readAt.ToUniversalTime();
+        var family = (product.FamilyVariantIds ?? product.SentVariantIds).ToArray();
+        if (await db.PriceStockSendLogs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && family.Contains(x.VariantId) && x.JobId != jobId && x.CreatedAt >= start, cancellationToken))
+            return true;
+        return await (from entry in db.StockLedgerEntries.AsNoTracking()
+                      join item in db.InventoryItems.AsNoTracking() on entry.InventoryItemId equals item.Id
+                      where entry.TenantId == tenantId && item.TenantId == tenantId && family.Contains(item.VariantId) && entry.RecordedAt >= start
+                      select entry.Id).AnyAsync(cancellationToken);
+    }
+
+    internal static string UnknownNoticeMessage(IReadOnlyList<string> productCodes) =>
+        $"PTT AVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant gönderildi, ancak gönderimden sonra ürün PTT AVM'den okunamadı; sonuç bilinmiyor. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
+
+    // The bell's notice that a check's result stayed unknown: once per connection, it does not repeat.
+    private Task RaisePttAvmPartialUnknownNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, CancellationToken cancellationToken) =>
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unknown:{connectionId:N}", PanelNotificationSeverities.Warning, "PTT AVM Gönderim Sonucu Okunamadı", UnknownNoticeMessage(productCodes), cancellationToken);
 
     private const string UnsafeTail = "PttAVM'de yalnız değişen varyantı göndermek bu bağlantıda kalıcı olarak kapatıldı; ürünler tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
 
