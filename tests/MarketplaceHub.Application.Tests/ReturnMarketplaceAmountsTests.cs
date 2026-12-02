@@ -108,6 +108,11 @@ public sealed class ReturnMarketplaceAmountsTests
         Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001")?.RefundAmount);
         Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Accepted","refundAmount":0}""", 1, "714000001"));
         Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Refunded","refundAmount":0}""", 1, "714000001"));
+        // Review of 2 Dec 2026: an empty refundDate is no refund (the claim read's rule), and once the claim no longer reads
+        // Refunded (the refund was taken back) the snapshot's old amount is not shown: unknown stays unknown.
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", """{"number":"714000001","status":"Refunded","refundDate":"","refundAmount":500.00}""", 1, "714000001"));
+        Assert.Null(ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", null, claimRawStatus: "Accepted")?.RefundAmount);
+        Assert.Equal(500.00m, ReturnMarketplaceAmounts.Line("HEPSIBURADA", claim, 1, "714000001", null, claimRawStatus: "Refunded")?.RefundAmount);
         // Next to the Trendyol figures the claim's refund is added, never in place of them.
         Assert.Equal(new ReturnAmountsView(799.00m, 40.49m, 758.51m, 758.51m), ReturnMarketplaceAmounts.Line("TRENDYOL", TrendyolFirstLine, 1, "c", 758.51m));
     }

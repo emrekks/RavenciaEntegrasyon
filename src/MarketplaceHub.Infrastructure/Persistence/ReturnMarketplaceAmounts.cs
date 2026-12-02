@@ -23,9 +23,14 @@ public static class ReturnMarketplaceAmounts
 {
     // claimRefundAmount: the amount the marketplace reported refunding for the whole claim (ReturnClaim.RefundAmount);
     // the caller passes it only when this line is the claim's only line, so it is never counted twice.
-    public static ReturnAmountsView? Line(string? platformCode, string? sourceSnapshotJson, decimal returnedQuantity, string? externalClaimId, decimal? claimRefundAmount = null)
+    public static ReturnAmountsView? Line(string? platformCode, string? sourceSnapshotJson, decimal returnedQuantity, string? externalClaimId, decimal? claimRefundAmount = null, string? claimRawStatus = null)
     {
         var view = Snapshot(platformCode, sourceSnapshotJson, returnedQuantity, externalClaimId);
+        // The claim as last read no longer says Refunded (the refund was taken back): the snapshot's old amount is not
+        // shown; unknown stays unknown (review 2 Dec 2026).
+        if (view?.RefundAmount is not null && claimRawStatus is not null
+            && !string.Equals(claimRawStatus.Trim(), HepsiburadaJsonMapper.RefundedClaimStatus, StringComparison.OrdinalIgnoreCase))
+            view = view with { RefundAmount = null } is { SaleAmount: null, DiscountAmount: null, InvoicedAmount: null } ? null : view with { RefundAmount = null };
         // The amount kept with the claim is its latest read (only once refunded); a snapshot of the claim is the record
         // as it was when the order was built from it, so the kept amount wins (scan 2 Dec 2026, SF-7).
         if (claimRefundAmount is not { } refund || returnedQuantity <= 0) return view;
@@ -130,6 +135,7 @@ public static class ReturnMarketplaceAmounts
         if (claimNumber is null || externalClaimId is null || !string.Equals(claimNumber.Trim(), externalClaimId.Trim(), StringComparison.Ordinal)) return null;
         // The same rule as the claim read (HepsiburadaJsonMapper.ClaimRefundAmount): only a refunded claim's positive amount.
         if (!string.Equals(Text(line, "status")?.Trim(), HepsiburadaJsonMapper.RefundedClaimStatus, StringComparison.OrdinalIgnoreCase)) return null;
+        if (line.TryGetProperty("refundDate", out var refundDate) && (refundDate.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(refundDate.GetString()))) return null;
         var refund = Number(line, "refundAmount");
         if (refund is null && line.TryGetProperty("refundAmount", out var refundObject) && refundObject.ValueKind == JsonValueKind.Object)
             refund = Number(refundObject, "amount");
