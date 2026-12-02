@@ -295,3 +295,4 @@ export function orderedSections(groups: Pick<ComparisonGroups, 'models' | 'unmat
     ...groups.unmatched.filter(group => !group.hasDifference).map(group => ({ group, unmatched: true }))
   ]
 }
+export const scopeText = (run: Pick<ComparisonRun, 'scope' | 'scopeModelCount'>) => run.scope === 'MODELS' ? `${run.scopeModelCount.toLocaleString('tr-TR')} Model` : 'Tüm Ürünler'

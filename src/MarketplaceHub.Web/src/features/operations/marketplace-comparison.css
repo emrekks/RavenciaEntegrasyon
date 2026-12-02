@@ -2,9 +2,6 @@
    toolbar and the dense table of the job list's logs, 44px rows; cards on phones). */
 .app-shell.stitch-shell main .jobs-reference-page .mpc { display: grid; gap: 12px; min-width: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc > * { min-width: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-head { display: flex; align-items: center; justify-content: flex-end; gap: 16px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-head .rv-button,
-.app-shell.stitch-shell main .jobs-reference-page .mpc-head button { flex: none; white-space: nowrap; }
 
 /* Runs: one card per marketplace, its newest run (owner, 2 Dec 2026: "prof dursun"). Three in a row, two where three would
    cramp the figures, one on a phone; every card of a row the same height (the footer sits at the bottom). */
@@ -58,80 +55,28 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-history { margin-left: auto; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-retention { color: var(--rv-color-muted); font-size: 12px; }
 /* Önceki Sonuçlar window: roomy rows (date and scope, three aligned figure columns, the state badge in its own column). */
-.mpc-history { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.mpc-history button { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 92px) 96px; align-items: center; column-gap: 12px; width: 100%; min-height: 64px; padding: 14px 16px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; text-align: left; text-transform: none; cursor: pointer; transition: background-color .12s, border-color .12s; }
-.mpc-history button:hover { background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong); }
-.mpc-history-when { display: grid; gap: 2px; min-width: 0; }
-.mpc-history-when strong { font-size: 14px; font-weight: 600; }
-.mpc-history-when small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.mpc-history-figures { display: contents; }
-.mpc-history-figures > span { display: grid; gap: 2px; justify-items: end; text-align: right; white-space: nowrap; }
-.mpc-history-figures small { color: var(--rv-color-subtle, var(--rv-color-muted)); font-size: 11px; font-weight: 400; }
-.mpc-history-figures b { color: var(--rv-color-ink); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.mpc-history-figures .is-danger b { color: var(--rv-color-danger); }
-.mpc-history .mpc-status { justify-self: end; margin: 0; width: 96px; padding: 0 8px; height: 24px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; white-space: nowrap; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history button { height: auto; display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 92px) 96px; align-items: center; column-gap: 12px; width: 100%; min-height: 64px; padding: 14px 16px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; box-shadow: none; text-align: left; text-transform: none; cursor: pointer; transition: background-color .12s, border-color .12s; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history button:hover { background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong); }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-when { display: grid; gap: 2px; min-width: 0; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-when strong { font-size: 14px; font-weight: 600; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-when small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-figures { display: contents; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-figures > span { display: grid; gap: 2px; justify-items: end; text-align: right; white-space: nowrap; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-figures small { color: var(--rv-color-subtle, var(--rv-color-muted)); font-size: 11px; font-weight: 400; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-figures b { color: var(--rv-color-ink); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history-figures > .is-danger > b { color: var(--rv-color-danger); }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history .mpc-status { justify-self: end; margin: 0; width: 96px; padding: 0 8px; height: 24px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; white-space: nowrap; }
 @media (max-width: 767px) {
-  .mpc-history button { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
-  .mpc-history-when { grid-column: 1 / 3; }
-  .mpc-history .mpc-status { grid-column: 3; grid-row: 1; width: auto; }
-  .mpc-history-figures > span { justify-items: start; text-align: left; }
+  .rr-layer.rr-layer .mpc-history-modal .mpc-history button { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
+  .rr-layer.rr-layer .mpc-history-modal .mpc-history-when { grid-column: 1 / 3; }
+  .rr-layer.rr-layer .mpc-history-modal .mpc-history .mpc-status { grid-column: 3; grid-row: 1; width: auto; }
+  .rr-layer.rr-layer .mpc-history-modal .mpc-history-figures > span { justify-items: start; text-align: left; }
 }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-running,
 .app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-pending { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-completed { background: var(--rv-color-accent-soft); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-failed { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); }
-
-/* Result */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-result-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-result-head > * { flex: none; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-result-head > .mpc-result-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-result-head small { color: var(--rv-color-muted); font-size: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-result-title .mpc-status { margin-left: 4px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-back { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 0; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; font-size: 13px; text-transform: none; cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-chips { display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: thin; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-chips > .mpc-chip { flex: none; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 0; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; font-size: 13px; font-weight: 500; text-transform: none; white-space: nowrap; cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-chip b { min-width: 20px; padding: 0 6px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border-radius: 999px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 20px; text-align: center; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-chip.is-danger b { color: var(--rv-color-danger); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-chip.is-on { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); border-color: color-mix(in srgb, var(--rv-color-primary) 35%, transparent); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-toolbar { justify-content: flex-end; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-toolbar .jobs-reference-toolbar-actions { flex: 0 1 auto; flex-wrap: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-selected { margin-right: auto; color: var(--rv-color-muted); font-size: 13px; }
-
-/* Table */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table-scroll { overflow: auto; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table { width: 100%; min-width: 0; border-collapse: collapse; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table th { height: 36px; padding: 0 10px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border); font-size: 12px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table td { height: 44px; padding: 6px 10px; vertical-align: middle; background: none; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 13px; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table tbody tr:first-child td { border-top: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table td small { display: block; color: var(--rv-color-muted); font-size: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table .is-num { text-align: right; font-variant-numeric: tabular-nums; }/* The header rule above (th, text-align left) outranks .is-num: the number headings share the values' right edge. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table th.is-num { text-align: right; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-row:hover td { background: var(--rv-hover, var(--rv-color-surface-soft)); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-pick { width: 1%; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-code { font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-note { display: none; color: var(--rv-color-muted); font-size: 12px; white-space: normal; }
-/* The note under its row, across the table: one line where the row's cells are. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-pill { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; color: var(--rv-color-ink); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 500; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-pill.is-danger { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); border-color: color-mix(in srgb, var(--rv-color-danger) 35%, transparent); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-pill.is-warning { background: var(--rv-color-warning-soft); border-color: color-mix(in srgb, var(--rv-color-warning) 35%, transparent); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-pill.is-success { background: var(--rv-color-accent-soft); }
-/* The result's filter card holds the search and at most two fields: one row with Temizle and Filtrele while it fits. */
-@container fshell (min-width: 621px) {
-  main .mpc.mpc .rr.rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) { grid-template-columns: minmax(200px, 1.4fr) repeat(2, minmax(172px, 1fr)) auto; }
-  main .mpc.mpc .rr.rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) > :is(.rr-search, .rr-fbtns) { grid-column: auto; }
-}
-/* A differing field beside the stock: its name and both values, one chip each. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-fields { min-width: 96px; white-space: normal; }
-/* Tümünü Aç / Tümünü Kapat: a 36 px control (the global button rule sets 44 px). */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-open-all { min-height: 0; height: 36px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-field-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; margin: 2px 6px 2px 0; padding: 0 8px; color: var(--rv-color-danger); background: var(--rv-color-danger-soft); border: 1px solid color-mix(in srgb, var(--rv-color-danger) 35%, transparent); border-radius: 7px; font-size: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-field-chip b { font-weight: 600; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-field-chip span { overflow: hidden; color: var(--rv-color-ink); text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-diff { font-weight: 600; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-diff.is-danger { color: var(--rv-color-danger); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-diff.is-warning { color: var(--rv-color-warning); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-empty { height: auto; padding: 40px 16px; white-space: normal; text-align: center; }
 
 /* Start window */
 .mpc-modal .mpc-start { display: grid; gap: 18px; }
@@ -144,148 +89,8 @@
 .mpc-modal .mpc-choice .platform-square-mark img { width: 100%; height: 100%; object-fit: contain; }
 .mpc-modal .mpc-help { margin: 8px 0 0; color: var(--rv-color-muted); font-size: 12px; line-height: 1.5; }
 
-@media (max-width: 767px) {
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-head { flex-direction: column; align-items: stretch; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-toolbar { flex-wrap: wrap; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-toolbar .jobs-reference-toolbar-actions { flex-wrap: wrap; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-result-head { flex-wrap: wrap; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-result-head > .mpc-result-meta { flex-basis: 100%; white-space: normal; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table-scroll { overflow: visible; background: none; border: 0; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table { min-width: 0; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table thead { display: none; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table tbody { display: grid; gap: 8px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; padding: 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table td { height: auto; padding: 0; border: 0; white-space: normal; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-note,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-empty { grid-column: 1 / -1; max-width: none; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-pick { grid-column: 1 / -1; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table td[data-label]::before { content: attr(data-label); display: block; color: var(--rv-color-muted); font-size: 11px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table .is-num { text-align: left; }
-  /* A phone shows the note as a line of the row's card instead of a row under it. */
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table td.mpc-note:not(:empty) { display: block; }
-}
-
-/* Grouped result (owner, 2 Dec 2026): a model header, inside it one framed block per colour (a bar and, when open, its
-   sizes), with a gap between the blocks. The header totals sit under the Panel / Pazaryeri / Fark columns. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped { --mpc-frame: var(--rv-color-border-strong, var(--rv-color-border)); --mpc-line: var(--rv-color-border); --mpc-model-head: color-mix(in srgb, var(--rv-color-ink) 9%, var(--rv-color-surface)); --mpc-model-body: color-mix(in srgb, var(--rv-color-ink) 4%, var(--rv-color-surface)); border-collapse: separate; border-spacing: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-table-scroll { padding: 8px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped th.mpc-gutter,
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-gutter { width: 12px; min-width: 12px; padding: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-gutter { height: auto; background: var(--mpc-model-body); border: 0; }
-/* The model header */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head { cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head td { height: 48px; padding: 0 10px; background: var(--mpc-model-head); border: 0; border-radius: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head td.mpc-head-main { padding: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head td:first-child { border-radius: 12px 0 0 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head td:last-child { border-radius: 0 12px 12px 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head td:only-child { border-radius: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tbody.is-open tr.mpc-model-head td:first-child { border-bottom-left-radius: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tbody.is-open tr.mpc-model-head td:last-child { border-bottom-right-radius: 0; }
-/* The open model's body: its own tone, 12 px in on the sides, 12 px under the last block; blocks 8 px apart. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-spacer td { height: 8px; padding: 0; background: var(--mpc-model-body); border: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head + tr.mpc-spacer td { height: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-spacer.is-end td { height: 12px; border-radius: 0 0 12px 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-gap td { height: 6px; padding: 0; background: none; border: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tbody.mpc-model:last-of-type tr.mpc-model-gap { display: none; }
-/* A colour block: head bar, sizes and the frame around them (the edge cells carry the left and right lines). */
-/* What shows outside a rounded corner is the open model's body tone (the tr behind the cells), never the table's dark
-   surface: the cells paint their own tone only inside their radius. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block { background: var(--mpc-model-body); }
-/* The result badge stays in its cell: long texts wrap to two lines (the row grows a little). */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped .mpc-pill { box-sizing: border-box; max-width: 100%; height: auto; min-height: 24px; padding: 2px 10px; line-height: 1.25; white-space: normal; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block td:not(.mpc-gutter) { background: var(--rv-color-surface); border-top: 1px solid var(--mpc-line); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-first td:not(.mpc-gutter) { border-top-color: var(--mpc-frame); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-last td:not(.mpc-gutter) { border-bottom: 1px solid var(--mpc-frame); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block td.mpc-edge-l { border-left: 1px solid var(--mpc-frame); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block td.mpc-edge-r { border-right: 1px solid var(--mpc-frame); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-first td.mpc-edge-l { border-top-left-radius: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-first td.mpc-edge-r { border-top-right-radius: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-last td.mpc-edge-l { border-bottom-left-radius: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.is-last td.mpc-edge-r { border-bottom-right-radius: 12px; }
-/* The colour bar: 44 px, the raised surface, name and counters on the left, totals in the number columns. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head td:not(.mpc-gutter) { height: 44px; padding: 0 10px; background: var(--rv-color-surface-raised); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head td.mpc-edge-l { padding: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head.is-level { cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head.is-level:hover td:not(.mpc-gutter) { background: color-mix(in srgb, var(--rv-color-ink) 5%, var(--rv-color-surface-raised)); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head.is-first.is-last td:not(.mpc-gutter) { border-bottom: 1px solid var(--mpc-frame); }
-/* The sizes: 40 px rows, thin lines between them, the block's edge under the last one. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-row td:not(.mpc-gutter) { height: 40px; padding: 4px 10px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-row.mpc-block:hover td:not(.mpc-gutter) { background: var(--rv-hover, var(--rv-color-surface-soft)); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-row.is-danger td.mpc-pick { box-shadow: inset 3px 0 0 var(--rv-color-danger); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-variant strong { display: block; font-weight: 500; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-variant small { line-height: 1.2; }
-/* Toggle, names, counters, totals */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-toggle { display: flex; align-items: center; justify-content: flex-start; gap: 10px 14px; box-sizing: border-box; width: 100%; min-height: 48px; height: 100%; padding: 0 10px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 0; box-shadow: none; font: inherit; font-size: 13px; text-align: left; text-transform: none; cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-toggle:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-colour-toggle { min-height: 44px; padding: 0 10px; }
-.app-shell.stitch-shell main .jobs-reference-page div.mpc-colour-toggle { cursor: default; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-model-name { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-model-name strong { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-model-title { min-width: 0; max-width: 420px; overflow: hidden; color: var(--rv-color-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-model-name small,
-.app-shell.stitch-shell main .jobs-reference-page .mpc-colour-name small { display: inline; color: var(--rv-color-muted); font-size: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-model-name em { padding: 0 6px; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 11px; font-style: normal; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-colour-name { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-colour-name strong { font-size: 14px; font-weight: 700; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-counts { display: inline-flex; flex-wrap: nowrap; gap: 0 10px; color: var(--rv-color-muted); font-size: 12px; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-counts b { color: var(--rv-color-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-counts .is-danger b { color: var(--rv-color-danger); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-counts .is-warning b { color: var(--rv-color-warning); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-picked { color: var(--rv-color-primary); font-size: 12px; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-totals { display: none; color: var(--rv-color-muted); font-size: 12px; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-totals b { color: var(--rv-color-ink); font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-total-cell { color: var(--rv-color-ink); font-weight: 700; font-variant-numeric: tabular-nums; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-total-cell.is-muted { color: var(--rv-color-muted); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-count { color: var(--rv-color-muted); font-size: 12px; }
-
-/* Fixed columns (owner, 2 Dec 2026): the table fits its container; a long product name is cut in its own cell and the
-   differing-field chips wrap instead of being cut. Gutter 12, Seç 36, numbers 90 / 130 / 60, the rest in shares. */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped { table-layout: fixed; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-gutter { width: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-pick { width: 36px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-variant { width: 14%; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-code { width: 15%; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-result { width: 18%; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-stock { width: 90px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-stock-mp { width: 130px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped col.mpc-col-diff { width: 60px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-head-main,
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head td.mpc-edge-l { overflow: hidden; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped .mpc-toggle > :is(.mpc-counts, .mpc-picked, svg) { flex-shrink: 0; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-colour-name small { min-width: 0; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped .mpc-toggle > :is(.mpc-model-name, .mpc-colour-name) { flex: 0 1 auto; overflow: hidden; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-fields { min-width: 0; padding-top: 4px; padding-bottom: 4px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-pick { padding-right: 0; }
-/* The marketplace's note about a row: small and faint in the Farklı Alanlar cell (the row stays 40 px). */
-.app-shell.stitch-shell main .jobs-reference-page .mpc-row-note { display: block; color: var(--rv-color-muted); font-size: 11.5px; line-height: 1.3; opacity: 0.85; white-space: normal; }
-
-@media (max-width: 767px) {
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped { table-layout: auto; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped colgroup,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-row-note { display: none; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-table-scroll { padding: 0; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-row.mpc-block { background: var(--rv-color-surface); }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tbody { display: grid; gap: 8px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-spacer,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-gap,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-gutter,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-total-cell,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped td.mpc-col-fill { display: none; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head { display: block; padding: 0; background: none; border: 0; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head td.mpc-head-main,
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head td.mpc-edge-l { display: block; border-radius: 12px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-block.mpc-block.mpc-block td:not(.mpc-gutter) { height: auto; padding: 0; background: none; border: 0; border-radius: 0; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-colour-head.mpc-block.mpc-block td.mpc-edge-l { background: var(--rv-color-surface-raised); border-radius: 12px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-row td:not(.mpc-gutter) { height: auto; padding: 0; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-model-head td.mpc-head-main { background: var(--mpc-model-head); }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-toggle { flex-wrap: wrap; justify-content: flex-start; height: auto; padding: 8px 10px; border-radius: 12px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-toggle .mpc-totals { display: inline; margin-left: 0; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-row.is-danger td.mpc-pick { box-shadow: none; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-grouped tr.mpc-row.is-danger { box-shadow: inset 3px 0 0 var(--rv-color-danger); }
-}
-
 /* Page heading action (İşlem Takibi › Pazaryeri Karşılaştırması): the primary action at the top right, 36 px, like the other pages. */
 .jobs-reference-heading-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { height: 36px; min-height: 0; white-space: nowrap; }
 @media (max-width: 767px) { .jobs-reference-heading-actions { width: 100%; } .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { flex: 1 1 auto; justify-content: center; } }
+
