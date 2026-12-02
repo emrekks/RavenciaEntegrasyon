@@ -7,10 +7,10 @@ namespace MarketplaceHub.Application;
 // rows the "Yeni Sipariş" notices use (ops.panel_notifications, UserId null, server key "job-alert:", listed for the
 // bell by GET /notifications/new-orders). Raised for: a job that ended DEAD (its tries used up), a job that went to
 // MANUAL_REVIEW, and a job BLOCKED for more than a day. One notification per (connection, job type, error code) and
-// Istanbul day: ten dead order reads of one store with the same cause are one bell entry. Never raised: a job whose own
-// retry later succeeded (it ends SUCCEEDED, not DEAD), a job stopped because a newer one replaced it (any *SUPERSEDED*
-// code) and a write blocked before anything was sent (the connection off, writes switched off: the owner's choice).
-// No e-mail, no sound.
+// Istanbul day: ten dead order reads of one store with the same cause are one bell entry. Raised only for a job the
+// problem counters count (OpenJobFailures, scan 2 Dec 2026 WA-2): never for a job whose own retry later succeeded (it
+// ends SUCCEEDED, not DEAD), a block of the owner's settings (writes or the connection switched off), a write a newer
+// job replaced, a seen job or one a later success of the same target recovered from. No e-mail, no sound.
 public static class JobFailureAlertPolicy
 {
     public const string KeyPrefix = "job-alert:";

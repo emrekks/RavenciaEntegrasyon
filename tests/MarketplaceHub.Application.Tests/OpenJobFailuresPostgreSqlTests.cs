@@ -139,6 +139,30 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
         finally { await CleanupAsync(tenantId); }
     }
 
+    // WA-2 (scan 2 Dec 2026): the bell and the counters skip the same blocks (the owner's settings, a write a newer job
+    // replaced) and count the same real ones (the connection gone, out of scope or missing, an invalid payload).
+    [PostgreSqlFact]
+    public async Task The_bell_and_the_counters_skip_and_count_the_same_block_codes()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenantId = Guid.CreateVersion7();
+        var hb = Connection(tenantId, "HEPSIBURADA");
+        IntegrationJob Blocked(string code) => Job(hb, MarketplaceJobTypes.ShipmentAction, JobStatus.Blocked, now.AddHours(-25), code);
+        var setting = new[] { Blocked("EXTERNAL_WRITE_POLICY_DISABLED"), Blocked("HEPSIBURADA_WRITE_CAPABILITY_EVIDENCE_REQUIRED"), Blocked("PAZARAMA_EXTERNAL_WRITES_DISABLED"), Blocked("CONNECTION_INACTIVE"), Blocked("PRODUCT_UPDATE_SUPERSEDED"), Blocked("PRICE_INVENTORY_SUPERSEDED") };
+        var real = new[] { Blocked("CONNECTION_NOT_FOUND"), Blocked("CONNECTION_OUT_OF_SCOPE"), Blocked("CONNECTION_REQUIRED"), Blocked("STOCK_PROJECTION_PAYLOAD_INVALID"), Blocked("PRODUCT_PUBLICATION_SUPERSEDED") };
+        await SeedAsync(now, tenantId, [hb], [.. setting, .. real]);
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var counted = await OpenJobFailures.Query(db, tenantId).Select(x => x.Id).ToListAsync();
+            await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None);
+            var alerted = await db.PanelNotifications.Where(x => x.TenantId == tenantId && x.Href != null).Select(x => x.Href!).ToListAsync();
+            Assert.Equal(real.Select(x => x.Id).Order(), counted.Order());
+            Assert.Equal(real.Select(x => JobFailureAlertPolicy.Href(x.Id)).Order(), alerted.Order());
+        }
+        finally { await CleanupAsync(tenantId); }
+    }
+
     private async Task<(PriceStockConnectionMonitorView Row, List<Guid> Failed, List<Guid> Reviews)> MonitorAsync(Guid tenantId, Guid connectionId, DateTimeOffset now)
     {
         await using var db = fixture.CreateContext();
