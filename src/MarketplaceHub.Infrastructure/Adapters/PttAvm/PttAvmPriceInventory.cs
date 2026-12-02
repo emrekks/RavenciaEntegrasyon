@@ -15,8 +15,33 @@ namespace MarketplaceHub.Infrastructure.Adapters.PttAvm;
 // minutes. Every send passes the adapter's write gate, so nothing leaves while external writes are off. Variants of
 // a product are keyed by their attributes on PTT AVM's side: a product with variants goes by its barcode (the model
 // code) with each variant's colour/size, stock and price difference in Variants.
-public sealed partial class PttAvmHttpClient : IInventoryPricePort
+public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProductStockPort
 {
+    // The check after a stock-only send of some variants (PttAvmPartialVariantPolicy): the product's own stock
+    // (StokKontrolListesi by barcode, Miktar: "Ürünün stok bilgisini içerir") and the entries GetProductsWithVariants lists
+    // for it, read fresh. Live (2 Dec 2026) those entries are the model's colour and size values with no stock of their
+    // own, so a variant's stock cannot be read; the product's stock and the list of entries can.
+    public async Task<AdapterResult<PttAvmProductStockRead>> ReadProductStockAsync(AdapterContext context, string productBarcode, CancellationToken cancellationToken)
+    {
+        var load = await authentication.LoadAsync(context.TenantId, context.ConnectionId, cancellationToken);
+        if (load.Account is null) return CredentialFailure<PttAvmProductStockRead>(load);
+        var code = productBarcode.Trim();
+        var list = await SendSoapAsync(load.Account, StockList, StockListParameters(load.Account.Connection.ExternalStoreId, 0, code), cancellationToken);
+        if (!list.IsSuccess) return AdapterResult<PttAvmProductStockRead>.Failure(list.Error!, list.RateLimit);
+        var row = ContractItems(list.Value!, "StokKontrolDetay").FirstOrDefault(x => string.Equals(ContractValue(x, "Barkod"), code, StringComparison.OrdinalIgnoreCase));
+        if (row is null)
+            return Failure<PttAvmProductStockRead>(AdapterErrorClass.ContractViolation, "PTTAVM_PRODUCT_NOT_LISTED", $"PttAVM ürün listesi {code} barkodlu ürünü döndürmedi.", HttpStatusCode.BadGateway);
+        var variants = await VariantListAsync(load.Account, refresh: true, cancellationToken);
+        if (!variants.IsSuccess) return AdapterResult<PttAvmProductStockRead>.Failure(variants.Error!, variants.RateLimit);
+        var entries = (variants.Value!.GetValueOrDefault(code) ?? [])
+            .SelectMany(PttAvmVariantMapper.Read)
+            .Select(read => read.Barcode ?? (read.VariantId is { } id ? PttAvmVariantMapper.ModelVariantId(code, id) : null))
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return AdapterResult<PttAvmProductStockRead>.Success(new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), entries), variants.RateLimit ?? list.RateLimit);
+    }
+
     internal const string StockPriceUpdate = "UpdateProductsStockPrice";
     internal const string ProductsTracking = "GetProductsTrackingResult";
     internal const string RequestsNamespace = "http://schemas.datacontract.org/2004/07/ePttAVMService.Model.Requests";
@@ -77,15 +102,17 @@ public static class PttAvmPriceInventoryRules
 
     // A product with variants carries no stock of its own: PTT AVM sets it to the sum of the variants it holds. Each
     // variant is named by its colour and size (Definition "Renk"/"Beden"), and its Price is the VAT-inclusive
-    // difference from the product's price.
-    public sealed record Item(string Barcode, decimal PriceWithVat, decimal? VatRate, int? Quantity, IReadOnlyList<VariantItem>? Variants = null)
+    // difference from the product's price. A stock-only send of some variants (PriceWithVat null) carries no price at all,
+    // neither the product's nor a variant's: the WSDL leaves both optional (minOccurs 0) and the docs ask for the changed
+    // variants and fields only, so PTT AVM keeps the product price and every difference it holds.
+    public sealed record Item(string Barcode, decimal? PriceWithVat, decimal? VatRate, int? Quantity, IReadOnlyList<VariantItem>? Variants = null)
     {
         public bool Equals(Item? other) => other is not null && Barcode == other.Barcode && PriceWithVat == other.PriceWithVat && VatRate == other.VatRate && Quantity == other.Quantity
             && (Variants ?? []).SequenceEqual(other.Variants ?? []);
         public override int GetHashCode() => HashCode.Combine(Barcode, PriceWithVat, VatRate, Quantity);
     }
 
-    public sealed record VariantItem(IReadOnlyList<VariantAttribute> Attributes, int Quantity, decimal Price)
+    public sealed record VariantItem(IReadOnlyList<VariantAttribute> Attributes, int Quantity, decimal? Price)
     {
         public bool Equals(VariantItem? other) => other is not null && Quantity == other.Quantity && Price == other.Price && Attributes.SequenceEqual(other.Attributes);
         public override int GetHashCode() => HashCode.Combine(Quantity, Price, Attributes.Count);
@@ -112,7 +139,8 @@ public static class PttAvmPriceInventoryRules
         var list = new JsonArray();
         foreach (var item in items)
         {
-            var entry = new JsonObject { ["barcode"] = item.Barcode, ["priceWithVat"] = Price(item.PriceWithVat) };
+            var entry = new JsonObject { ["barcode"] = item.Barcode };
+            if (item.PriceWithVat is { } price) entry["priceWithVat"] = Price(price);
             if (VatRate(item.VatRate) is { } rate) entry["vatRate"] = rate;
             if (item.Quantity is { } quantity) entry["quantity"] = quantity;
             if (item.Variants is { Count: > 0 } variants)
@@ -122,7 +150,9 @@ public static class PttAvmPriceInventoryRules
                 {
                     var attributes = new JsonArray();
                     foreach (var attribute in variant.Attributes) attributes.Add(new JsonObject { ["definition"] = attribute.Definition, ["value"] = attribute.Value });
-                    variantList.Add(new JsonObject { ["attributes"] = attributes, ["quantity"] = variant.Quantity, ["price"] = Price(variant.Price) });
+                    var variantEntry = new JsonObject { ["attributes"] = attributes, ["quantity"] = variant.Quantity };
+                    if (variant.Price is { } difference) variantEntry["price"] = Price(difference);
+                    variantList.Add(variantEntry);
                 }
                 entry["variants"] = variantList;
             }
@@ -148,11 +178,14 @@ public static class PttAvmPriceInventoryRules
                 var hasVariants = entry.TryGetProperty("variants", out var variantValue);
                 var variants = hasVariants && variantValue.ValueKind == JsonValueKind.Array ? Variants(variantValue) : null;
                 // PTT AVM refuses a price of 1 or less; a product without variants carries its stock, one with variants does not.
-                if (string.IsNullOrEmpty(barcode) || barcode.Length > MaxBarcodeLength || price is not > 1 || vat is not null && VatRate(vat) is null) return null;
+                // A stock-only send of a product's variants carries no price and no VAT rate anywhere.
+                var stockOnly = price is null && variants is not null;
+                if (string.IsNullOrEmpty(barcode) || barcode.Length > MaxBarcodeLength || vat is not null && VatRate(vat) is null) return null;
+                if (stockOnly ? vat is not null || variants!.Any(x => x.Price is not null) : price is not > 1 || variants is not null && variants.Any(x => x.Price is null)) return null;
                 if (hasVariants && variants is null) return null;
                 if (variants is null ? quantity is not (>= 0 and <= MaxQuantity) : quantity is not null) return null;
-                if (variants is not null && (variants.Sum(x => x.Quantity) > MaxQuantity || variants.Any(x => price.Value + x.Price <= 1))) return null;
-                items.Add(new(barcode, Price(price.Value), vat, quantity, variants));
+                if (variants is not null && (variants.Sum(x => x.Quantity) > MaxQuantity || !stockOnly && variants.Any(x => price!.Value + x.Price!.Value <= 1))) return null;
+                items.Add(new(barcode, price is { } value ? Price(value) : null, vat, quantity, variants));
             }
             return items.Count is > 0 and <= MaxItemsPerRequest && items.Select(x => x.Barcode).Distinct(StringComparer.OrdinalIgnoreCase).Count() == items.Count ? items : null;
         }
@@ -175,8 +208,9 @@ public static class PttAvmPriceInventoryRules
             }
             var quantity = RemoteJson.Int32(entry, "quantity");
             var price = RemoteJson.NumberDecimal(entry, "price");
-            if (attributes.Count == 0 || quantity is not (>= 0 and <= MaxQuantity) || price is null) return null;
-            variants.Add(new(attributes, quantity.Value, Price(price.Value)));
+            // A variant without "price" is a stock-only entry; Items checks that the whole product goes so.
+            if (attributes.Count == 0 || quantity is not (>= 0 and <= MaxQuantity) || entry.TryGetProperty("price", out _) && price is null) return null;
+            variants.Add(new(attributes, quantity.Value, price is { } difference ? Price(difference) : null));
         }
         var keys = variants.Select(x => string.Join("|", x.Attributes.Select(a => $"{a.Definition}={a.Value}".ToUpperInvariant()))).ToList();
         return variants.Count is > 0 and <= MaxVariantsPerProduct && keys.Distinct(StringComparer.Ordinal).Count() == keys.Count ? variants : null;
@@ -191,7 +225,8 @@ public static class PttAvmPriceInventoryRules
         {
             xml.Append($"""<ept:ProductStockPriceRequest xmlns:ept="{PttAvmHttpClient.RequestsNamespace}">""");
             xml.Append("<ept:Barcode>").Append(SecurityElement.Escape(item.Barcode)).Append("</ept:Barcode>");
-            xml.Append("<ept:PriceWithVAT>").Append(item.PriceWithVat.ToString("0.00", CultureInfo.InvariantCulture)).Append("</ept:PriceWithVAT>");
+            // Left out on a stock-only variant send (minOccurs 0), as is each variant's Price.
+            if (item.PriceWithVat is { } price) xml.Append("<ept:PriceWithVAT>").Append(price.ToString("0.00", CultureInfo.InvariantCulture)).Append("</ept:PriceWithVAT>");
             if (item.Quantity is { } quantity) xml.Append("<ept:Quantity>").Append(quantity.ToString(CultureInfo.InvariantCulture)).Append("</ept:Quantity>");
             if (item.VatRate is { } rate) xml.Append("<ept:VATRate>").Append(rate.ToString("0", CultureInfo.InvariantCulture)).Append("</ept:VATRate>");
             if (item.Variants is { Count: > 0 } variants)
@@ -203,7 +238,7 @@ public static class PttAvmPriceInventoryRules
                     foreach (var attribute in variant.Attributes)
                         xml.Append("<ept:Attribute><ept:Definition>").Append(SecurityElement.Escape(attribute.Definition)).Append("</ept:Definition><ept:Value>").Append(SecurityElement.Escape(attribute.Value)).Append("</ept:Value></ept:Attribute>");
                     xml.Append("</ept:Attributes>");
-                    xml.Append("<ept:Price>").Append(variant.Price.ToString("0.00", CultureInfo.InvariantCulture)).Append("</ept:Price>");
+                    if (variant.Price is { } difference) xml.Append("<ept:Price>").Append(difference.ToString("0.00", CultureInfo.InvariantCulture)).Append("</ept:Price>");
                     xml.Append("<ept:Quantity>").Append(variant.Quantity.ToString(CultureInfo.InvariantCulture)).Append("</ept:Quantity>");
                     xml.Append("</ept:Variant>");
                 }

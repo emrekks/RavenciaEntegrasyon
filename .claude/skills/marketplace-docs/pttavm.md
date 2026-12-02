@@ -69,6 +69,22 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   differing sizes), because the publication refused differing prices before.
 - A model with variants is one product under its model code; the family goes whole and the adapter adds only the
   variants the product lacks (`PttAvmVariants`), so a new colour is a new variant of that product.
+- Price/stock of some variants only (owner, 2 Dec 2026; `PttAvmPartialVariantPolicy`): Fiyat Stok Güncelle says "yalnızca
+  güncellenmesi gereken varyant gönderilmelidir", "Varyantlar için güncelleme gerekmiyorsa, bunları göndermeye gerek
+  yoktur. Hiçbir varyant gönderilmezse, ürünün hiçbir varyantı silinmeyecektir!" and that fields other than the changed
+  ones need not be sent (`pttavm-api-son.md:1236,1262`). The WSDL (`service.svc?singleWsdl`, read 2 Dec 2026) has every
+  `ProductStockPriceRequest` field and `Variant.Price`/`Quantity` as `minOccurs="0" nillable="true"`. Open in the docs:
+  whether "Varyantların toplam stoğu ana ürünün stoğu olarak ayarlanacaktır" sums the variants sent or all of them. So an
+  automatic stock send (order, stock edit, catch-up scan) of a product whose every variant PTT AVM last confirmed at the
+  price in force under the same code carries only the changed variants as `Barcode` + `Variants{Attributes, Quantity}`,
+  no PriceWithVAT/VATRate/Price; a price change, a panel send, a resend and Tam Uzlaştırma go whole. The first 20 such
+  sends (then every 50th) read the product before and after (StokKontrolListesi `Miktar` + GetProductsWithVariants
+  entries): an entry gone, or `Miktar` ≠ the panel's family total where PTT AVM held the panel's stock before, sends the
+  family whole and turns partial sends off for the connection for good (sync cursor `PTTAVM_PARTIAL_VARIANT_STATE`,
+  `LastErrorAt`; job MANUAL_REVIEW `PTTAVM_PARTIAL_VARIANT_UNSAFE`); a failed read or a pre-send difference sends the
+  family whole and keeps the mark (`PTTAVM_PARTIAL_VARIANT_UNVERIFIED`). A variant's own stock is not readable: live
+  (2 Dec 2026) GetProductsWithVariants lists a model's colour and size values as entries with Quantity 0
+  (`MarketplaceComparisonJob`), so the check is at product level.
 - No return service: returns come from "iade" lines, already completed; return actions are refused. RETURN_SYNC reads
   the last 2 days, the whole 3 months every 6 h (PttAvmReturnReadPolicy). A read answered with an unexplained fault
   ("Bilinmeyen bir hata oluştu") is retried (PTTAVM_REMOTE_FAULT); on a write (SaveInvoince, UpdateProductsStockPrice,

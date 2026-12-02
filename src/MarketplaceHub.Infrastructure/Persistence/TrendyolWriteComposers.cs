@@ -31,6 +31,8 @@ internal sealed record PriceInventoryDraft(string PayloadHash, string PayloadJso
     // Automatic sends only: offers left out because their values cannot be sent (price 0, another currency, a code the
     // marketplace cannot take). Each is reported as an issue instead of holding back every other offer of the batch.
     public IReadOnlyList<InvalidPriceInventoryOffer> InvalidOffers { get; init; } = [];
+    // PTT AVM: the products carried with only their changed variants (PttAvmPartialVariantPolicy); null when none.
+    public IReadOnlyList<PttAvmPartialProduct>? PttAvmPartial { get; init; }
 }
 
 internal sealed record InvalidPriceInventoryOffer(Guid VariantId, string Sku, string Code, string Message);
@@ -796,10 +798,16 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // has no separate list price. A product without variants goes by its own code with its stock. A product with
     // variants goes by its PTT AVM barcode (the model code the mapping keeps on the product link) with the variants
     // that changed, each named by its colour and size: the product price is the lowest variant price and each variant
-    // carries its difference. PTT AVM keeps the difference of a variant not sent, so when any price of the product
-    // changed every variant goes, and a stock-only change sends just the changed variants.
+    // carries its difference, so a send carrying prices carries every variant (a variant left out could be repriced).
+    // Owner, 2 Dec 2026: an automatic stock send (an order, a stock edit, the catch-up scan) of a product whose every variant
+    // PTT AVM last confirmed at the price in force under the same code carries only the variants whose stock changed,
+    // without any price (PttAvmPartialVariantPolicy); a send from the panel, a resend, a full reconciliation and any price
+    // change go whole, as does every send of a connection whose partial sends were found unsafe.
     private async Task<ServiceResult<PriceInventoryDraft>> BuildPttAvmAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId, Guid? productId, bool variantScoped, bool automatic, List<InvalidPriceInventoryOffer> invalid, Guid[]? resend, bool resendRideAlong)
     {
+        var partialAllowed = automatic && resend is null && !await db.SyncCursors.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == PttAvmPartialVariantPolicy.StateResource && x.LastErrorAt != null, cancellationToken);
+        var partialProducts = new List<PttAvmPartialProduct>();
         // One variant is priced against its whole product, so a single-variant send reads the product's offers.
         if (variantId is { } onlyVariant)
         {
@@ -900,7 +908,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                     continue;
                 }
             }
-            var priced = new List<(PriceInventoryPushLine Line, decimal? VatRate, bool PriceChanged, bool Changed, string? OptionSignature)>();
+            var priced = new List<(PriceInventoryPushLine Line, decimal? VatRate, bool PriceChanged, bool Changed, string? OptionSignature, bool PriceConfirmed, decimal? LastSentQuantity)>();
             // An automatic send leaves a product with an offer it cannot send out whole: its variants are priced
             // against each other, so a product sent without one of them would carry wrong differences.
             var productRefused = false;
@@ -934,7 +942,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 // UpdateProductsStockPrice takes no stock without a price (PriceWithVAT is required). Owner rule of 18 Nov
                 // 2026: the price in force goes with every stock change, not the price PTT AVM last confirmed (which may have
                 // been changed by hand there); the panel is the source.
-                priced.Add((new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock), vatRate, priceChanged, changed, row.Variant.OptionSignature));
+                // PTT AVM last confirmed this code at the price in force: a stock-only send leaves that price as it is.
+                var sameCode = string.Equals(row.Offer.LastSentCode, code, StringComparison.Ordinal);
+                var priceConfirmed = sameCode && row.Offer.LastSentSalePrice == salePrice;
+                priced.Add((new(row.Variant.Id, row.Offer.Id, code, quantity, salePrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, SafetyStock: row.Offer.SafetyStock), vatRate, priceChanged, changed, row.Variant.OptionSignature, priceConfirmed, sameCode ? row.Offer.LastSentQuantity : null));
             }
             // A resend names why a variant it selected did not go: a sibling of the same PTT AVM product could not be sent.
             if (productRefused && resend is not null)
@@ -960,10 +971,19 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 var basePrice = priced.Min(x => x.Line.SalePrice);
                 var variants = new List<PttAvmPriceInventoryRules.VariantItem>();
                 string Sku(PriceInventoryPushLine line) => group.First(row => row.Offer.Id == line.OfferId).Variant.Sku;
-                // Every variant of the product goes with its price in force: PTT AVM keeps a variant's price as a difference to
-                // the product price, and the product price is the lowest price sent, so a variant left out could be repriced.
+                // Owner, 2 Dec 2026: a stock-only change of a product whose every price PTT AVM already holds carries the changed
+                // variants alone, without prices (PttAvmPartialVariantPolicy).
+                var partial = partialAllowed && priced.Any(x => !x.Changed) && priced.All(x => !x.PriceChanged && x.PriceConfirmed);
+                var familyCount = 0; var familyQuantity = 0; var sentQuantity = 0; int? previousFamilyQuantity = 0;
+                var sentVariantIds = new List<Guid>();
+                // A send carrying prices carries every variant with its price in force: PTT AVM keeps a variant's price as a
+                // difference to the product price, and the product price is the lowest price sent, so a variant left out could
+                // be repriced.
                 foreach (var entry in priced)
                 {
+                    // Every variant of the family the panel knows counts in the total PTT AVM should hold after the send.
+                    familyQuantity += (int)entry.Line.Quantity;
+                    previousFamilyQuantity = entry.LastSentQuantity is { } last && previousFamilyQuantity is { } sum ? sum + (int)last : null;
                     var attributes = PttAvmVariantAttributes(entry.OptionSignature);
                     // PTT AVM names a variant only by its colour and size: one without either cannot go, and says so
                     // instead of staying unsent without a word on every dispatch.
@@ -972,27 +992,39 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                         if (Refuse(automatic, invalid, entry.Line.VariantId, Sku(entry.Line), "CHANNEL_OFFER_INVALID", PttAvmAttributesRefusal(Sku(entry.Line), productCode)) is { } refused) return refused;
                         continue;
                     }
-                    variants.Add(new(attributes, (int)entry.Line.Quantity, entry.Line.SalePrice - basePrice));
-                    lines.Add(entry.Line with { ExternalVariantId = productCode });
+                    familyCount++;
+                    if (partial && !entry.Changed) continue;
+                    variants.Add(new(attributes, (int)entry.Line.Quantity, partial ? null : entry.Line.SalePrice - basePrice));
+                    // A stock-only line: PTT AVM keeps the price it confirmed, so the line records no price.
+                    lines.Add(entry.Line with { ExternalVariantId = productCode, PriceOmitted = partial });
+                    sentVariantIds.Add(entry.Line.VariantId);
+                    sentQuantity += (int)entry.Line.Quantity;
                 }
                 if (variants.Count == 0) continue;
-                if (variants.Count > PttAvmPriceInventoryRules.MaxVariantsPerProduct || variants.Sum(x => x.Quantity) > PttAvmPriceInventoryRules.MaxQuantity)
+                // PTT AVM holds every variant of the product, so the limits count the whole family, sent or not.
+                var familyStock = priced.Where(x => PttAvmVariantAttributes(x.OptionSignature).Count > 0).Sum(x => (int)x.Line.Quantity);
+                if (familyCount > PttAvmPriceInventoryRules.MaxVariantsPerProduct || familyStock > PttAvmPriceInventoryRules.MaxQuantity)
                 {
-                    var reason = variants.Count > PttAvmPriceInventoryRules.MaxVariantsPerProduct
-                        ? $"PttAVM bir üründe en fazla {PttAvmPriceInventoryRules.MaxVariantsPerProduct} varyant tutar; {productCode} ürününde {variants.Count} varyant gönderilecekti."
-                        : $"PttAVM bir ürünün stoğunu varyantlarının toplamı olarak tutar ve en fazla {PttAvmPriceInventoryRules.MaxQuantity} kabul eder; {productCode} ürününün varyant stokları toplamı {variants.Sum(x => x.Quantity)}.";
+                    var reason = familyCount > PttAvmPriceInventoryRules.MaxVariantsPerProduct
+                        ? $"PttAVM bir üründe en fazla {PttAvmPriceInventoryRules.MaxVariantsPerProduct} varyant tutar; {productCode} ürününde {familyCount} varyant gönderilecekti."
+                        : $"PttAVM bir ürünün stoğunu varyantlarının toplamı olarak tutar ve en fazla {PttAvmPriceInventoryRules.MaxQuantity} kabul eder; {productCode} ürününün varyant stokları toplamı {familyStock}.";
                     foreach (var line in lines.Where(line => line.ExternalVariantId == productCode).ToList())
                         if (Refuse(automatic, invalid, line.VariantId, Sku(line), "CHANNEL_OFFER_INVALID", $"'{Sku(line)}': {reason} Fiyat ve stok gönderilmedi.") is { } refused) return refused;
                     lines.RemoveAll(line => line.ExternalVariantId == productCode);
                     continue;
                 }
-                items.Add(new(productCode, basePrice, priced[0].VatRate, null, variants));
+                if (partial)
+                {
+                    items.Add(new(productCode, null, null, null, variants));
+                    partialProducts.Add(new(productCode, sentVariantIds, sentQuantity, familyQuantity, previousFamilyQuantity));
+                }
+                else items.Add(new(productCode, basePrice, priced[0].VatRate, null, variants));
             }
             if (items.Count >= PttAvmPriceInventoryRules.MaxItemsPerRequest) break;
         }
         if (items.Count == 0) return NoChanges(missingInventory);
         var payload = PttAvmPriceInventoryRules.Payload(items);
-        return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory });
+        return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory, PttAvmPartial = partialProducts.Count > 0 ? partialProducts : null });
     }
 
 

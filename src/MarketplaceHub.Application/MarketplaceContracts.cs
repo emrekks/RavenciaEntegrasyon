@@ -734,7 +734,11 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // Of such a batch, the variants whose price is held (their stock-only line): a first-ever price in a scheduled run.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? PriceHeldVariantIds = null,
     // A scheduled full reconciliation batch: its prices are checked again against the confirmed ones when it is sent.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool GuardPrices = false);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool GuardPrices = false,
+    // PTT AVM (2 Dec 2026): the products the request carries with only their changed variants, and the check of one of
+    // them (what PTT AVM held before the send), PttAvmPartialVariantPolicy. Null on every other send.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PttAvmPartialProduct>? PttAvmPartial = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] PttAvmPartialCheck? PttAvmCheck = null);
 public sealed record BatchResult<T>(IReadOnlyList<T> Lines, string? ExternalOperationId, bool IsPartial);
 public sealed record OrderPollWindow(DateTimeOffset? ModifiedAfter, DateTimeOffset? ModifiedBefore, string? StoreFrontCode = null);
 // CancelledAt: when the marketplace says the line's cancelled quantity was cancelled; null when it does not say.

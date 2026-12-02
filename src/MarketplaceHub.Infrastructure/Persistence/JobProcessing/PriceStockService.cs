@@ -187,6 +187,13 @@ internal sealed partial class PriceStockService(
                 payload = payload with { PayloadHash = current.Value.PayloadHash, PayloadJson = current.Value.PayloadJson, Lines = current.Value.Lines };
                 job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
             }
+            // PTT AVM: the products this request carries with their changed variants alone, as built now, and (when due) what
+            // PTT AVM holds for the first of them before the request goes (PttAvmPartialVariantPolicy).
+            if (string.Equals(connection.PlatformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
+            {
+                payload = payload with { PttAvmPartial = current.Value.PttAvmPartial };
+                payload = await PreparePttAvmPartialCheckAsync(tenantId, connectionId, job, payload, correlationId, cancellationToken);
+            }
             // Price and stock are sent as absolute values (Shopify sets stock against the quantity it reads
             // first), and the payload is the current one (checked above). A send whose outcome is unknown,
             // for example cut off by a deploy, is therefore sent again instead of waiting for review.
@@ -289,6 +296,7 @@ internal sealed partial class PriceStockService(
         var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0;
         var unknownCodes = new Dictionary<Guid, string>();
         var confirmedCodes = new List<Guid>();
+        var succeededVariants = new HashSet<Guid>();
         // The connection's open refused-price marks (TrendyolPriceRefusal), read once for the whole answer.
         var refusedPrices = isTrendyol ? await TrendyolPriceRefusal.OpenIssuesAsync(db, tenantId, connectionId, cancellationToken) : [];
         foreach (var line in payload.Lines)
@@ -386,6 +394,7 @@ internal sealed partial class PriceStockService(
                 if (stockCurrent && !line.StockHeld) offer.LastStockProjectionVersion = line.ProjectionVersion;
                 PriceInventorySendPolicy.RecordSent(offer, line, payload.SubmittedAt ?? timeProvider.GetUtcNow());
                 offer.Version++; success++;
+                succeededVariants.Add(line.VariantId);
                 // Trendyol took a price for the row: a refused price it held back before (TrendyolPriceRefusal) is no
                 // longer the case, so the row goes with its price again. A stock-only line says nothing of the price.
                 if (isTrendyol && !line.PriceOmitted && refusedPrices.TryGetValue(line.VariantId, out var mark) && mark.Status != IssueStatus.Resolved
@@ -428,9 +437,16 @@ internal sealed partial class PriceStockService(
         // A code refused as unknown is looked up at the marketplace by itself: a well-formed answer without it breaks
         // the link at once, one with it heals the link, and anything else leaves the strikes above to decide.
         await QueueListingLookupsForRefusedCodes(tenantId, connectionId, unknownCodes.Keys.ToArray(), cancellationToken);
-        if (uncertain > 0) return UncertainLinesResult(uncertain, failed, payload.ExternalOperationId);
-        if (failed == 0) return NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success();
-        return success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+        // PTT AVM: a product sent with its changed variants alone is checked on PTT AVM when due (PttAvmPartialVariantPolicy).
+        var partialOutcome = isPttAvm ? await SettlePttAvmPartialAsync(tenantId, connectionId, job, payload, succeededVariants, correlationId, cancellationToken) : null;
+        var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
+            : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
+            : success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
+        // A partial send found unsafe is the job's outcome (İşlem Takibi and the bell name it); an unproven one adds its
+        // note to a plain success.
+        return partialOutcome is null ? result
+            : partialOutcome.Kind == JobCompletionKind.ManualReview || result.Succeeded && result.ErrorCode is null ? partialOutcome
+            : result;
     }
 
     // ADAPTOR-DIGER-1: the line answers of a send cut off part-way (ShopifyHttpClient.InterruptedPriceInventory).
@@ -672,7 +688,9 @@ internal sealed partial class PriceStockService(
 
     // One automatic PRICE_INVENTORY_SYNC job for a built draft (one variant's change or a reconcile batch). Offers the
     // build left out are reported; the offers it carries are fine again, so their offer issues close.
-    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken)
+    // resendVariantIds: a PTT AVM family sent whole again after a send of its changed variants alone was not proven
+    // (PttAvmPartialVariantPolicy); the job is rebuilt as a resend of those variants with the product's other cards.
+    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null)
     {
         foreach (var invalid in draft.InvalidOffers)
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
@@ -691,7 +709,8 @@ internal sealed partial class PriceStockService(
             existing.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(dedup, existing.Id); existing.Version++;
         }
         var id = Guid.CreateVersion7();
-        var jobPayload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, variantId, Automatic: true, Trigger: trigger));
+        var jobPayload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, variantId, Automatic: true, Trigger: trigger,
+            ResendVariantIds: resendVariantIds, ResendRideAlong: resendVariantIds is not null, PttAvmPartial: draft.PttAvmPartial));
         var writeDelay = await ExternalWriteDelaySecondsAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken);
         Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, jobPayload, dedup, correlationId, now.AddSeconds(writeDelay)) { Id = id, Priority = JobPriorityPolicy.For(MarketplaceJobTypes.PriceInventorySync, userInitiated: true), MaxAttempts = 10, CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
