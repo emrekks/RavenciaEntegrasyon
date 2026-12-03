@@ -121,7 +121,11 @@ export type IntegrationHealth = ReturnType<typeof useIntegrationHealth>
 export function attentionSummary(health: IntegrationHealth['health'], counts: ProblemCounts | undefined) {
   if (!counts) return null
   const open = new Map(counts.connections.map(item => [item.connectionId, item.open]))
-  const marked = health.filter(item => item.attention && !(open.get(item.row.connectionId) ?? 0)).map(item => item.row.connectionId)
+  const seen = new Map(counts.connections.map(item => [item.connectionId, item.seen]))
+  // A store whose problems were all marked "Görüldü" keeps only its credential and webhook signals: a late or failing flow
+  // there is the seen problem itself (a failing read keeps its flow late), so it never stands for a new topic (review 3 Dec 2026).
+  const flagged = (item: IntegrationHealth['health'][number]) => Boolean(item.auth) || item.webhook.tone === 'bad' || item.webhook.tone === 'warn' || (item.attention && !(seen.get(item.row.connectionId) ?? 0))
+  const marked = health.filter(item => flagged(item) && !(open.get(item.row.connectionId) ?? 0)).map(item => item.row.connectionId)
   const stores = new Set([...counts.connections.filter(item => item.open > 0).map(item => item.connectionId), ...marked])
   const names = health.filter(item => stores.has(item.row.connectionId)).map(item => item.row.displayName)
   return { topics: counts.open + marked.length, stores: stores.size, names }

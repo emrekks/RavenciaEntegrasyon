@@ -23,9 +23,14 @@ public static class OperationalProblems
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")));
     }
 
+    // An invoice job's failure or review is not a problem here (owner: invoice reviews stay out of the problem counter): the
+    // Faturalar screen counts the invoice itself (InvoiceProblemNoticePolicy.Classify), so it is never counted twice.
+    private static readonly string[] InvoiceJobTypes = OperationalIssueResolveRules.InvoiceJobTypes;
+
     public static IQueryable<OperationalIssue> Records(AppDbContext db, Guid tenantId) =>
         db.OperationalIssues.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Kind != null && Kinds.Contains(x.Kind)
+                && !((x.Kind == OperationalIssueKinds.JobFailed || x.Kind == OperationalIssueKinds.JobPartial) && x.Subject != null && InvoiceJobTypes.Contains(x.Subject))
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")));
 
     // The rows the counters count: open and unseen.

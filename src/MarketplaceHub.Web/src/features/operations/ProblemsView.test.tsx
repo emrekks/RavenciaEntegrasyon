@@ -107,11 +107,15 @@ describe('one problem count', () => {
     expect(statusExtras({ ...row, connectionId: 'ty' }, connectionProblems(data, 'ty')).problem?.text).toBe('1 görüldü')
     // The pill and Sorunlu Bağlantı (review 3 Dec 2026): unseen problems plus the stores the matrix marks without a problem
     // of their own, nothing counted twice; "Her şey yolunda" only when both are zero.
-    const health = (id: string, attention: boolean) => ({ row: { connectionId: id, displayName: id.toUpperCase() }, attention }) as Parameters<typeof attentionSummary>[0][number]
+    const health = (id: string, attention: boolean, signals: { auth?: unknown; webhook?: 'bad' | 'ok' } = {}) => ({ row: { connectionId: id, displayName: id.toUpperCase() }, attention, auth: signals.auth ?? null, webhook: { tone: signals.webhook ?? 'ok' } }) as unknown as Parameters<typeof attentionSummary>[0][number]
     expect(attentionSummary([health('hb', true), health('ty', false), health('n11', true)], data)).toEqual({ topics: 7, stores: 2, names: ['HB', 'N11'] })
     expect(attentionSummary([health('ty', false)], { open: 0, seen: 0, history: 0, connections: [] })).toEqual({ topics: 0, stores: 0, names: [] })
     expect(attentionSummary([health('ty', true)], { open: 0, seen: 0, history: 0, connections: [] })).toMatchObject({ topics: 1, stores: 1 })
     expect(attentionSummary([], undefined)).toBeNull()
+    // A store whose problems were all seen: a late or failing flow is that seen problem (no topic); its webhook signal still is.
+    const allSeen: ProblemCounts = { open: 0, seen: 2, history: 0, connections: [{ connectionId: 'ty', open: 0, seen: 2 }] }
+    expect(attentionSummary([health('ty', true)], allSeen)).toMatchObject({ topics: 0, stores: 0 })
+    expect(attentionSummary([health('ty', true, { webhook: 'bad' })], allSeen)).toMatchObject({ topics: 1, stores: 1 })
     expect(connectionProblems(undefined, 'hb')).toBeNull()
     expect(connectionProblems(data, 'other')).toEqual({ open: 0, seen: 0 })
   })

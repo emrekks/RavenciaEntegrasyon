@@ -342,6 +342,9 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             if (issue.Summary != summary) issue.Summary = summary;
             if (at > issue.LastSeenAt) issue.LastSeenAt = at;
             if (cursor.ConsecutiveFailureCount != issue.OccurrenceCount) issue.OccurrenceCount = cursor.ConsecutiveFailureCount;
+            // A "Görüldü" holds for the failures it saw (AcknowledgedStateAt: the read's last error then); a later failure of the
+            // same run undoes it, counts again and rings once (OperationalIssueAlerts keeps its 24-hour quiet time).
+            if (issue.AcknowledgedAt is not null && issue.AcknowledgedStateAt is { } seenError && cursor.LastErrorAt is { } lastError && lastError > seenError) IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now, recovered);
     }

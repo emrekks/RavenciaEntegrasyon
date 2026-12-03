@@ -49,8 +49,11 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
             // An offer the automatic send cannot take (review 3 Dec 2026): a problem like the others.
             Issue(tenant, hepsiburada, OperationalIssueKinds.OfferUnsendable, Guid.NewGuid().ToString("D"), now),
             // A tenant-wide job (no connection): counted, in no connection's row.
-            Issue(tenant, null, OperationalIssueKinds.JobFailed, "INVOICE_DUE_SCAN", now),
-            // Not counted: a deleted connection's, an issue without a kind, another tenant's.
+            Issue(tenant, null, OperationalIssueKinds.JobFailed, MarketplaceJobTypes.ProductSync, now),
+            // Not counted: a deleted connection's, an issue without a kind, another tenant's, an invoice job's (the Faturalar
+            // screen counts the invoice itself; review 3 Dec 2026).
+            Issue(tenant, null, OperationalIssueKinds.JobFailed, InvoicingJobTypes.InvoiceDueScan, now),
+            Issue(tenant, hepsiburada, OperationalIssueKinds.JobPartial, InvoicingJobTypes.MarketplaceDelivery, now),
             Issue(tenant, deleted, OperationalIssueKinds.JobFailed, MarketplaceJobTypes.ProductUpdate, now),
             Issue(tenant, hepsiburada, null, "legacy", now),
             Issue(other, foreign, OperationalIssueKinds.JobFailed, MarketplaceJobTypes.ProductUpdate, now)
@@ -140,7 +143,7 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
             Assert.EndsWith("(Yeniden)", reopened.Title, StringComparison.Ordinal);
             // "Görüldü" reads the problem's bell entries.
             Assert.True((await new OperationalIssueService(db, TimeProvider.System).AcknowledgeAsync(tenant.Id, sync.Id, false, Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
-            Assert.True(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.IssuePrefix(sync.Id))).AllAsync(x => x.ReadAt != null));
+            Assert.True(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.KeyPrefix + sync.Id.ToString("N"))).AllAsync(x => x.ReadAt != null));
         }
 
         // The day's cap: 35 new failing reads on 35 connections give 30 entries and one summary counting 5 (the cap counts the day's entries).
@@ -245,10 +248,169 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
             Assert.Equal(fresh.Id, Assert.Single(listed.Items).Id);
         }
         Assert.Equal(1, await RaiseAsync(tenant.Id, now));
+        // The bell never writes an offer's record (the send owns it): its token in the entry keeps it from ringing twice.
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.Id == fresh.Id)).NotifiedOpenCount);
+        Assert.Equal(0, await RaiseAsync(tenant.Id, now.AddMinutes(5)));
         // Its writer opens the marked one again (its values changed): it counts and rings.
         await ReopenAsync(marked.Id, now.AddMinutes(10));
         await AssertOpenAsync(tenant.Id, 2);
         Assert.Equal(1, await RaiseAsync(tenant.Id, now.AddMinutes(10)));
+        // "Sorun Yok" reads its bell entry.
+        await using (var db = fixture.CreateContext())
+        {
+            var variantId = PriceInventoryOfferIssues.VariantOf(fresh.DedupeKey)!.Value;
+            Assert.True((await Monitor(db).MarkOffersNoProblemAsync(tenant.Id, pazarama.Id, [variantId], Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+            Assert.NotNull((await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ClientKey == OperationalIssueAlerts.ClientKey(fresh.Id, 1))).ReadAt);
+        }
+    }
+
+    private static PriceStockMonitorService Monitor(AppDbContext db) => new(db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), TimeProvider.System);
+
+    // Review 3 Dec 2026 (1, 4): PTT AVM's draft hold writes the offer issue through the one writer: named from the start, and
+    // a "Sorun Yok" the owner set on the same values holds through the next nightly pass (it neither reopens nor rings).
+    [PostgreSqlFact]
+    public async Task A_draft_hold_keeps_the_owners_Sorun_Yok()
+    {
+        var tenant = NewTenant();
+        var pttAvm = Connection(tenant, "PTTAVM");
+        var now = DateTimeOffset.UtcNow;
+        var (product, variant) = NewVariant(tenant, now);
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(pttAvm);
+            seed.Products.Add(product);
+            seed.ProductVariants.Add(variant);
+            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = pttAvm.Id, VariantId = variant.Id, ListPrice = 150m, SalePrice = 120m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", SafetyStock = 0, Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+            await seed.SaveChangesAsync();
+        }
+        var plan = new FullStockReconcileRuns.Plan([], [], [], [new InvalidPriceInventoryOffer(variant.Id, variant.Sku, "PTTAVM_DRAFT_CARD", "Ürünün taslak kartı var.")]);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                await FullStockReconcileRuns.RecordDraftHeldAsync(db, tenant.Id, pttAvm.Id, plan, now, CancellationToken.None);
+                await db.SaveChangesAsync();
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+                Assert.Equal((OperationalIssueKinds.OfferUnsendable, pttAvm.Id, variant.Id.ToString("D")), (issue.Kind, issue.ConnectionId, issue.Subject));
+                Assert.True((await Monitor(db).MarkOffersNoProblemAsync(tenant.Id, pttAvm.Id, [variant.Id], Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+            }
+            // The next night's hold of the same values.
+            await using (var db = fixture.CreateContext())
+            {
+                await FullStockReconcileRuns.RecordDraftHeldAsync(db, tenant.Id, pttAvm.Id, plan, now.AddDays(1), CancellationToken.None);
+                await db.SaveChangesAsync();
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+                Assert.Equal((IssueStatus.Resolved, 1), (issue.Status, issue.OpenCount));
+                Assert.Contains(OfferIssueNoProblem.MarkStart, issue.Summary, StringComparison.Ordinal);
+            }
+            await AssertOpenAsync(tenant.Id, 0);
+            Assert.Equal(0, await RaiseAsync(tenant.Id, now.AddDays(1)));
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.ChannelOffers.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.ProductVariants.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.Products.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    private static (Product Product, ProductVariant Variant) NewVariant(Tenant tenant, DateTimeOffset now)
+    {
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Tepsi", Description = "Sorun testi", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var barcode = $"869{Guid.NewGuid().ToString("N")[..10]}";
+        return (product, new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = "TP-1", SkuNormalized = "TP-1", Barcode = barcode, BarcodeNormalized = barcode, OptionSignature = "Renk: Mavi", DefaultListPrice = 150m, DefaultSalePrice = 120m, CreatedAt = now, UpdatedAt = now });
+    }
+
+    // Review 3 Dec 2026 (2): a failing read's "Görüldü" holds for the failures it saw; a later failure of the same run undoes
+    // it and counts again; it rings at most once a day (the quiet time), the re-check of the same failure not at all.
+    [PostgreSqlFact]
+    public async Task A_later_failure_of_a_seen_read_counts_again_and_rings_once_a_day()
+    {
+        var tenant = NewTenant();
+        var n11 = Connection(tenant, "N11");
+        var now = DateTimeOffset.UtcNow;
+        var cursor = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ResourceType = "ORDERS_HOT", LastSuccessAt = now.AddDays(-1), LastAttemptAt = now.AddMinutes(-5), LastError = "N11_REMOTE_ERROR", LastErrorAt = now.AddMinutes(-5), ConsecutiveFailureCount = 4, Version = 1 };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(n11);
+            seed.SyncCursors.Add(cursor);
+            await seed.SaveChangesAsync();
+        }
+        try
+        {
+            await SyncAsync(now);
+            Assert.Equal(1, await RaiseAsync(tenant.Id, now));
+            await AcknowledgeOnlyAsync(tenant.Id);
+            await SyncAsync(now.AddMinutes(5));
+            await AssertOpenAsync(tenant.Id, 0);
+            // The next failure of the run: counted again; it rang within the day, so it is announced silently.
+            await FailAgainAsync(cursor.Id, now.AddMinutes(10));
+            await SyncAsync(now.AddMinutes(10));
+            await AssertOpenAsync(tenant.Id, 1);
+            Assert.Equal(0, await RaiseAsync(tenant.Id, now.AddMinutes(10)));
+            // Seen again and failing again a day later: it rings.
+            await AcknowledgeOnlyAsync(tenant.Id);
+            await FailAgainAsync(cursor.Id, now.AddHours(25));
+            await SyncAsync(now.AddHours(25));
+            Assert.Equal(1, await RaiseAsync(tenant.Id, now.AddHours(25)));
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.SyncCursors.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    private async Task AcknowledgeOnlyAsync(Guid tenantId)
+    {
+        await using var db = fixture.CreateContext();
+        var id = (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenantId)).Id;
+        Assert.True((await new OperationalIssueService(db, TimeProvider.System).AcknowledgeAsync(tenantId, id, false, Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+    }
+
+    private async Task FailAgainAsync(Guid cursorId, DateTimeOffset at)
+    {
+        await using var db = fixture.CreateContext();
+        await db.SyncCursors.Where(x => x.Id == cursorId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastErrorAt, at).SetProperty(x => x.LastAttemptAt, at).SetProperty(x => x.ConsecutiveFailureCount, x => x.ConsecutiveFailureCount + 1));
+    }
+
+    // Review 3 Dec 2026 (3, 5): a grouped entry names every problem it announces: "Görüldü" on any of them reads it, the quiet
+    // time holds for each, and the day's summary is read once no problem entry of that day is unread.
+    [PostgreSqlFact]
+    public async Task A_grouped_entry_names_each_problem_and_the_summary_is_read_with_the_day()
+    {
+        var tenant = NewTenant();
+        var hepsiburada = Connection(tenant, "HEPSIBURADA");
+        var now = DateTimeOffset.UtcNow;
+        var lost = Enumerable.Range(0, 3).Select(_ => Issue(tenant, hepsiburada, OperationalIssueKinds.ListingMissing, Guid.NewGuid().ToString("D"), now, notified: 0)).OrderBy(x => x.Id).ToList();
+        await SeedAsync([tenant], [hepsiburada], [.. lost]);
+        Assert.Equal(1, await RaiseAsync(tenant.Id, now));
+        // The group's last problem opens again within the day: quiet.
+        await ReopenAsync(lost[2].Id, now.AddMinutes(10));
+        Assert.Equal(0, await RaiseAsync(tenant.Id, now.AddMinutes(10)));
+        // "Görüldü" on the second problem reads the group's entry.
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.True((await new OperationalIssueService(db, TimeProvider.System).AcknowledgeAsync(tenant.Id, lost[1].Id, false, Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+            Assert.True(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenant.Id).AllAsync(x => x.ReadAt != null));
+        }
+
+        // The summary past the day's cap is read when every problem entry of the day is.
+        var capTenant = NewTenant();
+        var stores = Enumerable.Range(0, 32).Select(_ => Connection(capTenant, "N11")).ToArray();
+        var reads = stores.Select(store => Issue(capTenant, store, OperationalIssueKinds.SyncFailing, "ORDERS_HOT", now, notified: 0)).ToArray();
+        await SeedAsync([capTenant], stores, reads);
+        await RaiseAsync(capTenant.Id, now);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == capTenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.SummaryPrefix) && x.ReadAt == null));
+            await OperationalIssueAlerts.ReadForAsync(db, capTenant.Id, [.. reads.Select(x => x.Id)], now, CancellationToken.None);
+            Assert.True(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == capTenant.Id).AllAsync(x => x.ReadAt != null));
+        }
     }
 
     // Review 3 Dec 2026 (8): the bell's pass writing the record between an owner's read and save does not refuse "Görüldü".

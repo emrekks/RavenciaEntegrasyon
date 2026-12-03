@@ -211,12 +211,12 @@ internal static class FullStockReconcileRuns
     }
 
     // A PTT AVM product held back because it holds a draft card: an issue per variant, so the owner sees it (the offer
-    // issue key of the automatic send; the next send that carries the offer closes it).
+    // issue key of the automatic send; the next send that carries the offer closes it). A "Sorun Yok" mark on the same values holds.
     internal static async Task RecordDraftHeldAsync(AppDbContext db, Guid tenantId, Guid connectionId, Plan plan, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var issues = new IssueRecorder(db);
         foreach (var held in plan.DraftHeld)
-            await issues.RecordAsync(tenantId, PriceInventoryOfferIssues.Key(connectionId, held.VariantId), held.Code, $"'{held.Sku}': {held.Message}", now, cancellationToken);
+            await PriceInventoryOfferIssues.RecordAsync(db, issues, tenantId, connectionId, held.VariantId, held.Code, $"'{held.Sku}': {held.Message}", now, cancellationToken);
     }
 
     internal static string RequestKeyHash(string idempotencyKey) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(idempotencyKey.Trim())))[..40];

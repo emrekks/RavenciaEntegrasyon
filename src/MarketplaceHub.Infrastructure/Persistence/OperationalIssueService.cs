@@ -82,17 +82,17 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
                 issue.AcknowledgedStateAt = await db.MarketplaceVariantLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
                     .Select(x => x.HealthChangedAt).FirstOrDefaultAsync(cancellationToken);
-        }
-        // Its bell entries are read with it (stage 5): a seen problem asks for nothing.
-        if (!clear)
-        {
-            var prefix = OperationalIssueAlerts.IssuePrefix(issue.Id);
-            await db.PanelNotifications.Where(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ReadAt == null && notice.ClientKey.StartsWith(prefix))
-                .ExecuteUpdateAsync(set => set.SetProperty(notice => notice.ReadAt, now.ToUniversalTime()), cancellationToken);
+            // A failing read's mark is for the failures so far: a later failure undoes it (OperationalIssueSync).
+            if (issue.Kind == OperationalIssueKinds.SyncFailing && issue.ConnectionId is { } readConnectionId)
+                issue.AcknowledgedStateAt = await db.SyncCursors.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == readConnectionId && x.ResourceType == issue.Subject)
+                    .Select(x => x.LastErrorAt).FirstOrDefaultAsync(cancellationToken);
         }
         db.AuditLogs.Add(Audit(tenantId, actorUserId, clear ? AcknowledgementClearedAction : AcknowledgedAction, issue,
             clear ? "Sorunun 'Görüldü' işareti kaldırıldı." : "Sorun 'Görüldü' olarak işaretlendi; sorun kapanmadı, yalnız sayaçtan çıktı.", correlationId, now));
         if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;
+        // Its bell entries are read with it (stage 5): a seen problem asks for nothing.
+        if (!clear) await OperationalIssueAlerts.ReadForAsync(db, tenantId, [issue.Id], now, cancellationToken);
         return ServiceResult<OperationalIssueView>.Ok(View(issue));
     }
 
@@ -116,6 +116,7 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
         IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
         db.AuditLogs.Add(Audit(tenantId, actorUserId, ResolvedAction, issue, "Sorun 'Çözüldü' olarak işaretlendi; pazaryerine bir şey gönderilmedi, iş yeniden denenmedi.", correlationId, now));
         if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;
+        await OperationalIssueAlerts.ReadForAsync(db, tenantId, [issue.Id], now, cancellationToken);
         return ServiceResult<OperationalIssueView>.Ok(View(issue));
     }
 
