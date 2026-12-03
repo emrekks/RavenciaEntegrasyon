@@ -5,9 +5,11 @@ namespace MarketplaceHub.Application;
 // Siparişler › Okunamayan Siparişler with its marketplace, store, number, the refusal's code and Turkish reason, when it was
 // first and last seen, how often it was read again and its state:
 // - WAITING: refused; the automatic re-reads (RejectedOrderRereadPolicy) try it again by its number;
-// - REREAD_REQUESTED: the owner's "Yeniden Oku" could not read it right away (the order read was busy or the marketplace
-//   did not answer); the next order read of the store reads it first;
-// - EXHAUSTED: the automatic tries are used up; only "Yeniden Oku" (or a later refusal after the week) reads it again;
+// - REREAD_REQUESTED: the owner's "Yeniden Oku" queued a read of it by its number (a job; its end writes the result on
+//   the row); an order read of the store that meets the row first reads it first;
+// - EXHAUSTED: the automatic tries are used up; only "Yeniden Oku" (or a later refusal after the week) reads it again. It
+//   leaves the list and the count once the owner marked it seen or 30 days passed without a sighting or a try;
+// - NEEDS_REVIEW: no automatic read can bring it in (its package number belongs to another order); the owner looks at it;
 // - RESOLVED: the order is stored. This follows the data: the import that stores it closes the row, and a row whose order
 //   the panel has is shown and counted as resolved whatever its column says.
 // Nothing here writes to a marketplace, repairs the record or makes a state up from a missing field.
@@ -18,9 +20,18 @@ public static class OrderQuarantinePolicy
     public const string Waiting = "WAITING";
     public const string RereadRequested = "REREAD_REQUESTED";
     public const string Exhausted = "EXHAUSTED";
+    // An order no automatic read can bring in (its package number belongs to another order): it waits for the owner.
+    public const string NeedsReview = "NEEDS_REVIEW";
+    // "Yeniden Oku"'s answer: the read job was queued; its result shows on the row.
+    public const string Queued = "QUEUED";
+    // An exhausted row leaves the list and the count once the owner marked it seen or nothing happened to it for this long.
+    public static readonly TimeSpan RetireAfter = TimeSpan.FromDays(30);
     public const string Resolved = "RESOLVED";
-    public static readonly IReadOnlyList<string> Statuses = [Waiting, RereadRequested, Exhausted, Resolved];
-    public static readonly IReadOnlyList<string> OpenStatuses = [Waiting, RereadRequested, Exhausted];
+    public static readonly IReadOnlyList<string> Statuses = [Waiting, RereadRequested, Exhausted, NeedsReview, Resolved];
+    public static readonly IReadOnlyList<string> OpenStatuses = [Waiting, RereadRequested, Exhausted, NeedsReview];
+
+    // The state a new row starts in: a package number conflict is not read again by itself (manual review).
+    public static string InitialStatus(string? reasonCode) => reasonCode?.Trim() == "ORDER_PACKAGE_ID_CONFLICT" ? NeedsReview : Waiting;
 
     public const string KeyPrefix = "order-quarantine:";
     public const string Title = "Sipariş İçeri Alınamadı";
@@ -31,12 +42,15 @@ public static class OrderQuarantinePolicy
     public const int ListLimit = 20;
 
     public static string NoticeKey(Guid entryId) => $"{KeyPrefix}{entryId:N}";
+    // The one summary notice per store for the orders refused before the quarantine existed (no notice each).
+    public static string EarlierNoticeKey(Guid connectionId) => $"{KeyPrefix}earlier:{connectionId:N}";
 
     public static string StatusLabel(string status) => status switch
     {
         Waiting => "Bekliyor",
         RereadRequested => "Yeniden Okunacak",
         Exhausted => "Denemeler Bitti",
+        NeedsReview => "Elle İnceleme Gerekir",
         Resolved => "Çözüldü",
         _ => status
     };
@@ -51,7 +65,7 @@ public static class OrderQuarantinePolicy
         "ORDER_LINE_QUANTITY_INVARIANT_REJECTED" => "Bir sipariş satırının kimliği ya da adedi geçersiz.",
         "ORDER_LINE_COVERAGE_INVALID" => "Sipariş satırlarından biri hiçbir pakette yer almıyor.",
         "PACKAGE_QUANTITY_INVARIANT_REJECTED" => "Paket adetleri sipariş satırlarıyla tutmuyor.",
-        "ORDER_PACKAGE_ID_CONFLICT" => "Siparişin paket numarası başka bir siparişe ait görünüyor.",
+        "ORDER_PACKAGE_ID_CONFLICT" => "Siparişin paket numarası başka bir siparişe ait görünüyor; panel bunu kendiliğinden yeniden okumaz, elle inceleme gerekir.",
         "HEPSIBURADA_ORDER_CONTRACT_INVALID" => "Hepsiburada sipariş kaydı eksik ya da okunamıyor.",
         _ => "Pazaryeri kaydı eksik ya da tutarsız olduğu için sipariş içeri alınamadı."
     };
@@ -91,9 +105,9 @@ public sealed record OrderQuarantinePageView(IReadOnlyList<OrderQuarantineView> 
 
 public sealed record OrderQuarantineCountView(int OpenCount, int UnseenCount);
 
-// What "Yeniden Oku" did: RESOLVED (the order is in the panel now), REFUSED (read, still refused, or not found),
-// REREAD_REQUESTED (could not be read right now; the next order read reads it first).
-public sealed record OrderQuarantineRereadResult(string Outcome, string Message, OrderQuarantineView Entry);
+// What "Yeniden Oku" did: RESOLVED (the order was already in the panel) or
+// QUEUED (the read job was queued; JobId names it and the row shows its result).
+public sealed record OrderQuarantineRereadResult(string Outcome, string Message, OrderQuarantineView Entry, Guid? JobId = null);
 
 public sealed record OrderQuarantineSeenCommand(IReadOnlyList<Guid>? Ids)
 {

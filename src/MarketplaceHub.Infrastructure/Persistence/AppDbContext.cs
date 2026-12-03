@@ -987,7 +987,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<OrderQuarantineEntry>(entity =>
         {
             entity.ToTable("order_quarantine", "sales"); entity.HasKey(x => x.Id);
-            entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.ExternalOrderId).HasMaxLength(128);
+            entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.ExternalOrderId).HasMaxLength(256);
             entity.Property(x => x.ReasonCode).HasMaxLength(96); entity.Property(x => x.Status).HasMaxLength(24);
             // One row per marketplace order (OrderQuarantine.NoteAsync upserts on it); the list reads a tenant's rows by state.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ExternalOrderId }).IsUnique();

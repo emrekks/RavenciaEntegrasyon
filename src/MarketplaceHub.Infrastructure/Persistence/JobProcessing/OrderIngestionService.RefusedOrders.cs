@@ -98,14 +98,10 @@ internal sealed partial class OrderIngestionService
                 .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
         foreach (var orderId in marked.Where(stored.Contains)) await ResolveIssue(tenantId, OrderNotImportedKey(connectionId, orderId), cancellationToken);
-        // Older notices name an order that was refused before the quarantine existed: it gets its row too.
+        // Older notices name orders refused before the quarantine existed: they get their rows in one statement, without a
+        // bell notice each (at most one summary per store, OrderQuarantine.NoteEarlierRefusalsAsync).
         var unstored = marked.Where(id => !stored.Contains(id)).ToArray();
-        var quarantined = unstored.Length == 0 ? new HashSet<string>(StringComparer.Ordinal) : (await db.OrderQuarantine.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && unstored.Contains(x.ExternalOrderId) && x.Status != OrderQuarantinePolicy.Resolved)
-                .Select(x => x.ExternalOrderId).ToListAsync(cancellationToken))
-            .ToHashSet(StringComparer.Ordinal);
-        var unstoredMarked = unstored.Where(id => !quarantined.Contains(id)).ToDictionary(id => id, _ => OperationalIssueRetentionService.OrderNotImportedCode, StringComparer.Ordinal);
-        if (unstoredMarked.Count > 0) await OrderQuarantine.NoteMissingAsync(db, tenantId, connectionId, await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), unstoredMarked, cancellationToken);
+        if (unstored.Length > 0) await OrderQuarantine.NoteEarlierRefusalsAsync(db, tenantId, connectionId, await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), unstored, cancellationToken);
         var due = candidates.Where(id => !stored.Contains(id)).ToList();
         foreach (var orderId in due)
             await RecordIssue(tenantId, OrderNotImportedKey(connectionId, orderId), OperationalIssueRetentionService.OrderNotImportedCode,

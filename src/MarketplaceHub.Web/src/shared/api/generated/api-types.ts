@@ -2653,6 +2653,7 @@ export type OrderQuarantineRereadResult = {
   outcome: string
   message: string
   entry: OrderQuarantineView
+  jobId?: null | string
 }
 
 export type OrderQuarantineSeenCommand = {

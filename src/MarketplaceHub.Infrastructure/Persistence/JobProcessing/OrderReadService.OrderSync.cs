@@ -34,7 +34,21 @@ internal sealed partial class OrderReadService
     internal async Task<bool> SyncOrdersAndMatchLines(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, string cursorResourceType, bool allowBaseline, CancellationToken cancellationToken)
     {
         run.OrderRereadRan = false;
-        var synced = await SyncOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
+        // A read of one order by its number (Okunamayan Siparişler › "Yeniden Oku" queues it): when it ends without the
+        // order stored, its quarantine row records the try (OrderQuarantine.AfterRequestedReadAsync); a retry keeps the row
+        // waiting for the job's next attempt.
+        var targeted = JobPayloadReader.OrderRead(payloadJson)?.ExternalOrderId?.Trim();
+        bool synced;
+        try
+        {
+            synced = await SyncOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
+        }
+        catch (JobProcessingException exception) when (!string.IsNullOrEmpty(targeted) && exception.Result.Kind != JobCompletionKind.Retry)
+        {
+            await OrderQuarantine.AfterRequestedReadAsync(db, tenantId, connectionId, targeted, cancellationToken);
+            throw;
+        }
+        if (!string.IsNullOrEmpty(targeted)) await OrderQuarantine.AfterRequestedReadAsync(db, tenantId, connectionId, targeted, cancellationToken);
         // Every marketplace: orders stored with an unreadable product line are read again by number (UnreadableOrderLines).
         // The Trendyol stream read does this itself once its read completed (it also re-reads the orders it refused).
         if (synced && !run.OrderRereadRan && !cancellationToken.IsCancellationRequested) await RereadOrders(tenantId, connectionId, correlationId, cancellationToken);

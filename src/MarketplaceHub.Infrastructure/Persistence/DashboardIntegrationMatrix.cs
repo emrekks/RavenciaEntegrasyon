@@ -89,7 +89,7 @@ public static class DashboardIntegrationMatrix
             .ToDictionaryAsync(x => x.ConnectionId, x => x.Since, cancellationToken);
         // Sipariş karantinası: orders the store could not take in, open and not marked "Görüldü", are a problem of its
         // order flow like a failed read (OrderQuarantinePolicy).
-        var quarantined = await OrderQuarantine.Unseen(db, tenantId)
+        var quarantined = await OrderQuarantine.Unseen(db, tenantId, now)
             .Where(x => plainIds.Contains(x.ConnectionId))
             .GroupBy(x => x.ConnectionId)
             .Select(g => new { ConnectionId = g.Key, Count = g.Count(), Since = g.Min(x => x.FirstSeenAt) })

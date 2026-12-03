@@ -38787,6 +38787,13 @@
           },
           "entry": {
             "$ref": "#/components/schemas/OrderQuarantineView"
+          },
+          "jobId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
