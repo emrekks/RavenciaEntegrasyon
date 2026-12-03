@@ -12,7 +12,7 @@ import { jobTitle } from './job-presentation'
 import { formatDateTime } from '../../shared/format-date'
 import { ChoiceField } from './filter-fields'
 import {
-  activeJobTypes, countsByStatus, filterByMarketplace, filterJobsByTab, generalJobTab, isDispatcherModel, jobLaneText, jobPlatformTabs, formatSeconds, laneCountsFor, laneDetail, laneHint, lanePlatformTabs, laneSlotKind, laneWaitCauseLines, laneWaitState, laneLabel, laneTotals,
+  activeJobTypes, countsByStatus, filterByMarketplace, filterJobsByTab, generalJobTab, jobLaneText, jobPlatformTabs, formatSeconds, laneCountsFor, laneDetail, laneHint, lanePlatformTabs, laneSlotKind, laneWaitCauseLines, laneWaitState, laneLabel, laneTotals,
   latencySeconds, latencySourceLabel, latencyState, marketplaceTabs, queueWindowOptions, quotaPeakText, usagePercent, usageTone, windowSince,
   type QueueWindow
 } from './queue-quota'
@@ -65,7 +65,6 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
   const shownQuota = filterByMarketplace(quotaRows, activeQuotaTab)
 
   const totals = lanes.data ? laneTotals(lanes.data) : null
-  const dispatcher = isDispatcherModel(lanes.data)
   const laneTabs = lanePlatformTabs(lanes.data ?? [])
   const activeLaneTab = laneTabs.some(tab => tab.value === laneTab) ? laneTab : 'ALL'
   const types = metrics.data ? activeJobTypes(metrics.data) : []
@@ -99,7 +98,6 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
 
     <section className="qq-section" aria-labelledby="qq-lanes">
       <h2 id="qq-lanes">Şeritler ve Slot Kullanımı</h2>
-      {dispatcher && <p className="qq-sub">Tek dağıtıcı boşalan slotu sıradaki işe verir. Kullanıcı’nın (2), Webhook’un ve Pazaryerine Yazma’nın ayrılmış, Sipariş Okuma ve Durum Taraması’nın asgari slotları başka şeride verilmez; diğer şeritler ortak slotları payları kadar önce alır, paydan artanı önce kısa işler, sonra toplu ve uzun işler kullanır. Bir mağaza Katalog, Arka Plan ve İlk Çekim’de (üçü birlikte sayılır) aynı anda en çok 3 yığın işi çalıştırır; sipariş, durum, iade, webhook, yazma ve kullanıcı işleri bu sınıra girmez.</p>}
       {lanes.isLoading ? <Busy text="Şeritler yükleniyor…" /> : lanes.isError && !lanes.data ? <p role="alert" className="qq-error">Şerit ölçümleri alınamadı.</p> : <>
         {laneTabs.length > 1 && <Tabs className="rv-view-tabs qq-platform-tabs" ariaLabel="Şerit pazaryeri" value={activeLaneTab} onChange={setLaneTab} items={laneTabs.map(tab => ({
           value: tab.value, count: tab.count,
