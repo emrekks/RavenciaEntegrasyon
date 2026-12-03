@@ -1030,8 +1030,16 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-payout-store:has(> .reports-payout-chip) > span:not(.platform-square-mark) { grid-row: 1; align-self: end; }
   .app-shell.stitch-shell main .reports-page .reports-payout-store > .reports-payout-chip { grid-column: 2; grid-row: 2; align-self: start; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: block; margin: 0; }
   .app-shell.stitch-shell main .reports-page .reports-payout-amount { align-self: center; white-space: nowrap; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-state { grid-column: 1; flex-wrap: wrap; }
+  /* One grid for every payout list (Gelecek and Geçmiş): [logo + name, region chip under it] [amount, the small state chip under it, right] [arrow].
+     The state chip never drops under the logo; rows of a day are all 56 px, or all 64 px when one of them shows a state chip. */
+  .app-shell.stitch-shell main .reports-page .reports-payout-store { grid-row: 1 / span 2; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-amount { grid-row: 1; font-size: 16px; line-height: 24px; text-align: right; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-row > svg { grid-row: 1 / span 2; align-self: center; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-state { grid-column: 2; grid-row: 2; justify-self: end; flex-wrap: nowrap; align-items: center; min-height: 20px; }
   .app-shell.stitch-shell main .reports-page .reports-payout-state:empty { display: none; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-row { min-height: 56px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-rows.has-state .reports-payout-row { min-height: 64px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-state .reports-payout-chip { line-height: 20px; }
 }
 /* The marketplaces' totals, then the filters under them. */
 .app-shell.stitch-shell main .reports-page .reports-payout-regions.is-platforms { margin-bottom: 16px; }

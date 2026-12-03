@@ -242,3 +242,24 @@ describe('invoice problems in the bell', () => {
     }
   })
 })
+
+// Sipariş karantinası (3 Dec 2026): an order the panel could not take in comes on the same list (key "order-quarantine:"),
+// read as a warning and leading to Okunamayan Siparişler; it is added once however often the list is read.
+describe('quarantined orders in the bell', () => {
+  afterEach(() => localStorage.clear())
+  const refused: NewOrderNoticeRow = {
+    clientKey: 'order-quarantine:0123456789abcdef0123456789abcdef', severity: 'WARNING', title: 'Sipariş İçeri Alınamadı',
+    message: 'Deneme Mağaza: TST-0400 numaralı sipariş içeri alınamadı. Neden: Siparişte ürün satırı ya da paket bilgisi yok.',
+    href: '/orders/unreadable', actionLabel: 'Okunamayan Siparişler', platformCode: 'PTTAVM', storeName: 'Deneme Mağaza',
+    createdAt: '2026-12-03T09:00:00Z', updatedAt: '2026-12-03T09:00:00Z', readAt: null,
+    payload: JSON.stringify({ operation: 'Sipariş okuma', code: 'ORDER_CONTRACT_INVALID', connectionId: 'c4' })
+  }
+  const quarantined = () => readNotificationHistory().filter(item => item.id.startsWith('order-quarantine:'))
+
+  it('adds it once as a warning leading to Okunamayan Siparişler', () => {
+    expect(syncNewOrderNotices([refused])).toBe(true)
+    syncNewOrderNotices([refused])
+    expect(quarantined()).toHaveLength(1)
+    expect(quarantined()[0]).toMatchObject({ kind: 'warning', title: 'Sipariş İçeri Alınamadı', href: '/orders/unreadable', actionLabel: 'Okunamayan Siparişler', code: 'ORDER_CONTRACT_INVALID', read: false })
+  })
+})

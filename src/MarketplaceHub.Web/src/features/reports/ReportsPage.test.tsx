@@ -1040,7 +1040,8 @@ describe('ReportsPage', () => {
     // The past payments show the marketplace's payout, under its day.
     await act(async () => { ([...page.querySelectorAll('.reports-payout-list [role="tab"]')].find(tab => tab.textContent?.includes('Geçmiş')) as HTMLElement).click() })
     expect(texts(page, '.reports-payout-day > header')[0]).toContain('29 Eki Per2026Ödendi')
-    expect(texts(page, '.reports-payout-row')[0]).toContain('Ödendi')
+    // the day's heading already says Ödendi: the row does not repeat it
+    expect(texts(page, '.reports-payout-row')[0]).not.toContain('Ödendi')
     expect(page.querySelector('.reports-payout-coverage')?.textContent).toContain('Henüz okunmayanlar: PttAVM')
   })
 

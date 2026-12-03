@@ -154,10 +154,20 @@ public static partial class MarketplaceEndpoints
                 ? Results.Ok(InvoiceLinkVisibility.ForRole(await service.OrdersAsync(tenant.TenantId, PageSize(limit), PageNumber(page), after, OrderQuery(status, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, sort, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped), http.RequestAborted), tenant.Role))
                 : Unauthorized(http)).Produces<PageResult<OrderListView>>();
         // Records that a shipping label of the order was printed, so every computer sees it.
+        // 409 LABEL_BLOCKED_BY_INVOICE while a micro-export (or unknown export) order's invoice must come first (SK-1).
         api.MapPost("/orders/{id:guid}/label-printed", async (Guid id, HttpContext http, IMarketplaceSalesService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var marked = await service.MarkLabelPrintedAsync(tenant.TenantId, id, http.RequestAborted);
+            if (!marked.Succeeded) return Problem(http, marked.Error!);
+            return marked.Value ? Results.NoContent() : Results.NotFound();
+        }).RequireGate(ApiGate.Working).Produces(StatusCodes.Status204NoContent).Idempotent("marks the order's label printed; a repeat marks it again");
+        // A bulk print's record (at most LabelsPrintedCommand.Maximum orders): one gate read for all; the orders held while
+        // their invoice must come first come back in Refused with their reason, the rest are marked.
+        api.MapPost("/orders/label-printed", async (LabelsPrintedCommand command, HttpContext http, IMarketplaceSalesService service) =>
             Tenant(http) is { } tenant
-                ? await service.MarkLabelPrintedAsync(tenant.TenantId, id, http.RequestAborted) ? Results.NoContent() : Results.NotFound()
-                : Unauthorized(http)).RequireGate(ApiGate.Working).Produces(StatusCodes.Status204NoContent).Idempotent("marks the order's label printed; a repeat marks it again");
+                ? EndpointHelpers.Result(http, await service.MarkLabelsPrintedAsync(tenant.TenantId, command, http.RequestAborted))
+                : Unauthorized(http)).RequireGate(ApiGate.Working).Produces<LabelsPrintedResult>().Idempotent("marks the orders' labels printed; a repeat marks them again");
         // Tab counters for the same filters as GET /orders (the status tab itself is ignored).
         api.MapGet("/orders/summary", async (HttpContext http, IMarketplaceSalesService service, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, string? tabs, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
             Tenant(http) is { } tenant

@@ -228,8 +228,13 @@ POST   /api/v1/notifications/dismiss | gate=Working | sameOrigin=no | anon=401 A
 GET    /api/v1/notifications/new-orders | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/notifications/read | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=200 | ownerIfMatch=200
 GET    /api/v1/notifications/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+GET    /api/v1/order-quarantine/ | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+GET    /api/v1/order-quarantine/count | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+POST   /api/v1/order-quarantine/seen | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
+POST   /api/v1/order-quarantine/{id:guid}/reread | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/orders | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/orders/facets | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+POST   /api/v1/orders/label-printed | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 LABEL_PRINTED_SELECTION_INVALID | ownerIfMatch=400 LABEL_PRINTED_SELECTION_INVALID
 GET    /api/v1/orders/product-image | gate=Working | sameOrigin=yes | anon=401 AUTHENTICATION_REQUIRED | owner=400 PRODUCT_BARCODE_INVALID | cross=403 CROSS_SITE_REQUEST_REFUSED
 POST   /api/v1/orders/shopify-csv-import | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 GET    /api/v1/orders/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

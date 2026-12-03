@@ -95,16 +95,16 @@
 }
 :root:root main .reports-order-pager .rr-pager-bare { margin-left: 0; }
 /* Phones, every list ("tek satıra indir, heryerde", owner 10 Nov 2026): "Toplam N adet" is the one line above, the
-   pages and the jump control share the line under it (pages left, jump right). The pages show the first, the current and the
-   last page (the jump reaches the rest), the "Sayfaya Git" label hides (the input keeps its aria-label) and the input
+   pages and the jump control share the line under it (pages left, jump right). The pages show the first and last page, the current one and its
+   neighbour on each side (Pager.tsx computes the window; no CSS hiding), the "Sayfaya Git" label hides (the input keeps its aria-label) and the input
    is 52 px (three digits fit; it shows the current page). The bare pager drops the phone gutter its host already has, so it lines up with "Toplam". */
 @media (max-width: 760px) {
-  :root:root:root:root :is(.rr-pager:not(.rr-pager-bare), .order-pagination) { flex-wrap: nowrap; align-items: center; gap: 6px; }
+  :root:root:root:root :is(.rr-pager:not(.rr-pager-bare), .order-pagination) { flex-wrap: wrap; align-items: center; gap: 6px; }
   :root:root:root:root :is(.rr-pager:not(.rr-pager-bare), .order-pagination) > span:first-child { flex: 0 0 auto; white-space: nowrap; font-size: 12px; }
-  :root:root:root:root .rr-pager.rr-pager-bare { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; justify-content: space-between; gap: 8px; padding-inline: 0 !important; }
-  :root:root:root:root .rr-pager .rr-pages { margin-left: auto; }
-  :root:root:root:root .rr-pager .rr-pages > button { min-width: 30px; padding-inline: 4px !important; }
-  :root:root:root:root .rr-pager .rr-pages > :not(:first-child, :last-child, .rr-on, [data-edge]) { display: none; }
+  :root:root:root:root .rr-pager.rr-pager-bare { flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-inline: 0 !important; }
+  :root:root:root:root .rr-pager .rr-pages { flex-wrap: wrap; gap: 2px; margin-left: auto; }
+  :root:root:root:root .rr-pager .rr-pages > button { min-width: 32px; padding-inline: 4px !important; }
+  :root:root:root:root .rr-pager .rr-pages > .rr-pages-gap { min-width: 32px; }
   :root:root:root:root .rr-pager .rr-jump { margin-left: auto; padding-left: 0; border-left: 0; }
   :root:root:root:root .rr-pager .rr-jump .rr-in { width: 52px; }
   :root:root:root:root .rr-pager .rr-jump .rr-btn { padding-inline: 8px !important; }

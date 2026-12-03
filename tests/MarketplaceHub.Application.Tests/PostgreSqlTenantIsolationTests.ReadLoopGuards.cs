@@ -312,6 +312,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
         await using var cleanupDb = fixture.CreateContext();
         await cleanupDb.OperationalIssues.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanupDb.SyncCursors.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await cleanupDb.OrderQuarantine.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await cleanupDb.PanelNotifications.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await DeleteQuestionSyncTestTenantAsync(tenantId);
     }
 

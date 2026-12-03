@@ -1903,7 +1903,10 @@ public sealed record ReturnExchangeMarkCommand(bool Marked);
 public interface IMarketplaceSalesService
 {
     Task<PageResult<OrderListView>> OrdersAsync(Guid tenantId, int limit, int page, string? after, OrderListQuery query, CancellationToken cancellationToken);
-    Task<bool> MarkLabelPrintedAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken);
+    // Ok(false): no such order. Fails with LabelInvoiceGatePolicy.Code (409) while the invoice must come first.
+    Task<ServiceResult<bool>> MarkLabelPrintedAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken);
+    // A bulk print's record: one gate read for all the orders; the held ones are refused, the rest marked.
+    Task<ServiceResult<LabelsPrintedResult>> MarkLabelsPrintedAsync(Guid tenantId, LabelsPrintedCommand command, CancellationToken cancellationToken);
     // tabs: only these counters are computed (the others answer 0); null computes every tab. allowCached lets a
     // polling caller share a recent identical answer instead of running the count again.
     Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery query, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs = null, bool allowCached = false);

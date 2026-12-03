@@ -15,3 +15,15 @@
 @media (max-width: 760px) { .rv-draftbar-lead { display: inline; } }
 /* A price jump named in the save confirmation (price-jump.ts): never blocks the save, said in red. */
 .rv-draftbar-warn { color: var(--rv-color-danger, #d64545); font-size: 12px; font-weight: 600; }
+/* The window foot (variant "foot"): nothing in it moves between editing, confirming, saving and leaving. The state text is a fixed
+   two-line box (36 px; a long line ends in an ellipsis, its full text is the tooltip), the buttons keep their order, their place on
+   the right edge and a width that fits the longest label of their slot, so a label change never resizes or shifts them. */
+.rr-layer.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot { display: grid; grid-template-rows: 18px 18px; align-content: center; height: 36px; line-height: 18px; overflow: hidden; }
+.rr-layer.rr-layer .rr-m-foot .rr-note.rv-draftbar-text-foot > * { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-layer.rr-layer .rr-m-foot > .rv-draftbar-actions { margin-left: auto; }
+.rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn { justify-content: center; min-width: 112px; white-space: nowrap; }
+.rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn.rv-draftbar-save { min-width: 156px; }
+@media (max-width: 760px) {
+  .rr-layer.rr-layer .rr-m-foot > .rv-draftbar-actions { flex: 1 0 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-left: 0; }
+  .rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn, .rr-layer.rr-layer .rr-m-foot .rv-draftbar-actions .rr-btn.rv-draftbar-save { min-width: 0; }
+}
