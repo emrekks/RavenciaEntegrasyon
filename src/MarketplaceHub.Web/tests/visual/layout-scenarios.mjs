@@ -17,6 +17,62 @@ const listPage = ({ name, path, table, strip = '.rr-metrics', widths }) => ({
   ],
 })
 
+// Entegrasyon Durumu on a phone (İşlem Takibi › API Sağlık): every connection is a card of equal columns. Inside a card the cells of one grid
+// row are one height (±1), each value is one line with its dot at its column's left edge, nothing is cut or leaves its cell.
+// (Runs inside the page: no outer references.)
+export function integrationCardsCheck() {
+  const out = []
+  const cards = [...document.querySelectorAll('.api-health-rr .rr-mxt tbody tr')].filter(tr => getComputedStyle(tr).display === 'grid')
+  if (!cards.length) return ['bağlantı kartı bulunamadı']
+  for (const [index, card] of cards.entries()) {
+    const cells = [...card.children].filter(td => td.matches('td[data-l]') && td.getBoundingClientRect().height > 0 && td.childElementCount)
+    const rows = new Map()
+    for (const td of cells) { const r = td.getBoundingClientRect(); const key = Math.round(r.top / 4); rows.set(key, [...(rows.get(key) ?? []), td]) }
+    for (const row of rows.values()) {
+      const heights = row.map(td => td.getBoundingClientRect().height)
+      if (Math.max(...heights) - Math.min(...heights) > 1) out.push(`kart ${index + 1}: aynı satırdaki hücre yükseklikleri eşit değil (${row.map(td => td.dataset.l + ' ' + td.getBoundingClientRect().height.toFixed(0)).join(', ')})`)
+    }
+    for (const td of cells) {
+      const box = td.getBoundingClientRect()
+      for (const value of td.querySelectorAll(':scope > .rr-mx, :scope > .psm-chip')) {
+        const r = value.getBoundingClientRect()
+        if (r.height > 24) out.push(`kart ${index + 1} ${td.dataset.l}: değer tek satır değil (${r.height.toFixed(0)} px)`)
+        if (r.right > box.right + 1 || value.scrollWidth > value.clientWidth + 1) out.push(`kart ${index + 1} ${td.dataset.l}: değer hücreden taşıyor ya da kesiliyor`)
+        const dot = value.querySelector(':scope > i')
+        if (dot && value.matches('.rr-mx') && getComputedStyle(dot).display !== 'none' && Math.abs(dot.getBoundingClientRect().left - box.left) > 1.5) out.push(`kart ${index + 1} ${td.dataset.l}: nokta sütunun sol kenarında değil`)
+      }
+    }
+  }
+  if (document.documentElement.scrollWidth > innerWidth + 1) out.push('sayfa yatay kayıyor')
+  return out
+}
+
+// Hakediş > Geçmiş Ödemeler on a phone: the rows of one day are one height, a state chip sits in the amount column (never under the
+// logo), the amount is never cut, and a chip that only repeats the day's heading is not drawn. (Runs inside the page.)
+export function payoutRowsCheck() {
+  const out = []
+  const lists = [...document.querySelectorAll('.reports-payout-rows')]
+  if (!lists.length) return ['ödeme satırı bulunamadı']
+  for (const [index, list] of lists.entries()) {
+    const rows = [...list.querySelectorAll('.reports-payout-row')]
+    const heights = rows.map(row => row.getBoundingClientRect().height)
+    if (Math.max(...heights) - Math.min(...heights) > 1) out.push(`gün ${index + 1}: satır yükseklikleri eşit değil (${heights.map(h => h.toFixed(0)).join(', ')})`)
+    for (const row of rows) {
+      const logo = row.querySelector('.platform-square-mark')?.getBoundingClientRect()
+      const amount = row.querySelector('.reports-payout-amount')
+      for (const chip of row.querySelectorAll('.reports-payout-state .reports-payout-chip')) {
+        const r = chip.getBoundingClientRect()
+        if (logo && r.left < logo.right) out.push(`gün ${index + 1}: durum çipi logonun altına düştü`)
+        if (amount && r.right > amount.getBoundingClientRect().right + 1) out.push(`gün ${index + 1}: durum çipi tutar sütunundan taşıyor`)
+        const header = list.closest('.reports-payout-day')?.querySelector('header .reports-payout-chip:not(.is-next)')
+        if (header && header.textContent.trim() === chip.textContent.trim()) out.push(`gün ${index + 1}: gün başlığındaki durum satırda tekrarlandı (${chip.textContent.trim()})`)
+      }
+      if (amount && amount.scrollWidth > amount.clientWidth + 1) out.push(`gün ${index + 1}: tutar kesiliyor`)
+    }
+  }
+  return out
+}
+
 export const layoutScenarios = [
   listPage({ name: 'orders', path: '/orders', table: 'table.rr-tbl' }),
   listPage({ name: 'returns', path: '/returns', table: 'table.rr-tbl' }),
@@ -41,6 +97,12 @@ export const layoutScenarios = [
     ],
   },
   {
+    name: 'jobs-api-health-phone', path: '/jobs?sekme=api-saglik', widths: [375],
+    ready: ['.api-health-rr .rr-mxt tbody tr'],
+    expect: [],
+    checks: [{ rule: 'K11', run: integrationCardsCheck }],
+  },
+  {
     name: 'jobs-comparison', path: '/jobs?sekme=pazaryeri-karsilastirma',
     ready: ['.mpc-runs > .mpc-card'],
     expect: [
@@ -51,6 +113,14 @@ export const layoutScenarios = [
     equalRows: [{ container: '.mpc-runs', align: ['.mpc-card-figures', '.mpc-card-foot'], heightTol: 2 }],
     // The heading's action sits on the title's row, at the right, as wide as its content (not a full-width bar under the title), at every width.
     sameRow: [{ first: '.jobs-reference-heading h1', second: '.jobs-reference-heading-actions button', maxWidth: 260 }],
+  },
+  {
+    name: 'reports-payouts-past', path: '/reports?view=payouts', widths: [375],
+    ready: ['.reports-kpis > *', '.reports-payout-row'],
+    act: async page => { await page.getByRole('tab', { name: 'Geçmiş Ödemeler' }).click(); await page.locator('.reports-payout-row').first().waitFor() },
+    expect: [],
+    checksOnly: true, // the page's other findings belong to the reports-payouts scenario
+    checks: [{ rule: 'K11', run: payoutRowsCheck }],
   },
   {
     name: 'reports-payouts', path: '/reports?view=payouts',

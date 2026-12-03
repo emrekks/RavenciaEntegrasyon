@@ -146,7 +146,9 @@ async function measure({ scenario, width, theme }) {
   try {
     for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
     const allow = layoutAllow.filter(entry => entry.screen === scenario.name && (entry.width === undefined || entry.width === width) && (entry.theme === undefined || entry.theme === theme))
-    const measured = await page.evaluate(auditLayout, auditConfig({ expect: scenario.expect, equalRows: scenario.equalRows, allow }))
+    if (scenario.act) await scenario.act(page)
+    const measured = scenario.checksOnly ? [] : await page.evaluate(auditLayout, auditConfig({ expect: scenario.expect, equalRows: scenario.equalRows, allow }))
+    for (const check of scenario.checks ?? []) for (const msg of await page.evaluate(check.run)) measured.push({ rule: check.rule, el: null, mark: null, msg, allowed: null })
     for (const row of scenario.sameRow ?? []) {
       const message = await page.evaluate(({ first, second, maxWidth }) => {
         const a = document.querySelector(first)?.getBoundingClientRect(); const b = document.querySelector(second)?.getBoundingClientRect()
