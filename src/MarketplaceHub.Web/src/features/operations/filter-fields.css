@@ -7,7 +7,7 @@ main .rr.rr.ops-filters .rr-filters.ops-filter-grid.is-wide { grid-template-colu
 main .rr.rr.ops-filters .rr-filters.ops-filter-grid > :is(.rr-search, .rr-fbtns) { grid-column: auto; }
 main .rr.rr.ops-filters .rr-filters.ops-filter-grid > .rr-fbtns { align-self: end; justify-content: flex-end; }
 /* Narrower cards: four columns, the search across two and the buttons under the last column. */
-@container fshell (max-width: 1180px) {
+@container fshell (max-width: 1060px) {
   main .rr.rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   main .rr.rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) > .rr-search { grid-column: span 2; }
   main .rr.rr.ops-filters .rr-filters.ops-filter-grid:not(.is-wide) > .rr-fbtns { grid-column: -2 / -1; }
