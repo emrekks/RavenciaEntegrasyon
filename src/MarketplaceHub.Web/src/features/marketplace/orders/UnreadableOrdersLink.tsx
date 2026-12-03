@@ -1,5 +1,5 @@
 // The Siparişler header's way to Okunamayan Siparişler: shown only while orders wait there (open quarantine rows), with
-// their count; nothing for a role that may not read them (the count answers 403) or while nothing waits.
+// their count; nothing while nothing waits or when the count cannot be read.
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { hubPoll } from '../../../shared/api'
