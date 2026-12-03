@@ -10,6 +10,10 @@ describe('product publication status', () => {
     expect(publicationStatusLabel('BATCH_SUBMITTED', null, 'TRENDYOL')).toBe("Trendyol'a gönderildi")
     expect(publicationStatusLabel('APPROVAL_PENDING', null, 'PTTAVM')).toBe('Kontrol ediliyor')
     expect(publicationStatusLabel('APPROVAL_PENDING', null, 'PAZARAMA')).toBe('Onay bekliyor')
+    // A create whose result has no line yet names the marketplace it was sent to.
+    for (const [code, name] of [['TRENDYOL', 'Trendyol'], ['HEPSIBURADA', 'Hepsiburada'], ['N11', 'N11'], ['PAZARAMA', 'Pazarama'], ['PTTAVM', 'PttAVM'], ['SHOPIFY', 'Shopify'], [' n11 ', 'N11']]) {
+      expect(publicationStatusLabel('CREATE_RESULT_UNKNOWN', null, code)).toBe(`${name} sonucu bekleniyor`)
+    }
     expect(publicationStatusLabel('IMPORT_SUBMITTED')).toBe("Hepsiburada'ya gönderildi")
     expect(isPublicationStatusPending('IMPORT_SUBMITTED')).toBe(true)
     // Accepted and waiting for the marketplace's approval ("Onay Bekliyor"): Yayınla leaves the card alone.

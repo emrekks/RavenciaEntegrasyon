@@ -4,15 +4,18 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ToastStackContext } from '../../shared/components/toast-stack-context'
 import { MarketplaceComparison } from './MarketplaceComparison'
 
 const hubPoll = vi.fn()
-vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: vi.fn() }))
+const hubApi = vi.fn()
+const toastShow = vi.fn()
+vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: (...args: unknown[]) => hubApi(...args) }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let container: HTMLDivElement
 let root: Root
-beforeEach(() => { hubPoll.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
+beforeEach(() => { hubPoll.mockReset(); hubApi.mockReset(); toastShow.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
 afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
 async function settle() { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
@@ -24,11 +27,11 @@ const model = (key: string, colours: ReturnType<typeof colour>[]) => ({ key, mod
 const groups = { models: [model('MZ1', [colour('siyah', 'Siyah', ['1', '2']), colour('beyaz', 'Beyaz', ['3'])]), model('MZ2', [colour('mavi', 'Mavi', ['4'])])], unmatched: [], rowCount: 4, truncated: false }
 const run = { id: 'run-1', connectionId: 'c1', connectionName: 'Mağaza', platformCode: 'HEPSIBURADA', status: 'COMPLETED', statusLabel: 'Tamamlandı', fields: ['STOCK'], createdAt: '2026-12-02T08:00:00Z', pagesRead: 1, listingsRead: 4, scope: 'ALL', scopeModelCount: 0, rowsPurged: false, previous: null, error: null, cancelRequested: false, same: 0, different: 4, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
 
-async function openResult() {
-  hubPoll.mockImplementation(async (path: string) => path.includes('/groups') ? groups : [run])
+async function openResult(shownRun: object = run, shownGroups: object = groups) {
+  hubPoll.mockImplementation(async (path: string) => path.includes('/groups') ? shownGroups : [shownRun])
   root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><MarketplaceComparison /></MemoryRouter></QueryClientProvider>) })
+  await act(async () => { root.render(<ToastStackContext.Provider value={{ show: toastShow, dismiss: vi.fn(), dismissKey: vi.fn(), dismissWhere: vi.fn() }}><QueryClientProvider client={client}><MemoryRouter><MarketplaceComparison /></MemoryRouter></QueryClientProvider></ToastStackContext.Provider>) })
   await settle()
   await act(async () => { container.querySelector<HTMLButtonElement>('.mpc-card-open')!.click() })
   await settle()
@@ -87,5 +90,31 @@ describe('Pazaryeri Karşılaştırması colour groups', () => {
     expect(variants[0].querySelector('small')?.textContent).toBe('SKU-1')
     expect(variants[1].querySelector('small')).toBeNull()
     expect(container.querySelector('thead th:nth-last-child(2)')?.textContent).toBe('Farklı Alanlar (Panel → Pazaryeri)')
+  })
+
+  it('spreads the empty state across every column, gutters included', async () => {
+    await openResult(run, { models: [], unmatched: [], rowCount: 0, truncated: false })
+    const columns = container.querySelectorAll('table.mpc-grouped colgroup col').length
+    expect(container.querySelector<HTMLTableCellElement>('td.mpc-empty')?.colSpan).toBe(columns)
+  })
+})
+
+describe('Pazaryeri Karşılaştırması Durdur', () => {
+  it('locks Durdur at the first press, sends one stop with a fixed key and says the stop was asked for', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    hubApi.mockImplementation(() => new Promise(resolve => { answer = resolve }))
+    await openResult({ ...run, status: 'RUNNING', statusLabel: 'Sürüyor' })
+    const stop = () => Array.from(container.querySelectorAll<HTMLButtonElement>('.mpc-result-head button')).find(button => /Durdur/.test(button.textContent ?? ''))!
+    await act(async () => { stop().click(); stop().click() })
+    expect(stop().disabled).toBe(true)
+    expect(stop().textContent).toBe('Durduruluyor…')
+    await act(async () => { stop().click() })
+    expect(hubApi).toHaveBeenCalledTimes(1)
+    const [path, init] = hubApi.mock.calls[0] as [string, RequestInit]
+    expect(path).toBe('/marketplace-comparisons/run-1/cancel')
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBe('cancel-comparison:run-1')
+    await act(async () => { answer({}) })
+    await settle()
+    expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ title: 'Durdurma İstendi' }))
   })
 })

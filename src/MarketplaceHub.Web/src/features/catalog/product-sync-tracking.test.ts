@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeProductSyncJobs, isActiveProductSyncJob, productSyncJobsFinished } from './product-sync-tracking'
+import { activeProductSyncJobs, isActiveProductSyncJob, productSyncJobsFinished, splitProductImportStarts } from './product-sync-tracking'
 
 describe('product sync tracking', () => {
   it('tracks pending, leased, and retry-scheduled catalog imports', () => {
@@ -33,5 +33,18 @@ describe('product sync tracking', () => {
     expect(productSyncJobsFinished(['one', 'two'], jobs)).toBe(false)
     expect(productSyncJobsFinished(['one'], jobs)).toBe(true)
     expect(productSyncJobsFinished(['missing'], jobs)).toBe(false)
+  })
+
+  it('keeps the started imports when another connection refuses, and names the refused ones', () => {
+    const results: PromiseSettledResult<{ jobId: string }>[] = [
+      { status: 'fulfilled', value: { jobId: 'job-a' } },
+      { status: 'rejected', reason: new Error('Bağlantı kapalı.') },
+      { status: 'fulfilled', value: { jobId: 'job-c' } }
+    ]
+    const split = splitProductImportStarts(['a', 'b', 'c'], results, id => ({ b: 'N11 Mağaza' })[id] ?? id)
+
+    expect(split.jobIds).toEqual(['job-a', 'job-c'])
+    expect(split.startedConnectionIds).toEqual(['a', 'c'])
+    expect(split.failed).toEqual([{ connectionId: 'b', name: 'N11 Mağaza', message: 'Bağlantı kapalı.' }])
   })
 })
