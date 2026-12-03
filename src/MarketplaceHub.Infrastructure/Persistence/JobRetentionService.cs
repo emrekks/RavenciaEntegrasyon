@@ -271,6 +271,28 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         return deleted;
     }
 
+    // What a reconciliation added (integration.reconciliation_catches) keeps ReconciliationCatchPolicy.Retention (180 days):
+    // enough to compare months, never an ever-growing log.
+    public async Task<int> PurgeReconciliationCatchesAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
+    {
+        var cutoff = timeProvider.GetUtcNow().ToUniversalTime() - retention;
+        var deleted = 0;
+        for (var batch = 0; batch < maximumBatches; batch++)
+        {
+            var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                WITH doomed AS (
+                    SELECT caught."Id" FROM integration.reconciliation_catches caught
+                    WHERE caught."InsertedAt" < {cutoff}
+                    ORDER BY caught."InsertedAt"
+                    LIMIT {BatchSize})
+                DELETE FROM integration.reconciliation_catches caught USING doomed WHERE caught."Id" = doomed."Id"
+                """, cancellationToken);
+            deleted += count;
+            if (count < BatchSize) break;
+        }
+        return deleted;
+    }
+
     // Settles the send log rows still "Gönderildi · Yanıt Bekleniyor" whose job is over (PriceStockSendLogRepair): only what
     // stored data proves, otherwise UNKNOWN. Writes nothing but those rows; at most maximumBatches x 200 open rows per pass.
     // Returns the rows settled per result.

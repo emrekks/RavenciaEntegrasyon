@@ -88,11 +88,13 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(Start - ReconciliationTierPolicy.Overlap, ports.OrderWindows.Min(x => x.ModifiedAfter));
         Assert.Equal(Start.AddDays(3), await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
 
-        // Two hundred days later the window stops at the daily tier's 90 days.
+        // Two hundred days later the short tier widens to a week at most; the rest is the daily tier's to read.
         clock.Advance(TimeSpan.FromDays(200));
         ports.OrderWindows.Clear();
         Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
-        Assert.Equal(Start.AddDays(203 - 90), ports.OrderWindows.Min(x => x.ModifiedAfter));
+        Assert.Equal(Start.AddDays(203 - 7), ports.OrderWindows.Min(x => x.ModifiedAfter));
+        // A week fits one 14-day window per storefront: no flood of requests.
+        Assert.Single(ports.OrderWindows);
     }
 
     [PostgreSqlFact]
@@ -114,7 +116,8 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         ports.FailReturnPolls = false;
         ports.ReturnWindows.Clear();
         Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
-        Assert.All(ports.ReturnWindows, window => Assert.Equal(Start - ReconciliationTierPolicy.Overlap, window.ModifiedAfter));
+        // After a failure the tier reads its usual day: the missed day is the daily tier's to read.
+        Assert.All(ports.ReturnWindows, window => Assert.Equal(Start.AddDays(1), window.ModifiedAfter));
         Assert.Equal(Start.AddDays(2), await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
     }
 
@@ -212,6 +215,101 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
     internal static RemoteReturnClaim Claim(string claimId, string orderNumber, DateTimeOffset? requestedAt) =>
         new(claimId, orderNumber, "Created", null, null, null, Start.AddMinutes(-30), [new RemoteReturnLine($"{claimId}-1", $"{orderNumber}-1", 1m, RawStatus: "Created")], "{}", RequestedAt: requestedAt);
 
+    [PostgreSqlFact]
+    public async Task AShortPassThatKeepsFailingReadsItsUsualDayInsteadOfAnEverWiderWindow()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        var ports = new FakePorts();
+        var payload = Payload(connectionId, "SHORT", 1, maxLookbackDays: 90);
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
+        ports.FailReturnPolls = true;
+        for (var run = 1; run <= 5; run++)
+        {
+            clock.Advance(TimeSpan.FromHours(36));
+            ports.ReturnWindows.Clear();
+            Assert.False((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
+            var now = Start.AddHours(36 * run);
+            // The first failure after a complete pass still resumes from it; from then on the streak keeps the usual day.
+            Assert.Equal(run == 1 ? Start - ReconciliationTierPolicy.Overlap : now.AddDays(-1), ports.ReturnWindows.Single().ModifiedAfter);
+        }
+        Assert.Equal(Start, await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
+    }
+
+    [PostgreSqlFact]
+    public async Task AnOrderByOrderTierCoversAWindowLargerThanABatchInOneRunAndGoesPastAnOrderThatKeepsFailing()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("N11");
+        await using (var db = fixture.CreateContext())
+        {
+            for (var i = 0; i < 60; i++)
+                db.Orders.Add(StoredOrder(tenantId, connectionId, $"TIER-BATCH-{i:D4}", Start.AddDays(-30).AddHours(i)));
+            await db.SaveChangesAsync();
+        }
+        var ports = new FakePorts();
+        ports.FailingOrderIds.Add("TIER-BATCH-0007");
+        // A daily tier reading 25 a batch: 60 orders take three batches, all in this run.
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, Payload(connectionId, "DAILY", 90), ports, clock)).Succeeded);
+        Assert.Equal(60, ports.OrderReads.Distinct().Count());
+        Assert.Equal(Start, await CoveredAsync(tenantId, "ORDER_RECONCILE_DAILY"));
+        await using var check = fixture.CreateContext();
+        // The failing order is counted (a partial failure for the flow) and keeps its issue.
+        Assert.True((await check.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.ResourceType == "ORDER_RECONCILE_DAILY")).LastFailedCount > 0);
+        Assert.True(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.Code == "FAKE_UNAVAILABLE" && x.ResolvedAt == null));
+    }
+
+    [PostgreSqlFact]
+    public async Task AWindowThatGrowsBackRestartsTheRotationInsteadOfReportingUnreadDaysCovered()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("N11");
+        var ports = new FakePorts();
+        var payload = Payload(connectionId, "SHORT", 1, maxLookbackDays: 90);
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        await using (var db = fixture.CreateContext())
+        {
+            // Orders of the last hour before the next pass, and three placed while the worker was down.
+            for (var i = 0; i < 30; i++) db.Orders.Add(StoredOrder(tenantId, connectionId, $"TIER-NEW-{i:D4}", Start.AddDays(3).AddMinutes(-60 + i)));
+            for (var i = 0; i < 3; i++) db.Orders.Add(StoredOrder(tenantId, connectionId, $"TIER-GAP-{i:D4}", Start.AddDays(1).AddHours(i)));
+            await db.SaveChangesAsync();
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            // A walk position near the end of a later window, with the later start its rotation began with.
+            var cursor = await db.SyncCursors.SingleAsync(x => x.TenantId == tenantId && x.ResourceType == "ORDER_RECONCILE_1D");
+            var last = await db.Orders.Where(x => x.TenantId == tenantId && x.ExternalOrderId == "TIER-NEW-0028").Select(x => new { x.OrderedAt, x.Id }).SingleAsync();
+            cursor.OpaqueCursor = OrderReadService.OrderReconcilePosition(last.OrderedAt, last.Id, Start.AddDays(2));
+            await db.SaveChangesAsync();
+        }
+        clock.Advance(TimeSpan.FromDays(3));
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        // The window grew back to the last complete pass: the walk starts again at its start and reads the gap's orders.
+        Assert.Contains("TIER-GAP-0000", ports.OrderReads);
+        Assert.Equal(33, ports.OrderReads.Distinct().Count());
+        Assert.Equal(Start.AddDays(3), await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+    }
+
+    [PostgreSqlFact]
+    public async Task OldCatchRowsAreRemovedAfterTheirRetention()
+    {
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        var now = DateTimeOffset.UtcNow;
+        await using (var db = fixture.CreateContext())
+        {
+            db.ReconciliationCatches.Add(ReconciliationCatchPolicy.Create("ORDER", MarketplaceJobTypes.OrderReconciliation, "ORDER_RECONCILE_SHORT", null, tenantId, connectionId, "TIER-OLD-0001", Guid.NewGuid(), null, now.AddDays(-181)));
+            db.ReconciliationCatches.Add(ReconciliationCatchPolicy.Create("ORDER", MarketplaceJobTypes.OrderReconciliation, "ORDER_RECONCILE_SHORT", null, tenantId, connectionId, "TIER-NEW-0001", Guid.NewGuid(), null, now.AddDays(-10)));
+            await db.SaveChangesAsync();
+        }
+        await using (var db = fixture.CreateContext())
+            Assert.True(await new JobRetentionService(db, TimeProvider.System).PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, 5, CancellationToken.None) >= 1);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(["TIER-NEW-0001"], await check.ReconciliationCatches.Where(x => x.TenantId == tenantId).Select(x => x.ExternalId).ToListAsync());
+    }
+
+    private static Order StoredOrder(Guid tenantId, Guid connectionId, string number, DateTimeOffset placed) =>
+        new() { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = number, OrderNumber = number, Currency = "TRY", OrderedAt = placed, LastRemoteModifiedAt = placed, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = placed, UpdatedAt = placed, Version = 1 };
+
     internal async Task<DateTimeOffset?> CoveredAsync(Guid tenantId, string resource)
     {
         await using var check = fixture.CreateContext();
@@ -260,6 +358,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         public List<ReturnPollWindow> ReturnWindows { get; } = [];
         public Dictionary<string, RemoteOrder> OrdersById { get; } = new(StringComparer.Ordinal);
         public List<string> OrderReads { get; } = [];
+        public HashSet<string> FailingOrderIds { get; } = new(StringComparer.Ordinal);
 
         private static AdapterError Unavailable => new(AdapterErrorClass.TransientNetwork, "FAKE_UNAVAILABLE", "fake: not reachable", 503, null, null);
 
@@ -291,6 +390,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         private Task<AdapterResult<RemoteOrder>> Get(string externalOrderId)
         {
             OrderReads.Add(externalOrderId);
+            if (FailingOrderIds.Contains(externalOrderId)) return Task.FromResult(AdapterResult<RemoteOrder>.Failure(Unavailable));
             return Task.FromResult(OrdersById.TryGetValue(externalOrderId, out var order)
             ? AdapterResult<RemoteOrder>.Success(order)
             : AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.NotFound, "FAKE_NOT_FOUND", "fake: not found", 404, null, null)));

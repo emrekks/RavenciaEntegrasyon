@@ -605,12 +605,14 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         return ServiceResult<IReadOnlyList<CapabilityView>>.Ok(rows);
     }
 
-    // The cursor a policy row is judged by. A reconciliation tier reads its own cursor (ReconciliationTierPolicy) once its
-    // first run after the split wrote one; until then, and for every other flow, the cursor its job writes.
+    // The cursor a policy row is judged by. A reconciliation tier reads its own cursor (ReconciliationTierPolicy) once a
+    // run of the tier has ended on it (a success or a failure; a row only attempted would show the flow offline); until
+    // then, and for every other flow, the cursor its job writes.
     internal static SyncCursor? PolicyCursor(string resourceType, IReadOnlyCollection<SyncCursor> cursors)
     {
         if (ReconciliationTierPolicy.IsTierPolicy(resourceType)
-            && cursors.FirstOrDefault(candidate => candidate.ResourceType == resourceType.Trim().ToUpperInvariant()) is { } tier)
+            && cursors.FirstOrDefault(candidate => candidate.ResourceType == resourceType.Trim().ToUpperInvariant()) is { } tier
+            && (tier.LastSuccessAt is not null || tier.ConsecutiveFailureCount > 0))
             return tier;
         var cursorResourceType = MarketplaceSyncPolicyRules.CursorResourceType(resourceType);
         return cursors.FirstOrDefault(candidate => candidate.ResourceType == cursorResourceType)

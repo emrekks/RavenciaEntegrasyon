@@ -20,8 +20,6 @@ internal sealed partial class OrderReadService
     private async Task<SyncCursor?> TierCursorAsync(Guid tenantId, Guid connectionId, string flow, string payloadJson, CancellationToken cancellationToken) =>
         ReconciliationTierPolicy.TierResourceOf(flow, payloadJson) is { } resource ? await Cursor(tenantId, connectionId, resource, cancellationToken) : null;
 
-    private static TimeSpan MaxLookback(string payloadJson, TimeSpan lookback) => ReconciliationTierPolicy.MaxLookback(payloadJson, lookback);
-
     private static void MarkCovered(SyncCursor tierCursor, DateTimeOffset coveredThrough) => ReconciliationCoverage.MarkCovered(tierCursor, coveredThrough);
 
     // Trendyol reconciliation re-reads the order stream over the last 1, 3 or 90 days (14-day
@@ -40,7 +38,7 @@ internal sealed partial class OrderReadService
         {
             var activity = ReadStorefrontActivity(await Cursor(tenantId, connectionId, TrendyolStorefrontPolicy.CursorResource, cancellationToken));
             state = new(startedAt, 0, 0, null, [.. TrendyolStorefrontPolicy.Active(TrendyolReadStorefronts.Codes, activity, startedAt)],
-                tierCursor is null ? null : ReconciliationTierPolicy.WindowStart(startedAt, lookback, tierCursor.CoveredThrough, MaxLookback(payloadJson, lookback)).ToUniversalTime());
+                tierCursor is null ? null : ReconciliationTierPolicy.ResumeWindowStart(startedAt, lookback, tierCursor.CoveredThrough, tierCursor.ConsecutiveFailureCount, payloadJson).ToUniversalTime());
         }
 
         var oldest = state.Oldest ?? state.AnchorEnd - lookback;
@@ -106,10 +104,11 @@ internal sealed partial class OrderReadService
         var lookbackDays = ReadBoundedInt(payloadJson, "lookbackDays", 1, 1, 90);
         var batchSize = ReadBoundedInt(payloadJson, "batchSize", 25, 1, 100);
         var end = timeProvider.GetUtcNow();
-        // A tier resumes where its last complete rotation ended (ReconciliationTierPolicy.WindowStart).
+        var startedAt = end;
+        // A tier resumes where its last complete rotation ended (ReconciliationTierPolicy.ResumeWindowStart).
         var tierCursor = await TierCursorAsync(tenantId, connectionId, "ORDER", payloadJson, cancellationToken);
         var start = tierCursor is null ? end.AddDays(-lookbackDays)
-            : ReconciliationTierPolicy.WindowStart(end, TimeSpan.FromDays(lookbackDays), tierCursor.CoveredThrough, MaxLookback(payloadJson, TimeSpan.FromDays(lookbackDays))).ToUniversalTime();
+            : ReconciliationTierPolicy.ResumeWindowStart(end, TimeSpan.FromDays(lookbackDays), tierCursor.CoveredThrough, tierCursor.ConsecutiveFailureCount, payloadJson).ToUniversalTime();
         // Reconciliation is deliberately driven by local order numbers and the
         // documented orderNumber read. The stream is ideal for discovery, but a
         // per-order read is the reliable repair path for already imported orders
@@ -123,61 +122,103 @@ internal sealed partial class OrderReadService
                 && x.ConnectionId == connectionId
                 && x.OrderedAt >= start
                 && x.OrderedAt <= end);
-        var page = window;
-        if (OrderReconcilePosition(cursor.OpaqueCursor) is { } after)
-            page = page.Where(x => x.OrderedAt > after.OrderedAt || x.OrderedAt == after.OrderedAt && x.Id.CompareTo(after.Id) > 0);
-        var picked = await page.OrderBy(x => x.OrderedAt).ThenBy(x => x.Id)
-            .Select(x => new { x.ExternalOrderId, x.OrderedAt, x.Id })
-            .Take(batchSize)
-            .ToListAsync(cancellationToken);
-        // The walk reaches the window's end in this run: the rotation is complete once its reads succeed.
-        var reachesEnd = picked.Count < batchSize;
-        if (picked.Count < batchSize && page != window)
+        var after = OrderReconcilePosition(cursor.OpaqueCursor);
+        // A tier keeps the start of the window its rotation began with beside the position. A rotation begun on a later
+        // start (the window grew back to an older coverage) or saved without one starts again at the window's start, so
+        // the walk never reports the older days covered without reading them.
+        var savedRotationStart = OrderReconcileRotationStart(cursor.OpaqueCursor);
+        if (tierCursor is not null && after is not null && !(savedRotationStart is { } rotationBegan && rotationBegan <= start))
+            after = null;
+        var rotationStart = after is not null && savedRotationStart is { } keptStart ? keptStart : start;
+        var batches = 0;
+        var reachesEnd = false;
+        while (true)
         {
-            var pickedIds = picked.Select(x => x.Id).ToHashSet();
-            picked.AddRange((await window.OrderBy(x => x.OrderedAt).ThenBy(x => x.Id)
-                    .Select(x => new { x.ExternalOrderId, x.OrderedAt, x.Id })
-                    .Take(batchSize - picked.Count)
-                    .ToListAsync(cancellationToken))
-                .Where(x => !pickedIds.Contains(x.Id)));
-        }
-        var externalOrderIds = picked.Select(x => x.ExternalOrderId).ToList();
-        var nextPosition = picked.Count == 0 ? null : OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id);
-        if (cursor.OpaqueCursor != nextPosition)
-        {
-            cursor.OpaqueCursor = nextPosition;
-            cursor.Version++;
-            await db.SaveChangesAsync(cancellationToken);
-        }
-
-        var failedReads = 0;
-        foreach (var externalOrderId in externalOrderIds)
-        {
-            TrackRequest();
-            var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-reconcile:{externalOrderId}"), externalOrderId, await OrderHint(tenantId, connectionId, externalOrderId, cancellationToken), cancellationToken);
-            if (!result.IsSuccess)
+            var page = window;
+            if (after is { } position)
+                page = page.Where(x => x.OrderedAt > position.OrderedAt || x.OrderedAt == position.OrderedAt && x.Id.CompareTo(position.Id) > 0);
+            var picked = await page.OrderBy(x => x.OrderedAt).ThenBy(x => x.Id)
+                .Select(x => new { x.ExternalOrderId, x.OrderedAt, x.Id })
+                .Take(batchSize)
+                .ToListAsync(cancellationToken);
+            // The walk reaches the window's end in this batch: the rotation is complete; what fills the batch after it
+            // begins the next rotation at the window's start.
+            reachesEnd = picked.Count < batchSize;
+            if (reachesEnd)
             {
-                if (result.Error?.Class == AdapterErrorClass.NotFound) continue;
-                TrackResultFailure(result.Error);
-                failedReads++;
-                await RecordIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", result.Error!.Code,
-                    $"Sipariş uzlaştırılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
-                continue;
+                if (after is not null)
+                {
+                    var pickedIds = picked.Select(x => x.Id).ToHashSet();
+                    picked.AddRange((await window.OrderBy(x => x.OrderedAt).ThenBy(x => x.Id)
+                            .Select(x => new { x.ExternalOrderId, x.OrderedAt, x.Id })
+                            .Take(batchSize - picked.Count)
+                            .ToListAsync(cancellationToken))
+                        .Where(x => !pickedIds.Contains(x.Id)));
+                }
+                rotationStart = start;
+            }
+            var externalOrderIds = picked.Select(x => x.ExternalOrderId).ToList();
+            var nextPosition = picked.Count == 0 ? null
+                : tierCursor is null ? OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id)
+                : OrderReconcilePosition(picked[^1].OrderedAt, picked[^1].Id, rotationStart);
+            if (cursor.OpaqueCursor != nextPosition)
+            {
+                cursor.OpaqueCursor = nextPosition;
+                cursor.Version++;
+                await db.SaveChangesAsync(cancellationToken);
             }
 
-            TrackReceived();
-            await UpsertOrder(tenantId, connectionId, result.Value!, cancellationToken, persistFinancialObservations: isShopify);
-            await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
+            foreach (var externalOrderId in externalOrderIds)
+            {
+                TrackRequest();
+                var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-reconcile:{externalOrderId}"), externalOrderId, await OrderHint(tenantId, connectionId, externalOrderId, cancellationToken), cancellationToken);
+                if (!result.IsSuccess)
+                {
+                    if (result.Error?.Class == AdapterErrorClass.NotFound) continue;
+                    // A failed read is counted (the run's failed count shows the flow as a partial failure) and keeps its
+                    // issue; the walk goes past it, so one order that keeps failing does not hold the rotation back.
+                    TrackResultFailure(result.Error);
+                    await RecordIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", result.Error!.Code,
+                        $"Sipariş uzlaştırılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
+                    continue;
+                }
+
+                TrackReceived();
+                await UpsertOrder(tenantId, connectionId, result.Value!, cancellationToken, persistFinancialObservations: isShopify);
+                await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
+            }
+            batches++;
+            // A job that names no tier reads one batch, as before. A tier carries on batch after batch until its rotation
+            // ends (bounded by OrderReconcileMaxBatches and OrderReconcileRunBudget), so a window larger than a batch is
+            // covered within a run instead of looking late for days.
+            if (tierCursor is null || reachesEnd || batches >= OrderReconcileMaxBatches
+                || timeProvider.GetUtcNow() - startedAt >= OrderReconcileRunBudget || cancellationToken.IsCancellationRequested) break;
+            after = (picked[^1].OrderedAt, picked[^1].Id);
         }
 
-        // Only a rotation that reached the window's end with every read answered moves the coverage (the reads of the
-        // rotation's earlier runs are not tracked one by one; a failed one keeps its issue open until a later read).
-        if (reachesEnd && failedReads == 0 && !cancellationToken.IsCancellationRequested && tierCursor is not null)
+        // A rotation that reached the window's end moves the coverage; reads that failed on the way are counted and shown.
+        if (reachesEnd && !cancellationToken.IsCancellationRequested && tierCursor is not null)
         {
             MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), end);
             await db.SaveChangesAsync(cancellationToken);
         }
         return true;
+    }
+
+    internal const int OrderReconcileMaxBatches = 20;
+    internal static readonly TimeSpan OrderReconcileRunBudget = TimeSpan.FromMinutes(2);
+
+    // A tier's position also names the start of the window its rotation began with: "<ticks>|<order id>|<start ticks>".
+    internal static string OrderReconcilePosition(DateTimeOffset orderedAt, Guid id, DateTimeOffset rotationStart) =>
+        $"{OrderReconcilePosition(orderedAt, id)}|{rotationStart.UtcTicks.ToString(CultureInfo.InvariantCulture)}";
+
+    internal static DateTimeOffset? OrderReconcileRotationStart(string? saved)
+    {
+        var parts = saved?.Split('|');
+        return parts is { Length: 3 } && long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            && ticks >= DateTimeOffset.MinValue.UtcTicks && ticks <= DateTimeOffset.MaxValue.UtcTicks
+            ? new DateTimeOffset(ticks, TimeSpan.Zero)
+            : null;
     }
 
     // The last order a reconcile run of a window read: "<OrderedAt UTC ticks>|<order id>" (ticks keep PostgreSQL's microseconds).
@@ -187,7 +228,7 @@ internal sealed partial class OrderReadService
     internal static (DateTimeOffset OrderedAt, Guid Id)? OrderReconcilePosition(string? saved)
     {
         var parts = saved?.Split('|');
-        return parts is { Length: 2 } && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+        return parts is { Length: 2 or 3 } && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
             && ticks >= DateTimeOffset.MinValue.UtcTicks && ticks <= DateTimeOffset.MaxValue.UtcTicks && Guid.TryParse(parts[1], out var id)
             ? (new DateTimeOffset(ticks, TimeSpan.Zero), id)
             : null;

@@ -423,6 +423,20 @@ public static class ReconciliationTierPolicy
         return max > lookback ? max : lookback;
     }
 
+    // A short tier widens its window to the last complete pass only this far back; a longer gap is the daily tier's to
+    // close, so a short pass never reads more than a week at once.
+    public static readonly TimeSpan ShortResumeCap = TimeSpan.FromDays(7);
+
+    // The window start of a tier's pass: it resumes from the tier's last complete pass only while the tier has no failure
+    // streak (a pass that keeps failing reads its usual window instead of an ever wider one), never further back than the
+    // daily window and, for a tier with a window under a week, never more than ShortResumeCap.
+    public static DateTimeOffset ResumeWindowStart(DateTimeOffset anchorEnd, TimeSpan lookback, DateTimeOffset? coveredThrough, int consecutiveFailures, string? payloadJson)
+    {
+        var cap = MaxLookback(payloadJson, lookback);
+        if (lookback < ShortResumeCap && cap > ShortResumeCap) cap = ShortResumeCap;
+        return WindowStart(anchorEnd, lookback, consecutiveFailures > 0 ? null : coveredThrough, cap);
+    }
+
     public static DateTimeOffset WindowStart(DateTimeOffset anchorEnd, TimeSpan lookback, DateTimeOffset? coveredThrough, TimeSpan maxLookback)
     {
         var usual = anchorEnd - lookback;
@@ -442,6 +456,9 @@ public static class ReconciliationTierPolicy
 // count as, where they came from, and how late the panel got them.
 public static class ReconciliationCatchPolicy
 {
+    // How long the log keeps a row (JobRetentionService.PurgeReconciliationCatchesAsync).
+    public static readonly TimeSpan Retention = TimeSpan.FromDays(180);
+
     // ORDER for the order reconciliations, RETURN for the return one; null for any other job (it logs nothing).
     public static (string Kind, string Source)? Source(string jobType, string? payloadJson)
     {

@@ -520,8 +520,9 @@ internal sealed partial class ReturnReadService
         // tier reads "now − lookback" as before.
         var tierResource = ReconciliationTierPolicy.TierResourceOf("RETURN", payloadJson);
         var lookback = TimeSpan.FromDays(lookbackDays);
-        var start = tierResource is null ? end.AddDays(-lookbackDays)
-            : ReconciliationTierPolicy.WindowStart(end, lookback, (await Cursor(tenantId, connectionId, tierResource, cancellationToken)).CoveredThrough, ReconciliationTierPolicy.MaxLookback(payloadJson, lookback)).ToUniversalTime();
+        var tierCursor = tierResource is null ? null : await Cursor(tenantId, connectionId, tierResource, cancellationToken);
+        var start = tierCursor is null ? end.AddDays(-lookbackDays)
+            : ReconciliationTierPolicy.ResumeWindowStart(end, lookback, tierCursor.CoveredThrough, tierCursor.ConsecutiveFailureCount, payloadJson).ToUniversalTime();
         foreach (var storefront in TrendyolReadStorefronts.ReturnCodes)
         {
             var page = "0";

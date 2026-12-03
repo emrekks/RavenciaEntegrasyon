@@ -123,6 +123,13 @@ public sealed class SyncCoverageHealthTests
         Assert.Equal(Now.AddDays(-1), full.DayCompletedAt);
         var shortScan = full.Complete(Now, full: false);
         Assert.Equal(Now.AddDays(-1), shortScan.DayCompletedAt);
+        // A second short scan in a row settles the day: a connection whose scans keep coming out short costs one scan a
+        // night, not three; a full scan resets the count.
+        var secondShort = shortScan.Complete(Now.AddHours(1), full: false);
+        Assert.Equal(2, secondShort.ShortRunsInRow);
+        Assert.Equal(Now.AddHours(1), secondShort.DayCompletedAt);
+        Assert.Equal(Now.AddDays(1), secondShort.Complete(Now.AddDays(1), full: false).DayCompletedAt);
+        Assert.Equal(0, secondShort.Complete(Now.AddDays(1)).ShortRunsInRow);
         Assert.Equal(Now, shortScan.LastCompletedAt);
         // The next cycle's run is due again after the short one (it is queued at most MaxRunsPerCycle times a cycle).
         Assert.True(ListingVerificationPolicy.IsDue(Now.AddHours(1).AddMinutes(1), shortScan.DayCompletedAt, Now, 0));

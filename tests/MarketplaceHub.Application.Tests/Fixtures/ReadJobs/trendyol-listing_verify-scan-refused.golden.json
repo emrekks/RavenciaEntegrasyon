@@ -608,7 +608,7 @@
           "LastSliceAt": null,
           "LastSuccessAt": null,
           "LastUpdatedCount": 0,
-          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:02:13+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:02:13+00:00\"}",
+          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:02:13+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:02:13+00:00\",\"shortRunsInRow\":0}",
           "ResourceType": "LISTING_VERIFY_STATE",
           "TenantId": "tenant",
           "Version": 5

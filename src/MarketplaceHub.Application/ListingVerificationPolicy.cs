@@ -141,8 +141,14 @@ public sealed record ListingVerificationState(
     int CompletedRuns = 0,
     DateTimeOffset? LastCompletedAt = null,
     bool? LastRunShort = null,
-    DateTimeOffset? LastFullCompletedAt = null)
+    DateTimeOffset? LastFullCompletedAt = null,
+    int ShortRunsInRow = 0)
 {
+    // A connection whose scans keep coming out short (its catalog lists fewer of the linked codes than the guard needs)
+    // gets one more scan for a short one, not MaxRunsPerCycle: from the second short scan in a row a short scan settles
+    // the day, so such a connection costs one catalog scan a night (its VARIANT_LINK_SCAN_SHORT issue stays open).
+    public const int ShortRunsBeforeSettling = 2;
+
     private static readonly System.Text.Json.JsonSerializerOptions Options = new(System.Text.Json.JsonSerializerDefaults.Web);
 
     public static ListingVerificationState Parse(string? json)
@@ -164,13 +170,14 @@ public sealed record ListingVerificationState(
         CompletedRuns = CompletedRuns + 1,
         LastCompletedAt = now.ToUniversalTime(),
         LastRunShort = !full,
-        LastFullCompletedAt = full ? now.ToUniversalTime() : LastFullCompletedAt
+        LastFullCompletedAt = full ? now.ToUniversalTime() : LastFullCompletedAt,
+        ShortRunsInRow = full ? 0 : ShortRunsInRow + 1
     };
 
-    // The run that settles the day for the scheduler: a short scan does not, so the day's run is queued again (at most
-    // ListingVerificationPolicy.MaxRunsPerCycle a cycle). A state saved before the mark keeps its last completion.
+    // The run that settles the day for the scheduler: a first short scan does not, so the day's run is queued once more
+    // (ShortRunsBeforeSettling). A state saved before the mark keeps its last completion.
     [System.Text.Json.Serialization.JsonIgnore]
-    public DateTimeOffset? DayCompletedAt => LastRunShort == true ? LastFullCompletedAt : LastCompletedAt;
+    public DateTimeOffset? DayCompletedAt => LastRunShort == true && ShortRunsInRow < ShortRunsBeforeSettling ? LastFullCompletedAt : LastCompletedAt;
 
     // When the last full scan finished, as the flow's health reads it: unknown in a state saved before the mark, unless
     // that state's last run is known to be full.

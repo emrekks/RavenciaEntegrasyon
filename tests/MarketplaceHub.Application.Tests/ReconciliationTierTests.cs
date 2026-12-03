@@ -46,6 +46,12 @@ public sealed class ReconciliationTierTests
         var daily = Cursor("ORDER_RECONCILE_DAILY");
         // Before the tier's first run after the split, the row keeps reading the shared cursor (nothing breaks).
         Assert.Same(shared, MarketplaceConnectionService.PolicyCursor("ORDER_RECONCILE_DAILY", [shared]));
+        // A tier cursor only attempted (no run ended on it yet, as right after a release) still leaves the shared one.
+        Assert.Same(shared, MarketplaceConnectionService.PolicyCursor("ORDER_RECONCILE_DAILY", [shared, daily]));
+        daily.ConsecutiveFailureCount = 1;
+        Assert.Same(daily, MarketplaceConnectionService.PolicyCursor("ORDER_RECONCILE_DAILY", [shared, daily]));
+        daily.ConsecutiveFailureCount = 0;
+        daily.LastSuccessAt = Now;
         Assert.Same(daily, MarketplaceConnectionService.PolicyCursor("ORDER_RECONCILE_DAILY", [shared, daily]));
         Assert.Same(shared, MarketplaceConnectionService.PolicyCursor("ORDER_RECONCILE_SHORT", [shared, daily]));
         // Other flows are unchanged.
@@ -81,6 +87,31 @@ public sealed class ReconciliationTierTests
     {
         Assert.Equal(Now.AddDays(-90), ReconciliationTierPolicy.WindowStart(Now, TimeSpan.FromDays(1), Now.AddDays(-200), TimeSpan.FromDays(90)));
         Assert.Equal(Now.AddDays(-30), ReconciliationTierPolicy.WindowStart(Now, TimeSpan.FromDays(1), Now.AddDays(-200), ReconciliationTierPolicy.MaxLookback("""{"maxLookbackDays":30}""", TimeSpan.FromDays(1))));
+    }
+
+    [Fact]
+    public void A_short_tier_resumes_a_week_at_most_and_not_at_all_during_a_failure_streak()
+    {
+        var day = TimeSpan.FromDays(1);
+        Assert.Equal(Now.AddDays(-3) - ReconciliationTierPolicy.Overlap, ReconciliationTierPolicy.ResumeWindowStart(Now, day, Now.AddDays(-3), 0, """{"maxLookbackDays":90}"""));
+        Assert.Equal(Now.AddDays(-7), ReconciliationTierPolicy.ResumeWindowStart(Now, day, Now.AddDays(-40), 0, """{"maxLookbackDays":90}"""));
+        Assert.Equal(Now.AddDays(-1), ReconciliationTierPolicy.ResumeWindowStart(Now, day, Now.AddDays(-3), 2, """{"maxLookbackDays":90}"""));
+        // A daily tier keeps its own 90 days.
+        Assert.Equal(Now.AddDays(-90), ReconciliationTierPolicy.ResumeWindowStart(Now, TimeSpan.FromDays(90), Now.AddDays(-200), 0, """{"maxLookbackDays":90}"""));
+    }
+
+    [Fact]
+    public void A_tier_cursor_raises_no_failing_read_notice_of_its_own_and_never_shows_its_raw_code()
+    {
+        foreach (var tier in new[] { "ORDER_RECONCILE_SHORT", "ORDER_RECONCILE_MEDIUM", "ORDER_RECONCILE_DAILY", "RETURN_RECONCILE_SHORT", "RETURN_RECONCILE_MEDIUM", "RETURN_RECONCILE_DAILY" })
+        {
+            Assert.False(AttentionNoticePolicy.IsReadResource(tier));
+            Assert.NotEqual(tier, AttentionNoticePolicy.ResourceLabel(tier));
+        }
+        // The shared cursor keeps raising it, once.
+        Assert.True(AttentionNoticePolicy.IsReadResource("ORDER_RECONCILIATION"));
+        Assert.True(AttentionNoticePolicy.IsReadResource("RETURN_RECONCILIATION"));
+        Assert.Equal("Günlük sipariş uzlaştırması", AttentionNoticePolicy.ResourceLabel("ORDER_RECONCILE_DAILY"));
     }
 
     [Theory]
