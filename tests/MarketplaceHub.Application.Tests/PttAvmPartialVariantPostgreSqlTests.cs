@@ -457,7 +457,9 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson, Web)!;
         Assert.Null(payload.PttAvmPartial);
         Assert.Null(payload.PttAvmChecks);
-        Assert.Equal(new PttAvmReadFallback(Model, PttAvmReadFallbackReasons.PriceDifferenceMissing, null, 3, 3, 3, PttAvmReadValueStates.Present, PttAvmReadValueStates.Present, 3, false), Assert.Single(payload.PttAvmReadFallbacks!));
+        Assert.Equal(new PttAvmReadFallback(Model, PttAvmReadFallbackReasons.PriceDifferenceMissing, null, 3, 3, 3, PttAvmReadValueStates.Present, PttAvmReadValueStates.Present, 3, false,
+            "Aktif:set,Barkod:set,KDVOran:set,KDVli:set,Miktar:set,RowCount:set,UrunAdi:set,UrunId:set,VariantListesi:nil",
+            "Limit:zero,PriceDifference:nil,Quantity:zero,VariantId:set,VariantName:set", 3), Assert.Single(payload.PttAvmReadFallbacks!));
         var row = await StateAsync(db, seeded);
         var state = PttAvmPartialVariantState.Parse(row.OpaqueCursor);
         Assert.Equal(PttAvmReadFallbackReasons.PriceDifferenceMissing, state.LastFallback?.Reason);
