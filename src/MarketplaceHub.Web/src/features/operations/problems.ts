@@ -1,0 +1,46 @@
+import type { ApiAnswer } from '../../shared/api/api-answer'
+import { formatDate } from '../../shared/format-date'
+import { jobTitle } from './job-presentation'
+
+// İşlem Takibi › Sorunlar (plan 2 Dec 2026, stages 4 and 5): how a problem record reads in the list (the count is problem-counts.ts).
+
+export type ProblemsPage = ApiAnswer<'getOperationalIssues'>
+export type Problem = ProblemsPage['items'][number]
+export type ProblemTab = 'open' | 'seen' | 'history'
+
+export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'SYNC_FAILING'] as const
+const KIND_NAMES: Record<string, string> = {
+  JOB_FAILED: 'Tamamlanamayan İş',
+  JOB_PARTIAL: 'İnceleme Bekleyen İş',
+  LISTING_MISSING: 'Bulunamayan İlan',
+  SYNC_FAILING: 'Okuma Hatası'
+}
+export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
+
+const SYNC_RESOURCES: Record<string, string> = {
+  ORDERS_HOT: 'Sipariş Okuma', ORDERS_RECOVERY: 'Sipariş Kurtarma Taraması', ORDER_LIFECYCLE: 'Açık Sipariş Durumları', ORDER_RECONCILIATION: 'Sipariş Uzlaştırma',
+  ORDER_CARGO_INFO_RECONCILIATION: 'Kargo Bilgisi Uzlaştırma', ORDER_INVOICE_RECONCILIATION: 'Sipariş Fatura Kontrolü', RETURNS: 'İade Okuma', RETURN_LIFECYCLE: 'Açık İadeler',
+  RETURN_RECONCILIATION: 'İade Uzlaştırma', QUESTIONS: 'Müşteri Soruları', REFERENCE_DATA: 'Kategori ve Marka Okuma'
+}
+
+/** What the problem is about: the job, the product of a missing listing, or the read that fails. */
+export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'productTitle' | 'variantLabel' | 'sku'>) {
+  if (problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL') return problem.subject ? jobTitle(problem.subject) : 'Arka Plan İşi'
+  if (problem.kind === 'LISTING_MISSING') return [problem.productTitle ?? 'Ürün', problem.variantLabel, problem.sku].filter(Boolean).join(' · ')
+  if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
+  return problem.subject ?? ''
+}
+
+/** How many and since when: "3 kez · 01.12.2026'den beri" (a reopened problem counts from its reopening). */
+export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 'firstSeenAt' | 'reopenedAt'>) {
+  const since = problem.reopenedAt ?? problem.firstSeenAt
+  const count = problem.kind === 'SYNC_FAILING' ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez` : problem.kind === 'LISTING_MISSING' ? null : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
+  return [count, `${formatDate(since)} tarihinden beri`].filter(Boolean).join(' · ')
+}
+
+/** The row's state word: open (new or reopened), seen, or how it closed. */
+export function problemState(problem: Pick<Problem, 'status' | 'acknowledgedAt' | 'reopenedAt' | 'resolutionKind'>): { label: string; tone: 'danger' | 'warning' | 'neutral' | 'success' } {
+  if (problem.status === 'Resolved') return problem.resolutionKind === 'USER' ? { label: 'Çözüldü İşaretlendi', tone: 'success' } : problem.resolutionKind === 'STALE' ? { label: 'Kapandı (Görülmedi)', tone: 'neutral' } : { label: 'Kendiliğinden Kapandı', tone: 'success' }
+  if (problem.acknowledgedAt) return { label: 'Görüldü', tone: 'neutral' }
+  return problem.reopenedAt ? { label: 'Yeniden Açıldı', tone: 'danger' } : { label: 'Açık', tone: 'warning' }
+}

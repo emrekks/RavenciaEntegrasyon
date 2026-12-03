@@ -139,6 +139,28 @@ const priceStockMonitor = {
   ],
 }
 
+// İşlem Takibi › Sorunlar (stage 4): the one problem count and one page of problems, every kind (a long product name and a
+// long Turkish reason included, so a phone card must wrap them without spilling).
+const problem = (id, code, kind, extra = {}) => ({
+  id, connectionId: connectionIds[code], platformCode: code, connectionName: names[code], kind, subject: null, headline: '', status: 'Open',
+  firstSeenAt: ist('2026-10-18 10:00'), lastSeenAt: ist('2026-10-20 08:10'), occurrenceCount: 1, reopenedAt: null, resolvedAt: null, resolutionKind: null,
+  acknowledgedAt: null, acknowledgedByName: null, lastJobId: null, errorCode: null, productId: null, productTitle: null, variantLabel: null, sku: null, linkHealth: null, canResolve: false, ...extra,
+})
+const problems = [
+  problem('pb-1', 'HEPSIBURADA', 'LISTING_MISSING', { subject: 'v-1', productId: 'p-1', productTitle: 'Kışlık Yonca Çiçek Desenli Uzun Kollu Örme Elbise', variantLabel: 'Bej / 38', sku: 'MZ050YNC-38', linkHealth: 'NOT_FOUND', headline: 'Hepsiburada bu varyantın ilanını bulamıyor.' }),
+  problem('pb-2', 'HEPSIBURADA', 'JOB_FAILED', { subject: 'PRICE_INVENTORY_SYNC', occurrenceCount: 4, lastJobId: 'job-03', errorCode: 'PRICE_INVENTORY_REJECTED', headline: 'İş tamamlanamadı; pazaryerinin ya da panelin yanıtı İşi Aç’ta.' }),
+  problem('pb-3', 'TRENDYOL', 'JOB_PARTIAL', { subject: 'PRICE_INVENTORY_SYNC', occurrenceCount: 2, lastJobId: 'job-04', canResolve: true, reopenedAt: ist('2026-10-19 12:00'), headline: 'İş kısmen tamamlandı; kararınızı bekliyor. Ayrıntı İşi Aç’ta.' }),
+  problem('pb-4', 'N11', 'SYNC_FAILING', { subject: 'ORDERS_HOT', occurrenceCount: 5, headline: 'Sipariş okuma art arda 5 kez başarısız oldu.' }),
+]
+const problemCounts = { open: 4, seen: 1, history: 6, connections: [
+  { connectionId: connectionIds.HEPSIBURADA, open: 2, seen: 1 }, { connectionId: connectionIds.TRENDYOL, open: 1, seen: 0 }, { connectionId: connectionIds.N11, open: 1, seen: 0 },
+] }
+const problemsPage = ({ url }) => {
+  const connectionId = url.searchParams.get('connectionId')
+  const items = url.searchParams.get('tab') === 'open' || !url.searchParams.get('tab') ? problems.filter(item => !connectionId || item.connectionId === connectionId) : []
+  return { items, page: 1, pageSize: 50, totalCount: items.length, counts: problemCounts }
+}
+
 export const monitoring = [
   ['GET /dashboard/performance', performance],
   ['GET /dashboard/cancellations', cancellations],
@@ -154,6 +176,9 @@ export const monitoring = [
   ['GET /product-activity', { items: activityRows, nextCursor: null, hasMore: false, totalCount: activityRows.length, supportedFilters: null }],
   ['GET /api-health-signals', apiHealth],
   ['GET /price-stock-monitor', priceStockMonitor],
+  ['GET /operational-issues/counts', problemCounts],
+  ['GET /operational-issues', problemsPage],
+  ['GET /order-quarantine/count', { openCount: 2, unseenCount: 1 }],
   ['GET /price-stock-send-log/counts', []],
   ['GET /settings/platform-update', { settings: null, version: 0 }],
   // İşlem Takibi › Pazaryeri Karşılaştırması: a finished Trendyol stock comparison, one still reading, and its rows.

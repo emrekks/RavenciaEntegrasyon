@@ -12,6 +12,7 @@ import { notificationLinks } from '../../shared/notifications'
 import { connectionAuthSummary } from '../marketplace/integrations/connection-auth-alert'
 import { instantNotificationsQueryKey, type InstantNotificationStatus } from '../marketplace/instant-notification-status'
 import { webhookCell } from './integration-health'
+import { useProblemCounts } from '../operations/problem-counts'
 import './dashboard-sade.css'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
 
@@ -114,12 +115,6 @@ export function useIntegrationHealth() {
 
 export type IntegrationHealth = ReturnType<typeof useIntegrationHealth>
 
-/** The stores that need a look: a marketplace signal or a price/stock send problem (the Sorun column). Entegrasyon
- * Durumu's "N konu dikkatinizi bekliyor" pill and API Sağlığı's Sorunlu Bağlantı card count the same list. */
-export function storesNeedingAttention(health: IntegrationHealth['health'], extras: Record<string, StatusExtras> | undefined) {
-  return health.filter(item => item.attention || Boolean(extras?.[item.row.connectionId]?.attention))
-}
-
 /** Where a store's "İncele" goes: its integration page for credentials or webhook trouble, its failed jobs otherwise. */
 export function healthLink({ row, auth, webhook }: IntegrationHealth['health'][number]) {
   if (auth || (!row.issue && (webhook.tone === 'bad' || webhook.tone === 'warn'))) return notificationLinks.connection(row.connectionId, auth ? 'magaza' : 'akis')
@@ -128,14 +123,16 @@ export function healthLink({ row, auth, webhook }: IntegrationHealth['health'][n
 
 export function IntegrationStatusPanel({ integration, extras, headerAction, onProblemOpen }: { integration?: IntegrationHealth; extras?: Record<string, StatusExtras>; headerAction?: ReactNode; onProblemOpen?: (connectionId: string) => void }) {
   const own = useIntegrationHealth()
-  const { matrix, rows, health, attention: matrixAttention } = integration ?? own
-  // The pill counts every store that needs a look: a marketplace signal or a price/stock send problem (the Sorun column), so it never says everything is fine over a row marked as a problem.
-  const needing = storesNeedingAttention(health, extras)
-  const attention = extras ? needing.length : matrixAttention
+  const { matrix, rows, health } = integration ?? own
+  // The pill is the one problem count (unseen open problems, plan 2 Dec 2026 stage 4): the Sorun cells, Sorunlu Bağlantı, the
+  // menu badge and İşlem Takibi › Sorunlar say the same number. Unknown while it is read (never "Her şey yolunda" then).
+  const problemCounts = useProblemCounts()
+  const attention = problemCounts.data?.open ?? 0
+  const needing = rows.filter(row => (problemCounts.data?.connections.find(item => item.connectionId === row.connectionId)?.open ?? 0) > 0).map(row => row.displayName)
   const bootstrap = useQuery(dashboardBootstrapQuery)
   const metrics = bootstrap.data?.metrics
   const loadingValue = (value: number | undefined) => { const known = knownCount(bootstrap.isLoading, value); return known === null ? '—' : known.toLocaleString('tr-TR') }
-  return <section className="rr-panel"><div className="rr-panel-h"><div><h2>Entegrasyon Durumu</h2><p>Pazaryerleriyle bağlantının son 7 günü</p></div>{matrix.isLoading ? <span className="rr-hpill">Kontrol ediliyor…</span> : <span className={`rr-hpill${attention ? ' rr-attn' : ''}`} title={attention ? `Dikkat isteyenler: ${needing.map(item => item.row.displayName).join(', ')}` : undefined}><InvoiceGlyph kind={attention ? 'waiting' : 'done'} />{attention ? <><span className="rr-lbl-long">{`${attention} konu dikkatinizi bekliyor`}</span><span className="rr-lbl-short">{`${attention} Konu`}<span className="rr-lbl-wait"> Bekliyor</span></span></> : 'Her şey yolunda'}</span>}{headerAction}</div>
+  return <section className="rr-panel"><div className="rr-panel-h"><div><h2>Entegrasyon Durumu</h2><p>Pazaryerleriyle bağlantının son 7 günü</p></div>{matrix.isLoading || problemCounts.isPending ? <span className="rr-hpill">Kontrol ediliyor…</span> : problemCounts.isError ? null : <span className={`rr-hpill${attention ? ' rr-attn' : ''}`} title={attention ? `Görülmemiş açık sorun: ${attention.toLocaleString('tr-TR')}${needing.length ? ` (${needing.join(', ')})` : ''}. Ayrıntı İşlem Takibi › Sorunlar'da.` : undefined}><InvoiceGlyph kind={attention ? 'waiting' : 'done'} />{attention ? <><span className="rr-lbl-long">{`${attention} konu dikkatinizi bekliyor`}</span><span className="rr-lbl-short">{`${attention} Konu`}<span className="rr-lbl-wait"> Bekliyor</span></span></> : 'Her şey yolunda'}</span>}{headerAction}</div>
     <div className="rr-mxwrap"><table className={`rr-mxt${extras ? ' rr-mxt-x' : ''}`}><thead><tr><th>Pazar Yeri</th>{DATA_KEYS.map(([, label]) => <th key={label}>{label}</th>)}<th>Webhook</th>{extras ? <><th>Otomatik Yazma</th><th>Sorun</th></> : null}<th /></tr></thead><tbody>
       {!rows.length && <tr><td colSpan={DATA_KEYS.length + 3 + (extras ? 2 : 0)}><span className="rr-lead">{matrix.isLoading ? 'Bağlantılar yükleniyor…' : 'Aktif pazar yeri bağlantısı bulunmuyor.'}</span></td></tr>}
       {health.map(item => { const { row, auth, webhook, attention: rowAttention } = item; const extra = extras?.[row.connectionId]; const link = auth || row.issue || webhook.tone === 'bad' || webhook.tone === 'warn' ? healthLink(item) : null; return <tr key={row.connectionId} className={rowAttention || extra?.attention ? 'rr-attn' : undefined}><td><span className="rr-mx-nm"><RrLogo code={row.platformCode} /><span><span className="rr-mx-title"><b>{row.displayName}</b>{link && <Link className="rr-btn rr-link rr-mx-inline" to={link}>İncele</Link>}</span><small className={auth || row.issue ? 'rr-attn' : undefined} title={auth?.action ?? row.issue ?? undefined}>{auth?.title ?? row.issue ?? storeLabel(row)}</small></span></span></td>

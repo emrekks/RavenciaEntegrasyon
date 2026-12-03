@@ -48,10 +48,6 @@ export type PriceStockConnectionMonitor = {
   unlinkedLinks?: number
 }
 
-/** The open problems of a connection marked "Görüldü" (never counted, never coloured). */
-export const priceStockSeenProblems = (row: Pick<PriceStockConnectionMonitor, 'seenFailedPushes' | 'seenManualReviewPushes' | 'seenLinks'>) =>
-  (row.seenFailedPushes ?? 0) + (row.seenManualReviewPushes ?? 0) + (row.seenLinks ?? 0)
-
 /** One panel product whose linked codes the marketplace no longer holds (NOT_FOUND) or refused (REJECTED). */
 export type PriceStockLostListing = { productId: string; title: string; healthStatus: 'NOT_FOUND' | 'REJECTED' | string; variants: number; skus: string[]; since: string | null }
 
@@ -138,30 +134,6 @@ export function priceStockWriteState(row: Pick<PriceStockConnectionMonitor, 'mas
   if (!row.masterSwitchOn) return { label: 'Kapalı · Ana Anahtar', tone: 'off' }
   if (row.priceWriteEnabled !== row.stockWriteEnabled) return { label: row.stockWriteEnabled ? 'Bekletiliyor · Fiyat Kapalı' : 'Bekletiliyor · Stok Kapalı', tone: 'partial' }
   return { label: 'Kapalı', tone: 'off' }
-}
-
-const notifiedShape = 'v2:'
-
-/**
- * Whether the browser's "Fiyat-Stok Gönderiminde Sorun" notice is raised for a connection, and what is remembered after it.
- * Counts are not part of it (owner, 2 Dec 2026): a count going down (a failure seen, recovered or a week old) or up
- * within the same failure raises nothing. It is raised when problems appear after none, and when a failure newer than
- * the last one notified comes (the server's latestFailure already leaves out seen and recovered jobs, so an older failure
- * becoming the latest again raises nothing). A value remembered in the earlier shape counts as already notified.
- */
-export function priceStockNotifyStep(previous: string | null | undefined, row: Pick<PriceStockConnectionMonitor, 'failedPushes7d' | 'manualReviewPushes' | 'invalidOffers' | 'latestFailure'>): { notify: boolean; next: string | null } {
-  if (row.failedPushes7d + row.manualReviewPushes + row.invalidOffers === 0) return { notify: false, next: null }
-  const failure = row.latestFailure ? `${row.latestFailure.at ?? ''}|${row.latestFailure.jobId}` : ''
-  const current = `${notifiedShape}${failure}`
-  if (!previous) return { notify: true, next: current }
-  if (!previous.startsWith(notifiedShape)) return { notify: false, next: current }
-  const known = previous.slice(notifiedShape.length)
-  if (!failure || failure === known) return { notify: false, next: previous }
-  const [knownAt, knownJob] = known.split('|')
-  const at = row.latestFailure?.at ? Date.parse(row.latestFailure.at) : NaN
-  const before = knownAt ? Date.parse(knownAt) : NaN
-  const newer = !known || (Number.isFinite(at) && Number.isFinite(before) ? at > before : row.latestFailure?.jobId !== knownJob)
-  return newer ? { notify: true, next: current } : { notify: false, next: previous }
 }
 
 /** The body of PUT /connections/{id}/credential for the platform's credential form. */

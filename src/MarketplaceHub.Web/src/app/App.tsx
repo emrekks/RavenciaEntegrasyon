@@ -41,6 +41,7 @@ import { phoneShellQuery } from '../shared/phone-shell'
 import { shouldResetScroll } from './page-scroll'
 import { BackTargetContext, backLabel, type BackTarget } from '../shared/components'
 import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, useBackNavigation, useDockHostState, useExitPresence, useMenuHistory, useNotificationHistory, type MenuEntry, type MenuGroup } from './BottomDock'
+import { problemCountsQuery } from '../features/operations/problem-counts'
 
 // Loaded ahead (when the page is idle, or when the pointer reaches the bell) so the first open does not wait for it.
 // Once loaded it is rendered directly: through React.lazy even a loaded panel suspends on its first render,
@@ -141,6 +142,7 @@ function Shell({ me }: { me: Me }) {
   // them as the person using the panel (otherwise an open tab would never reach the idle sign-out).
   // The same query as the overview's Bekleyen Siparişler card: the badge and the card always say the same number.
   const orderSummary = useQuery(pendingOrdersQuery)
+  const problemCounts = useQuery(problemCountsQuery)
   const questionWaitingSummary = useQuery({ queryKey: queryKeys.questions('navigation-waiting'), queryFn: ({ signal }) => hubPoll<{ totalCount: number }>(questionWaitingSummaryPath, { signal }), staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: true })
   // Background states for the notification center (reads failing again and again, approvals that ran out of time).
   const attentionNotices = useQuery({ queryKey: queryKeys.jobs('attention'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsAttention'>>('/jobs/attention', { signal }), staleTime: 60_000, refetchInterval: 300_000, refetchOnWindowFocus: true })
@@ -299,7 +301,8 @@ function Shell({ me }: { me: Me }) {
       { to: '/promotions', icon: 'promotion', label: 'Promosyon' },
       { to: '/integrations', icon: 'connect', label: 'Entegrasyonlar' },
       { to: '/mappings/categories', icon: 'layers', label: 'Eşleştirmeler' },
-      { to: '/jobs', icon: 'jobs', label: 'İşlem Takibi' },
+      // The one problem count (unseen open problems): the same number as the Sorun cells, the pill and İşlem Takibi › Sorunlar.
+      { to: '/jobs', icon: 'jobs', label: 'İşlem Takibi', count: problemCounts.data?.open, noun: 'görülmemiş sorun', warn: true },
     ] },
   ]
   const settingsEntry: MenuEntry = { to: '/settings', icon: 'settings', label: 'Sistem Ayarları', end: true }

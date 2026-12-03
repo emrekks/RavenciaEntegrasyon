@@ -4,11 +4,13 @@ import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CardBackgroundIcon, type CardIconName, type CardTone } from '../../shared/components/CardBackgroundIcon'
 import { RrIcon } from '../../shared/ui/rr-components'
-import { dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, storesNeedingAttention, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
+import { dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
 import { ApiHealthSignalsPanel } from './ApiHealthSignalsPanel'
 // The detail windows load when a cell is opened.
 const PriceStockProblemDialog = lazy(() => import('./MonitorDetailDialogs').then(module => ({ default: module.PriceStockProblemDialog })))
+const ProblemsDialog = lazy(() => import('./ProblemsView').then(module => ({ default: module.ProblemsDialog })))
 import { EmergencyStopButton, usePriceStockMonitor } from '../marketplace/integrations/PriceStockMonitorPanel'
+import { problemConnections, useProblemCounts } from './problem-counts'
 import type { IntegrationFeedback } from '../marketplace/shared'
 import './api-health.css'
 
@@ -35,9 +37,11 @@ export function ApiHealthView({ onFeedback, onOpenJob }: { onFeedback: (feedback
   const metrics = bootstrap.data?.metrics
   const monitor = usePriceStockMonitor()
   const [problemOf, setProblemOf] = useState<string | null>(null)
+  const [offersOf, setOffersOf] = useState<string | null>(null)
   const problemRow = problemOf ? monitor.rows?.find(row => row.connectionId === problemOf) : undefined
-  // Sorunlu Bağlantı is the pill's own count (the Sorun column included); unknown until both reads are in.
-  const attention = integration.matrix.isLoading || integration.matrix.isError || !monitor.extras ? null : storesNeedingAttention(integration.health, monitor.extras).length
+  const offersRow = offersOf ? monitor.rows?.find(row => row.connectionId === offersOf) : undefined
+  // Sorunlu Bağlantı: the connections with an unseen open problem, from the one problem count (the pill and the Sorun cells read it too).
+  const attention = problemConnections(useProblemCounts().data)
   const stats = apiHealthStats(attention,knownCount(bootstrap.isLoading, metrics?.recentJobCount), knownCount(bootstrap.isLoading, metrics?.deadJobCount), knownCount(bootstrap.isLoading, metrics?.manualReviewJobCount))
   return <div className="api-health">
     <div className="rr rr-dashboard api-health-rr">
@@ -49,7 +53,9 @@ export function ApiHealthView({ onFeedback, onOpenJob }: { onFeedback: (feedback
         })}
       </div></section>
       <IntegrationStatusPanel integration={integration} extras={monitor.extras} headerAction={<EmergencyStopButton anyOpen={monitor.anyOpen} onFeedback={onFeedback} />} onProblemOpen={setProblemOf} />
-      {problemRow && <Suspense fallback={null}><PriceStockProblemDialog connectionId={problemRow.connectionId} displayName={problemRow.displayName} counts={{ invalidOffers: problemRow.invalidOffers, failedPushes: problemRow.failedPushes7d, manualReview: problemRow.manualReviewPushes, notFoundLinks: problemRow.notFoundLinks, rejectedLinks: problemRow.rejectedLinks, seenFailedPushes: problemRow.seenFailedPushes ?? 0, seenManualReview: problemRow.seenManualReviewPushes ?? 0, seenLinks: problemRow.seenLinks ?? 0, unlinkedLinks: problemRow.unlinkedLinks ?? 0 }} onClose={() => setProblemOf(null)} onOpenJob={onOpenJob} /></Suspense>}
+      {problemRow && <Suspense fallback={null}><ProblemsDialog connectionId={problemRow.connectionId} displayName={problemRow.displayName} onClose={() => setProblemOf(null)} onOpenJob={onOpenJob}
+        links={problemRow.invalidOffers > 0 ? <button type="button" className="rr-btn" onClick={() => setOffersOf(problemRow.connectionId)}>Gönderilemeyen Teklifler ({problemRow.invalidOffers.toLocaleString('tr-TR')})</button> : null} /></Suspense>}
+      {offersRow && <Suspense fallback={null}><PriceStockProblemDialog connectionId={offersRow.connectionId} displayName={offersRow.displayName} counts={{ invalidOffers: offersRow.invalidOffers, failedPushes: 0, manualReview: 0, notFoundLinks: 0, rejectedLinks: 0 }} onClose={() => setOffersOf(null)} onOpenJob={onOpenJob} /></Suspense>}
       <ApiHealthSignalsPanel onOpenJob={onOpenJob} />
     </div>
   </div>

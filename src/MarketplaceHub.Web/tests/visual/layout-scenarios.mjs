@@ -102,6 +102,16 @@ export const layoutScenarios = [
     expect: [],
     checks: [{ rule: 'K11', run: integrationCardsCheck }],
   },
+  // İşlem Takibi › Sorunlar (stage 4): the tabs and filters on one line where they fit, rows aligned, phone cards with nothing cut.
+  {
+    name: 'jobs-problems', path: '/jobs?sekme=sorunlar',
+    ready: ['.pb-page .md-tbl tbody tr'],
+    expect: [
+      { rule: 'K6', selector: '.pb-page .md-tabs' },
+      { rule: 'K6', selector: '.pb-page .md-filters' },
+      { rule: 'K11', selector: '.pb-page .md-tbl' },
+    ],
+  },
   {
     name: 'jobs-comparison', path: '/jobs?sekme=pazaryeri-karsilastirma',
     ready: ['.mpc-runs > .mpc-card'],
