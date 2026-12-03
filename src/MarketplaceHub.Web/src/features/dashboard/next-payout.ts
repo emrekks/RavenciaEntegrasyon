@@ -12,14 +12,15 @@ export type NearestPayout =
   | { state: 'none' }
   // paid: what the report's Geçmiş Ödemeler already lists as paid on that same day (the day's first payers; owner, 3 Dec 2026), or null.
   | { state: 'known'; day: string; amount: number; platforms: Array<{ code: string; amount: number }>; paid: PaidPart | null }
-export type PaidPart = { amount: number; today: boolean; groups: Array<{ key: string; code: string; label: string; amount: number }> }
+// pending and total: the day's pending amount (the report's Gelecek figure) and paid + pending, computed once here for the card and its breakdown.
+export type PaidPart = { amount: number; pending: number; total: number; today: boolean; groups: Array<{ key: string; code: string; label: string; amount: number }> }
 
 // The same-day paid part: the past groups of that day with status PAID, summed (the day's paid total in Geçmiş Ödemeler, kuruş for kuruş).
-export function paidOnDay(data: Pick<Payouts, 'past' | 'today'>, day: string): PaidPart | null {
+export function paidOnDay(data: Pick<Payouts, 'past' | 'today'>, day: string, pending: number): PaidPart | null {
   const groups = data.past.filter(group => group.day === day && group.status === 'PAID' && group.amount > 0)
   if (!groups.length) return null
   const amount = Math.round(groups.reduce((sum, group) => sum + group.amount * 100, 0)) / 100
-  return { amount, today: data.today === day, groups: groups.map(group => ({ key: group.key, code: group.platformCode, label: regionLabel(group), amount: group.amount })) }
+  return { amount, pending, total: Math.round((amount + pending) * 100) / 100, today: data.today === day, groups: groups.map(group => ({ key: group.key, code: group.platformCode, label: regionLabel(group), amount: group.amount })) }
 }
 
 export function nearestPayout(data: Pick<Payouts, 'next' | 'regions' | 'platforms' | 'coverage' | 'past' | 'today'> | undefined): NearestPayout {
@@ -29,7 +30,7 @@ export function nearestPayout(data: Pick<Payouts, 'next' | 'regions' | 'platform
   const paying = data.platforms.filter(item => item.nextDay === day && (item.nextAmount ?? 0) > 0)
     .map(item => ({ code: item.platformCode, amount: item.nextAmount ?? 0 }))
     .sort((left, right) => right.amount - left.amount)
-  return { state: 'known', day, amount, platforms: paying.length ? paying : data.next ? [{ code: data.next.platformCode, amount }] : [], paid: paidOnDay(data, day) }
+  return { state: 'known', day, amount, platforms: paying.length ? paying : data.next ? [{ code: data.next.platformCode, amount }] : [], paid: paidOnDay(data, day, amount) }
 }
 
 // "3 Aralık Çarşamba": a calendar day (yyyy-MM-dd) read as such; noon keeps its name in any clock.

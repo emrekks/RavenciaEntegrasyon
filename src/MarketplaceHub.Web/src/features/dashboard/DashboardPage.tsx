@@ -347,9 +347,9 @@ export function DashboardPage() {
         ...payout.platforms.map(item => ({ key: item.code, code: item.code, name: platformName(item.code), value: formatTl(item.amount) })),
         ...(paid ? [
           ...paid.groups.map(group => ({ key: `paid:${group.key}`, code: group.code, name: `${platformName(group.code)}${group.label ? ` ${group.label}` : ''}`, tag: 'Ödendi', value: formatTl(group.amount) })),
-          { key: 'total-day', code: '', name: 'Günün Toplamı', value: formatTl(Math.round((paid.amount + payout.amount) * 100) / 100), total: true },
+          { key: 'total-day', code: '', name: 'Günün Toplamı', value: formatTl(paid.total), total: true },
           { key: 'total-paid', code: '', name: 'Ödenen', value: formatTl(paid.amount), total: true },
-          { key: 'total-pending', code: '', name: 'Bekleyen', value: formatTl(payout.amount), total: true },
+          { key: 'total-pending', code: '', name: 'Bekleyen', value: formatTl(paid.pending), total: true },
         ] : []),
       ] : []
       const toggle = (event: ReactMouseEvent | ReactKeyboardEvent) => { event.preventDefault(); event.stopPropagation(); setBreakdownOpen(open => open === 'payout' ? null : 'payout') }

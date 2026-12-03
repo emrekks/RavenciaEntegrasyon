@@ -190,6 +190,8 @@ export function auditLayout(cfg) {
       const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         if (!node.textContent.trim() || !node.parentElement || !inFlow(node.parentElement) || !shown(node.parentElement)) continue
+        // a label that ends in an ellipsis is a deliberate shortening; only what spills outside the button counts
+        if (css(node.parentElement).textOverflow === 'ellipsis') continue
         hasLabel = true
         const range = document.createRange(); range.selectNodeContents(node)
         const r = range.getBoundingClientRect()

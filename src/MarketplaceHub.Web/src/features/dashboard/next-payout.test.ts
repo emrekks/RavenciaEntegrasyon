@@ -24,6 +24,21 @@ describe('nearestPayout paid part', () => {
     expect(result.paid?.groups.map(item => item.label)).toEqual(['Türkiye, Körfez', 'Azerbaycan'])
   })
 
+  it('3 Dec: paid 19.008,39 + 80,07, pending 1.553,61 + 331,42, other days paid too: 19.088,46 + 1.885,03 = 20.973,49', () => {
+    const raw = data([
+      group('p1', 'TRENDYOL', 'TR_GULF', '2026-12-03', 19008.39, 'PAID'), group('p2', 'TRENDYOL', 'AZ', '2026-12-03', 80.07, 'PAID'),
+      group('y1', 'TRENDYOL', 'TR_GULF', '2026-12-02', 187233.9, 'PAID'), group('y2', 'N11', 'NONE', '2026-11-26', 8120.45, 'PAID'),
+    ])
+    const result = nearestPayout({ ...raw, next: group('n', 'N11', 'NONE', '2026-12-03', 1885.03, 'EXPECTED'), platforms: [{ platformCode: 'N11', nextDay: '2026-12-03', nextAmount: 1553.61 }, { platformCode: 'PAZARAMA', nextDay: '2026-12-03', nextAmount: 331.42 }] as Payouts['platforms'] })
+    expect(result.state === 'known' && [result.paid?.amount, result.paid?.pending, result.paid?.total]).toEqual([19088.46, 1885.03, 20973.49])
+  })
+
+  it('paid yesterday, nothing pending today: the next day carries no paid note', () => {
+    const raw = data([group('y1', 'TRENDYOL', 'TR_GULF', '2026-12-02', 19088.46, 'PAID')])
+    const result = nearestPayout({ ...raw, next: group('n', 'N11', 'NONE', '2026-12-05', 900, 'EXPECTED'), platforms: [{ platformCode: 'N11', nextDay: '2026-12-05', nextAmount: 900 }] as Payouts['platforms'] })
+    expect(result.state === 'known' && result.paid).toBeNull()
+  })
+
   it('has no paid part when nothing of that day is paid', () => {
     const result = nearestPayout(data([group('old', 'TRENDYOL', 'TR_GULF', '2026-11-26', 5, 'PAID')]))
     expect(result.state === 'known' && result.paid).toBeNull()
