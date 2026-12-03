@@ -66,17 +66,18 @@
 .rr-layer.rr-layer .mpc-history-modal .mpc-history-figures small { color: var(--rv-color-subtle, var(--rv-color-muted)); font-size: 11px; font-weight: 400; }
 .rr-layer.rr-layer .mpc-history-modal .mpc-history-figures b { color: var(--rv-color-ink); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .rr-layer.rr-layer .mpc-history-modal .mpc-history-figures > .is-danger > b { color: var(--rv-color-danger); }
-.rr-layer.rr-layer .mpc-history-modal .mpc-history .mpc-status { justify-self: end; margin: 0; width: 96px; padding: 0 8px; height: 24px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; white-space: nowrap; }
+.rr-layer.rr-layer .mpc-history-modal .mpc-history .mpc-status { justify-self: end; margin: 0; }
 @media (max-width: 767px) {
   .rr-layer.rr-layer .mpc-history-modal .mpc-history button { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; }
   .rr-layer.rr-layer .mpc-history-modal .mpc-history-when { grid-column: 1 / 3; }
   .rr-layer.rr-layer .mpc-history-modal .mpc-history .mpc-status { grid-column: 3; grid-row: 1; width: auto; }
   .rr-layer.rr-layer .mpc-history-modal .mpc-history-figures > span { justify-items: start; text-align: left; }
 }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-running,
-.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-pending { color: var(--rv-color-primary); background: var(--rv-color-primary-soft); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-completed { background: var(--rv-color-accent-soft); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-failed { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); }
+/* The status badge, one look everywhere (card, result head, Önceki Sonuçlar window, phone): the panel's small badge (22 px, 12 px, radius 7) in the state's tone. */
+.app-shell.stitch-shell main .jobs-reference-page .mpc-status, .rr-layer.rr-layer .mpc-history-modal .mpc-status { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; height: 22px; min-width: 0; margin-left: auto; padding: 0 8px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-status:is(.is-running, .is-pending), .rr-layer.rr-layer .mpc-history-modal .mpc-status:is(.is-running, .is-pending) { color: var(--rv-color-primary-text); background: var(--rv-color-primary-soft); border-color: transparent; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-completed, .rr-layer.rr-layer .mpc-history-modal .mpc-status.is-completed { color: var(--rv-color-accent); background: var(--rv-color-accent-soft); border-color: transparent; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-status.is-failed, .rr-layer.rr-layer .mpc-history-modal .mpc-status.is-failed { color: var(--rv-color-danger); background: var(--rv-color-danger-soft); border-color: transparent; }
 
 /* Start window */
 .mpc-modal .mpc-start { display: grid; gap: 18px; }
@@ -94,3 +95,11 @@
 .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { height: 36px; min-height: 0; white-space: nowrap; }
 @media (max-width: 767px) { .jobs-reference-heading-actions { width: 100%; } .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { flex: 1 1 auto; justify-content: center; } }
 
+/* Phones: the card's three buttons share one row, equal width (no lone button wrapped under the others). */
+@media (max-width: 480px) {
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { flex-wrap: nowrap; gap: 6px; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > * { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 6px; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .mpc-card-history { margin-left: 0; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .jc-export { display: flex; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .jc-export > :is(button, .rv-button) { flex: 1; min-width: 0; width: 100%; padding-inline: 6px; font-size: 12.5px; }
+}

@@ -2235,6 +2235,51 @@ public sealed class PttAvmAdapterTests
         Assert.Null(PttAvmHttpClient.CodeCheckProduct("X", new XElement(tem + "BarkodKontrolResult", new XElement(a + "UrunId", "0"))));
     }
 
+    // The check of a PTT AVM partial variant send (PttAvmPartialVariantPolicy) reads per product its stock (Miktar) and price
+    // (KDVli) from StokKontrolListesi, and its records from GetProductsWithVariants (read once), each with its PriceDifference
+    // and Quantity, keyed as the variant links name them. A product the list does not return carries PTTAVM_PRODUCT_NOT_LISTED.
+    [Fact]
+    public async Task ThePartialSendCheckReadsStockPriceAndEveryRecordsDifference()
+    {
+        const string listed = """
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><StokKontrolListesiResponse xmlns="http://tempuri.org/">
+            <StokKontrolListesiResult xmlns:a="http://schemas.datacontract.org/2004/07/ePttAVMService" xmlns:i="http://www.w3.org/2001/XMLSchema-instance">
+            <a:StokKontrolDetay><a:Aktif>true</a:Aktif><a:Barkod>MDL-1</a:Barkod><a:KDVli>249.90</a:KDVli><a:Miktar>14</a:Miktar><a:RowCount>1</a:RowCount><a:UrunId>77</a:UrunId></a:StokKontrolDetay>
+            </StokKontrolListesiResult></StokKontrolListesiResponse></s:Body></s:Envelope>
+            """;
+        const string empty = """
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><StokKontrolListesiResponse xmlns="http://tempuri.org/">
+            <StokKontrolListesiResult xmlns:a="http://schemas.datacontract.org/2004/07/ePttAVMService" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"/></StokKontrolListesiResponse></s:Body></s:Envelope>
+            """;
+        const string records = """
+            <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><GetProductsWithVariantsResponse xmlns="http://tempuri.org/">
+            <GetProductsWithVariantsResult xmlns:a="http://schemas.datacontract.org/2004/07/ePttAVMService.New" xmlns:i="http://www.w3.org/2001/XMLSchema-instance"><a:ProductsWithVariants>
+            <a:ProductWithVariants><a:ProductBarcode>MDL-1</a:ProductBarcode><a:Variants>
+            <a:Variant><a:Limit>0</a:Limit><a:PriceDifference>0</a:PriceDifference><a:Quantity>0</a:Quantity><a:VariantId>11</a:VariantId><a:VariantName>Mavi / S</a:VariantName></a:Variant>
+            <a:Variant><a:Limit>0</a:Limit><a:PriceDifference>15.5</a:PriceDifference><a:Quantity>3</a:Quantity><a:VariantId>12</a:VariantId><a:VariantName>Mavi / XL</a:VariantName></a:Variant>
+            <a:Variant><a:Limit>0</a:Limit><a:PriceDifference i:nil="true"/><a:Quantity>0</a:Quantity><a:VariantId>13</a:VariantId><a:VariantName>Mavi / XXL</a:VariantName></a:Variant>
+            </a:Variants></a:ProductWithVariants></a:ProductsWithVariants><a:TotalPage>1</a:TotalPage></GetProductsWithVariantsResult></GetProductsWithVariantsResponse></s:Body></s:Envelope>
+            """;
+        var handler = new CapturingHandler(request => Operation(request) switch
+        {
+            "StokKontrolListesi" => Respond(HttpStatusCode.OK, request.Content!.ReadAsStringAsync().GetAwaiter().GetResult().Contains(">MDL-1<", StringComparison.Ordinal) ? listed : empty),
+            "GetProductsWithVariants" => Respond(HttpStatusCode.OK, records),
+            _ => Respond(HttpStatusCode.InternalServerError, "")
+        });
+
+        var result = await Client(handler).ReadProductStocksAsync(Account(), ["MDL-1", "MDL-2"], CancellationToken.None);
+
+        Assert.True(result.IsSuccess, result.Error?.SafeMessage);
+        var read = result.Value!.Single(x => x.ProductCode == "MDL-1").Read!;
+        Assert.Equal((14m, 249.90m), (read.Quantity!.Value, read.PriceWithVat!.Value));
+        Assert.Equal([("MDL-1/11", (decimal?)0m, (decimal?)0m), ("MDL-1/12", 15.5m, 3m), ("MDL-1/13", null, 0m)], read.Variants.Select(x => (x.Key, x.PriceDifference, x.Quantity)));
+        // A record without its difference leaves the read incomplete: the product would go whole.
+        Assert.False(PttAvmPartialVariantPolicy.Complete(read));
+        Assert.True(PttAvmPartialVariantPolicy.Complete(read with { Variants = read.Variants.Take(2).ToList() }));
+        Assert.Equal(PttAvmPartialVariantPolicy.NotListedCode, result.Value!.Single(x => x.ProductCode == "MDL-2").ErrorCode);
+        Assert.Equal(1, handler.Requests.Count(x => x.Headers["SOAPAction"].Contains(PttAvmHttpClient.ProductsWithVariants, StringComparison.Ordinal)));
+    }
+
     private static RemoteOrder OrderFromList(string orderNumber)
     {
         var (result, error) = PttAvmHttpClient.SoapResponse(HttpStatusCode.OK, OrderListAnswer, PttAvmHttpClient.Orders);

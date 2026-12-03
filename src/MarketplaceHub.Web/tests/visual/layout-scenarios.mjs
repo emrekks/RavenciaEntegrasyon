@@ -50,6 +50,13 @@ export const layoutScenarios = [
     ],
     equalRows: [{ container: '.mpc-runs', align: ['.mpc-card-figures', '.mpc-card-foot'], heightTol: 2 }],
   },
+  {
+    name: 'reports-payouts', path: '/reports?view=payouts',
+    ready: ['.reports-kpis > *', '.reports-payout-row'],
+    expect: [{ rule: 'K9', selector: '.reports-kpis' }],
+    // Payout days: every marketplace row of a day list is one height (owner, 3 Dec 2026), the amounts are never cut.
+    equalRows: [{ container: '.reports-payout-rows', align: [], heightTol: 1 }],
+  },
 ]
 
 export const scenarioNames = layoutScenarios.map(scenario => scenario.name)
