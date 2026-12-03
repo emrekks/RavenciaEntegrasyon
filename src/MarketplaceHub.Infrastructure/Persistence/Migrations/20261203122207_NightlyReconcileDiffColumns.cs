@@ -9,8 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
     // these yet. Runs and schedules get Mode (default FULL: every existing row reads FULL, as every run works today), the
     // runs their phase, comparison ids, proof timing and counts (all nullable, VerifyAttempts default 0); comparison runs
     // their Purpose (null: the owner's own) and the nightly run they belong to; a new, empty full_stock_reconcile_lines
-    // table. Columns with a constant default or none are metadata-only in PostgreSQL (no table rewrite, a short lock); the
-    // check and the index are on small tables. Down drops exactly these.
+    // table. Columns with a constant default or none are metadata-only in PostgreSQL (no table rewrite, a short lock). Down
+    // drops exactly these.
     /// <inheritdoc />
     public partial class NightlyReconcileDiffColumns : Migration
     {
@@ -244,18 +244,6 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_marketplace_comparison_runs_TenantId_ConnectionId_Purpose",
-                schema: "catalog",
-                table: "marketplace_comparison_runs",
-                columns: new[] { "TenantId", "ConnectionId", "Purpose" });
-
-            migrationBuilder.AddCheckConstraint(
-                name: "ck_full_stock_reconcile_schedule_mode",
-                schema: "integration",
-                table: "full_stock_reconcile_schedules",
-                sql: "\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_full_stock_reconcile_lines_RunId_Outcome",
                 schema: "integration",
                 table: "full_stock_reconcile_lines",
@@ -267,6 +255,24 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 table: "full_stock_reconcile_lines",
                 columns: new[] { "TenantId", "ConnectionId", "VariantId", "CreatedAt" },
                 descending: new[] { false, false, false, true });
+
+            // The schedule check goes on NOT VALID (a short lock, no scan while the previous API and Worker run), then is
+            // validated, which takes only a SHARE UPDATE EXCLUSIVE lock. Every existing row reads FULL (the column default).
+            migrationBuilder.Sql(
+                "ALTER TABLE integration.full_stock_reconcile_schedules ADD CONSTRAINT ck_full_stock_reconcile_schedule_mode CHECK (\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')) NOT VALID");
+            migrationBuilder.Sql(
+                "ALTER TABLE integration.full_stock_reconcile_schedules VALIDATE CONSTRAINT ck_full_stock_reconcile_schedule_mode");
+
+            // The comparison runs' purpose index is built CONCURRENTLY (AddProductVariantModelCodeIndex pattern): it never
+            // blocks the running jobs' reads or writes; an INVALID index an interrupted run left is dropped first.
+            migrationBuilder.Sql("SET lock_timeout = 0", suppressTransaction: true);
+            migrationBuilder.Sql(
+                "DROP INDEX CONCURRENTLY IF EXISTS catalog.\"IX_marketplace_comparison_runs_TenantId_ConnectionId_Purpose\"",
+                suppressTransaction: true);
+            migrationBuilder.Sql(
+                "CREATE INDEX CONCURRENTLY \"IX_marketplace_comparison_runs_TenantId_ConnectionId_Purpose\" ON catalog.marketplace_comparison_runs (\"TenantId\", \"ConnectionId\", \"Purpose\")",
+                suppressTransaction: true);
+            migrationBuilder.Sql("RESET lock_timeout", suppressTransaction: true);
         }
 
         /// <inheritdoc />

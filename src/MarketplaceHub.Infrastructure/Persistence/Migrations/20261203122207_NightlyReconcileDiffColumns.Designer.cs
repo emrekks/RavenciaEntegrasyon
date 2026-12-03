@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202232607_NightlyReconcileDiffColumns")]
+    [Migration("20261203122207_NightlyReconcileDiffColumns")]
     partial class NightlyReconcileDiffColumns
     {
         /// <inheritdoc />
