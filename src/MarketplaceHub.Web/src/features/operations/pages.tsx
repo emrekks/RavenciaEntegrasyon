@@ -59,6 +59,8 @@ import { isContinuingJob, isWaitingJob, queuedWait, jobAttemptOutcome, jobAttemp
 import { JobStateGlyph } from './job-state-glyph'
 import { rowJobs } from './job-model-rows'
 import { acknowledgedTitle, isAcknowledgeable, isUnseenFailure, readJobAlertsInBell } from './job-acknowledgement'
+import { jobStatusChip, jobStatusSummary } from './job-status-summary'
+import { jobActionNotice } from './job-action-notice'
 import { JobAckControl } from './JobAckControl'
 import type { JobAckActions } from './JobModelGroupRows'
 import { useTabSlide } from '../../shared/tab-slide'
@@ -111,15 +113,6 @@ function jobStatusTone(status: JobStatus) {
   if (status === 'RETRY_SCHEDULED') return 'retry'
   if (status === 'BLOCKED' || status === 'MANUAL_REVIEW' || status === 'DEAD') return 'error'
   return 'neutral'
-}
-
-// The status counts above the list double as filters; each job falls in exactly one of them, the same way they are counted.
-function jobStatusChip(status: JobStatus): JobStatusChip {
-  if (status === 'SUCCEEDED') return 'success'
-  if (status === 'LEASED' || status === 'CONTINUING') return 'running'
-  if (status === 'PENDING' || status === 'RETRY_SCHEDULED') return 'waiting'
-  if (status === 'CANCELLED') return 'cancelled'
-  return 'error'
 }
 
 // The statuses each state filter stands for; the list asks the server for them so older jobs past the newest 2.000 show too.
@@ -276,7 +269,8 @@ function JobFailureReasons({ job, reasons }: { job: JobSummary; reasons: JobFail
 }
 
 type JobDetailQueryState = { isLoading: boolean; isError: boolean; data: JobDetail | undefined }
-type JobActionState = { isPending: boolean; isError: boolean; variables?: { id: string; verb: 'retry' | 'cancel' }; mutate: (variables: { id: string; verb: 'retry' | 'cancel' }) => void }
+type JobActionVariables = { id: string; verb: 'retry' | 'cancel'; running?: boolean }
+type JobActionState = { isPending: boolean; isError: boolean; variables?: JobActionVariables; mutate: (variables: JobActionVariables) => void }
 type OneTimeInvoiceDeliveryActionState = { isPending: boolean; isError: boolean; mutate: (variables: { id: string; confirmed: boolean; orderNumber: string }) => void }
 
 function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retryable, cancellable, action, ack, oneTimeInvoiceDelivery, onClose, onOpenJob, overDialog = false }: { overDialog?: boolean; selected: JobSummary | undefined; detail: JobDetailQueryState; selectedIsRunning: boolean; elevated: boolean; retryable: boolean | undefined; cancellable: boolean | undefined; action: JobActionState; ack: JobAckActions; oneTimeInvoiceDelivery: OneTimeInvoiceDeliveryActionState; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
@@ -290,7 +284,7 @@ function JobDetailDrawer({ selected, detail, selectedIsRunning, elevated, retrya
       : selectedIsRunning
         ? { title: 'İşlem Durdurulsun mu?', message: 'Çalışan işlem durdurulur; yarıda kalan adımlar tamamlanmaz. Gerekirse sonra yeniden deneyebilirsiniz.', confirmLabel: 'Durdur', cancelLabel: 'Çalışmaya Devam Etsin', destructive: true }
         : { title: 'İşlem İptal Edilsin mi?', message: 'Sırada bekleyen işlem çalışmadan iptal edilir.', confirmLabel: 'İptal Et', cancelLabel: 'Vazgeç', destructive: true })
-    if (accepted) action.mutate({ id, verb })
+    if (accepted) action.mutate({ id, verb, running: verb === 'cancel' && selectedIsRunning })
   }
   // The confirmation sits beside the backdrop, not in it: a click in it must not reach the backdrop and close the drawer.
   return <>{confirmDialog}<div className={`job-detail-backdrop jobs-reference-drawer-backdrop${overDialog ? ' is-over-dialog' : ''}`} role="presentation" onMouseDown={onClose}><DialogSurface as="aside" onClose={onClose} className="job-detail-drawer jobs-reference-drawer panel" aria-labelledby="job-detail-title" onMouseDown={event => event.stopPropagation()}>
@@ -494,19 +488,19 @@ export function JobsPage({ me }: { me: Me }) {
     refetchInterval: query => selectedId ? jobDetailPollInterval(query.state.data?.job.status) : false
   })
   const action = useMutation({
-    mutationFn: ({ id, verb }: { id: string; verb: 'retry' | 'cancel' }) => hubApi<JobDetail>(`/jobs/${id}/${verb}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(`${verb}-${id}`) } }),
+    mutationFn: ({ id, verb }: JobActionVariables) => hubApi<JobDetail>(`/jobs/${id}/${verb}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(`${verb}-${id}`) } }),
     onSuccess: async (data, variables) => {
       // The answer moves the drawer only while it still shows the job the action was for: another job opened in the
       // meantime stays open.
       setSelectedId(current => current === variables.id ? data.job.id : current)
-      const title = jobTitle(data.job.jobType, data.job.marketplace, data.job.resource)
-      setFeedback({ message: variables.verb === 'retry' ? `${title} yeniden kuyruğa alındı.` : `${title} iptal edildi.`, tone: variables.verb === 'retry' ? 'info' : 'success', context: { ...jobNotificationContext(data.job), title: variables.verb === 'retry' ? 'İşlem Yeniden Denenecek' : 'İşlem İptal Edildi' } })
+      const notice = jobActionNotice({ verb: variables.verb, wasRunning: Boolean(variables.running), status: data.job.status, title: jobTitle(data.job.jobType, data.job.marketplace, data.job.resource) })
+      setFeedback({ message: notice.message, tone: notice.tone, context: { ...jobNotificationContext(data.job), title: notice.title } })
       await Promise.all([client.invalidateQueries({ queryKey: queryKeys.jobs() }), client.invalidateQueries({ queryKey: queryKeys.job(data.job.id) })])
     },
     onError: (error, variables) => {
       const failure = notificationError(error, 'İşlem güncellenemedi.')
       const job = rawJobs.flatMap(rowJobs).find(candidate => candidate.id === variables.id)
-      setFeedback({ message: failure.message, tone: 'danger', context: { ...(job ? jobNotificationContext(job) : { jobId: variables.id }), title: variables.verb === 'retry' ? 'İşlem Yeniden Denenemedi' : 'İşlem İptal Edilemedi', code: failure.code } })
+      setFeedback({ message: failure.message, tone: 'danger', context: { ...(job ? jobNotificationContext(job) : { jobId: variables.id }), title: variables.verb === 'retry' ? 'İşlem Yeniden Denenemedi' : variables.running ? 'İşlem Durdurulamadı' : 'İşlem İptal Edilemedi', code: failure.code } })
     }
   })
   // "Görüldü Olarak İşaretle" / "Geri Al" on failed jobs (a row, a model group's cards, the drawer's job): a mark only.
@@ -628,12 +622,8 @@ export function JobsPage({ me }: { me: Me }) {
     const rows = serverCounts.data ?? rangeFiltered.flatMap(rowJobs).map(job => ({ status: isContinuingJob(job) ? 'CONTINUING' as const : job.status, jobType: job.jobType, count: 1, acknowledged: Boolean(job.acknowledgedAt) }))
     return direction ? rows.filter(row => jobPresentation(row.jobType).direction === direction) : rows
   }, [serverCounts.data, rangeFiltered, direction])
-  const statusSummary = useMemo(() => {
-    const summary = { success: 0, running: 0, waiting: 0, error: 0, cancelled: 0 }
-    // The Hata count is the failures nobody marked as seen; the marked ones are told apart beside it.
-    for (const row of countRows) if (!(row.acknowledged && jobStatusChip(row.status) === 'error')) summary[jobStatusChip(row.status)] += row.count
-    return summary
-  }, [countRows])
+  // The status counts cover the open category tab, as the list below them does (the tab counts cover every category).
+  const statusSummary = useMemo(() => jobStatusSummary(countRows, jobCategoryMatcher(category)), [countRows, category])
   const [successCount, runningCount, waitingCount, errorCount] = useRememberedTabCounts('İşlem durum özeti', (['success', 'running', 'waiting', 'error'] as const).map(key => ({ value: key, count: list.isLoading ? undefined : statusSummary[key] })))
   const categoryCounts = useMemo(() => new Map(jobCategoryTabs.map(tab => [tab.key, countRows.reduce((total, row) => total + (tab.match(row.jobType) ? row.count : 0), 0)])), [countRows])
   const refreshJobs = () => {
@@ -674,7 +664,7 @@ export function JobsPage({ me }: { me: Me }) {
           <span {...statusChipProps('success')}><JobStateGlyph tone="success" />Başarılı <strong>{successCount.count ?? 0}</strong></span>
           <span {...statusChipProps('running')}><JobStateGlyph tone="running" />Çalışıyor <strong>{runningCount.count ?? 0}</strong></span>
           <span {...statusChipProps('waiting')}><JobStateGlyph tone="waiting" />Bekliyor <strong>{waitingCount.count ?? 0}</strong></span>
-          <span {...statusChipProps('error')}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong></span>
+          <span {...statusChipProps('error')}><JobStateGlyph tone="error" />Hata <strong>{errorCount.count ?? 0}</strong>{!list.isLoading && statusSummary.seenErrors > 0 && <span title="Görüldü olarak işaretlenen hatalar Hata sayısına girmez; Hata süzgecinde göz işaretiyle listelenir.">· {statusSummary.seenErrors} görüldü</span>}</span>
           {/* Always shown like the others: appearing once the counts arrive pushed the table down on phones. */}
           <span {...statusChipProps('cancelled')}><JobStateGlyph tone="cancelled" />İptal <strong>{statusSummary.cancelled}</strong></span>
         </div>
