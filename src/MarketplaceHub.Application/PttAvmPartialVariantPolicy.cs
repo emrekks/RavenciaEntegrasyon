@@ -137,7 +137,7 @@ public static class PttAvmPartialVariantPolicy
             read?.Variants.Count(x => x.PriceDifference is null) ?? 0,
             read is null ? PttAvmReadValueStates.Unread : read.PriceWithVatState ?? (read.PriceWithVat is null ? PttAvmReadValueStates.Missing : PttAvmReadValueStates.Present),
             read is null ? PttAvmReadValueStates.Unread : ValueState(read.Quantity),
-            read?.RawEntries, read is not null && records != expected);
+            read?.RawEntries, read is not null && records != expected, read?.RowFields, read?.RecordFields, read?.CombinationNamedRecords);
     }
 
     public static string ValueState(decimal? value) => value is null ? PttAvmReadValueStates.Missing : value == 0 ? PttAvmReadValueStates.Zero : PttAvmReadValueStates.Present;
@@ -232,7 +232,9 @@ public static class PttAvmReadValueStates
 // when it failed, the variant records read against the panel variants expected, the records without a price difference, the
 // presence of KDVli and Miktar (present / missing / zero / unread), the variant list's raw entries for the product, and
 // whether the records read differ in number from the panel variants (shown only: the check never asked for that).
-public sealed record PttAvmReadFallback(string ProductCode, string Reason, string? ErrorCode, int Records, int Expected, int MissingDifferences, string PriceWithVat, string Quantity, int? RawEntries, bool RecordCountMismatch);
+// RowFields / RecordFields / CombinationNamedRecords: the shape of the answer (PttAvmProductStockRead), null when unread.
+public sealed record PttAvmReadFallback(string ProductCode, string Reason, string? ErrorCode, int Records, int Expected, int MissingDifferences, string PriceWithVat, string Quantity, int? RawEntries, bool RecordCountMismatch,
+    string? RowFields = null, string? RecordFields = null, int? CombinationNamedRecords = null);
 
 // The last time a read sent a product whole: reason, when, which product.
 public sealed record PttAvmPartialFallback(string Reason, DateTimeOffset At, string? Product = null);
@@ -261,6 +263,17 @@ public sealed record PttAvmProductStockRead(decimal? Quantity, decimal? PriceWit
 
     [System.Text.Json.Serialization.JsonIgnore]
     public int? RawEntries { get; init; }
+
+    // The product row's and the first variant entry's fields with how each was answered (set / zero / empty / nil / listN),
+    // never a value, and the entries whose VariantName joins values with "/" (a combination rather than a single value).
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RowFields { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? RecordFields { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? CombinationNamedRecords { get; init; }
 }
 
 // One variant record: its key (the variant's barcode, else "{product barcode}/{VariantId}", as the variant links name it).

@@ -66,9 +66,18 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
         return new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), PttAvmProductMapper.SalePrice(row, null), records)
         {
             PriceWithVatState = rawPrice is null ? PttAvmReadValueStates.Missing : rawPrice <= 0 ? PttAvmReadValueStates.Zero : PttAvmReadValueStates.Present,
-            RawEntries = entries.Count
+            RawEntries = entries.Count,
+            RowFields = PresenceShape(row),
+            RecordFields = entries.Count > 0 ? PresenceShape(entries[0]) : null,
+            CombinationNamedRecords = entries.Count(entry => ContractValue(entry, "VariantName")?.Contains('/', StringComparison.Ordinal) == true)
         };
     }
+
+    // 3 Dec 2026 (second diagnosis): live the product row answered KDVli 0 and the variant list fewer records than the panel
+    // has variants (17 of 63; the records look like colour and size values, not combinations). Which fields an answer
+    // carries and how, never their values: "Name:set|zero|empty|nil|listN" per child element, at most 60.
+    internal static string PresenceShape(XElement element) =>
+        string.Join(",", element.Elements().Take(60).Select(child => $"{child.Name.LocalName}:{(IsNil(child) ? "nil" : child.HasElements ? $"list{child.Elements().Count()}" : child.Value.Trim().Length == 0 ? "empty" : RemoteJson.ParseDecimal(child.Value.Trim()) == 0 ? "zero" : "set")}"));
 
     internal const string StockPriceUpdate = "UpdateProductsStockPrice";
     internal const string ProductsTracking = "GetProductsTrackingResult";

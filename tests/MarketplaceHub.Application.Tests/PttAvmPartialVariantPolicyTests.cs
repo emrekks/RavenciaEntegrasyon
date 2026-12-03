@@ -288,5 +288,30 @@ public sealed class PttAvmPartialVariantPolicyTests
         var priced = PttAvmHttpClient.ProductStockRead("PS-MODEL", Row("120"), []);
         Assert.Equal(PttAvmReadValueStates.Present, priced.PriceWithVatState);
         Assert.Equal(0, priced.RawEntries);
+        Assert.Null(priced.RecordFields);
+    }
+
+    // Second diagnosis (3 Dec 2026): the shape of the answer, field names and how each was answered, never a value.
+    [Fact]
+    public void TheAdapterRead_DescribesTheAnswersFieldsWithoutTheirValues()
+    {
+        XNamespace i = "http://www.w3.org/2001/XMLSchema-instance";
+        var row = XElement.Parse("<StokKontrolDetay><Barkod>MZ1</Barkod><Miktar>12</Miktar><KDVli>0</KDVli><KDVsiz>0.00</KDVsiz><UrunAdi></UrunAdi><VariantListesi><a/><b/></VariantListesi></StokKontrolDetay>");
+        row.Add(new XElement("Iskonto", new XAttribute(i + "nil", "true")));
+        XElement[] entries = [XElement.Parse("<Variant><PriceDifference>12.5</PriceDifference><Quantity>0</Quantity><VariantId>7</VariantId><VariantName>Siyah</VariantName></Variant>"),
+            XElement.Parse("<Variant><PriceDifference>0</PriceDifference><Quantity>0</Quantity><VariantId>8</VariantId><VariantName>Siyah / S</VariantName></Variant>")];
+
+        var read = PttAvmHttpClient.ProductStockRead("MZ1", row, entries);
+
+        Assert.Equal("Barkod:set,Miktar:set,KDVli:zero,KDVsiz:zero,UrunAdi:empty,VariantListesi:list2,Iskonto:nil", read.RowFields);
+        Assert.Equal("PriceDifference:set,Quantity:zero,VariantId:set,VariantName:set", read.RecordFields);
+        Assert.Equal(1, read.CombinationNamedRecords);
+        var fallback = PttAvmPartialVariantPolicy.DescribeFallback(Product, new("MZ1", read, null), null);
+        Assert.Equal(PttAvmReadFallbackReasons.PriceMissingOrZero, fallback.Reason);
+        Assert.Equal(read.RowFields, fallback.RowFields);
+        Assert.Equal(read.RecordFields, fallback.RecordFields);
+        Assert.Equal(1, fallback.CombinationNamedRecords);
+        Assert.DoesNotContain("MZ1", fallback.RowFields, StringComparison.Ordinal);
+        Assert.DoesNotContain("12", fallback.RowFields + fallback.RecordFields, StringComparison.Ordinal);
     }
 }
