@@ -85,7 +85,7 @@ internal sealed class JobRunServices(
 
     private PriceStockService? priceStock;
 
-    public PriceStockService PriceStock => priceStock ??= new(db, issues, products, inventoryPrice, configuration, timeProvider, effectGuard, writeSwitches, OrderIngestion, ListingVerification, run);
+    public PriceStockService PriceStock => priceStock ??= new(db, issues, products, inventoryPrice, configuration, timeProvider, effectGuard, writeSwitches, OrderIngestion, ListingVerification, run, logger);
 
     private LabelJobService? labelJobs;
 

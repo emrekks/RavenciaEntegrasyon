@@ -62,7 +62,12 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
             .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
             .Select(group => new PttAvmVariantRecordRead(group.Key, group.First().Read.Price, group.First().Read.Quantity))
             .ToList();
-        return new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), PttAvmProductMapper.SalePrice(row, null), records);
+        var rawPrice = RemoteJson.ParseDecimal(ContractValue(row, "KDVli"));
+        return new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), PttAvmProductMapper.SalePrice(row, null), records)
+        {
+            PriceWithVatState = rawPrice is null ? PttAvmReadValueStates.Missing : rawPrice <= 0 ? PttAvmReadValueStates.Zero : PttAvmReadValueStates.Present,
+            RawEntries = entries.Count
+        };
     }
 
     internal const string StockPriceUpdate = "UpdateProductsStockPrice";

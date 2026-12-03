@@ -2,6 +2,7 @@ using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -32,9 +33,10 @@ internal sealed partial class PriceStockService
         if (unsafeMarked || !PttAvmPartialVariantPolicy.PartialAllowed(state, now)
             || !await ClaimPttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, now, cancellationToken))
             return (payload with { PttAvmChecks = null }, []);
-        var reads = await ReadPttAvmProductsAsync(tenantId, connectionId, partial.Select(product => product.ProductCode).ToList(), correlationId, job.EffectIdempotencyKey, "before", cancellationToken);
+        var (reads, wholeReadError) = await ReadPttAvmProductsDetailedAsync(tenantId, connectionId, partial.Select(product => product.ProductCode).ToList(), correlationId, job.EffectIdempotencyKey, "before", cancellationToken);
         var checks = new List<PttAvmPartialCheck>();
         var notListed = new List<string>();
+        var fallbacks = new List<PttAvmReadFallback>();
         foreach (var product in partial)
         {
             var read = reads?.GetValueOrDefault(product.ProductCode);
@@ -42,16 +44,22 @@ internal sealed partial class PriceStockService
             // A read that failed or lacks the stock, the price or a record's price difference proves nothing to compare
             // against: that product goes whole.
             else if (read?.Read is { } before && PttAvmPartialVariantPolicy.Complete(before)) checks.Add(new(product.ProductCode, before, now.ToUniversalTime()));
+            // 3 Dec 2026: and why is said (log, job, state row), so a path that never gets past the read is seen.
+            else fallbacks.Add(PttAvmPartialVariantPolicy.DescribeFallback(product, read, wholeReadError));
         }
-        if (notListed.Count > 0 || checks.Count > 0 && PttAvmPartialVariantPolicy.InTrial(state, now))
+        if (fallbacks.Count > 0)
+            logger?.LogWarning("PTT AVM partial send fell back to whole: the read before the send was incomplete. ConnectionId: {ConnectionId}, JobId: {JobId}, Products: {Products}, Reasons: {Reasons}, Fallbacks: {@Fallbacks}",
+                connectionId, job.Id, string.Join(",", fallbacks.Select(x => x.ProductCode)), string.Join(",", fallbacks.Select(x => x.Reason).Distinct()), fallbacks);
+        if (notListed.Count > 0 || fallbacks.Count > 0 || checks.Count > 0 && PttAvmPartialVariantPolicy.InTrial(state, now))
             await UpdatePttAvmPartialStateAsync(tenantId, connectionId, current =>
             {
                 var next = notListed.Aggregate(current, PttAvmPartialVariantPolicy.Exclude);
+                if (fallbacks.Count > 0) next = next with { LastFallback = new(fallbacks[0].Reason, now.ToUniversalTime(), fallbacks[0].ProductCode) };
                 // The try after a pause: only this one goes until its answer is in.
                 return checks.Count > 0 && PttAvmPartialVariantPolicy.InTrial(next, now) ? next with { TrialAt = now.ToUniversalTime() } : next;
             }, cancellationToken);
         if (checks.Count == 0) await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
-        payload = payload with { PttAvmChecks = checks.Count > 0 ? checks : null };
+        payload = payload with { PttAvmChecks = checks.Count > 0 ? checks : null, PttAvmReadFallbacks = fallbacks.Count > 0 ? fallbacks : null };
         return (payload, checks.Count == partial.Count ? null : checks.Select(check => check.ProductCode).ToList());
     }
 
@@ -228,14 +236,18 @@ internal sealed partial class PriceStockService
     }
 
     // The products read on PTT AVM by code; null when the read failed as a whole (or the port cannot read).
-    private async Task<IReadOnlyDictionary<string, PttAvmProductStockResult>?> ReadPttAvmProductsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, string correlationId, string idempotency, string step, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<string, PttAvmProductStockResult>?> ReadPttAvmProductsAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, string correlationId, string idempotency, string step, CancellationToken cancellationToken) =>
+        (await ReadPttAvmProductsDetailedAsync(tenantId, connectionId, productCodes, correlationId, idempotency, step, cancellationToken)).Reads;
+
+    // The same, with the code the whole read failed with (null when it did not fail, or the port cannot read).
+    private async Task<(IReadOnlyDictionary<string, PttAvmProductStockResult>? Reads, string? ErrorCode)> ReadPttAvmProductsDetailedAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, string correlationId, string idempotency, string step, CancellationToken cancellationToken)
     {
-        if (inventoryPrice is not IPttAvmProductStockPort reader || productCodes.Count == 0) return null;
+        if (inventoryPrice is not IPttAvmProductStockPort reader || productCodes.Count == 0) return (null, null);
         TrackRequest();
         var read = await reader.ReadProductStocksAsync(Context(tenantId, connectionId, correlationId, $"{idempotency}:pttavm-check:{step}"), productCodes, cancellationToken);
-        if (!read.IsSuccess) { TrackResultFailure(read.Error); return null; }
+        if (!read.IsSuccess) { TrackResultFailure(read.Error); return (null, read.Error?.Code); }
         TrackReceived();
-        return read.Value!.GroupBy(x => x.ProductCode, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+        return (read.Value!.GroupBy(x => x.ProductCode, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase), null);
     }
 
     private Task<(bool Unsafe, PttAvmPartialVariantState State)> PttAvmPartialStateAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken) =>
