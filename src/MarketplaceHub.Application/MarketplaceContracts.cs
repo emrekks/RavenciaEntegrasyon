@@ -746,7 +746,10 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int PttAvmVerifyReads = 0,
     // The variants that check held at the send (FS-4): the run counts them held, never missing, skipped or excluded. PTT AVM
     // leaves their products out of the request; elsewhere they go with their stock alone.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? GuardHeldVariantIds = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? GuardHeldVariantIds = null,
+    // A batch of "Stok ve Fiyat Yeniden Deneme" (plan of 2 Dec 2026, §9.4): every rebuild of it holds first-ever prices as the
+    // pass did, so the request it checks at SUBMIT is the same one. A payload queued before has none (false).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HoldFirstPrices = false);
 public sealed record BatchResult<T>(IReadOnlyList<T> Lines, string? ExternalOperationId, bool IsPartial);
 public sealed record OrderPollWindow(DateTimeOffset? ModifiedAfter, DateTimeOffset? ModifiedBefore, string? StoreFrontCode = null);
 // CancelledAt: when the marketplace says the line's cancelled quantity was cancelled; null when it does not say.

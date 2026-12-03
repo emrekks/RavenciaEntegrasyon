@@ -1,3 +1,5 @@
+using System.Text.Json;
+using MarketplaceHub.Application.Tests.Contracts;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +13,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
 {
     // Every offer is due (marks cleared). Only A-M has a price the marketplace confirmed for its code (PTT AVM: card A's
     // product, both its sizes). The first pass sends A-M with its price and the others stock only, their price held (PTT AVM:
-    // product A whole, product B left out). The send's answer moves the marks as the real result handler does; the next pass,
+    // both products whole with their prices, no hold there). The send's answer moves the marks as the real result handler does; the next pass,
     // fifteen minutes later, has nothing to send: no stock-only line goes again and nothing held is settled.
     [PostgreSqlTheory]
     [InlineData("TRENDYOL")]
@@ -40,9 +42,10 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.False(lines[seed.Variants["A-M"]].PriceOmitted);
         if (ptt)
         {
-            // PTT AVM takes no stock without its price: product B, holding a first-ever price, stays out whole.
+            // PTT AVM takes no stock without its price and stock safety comes first (owner, 3 Dec 2026): the retry pass holds
+            // no PTT AVM price, so product B goes whole with its first-ever price, as before the retry rule.
             Assert.False(lines[seed.Variants["A-S"]].PriceOmitted);
-            Assert.False(lines.ContainsKey(seed.Variants["B-S"]));
+            Assert.False(lines[seed.Variants["B-S"]].PriceOmitted || lines[seed.Variants["B-S"]].PriceHeld);
         }
         else
             foreach (var key in new[] { "A-S", "B-S" })
@@ -80,6 +83,100 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             after = await db.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id).ToDictionaryAsync(x => x.Id, x => (x.LastPriceHash, x.LastStockProjectionVersion));
         // Nothing held was settled: a held price still reads as not sent.
         Assert.Equal(before, after);
+    }
+
+    // Review of 3 Dec 2026: the retry pass queues its batch and the batch's SUBMIT rebuilds the request; that rebuild must hold
+    // the same first-ever prices (the job carries HoldFirstPrices) or the hashes differ and the batch is blocked as superseded
+    // every fifteen minutes, its stock never going. End to end: B-S (price never confirmed) changes stock and price in the
+    // panel; the retry pass queues one batch, SUBMIT and POLL succeed, B-S's stock goes and its price does not (PTT AVM: the
+    // product goes whole with its price, owner decision of 3 Dec 2026), one notice names the held price, and the next pass
+    // queues nothing and notifies nothing new.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("SHOPIFY")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    [InlineData("PTTAVM")]
+    public async Task RetryPass_EndToEnd_SendsTheStock_HoldsTheFirstEverPrice_AndQueuesNothingNext(string platform)
+    {
+        var seed = await SeedAsync(platform);
+        var ptt = platform == "PTTAVM";
+        if (ptt) await SplitPttProductsAsync(seed);
+        await ConfirmPricesAsync(seed, seed.Run.Connection.Id, ptt ? new() { ["A-M"] = 500m, ["A-S"] = 500m } : new() { ["A-M"] = 500m });
+        var bs = seed.Variants["B-S"];
+        await using (var db = fixture.CreateContext())
+        {
+            await db.InventoryItems.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == bs).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Available, 7m).SetProperty(x => x.OnHand, 7m).SetProperty(x => x.ProjectionVersion, 5));
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == bs).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 450m).SetProperty(x => x.PriceVersion, x => x.PriceVersion + 1));
+        }
+        string? priceMarkBefore;
+        await using (var db = fixture.CreateContext())
+            priceMarkBefore = await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == bs).Select(x => x.LastPriceHash).SingleAsync();
+
+        var keys = new List<string>();
+        var pushes = new List<string>();
+        var port = new GoldenMarketplace();
+        port.Answers["inventory.Push"] = args =>
+        {
+            var json = (string)args[0]!;
+            pushes.Add(json);
+            var id = $"batch-{pushes.Count}";
+            // Pazarama's operation names its price and stock requests and their sizes (PazaramaBatchMapper.ParseOperation).
+            if (platform == "PAZARAMA")
+            {
+                var (price, stock) = MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaBatchMapper.PayloadCodeLists(json);
+                id = string.Join("|", new[] { price.Count > 0 ? $"p:price{pushes.Count}:{price.Count}" : null, stock.Count > 0 ? $"s:stock{pushes.Count}:{stock.Count}" : null }.Where(part => part is not null));
+            }
+            return AdapterResult<RemoteOperationRef>.Success(new(id, "PRICE_INVENTORY", Start.AddMinutes(1)));
+        };
+        port.Answers["products.GetOperation"] = args => AdapterResult<RemoteOperationStatus>.Success(new((string)args[0]!, "COMPLETED", keys.Select(key => new RemoteOperationLine(key, true, null, null, false)).ToList()));
+
+        var pass = await seed.Run.RunAsync("retry-1", MarketplaceJobTypes.StockReconciliation, port, "{}", seed.Run.NewId());
+        Assert.Equal(JobCompletionKind.Succeeded, pass.Kind);
+        IntegrationJob batch;
+        await using (var db = fixture.CreateContext())
+            batch = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+        var queued = JsonSerializer.Deserialize<PriceInventoryJobPayload>(batch.PayloadJson)!;
+        Assert.True(queued.HoldFirstPrices);
+        keys.AddRange(queued.Lines.Select(line => platform switch { "HEPSIBURADA" => line.MerchantSku!, "PTTAVM" => line.ExternalVariantId ?? line.Barcode, _ => line.Barcode }));
+
+        var sent = await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "retry-batch");
+        Assert.True(sent!.Kind == JobCompletionKind.Succeeded, $"{sent.Kind} {sent.ErrorCode}: {sent.ErrorSummary}");
+        Assert.Single(pushes);
+        var line = queued.Lines.Single(x => x.VariantId == bs);
+        Assert.False(line.QuantityOmitted);
+        Assert.Equal(7m, line.Quantity);
+        await using (var db = fixture.CreateContext())
+        {
+            var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == bs);
+            Assert.Equal(5, offer.LastStockProjectionVersion);
+            var notices = await db.PanelNotifications.AsNoTracking().CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.Contains(":first-price:"));
+            if (ptt)
+            {
+                // PTT AVM: the product went whole with its price; nothing held, nothing to announce.
+                Assert.False(line.PriceOmitted);
+                Assert.Equal(450m, offer.LastSentSalePrice);
+                Assert.Equal(0, notices);
+            }
+            else
+            {
+                Assert.True(line.PriceOmitted && line.PriceHeld);
+                Assert.Null(offer.LastSentSalePrice);
+                Assert.Equal(priceMarkBefore, offer.LastPriceHash);
+                Assert.Equal(1, notices);
+            }
+        }
+
+        // Fifteen minutes later: nothing to send, no second batch, no second notice for the same held price.
+        var again = await seed.Run.RunAsync("retry-2", MarketplaceJobTypes.StockReconciliation, port, "{}", seed.Run.NewId());
+        Assert.Equal(JobCompletionKind.Succeeded, again.Kind);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.Equal(1, await db.IntegrationJobs.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync));
+            Assert.Equal(ptt ? 0 : 1, await db.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.Contains(":first-price:")));
+        }
+        Assert.Single(pushes);
     }
 
     // Outside the retry pass nothing changes: a due automatic send (StockProjectionDispatch, PRICE_EDIT…) still carries the

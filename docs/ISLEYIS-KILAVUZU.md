@@ -456,7 +456,7 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o
   pazaryerinin **geçerli fiyatı** da gider. İstisna: **Stok ve Fiyat Yeniden Deneme** ve gece **Tam Stok ve Fiyat
-  Uzlaştırma** ilk kez gidecek fiyatı (pazaryerinin o kod için hiç onaylamadığı fiyat) kendiliğinden göndermez (aşağıda). Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
+  Uzlaştırma** ilk kez gidecek fiyatı (pazaryerinin o kod için hiç onaylamadığı fiyat) kendiliğinden göndermez (aşağıda; Yeniden Deneme'de PttAVM hariç). Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
   fiyatı; kayıtlı panel fiyatı yoksa (18 Kas'ta canlıdaki 3.721 bedenin hepsi) teklifin kayıtlı fiyatı. Fiyat, Trendyol'un
   son onayladığı değerle aynı olsa da gider (pazaryerinde elle değiştirilmiş olabilir; panel kaynaktır). Geçerli fiyat
   boş, 0 ya da liste < satış ise fiyat gitmez: Trendyol, Hepsiburada, Shopify, N11 ve Pazarama'da stok tek başına gider
@@ -516,8 +516,12 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
 - **Stok ve Fiyat Yeniden Deneme** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.
   Pazaryerinden okuma yapmaz, yalnız panelin gönderim imlerine bakar. **İlk kez gidecek fiyatı göndermez**: pazaryerinin o
-  kod için hiç onaylamadığı fiyat tutulur, stok tek başına gider; PttAVM fiyatsız stok almadığı için o ürün bütünüyle
-  dışarıda kalır. Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
+  kod için hiç onaylamadığı fiyat tutulur, stok tek başına gider (gece çalışmasıyla aynı kural ve aynı fonksiyon:
+  `FullStockReconcileRuns.FirstEverPrice`; yalnız fiyat taşıyacak satıra uygulanır, Pazarama'da elindeki fiyattan farklıysa).
+  **İstisna PttAVM** (sahip, 3 Ara 2026): PttAVM fiyatsız stok almadığı ve stok güvenliği önce geldiği için Yeniden Deneme
+  PttAVM'de fiyat tutmaz; ürün bütünüyle, fiyatıyla gider (gece çalışmasının PttAVM kuralı değişmedi). Tutulan fiyatlar
+  zilde bağlantı başına tek bildirimle görünür ("N teklifin fiyatı ilk gönderim için onayınızı bekliyor"; aynı küme bir
+  daha bildirilmez). Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
   bedenin bir sonraki panel olayında (stok ya da fiyat değişikliği) ya da sahibin elle gönderiminde gider
   (`PriceStockService.ReconcileStock`, `PriceInventoryComposer.BuildAsync(holdFirstPrices)`).
 - **Tam Stok ve Fiyat Uzlaştırma** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
@@ -1663,7 +1667,7 @@ Hareketleri (3.14).
 **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs:21-46`). Kapalı bağlantıda stok dağıtım işi kuyruğa
 hiç girmez ve Stok ve Fiyat Yeniden Deneme çalışmaz (`StockProjectionOutbox.cs:27-34`). (canlı, 3 Ara 2026: 6 bağlantının
-hepsinde açık.) Yeniden Deneme ilk kez gidecek fiyatı göndermez (2.5). Her gece ayrıca Tam Stok ve Fiyat Uzlaştırma çalışır
+hepsinde açık.) Yeniden Deneme ilk kez gidecek fiyatı göndermez (2.5; PttAVM hariç). Her gece ayrıca Tam Stok ve Fiyat Uzlaştırma çalışır
 (İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify; 2.5); gece
 çalışması da ilk kez gidecek fiyatı göndermez.
 Kapalıyken yapılan değişiklikler, politika sonradan açılsa da geriye dönük gönderilmez. Elle gönderim (Hızlı Güncelle, Platformlarda Güncelle)

@@ -265,6 +265,13 @@ internal static class FullStockReconcileRuns
     internal static decimal? ConfirmedPrice(string? lastSentCode, decimal? lastSentSalePrice, string barcode) =>
         lastSentCode is not null && string.Equals(lastSentCode, barcode, StringComparison.Ordinal) ? lastSentSalePrice : null;
 
+    // The one "first-ever price" rule (owner, 2 Dec 2026): a priced line whose price the marketplace never confirmed for the
+    // code it goes by. The nightly plan (PlannedLine.PreviousSalePrice, ScheduledPriceHolds), its send-time check
+    // (ScheduledViolationsAsync) and "Stok ve Fiyat Yeniden Deneme" (PriceInventoryComposer holdFirstPrices) all ask this; each
+    // asks it only of a line that carries a price (Pazarama: one that differs from the price Pazarama holds).
+    internal static bool FirstEverPrice(string? lastSentCode, decimal? lastSentSalePrice, string code) =>
+        ConfirmedPrice(lastSentCode, lastSentSalePrice, code) is null;
+
     internal static bool IsPttAvm(string platformCode) => string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
 
     // PTT AVM takes no stock without its price, so a held price cannot go stock only there: the whole product (the unit)
@@ -310,8 +317,8 @@ internal static class FullStockReconcileRuns
         foreach (var line in priced)
         {
             var offer = confirmed.GetValueOrDefault(line.OfferId);
-            var previous = offer is null ? null : ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode);
-            if (previous is not { } before) { bad.Add(line.VariantId); continue; }
+            if (offer is null || FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode)) { bad.Add(line.VariantId); continue; }
+            var before = ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, line.Barcode)!.Value;
             var previousList = offer is null ? null : ConfirmedPrice(offer.LastSentCode, offer.LastSentListPrice, line.Barcode);
             if (takesListPrice && previousList is null) { bad.Add(line.VariantId); continue; }
             var saleChanged = before != line.SalePrice;

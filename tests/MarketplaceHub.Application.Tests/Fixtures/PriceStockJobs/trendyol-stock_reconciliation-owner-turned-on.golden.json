@@ -127,12 +127,12 @@
       "Rows": [
         {
           "AttemptCount": 0,
-          "AvailableAt": "T+00:00:04",
+          "AvailableAt": "T+00:00:05",
           "CompletedAt": null,
           "ConflictCount": 0,
           "ConnectionId": "connection",
           "CorrelationId": "rjg-automatic",
-          "CreatedAt": "T+00:00:04",
+          "CreatedAt": "T+00:00:05",
           "EffectIdempotencyKey": "price-inventory:connection:revision:<sha256>",
           "HeartbeatAt": null,
           "Id": "id1",
@@ -213,7 +213,8 @@
             "Automatic": true,
             "Trigger": "RECONCILE",
             "HoldPrice": false,
-            "HoldStock": false
+            "HoldStock": false,
+            "HoldFirstPrices": true
           },
           "PayloadVersion": 1,
           "Priority": 1,
@@ -315,6 +316,31 @@
       ]
     },
     {
+      "Table": "PanelNotification",
+      "Rows": [
+        {
+          "ActionLabel": "Bağlantıya Git",
+          "Category": "JOB",
+          "ClientKey": "job-alert:fullstock:connection:first-price:A819BEE20D18A55A",
+          "Count": 1,
+          "CreatedAt": "T+00:00:03",
+          "DismissedAt": null,
+          "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
+          "Id": "id2",
+          "Message": "TRENDYOL: 2 teklifin fiyatı ilk gönderim için onayınızı bekliyor. Stok ve Fiyat Yeniden Deneme bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir; fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.",
+          "Payload": "{\"id\":\"job-alert:fullstock:connection:first-price:A819BEE20D18A55A\",\"message\":\"TRENDYOL: 2 teklifin fiyat\\u0131 ilk g\\u00F6nderim i\\u00E7in onay\\u0131n\\u0131z\\u0131 bekliyor. Stok ve Fiyat Yeniden Deneme bu fiyatlar\\u0131 kendili\\u011Finden g\\u00F6ndermez, yaln\\u0131z stoklar\\u0131 g\\u00F6nderir; fiyat, bedenin bir sonraki panel de\\u011Fi\\u015Fikli\\u011Finde ya da elle g\\u00F6nderimde gider.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"Fiyat Onay\\u0131n\\u0131z\\u0131 Bekliyor\",\"operation\":\"Tam Stok ve Fiyat Uzla\\u015Ft\\u0131rma\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:first-price:A819BEE20D18A55A\",\"recorded\":true,\"source\":\"Otomatik\"}",
+          "PlatformCode": "TRENDYOL",
+          "ReadAt": null,
+          "Severity": "WARNING",
+          "StoreName": "TRENDYOL",
+          "TenantId": "tenant",
+          "Title": "Fiyat Onayınızı Bekliyor",
+          "UpdatedAt": "T+00:00:03",
+          "UserId": null
+        }
+      ]
+    },
+    {
       "Table": "PlatformConnection",
       "Rows": [
         {
@@ -352,7 +378,7 @@
           "DeliveryDays": 1,
           "Description": "golden",
           "DescriptionOverride": null,
-          "FamilyId": "id2",
+          "FamilyId": "id3",
           "Id": "product",
           "SourcePolicyVersion": 1,
           "Status": "Active",
@@ -380,7 +406,7 @@
           "Description": "golden",
           "Desi": null,
           "FieldsSavedAt": null,
-          "Id": "id2",
+          "Id": "id3",
           "ModelCode": "PS-MODEL",
           "ModelCodeKey": "PS-MODEL",
           "TenantId": "tenant",
@@ -452,8 +478,8 @@
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
           "CursorStagnantSince": null,
-          "Id": "id3",
-          "LastAttemptAt": "T+00:01:06",
+          "Id": "id4",
+          "LastAttemptAt": "T+00:01:07",
           "LastChangedCount": 0,
           "LastCursorAdvancedAt": null,
           "LastDurationMs": "<duration>",
@@ -468,7 +494,7 @@
           "LastRetryCount": 0,
           "LastSkippedCount": 0,
           "LastSliceAt": null,
-          "LastSuccessAt": "T+00:01:07",
+          "LastSuccessAt": "T+00:01:08",
           "LastUpdatedCount": 0,
           "OpaqueCursor": null,
           "ResourceType": "STOCK_RECONCILIATION",

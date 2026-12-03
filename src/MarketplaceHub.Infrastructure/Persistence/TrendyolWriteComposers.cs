@@ -253,12 +253,14 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
     // priceHeldVariantIds: of a full reconciliation with the price, the variants whose price is held (their stock-only line).
     // holdFirstPrices: "Stok ve Fiyat Yeniden Deneme" (plan of 2 Dec 2026, §9.4) never sends a first-ever price by itself: an
-    // offer whose price the marketplace never confirmed for its code (FullStockReconcileRuns.ConfirmedPrice) goes stock only,
-    // and PTT AVM, which takes no stock without its price, leaves the whole product out. Such a held line whose stock mark is
-    // current has nothing to send: it is skipped and not settled, so it is not sent again every pass (the loop shield).
+    // offer whose price the marketplace never confirmed for its code (FullStockReconcileRuns.FirstEverPrice) goes stock only.
+    // PTT AVM is the exception (owner, 3 Dec 2026): it takes no stock without its price and stock safety comes first, so its
+    // products go whole with their price as before. Such a held line whose stock mark is current has nothing to send: it is
+    // skipped and not settled, so it is not sent again every pass (the loop shield).
     public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false, IReadOnlyCollection<Guid>? priceHeldVariantIds = null, IReadOnlyCollection<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false)
     {
         this.holdFirstPrices = holdFirstPrices && automatic && resendVariantIds is null;
+        firstPricesHeld.Clear();
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
             .Where(item => item.TenantId == tenantId && item.Id == connectionId)
@@ -276,10 +278,16 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
 
     private HashSet<Guid> heldPrices = [];
     private bool holdFirstPrices;
+    private readonly HashSet<Guid> firstPricesHeld = [];
 
-    // Whether the retry pass holds this offer's price: it never confirmed a price for the code the line goes by.
+    // Whether the retry pass holds this offer's price: the nightly run's own first-ever rule (FullStockReconcileRuns.
+    // FirstEverPrice), applied only where the line would carry a price, as the nightly plan does.
     private bool FirstPriceHeld(ChannelOffer offer, string code) =>
-        holdFirstPrices && FullStockReconcileRuns.ConfirmedPrice(offer.LastSentCode, offer.LastSentSalePrice, code) is null;
+        holdFirstPrices && FullStockReconcileRuns.FirstEverPrice(offer.LastSentCode, offer.LastSentSalePrice, code);
+
+    // The variants whose first-ever price the last retry build held, the lines it skipped by the loop shield too (one
+    // notice per unchanged set, PriceStockService.ReconcileStock).
+    public IReadOnlyCollection<Guid> FirstPricesHeld => firstPricesHeld;
 
     // The offers the last automatic build left out, also when it had nothing else to send.
     public IReadOnlyList<InvalidPriceInventoryOffer> InvalidOffers { get; private set; } = [];
@@ -494,6 +502,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             else priceOmitted = !priceKnown;
             // A part the user did not pick is held: left out of the request and not settled, so it still goes later.
             // A refused price is held the same way: not recorded as sent when the stock-only line is accepted.
+            if (firstPriceHeld && !priceOmitted) firstPricesHeld.Add(row.Variant.Id);
             var priceHeld = (holdPrice || heldPrices.Contains(row.Variant.Id) || firstPriceHeld) && !priceOmitted || priceRefused;
             var stockHeld = holdStock && !quantityOmitted;
             if (priceHeld) priceOmitted = true;
@@ -713,6 +722,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             // whose stock n11 keeps, nothing goes and nothing is settled (the loop shield).
             if (priceKnown && FirstPriceHeld(row.Offer, row.StockCode.Trim()))
             {
+                firstPricesHeld.Add(row.Variant.Id);
                 if (depot || row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion) continue;
                 lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, PriceOmitted: true, SafetyStock: row.Offer.SafetyStock, PriceHeld: true));
                 continue;
@@ -798,6 +808,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             // The retry pass holds a first-ever price: the stock request goes alone; with the stock already sent nothing goes
             // and nothing is settled (the loop shield).
             var firstPriceHeld = priceKnown && differs && FirstPriceHeld(row.Offer, barcode);
+            if (firstPriceHeld) firstPricesHeld.Add(row.Variant.Id);
             if (firstPriceHeld && !stockChanged) continue;
             var sendsPrice = priceKnown && differs && !firstPriceHeld;
             if (!sendsPrice && !stockChanged)
@@ -986,10 +997,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             if (productRefused && resend is not null)
                 foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus)));
             if (productRefused || !priced.Any(x => x.Changed)) continue;
-            // The retry pass: PTT AVM takes no stock without its price, so a product holding a first-ever price stays out whole
-            // (neither stock nor price, nothing settled) and waits for the owner, as in the nightly run. Its offers the
-            // marketplace cannot take are still reported below; only the request leaves it out.
-            var firstPriceHeld = group.Any(row => FirstPriceHeld(row.Offer, row.Code.Trim()));
+            // The retry pass holds no PTT AVM price (owner, 3 Dec 2026): PTT AVM takes no stock without its price and leaving
+            // a product out would leave its stock unsent too (oversell risk), so its products go whole with their price.
             var productCode = group.Key.StartsWith("panel:", StringComparison.Ordinal) ? null : group.Key;
             if (resend is not null && productCode is null && priced.Count > 1)
                 foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmProductCodeMissingMessage));
@@ -999,7 +1008,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             if (priced.Count == 1 && (productCode is null ? !PttAvmVariantMapper.IsModelVariantId(only.Line.Barcode) : CatalogKeyNormalizer.SameKey(productCode, only.Line.Barcode)))
             {
                 var barcode = productCode ?? only.Line.Barcode;
-                if (!sentBarcodes.Add(barcode) || firstPriceHeld) continue;
+                if (!sentBarcodes.Add(barcode)) continue;
                 items.Add(new(barcode, only.Line.SalePrice, only.VatRate, (int)only.Line.Quantity));
                 lines.Add(only.Line with { ExternalVariantId = barcode });
             }
@@ -1054,12 +1063,6 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                         : $"PttAVM bir ürünün stoğunu varyantlarının toplamı olarak tutar ve en fazla {PttAvmPriceInventoryRules.MaxQuantity} kabul eder; {productCode} ürününün varyant stokları toplamı {familyStock}.";
                     foreach (var line in lines.Where(line => line.ExternalVariantId == productCode).ToList())
                         if (Refuse(automatic, invalid, line.VariantId, Sku(line), "CHANNEL_OFFER_INVALID", $"'{Sku(line)}': {reason} Fiyat ve stok gönderilmedi.") is { } refused) return refused;
-                    lines.RemoveAll(line => line.ExternalVariantId == productCode);
-                    continue;
-                }
-                // The retry pass holds this product's first-ever price: it stays out whole (that pass never sends partially).
-                if (firstPriceHeld)
-                {
                     lines.RemoveAll(line => line.ExternalVariantId == productCode);
                     continue;
                 }
