@@ -111,11 +111,12 @@ describe('DashboardPage', () => {
   // Gelecek Hakediş (owner, 1 Dec 2026): the Hakediş tab's Sıradaki Ödeme, the nearest day only, with its date and marketplace.
   it('shows the nearest payout to come with its date and marketplace, and opens the Hakediş tab', async () => {
     // Hepsiburada's own next payout is a later day: only the nearest day's marketplace is named.
-    payoutState.answer = payoutAnswer({ day: '2026-12-03', amount: 12345.67, platformCode: 'TRENDYOL' }, [
-      { platformCode: 'TRENDYOL', nextDay: '2026-12-03', nextAmount: 12345.67 }, { platformCode: 'HEPSIBURADA', nextDay: '2026-12-08', nextAmount: 900 },
+    // (dates in 2027: a real payout day that is today would turn the card into Bugünkü Hakediş)
+    payoutState.answer = payoutAnswer({ day: '2027-12-02', amount: 12345.67, platformCode: 'TRENDYOL' }, [
+      { platformCode: 'TRENDYOL', nextDay: '2027-12-02', nextAmount: 12345.67 }, { platformCode: 'HEPSIBURADA', nextDay: '2027-12-07', nextAmount: 900 },
     ], true)
     await render()
-    expect(card('Gelecek Hakediş')?.replace(/\s/g, ' ')).toBe('₺12.345,673 Aralık Perşembe | Trendyol')
+    expect(card('Gelecek Hakediş')?.replace(/\s/g, ' ')).toBe('₺12.345,672 Aralık Perşembe | Trendyol')
     const link = container.querySelector<HTMLAnchorElement>('.rr-op-payout')!
     expect(link.getAttribute('href')).toBe('/reports?view=payouts')
     expect(link.querySelectorAll('.rr-op-mp .rr-logo')).toHaveLength(1)
@@ -123,12 +124,12 @@ describe('DashboardPage', () => {
   })
 
   it('adds up two marketplaces paying on the same nearest day, with both logos and a breakdown', async () => {
-    payoutState.answer = payoutAnswer({ day: '2026-12-08', amount: 1500, platformCode: 'HEPSIBURADA' }, [
-      { platformCode: 'TRENDYOL', nextDay: '2026-12-08', nextAmount: 1000 }, { platformCode: 'HEPSIBURADA', nextDay: '2026-12-08', nextAmount: 500 },
+    payoutState.answer = payoutAnswer({ day: '2027-12-07', amount: 1500, platformCode: 'HEPSIBURADA' }, [
+      { platformCode: 'TRENDYOL', nextDay: '2027-12-07', nextAmount: 1000 }, { platformCode: 'HEPSIBURADA', nextDay: '2027-12-07', nextAmount: 500 },
     ], true)
     await render()
     const link = container.querySelector('.rr-op-payout')!
-    expect(card('Gelecek Hakediş')?.replace(/\s/g, ' ')).toBe('₺1.500,008 Aralık Salı | 2 Pazaryeri')
+    expect(card('Gelecek Hakediş')?.replace(/\s/g, ' ')).toBe('₺1.500,007 Aralık Salı | 2 Pazaryeri')
     expect(link.querySelectorAll('.rr-op-mp .rr-logo')).toHaveLength(2)
     expect(Array.from(link.querySelectorAll('.rr-bd-r')).map(row => row.textContent?.replace(/\s/g, ' '))).toEqual(['Trendyol₺1.000,00', 'Hepsiburada₺500,00'])
   })
