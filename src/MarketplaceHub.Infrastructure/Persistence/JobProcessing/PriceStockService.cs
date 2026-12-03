@@ -230,6 +230,15 @@ internal sealed partial class PriceStockService(
                     if (checks.Count == 0) await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
                     payload = payload with { PayloadHash = rebuilt.Value.PayloadHash, PayloadJson = rebuilt.Value.PayloadJson, Lines = rebuilt.Value.Lines, PttAvmPartial = rebuilt.Value.PttAvmPartial, PttAvmChecks = checks.Count > 0 ? checks : null };
                 }
+                // Review of 3 Dec 2026: a family priced apart went whole without a read; the job names it beside the reads.
+                if (draft.PttAvmMixedPrices is { Count: > 0 } mixed)
+                {
+                    var known = payload.PttAvmReadFallbacks ?? [];
+                    var added = mixed.Where(code => !known.Any(x => x.Reason == PttAvmReadFallbackReasons.MixedPrices && string.Equals(x.ProductCode, code, StringComparison.OrdinalIgnoreCase)))
+                        .Select(code => new PttAvmReadFallback(code, PttAvmReadFallbackReasons.MixedPrices, null, 0, draft.Lines.Count(line => string.Equals(line.ExternalVariantId, code, StringComparison.OrdinalIgnoreCase)), 0, PttAvmReadValueStates.Unread, PttAvmReadValueStates.Unread, null, false))
+                        .ToList();
+                    if (added.Count > 0) payload = payload with { PttAvmReadFallbacks = [.. known, .. added] };
+                }
                 job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
                 await db.SaveChangesAsync(cancellationToken);
             }

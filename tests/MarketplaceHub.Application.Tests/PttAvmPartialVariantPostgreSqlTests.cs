@@ -185,6 +185,42 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((2L, 4m), (offer.LastStockProjectionVersion, offer.LastSentQuantity!.Value));
     }
 
+    // 3 Dec 2026: the live shape (KDVli 0, KDVsiz and KDVOran set, value records with a Limit) is a read the check can judge:
+    // the changed variant goes alone without a price and the check holds on the price without VAT and the product stock.
+    [PostgreSqlFact]
+    public async Task TheLiveShape_SendsTheChangedVariantAloneAndIsVerified()
+    {
+        var seeded = await SeedAsync("live-shape");
+        var port = new PttPort(Shop(Before with { Live = true, Limit = 5m }), Shop(After with { Live = true, Limit = 5m }));
+
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Null(poll.ErrorCode);
+        var item = Assert.Single(PttAvmPriceInventoryRules.Items(Assert.Single(port.Pushes))!);
+        Assert.Null(item.PriceWithVat);
+        Assert.Single(item.Variants!);
+        await using var db = fixture.CreateContext();
+        var state = await StateAsync(db, seeded);
+        Assert.Null(state.LastErrorAt);
+        var counters = PttAvmPartialVariantState.Parse(state.OpaqueCursor);
+        Assert.Equal((1, 1, (Guid?)null, (PttAvmPartialFallback?)null), (counters.Verified, counters.Streak, counters.CheckJobId, counters.LastFallback));
+    }
+
+    // The same shape with the price without VAT moved by the send: unsafe for good, the family goes whole at once.
+    [PostgreSqlFact]
+    public async Task TheLiveShapeWithAMovedPriceWithoutVat_IsUnsafe()
+    {
+        var seeded = await SeedAsync("live-shape-price");
+        var port = new PttPort(Shop(Before with { Live = true }), Shop(After with { Live = true, Price = 108m }));
+
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.Equal(PttAvmPartialVariantPolicy.UnsafeCode, poll.ErrorCode);
+        await using var db = fixture.CreateContext();
+        Assert.NotNull((await StateAsync(db, seeded)).LastErrorAt);
+    }
+
     [PostgreSqlFact]
     public async Task AProductStockAtTheSentVariant_IsUnsafeAndGoesWholeAtOnce()
     {
@@ -222,18 +258,12 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         await AssertUnsafeFallbackAsync(db, seeded);
     }
 
-    // Review of 2 Dec 2026: PTT AVM zeroed the price difference of the variant sent without a price (the large size was 10 TL
-    // dearer): sizes would sell 10 TL cheaper while the stock alone looked right.
+    // Review of 2 Dec 2026: PTT AVM changed a record's price difference while nothing sent a price (one record held 10 TL):
+    // unsafe. Review of 3 Dec 2026: a family the panel prices apart never goes partially, so the panel's prices are one here.
     [PostgreSqlFact]
     public async Task APriceDifferenceThatChangedWithoutBeingSent_IsUnsafeAndGoesWholeAtOnce()
     {
-        var seeded = await SeedAsync("difference-moved", (db, s) =>
-        {
-            var large = db.ChannelOffers.Local.Single(x => x.VariantId == s.Large);
-            large.ListPrice = 130m; large.SalePrice = 130m;
-            large.LastPriceHash = PriceInventoryComposer.PttAvmPriceHash(large);
-            large.LastSentSalePrice = 130m; large.LastSentListPrice = 130m;
-        });
+        var seeded = await SeedAsync("difference-moved");
         var port = new PttPort(Shop(Before with { Differences = [0m, 0m, 10m] }), Shop(After with { Differences = [0m, 0m, 0m] }));
 
         var (_, poll) = await SendAsync(seeded, port);
@@ -242,7 +272,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Contains("fiyat farkı", poll.ErrorSummary, StringComparison.Ordinal);
         await using var db = fixture.CreateContext();
         var whole = await AssertUnsafeFallbackAsync(db, seeded, checkItem: false);
-        AssertWholeItem(Assert.Single(PttAvmPriceInventoryRules.Items(whole.PayloadJson)!), 120m, [0m, 0m, 10m]);
+        AssertWholeItem(Assert.Single(PttAvmPriceInventoryRules.Items(whole.PayloadJson)!), 120m);
     }
 
     [PostgreSqlFact]
@@ -765,6 +795,58 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         await FallbackAsync(db, seeded);
     }
 
+    // Review of 3 Dec 2026: an inconclusive result never repeats without end. The third in a row (no check holding between
+    // them) pauses partial sends for a day with one bell notice; meanwhile every family goes whole.
+    [PostgreSqlFact]
+    public async Task ThreeInconclusiveResultsInARow_PausePartialSendsForADay()
+    {
+        var seeded = await SeedAsync("inconclusive-pause", WithState(new(Verified: 2, Streak: 2, Inconclusive: 2)));
+
+        var (_, poll) = await SendAsync(seeded, new PttPort(Shop(Unexplained), Shop(UnexplainedAfter)));
+
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Contains("24 saat", poll.ErrorSummary, StringComparison.Ordinal);
+        await using var db = fixture.CreateContext();
+        var row = await StateAsync(db, seeded);
+        Assert.Null(row.LastErrorAt);
+        var counters = PttAvmPartialVariantState.Parse(row.OpaqueCursor);
+        Assert.Equal((0, (DateTimeOffset?)null), (counters.Inconclusive, counters.PausedAt));
+        Assert.InRange(counters.PausedUntil!.Value, DateTimeOffset.UtcNow.AddHours(23), DateTimeOffset.UtcNow.AddHours(25));
+        Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == seeded.TenantId && x.Message == PriceStockService.InconclusivePausedNoticeMessage));
+        // The family went whole again, and while paused no stock change goes partially.
+        await FallbackAsync(db, seeded);
+        Assert.False(PttAvmPartialVariantPolicy.PartialAllowed(counters, DateTimeOffset.UtcNow));
+    }
+
+    // Review of 3 Dec 2026: a family whose variants are priced apart goes whole with its prices (a priceless request could
+    // reset a combination's price difference, which the value records cannot show), and the reason is kept on the job.
+    [PostgreSqlFact]
+    public async Task AFamilyWithDifferentPrices_GoesWholeAndSaysWhy()
+    {
+        var seeded = await SeedAsync("mixed-prices", (db, s) =>
+        {
+            var offer = db.ChannelOffers.Local.Single(x => x.VariantId == s.Medium);
+            offer.ListPrice = 130m; offer.SalePrice = 130m;
+            offer.LastPriceHash = PriceInventoryComposer.PttAvmPriceHash(offer);
+            offer.LastSentSalePrice = 130m; offer.LastSentListPrice = 130m;
+        });
+
+        var draft = await BuildAsync(seeded, variantId: seeded.Small);
+        AssertWhole(draft, 120m, mediumDifference: 10m);
+        Assert.Null(draft.PttAvmPartial);
+        Assert.Equal([Model], draft.PttAvmMixedPrices);
+
+        var port = new PttPort(Shop(Before));
+        var (_, poll) = await SendAsync(seeded, port);
+        Assert.Equal(PttAvmReadFallbackReasons.NoteCode, poll.ErrorCode);
+        Assert.Contains($"{Model} {PttAvmReadFallbackReasons.MixedPrices}", poll.ErrorSummary, StringComparison.Ordinal);
+        Assert.Equal(0, port.Reads);
+        await using var db = fixture.CreateContext();
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seeded.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson, Web)!;
+        Assert.Equal(PttAvmReadFallbackReasons.MixedPrices, Assert.Single(payload.PttAvmReadFallbacks!).Reason);
+    }
+
     // Review of 2 Dec 2026: jobs of the connection writing the state at the same moment lose none of each other's changes,
     // and the unsafe mark set among them stays.
     [PostgreSqlFact]
@@ -843,7 +925,8 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
 
     // What PTT AVM holds for one product: its stock (Miktar), its VAT-inclusive price (KDVli) and its variant records (by
     // VariantId, each with its price difference and stock; live the record stock is 0).
-    private sealed record ShopProduct(string Code, decimal Quantity, decimal Price = 120m, int[]? Records = null, decimal[]? Differences = null, decimal[]? Stocks = null, bool NoDifferences = false);
+    // Live: the shape PTT AVM answered on 3 Dec 2026 (KDVli 0, the price as KDVsiz with KDVOran; records with a Limit).
+    private sealed record ShopProduct(string Code, decimal Quantity, decimal Price = 120m, int[]? Records = null, decimal[]? Differences = null, decimal[]? Stocks = null, bool NoDifferences = false, bool Live = false, decimal Limit = 0m);
 
     // A shop answering every read with these products; one it does not hold is not in the product list.
     private static Func<string, string, HttpResponseMessage> Shop(params ShopProduct[] products) => (operation, body) => operation switch
@@ -863,7 +946,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
     private static string StockListAnswer(ShopProduct? product) => $"""
         <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><StokKontrolListesiResponse xmlns="http://tempuri.org/">
         <StokKontrolListesiResult xmlns:a="http://schemas.datacontract.org/2004/07/ePttAVMService" xmlns:i="http://www.w3.org/2001/XMLSchema-instance">{(product is null ? "" : $"""
-        <a:StokKontrolDetay><a:Aktif>true</a:Aktif><a:Barkod>{product.Code}</a:Barkod><a:KDVOran>20</a:KDVOran><a:KDVli>{Number(product.Price)}</a:KDVli><a:Miktar>{Number(product.Quantity)}</a:Miktar><a:RowCount>1</a:RowCount><a:UrunAdi>Model</a:UrunAdi><a:UrunId>1523</a:UrunId><a:VariantListesi i:nil="true"/></a:StokKontrolDetay>
+        <a:StokKontrolDetay><a:Aktif>true</a:Aktif><a:Barkod>{product.Code}</a:Barkod><a:KDVOran>20</a:KDVOran>{(product.Live ? $"<a:KDVli>0</a:KDVli><a:KDVsiz>{Number(decimal.Round(product.Price / 1.2m, 2))}</a:KDVsiz>" : $"<a:KDVli>{Number(product.Price)}</a:KDVli>")}<a:Miktar>{Number(product.Quantity)}</a:Miktar><a:RowCount>1</a:RowCount><a:UrunAdi>Model</a:UrunAdi><a:UrunId>1523</a:UrunId><a:VariantListesi i:nil="true"/></a:StokKontrolDetay>
         """)}</StokKontrolListesiResult></StokKontrolListesiResponse></s:Body></s:Envelope>
         """;
 
@@ -874,7 +957,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         {
             xml.Append($"<a:ProductWithVariants><a:ProductBarcode>{product.Code}</a:ProductBarcode><a:Variants>");
             foreach (var id in product.Records ?? [1, 2, 3])
-                xml.Append($"<a:Variant><a:Limit>0</a:Limit>{(product.NoDifferences ? "<a:PriceDifference i:nil=\"true\"/>" : $"<a:PriceDifference>{Number(product.Differences?[id - 1] ?? 0m)}</a:PriceDifference>")}<a:Quantity>{Number(product.Stocks?[id - 1] ?? 0m)}</a:Quantity><a:VariantId>{id}</a:VariantId><a:VariantName>Siyah / {Sizes[id - 1]}</a:VariantName></a:Variant>");
+                xml.Append($"<a:Variant><a:Limit>{Number(product.Limit)}</a:Limit>{(product.NoDifferences ? "<a:PriceDifference i:nil=\"true\"/>" : $"<a:PriceDifference>{Number(product.Differences?[id - 1] ?? 0m)}</a:PriceDifference>")}<a:Quantity>{Number(product.Stocks?[id - 1] ?? 0m)}</a:Quantity><a:VariantId>{id}</a:VariantId><a:VariantName>Siyah / {Sizes[id - 1]}</a:VariantName></a:Variant>");
             xml.Append("</a:Variants></a:ProductWithVariants>");
         }
         return xml.Append("</a:ProductsWithVariants><a:TotalPage>1</a:TotalPage></GetProductsWithVariantsResult></GetProductsWithVariantsResponse></s:Body></s:Envelope>").ToString();
