@@ -34,7 +34,7 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
         SettingsJson = writes ? "{\"ExternalWritesEnabled\":true}" : "{\"ExternalWritesEnabled\":false}"
     };
 
-    private async Task MigrateAsync(string target)
+    private async Task MigrateAsync(string? target)
     {
         await using var db = fixture.CreateContext();
         await db.GetService<IMigrator>().MigrateAsync(target);
@@ -79,7 +79,8 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
             Assert.False(await ColumnExistsAsync("full_stock_reconcile_runs", "PriceMode"));
             Assert.False(await ColumnExistsAsync("full_stock_reconcile_schedules", "Minute"));
 
-            await MigrateAsync("20261202080746_FullStockReconcileDailyDefault");
+            // Up to the newest migration: the entity reads below map the columns later migrations added.
+            await MigrateAsync(null);
             var appliedAt = DateTimeOffset.UtcNow;
             await using (var db = fixture.CreateContext())
                 await db.Database.ExecuteSqlRawAsync(FullStockReconcileDailyDefault.InsertDefaults);
@@ -130,7 +131,8 @@ public sealed class FullStockReconcileDailyDefaultPostgreSqlTests(PostgreSqlTena
         }
         finally
         {
-            await MigrateAsync("20261202080746_FullStockReconcileDailyDefault");
+            // Up to the newest migration: the entity reads below map the columns later migrations added.
+            await MigrateAsync(null);
             await using var db = fixture.CreateContext();
             await db.AuditLogs.Where(x => x.TenantId != null && tenants.Contains(x.TenantId.Value)).ExecuteDeleteAsync();
             await db.FullStockReconcileSchedules.Where(x => tenants.Contains(x.TenantId)).ExecuteDeleteAsync();

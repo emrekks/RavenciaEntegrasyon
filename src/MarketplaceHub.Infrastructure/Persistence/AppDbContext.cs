@@ -39,6 +39,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<IntegrationJobAcknowledgement> IntegrationJobAcknowledgements => Set<IntegrationJobAcknowledgement>();
     public DbSet<FullStockReconcileRun> FullStockReconcileRuns => Set<FullStockReconcileRun>();
     public DbSet<FullStockReconcileSchedule> FullStockReconcileSchedules => Set<FullStockReconcileSchedule>();
+    public DbSet<FullStockReconcileLine> FullStockReconcileLines => Set<FullStockReconcileLine>();
     public DbSet<ProductChangeEntry> ProductChangeEntries => Set<ProductChangeEntry>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<OperationalIssue> OperationalIssues => Set<OperationalIssue>();
@@ -913,6 +914,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.Status).HasMaxLength(16); entity.Property(x => x.Trigger).HasMaxLength(16);
             entity.Property(x => x.RequestKey).HasMaxLength(100); entity.Property(x => x.PauseReason).HasMaxLength(500);
             entity.Property(x => x.PriceMode).HasMaxLength(16).HasDefaultValue("STOCK"); entity.Property(x => x.PriceHeldReason).HasMaxLength(16);
+            // The nightly diff columns (plan of 2 Dec 2026, §5.1): nullable or with a default, so adding them rewrites nothing.
+            entity.Property(x => x.Mode).HasMaxLength(8).HasDefaultValue(MarketplaceHub.Application.FullStockReconcileModes.Full);
+            entity.Property(x => x.Phase).HasMaxLength(16); entity.Property(x => x.FallbackReason).HasMaxLength(500);
+            entity.Property(x => x.VerifyAttempts).HasDefaultValue(0);
+            entity.Property(x => x.OutcomeJson).HasColumnType("text");
             entity.Property(x => x.Version).IsConcurrencyToken();
             // One running or paused run per connection; the same request key names one start.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique().HasFilter("\"Status\" IN ('RUNNING', 'PAUSED')").HasDatabaseName("ux_full_stock_reconcile_runs_open");
@@ -922,12 +928,34 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         });
         builder.Entity<FullStockReconcileSchedule>(entity =>
         {
-            entity.ToTable("full_stock_reconcile_schedules", "integration", table => table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')"));
+            entity.ToTable("full_stock_reconcile_schedules", "integration", table =>
+            {
+                table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
+                table.HasCheckConstraint("ck_full_stock_reconcile_schedule_mode", "\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')");
+            });
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Frequency).HasMaxLength(8);
+            entity.Property(x => x.Mode).HasMaxLength(8).HasDefaultValue(MarketplaceHub.Application.FullStockReconcileModes.Full);
             entity.Property(x => x.LastSkipReason).HasMaxLength(300);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique();
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<FullStockReconcileLine>(entity =>
+        {
+            entity.ToTable("full_stock_reconcile_lines", "integration"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.Unit).HasMaxLength(256); entity.Property(x => x.DiffFields).HasMaxLength(128); entity.Property(x => x.ReadOutcome).HasMaxLength(32);
+            entity.Property(x => x.PanelStockAtRead).HasPrecision(19, 4); entity.Property(x => x.MarketStockAtRead).HasPrecision(19, 4);
+            entity.Property(x => x.PanelSaleAtRead).HasPrecision(19, 4); entity.Property(x => x.MarketSaleAtRead).HasPrecision(19, 4);
+            entity.Property(x => x.PanelListAtRead).HasPrecision(19, 4); entity.Property(x => x.MarketListAtRead).HasPrecision(19, 4);
+            entity.Property(x => x.SendResult).HasMaxLength(32); entity.Property(x => x.SendErrorCode).HasMaxLength(128);
+            entity.Property(x => x.SentQuantity).HasPrecision(19, 4); entity.Property(x => x.SentSalePrice).HasPrecision(19, 4); entity.Property(x => x.SentListPrice).HasPrecision(19, 4);
+            entity.Property(x => x.PriceHeldReason).HasMaxLength(32);
+            entity.Property(x => x.VerifyStock).HasPrecision(19, 4); entity.Property(x => x.VerifySale).HasPrecision(19, 4); entity.Property(x => x.VerifyList).HasPrecision(19, 4);
+            entity.Property(x => x.Outcome).HasMaxLength(40); entity.Property(x => x.OutcomeNote).HasMaxLength(500);
+            // A run's lines by outcome (the morning summary), and one variant's nights, newest first.
+            entity.HasIndex(x => new { x.RunId, x.Outcome });
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId, x.CreatedAt }).IsDescending(false, false, false, true);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<PriceStockSendLog>(entity =>

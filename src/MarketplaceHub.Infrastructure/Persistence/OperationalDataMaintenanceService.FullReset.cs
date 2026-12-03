@@ -193,6 +193,7 @@ public sealed partial class OperationalDataMaintenanceService
             DELETE FROM integration.external_effect_records WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.price_stock_send_log WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.failure_acknowledgements WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+            DELETE FROM integration.full_stock_reconcile_lines WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.full_stock_reconcile_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM catalog.product_change_entries WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.connection_backoffs WHERE "ConnectionId"={{connectionId}};
