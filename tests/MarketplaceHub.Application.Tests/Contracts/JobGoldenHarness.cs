@@ -89,6 +89,8 @@ internal static partial class JobGolden
         });
         // A SHA-256 written into a key (a dedup key over lines that carry ids) changes with the ids: only its place is pinned.
         labelled = Sha256Pattern().Replace(labelled, "<sha256>");
+        // A held-set notice key (FullStockReconcilePolicy.HeldSetKey) hashes the run's own variant ids: only its place is pinned.
+        labelled = HeldSetKeyPattern().Replace(labelled, ":<held-set>");
         // A product payload's hash covers the run's own store and card ids (the model-composer seed): only its place is pinned.
         // Shopify's handle carries a hash of those ids too, and a payload quotes the seed's real time in its own text.
         if (maskPayloadHashes)
@@ -118,6 +120,9 @@ internal static partial class JobGolden
 
     [GeneratedRegex("(?:(?<![0-9A-Fa-f])|(?<=u0022))[0-9A-F]{64}(?![0-9A-Fa-f])")]
     private static partial Regex PayloadHashPattern();
+
+    [GeneratedRegex("(?<=:(?:first-price|ptt-held|price-guard)):[0-9A-F]{16}(?![0-9A-Fa-f])")]
+    private static partial Regex HeldSetKeyPattern();
 
     [GeneratedRegex("-model-[0-9a-f]{20}")]
     private static partial Regex ShopifyHandlePattern();
