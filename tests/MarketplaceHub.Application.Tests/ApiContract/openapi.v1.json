@@ -41645,7 +41645,10 @@
           "rejectedLinks",
           "invalidOfferSamples",
           "orderSource",
-          "lostListings"
+          "lostListings",
+          "seenFailedPushes",
+          "seenLinks",
+          "seenManualReviewPushes"
         ],
         "type": "object",
         "properties": {
@@ -41747,6 +41750,21 @@
             "items": {
               "$ref": "#/components/schemas/PriceStockLostListingView"
             }
+          },
+          "seenFailedPushes": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "seenLinks": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "seenManualReviewPushes": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -41777,7 +41795,8 @@
           "items",
           "page",
           "pageSize",
-          "totalCount"
+          "totalCount",
+          "unseenCount"
         ],
         "type": "object",
         "properties": {
@@ -41798,6 +41817,11 @@
           "totalCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "unseenCount": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -42251,6 +42275,13 @@
             "type": "string"
           },
           "at": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "acknowledgedAt": {
             "type": [
               "null",
               "string"

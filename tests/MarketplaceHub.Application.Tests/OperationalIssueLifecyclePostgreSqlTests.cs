@@ -211,14 +211,28 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         await Sync();
         Assert.NotNull((await IssueAsync(tenant, issueKey)).AcknowledgedAt);
 
-        // The link changes health after the mark (the refused code is now unknown): it counts again and the mark goes.
+        // Re-judged as the same missing listing (the refused code is now unknown): a known problem stays seen (owner, 3 Dec).
         await using (var db = fixture.CreateContext())
             await db.MarketplaceVariantLinks.Where(x => x.Id == refusedLink.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound).SetProperty(x => x.HealthChangedAt, DateTimeOffset.UtcNow.AddSeconds(5)));
         await using (var db = fixture.CreateContext())
         {
             var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
-            Assert.Equal(2, (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id).NotFoundLinks);
+            var row = (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id);
+            Assert.Equal((1, 0, 1), (row.NotFoundLinks, row.RejectedLinks, row.SeenLinks));
+        }
+        await Sync();
+        Assert.NotNull((await IssueAsync(tenant, issueKey)).AcknowledgedAt);
+
+        // It healed after the mark (a listing read saw it) and broke again before the sync noticed: a new problem, unseen.
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.Id == refusedLink.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAt, DateTimeOffset.UtcNow.AddSeconds(6)).SetProperty(x => x.HealthChangedAt, DateTimeOffset.UtcNow.AddSeconds(7)));
+        await using (var db = fixture.CreateContext())
+        {
+            var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var row = (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id);
+            Assert.Equal((2, 0), (row.NotFoundLinks, row.SeenLinks));
         }
         await Sync();
         Assert.Null((await IssueAsync(tenant, issueKey)).AcknowledgedAt);
@@ -253,6 +267,30 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (healed.Status, healed.ResolutionKind));
         var userClosed = await IssueAsync(tenant, OperationalIssueKeys.Listing(hepsiburada.Id, missing.Id));
         Assert.Equal(OperationalIssueKinds.ResolvedUser, userClosed.ResolutionKind);
+    }
+
+    [PostgreSqlFact]
+    public async Task A_seen_failed_push_leaves_the_counts_and_is_listed_last_as_seen()
+    {
+        var tenant = NewTenant("issue-push-seen");
+        var hepsiburada = NewConnection(tenant, "HEPSIBURADA");
+        var now = DateTimeOffset.UtcNow;
+        var older = Job(tenant, hepsiburada, MarketplaceJobTypes.PriceInventorySync, JobStatus.Dead, now.AddHours(-2), "PRICE_INVENTORY_OUTCOME_UNKNOWN");
+        var newer = Job(tenant, hepsiburada, MarketplaceJobTypes.PriceInventorySync, JobStatus.Dead, now.AddHours(-1), "PRICE_INVENTORY_OUTCOME_UNKNOWN");
+        await Seed(tenant, [hepsiburada], jobs: [older, newer]);
+        await using (var db = fixture.CreateContext())
+            Assert.True((await JobAcknowledgements.MarkAsync(db, tenant.Id, Guid.NewGuid(), new JobAcknowledgeCommand([newer.Id]), DateTimeOffset.UtcNow, "test", CancellationToken.None)).Succeeded);
+        await using (var db = fixture.CreateContext())
+        {
+            var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            var row = (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id);
+            Assert.Equal((1, 1), (row.FailedPushes7d, row.SeenFailedPushes));
+            var list = (await service.FailedPushesAsync(tenant.Id, hepsiburada.Id, "failed", 1, 50, CancellationToken.None)).Value!;
+            Assert.Equal((2, 1), (list.TotalCount, list.UnseenCount));
+            Assert.Equal([older.Id, newer.Id], list.Items.Select(x => x.JobId));
+            Assert.Null(list.Items[0].AcknowledgedAt);
+            Assert.NotNull(list.Items[1].AcknowledgedAt);
+        }
     }
 
     [PostgreSqlFact]

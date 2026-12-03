@@ -58,6 +58,15 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .GroupBy(x => new { x.ConnectionId, x.HealthStatus })
             .Select(group => new { group.Key.ConnectionId, group.Key.HealthStatus, Count = group.Count() })
             .ToListAsync(cancellationToken);
+        // The open problems marked "Görüldü": counted apart, never in the numbers above (owner, 3 Dec 2026).
+        var brokenTotals = await BrokenLinks(db, tenantId, ids)
+            .GroupBy(x => x.ConnectionId)
+            .Select(group => new { ConnectionId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(x => x.ConnectionId, x => x.Count, cancellationToken);
+        var failedTotals = await FailedPushes(db, tenantId, ids, includeAcknowledged: true)
+            .GroupBy(x => new { ConnectionId = x.ConnectionId!.Value, Review = x.Status == JobStatus.ManualReview })
+            .Select(group => new { group.Key.ConnectionId, group.Key.Review, Count = group.Count() })
+            .ToListAsync(cancellationToken);
         // Which panel products those broken links belong to (read only when there are any).
         var lostLinks = linkHealth.Count == 0 ? [] : await (
                 from link in Unseen(db, db.MarketplaceVariantLinks.AsNoTracking())
@@ -104,15 +113,18 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 WebhookPollingPolicy.OrderSource(subscriptions.ContainsKey(connection.Id), healthy),
                 subscriptions.GetValueOrDefault(connection.Id),
                 orderReadInterval,
-                LostListings(lostLinks.Where(x => x.ConnectionId == connection.Id)));
+                LostListings(lostLinks.Where(x => x.ConnectionId == connection.Id)),
+                Math.Max(0, failedTotals.Where(x => x.ConnectionId == connection.Id && !x.Review).Sum(x => x.Count) - failures.Count(x => x.Status != JobStatus.ManualReview)),
+                Math.Max(0, brokenTotals.GetValueOrDefault(connection.Id) - linkHealth.Where(x => x.ConnectionId == connection.Id).Sum(x => x.Count)),
+                Math.Max(0, failedTotals.Where(x => x.ConnectionId == connection.Id && x.Review).Sum(x => x.Count) - failures.Count(x => x.Status == JobStatus.ManualReview)));
         }).ToList();
         return new PriceStockMonitorView(now, rows);
     }
 
     // The sends still open by the shared rule (OpenJobFailures: unseen, a review always, a failure until every variant it
     // carried was taken by a later send): the monitor's FailedPushes7d and ManualReviewPushes and the failed-pushes list read the same rows.
-    private static IQueryable<IntegrationJob> FailedPushes(AppDbContext db, Guid tenantId, Guid[] ids) =>
-        OpenJobFailures.Query(db, tenantId)
+    private static IQueryable<IntegrationJob> FailedPushes(AppDbContext db, Guid tenantId, Guid[] ids, bool includeAcknowledged = false) =>
+        OpenJobFailures.Query(db, tenantId, includeAcknowledged: includeAcknowledged)
             .Where(x => x.ConnectionId != null && ids.Contains(x.ConnectionId.Value) && x.JobType == MarketplaceJobTypes.PriceInventorySync);
 
     // The links the marketplace no longer holds or refused: the monitor's NotFoundLinks/RejectedLinks and the lost-links list.
@@ -121,15 +133,21 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected));
 
     // Stage 2 (plan 2 Dec 2026): a broken link leaves the counters while its LISTING_MISSING issue is open and marked
-    // "Görüldü" no earlier than the link last changed health (a link that broke again, or went from REJECTED to NOT_FOUND,
-    // counts again).
+    // "Görüldü" and the mark holds (MarkHolds).
     internal static IQueryable<MarketplaceVariantLink> Unseen(AppDbContext db, IQueryable<MarketplaceVariantLink> links)
     {
         var kind = OperationalIssueKinds.ListingMissing;
         return links.Where(x => !db.OperationalIssues.Any(issue => issue.TenantId == x.TenantId && issue.ConnectionId == x.ConnectionId && issue.Kind == kind
             && issue.Subject == x.VariantId.ToString() && issue.Status != IssueStatus.Resolved && issue.AcknowledgedAt != null
-            && (x.HealthChangedAt == null || issue.AcknowledgedAt >= x.HealthChangedAt)));
+            && (x.LastSeenAt == null || x.LastSeenAt <= issue.AcknowledgedAt || x.HealthChangedAt == null || x.HealthChangedAt <= issue.AcknowledgedAt)));
     }
+
+    // A "Görüldü" on a broken link holds while the link has stayed broken since (owner, 3 Dec 2026: a known problem is
+    // not a new one). It goes only when the link healed after the mark (a listing read saw it: LastSeenAt and
+    // HealthChangedAt both later) and broke again, or its issue closed and reopened. The nightly re-check of a code still
+    // missing, or REJECTED becoming NOT_FOUND (the same missing listing), keeps it. Unseen is the same rule in SQL.
+    internal static bool MarkHolds(DateTimeOffset? acknowledgedAt, DateTimeOffset? lastSeenAt, DateTimeOffset? healthChangedAt) =>
+        acknowledgedAt is { } at && (lastSeenAt is null || lastSeenAt <= at || healthChangedAt is null || healthChangedAt <= at);
 
     private static ServiceResult<T> ConnectionNotFound<T>() => ServiceResult<T>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
 
@@ -242,15 +260,25 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             _ => throw new ArgumentException("kind failed ya da manual-review olmalıdır.")
         };
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockFailedPushesView>();
-        var query = FailedPushes(db, tenantId, [connectionId]).Where(x => manualReview ? x.Status == JobStatus.ManualReview : x.Status != JobStatus.ManualReview);
+        // The window lists the sends the owner marked "Görüldü" too (owner, 3 Dec 2026), after the unseen ones the monitor counts.
+        var query = FailedPushes(db, tenantId, [connectionId], includeAcknowledged: true).Where(x => manualReview ? x.Status == JobStatus.ManualReview : x.Status != JobStatus.ManualReview);
         var total = await query.CountAsync(cancellationToken);
-        var items = await query.OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id)
+        var rows = query.Select(x => new
+        {
+            x.Id,
+            x.LastErrorCode,
+            x.LastErrorSummary,
+            x.Status,
+            x.CompletedAt,
+            Seen = db.IntegrationJobAcknowledgements.Where(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)).Select(mark => (DateTimeOffset?)mark.AcknowledgedAt).FirstOrDefault()
+        });
+        var unseen = await rows.CountAsync(x => x.Seen == null, cancellationToken);
+        var items = await rows.OrderBy(x => x.Seen != null).ThenByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(x => new { x.Id, x.LastErrorCode, x.LastErrorSummary, x.Status, x.CompletedAt })
             .ToListAsync(cancellationToken);
         return ServiceResult<PriceStockFailedPushesView>.Ok(new(
-            items.Select(x => new PriceStockPushFailureView(x.Id, x.LastErrorCode, JobErrorMessages.Display(x.LastErrorCode, x.LastErrorSummary), x.Status.ToString(), x.CompletedAt)).ToList(),
-            page, pageSize, total));
+            items.Select(x => new PriceStockPushFailureView(x.Id, x.LastErrorCode, JobErrorMessages.Display(x.LastErrorCode, x.LastErrorSummary), x.Status.ToString(), x.CompletedAt, x.Seen)).ToList(),
+            page, pageSize, total, unseen));
     }
 
     public async Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken)
@@ -265,19 +293,27 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockLostLinksView>();
         var query = BrokenLinks(db, tenantId, [connectionId]).Where(x => wanted == null || x.HealthStatus == wanted);
         var total = await query.CountAsync(cancellationToken);
-        var unseen = await Unseen(db, query).CountAsync(cancellationToken);
-        var links = await query.OrderBy(x => x.HealthChangedAt).ThenBy(x => x.VariantId)
-            .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(x => new { x.VariantId, x.HealthStatus, x.HealthChangedAt, x.ExternalId, x.HealthReason })
+        var unseenQuery = Unseen(db, query);
+        var unseen = await unseenQuery.CountAsync(cancellationToken);
+        // The unseen links first, then the seen ones (the window's Görülenler), each oldest break first.
+        var skip = (page - 1) * pageSize;
+        var links = skip >= unseen ? [] : await unseenQuery.OrderBy(x => x.HealthChangedAt).ThenBy(x => x.VariantId)
+            .Skip(skip).Take(pageSize)
+            .Select(x => new { x.VariantId, x.HealthStatus, x.HealthChangedAt, x.LastSeenAt, x.ExternalId, x.HealthReason })
             .ToListAsync(cancellationToken);
+        if (links.Count < pageSize && total > unseen)
+            links.AddRange(await query.Where(x => !unseenQuery.Any(other => other.Id == x.Id)).OrderBy(x => x.HealthChangedAt).ThenBy(x => x.VariantId)
+                .Skip(Math.Max(0, skip - unseen)).Take(pageSize - links.Count)
+                .Select(x => new { x.VariantId, x.HealthStatus, x.HealthChangedAt, x.LastSeenAt, x.ExternalId, x.HealthReason })
+                .ToListAsync(cancellationToken));
         var variants = await VariantFactsAsync(tenantId, links.Select(x => x.VariantId).Distinct().ToArray(), cancellationToken);
         var marks = await ListingIssuesAsync(tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
         return ServiceResult<PriceStockLostLinksView>.Ok(new(links.Select(link =>
         {
             variants.TryGetValue(link.VariantId, out var variant);
-            // The same rule as Unseen: an open issue marked no earlier than the link's last health change.
+            // The same rule as Unseen: an open issue whose mark holds.
             var mark = marks.GetValueOrDefault(link.VariantId);
-            var seen = mark is { Status: not IssueStatus.Resolved, AcknowledgedAt: { } at } && (link.HealthChangedAt is null || at >= link.HealthChangedAt);
+            var seen = mark is { Status: not IssueStatus.Resolved } && MarkHolds(mark.AcknowledgedAt, link.LastSeenAt, link.HealthChangedAt);
             return new PriceStockLostLinkView(link.VariantId, variant?.ProductId, variant?.Sku, variant?.Barcode, variant?.Title, VariantLabel(variant?.OptionSignature), link.HealthStatus!, link.HealthChangedAt,
                 MarketplaceVariantLinkHealth.IsListingPlaceholder(link.ExternalId) ? null : link.ExternalId, link.HealthReason,
                 seen ? mark!.AcknowledgedAt : null, seen ? mark!.AcknowledgedByName : null);
@@ -332,7 +368,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         foreach (var link in links)
         {
             issues.TryGetValue(link.VariantId, out var issue);
-            var holds = issue is { Status: not IssueStatus.Resolved, AcknowledgedAt: { } at } && (link.HealthChangedAt is null || at >= link.HealthChangedAt);
+            var holds = issue is { Status: not IssueStatus.Resolved } && MarkHolds(issue.AcknowledgedAt, link.LastSeenAt, link.HealthChangedAt);
             if (clear ? !holds : holds) { unchanged++; continue; }
             if (clear) IssueRecorder.ClearAcknowledgement(issue!);
             else

@@ -1340,7 +1340,8 @@ public interface IOperationalDataMaintenanceService
 }
 
 // G: the automatic price/stock pipeline of each marketplace connection, as the monitor panel shows it.
-public sealed record PriceStockPushFailureView(Guid JobId, string? ErrorCode, string? ErrorSummary, string Status, DateTimeOffset? At);
+// AcknowledgedAt: the job's "Görüldü" in the failed-pushes list (null when unseen, and always in the monitor's LatestFailure).
+public sealed record PriceStockPushFailureView(Guid JobId, string? ErrorCode, string? ErrorSummary, string Status, DateTimeOffset? At, DateTimeOffset? AcknowledgedAt = null);
 public sealed record PriceStockOfferIssueView(string Code, string Summary, DateTimeOffset LastSeenAt);
 public sealed record PriceStockConnectionMonitorView(
     Guid ConnectionId,
@@ -1368,7 +1369,12 @@ public sealed record PriceStockConnectionMonitorView(
     int? OrderReadIntervalSeconds,
     // The panel products behind NotFoundLinks and RejectedLinks, so the seller can see which listings the marketplace
     // no longer holds (most first, at most PriceStockMonitorService.LostListingProductLimit).
-    IReadOnlyList<PriceStockLostListingView> LostListings);
+    IReadOnlyList<PriceStockLostListingView> LostListings,
+    // Problems still open that the owner marked "Görüldü" (owner, 3 Dec 2026): they are in none of the counts above and
+    // never colour the row; the Sorun cell shows them calmly ("3 görüldü") and its window lists them under Görülenler.
+    int SeenFailedPushes = 0,
+    int SeenLinks = 0,
+    int SeenManualReviewPushes = 0);
 // One panel product whose linked variant codes the marketplace no longer holds (NOT_FOUND) or refused (REJECTED):
 // its title, how many of its variants, their stock codes in order and when the first of them broke.
 public sealed record PriceStockLostListingView(Guid ProductId, string Title, string HealthStatus, int Variants, IReadOnlyList<string> Skus, DateTimeOffset? Since);
@@ -1423,7 +1429,8 @@ public sealed record PriceStockOfferNoProblemCommand(IReadOnlyList<Guid> Variant
 public sealed record PriceStockOfferNoProblemView(int Marked, int AlreadyClosed);
 // The monitor's FailedPushes7d (kind "failed": blocked or dead in the last 7 days) or ManualReviewPushes (kind
 // "manual-review"), newest first; TotalCount is that monitor number.
-public sealed record PriceStockFailedPushesView(IReadOnlyList<PriceStockPushFailureView> Items, int Page, int PageSize, int TotalCount);
+// TotalCount: every open send of the kind, seen or not (seen ones last); UnseenCount: those the monitor counts.
+public sealed record PriceStockFailedPushesView(IReadOnlyList<PriceStockPushFailureView> Items, int Page, int PageSize, int TotalCount, int UnseenCount = 0);
 // One variant link the marketplace no longer holds (NOT_FOUND) or refused (REJECTED); product fields are null when the
 // variant or its card is gone.
 // AcknowledgedAt/AcknowledgedByName: the owner's "Görüldü" on the link (plan 2 Dec 2026, decision 3): the row stays listed

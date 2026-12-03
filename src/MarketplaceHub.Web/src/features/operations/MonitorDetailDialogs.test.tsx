@@ -31,13 +31,13 @@ describe('PriceStockProblemDialog', () => {
     hubPoll.mockResolvedValue({ items: [{ variantId: 'v1', productId: 'p1', sku: 'SKU-1', barcode: '869001', productTitle: 'Gömlek', variantLabel: 'Bej · L', reasonCode: 'CHANNEL_OFFER_INVALID', reasonSummary: 'raw text', panelListPrice: 100, panelSalePrice: 90, offerListPrice: 80, offerSalePrice: 85, currency: 'TRY', lastSeenAt: '2026-11-19T00:00:00Z' }], page: 1, pageSize: 50, totalCount: 50, filteredCount: 50, reasons: [{ code: 'CHANNEL_OFFER_INVALID', count: 50 }], reasonCodes: ['CHANNEL_OFFER_INVALID'] })
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="Trendyol" counts={counts} onClose={() => undefined} />)
     expect(problemTotal(counts)).toBe(57)
-    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Gönderim Sorunları · Trendyol (57)')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Sorunlar · Trendyol (57)')
     expect(hubPoll.mock.calls[0][0]).toContain('/price-stock-monitor/c1/invalid-offers?page=1&pageSize=50')
     const row = document.body.querySelector('.md-tbl tbody tr')!
     expect(row.textContent).toContain('Fiyat girilmemiş ya da liste fiyatı satış fiyatından düşük')
     expect(row.querySelector('td[title="raw text"]')).not.toBeNull()
     expect(row.querySelector('a')?.getAttribute('href')).toBe('/products/p1')
-    expect(document.body.textContent).toContain('Yalnız okuma')
+    expect(document.body.textContent).toContain('sorunu kapatmaz, yalnız sayaçlardan çıkarır')
     expect(document.body.querySelectorAll('.md-tabs button')).toHaveLength(4)
   })
 
@@ -79,6 +79,33 @@ describe('PriceStockProblemDialog', () => {
     expect(document.body.querySelector('.md-tbl .md-errcode')?.textContent).toBe('E1')
     expect(cells[2]).toBe('boomE1')
     expect(document.body.querySelector('.md-tbl a')?.getAttribute('href')).toBe('/jobs?ara=j1')
+  })
+})
+
+describe('seen problems (owner, 3 Dec 2026)', () => {
+  const link = (id: string, seen: boolean) => ({ variantId: id, productId: 'p1', sku: `SKU-${id}`, barcode: null, productTitle: 'Tepsi', variantLabel: null, healthStatus: 'NOT_FOUND', since: '2026-12-01T12:00:00Z', externalId: `HB-${id}`, healthReason: null, acknowledgedAt: seen ? '2026-12-03T09:00:00Z' : null, acknowledgedByName: seen ? 'Emre' : null })
+
+  it('opens on seen-only listings, lists them under Görülenler and undoes the mark', async () => {
+    hubPoll.mockResolvedValue({ items: [link('v1', false), link('v2', true)], page: 1, pageSize: 50, totalCount: 2, unseenCount: 1 })
+    hubApi.mockResolvedValue({ changed: 1, unchanged: 0, notBroken: 0 })
+    await mount(<PriceStockProblemDialog connectionId="c1" displayName="Hepsiburada" counts={{ invalidOffers: 0, failedPushes: 0, manualReview: 0, notFoundLinks: 1, rejectedLinks: 0, seenLinks: 1 }} onClose={() => undefined} />, 'OWNER')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Kayıp Bağlantı · Hepsiburada (1 · 1 görüldü)')
+    const rows = Array.from(document.body.querySelectorAll('.md-tbl tbody tr'))
+    expect(rows.map(row => row.className)).toEqual(['', 'md-group', 'md-seen'])
+    expect(rows[1].textContent).toContain('Görülenler (1)')
+    await act(async () => { rows[2].querySelector<HTMLButtonElement>('.jobs-ack-chip')!.click() })
+    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/c1/lost-links/acknowledge/clear')
+    expect(JSON.parse(hubApi.mock.calls[0][1].body)).toEqual({ variantIds: ['v2'] })
+    await act(async () => { rows[0].querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
+    expect(hubApi.mock.calls[1][0]).toBe('/price-stock-monitor/c1/lost-links/acknowledge')
+    expect(Array.from(rows[0].querySelectorAll('button')).some(button => button.textContent === 'Eşleştirmeyi Kaldır')).toBe(true)
+  })
+
+  it('keeps the actions from a role the server refuses', async () => {
+    hubPoll.mockResolvedValue({ items: [link('v1', false)], page: 1, pageSize: 50, totalCount: 1, unseenCount: 1 })
+    await mount(<PriceStockProblemDialog connectionId="c1" displayName="Hepsiburada" counts={{ invalidOffers: 0, failedPushes: 0, manualReview: 0, notFoundLinks: 1, rejectedLinks: 0 }} onClose={() => undefined} />, 'OPERATIONS')
+    expect(document.body.querySelector('.jobs-ack-mark')).toBeNull()
+    expect(Array.from(document.body.querySelectorAll('button')).some(button => button.textContent === 'Eşleştirmeyi Kaldır')).toBe(false)
   })
 })
 

@@ -56,7 +56,7 @@ public static class OperationalIssueResolveRules
 //   failure that ended after it was resolved (a USER close of a review stays closed for the jobs it covered). Its "Görüldü"
 //   follows the jobs' marks: seen while every job it lists is marked, cleared by a new unmarked failure.
 // - LISTING_MISSING: a NOT_FOUND or REJECTED variant link of a connection not deleted. Closes AUTO when the link is healthy
-//   again or gone; reopens when the link breaks after the close. Its mark holds until the link's health changes again.
+//   again or gone; reopens when the link breaks after the close. Its mark holds while the link stays broken (MarkHolds).
 // - SYNC_FAILING: a read cursor failing three times in a row (the bell's rule). Closes AUTO on the success that ends it.
 // No other issue is touched; nothing outside ops.operational_issues is written.
 public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvider)
@@ -183,7 +183,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                 join connection in db.PlatformConnections.AsNoTracking() on new { link.TenantId, Id = link.ConnectionId } equals new { connection.TenantId, connection.Id }
                 where connection.Status != "DELETED"
                     && (link.HealthStatus == MarketplaceVariantLinkHealth.NotFound || link.HealthStatus == MarketplaceVariantLinkHealth.Rejected)
-                select new { link.TenantId, link.ConnectionId, link.VariantId, link.HealthStatus, link.HealthReason, link.HealthChangedAt, connection.PlatformCode })
+                select new { link.TenantId, link.ConnectionId, link.VariantId, link.HealthStatus, link.HealthReason, link.HealthChangedAt, link.LastSeenAt, connection.PlatformCode })
             .ToListAsync(cancellationToken);
         var issues = await IssuesAsync([OperationalIssueKinds.ListingMissing], cancellationToken);
         var live = new HashSet<(Guid, string)>();
@@ -210,8 +210,9 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             }
             if (issue.Summary != summary) issue.Summary = summary;
             if (brokeAt > issue.LastSeenAt) issue.LastSeenAt = brokeAt;
-            // A mark made before the link's health last changed (REJECTED became NOT_FOUND, or it broke again) is stale.
-            if (issue.AcknowledgedAt is { } seen && link.HealthChangedAt is { } healthChanged && seen < healthChanged) IssueRecorder.ClearAcknowledgement(issue);
+            // A mark the link outlived (it healed after the mark and broke again between two passes) is stale; a code still
+            // missing at the nightly re-check, or REJECTED become NOT_FOUND, keeps it (PriceStockMonitorService.MarkHolds).
+            if (issue.AcknowledgedAt is not null && !PriceStockMonitorService.MarkHolds(issue.AcknowledgedAt, link.LastSeenAt, link.HealthChangedAt)) IssueRecorder.ClearAcknowledgement(issue);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }

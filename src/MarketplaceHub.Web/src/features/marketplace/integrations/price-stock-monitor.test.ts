@@ -101,6 +101,17 @@ describe('price/stock monitor helpers', () => {
     expect(statusExtras(connection()).write).toMatchObject({ label: 'Kapalı', tone: 'off' })
   })
 
+  // Owner, 3 Dec 2026: a problem marked "Görüldü" and still open never counts or colours the row; it stays as a calm cell.
+  it('shows seen-only problems as a calm "N görüldü" cell that asks for no attention, and counts only the new ones', () => {
+    const seen = statusExtras(connection({ seenLinks: 3 }))
+    expect(seen.problem).toMatchObject({ text: '3 görüldü', tone: 'off' })
+    expect(seen.attention).toBe(false)
+    const grown = statusExtras(connection({ notFoundLinks: 1, seenLinks: 3 }))
+    expect(grown.problem).toMatchObject({ text: '1', tone: 'warn' })
+    expect(grown.problem!.title).toContain('Ayrıca 3 sorun Görüldü olarak işaretli; sayılmaz.')
+    expect(grown.attention).toBe(true)
+  })
+
   // Live 9 Nov 2026: Shopify's "48 kayıp ilan" were two products gone from the store, shown as a price/stock send problem
   // while writes were off. The tooltip names them and says no send is involved.
   const shopifyLost = connection({

@@ -22,7 +22,8 @@ export type DashboardMetrics = ApiAnswer<'getDashboardBootstrap'>['metrics']
 /** What API Sağlık adds to a store's row: the automatic price/stock write state, a problem count and the order-source note (all as tooltips). */
 export type StatusExtras = {
   write: { label: string; tone: 'on' | 'partial' | 'off'; title: string }
-  problem: { text: string; tone: 'warn' | 'bad'; title: string } | null
+  /** tone 'off': only problems marked "Görüldü" are open (a calm cell, no attention). */
+  problem: { text: string; tone: 'warn' | 'bad' | 'off'; title: string } | null
   sourceHint: string
   attention: boolean
 }

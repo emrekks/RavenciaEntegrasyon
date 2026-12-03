@@ -9,7 +9,7 @@ import { scopedStorageKey } from '../../../shared/storage-scope'
 import { formatDate, formatDateTime } from '../../../shared/format-date'
 import type { StatusExtras } from '../../dashboard/IntegrationStatusPanel'
 import type { IntegrationFeedback } from '../shared'
-import { orderSourceHint, priceStockMonitorQueryKey, priceStockNotifyStep, priceStockWriteState, relativeAgeText, type PriceStockConnectionMonitor, type PriceStockLostListing } from './integration-helpers'
+import { orderSourceHint, priceStockMonitorQueryKey, priceStockSeenProblems, priceStockNotifyStep, priceStockWriteState, relativeAgeText, type PriceStockConnectionMonitor, type PriceStockLostListing } from './integration-helpers'
 import './price-stock-monitor.css'
 import { queryKeys } from '../../../shared/api/query-keys'
 
@@ -106,10 +106,16 @@ export function statusExtras(row: PriceStockConnectionMonitor): StatusExtras {
   if (row.latestFailure) lines.push(`Son hata: ${row.latestFailure.errorSummary ?? row.latestFailure.errorCode ?? row.latestFailure.status}${row.latestFailure.at ? ` · ${exactAge(row.latestFailure.at)}` : ''}`)
   for (const issue of row.invalidOfferSamples) lines.push(`Gönderilmedi: ${issue.summary}`)
   lines.push(...lostListingLines(row))
+  // "Görüldü" (owner, 3 Dec 2026): a seen problem still open never counts or colours the row; with nothing new it stays as a
+  // calm "N görüldü" (neutral tone) that opens the same window, where it is listed under Görülenler.
+  const seen = priceStockSeenProblems(row)
+  if (seen && total) lines.push(`Ayrıca ${seen.toLocaleString('tr-TR')} sorun Görüldü olarak işaretli; sayılmaz.`)
+  const seenTitle = `${seen.toLocaleString('tr-TR')} sorun Görüldü olarak işaretli ve hâlâ açık; sayaçlara girmez. Koşul düzelince kendiliğinden kapanır; yeniden olur ya da yeni bir ürün eklenirse yeniden uyarır.`
   const queue = [`Son başarılı gönderim: ${exactAge(row.lastSuccessfulPushAt)}`, `Kuyruk: ${row.queuedJobs.toLocaleString('tr-TR')}${row.waitingForOrderRead ? ` (${row.waitingForOrderRead} gönderim sipariş okumasını bekliyor)` : ''}`]
   return {
     write: { label: state.label, tone: state.tone, title: [writeTitle(state.label, state.tone), ...queue].join('\n') },
-    problem: total > 0 ? { text: total.toLocaleString('tr-TR'), tone: problems > 0 ? 'bad' : 'warn', title: lines.join('\n') } : null,
+    problem: total > 0 ? { text: total.toLocaleString('tr-TR'), tone: problems > 0 ? 'bad' : 'warn', title: lines.join('\n') }
+      : seen > 0 ? { text: `${seen.toLocaleString('tr-TR')} görüldü`, tone: 'off', title: seenTitle } : null,
     sourceHint: `Sipariş kaynağı: ${orderSourceHint(row)}`,
     attention: total > 0
   }
