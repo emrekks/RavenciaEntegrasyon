@@ -93,13 +93,30 @@
 /* Page heading action (İşlem Takibi › Pazaryeri Karşılaştırması): the primary action at the top right, 36 px, like the other pages. */
 .jobs-reference-heading-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { height: 36px; min-height: 0; white-space: nowrap; }
-@media (max-width: 767px) { .jobs-reference-heading-actions { width: 100%; } .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { flex: 1 1 auto; justify-content: center; } }
+@media (max-width: 767px) { .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { justify-content: center; } }
 
 /* Phones: the card's three buttons share one row, equal width (no lone button wrapped under the others). */
 @media (max-width: 480px) {
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot { flex-wrap: nowrap; gap: 6px; }
-  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > * { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 6px; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > * { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 6px; font-size: 12.5px; }
+  /* The export button shows its short label here (full name in its aria-label and title): icon and text always stay inside the button. */
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .jc-export-long { display: none; }
+  .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot .jc-export-short { display: inline; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .mpc-card-history { margin-left: 0; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .jc-export { display: flex; }
   .app-shell.stitch-shell main .jobs-reference-page .mpc-card-foot > .jc-export > :is(button, .rv-button) { flex: 1; min-width: 0; width: 100%; padding-inline: 6px; font-size: 12.5px; }
+}
+
+.jc-export-short { display: none; }
+/* Phones: the heading action stays on the title's row, at the right, as wide as its content (36 px), like the other pages' heading actions. */
+@media (max-width: 767px) {
+  .app-shell.stitch-shell main section.content > .jobs-reference-heading.rv-page-head { flex-direction: row; flex-wrap: nowrap; gap: var(--rv-space-3); }
+  .app-shell.stitch-shell main section.content > .jobs-reference-heading.rv-page-head > div:first-child { flex: 1 1 auto; align-self: center; }
+  .app-shell.stitch-shell main section.content > .jobs-reference-heading.rv-page-head > .jobs-reference-heading-actions { flex: none; width: auto; align-self: center; margin-left: auto; }
+  .app-shell.stitch-shell main .jobs-reference-heading-actions .rv-button, .app-shell.stitch-shell main .jobs-reference-heading-actions button { flex: none; }
+}
+/* Narrow phones (320 px): the heading action says "Başlat" so the title keeps its one line. */
+@media (max-width: 359px) {
+  .app-shell.stitch-shell main .jobs-reference-heading-actions .jc-export-long { display: none; }
+  .app-shell.stitch-shell main .jobs-reference-heading-actions .jc-export-short { display: inline; }
 }

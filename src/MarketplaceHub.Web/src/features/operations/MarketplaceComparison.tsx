@@ -36,7 +36,7 @@ export function MarketplaceComparison({ headSlot = null }: { headSlot?: HTMLElem
   })
   const list = runs.data ?? []
   const current = list.find(run => run.id === selected) ?? null
-  const startButton = <Button onClick={() => setStarting(true)}><UiIcon name="refresh" size={14} />Karşılaştırma Başlat</Button>
+  const startButton = <Button aria-label="Karşılaştırma Başlat" onClick={() => setStarting(true)}><UiIcon name="refresh" size={14} /><span className="jc-export-long">Karşılaştırma Başlat</span><span className="jc-export-short" aria-hidden="true">Başlat</span></Button>
   if (current) return <Suspense fallback={<Busy text="Sonuç yükleniyor…" />}><ComparisonResult run={current} onBack={() => setSelected(null)} /></Suspense>
   return <div className="mpc">
     {headSlot && createPortal(startButton, headSlot)}
