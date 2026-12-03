@@ -3612,6 +3612,7 @@
         {
           "ConnectionId": "connection-PAZARAMA",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id79",
           "LastAttemptAt": "T+00:00:01",

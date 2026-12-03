@@ -60,6 +60,93 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.DoesNotContain("RETURN_RECONCILE_DAILY", resources);
     }
 
+    [PostgreSqlFact]
+    public async Task AShortOrderPassAfterAStopReadsTheMissedDaysAndOnlyACompletePassMovesOn()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        var ports = new FakePorts();
+        var payload = Payload(connectionId, "SHORT", 1, maxLookbackDays: 90);
+
+        // First pass: no complete pass before it, so the usual last day.
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(Start.AddDays(-1), ports.OrderWindows.Min(x => x.ModifiedAfter));
+        Assert.Equal(Start, await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+
+        // The worker was down for three days: the next pass starts where the last complete one ended.
+        clock.Advance(TimeSpan.FromDays(3));
+        ports.OrderWindows.Clear();
+        ports.FailOrderPolls = true;
+        Assert.False((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(Start - ReconciliationTierPolicy.Overlap, ports.OrderWindows.Min(x => x.ModifiedAfter));
+        // A failed pass does not move the coverage.
+        Assert.Equal(Start, await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+
+        ports.FailOrderPolls = false;
+        ports.OrderWindows.Clear();
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(Start - ReconciliationTierPolicy.Overlap, ports.OrderWindows.Min(x => x.ModifiedAfter));
+        Assert.Equal(Start.AddDays(3), await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+
+        // Two hundred days later the window stops at the daily tier's 90 days.
+        clock.Advance(TimeSpan.FromDays(200));
+        ports.OrderWindows.Clear();
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(Start.AddDays(203 - 90), ports.OrderWindows.Min(x => x.ModifiedAfter));
+    }
+
+    [PostgreSqlFact]
+    public async Task AShortReturnPassAfterAStopReadsTheMissedDays()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        var ports = new FakePorts();
+        var payload = Payload(connectionId, "SHORT", 1, maxLookbackDays: 90);
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
+        Assert.All(ports.ReturnWindows, window => Assert.Equal(Start.AddDays(-1), window.ModifiedAfter));
+        Assert.Equal(Start, await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
+
+        clock.Advance(TimeSpan.FromDays(2));
+        ports.ReturnWindows.Clear();
+        ports.FailReturnPolls = true;
+        Assert.False((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(Start, await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
+        ports.FailReturnPolls = false;
+        ports.ReturnWindows.Clear();
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, payload, ports, clock)).Succeeded);
+        Assert.All(ports.ReturnWindows, window => Assert.Equal(Start - ReconciliationTierPolicy.Overlap, window.ModifiedAfter));
+        Assert.Equal(Start.AddDays(2), await CoveredAsync(tenantId, "RETURN_RECONCILE_SHORT"));
+    }
+
+    [PostgreSqlFact]
+    public async Task AnOrderByOrderTierRereadsTheStoredOrdersOfTheMissedDays()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("N11");
+        var ports = new FakePorts();
+        var payload = Payload(connectionId, "SHORT", 1, maxLookbackDays: 90);
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(Start, await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+
+        // An order placed while the worker was down, two days before the next pass: outside "the last day".
+        await using (var db = fixture.CreateContext())
+        {
+            var placed = Start.AddDays(1);
+            db.Orders.Add(new Order { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, ExternalOrderId = "TIER-N11-0001", OrderNumber = "TIER-N11-0001", Currency = "TRY", OrderedAt = placed, LastRemoteModifiedAt = placed, CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = placed, UpdatedAt = placed, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        clock.Advance(TimeSpan.FromDays(3));
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, payload, ports, clock)).Succeeded);
+        Assert.Equal(["TIER-N11-0001"], ports.OrderReads);
+        Assert.Equal(Start.AddDays(3), await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
+    }
+
+    internal async Task<DateTimeOffset?> CoveredAsync(Guid tenantId, string resource)
+    {
+        await using var check = fixture.CreateContext();
+        return await check.SyncCursors.AsNoTracking().Where(x => x.TenantId == tenantId && x.ResourceType == resource).Select(x => x.CoveredThrough).SingleAsync();
+    }
+
     internal static string Payload(Guid connectionId, string tier, int lookbackDays, int? maxLookbackDays = null) =>
         maxLookbackDays is { } max
             ? JsonSerializer.Serialize(new { connectionId, tier, lookbackDays, maxLookbackDays = max, batchSize = 25 })
@@ -101,6 +188,7 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         public List<OrderPollWindow> OrderWindows { get; } = [];
         public List<ReturnPollWindow> ReturnWindows { get; } = [];
         public Dictionary<string, RemoteOrder> OrdersById { get; } = new(StringComparer.Ordinal);
+        public List<string> OrderReads { get; } = [];
 
         private static AdapterError Unavailable => new(AdapterErrorClass.TransientNetwork, "FAKE_UNAVAILABLE", "fake: not reachable", 503, null, null);
 
@@ -129,9 +217,13 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         public Task<AdapterResult<AdapterPageResult<RemoteMissingInvoicePackage>>> ListMissingInvoicePackagesAsync(AdapterContext context, AdapterPageRequest page, CancellationToken cancellationToken) =>
             Task.FromResult(AdapterResult<AdapterPageResult<RemoteMissingInvoicePackage>>.Success(new([], null, false)));
 
-        private Task<AdapterResult<RemoteOrder>> Get(string externalOrderId) => Task.FromResult(OrdersById.TryGetValue(externalOrderId, out var order)
+        private Task<AdapterResult<RemoteOrder>> Get(string externalOrderId)
+        {
+            OrderReads.Add(externalOrderId);
+            return Task.FromResult(OrdersById.TryGetValue(externalOrderId, out var order)
             ? AdapterResult<RemoteOrder>.Success(order)
             : AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.NotFound, "FAKE_NOT_FOUND", "fake: not found", 404, null, null)));
+        }
 
         public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken) => Get(externalOrderId);
         public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, OrderLookupHint? hint, CancellationToken cancellationToken) => Get(externalOrderId);

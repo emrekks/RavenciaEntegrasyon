@@ -298,6 +298,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 1,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id6",
           "LastAttemptAt": "T+00:00:37",

@@ -516,6 +516,12 @@ internal sealed partial class ReturnReadService
             throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_RECONCILIATION_NOT_SUPPORTED", "İade uzlaştırması yalnız Trendyol mağazalarında çalışır; bu mağazanın iadeleri iade okumasıyla güncellenir. Pazaryerine istek gönderilmedi."));
         var lookbackDays = ReadBoundedInt(payloadJson, "lookbackDays", 3, 1, 90);
         var end = timeProvider.GetUtcNow();
+        // A tier resumes where its last complete pass ended (ReconciliationTierPolicy.WindowStart); a job that names no
+        // tier reads "now − lookback" as before.
+        var tierResource = ReconciliationTierPolicy.TierResourceOf("RETURN", payloadJson);
+        var lookback = TimeSpan.FromDays(lookbackDays);
+        var start = tierResource is null ? end.AddDays(-lookbackDays)
+            : ReconciliationTierPolicy.WindowStart(end, lookback, (await Cursor(tenantId, connectionId, tierResource, cancellationToken)).CoveredThrough, ReconciliationTierPolicy.MaxLookback(payloadJson, lookback)).ToUniversalTime();
         foreach (var storefront in TrendyolReadStorefronts.ReturnCodes)
         {
             var page = "0";
@@ -523,7 +529,7 @@ internal sealed partial class ReturnReadService
             do
             {
                 TrackRequest();
-                var result = await returns.PollAsync(Context(tenantId, connectionId, correlationId, $"return-reconcile:{lookbackDays}:{storefront}:{step}"), new(end.AddDays(-lookbackDays), end, storefront), new(page, 200), cancellationToken);
+                var result = await returns.PollAsync(Context(tenantId, connectionId, correlationId, $"return-reconcile:{lookbackDays}:{storefront}:{step}"), new(start, end, storefront), new(page, 200), cancellationToken);
                 if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
                 foreach (var _ in result.Value!.Items) TrackReceived();
                 foreach (var claim in result.Value!.Items) await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
@@ -538,6 +544,12 @@ internal sealed partial class ReturnReadService
                 page = next;
                 step++;
             } while (!cancellationToken.IsCancellationRequested);
+        }
+        // Every storefront's list was read to its end: the tier is covered up to the pass's end.
+        if (tierResource is not null && !cancellationToken.IsCancellationRequested)
+        {
+            ReconciliationCoverage.MarkCovered(await Cursor(tenantId, connectionId, tierResource, cancellationToken), end);
+            await db.SaveChangesAsync(cancellationToken);
         }
         return true;
     }

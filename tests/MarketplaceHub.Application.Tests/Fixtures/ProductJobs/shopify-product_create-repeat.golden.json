@@ -4028,6 +4028,7 @@
         {
           "ConnectionId": "connection-SHOPIFY",
           "ConsecutiveFailureCount": 1,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id81",
           "LastAttemptAt": "T+00:11:22",

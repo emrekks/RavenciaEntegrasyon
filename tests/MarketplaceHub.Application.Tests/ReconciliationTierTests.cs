@@ -55,5 +55,54 @@ public sealed class ReconciliationTierTests
         Assert.False(ReconciliationTierPolicy.IsTierPolicy("STOCK_RECONCILE_SHORT"));
     }
 
+    private static readonly DateTimeOffset Now = new(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void A_first_pass_reads_the_usual_window()
+    {
+        Assert.Equal(Now.AddDays(-1), ReconciliationTierPolicy.WindowStart(Now, TimeSpan.FromDays(1), null, TimeSpan.FromDays(90)));
+    }
+
+    [Fact]
+    public void A_pass_after_a_recent_complete_one_keeps_the_usual_window()
+    {
+        Assert.Equal(Now.AddDays(-1), ReconciliationTierPolicy.WindowStart(Now, TimeSpan.FromDays(1), Now.AddHours(-1), TimeSpan.FromDays(90)));
+    }
+
+    [Fact]
+    public void A_pass_after_a_long_stop_resumes_where_the_last_complete_pass_ended()
+    {
+        var covered = Now.AddDays(-4);
+        Assert.Equal(covered - ReconciliationTierPolicy.Overlap, ReconciliationTierPolicy.WindowStart(Now, TimeSpan.FromDays(1), covered, TimeSpan.FromDays(90)));
+    }
+
+    [Fact]
+    public void A_resumed_window_never_reaches_past_the_daily_tiers_window()
+    {
+        Assert.Equal(Now.AddDays(-90), ReconciliationTierPolicy.WindowStart(Now, TimeSpan.FromDays(1), Now.AddDays(-200), TimeSpan.FromDays(90)));
+        Assert.Equal(Now.AddDays(-30), ReconciliationTierPolicy.WindowStart(Now, TimeSpan.FromDays(1), Now.AddDays(-200), ReconciliationTierPolicy.MaxLookback("""{"maxLookbackDays":30}""", TimeSpan.FromDays(1))));
+    }
+
+    [Theory]
+    [InlineData("""{"maxLookbackDays":30}""", 1, 30)]
+    [InlineData("""{"maxLookbackDays":500}""", 1, 90)]
+    [InlineData("{}", 1, 90)]
+    [InlineData("broken", 1, 90)]
+    // The cap is never narrower than the tier's own window.
+    [InlineData("""{"maxLookbackDays":2}""", 7, 7)]
+    public void The_cap_is_the_daily_window_named_in_the_payload(string payload, int lookbackDays, int capDays) =>
+        Assert.Equal(TimeSpan.FromDays(capDays), ReconciliationTierPolicy.MaxLookback(payload, TimeSpan.FromDays(lookbackDays)));
+
+    [Fact]
+    public void Coverage_only_moves_forward_and_is_kept_in_utc()
+    {
+        var cursor = Cursor("ORDER_RECONCILE_SHORT");
+        ReconciliationCoverage.MarkCovered(cursor, new DateTimeOffset(2026, 12, 4, 15, 0, 0, TimeSpan.FromHours(3)));
+        Assert.Equal(TimeSpan.Zero, cursor.CoveredThrough!.Value.Offset);
+        Assert.Equal(new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero), cursor.CoveredThrough);
+        ReconciliationCoverage.MarkCovered(cursor, Now.AddHours(-2));
+        Assert.Equal(Now, cursor.CoveredThrough);
+    }
+
     private static SyncCursor Cursor(string resource) => new() { Id = Guid.CreateVersion7(), ResourceType = resource };
 }

@@ -8032,6 +8032,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("ConsecutiveFailureCount")
                         .HasColumnType("integer");
 
+                    b.Property<DateTimeOffset?>("CoveredThrough")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("CursorStagnantSince")
                         .HasColumnType("timestamp with time zone");
 

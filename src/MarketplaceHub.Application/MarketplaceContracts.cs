@@ -392,7 +392,45 @@ public static class ReconciliationTierPolicy
             MarketplaceJobTypes.ReturnReconciliation => "RETURN",
             _ => null
         };
-        return flow is null || Tier(payloadJson) is not { } tier ? null : $"{flow}_RECONCILE_{tier}";
+        return flow is null ? null : TierResourceOf(flow, payloadJson);
+    }
+
+    // flow: ORDER or RETURN.
+    public static string? TierResourceOf(string flow, string? payloadJson) =>
+        Tier(payloadJson) is { } tier ? $"{flow}_RECONCILE_{tier}" : null;
+
+    // A pass resumes where the tier's last complete pass ended, so the days a stopped worker missed are read: its window
+    // starts at the earlier of "anchor − lookback" (the usual window) and "covered − Overlap", but never before
+    // "anchor − maxLookback" (the daily tier's window). Without a complete pass yet (covered null) it is the usual window.
+    public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
+
+    // The window cap: the daily tier's window (maxLookbackDays, 90 days when the payload names none or an unreadable one).
+    public static TimeSpan MaxLookback(string? payloadJson, TimeSpan lookback)
+    {
+        var days = 90;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(payloadJson))
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
+                if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && document.RootElement.TryGetProperty("maxLookbackDays", out var value) && value.TryGetInt32(out var named))
+                    days = Math.Clamp(named, 1, 90);
+            }
+        }
+        catch (System.Text.Json.JsonException) { }
+        var max = TimeSpan.FromDays(days);
+        return max > lookback ? max : lookback;
+    }
+
+    public static DateTimeOffset WindowStart(DateTimeOffset anchorEnd, TimeSpan lookback, DateTimeOffset? coveredThrough, TimeSpan maxLookback)
+    {
+        var usual = anchorEnd - lookback;
+        if (coveredThrough is not { } covered) return usual;
+        var resume = covered - Overlap;
+        var floor = anchorEnd - (maxLookback > lookback ? maxLookback : lookback);
+        var start = resume < usual ? resume : usual;
+        return start < floor ? floor : start;
     }
 
     public static bool IsTierPolicy(string? resourceType) => resourceType?.Trim().ToUpperInvariant() is

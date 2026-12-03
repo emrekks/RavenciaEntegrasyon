@@ -86,6 +86,9 @@ public sealed class SyncCursor
     public DateTimeOffset? LastSuccessAt { get; set; }
     // When a slice of a long run (Continue) last finished; LastSuccessAt moves only when the whole run completes.
     public DateTimeOffset? LastSliceAt { get; set; }
+    // The moment up to which the flow's last COMPLETE run read everything it reads (a reconciliation tier: the end of its
+    // last pass that finished without a failed read). Moves only on such a run; null until the first one.
+    public DateTimeOffset? CoveredThrough { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset? LastErrorAt { get; set; }
     public int ConsecutiveFailureCount { get; set; }

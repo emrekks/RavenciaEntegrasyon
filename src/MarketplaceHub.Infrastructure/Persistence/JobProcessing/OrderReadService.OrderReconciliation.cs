@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,8 +9,20 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 
 internal sealed partial class OrderReadService
 {
-    private sealed record OrderReconcileState(DateTimeOffset AnchorEnd, int WindowIndex, int StoreFrontIndex, string? NextCursor, string[] StoreFronts);
+    // Oldest: where the pass's window starts (ReconciliationTierPolicy.WindowStart), fixed when the pass begins; a pass
+    // saved before it was kept starts at AnchorEnd − lookback, as it did.
+    private sealed record OrderReconcileState(DateTimeOffset AnchorEnd, int WindowIndex, int StoreFrontIndex, string? NextCursor, string[] StoreFronts,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? Oldest = null);
     private static readonly TimeSpan SliceBudget = TimeSpan.FromSeconds(30);
+
+    // The tier's own cursor (ReconciliationTierPolicy) and how far its last complete pass reached; none for a job that
+    // names no tier (its window stays "now − lookback").
+    private async Task<SyncCursor?> TierCursorAsync(Guid tenantId, Guid connectionId, string flow, string payloadJson, CancellationToken cancellationToken) =>
+        ReconciliationTierPolicy.TierResourceOf(flow, payloadJson) is { } resource ? await Cursor(tenantId, connectionId, resource, cancellationToken) : null;
+
+    private static TimeSpan MaxLookback(string payloadJson, TimeSpan lookback) => ReconciliationTierPolicy.MaxLookback(payloadJson, lookback);
+
+    private static void MarkCovered(SyncCursor tierCursor, DateTimeOffset coveredThrough) => ReconciliationCoverage.MarkCovered(tierCursor, coveredThrough);
 
     // Trendyol reconciliation re-reads the order stream over the last 1, 3 or 90 days (14-day
     // windows, active storefronts) instead of asking for orders one by one. It works in slices of
@@ -20,15 +33,17 @@ internal sealed partial class OrderReadService
         var lookback = TimeSpan.FromDays(ReadBoundedInt(payloadJson, "lookbackDays", 1, 1, 90));
         var startedAt = timeProvider.GetUtcNow();
         var cursor = await Cursor(tenantId, connectionId, $"ORDER_RECONCILE_{(int)lookback.TotalDays}D", cancellationToken);
+        var tierCursor = await TierCursorAsync(tenantId, connectionId, "ORDER", payloadJson, cancellationToken);
         var state = ResumableCursor.Read<OrderReconcileState>(cursor.OpaqueCursor, _ => true);
         // A pass left unfinished for a day starts over rather than finishing stale windows.
         if (state is null || state.StoreFronts is not { Length: > 0 } || state.StoreFrontIndex >= state.StoreFronts.Length || startedAt - state.AnchorEnd > TimeSpan.FromDays(1))
         {
             var activity = ReadStorefrontActivity(await Cursor(tenantId, connectionId, TrendyolStorefrontPolicy.CursorResource, cancellationToken));
-            state = new(startedAt, 0, 0, null, [.. TrendyolStorefrontPolicy.Active(TrendyolReadStorefronts.Codes, activity, startedAt)]);
+            state = new(startedAt, 0, 0, null, [.. TrendyolStorefrontPolicy.Active(TrendyolReadStorefronts.Codes, activity, startedAt)],
+                tierCursor is null ? null : ReconciliationTierPolicy.WindowStart(startedAt, lookback, tierCursor.CoveredThrough, MaxLookback(payloadJson, lookback)).ToUniversalTime());
         }
 
-        var oldest = state.AnchorEnd - lookback;
+        var oldest = state.Oldest ?? state.AnchorEnd - lookback;
         while (!cancellationToken.IsCancellationRequested)
         {
             var end = state.AnchorEnd - TimeSpan.FromTicks(state.WindowIndex * (OrderStreamWindowSpan.Ticks + TimeSpan.TicksPerMillisecond));
@@ -69,6 +84,8 @@ internal sealed partial class OrderReadService
                 {
                     cursor.OpaqueCursor = null;
                     cursor.Version++;
+                    // Every window of every storefront was read: the tier is covered up to the pass's anchor.
+                    if (tierCursor is not null) MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), state.AnchorEnd);
                     await db.SaveChangesAsync(cancellationToken);
                     return JobExecutionResult.Success();
                 }
@@ -89,7 +106,10 @@ internal sealed partial class OrderReadService
         var lookbackDays = ReadBoundedInt(payloadJson, "lookbackDays", 1, 1, 90);
         var batchSize = ReadBoundedInt(payloadJson, "batchSize", 25, 1, 100);
         var end = timeProvider.GetUtcNow();
-        var start = end.AddDays(-lookbackDays);
+        // A tier resumes where its last complete rotation ended (ReconciliationTierPolicy.WindowStart).
+        var tierCursor = await TierCursorAsync(tenantId, connectionId, "ORDER", payloadJson, cancellationToken);
+        var start = tierCursor is null ? end.AddDays(-lookbackDays)
+            : ReconciliationTierPolicy.WindowStart(end, TimeSpan.FromDays(lookbackDays), tierCursor.CoveredThrough, MaxLookback(payloadJson, TimeSpan.FromDays(lookbackDays))).ToUniversalTime();
         // Reconciliation is deliberately driven by local order numbers and the
         // documented orderNumber read. The stream is ideal for discovery, but a
         // per-order read is the reliable repair path for already imported orders
@@ -110,6 +130,8 @@ internal sealed partial class OrderReadService
             .Select(x => new { x.ExternalOrderId, x.OrderedAt, x.Id })
             .Take(batchSize)
             .ToListAsync(cancellationToken);
+        // The walk reaches the window's end in this run: the rotation is complete once its reads succeed.
+        var reachesEnd = picked.Count < batchSize;
         if (picked.Count < batchSize && page != window)
         {
             var pickedIds = picked.Select(x => x.Id).ToHashSet();
@@ -128,6 +150,7 @@ internal sealed partial class OrderReadService
             await db.SaveChangesAsync(cancellationToken);
         }
 
+        var failedReads = 0;
         foreach (var externalOrderId in externalOrderIds)
         {
             TrackRequest();
@@ -136,6 +159,7 @@ internal sealed partial class OrderReadService
             {
                 if (result.Error?.Class == AdapterErrorClass.NotFound) continue;
                 TrackResultFailure(result.Error);
+                failedReads++;
                 await RecordIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", result.Error!.Code,
                     $"Sipariş uzlaştırılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
                 continue;
@@ -146,6 +170,13 @@ internal sealed partial class OrderReadService
             await ResolveIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", cancellationToken);
         }
 
+        // Only a rotation that reached the window's end with every read answered moves the coverage (the reads of the
+        // rotation's earlier runs are not tracked one by one; a failed one keeps its issue open until a later read).
+        if (reachesEnd && failedReads == 0 && !cancellationToken.IsCancellationRequested && tierCursor is not null)
+        {
+            MarkCovered(await Cursor(tenantId, connectionId, tierCursor.ResourceType, cancellationToken), end);
+            await db.SaveChangesAsync(cancellationToken);
+        }
         return true;
     }
 

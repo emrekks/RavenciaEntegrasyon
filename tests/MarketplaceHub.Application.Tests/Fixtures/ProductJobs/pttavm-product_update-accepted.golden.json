@@ -3750,6 +3750,7 @@
         {
           "ConnectionId": "connection-PTTAVM",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id84",
           "LastAttemptAt": "T+00:02:06",
