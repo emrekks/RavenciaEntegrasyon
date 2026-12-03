@@ -1205,9 +1205,13 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .reports-page .reports-kpis:is(.is-long, .is-stack):nth-child(n):nth-child(n) { --kpi-columns: 1; gap: var(--reports-gap-m, 12px); }
+  /* Phones (owner, 3 Dec 2026): the long strips (Hakediş, Kârlılık, İadeler, İptaller, Kargo) go two by two, as the other tabs's strips do; a lone last box spans the row. Müşteriler (is-stack) stays one column. */
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n):nth-child(n) { --kpi-columns: 2; gap: var(--reports-gap-m, 12px); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long > div { padding-inline: 10px; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long .reports-kpi-label { font-size: 12px; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n):nth-child(n) { --kpi-columns: 1; gap: var(--reports-gap-m, 12px); }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; }
-  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: auto; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: 1 / -1; }
 }
 /* Stok: thirteen boxes, every row full and equal: 5+4+4 (20 columns) from a 1050px strip, 4+3+3+3 (12) from 840px,
    3+3+3+2+2 (6) from 640px, then 2 per row with the last whole, one on a phone. */
