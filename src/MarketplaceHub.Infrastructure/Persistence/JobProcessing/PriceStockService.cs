@@ -7,6 +7,7 @@ using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -27,7 +28,8 @@ internal sealed partial class PriceStockService(
     JobWriteSwitches writeSwitches,
     OrderIngestionService orderIngestion,
     ListingVerificationService listingVerification,
-    JobRunContext run)
+    JobRunContext run,
+    ILogger? logger = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -503,8 +505,15 @@ internal sealed partial class PriceStockService(
         var result = uncertain > 0 ? UncertainLinesResult(uncertain, failed, payload.ExternalOperationId)
             : failed == 0 ? NotSentNote(notSent) ?? SupersededNote(superseded) ?? JobExecutionResult.Success()
             : success == 0 ? JobExecutionResult.Blocked("PRICE_INVENTORY_REJECTED", "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.", payload.ExternalOperationId) : JobExecutionResult.ManualReview("PRICE_INVENTORY_PARTIAL_FAILURE", "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.", payload.ExternalOperationId);
-        return CombinePttAvmPartialOutcome(result, partialOutcome);
+        return PttAvmReadFallbackNote(CombinePttAvmPartialOutcome(result, partialOutcome), payload.PttAvmReadFallbacks);
     }
+
+    // 3 Dec 2026: a product the read before the send sent whole is named on a job that has nothing else to say (the job's
+    // payload keeps it either way).
+    internal static JobExecutionResult PttAvmReadFallbackNote(JobExecutionResult result, IReadOnlyList<PttAvmReadFallback>? fallbacks) =>
+        fallbacks is { Count: > 0 } && result.Succeeded && result.ErrorCode is null
+            ? JobExecutionResult.SuccessWithNote(PttAvmReadFallbackReasons.NoteCode, PttAvmPartialVariantPolicy.FallbackNote(fallbacks))
+            : result;
 
     // A partial send found unsafe is the job's outcome (İşlem Takibi and the bell name it) when the lines alone ended well; when
     // the lines ask for a look of their own (PRICE_INVENTORY_LINES_UNCONFIRMED, a partial failure) that stays the job's code

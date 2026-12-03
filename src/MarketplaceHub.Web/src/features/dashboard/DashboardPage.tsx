@@ -22,14 +22,15 @@ import { IntegrationStatusPanel, knownCount, useIntegrationHealth } from './Inte
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
 import { readPayouts } from '../reports/payouts'
-import { formatTl, platformName } from '../reports/report-format'
+import { formatTl, formatTlWhole, platformName } from '../reports/report-format'
 import { nearestPayout, payoutDayShort, payoutDayText, type NearestPayout } from './next-payout'
 
 // The overview page, as drawn in docs/tasarim-onerileri/genel-bakis-yeni.html.
 
 // GET /dashboard/cancellations: one store's cancellations of the day (DashboardCancellationRowView).
 type CancellationRow = { connectionId: string; cancelledOrders: number; partialOrders: number; cancelledUnits: number; unknownTimeOrders: number; unknownTimeUnits: number }
-type BreakdownRow = { key: string; code: string; name: string; value: string }
+// tag: a small label after the name ("Ödendi"); total: a summary line without a logo (Günün Toplamı / Ödenen / Bekleyen).
+type BreakdownRow = { key: string; code: string; name: string; value: string; tag?: string; total?: boolean }
 
 const PERIODS: Array<[Range, string]> = [...presetOrder.map(key => [key, presetLabels[key]] as [Range, string]), ['custom', 'Özel Tarih']]
 const periodLabel = (range: Range) => PERIODS.find(([value]) => value === range)?.[1] ?? ''
@@ -77,7 +78,7 @@ const placeOnHover = { onMouseEnter: placeTip, onFocus: placeTip }
 
 // One breakdown per store, shown when the card is hovered.
 function Breakdown({ rows }: { rows: BreakdownRow[] }) {
-  return rows.length ? <div className="rr-tip rr-bd" role="tooltip">{rows.map(row => <div className="rr-bd-r" key={row.key}><RrLogo code={row.code} /><span>{row.name}</span><b className="rr-num">{row.value}</b></div>)}</div> : null
+  return rows.length ? <div className="rr-tip rr-bd" role="tooltip">{rows.map(row => <div className={`rr-bd-r${row.total ? ' rr-bd-total' : ''}`} key={row.key}>{row.code ? <RrLogo code={row.code} /> : <i aria-hidden="true" />}<span>{row.name}{row.tag && <em className="rr-bd-tag">{row.tag}</em>}</span><b className="rr-num">{row.value}</b></div>)}</div> : null
 }
 
 // Daily revenue: area and line for this period, dashed line for the previous one. The day tooltip follows the
@@ -305,7 +306,7 @@ export function DashboardPage() {
     // Resends waiting for the carrier (exchanges included): the Siparişler card's count; it opens the Yeniden Gönderimler tab and turns orange while any wait.
     ['refresh', 'Yeniden Gönderim', knownCount(resentSummary.isPending, resentWaiting), (resentWaiting ?? 0) > 0 ? 'warn' : '', dashboardOperationalLinks.resentOrders, undefined, <span className="rr-op-unit">Paket</span>],
   ]
-  const payout: NearestPayout = noSource ? { state: 'unknown' } : nearestPayout(payouts.isError ? undefined : payouts.data)
+  const payout: NearestPayout = noSource ? { state: 'unknown' } : nearestPayout(payouts.isError ? undefined : payouts.data, today)
   const ops = noSource ?opsRead.map(row => { const next = [...row] as typeof row; next[2] = null; next[6] = undefined; return next }) : opsRead
   // The file is made from the data on screen only once it belongs to the chosen period and store.
   const reportReady = Boolean(data) && days !== null && !performance.isPlaceholderData && !performance.isFetching && data!.from === days.from && data!.to === days.to
@@ -339,15 +340,25 @@ export function DashboardPage() {
       return <Link key={kind} className={className} to={to} title={title} {...placeOnHover}>{body}</Link>
     })}{(() => {
       // Gelecek Hakediş: the nearest payout to come, as the Hakediş tab's Sıradaki Ödeme shows it; two columns wide.
-      const label = 'Gelecek Hakediş'
-      const rows: BreakdownRow[] = payout.state === 'known' && payout.platforms.length > 1 ? payout.platforms.map(item => ({ key: item.code, code: item.code, name: platformName(item.code), value: formatTl(item.amount) })) : []
+      const label = payout.state === 'known' && payout.todayDay ? 'Bugünkü Hakediş' : 'Gelecek Hakediş'
+      // Pending payers first; when part of the day is already paid, those payers follow with their "Ödendi" tag and three total lines close the list.
+      const paid = payout.state === 'known' ? payout.paid : null
+      const rows: BreakdownRow[] = payout.state === 'known' && (payout.platforms.length > 1 || paid || payout.payers.length > 1) ? [
+        ...payout.platforms.map(item => ({ key: item.code, code: item.code, name: platformName(item.code), value: formatTl(item.amount) })),
+        ...(paid ? [
+          ...paid.groups.map(group => ({ key: `paid:${group.key}`, code: group.code, name: `${platformName(group.code)}${group.label ? ` ${group.label}` : ''}`, tag: 'Ödendi', value: formatTl(group.amount) })),
+          { key: 'total-day', code: '', name: 'Günün Toplamı', value: formatTl(paid.total), total: true },
+          { key: 'total-paid', code: '', name: 'Ödenen', value: formatTl(paid.amount), total: true },
+          { key: 'total-pending', code: '', name: 'Bekleyen', value: formatTl(paid.pending), total: true },
+        ] : []),
+      ] : []
       const toggle = (event: ReactMouseEvent | ReactKeyboardEvent) => { event.preventDefault(); event.stopPropagation(); setBreakdownOpen(open => open === 'payout' ? null : 'payout') }
       const mark = rows.length ? <span className="rr-op-q" role="button" tabIndex={0} aria-label={`${label}: pazaryerlerine göre`} aria-expanded={breakdownOpen === 'payout'} onClick={toggle} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') toggle(event) }}><UiIcon name="alert" size={14} /></span> : null
       const note = payout.state === 'none' ? 'Bekleyen Hakediş Yok' : payout.state === 'unread' ? 'Hakediş Kayıtları Okunmadı' : null
       return <Link key="payout" className={`rr-opcard rr-op-payout${breakdownOpen === 'payout' ? ' rr-bd-open' : ''}`} to="/reports?view=payouts" {...placeOnHover}>
-        <CardBackgroundIcon name="wallet" /><span className="rr-op-t"><small>{label}{mark}</small>
+        <CardBackgroundIcon name="wallet" /><span className="rr-op-t"><small>{label}{mark}{paid && <span className="rr-op-paid" title={`Ödenen ${formatTl(paid.amount)}`}>{paid.pending === 0 ? <span>Tamamı Ödendi</span> : <><span className="rr-op-paid-long">Ödenen {formatTl(paid.amount)}</span><span className="rr-op-paid-short">Ödenen {formatTlWhole(paid.amount)}</span></>}</span>}</small>
           {payout.state === 'known'
-            ? <strong className="rr-num">{formatTl(payout.amount)}<span className="rr-op-x"><span className="rr-op-day" data-short={payoutDayShort(payout.day)}><span>{payoutDayText(payout.day)}</span></span>{payout.platforms.length > 0 && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-mp">{payout.platforms.map(item => <RrLogo key={item.code} code={item.code} />)}{payout.platforms.length === 1 ? <span className="rr-op-mp-n">{platformName(payout.platforms[0].code)}</span> : <span className="rr-op-mp-n">{payout.platforms.length} Pazaryeri</span>}</span></>}</span></strong>
+            ? <strong className="rr-num">{formatTl(payout.amount)}<span className="rr-op-x"><span className="rr-op-day" data-short={payoutDayShort(payout.day)}><span>{payoutDayText(payout.day)}</span></span>{payout.payers.length > 0 && <>{' '}<span className="rr-op-sep" aria-hidden="true">|</span>{' '}<span className="rr-op-mp">{payout.payers.map(code => <RrLogo key={code} code={code} />)}{payout.payers.length === 1 ? <span className="rr-op-mp-n">{platformName(payout.payers[0])}</span> : <span className="rr-op-mp-n">{payout.payers.length} Pazaryeri</span>}</span></>}</span></strong>
             : <strong className="rr-num rr-op-empty">—{note && <span className="rr-op-x">{note}</span>}</strong>}
         </span><RrIcon name="arrowR" /><Breakdown rows={rows} />
       </Link>
