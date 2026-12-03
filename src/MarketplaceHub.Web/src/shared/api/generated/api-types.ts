@@ -7376,7 +7376,9 @@ export interface ApiOperations {
       platform?: string
       kind?: string
       connectionId?: string
+      /** 1-100000; outside it the request is refused (400). Default 1. */
       page?: number | string
+      /** 1-200; outside it the request is refused (400). Default 50. */
       pageSize?: number | string
     }
     headers: Record<string, never>
@@ -7384,6 +7386,7 @@ export interface ApiOperations {
     status: 200
     response: OperationalProblemsView
     errorStatus: 400 | 401 | 429 | 500
+    paging: "page+pageSize"
   }
   getOperationalIssuesCounts: {
     method: "GET"
