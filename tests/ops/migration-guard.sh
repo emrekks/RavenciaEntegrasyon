@@ -11,6 +11,9 @@
 #      NOT VALID (CHECK, FOREIGN KEY) or USING INDEX (UNIQUE, PRIMARY KEY). Use the CONCURRENTLY / NOT VALID + VALIDATE
 #      pattern (AddProductVariantModelCodeIndex, ScanFixesSchema), or mark a deliberate exception
 #      "// migration-lock-ok: <reason>" (e.g. a varchar widening, which PostgreSQL does without a rewrite).
+#   3. order: a suppressTransaction command after a transactional one (EF commits the open transaction at the first
+#      suppressed command, so a failed suppressed command leaves the earlier ones applied and a rerun stops on them).
+#      No marker excuses it.
 # Usage: migration-guard.sh [migrations-dir] (MIGRATION_GUARD_SINCE: first migration id checked, default below;
 # every migration on main before it predates the rules).
 set -Eeuo pipefail
@@ -70,6 +73,16 @@ for file in "$migrations_dir"/*.cs; do
         next if $created{$table} || $definition =~ /\bNOT\s+VALID\b|\bUSING\s+INDEX\b/i;
         push @problems, "lock: SQL ADD CONSTRAINT on existing table $table without NOT VALID (add it NOT VALID, then VALIDATE CONSTRAINT)";
       }
+    }
+    # EF commits its open transaction at the first suppressTransaction command, so a transactional command above it is
+    # applied for good; if the suppressed one then fails, a rerun stops on what is already there (CustomerSearchName).
+    my $transactional = 0;
+    for my $call (split /(?=migrationBuilder\s*\.\s*\w+\s*[<(])/, $up) {
+      next unless $call =~ /^migrationBuilder\s*\.\s*(\w+)/;
+      my $name = $1;
+      if ($call =~ /suppressTransaction:\s*true/) {
+        if ($transactional) { push @problems, "order: suppressTransaction $name after a transactional command (EF commits the open transaction there; put the suppressed commands first)"; last; }
+      } else { $transactional = 1; }
     }
     print "$file: $_\n" for @problems;
     exit(@problems ? 1 : 0);

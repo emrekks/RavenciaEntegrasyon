@@ -80,10 +80,20 @@ expect_fail "SQL CREATE INDEX without CONCURRENTLY" "without CONCURRENTLY"
 migration 20990101000001_Concurrent '            migrationBuilder.Sql("SET lock_timeout = 0", suppressTransaction: true);
             migrationBuilder.Sql("DROP INDEX CONCURRENTLY IF EXISTS sales.\"UX_a\"", suppressTransaction: true);
             migrationBuilder.Sql("CREATE UNIQUE INDEX CONCURRENTLY \"UX_a\" ON sales.orders (\"A\") NULLS NOT DISTINCT", suppressTransaction: true);
+            migrationBuilder.Sql("RESET lock_timeout", suppressTransaction: true);
             migrationBuilder.Sql("ALTER TABLE sales.orders ADD CONSTRAINT ck_a CHECK (\"A\" > 0) NOT VALID");
-            migrationBuilder.Sql("ALTER TABLE sales.orders VALIDATE CONSTRAINT ck_a");
-            migrationBuilder.Sql("RESET lock_timeout", suppressTransaction: true);'
+            migrationBuilder.Sql("ALTER TABLE sales.orders VALIDATE CONSTRAINT ck_a");'
 expect_pass "the CONCURRENTLY and NOT VALID patterns"
+
+migration 20990101000001_SuppressedLast '            migrationBuilder.AddColumn<string>(name: "Note", schema: "sales", table: "orders", nullable: true);
+            migrationBuilder.Sql("SET lock_timeout = 0", suppressTransaction: true);
+            migrationBuilder.Sql("CREATE INDEX CONCURRENTLY \"IX_a\" ON sales.orders (\"A\")", suppressTransaction: true);'
+expect_fail "a suppressTransaction command after a transactional one" "order: suppressTransaction Sql after a transactional command"
+
+migration 20990101000001_SuppressedLastLockOk '            migrationBuilder.AddColumn<string>(name: "Note", schema: "sales", table: "orders", nullable: true);
+            migrationBuilder.Sql("CREATE INDEX CONCURRENTLY \"IX_a\" ON sales.orders (\"A\")", suppressTransaction: true);' \
+  '// migration-lock-ok: the marker does not excuse the order rule'
+expect_fail "the order rule with a lock marker" "order: suppressTransaction"
 
 migration 20990101000001_SqlType '            migrationBuilder.Sql("ALTER TABLE sales.orders ALTER COLUMN \"Total\" TYPE numeric(18,4)");'
 expect_fail "SQL that changes a column type" "lock: SQL \"ALTER COLUMN"
