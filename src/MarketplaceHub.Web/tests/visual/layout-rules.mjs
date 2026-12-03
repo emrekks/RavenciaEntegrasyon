@@ -18,7 +18,7 @@ export const CHECKBOX_SIZE = 16
 
 export const ruleNames = {
   K1: 'yatay kaydırma', K2: 'taşma/kesilme', K3: 'kontrol yüksekliği', K4: 'köşe yarıçapı', K5: 'onay kutusu',
-  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık', K14: 'rozet yazısı', K15: 'durumlar arası sabitlik',
+  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık', K14: 'rozet yazısı', K15: 'durumlar arası sabitlik', K16: 'sayfalama',
 }
 
 export const selectors = {
