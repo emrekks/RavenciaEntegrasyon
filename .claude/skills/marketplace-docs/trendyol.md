@@ -399,6 +399,13 @@ purpose (`TurkeyTime.cs`).
 - A payout's `paymentOrderId` is sometimes stamped on a record another payout of the same day netted (±196.68 between
   the AZ and TR payouts of 5, 12 and 19 Oct; ±413.91 between 30 Oct and 2 Nov): the payouts of a day add up, one alone
   may not. Its lines are read a day after the payout (`LinesReadAt`); until then the Hakediş shows no records total.
+- The coming payout's `paymentOrderId` is written on its deductions as soon as they are billed (the evening before),
+  on an advert or other deduction billed days earlier, on a sale or two and on the region transfers ("Virman Ödemesi",
+  WireTransfer: an Azerbaycan parcel's cargo billed on the Türkiye account, 98.34 moved from the AZ balance), half a day
+  or more before the payout itself is listed. Live 3 Dec 2026: Türkiye-Körfez paid 19,008.39 = its open settlements due
+  Thu-Sun 27,928.70 + stamped sale 647.25 − stamped deductions 9,665.90 + virman 98.34; Azerbaycan 80.07 = 323.25 −
+  fees 46.50 − two virmans 196.68, to the kuruş. Unstamped deductions billed the same evening (Avrupa parcels'
+  invoices) were not in it. Such records are a payout to come, not paid (`PayoutBuilder.Stage`).
 - Webhook package body names `supplierId` (`trendyol-api-son.md:6047`); a delivery whose `supplierId` is not the
   connection's seller id is answered 200, recorded (WEBHOOK_MERCHANT_MISMATCH) and dropped, as on Hepsiburada
   (`MarketplaceWebhookService.ForeignSupplier`, report item 17).

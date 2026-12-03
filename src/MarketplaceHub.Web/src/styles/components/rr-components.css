@@ -635,7 +635,7 @@ main .rr, .rr-layer {
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-invcell .rr-m { display: grid; justify-content: start; gap: 1px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-invcell .rr-m b { font-size: 13px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pline { grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-thumb { width: 64px; height: 96px; border-radius: 8px; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-thumb { width: 64px; height: 96px; border-radius: 7px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-thumb.rr-lg { width: 72px; height: 108px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pcard .rr-thumb,
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-sum .rr-thumb { width: 40px; height: 60px; }
@@ -927,6 +927,7 @@ html:not([data-theme="light"]) .rr-wordmark > img[src$="/mark-trendyol.png"] { f
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ph .rr-acts .rr-long { display: none; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ph .rr-acts .rr-short { display: inline; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ph > div > p { display: none; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-ph .rr-acts:has(> :only-child) { width: auto; margin-left: auto; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics { grid-template-columns: 1fr 1fr; gap: 8px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics > article { padding: 10px 12px; gap: 1px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics > article > span { display: none; }
@@ -1077,7 +1078,7 @@ main .rr.rr:is(.rr-orders, .rr-returns) > .rr-panel { min-width: 0; }
 @media (min-width: 1025px) {
 main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl col.rr-c-prod { width: 276px; }
 main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-pline { grid-template-columns: var(--rr-thumb-w) minmax(0, 1fr); gap: 10px; }
-main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-thumb { width: var(--rr-thumb-w); height: var(--rr-thumb-h); border-radius: 8px; }
+main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl .rr-thumb { width: var(--rr-thumb-w); height: var(--rr-thumb-h); border-radius: 7px; }
 main .rr.rr-orders .rr-tbl.rr-tbl { min-width: 1146px; }
 main .rr.rr-returns .rr-tbl.rr-tbl { min-width: 1308px; }
 /* returns: each column gets the width its values need (the status column had far more than its badge) so tracking
@@ -1211,7 +1212,7 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl:has(col.rr-c-buyer) { min-width: 1308px; }
 main .rr.rr.rr-returns .rr-tbl.rr-tbl.rr-has-select { min-width: 1196px; }
 main .rr.rr.rr-returns .rr-tbl.rr-tbl.rr-has-select:has(col.rr-c-buyer) { min-width: 1308px; }
 main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-pline { grid-template-columns: var(--rr-thumb-w) minmax(0, 1fr); gap: 10px; }
-main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-thumb { width: var(--rr-thumb-w); height: var(--rr-thumb-h); border-radius: 8px; }
+main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-thumb { width: var(--rr-thumb-w); height: var(--rr-thumb-h); border-radius: 7px; }
 main .rr.rr.rr-returns .rr-tbl.rr-tbl :is(td[data-l="Alıcı"] .rr-cust b, .rr-pline > div > b:first-child, .rr-reasoncell > b) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: break-word !important; word-break: normal; }
 /* Overflow pass (owner, 14 Nov): words break only at spaces (a word longer than its cell breaks as a last resort); numbers
    wrap anywhere, the delivery number sits on its own line under its label; the tracking number stays inside its cell; a

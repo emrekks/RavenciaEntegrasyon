@@ -415,6 +415,8 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip { transition: none !important; animation: none !important; }
   .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-qbtn { display: inline-flex; width: fit-content; max-width: 100%; justify-self: start; align-self: start; }
+  /* The struck list price sits under the price (side by side the pair ran over its cell); only the stock keeps figure and unit on one line. */
+  .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-qbtn:has(> small.rr-num) { flex-direction: column; align-items: flex-start; gap: 1px; }
 }
 /* Düşük Stoklu lifts under the pointer like the other summary cards; the button's own transition would drop the lift. */
 @media (hover: hover) {

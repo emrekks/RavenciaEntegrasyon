@@ -69,6 +69,34 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
   differing sizes), because the publication refused differing prices before.
 - A model with variants is one product under its model code; the family goes whole and the adapter adds only the
   variants the product lacks (`PttAvmVariants`), so a new colour is a new variant of that product.
+- Price/stock of some variants only (owner, 2 Dec 2026; `PttAvmPartialVariantPolicy`).
+  - Documented (offline `pttavm-api-son.md`, Fiyat Stok Güncelle, around lines 1236 and 1262): send only the variants
+    that need an update and only the changed fields; sending no variant deletes none. WSDL (`service.svc?singleWsdl`,
+    read 2 Dec 2026): every `ProductStockPriceRequest` field and `Variant.Price`/`Quantity` are optional (`minOccurs 0`).
+  - Assumed, NOT proven: that a variant left out of a request keeps its stock and its record, that a request without
+    `PriceWithVAT`/`Price` keeps the product price and every variant's price difference, and whether the product's
+    stock ("toplam stok") is summed over the variants sent or all of them. The docs say none of this.
+  - So the first live sends are a trial. Automatic stock sends (order, stock edit) of a product whose every variant PTT
+    AVM last confirmed at the price in force carry only the changed variants (`Barcode` + `Variants{Attributes,
+    Quantity}`, no price or VAT). A price change, a panel send, the catch-up scan (job `PttAvmPartialAllowed: []`), a
+    resend and Tam Uzlaştırma always go whole. Until 3 checks in a row held (`Streak`) a request carries one partial
+    product, then up to 3, every one checked; one checked request per connection at a time (lease `CheckJobId`/
+    `CheckUntil` on the state row); a job that cannot take it, or meets a changed state at SUBMIT, goes whole at once.
+  - The check reads per product StokKontrolListesi (`Miktar`, `KDVli`) and the GetProductsWithVariants records
+    (`PriceDifference`, `Quantity`, key = barcode or `{model}/{VariantId}`) before the send (a failed or incomplete read:
+    that product goes whole) and after PTT AVM's tracking answer. Unsafe (mark for good on sync cursor
+    `PTTAVM_PARTIAL_VARIANT_STATE.LastErrorAt`, products re-sent whole, one bell notice, issue and job code
+    `PTTAVM_PARTIAL_VARIANT_UNSAFE`): a record gone, `KDVli` or any `PriceDifference` changed, a record not sent dropped
+    to 0 (only when every sent variant's code is found among the records), or the zeroing signature (`Miktar` after =
+    the sent variants' stock while the panel holds more), looked at before the difference rule. Any other stock miss,
+    PTT AVM already holding only the sent variants' stock, or a family that moved between the two reads (another job's
+    send log row, a stock ledger entry) is inconclusive: the family goes whole, the trial starts over, nothing counts
+    towards a pause (a record gone stays unsafe). A read after the send that fails is read again (2, 4, 8, 16 min,
+    `PTTAVM_PARTIAL_VARIANT_VERIFY_PENDING`); if it never comes the result is unknown: the family goes whole at once, one
+    bell notice (once per connection), counted as unproven. Live (2 Dec 2026) the records carry `Quantity` 0, so per-variant
+    stock proves nothing there. Three unknown results pause partial
+    sends 7 days (`PTTAVM_PARTIAL_VARIANT_PAUSED_UNVERIFIED`); a product unproven twice or not listed
+    (`PTTAVM_PRODUCT_NOT_LISTED`) goes whole for good. Tam Sıfırlama deleting the sync cursor forgets the state on purpose.
 - No return service: returns come from "iade" lines, already completed; return actions are refused. RETURN_SYNC reads
   the last 2 days, the whole 3 months every 6 h (PttAvmReturnReadPolicy). A read answered with an unexplained fault
   ("Bilinmeyen bir hata oluştu") is retried (PTTAVM_REMOTE_FAULT); on a write (SaveInvoince, UpdateProductsStockPrice,
