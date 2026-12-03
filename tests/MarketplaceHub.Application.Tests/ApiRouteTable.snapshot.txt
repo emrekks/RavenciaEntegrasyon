@@ -76,6 +76,7 @@ GET    /api/v1/connections/{connectionId:guid}/commission-tariffs/{tariffId:guid
 GET    /api/v1/connections/{connectionId:guid}/commission-tariffs/{tariffId:guid}/selection | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/connections/{connectionId:guid}/commission-tariffs/{tariffId:guid}/selection | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 PUT    /api/v1/connections/{connectionId:guid}/full-stock-reconcile/schedule | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VALIDATION_FAILED | ownerIfMatch=422 VALIDATION_FAILED
+GET    /api/v1/connections/{connectionId:guid}/issues | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/connections/{connectionId:guid}/order-sync-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/connections/{connectionId:guid}/price-inventory-sync-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 POST   /api/v1/connections/{connectionId:guid}/product-sync-jobs | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
@@ -228,6 +229,9 @@ POST   /api/v1/notifications/dismiss | gate=Working | sameOrigin=no | anon=401 A
 GET    /api/v1/notifications/new-orders | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/notifications/read | gate=Working | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=200 | ownerIfMatch=200
 GET    /api/v1/notifications/summary | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+POST   /api/v1/operational-issues/{issueId:guid}/acknowledge | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+POST   /api/v1/operational-issues/{issueId:guid}/acknowledge/clear | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
+POST   /api/v1/operational-issues/{issueId:guid}/resolve | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/orders | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/orders/facets | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/orders/product-image | gate=Working | sameOrigin=yes | anon=401 AUTHENTICATION_REQUIRED | owner=400 PRODUCT_BARCODE_INVALID | cross=403 CROSS_SITE_REQUEST_REFUSED
@@ -245,6 +249,9 @@ GET    /api/v1/price-stock-monitor/{connectionId:guid}/failed-pushes | gate=Sign
 GET    /api/v1/price-stock-monitor/{connectionId:guid}/invalid-offers | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 POST   /api/v1/price-stock-monitor/{connectionId:guid}/invalid-offers/no-problem | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
 GET    /api/v1/price-stock-monitor/{connectionId:guid}/lost-links | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/acknowledge | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
+POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/acknowledge/clear | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
+POST   /api/v1/price-stock-monitor/{connectionId:guid}/lost-links/unlink | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=422 VARIANTS_REQUIRED | ownerIfMatch=422 VARIANTS_REQUIRED
 GET    /api/v1/price-stock-send-log | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/price-stock-send-log/counts | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 GET    /api/v1/product-activity | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

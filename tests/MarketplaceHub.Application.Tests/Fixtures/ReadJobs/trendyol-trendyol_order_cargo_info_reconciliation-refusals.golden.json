@@ -44,14 +44,23 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
           "Code": "REMOTE_5XX",
+          "ConnectionId": null,
           "DedupeKey": "trendyol-cargo-info:connection:9001",
           "FirstSeenAt": "T+00:00:04",
           "Id": "id1",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:10:11",
           "OccurrenceCount": 2,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Trendyol kargo bilgileri yenilenemedi; sonraki uzlaştırmada tekrar denenecek. golden: REMOTE_5XX",
           "TenantId": "tenant"
         }

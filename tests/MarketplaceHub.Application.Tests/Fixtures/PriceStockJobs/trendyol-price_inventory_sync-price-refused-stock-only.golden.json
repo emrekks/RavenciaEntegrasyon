@@ -498,14 +498,23 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
           "Code": "TRENDYOL_PRICE_REFUSED",
+          "ConnectionId": null,
           "DedupeKey": "trendyol-price-refused:connection:variant-PR-2",
           "FirstSeenAt": "T+00:01:11",
           "Id": "id3",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:01:11",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Trendyol 869200000002 için fiyatı reddetti (satış 120,00 TL, liste 150,00 TL): Girilen satış fiyatı geçersiz. Stok fiyatsız gönderilmeye devam ediyor; fiyat, panel fiyatı veya Özel Fiyat değişene kadar gönderilmeyecek. [reddedilen fiyat: 3B726E9D308FB312]",
           "TenantId": "tenant"
         }

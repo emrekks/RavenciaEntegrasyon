@@ -78,21 +78,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 maxLength: 256,
                 nullable: true);
 
-            migrationBuilder.CreateIndex(
-                name: "IX_operational_issues_TenantId_ConnectionId_Kind_Status",
-                schema: "ops",
-                table: "operational_issues",
-                columns: new[] { "TenantId", "ConnectionId", "Kind", "Status" });
+            // The model's two new indexes (IX_operational_issues_TenantId_ConnectionId_Kind_Status, IX_jobs_succeeded_flow)
+            // are built CONCURRENTLY by the next migration, OperationalIssueLifecycleIndexes.
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropIndex(
-                name: "IX_operational_issues_TenantId_ConnectionId_Kind_Status",
-                schema: "ops",
-                table: "operational_issues");
-
             migrationBuilder.DropColumn(
                 name: "AcknowledgedAt",
                 schema: "ops",

@@ -43,14 +43,23 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
           "Code": "REMOTE_ORDER_NOT_FOUND",
+          "ConnectionId": null,
           "DedupeKey": "trendyol-return-order-hydration:connection:7003",
           "FirstSeenAt": "T+00:00:21",
           "Id": "id1",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:00:21",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "İade kaydından oluşturulan kısmi sipariş Trendyol'dan tamamlanamadı; otomatik taramada tekrar denenecek. golden: REMOTE_ORDER_NOT_FOUND",
           "TenantId": "tenant"
         }

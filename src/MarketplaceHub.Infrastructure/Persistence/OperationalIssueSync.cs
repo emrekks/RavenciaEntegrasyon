@@ -87,10 +87,25 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         public bool Marked => MarkAt is { } at && at >= EndedAt;
     }
 
-    private async Task<Dictionary<(Guid TenantId, string Key), OperationalIssue>> IssuesAsync(string[] kinds, CancellationToken cancellationToken) =>
-        (await db.OperationalIssues.Where(issue => issue.TenantId != null && issue.Kind != null && kinds.Contains(issue.Kind)).ToListAsync(cancellationToken))
-            .GroupBy(issue => (issue.TenantId!.Value, issue.DedupeKey))
-            .ToDictionary(group => group.Key, group => group.First());
+    // Found by key (the record's identity under the unique index), not by Kind: a row whose Kind was lost still holds its key.
+    private async Task<Dictionary<(Guid TenantId, string Key), OperationalIssue>> IssuesAsync(string[] kinds, CancellationToken cancellationToken)
+    {
+        var found = new List<OperationalIssue>();
+        foreach (var kind in kinds)
+        {
+            var prefix = $"{OperationalIssueKeys.Prefix}{kind}:";
+            found.AddRange(await db.OperationalIssues.Where(issue => issue.TenantId != null && issue.DedupeKey.StartsWith(prefix)).ToListAsync(cancellationToken));
+        }
+        return found.GroupBy(issue => (issue.TenantId!.Value, issue.DedupeKey)).ToDictionary(group => group.Key, group => group.First());
+    }
+
+    // The record's own fields from its key's parts, where they are missing.
+    private static void Describe(OperationalIssue issue, string kind, Guid? connectionId, string subject)
+    {
+        issue.Kind ??= kind;
+        issue.ConnectionId ??= connectionId;
+        issue.Subject ??= subject;
+    }
 
     private async Task SyncJobsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
     {
@@ -133,6 +148,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             }
             else
             {
+                Describe(issue, kind, connectionId, jobType);
                 var since = issue.Status == IssueStatus.Resolved ? issue.ResolvedAt ?? issue.LastSeenAt : issue.LastSeenAt;
                 var newer = group.Count(job => job.EndedAt > since);
                 if (issue.Status == IssueStatus.Resolved)
@@ -183,6 +199,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                 counts.Opened++;
                 continue;
             }
+            Describe(issue, OperationalIssueKinds.ListingMissing, link.ConnectionId, link.VariantId.ToString("D"));
             if (issue.Status == IssueStatus.Resolved)
             {
                 // Broken again after the close (or a close that could not be dated against the break).
@@ -266,6 +283,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                 counts.Opened++;
                 continue;
             }
+            Describe(issue, OperationalIssueKinds.SyncFailing, cursor.ConnectionId, cursor.ResourceType);
             if (issue.Status == IssueStatus.Resolved)
             {
                 if (cursor.LastErrorAt is { } errorAt && issue.ResolvedAt is { } resolved && errorAt <= resolved) continue;

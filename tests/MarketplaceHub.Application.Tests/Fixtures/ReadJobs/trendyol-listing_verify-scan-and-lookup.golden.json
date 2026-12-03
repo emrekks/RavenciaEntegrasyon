@@ -243,14 +243,23 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
           "Code": "LISTING_NOT_FOUND",
+          "ConnectionId": null,
           "DedupeKey": "listing-not-found:connection",
           "FirstSeenAt": "T+00:01:18",
           "Id": "id4",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:01:21",
           "OccurrenceCount": 2,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Trendyol: 1 ürün pazaryerinde bulunamadı.",
           "TenantId": "tenant"
         }

@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202232940_OperationalIssueLifecycle")]
-    partial class OperationalIssueLifecycle
+    [Migration("20261203124022_OperationalIssueLifecycleIndexes")]
+    partial class OperationalIssueLifecycleIndexes
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -2663,6 +2663,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status", "Priority", "AvailableAt", "CreatedAt");
+
+                    b.HasIndex("TenantId", "ConnectionId", "JobType", "CompletedAt")
+                        .HasDatabaseName("IX_jobs_succeeded_flow")
+                        .HasFilter("\"Status\" = 'SUCCEEDED'");
 
                     b.ToTable("jobs", "integration", t =>
                         {

@@ -405,14 +405,23 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
           "Code": "TRENDYOL_BARCODE_NOT_FOUND",
+          "ConnectionId": null,
           "DedupeKey": "price-inventory:connection:869200000002:TRENDYOL_BARCODE_NOT_FOUND",
           "FirstSeenAt": "T+00:01:15",
           "Id": "id3",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:01:15",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869200000002 — Ürün bulunamadı.",
           "TenantId": "tenant"
         }

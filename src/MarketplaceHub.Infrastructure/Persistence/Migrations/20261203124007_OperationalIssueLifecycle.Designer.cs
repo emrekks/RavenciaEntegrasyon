@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202233022_JobSucceededFlowIndex")]
-    partial class JobSucceededFlowIndex
+    [Migration("20261203124007_OperationalIssueLifecycle")]
+    partial class OperationalIssueLifecycle
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

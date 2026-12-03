@@ -829,7 +829,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             // migration AddJobListAndAttemptIndexes.
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
             // A connection's later success of a job type (OpenJobFailures' flow recovery, the matrix, the issue sync).
-            // Created CONCURRENTLY by migration JobSucceededFlowIndex.
+            // Created CONCURRENTLY by migration OperationalIssueLifecycleIndexes.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.JobType, x.CompletedAt }).HasFilter("\"Status\" = 'SUCCEEDED'").HasDatabaseName("IX_jobs_succeeded_flow");
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -992,7 +992,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24); entity.HasIndex(x => new { x.TenantId, x.DedupeKey }).IsUnique();
             entity.Property(x => x.Kind).HasMaxLength(32); entity.Property(x => x.Subject).HasMaxLength(256); entity.Property(x => x.ResolutionKind).HasMaxLength(16);
             entity.Property(x => x.AcknowledgedByName).HasMaxLength(256);
-            // A connection's problems by kind (the issue sync and the connection's issue list).
+            // A connection's problems by kind (the issue sync and the connection's issue list). Created CONCURRENTLY by migration OperationalIssueLifecycleIndexes.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.Kind, x.Status });
         });
         builder.Entity<FeatureFlag>(entity =>

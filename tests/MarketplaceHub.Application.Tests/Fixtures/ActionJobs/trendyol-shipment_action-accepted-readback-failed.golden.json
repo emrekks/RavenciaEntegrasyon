@@ -121,14 +121,23 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
           "Code": "SHIPMENT_ACTION_READBACK_PENDING",
+          "ConnectionId": null,
           "DedupeKey": "shipment-readback:connection:P1:PICKING",
           "FirstSeenAt": "T+00:00:06",
           "Id": "id2",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:00:06",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Paket aksiyonu kabul edildi ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.",
           "TenantId": "tenant"
         }
