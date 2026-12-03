@@ -926,9 +926,6 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                     continue;
                 }
             }
-            // The retry pass: PTT AVM takes no stock without its price, so a product holding a first-ever price stays out whole
-            // (neither stock nor price, nothing settled) and waits for the owner, as in the nightly run.
-            if (group.Any(row => FirstPriceHeld(row.Offer, row.Code.Trim()))) continue;
             var priced = new List<(PriceInventoryPushLine Line, decimal? VatRate, bool PriceChanged, bool Changed, string? OptionSignature)>();
             // An automatic send leaves a product with an offer it cannot send out whole: its variants are priced
             // against each other, so a product sent without one of them would carry wrong differences.
@@ -969,6 +966,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             if (productRefused && resend is not null)
                 foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmSiblingRefusedMessage(refusedSkus)));
             if (productRefused || !priced.Any(x => x.Changed)) continue;
+            // The retry pass: PTT AVM takes no stock without its price, so a product holding a first-ever price stays out whole
+            // (neither stock nor price, nothing settled) and waits for the owner, as in the nightly run. Its offers the
+            // marketplace cannot take are still reported below; only the request leaves it out.
+            var firstPriceHeld = group.Any(row => FirstPriceHeld(row.Offer, row.Code.Trim()));
             var productCode = group.Key.StartsWith("panel:", StringComparison.Ordinal) ? null : group.Key;
             if (resend is not null && productCode is null && priced.Count > 1)
                 foreach (var entry in priced) invalid.Add(new(entry.Line.VariantId, group.First(row => row.Offer.Id == entry.Line.OfferId).Variant.Sku, "CHANNEL_OFFER_INVALID", StockResendPolicy.PttAvmProductCodeMissingMessage));
@@ -978,7 +979,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             if (priced.Count == 1 && (productCode is null ? !PttAvmVariantMapper.IsModelVariantId(only.Line.Barcode) : CatalogKeyNormalizer.SameKey(productCode, only.Line.Barcode)))
             {
                 var barcode = productCode ?? only.Line.Barcode;
-                if (!sentBarcodes.Add(barcode)) continue;
+                if (!sentBarcodes.Add(barcode) || firstPriceHeld) continue;
                 items.Add(new(barcode, only.Line.SalePrice, only.VatRate, (int)only.Line.Quantity));
                 lines.Add(only.Line with { ExternalVariantId = barcode });
             }
@@ -1012,6 +1013,11 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                         : $"PttAVM bir ürünün stoğunu varyantlarının toplamı olarak tutar ve en fazla {PttAvmPriceInventoryRules.MaxQuantity} kabul eder; {productCode} ürününün varyant stokları toplamı {variants.Sum(x => x.Quantity)}.";
                     foreach (var line in lines.Where(line => line.ExternalVariantId == productCode).ToList())
                         if (Refuse(automatic, invalid, line.VariantId, Sku(line), "CHANNEL_OFFER_INVALID", $"'{Sku(line)}': {reason} Fiyat ve stok gönderilmedi.") is { } refused) return refused;
+                    lines.RemoveAll(line => line.ExternalVariantId == productCode);
+                    continue;
+                }
+                if (firstPriceHeld)
+                {
                     lines.RemoveAll(line => line.ExternalVariantId == productCode);
                     continue;
                 }

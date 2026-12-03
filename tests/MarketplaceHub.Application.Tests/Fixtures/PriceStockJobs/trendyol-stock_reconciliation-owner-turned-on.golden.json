@@ -150,20 +150,16 @@
             "JobId": "id1",
             "ConnectionId": "connection",
             "Phase": "SUBMIT",
-            "PayloadHash": "6522FE27C53BACDEA3A35109E406AA64DB1343835C33D7CD7EF95E72AF105D96",
+            "PayloadHash": "3D71687AE514EB62E488D1F24C48311C3DD321F829C9D312F88B8DFCC48FB30D",
             "PayloadJson": {
               "items": [
                 {
                   "barcode": "869200000001",
-                  "quantity": 5,
-                  "salePrice": 120.00,
-                  "listPrice": 150.00
+                  "quantity": 5
                 },
                 {
                   "barcode": "869200000002",
-                  "quantity": 5,
-                  "salePrice": 120.00,
-                  "listPrice": 150.00
+                  "quantity": 5
                 }
               ]
             },
@@ -183,9 +179,9 @@
                 "HepsiburadaSku": "869200000001",
                 "ExternalVariantId": null,
                 "QuantityOmitted": false,
-                "PriceOmitted": false,
+                "PriceOmitted": true,
                 "SafetyStock": 0.0000,
-                "PriceHeld": false,
+                "PriceHeld": true,
                 "StockHeld": false
               },
               {
@@ -203,9 +199,9 @@
                 "HepsiburadaSku": "869200000002",
                 "ExternalVariantId": null,
                 "QuantityOmitted": false,
-                "PriceOmitted": false,
+                "PriceOmitted": true,
                 "SafetyStock": 0.0000,
-                "PriceHeld": false,
+                "PriceHeld": true,
                 "StockHeld": false
               }
             ],
