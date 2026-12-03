@@ -481,7 +481,11 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
     {
         var tenant = NewTenant();
         var hepsiburada = Connection(tenant, "HEPSIBURADA");
-        var now = DateTimeOffset.UtcNow;
+        // Istanbul noon of the last day that has one (the key holds the Istanbul day): every job below stays on one day,
+        // whatever the hour the suite runs.
+        var istanbul = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(3));
+        var noon = new DateTimeOffset(istanbul.Year, istanbul.Month, istanbul.Day, 12, 0, 0, TimeSpan.FromHours(3));
+        var now = (noon > DateTimeOffset.UtcNow ? noon.AddDays(-1) : noon).ToUniversalTime();
         var lookback = TimeSpan.FromDays(3);
         var seenYesterday = Job(tenant, hepsiburada, JobStatus.Dead, now.AddDays(-1), MarketplaceJobTypes.ProductUpdate, "PRODUCT_UPDATE_STATE_MISSING");
         await SeedAsync([tenant], [hepsiburada], [], [seenYesterday]);
