@@ -170,7 +170,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var targets = await TargetsAsync(tenantId, request.ConnectionIds, cancellationToken);
         // PTT AVM runs FULL or SHADOW only (FullStockReconcileModes.Allowed): a DIFF start for it is refused, nothing starts.
         if (targets.FirstOrDefault(target => !FullStockReconcileModes.Allowed(target.Connection.PlatformCode, mode)) is { } refused)
-            return ServiceResult<FullStockReconcileStarted>.Fail("VALIDATION_FAILED", $"{refused.Connection.DisplayName}: {FullStockReconcileModes.PttAvmDiffRefused}", 422);
+            return ServiceResult<FullStockReconcileStarted>.Fail("VALIDATION_FAILED", $"{refused.Connection.DisplayName}: PttAVM renk ve beden başına stok ve fiyatı okutmadığı için Yalnız Farkı Gönder kullanılamaz; Tam Gönderim ya da Gölge seçin.", 422);
         var started = new List<FullStockReconcileRun>();
         var skipped = new List<FullStockReconcileExclusion>();
         foreach (var target in targets)
