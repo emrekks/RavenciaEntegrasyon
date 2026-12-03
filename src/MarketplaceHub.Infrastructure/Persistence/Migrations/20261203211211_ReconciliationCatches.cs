@@ -38,7 +38,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         principalSchema: "integration",
                         principalTable: "platform_connections",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Restrict);
                     table.ForeignKey(
                         name: "FK_reconciliation_catches_tenants_TenantId",
                         column: x => x.TenantId,

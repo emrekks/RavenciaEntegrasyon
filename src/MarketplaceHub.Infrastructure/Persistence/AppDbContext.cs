@@ -866,7 +866,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.Source).HasMaxLength(64);
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.InsertedAt });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<JobReadSummary>(entity =>
         {
