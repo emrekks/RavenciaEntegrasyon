@@ -4,13 +4,13 @@ import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CardBackgroundIcon, type CardIconName, type CardTone } from '../../shared/components/CardBackgroundIcon'
 import { RrIcon } from '../../shared/ui/rr-components'
-import { dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
+import { attentionSummary, dashboardBootstrapQuery, IntegrationStatusPanel, knownCount, useIntegrationHealth } from '../dashboard/IntegrationStatusPanel'
 import { ApiHealthSignalsPanel } from './ApiHealthSignalsPanel'
 // The detail windows load when a cell is opened.
 const PriceStockProblemDialog = lazy(() => import('./MonitorDetailDialogs').then(module => ({ default: module.PriceStockProblemDialog })))
 const ProblemsDialog = lazy(() => import('./ProblemsView').then(module => ({ default: module.ProblemsDialog })))
 import { EmergencyStopButton, usePriceStockMonitor } from '../marketplace/integrations/PriceStockMonitorPanel'
-import { problemConnections, useProblemCounts } from './problem-counts'
+import { useProblemCounts } from './problem-counts'
 import type { IntegrationFeedback } from '../marketplace/shared'
 import './api-health.css'
 
@@ -40,8 +40,9 @@ export function ApiHealthView({ onFeedback, onOpenJob }: { onFeedback: (feedback
   const [offersOf, setOffersOf] = useState<string | null>(null)
   const problemRow = problemOf ? monitor.rows?.find(row => row.connectionId === problemOf) : undefined
   const offersRow = offersOf ? monitor.rows?.find(row => row.connectionId === offersOf) : undefined
-  // Sorunlu Bağlantı: the connections with an unseen open problem, from the one problem count (the pill and the Sorun cells read it too).
-  const attention = problemConnections(useProblemCounts().data)
+  // Sorunlu Bağlantı: the stores with an unseen open problem or a matrix mark (attentionSummary, the pill's own sources).
+  const problemCounts = useProblemCounts()
+  const attention = integration.matrix.isLoading || integration.matrix.isError ? null : attentionSummary(integration.health, problemCounts.data)?.stores ?? null
   const stats = apiHealthStats(attention,knownCount(bootstrap.isLoading, metrics?.recentJobCount), knownCount(bootstrap.isLoading, metrics?.deadJobCount), knownCount(bootstrap.isLoading, metrics?.manualReviewJobCount))
   return <div className="api-health">
     <div className="rr rr-dashboard api-health-rr">
@@ -55,7 +56,7 @@ export function ApiHealthView({ onFeedback, onOpenJob }: { onFeedback: (feedback
       <IntegrationStatusPanel integration={integration} extras={monitor.extras} headerAction={<EmergencyStopButton anyOpen={monitor.anyOpen} onFeedback={onFeedback} />} onProblemOpen={setProblemOf} />
       {problemRow && <Suspense fallback={null}><ProblemsDialog connectionId={problemRow.connectionId} displayName={problemRow.displayName} onClose={() => setProblemOf(null)} onOpenJob={onOpenJob}
         links={problemRow.invalidOffers > 0 ? <button type="button" className="rr-btn" onClick={() => setOffersOf(problemRow.connectionId)}>Gönderilemeyen Teklifler ({problemRow.invalidOffers.toLocaleString('tr-TR')})</button> : null} /></Suspense>}
-      {offersRow && <Suspense fallback={null}><PriceStockProblemDialog connectionId={offersRow.connectionId} displayName={offersRow.displayName} counts={{ invalidOffers: offersRow.invalidOffers, failedPushes: 0, manualReview: 0, notFoundLinks: 0, rejectedLinks: 0 }} onClose={() => setOffersOf(null)} onOpenJob={onOpenJob} /></Suspense>}
+      {offersRow && <Suspense fallback={null}><PriceStockProblemDialog connectionId={offersRow.connectionId} displayName={offersRow.displayName} invalidOffers={offersRow.invalidOffers} onClose={() => setOffersOf(null)} /></Suspense>}
       <ApiHealthSignalsPanel onOpenJob={onOpenJob} />
     </div>
   </div>

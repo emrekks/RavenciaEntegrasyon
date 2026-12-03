@@ -5,11 +5,23 @@ using Microsoft.EntityFrameworkCore;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Stage 4 (plan 2 Dec 2026): the problem records as one set, and the one count every counter reads. A problem is an issue
-// record of a state-derived kind (OperationalIssueKinds.StateDerived) of the tenant, of no connection (a tenant-wide job)
-// or of a connection not deleted. Open: not resolved; it counts while nobody marked it "Görüldü" (owner, 3 Dec 2026).
+// record of a state-derived kind (OperationalIssueKinds.StateDerived) or an offer the automatic send cannot take
+// (OFFER_UNSENDABLE) of the tenant, of no connection (a tenant-wide job) or of a connection not deleted. Open: not resolved; it counts while nobody marked it "Görüldü" (owner, 3 Dec 2026).
 public static class OperationalProblems
 {
-    public static readonly string[] Kinds = OperationalIssueKinds.StateDerived;
+    public static readonly string[] Kinds = [.. OperationalIssueKinds.StateDerived, OperationalIssueKinds.OfferUnsendable];
+
+    // "Diğer" (review 3 Dec 2026): the open issues of the older writers (no kind: a held Trendyol price, an order not imported
+    // yet, a return, a package move). Listed on request only, never counted: their writers keep their own state.
+    public const string OtherKind = "OTHER";
+
+    public static IQueryable<OperationalIssue> Others(AppDbContext db, Guid tenantId)
+    {
+        var offerPrefix = PriceInventoryOfferIssues.KeyPrefix;
+        return db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Kind == null && !x.DedupeKey.StartsWith(offerPrefix)
+                && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")));
+    }
 
     public static IQueryable<OperationalIssue> Records(AppDbContext db, Guid tenantId) =>
         db.OperationalIssues.AsNoTracking()
@@ -52,16 +64,17 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             _ => throw new ArgumentException("tab open, seen ya da history olmalıdır.")
         };
         var kind = request.Kind?.Trim().ToUpperInvariant();
-        if (!string.IsNullOrEmpty(kind) && !OperationalProblems.Kinds.Contains(kind)) throw new ArgumentException("Bilinmeyen sorun türü.");
+        var other = kind == OperationalProblems.OtherKind;
+        if (!string.IsNullOrEmpty(kind) && !other && !OperationalProblems.Kinds.Contains(kind)) throw new ArgumentException("Bilinmeyen sorun türü.");
         var platform = request.Platform?.Trim().ToUpperInvariant();
-        var query = OperationalProblems.Records(db, tenantId);
+        var query = other ? OperationalProblems.Others(db, tenantId) : OperationalProblems.Records(db, tenantId);
         query = tab switch
         {
             "open" => query.Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null),
             "seen" => query.Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt != null),
             _ => query.Where(x => x.Status == IssueStatus.Resolved)
         };
-        if (!string.IsNullOrEmpty(kind)) query = query.Where(x => x.Kind == kind);
+        if (!string.IsNullOrEmpty(kind) && !other) query = query.Where(x => x.Kind == kind);
         if (request.ConnectionId is { } connectionId) query = query.Where(x => x.ConnectionId == connectionId);
         if (!string.IsNullOrEmpty(platform))
             query = query.Where(x => x.ConnectionId != null && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.PlatformCode == platform));
@@ -87,7 +100,7 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
             .Where(x => x.TenantId == tenantId && jobIds.Contains(x.Id))
             .Select(x => new { x.Id, x.LastErrorCode })
             .ToDictionaryAsync(x => x.Id, x => x.LastErrorCode, cancellationToken);
-        var variantIds = issues.Where(x => x.Kind == OperationalIssueKinds.ListingMissing && Guid.TryParse(x.Subject, out _)).Select(x => Guid.Parse(x.Subject!)).Distinct().ToArray();
+        var variantIds = issues.Where(x => VariantKind(x.Kind) && Guid.TryParse(x.Subject, out _)).Select(x => Guid.Parse(x.Subject!)).Distinct().ToArray();
         var variants = variantIds.Length == 0 ? [] : await (
                 from variant in db.ProductVariants.AsNoTracking()
                 join product in EffectiveCatalog.Products(db) on variant.ProductId equals product.Id
@@ -101,16 +114,18 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         return issues.Select(issue =>
         {
             var connection = issue.ConnectionId is { } id && connections.TryGetValue(id, out var found) ? found : null;
-            var variant = issue.Kind == OperationalIssueKinds.ListingMissing && Guid.TryParse(issue.Subject, out var variantId) && variants.TryGetValue(variantId, out var known) ? known : null;
-            var health = variant is null ? null : links.FirstOrDefault(x => x.ConnectionId == issue.ConnectionId && x.VariantId == variant.Id)?.HealthStatus;
+            var variant = VariantKind(issue.Kind) && Guid.TryParse(issue.Subject, out var variantId) && variants.TryGetValue(variantId, out var known) ? known : null;
+            var health = variant is null || issue.Kind != OperationalIssueKinds.ListingMissing ? null : links.FirstOrDefault(x => x.ConnectionId == issue.ConnectionId && x.VariantId == variant.Id)?.HealthStatus;
             var code = issue.LastJobId is { } jobId ? codes.GetValueOrDefault(jobId) : null;
             return new OperationalProblemView(
-                issue.Id, issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind!, issue.Subject, Headline(issue, code), issue.Status.ToString(),
+                issue.Id, issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind ?? OperationalProblems.OtherKind, issue.Kind is null ? null : issue.Subject, Headline(issue, code), issue.Status.ToString(),
                 issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
                 issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature), variant?.Sku, health,
                 OperationalIssueResolveRules.UserMayResolve(issue));
         }).ToList();
     }
+
+    private static bool VariantKind(string? kind) => kind is OperationalIssueKinds.ListingMissing or OperationalIssueKinds.OfferUnsendable;
 
     // The record's summary is written Turkish by the issue sync; a row the sync has not rewritten yet still carries a
     // code's text or nothing English (the job kinds read their code again here).
@@ -119,6 +134,7 @@ public sealed class OperationalProblemService(AppDbContext db) : IOperationalPro
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial when code is not null && JobErrorMessages.Messages.ContainsKey(code.Trim().ToUpperInvariant())
             => OperationalProblemText.JobReason(issue.Kind, code, null),
         OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial => OperationalProblemText.JobReason(issue.Kind, null, issue.Summary),
+        null => OperationalProblemText.Turkish(issue.Summary) ?? "Ayrıntısı Türkçe kaydedilmemiş bir operasyon kaydı.",
         _ => OperationalProblemText.Turkish(issue.Summary) ?? issue.Summary
     };
 }

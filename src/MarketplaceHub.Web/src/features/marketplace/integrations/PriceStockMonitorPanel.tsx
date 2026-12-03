@@ -26,7 +26,7 @@ const exactAge = (value: string | null | undefined) => (value && relativeAgeText
 /** What one connection adds to the Entegrasyon Durumu row: the automatic write state and its Sorun cell. The cell's number is
  * the one problem count (GET /operational-issues/counts, plan 2 Dec 2026 stage 4): the connection's unseen open problems, the
  * same rows İşlem Takibi › Sorunlar lists under Açık. A connection with only problems marked "Görüldü" shows a calm
- * "N görüldü"; offers the automatic send cannot take keep their own list (and "Sorun Yok") and are named apart. */
+ * "N görüldü". Offers the automatic send cannot take are problems too (OFFER_UNSENDABLE, review 3 Dec 2026). */
 export function statusExtras(row: PriceStockConnectionMonitor, problems: { open: number; seen: number } | null): StatusExtras {
   const state = priceStockWriteState(row)
   const open = problems?.open ?? 0
@@ -34,14 +34,12 @@ export function statusExtras(row: PriceStockConnectionMonitor, problems: { open:
   const lines: string[] = []
   if (open) lines.push(`${open.toLocaleString('tr-TR')} açık sorun; ayrıntı ve eylemler Sorunlar penceresinde.`)
   if (seen) lines.push(`${seen.toLocaleString('tr-TR')} sorun Görüldü olarak işaretli ve hâlâ açık; sayılmaz. Koşul düzelince kendiliğinden kapanır, yeniden olursa yeniden sayılır.`)
-  if (row.invalidOffers) lines.push(`Ayrıca ${row.invalidOffers.toLocaleString('tr-TR')} gönderilemeyen teklif: kendi listesinde, Sorun Yok ile kapanır.`)
   const queue = [`Son başarılı gönderim: ${exactAge(row.lastSuccessfulPushAt)}`, `Kuyruk: ${row.queuedJobs.toLocaleString('tr-TR')}${row.waitingForOrderRead ? ` (${row.waitingForOrderRead} gönderim sipariş okumasını bekliyor)` : ''}`]
   const title = lines.join('\n')
   return {
     write: { label: state.label, tone: state.tone, title: [writeTitle(state.label, state.tone), ...queue].join('\n') },
     problem: open > 0 ? { text: open.toLocaleString('tr-TR'), tone: 'bad', title }
-      : seen > 0 ? { text: `${seen.toLocaleString('tr-TR')} görüldü`, tone: 'off', title }
-        : row.invalidOffers > 0 ? { text: `${row.invalidOffers.toLocaleString('tr-TR')} teklif`, tone: 'off', title } : null,
+      : seen > 0 ? { text: `${seen.toLocaleString('tr-TR')} görüldü`, tone: 'off', title } : null,
     sourceHint: `Sipariş kaynağı: ${orderSourceHint(row)}`,
     attention: open > 0
   }

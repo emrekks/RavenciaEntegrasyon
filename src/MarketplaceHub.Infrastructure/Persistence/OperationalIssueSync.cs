@@ -84,6 +84,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     await SyncJobsAsync(now, counts, cancellationToken);
                     await SyncListingsAsync(now, counts, cancellationToken);
                     await SyncCursorsAsync(now, counts, cancellationToken);
+                    await SyncOffersAsync(cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                     (total.Opened, total.Reopened, total.Resolved) = (total.Opened + counts.Opened, total.Reopened + counts.Reopened, total.Resolved + counts.Resolved);
                     break;
@@ -200,7 +201,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     (issue.AcknowledgedAt, issue.AcknowledgedByUserId, issue.AcknowledgedByName) = (mark.MarkAt, mark.MarkUserId, mark.MarkName);
                 }
             }
-            else if (issue.AcknowledgedAt is not null) IssueRecorder.ClearAcknowledgement(issue);
+            else if (issue.AcknowledgedAt is not null) IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }
@@ -241,7 +242,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             if (brokeAt > issue.LastSeenAt) issue.LastSeenAt = brokeAt;
             // A mark the link outlived (its health changed after the mark, even healed and broken again between two passes)
             // is stale; the nightly re-check of a code still missing changes nothing and keeps it (PriceStockMonitorService.MarkHolds).
-            if (issue.AcknowledgedAt is not null && !PriceStockMonitorService.MarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt)) IssueRecorder.ClearAcknowledgement(issue);
+            if (issue.AcknowledgedAt is not null && !PriceStockMonitorService.MarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt)) IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }
@@ -269,6 +270,18 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             ? $"{platform} bu varyantın ilanını bulamıyor."
             : $"{platform} bu varyantın kodunu reddetti; toplu fiyat-stok gönderimine katılmıyor.";
         return OperationalProblemText.Turkish(reason) is { } turkish ? $"{state} {turkish}" : state;
+    }
+
+    // The offer issues (PriceInventoryOfferIssues) carry no kind from their writer: the record is named here (kind, connection,
+    // variant) so the problem list and the one count read it. Nothing else of the record changes; it opens, reopens and
+    // closes as its writer and "Sorun Yok" decide.
+    private async Task SyncOffersAsync(CancellationToken cancellationToken)
+    {
+        var prefix = PriceInventoryOfferIssues.KeyPrefix;
+        var unnamed = await db.OperationalIssues.Where(issue => issue.TenantId == tenant && issue.Kind == null && issue.DedupeKey.StartsWith(prefix)).ToListAsync(cancellationToken);
+        foreach (var issue in unnamed)
+            if (PriceInventoryOfferIssues.Parse(issue.DedupeKey) is { } parsed)
+                Describe(issue, OperationalIssueKinds.OfferUnsendable, parsed.ConnectionId, parsed.VariantId.ToString("D"));
     }
 
     private async Task SyncCursorsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)

@@ -78,18 +78,16 @@ describe('price/stock monitor helpers', () => {
     expect(open.problem).toMatchObject({ text: '7', tone: 'bad' })
     expect(open.attention).toBe(true)
     expect(open.problem!.title).toContain('2 sorun Görüldü olarak işaretli')
-    expect(open.problem!.title).toContain('Ayrıca 3 gönderilemeyen teklif')
     expect(statusExtras(connection(), null).write).toMatchObject({ label: 'Kapalı', tone: 'off' })
   })
 
   // Owner, 3 Dec 2026: a problem marked "Görüldü" and still open never counts or colours the row; it stays as a calm cell.
-  it('shows seen-only problems as a calm "N görüldü" cell and offers alone as a calm "N teklif" cell, neither asking for attention', () => {
+  it('shows seen-only problems as a calm "N görüldü" cell that asks for no attention; offers are counted problems, no cell of their own', () => {
     const seen = statusExtras(connection(), { open: 0, seen: 3 })
     expect(seen.problem).toMatchObject({ text: '3 görüldü', tone: 'off' })
     expect(seen.attention).toBe(false)
     const offers = statusExtras(connection({ invalidOffers: 4 }), { open: 0, seen: 0 })
-    expect(offers.problem).toMatchObject({ text: '4 teklif', tone: 'off' })
-    expect(offers.attention).toBe(false)
+    expect(offers.problem).toBeNull()
   })
 
   it('keeps the order-source details in a tooltip sentence', () => {

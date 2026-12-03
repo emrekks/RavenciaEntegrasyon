@@ -5,18 +5,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Stage 5 (plan 2 Dec 2026): the bell rings for a problem only when it opens or opens again, once per problem and open
-// (key: the issue's id and its OpenCount). A problem marked "Görüldü" never rings, and the nightly re-check of a problem
-// already announced changes nothing (its OpenCount stays). It is the one channel for problems: the job alerts
-// (JobFailureAlerts) and the failing-read notice of the notification center no longer raise them.
+// Stage 5 (plan 2 Dec 2026, review 3 Dec): the bell for the problems no job alert covers: a read failing run after run
+// (SYNC_FAILING), a listing the marketplace lost (LISTING_MISSING) and an offer the automatic send cannot take
+// (OFFER_UNSENDABLE). A failed or review-waiting job keeps ringing through the job alerts (JobFailureAlerts: one per
+// connection, job type, error code and Istanbul day, judged job by job, a block after a day, 30 a day plus a summary), so no
+// job alert is lost and none rings twice. One problem kind, one writer.
 //
-// The rows go to the bell's shared list under the job alerts' prefix (job-alert:issue:…), so the bell, its list and
-// "Görüldü" handling read them as they read every job alert. Written by the worker right after the issue sync; it writes
-// the notification row and the issue's NotifiedOpenCount, nothing else.
+// Here the bell rings once per problem and open: while NotifiedOpenCount < OpenCount, where OpenCount grows when the problem
+// opens again and when a new failure or a new state of its link undoes an owner's "Görüldü" (IssueRecorder). A problem marked
+// "Görüldü" never rings, and the nightly re-check of a problem already announced changes nothing. A problem that rang within
+// the last 24 hours is announced silently (a flapping read); a tenant gets at most DailyCap entries an Istanbul day, the rest
+// counted in one summary entry. The rows go to the bell's shared list under the job alerts' prefix (job-alert:issue:…), so the
+// bell reads them as it reads every job alert. It writes the notification rows and the issue's NotifiedOpenCount, nothing else.
 public static class OperationalIssueAlerts
 {
     public const string KeyPrefix = JobFailureAlertPolicy.KeyPrefix + "issue:";
+    public const string SummaryPrefix = JobFailureAlertPolicy.KeyPrefix + "issue-summary:";
     public const string ProblemsHref = "/jobs?sekme=sorunlar";
+    public const int DailyCap = JobFailureAlertPolicy.DailyCap;
+    public static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
+    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable];
     private const int MaximumPerPass = 500;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
@@ -25,145 +33,127 @@ public static class OperationalIssueAlerts
     // The issue's own notices (every open of it), read when the owner marks it "Görüldü".
     public static string IssuePrefix(Guid issueId) => $"{KeyPrefix}{issueId:N}:";
 
-    private sealed record Candidate(Guid Id, Guid TenantId, Guid? ConnectionId, string Kind, string? Subject, string Summary, int OpenCount, bool Reopened, Guid? LastJobId);
+    public static string SummaryKey(string day) => $"{SummaryPrefix}{day}";
 
-    private sealed record LastJob(Guid Id, string JobType, JobStatus Status, string? LastErrorCode, string? LastErrorSummary, DateTimeOffset? CompletedAt, DateTimeOffset CreatedAt, string JobDedupKey, string PayloadJson);
+    private sealed record Candidate(Guid Id, Guid TenantId, Guid? ConnectionId, string Kind, string Summary, int OpenCount, bool Reopened);
 
-    // Returns how many notifications were written.
+    private sealed record Entry(Guid TenantId, Candidate First, IReadOnlyList<Candidate> Issues, string Title, string Message, string Severity, string? PlatformCode, string? StoreName);
+
+    // Returns how many notification rows were written (summary rows included).
     public static async Task<int> RaiseAsync(AppDbContext db, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var utcNow = now.ToUniversalTime();
-        var kinds = OperationalProblems.Kinds;
         var candidates = await db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId != null && x.Kind != null && kinds.Contains(x.Kind) && x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null && x.NotifiedOpenCount < x.OpenCount
+            .Where(x => x.TenantId != null && x.Kind != null && Kinds.Contains(x.Kind) && x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null && x.NotifiedOpenCount < x.OpenCount
                 && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == x.TenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")))
             .OrderBy(x => x.LastSeenAt).ThenBy(x => x.Id)
             .Take(MaximumPerPass)
-            .Select(x => new Candidate(x.Id, x.TenantId!.Value, x.ConnectionId, x.Kind!, x.Subject, x.Summary, x.OpenCount, x.ReopenedAt != null, x.LastJobId))
+            .Select(x => new Candidate(x.Id, x.TenantId!.Value, x.ConnectionId, x.Kind!, x.Summary, x.OpenCount, x.ReopenedAt != null))
             .ToListAsync(cancellationToken);
         if (candidates.Count == 0) return 0;
-        var jobIds = candidates.Where(x => x.LastJobId is not null).Select(x => x.LastJobId!.Value).Distinct().ToArray();
-        var jobs = jobIds.Length == 0 ? [] : await db.IntegrationJobs.AsNoTracking()
-            .Where(x => jobIds.Contains(x.Id))
-            .Select(x => new LastJob(x.Id, x.JobType, x.Status, x.LastErrorCode, x.LastErrorSummary, x.CompletedAt, x.CreatedAt, x.JobDedupKey, x.PayloadJson))
-            .ToDictionaryAsync(x => x.Id, cancellationToken);
-        var connectionIds = candidates.Where(x => x.ConnectionId is not null).Select(x => x.ConnectionId!.Value).Distinct().ToArray();
+        // A problem that rang within the cooldown is announced without a new entry.
+        var since = utcNow - Cooldown;
+        var ids = candidates.Select(x => x.Id).ToArray();
+        var recentKeys = await db.PanelNotifications.AsNoTracking()
+            .Where(x => x.UserId == null && x.CreatedAt > since && x.ClientKey.StartsWith(KeyPrefix))
+            .Select(x => x.ClientKey)
+            .ToListAsync(cancellationToken);
+        var rangRecently = recentKeys.Select(key => key.Length >= KeyPrefix.Length + 32 && Guid.TryParseExact(key.Substring(KeyPrefix.Length, 32), "N", out var id) ? id : Guid.Empty).ToHashSet();
+        var silent = candidates.Where(x => rangRecently.Contains(x.Id)).ToList();
+        var ringing = candidates.Where(x => !rangRecently.Contains(x.Id)).ToList();
+        var connectionIds = ringing.Where(x => x.ConnectionId is not null).Select(x => x.ConnectionId!.Value).Distinct().ToArray();
         var connections = connectionIds.Length == 0 ? [] : await db.PlatformConnections.AsNoTracking()
             .Where(x => connectionIds.Contains(x.Id))
             .Select(x => new { x.Id, x.TenantId, x.PlatformCode, x.DisplayName })
             .ToDictionaryAsync(x => (x.TenantId, x.Id), cancellationToken);
-        var written = 0;
-        var announced = new List<Candidate>();
-        foreach (var issue in candidates.Where(x => x.Kind != OperationalIssueKinds.ListingMissing))
+        var entries = new List<Entry>();
+        // One entry per failing read; one per connection and pass for the listings (and the offers) that broke together.
+        foreach (var group in ringing.GroupBy(x => (x.TenantId, x.ConnectionId, x.Kind)))
         {
-            var job = issue.LastJobId is { } jobId ? jobs.GetValueOrDefault(jobId) : null;
-            switch (await DecideAsync(db, issue, job, utcNow, cancellationToken))
-            {
-                case Decision.Wait: continue;
-                case Decision.Silent: announced.Add(issue); continue;
-            }
-            var connection = issue.ConnectionId is { } id && connections.TryGetValue((issue.TenantId, id), out var found) ? found : null;
+            var connection = group.Key.ConnectionId is { } id && connections.TryGetValue((group.Key.TenantId, id), out var found) ? found : null;
             var platformCode = connection?.PlatformCode.ToUpperInvariant();
             var platformName = platformCode is null ? "Panel" : AttentionNoticePolicy.PlatformName(platformCode);
             var store = Clip(connection?.DisplayName, 160);
-            string title, message, href, actionLabel, severity;
-            if (issue.Kind == OperationalIssueKinds.SyncFailing)
+            var subject = store ?? platformName;
+            var issues = group.OrderBy(x => x.Id).ToList();
+            if (group.Key.Kind == OperationalIssueKinds.SyncFailing)
             {
-                title = AttentionNoticePolicy.FailingTitle;
-                message = $"{store ?? platformName}: {issue.Summary}";
-                href = ProblemsHref;
-                actionLabel = "Sorunlara Git";
-                severity = PanelNotificationSeverities.Error;
+                foreach (var issue in issues)
+                    entries.Add(new Entry(group.Key.TenantId, issue, [issue], Title(AttentionNoticePolicy.FailingTitle, [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Error, platformCode, store));
+                continue;
             }
-            else
-            {
-                var kind = job?.Status == JobStatus.ManualReview || issue.Kind == OperationalIssueKinds.JobPartial ? JobFailureAlertPolicy.Kind.ManualReview
-                    : job?.Status == JobStatus.Blocked ? JobFailureAlertPolicy.Kind.Blocked : JobFailureAlertPolicy.Kind.Dead;
-                title = JobFailureAlertPolicy.Title(kind);
-                message = JobFailureAlertPolicy.Message(kind, store, platformName, job?.JobType ?? issue.Subject ?? "", OperationalProblemText.JobReason(issue.Kind, job?.LastErrorCode, job?.LastErrorSummary), job?.JobDedupKey);
-                href = issue.LastJobId is { } last ? JobFailureAlertPolicy.Href(last) : ProblemsHref;
-                actionLabel = issue.LastJobId is null ? "Sorunlara Git" : JobFailureAlertPolicy.ActionLabel;
-                severity = JobFailureAlertPolicy.Severity(kind);
-            }
-            if (issue.Reopened) title = $"{title} (Yeniden)";
-            written += await InsertAsync(db, issue, title, message, href, actionLabel, severity, platformCode, store, job?.LastErrorCode, utcNow, cancellationToken);
-            announced.Add(issue);
+            var listing = group.Key.Kind == OperationalIssueKinds.ListingMissing;
+            var message = issues.Count == 1 ? $"{subject}: {issues[0].Summary}"
+                : listing ? $"{subject}: {issues.Count} varyantın ilanı {platformName}'da bulunamıyor ya da kodu reddedildi. Ayrıntı ve Eşleştirmeyi Kaldır Sorunlar'da."
+                : $"{subject}: {issues.Count} teklif otomatik fiyat-stok gönderimine alınamıyor. Ayrıntı ve Sorun Yok Sorunlar'da.";
+            entries.Add(new Entry(group.Key.TenantId, issues[0], issues, Title(listing ? "İlan Bulunamadı" : "Teklif Gönderilemiyor", issues), message, PanelNotificationSeverities.Warning, platformCode, store));
         }
-        // Missing listings: one bell entry per connection and pass for the variants that broke together; every issue it
-        // names is announced once (its own NotifiedOpenCount), the entry's key is its first issue's.
-        foreach (var group in candidates.Where(x => x.Kind == OperationalIssueKinds.ListingMissing).GroupBy(x => (x.TenantId, x.ConnectionId)))
+        var written = 0;
+        foreach (var tenantEntries in entries.GroupBy(x => x.TenantId))
         {
-            var first = group.OrderBy(x => x.Id).First();
-            var connection = group.Key.ConnectionId is { } id && connections.TryGetValue((group.Key.TenantId, id), out var found) ? found : null;
-            var platformCode = connection?.PlatformCode.ToUpperInvariant();
-            var platformName = platformCode is null ? "Pazaryeri" : AttentionNoticePolicy.PlatformName(platformCode);
-            var store = Clip(connection?.DisplayName, 160);
-            var count = group.Count();
-            var message = count == 1
-                ? $"{store ?? platformName}: {first.Summary}"
-                : $"{store ?? platformName}: {count} varyantın ilanı {platformName}'da bulunamıyor ya da kodu reddedildi. Ayrıntı ve Eşleştirmeyi Kaldır Sorunlar'da.";
-            var title = group.All(x => x.Reopened) ? "İlan Bulunamadı (Yeniden)" : "İlan Bulunamadı";
-            written += await InsertAsync(db, first, title, message, ProblemsHref, "Sorunlara Git", PanelNotificationSeverities.Warning, platformCode, store, null, utcNow, cancellationToken);
-            announced.AddRange(group);
+            var day = utcNow.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+            var dayStart = new DateTimeOffset(DateTime.ParseExact(day, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture), TurkeyClock.Offset).ToUniversalTime();
+            var already = await db.PanelNotifications.AsNoTracking().CountAsync(x => x.TenantId == tenantEntries.Key && x.UserId == null && x.CreatedAt >= dayStart && x.ClientKey.StartsWith(KeyPrefix), cancellationToken);
+            var room = Math.Max(0, DailyCap - already);
+            foreach (var entry in tenantEntries.Take(room))
+                written += await InsertAsync(db, entry, utcNow, cancellationToken);
+            var overflow = tenantEntries.Skip(room).ToList();
+            if (overflow.Count > 0) written += await SummariseAsync(db, tenantEntries.Key, day, overflow.Count, utcNow, cancellationToken);
         }
-        // Each announced issue's open is recorded on the issue itself: no later pass (or a retention of the bell's rows)
-        // announces it again. A reopen in between raised OpenCount, so only the open announced here is recorded.
-        foreach (var issue in announced)
+        // Each announced issue's open is recorded on the issue itself: no later pass (nor a retention of the bell's rows)
+        // announces it again; a reopen in between raised OpenCount, so only the open announced here is recorded. Written in SQL
+        // without a concurrency check: an owner's "Görüldü" saved meanwhile retries on its own (OperationalIssueService).
+        foreach (var issue in silent.Concat(ringing))
             await db.OperationalIssues.Where(x => x.Id == issue.Id && x.OpenCount == issue.OpenCount && x.NotifiedOpenCount < issue.OpenCount)
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.NotifiedOpenCount, issue.OpenCount), cancellationToken);
+        // A problem marked "Görüldü" while this pass wrote its entry: the entry is read, as the mark reads its entries.
+        var seenIds = await db.OperationalIssues.AsNoTracking().Where(x => ids.Contains(x.Id) && x.AcknowledgedAt != null).Select(x => x.Id).ToListAsync(cancellationToken);
+        foreach (var id in seenIds)
+        {
+            var prefix = IssuePrefix(id);
+            await db.PanelNotifications.Where(x => x.UserId == null && x.ReadAt == null && x.ClientKey.StartsWith(prefix))
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, utcNow), cancellationToken);
+        }
         return written;
     }
 
-    private enum Decision { Ring, Silent, Wait }
+    private static string Title(string title, IReadOnlyList<Candidate> issues) => issues.All(x => x.Reopened) ? $"{title} (Yeniden)" : title;
 
-    // A job kind keeps the job alerts' rules: a block rings only after a day (it often clears by itself), a stop with its
-    // own notice (a brand list refused for shrinking) and an invoice job whose invoice already has an open invoice notice
-    // never ring (that notice names the order and the reason).
-    private static async Task<Decision> DecideAsync(AppDbContext db, Candidate issue, LastJob? job, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<int> InsertAsync(AppDbContext db, Entry entry, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (issue.Kind is not (OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial) || job is null) return Decision.Ring;
-        if (job.Status == JobStatus.Blocked && (job.CompletedAt ?? job.CreatedAt) > now - JobFailureAlertPolicy.BlockedFor) return Decision.Wait;
-        if (job.LastErrorCode is { } code && JobFailureAlertPolicy.OwnNoticeCodes.Contains(code, StringComparer.Ordinal)) return Decision.Silent;
-        string[] invoiceJobTypes = [InvoicingJobTypes.InvoiceSubmit, InvoicingJobTypes.InvoiceReconcile, InvoicingJobTypes.InvoiceDocumentFetch, InvoicingJobTypes.MarketplaceDelivery];
-        if (!invoiceJobTypes.Contains(job.JobType, StringComparer.Ordinal) || InvoiceIdOf(job.PayloadJson) is not { } invoiceId) return Decision.Ring;
-        var prefix = $"{InvoiceProblemNoticePolicy.KeyPrefix}{invoiceId:N}:";
-        var severities = InvoiceProblemNoticePolicy.OpenSeverities.ToArray();
-        var covered = await db.PanelNotifications.AsNoTracking().AnyAsync(x => x.TenantId == issue.TenantId && x.UserId == null && severities.Contains(x.Severity)
-            && x.CreatedAt >= job.CreatedAt && x.ClientKey.StartsWith(prefix), cancellationToken);
-        return covered ? Decision.Silent : Decision.Ring;
-    }
-
-    private static Guid? InvoiceIdOf(string payloadJson)
-    {
-        try
-        {
-            using var document = JsonDocument.Parse(payloadJson);
-            return document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("invoiceId", out var value)
-                && value.ValueKind == JsonValueKind.String && Guid.TryParse(value.GetString(), out var id) ? id : null;
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static async Task<int> InsertAsync(AppDbContext db, Candidate issue, string title, string message, string href, string actionLabel, string severity, string? platformCode,
-        string? storeName, string? code, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var key = ClientKey(issue.Id, issue.OpenCount);
-        message = message.Replace(" · ", ", ", StringComparison.Ordinal);
+        var key = ClientKey(entry.First.Id, entry.First.OpenCount);
+        var message = entry.Message.Replace(" · ", ", ", StringComparison.Ordinal);
         if (message.Length > 600) message = message[..600];
         // The bell's card (shared/notifications.ts AppNotification), as the job alerts write it.
-        string? payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", now, false, title, "Sorunlar", href, actionLabel,
-            platformCode, issue.ConnectionId?.ToString("D"), storeName, key, true, "Otomatik", code), PayloadJson);
+        string? payload = JsonSerializer.Serialize(new AlertCard(key, message, entry.Severity == PanelNotificationSeverities.Error ? "error" : "warning", now, false, entry.Title, "Sorunlar", ProblemsHref, "Sorunlara Git",
+            entry.PlatformCode, entry.First.ConnectionId?.ToString("D"), entry.StoreName, key, true, "Otomatik"), PayloadJson);
         if (payload.Length > PanelNotificationPolicy.MaximumPayloadLength) payload = null;
         return await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
                 "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {issue.TenantId}, NULL, {key}, {severity}, {JobFailureAlertPolicy.Category}, {title}, {message},
-                {href}, {actionLabel}, {platformCode}, {storeName}, 1, {payload}, {now}, {now}, NULL, NULL)
+            VALUES ({Guid.CreateVersion7()}, {entry.TenantId}, NULL, {key}, {entry.Severity}, {JobFailureAlertPolicy.Category}, {entry.Title}, {message},
+                {ProblemsHref}, {"Sorunlara Git"}, {entry.PlatformCode}, {entry.StoreName}, {entry.Issues.Count}, {payload}, {now}, {now}, NULL, NULL)
             ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
             """, cancellationToken);
+    }
+
+    // The day's one summary past the cap ("… ve N sorun daha"): its count grows with every pass that overflows. Returns 1 when
+    // the row was first written.
+    private static async Task<int> SummariseAsync(AppDbContext db, Guid tenantId, string day, int more, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var key = SummaryKey(day);
+        var existing = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey == key).Select(x => (int?)x.Count).FirstOrDefaultAsync(cancellationToken);
+        var count = (existing ?? 0) + more;
+        var message = $"Bugün tek tek bildirilen {DailyCap} sorunun ardından {count} sorun daha açıldı. Ayrıntılar İşlem Takibi › Sorunlar'da.";
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ops.panel_notifications AS current ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
+                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
+            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {key}, {PanelNotificationSeverities.Warning}, {JobFailureAlertPolicy.Category}, {"Başka Sorunlar da Açıldı"}, {message},
+                {ProblemsHref}, {"Sorunlara Git"}, NULL, NULL, {count}, NULL, {now}, {now}, NULL, NULL)
+            ON CONFLICT ("TenantId", "ClientKey") DO UPDATE SET "Message" = EXCLUDED."Message", "Count" = EXCLUDED."Count", "UpdatedAt" = EXCLUDED."UpdatedAt", "ReadAt" = NULL
+            WHERE current."UserId" IS NULL
+            """, cancellationToken);
+        return existing is null ? 1 : 0;
     }
 
     private static string? Clip(string? value, int maximum)
@@ -173,5 +163,5 @@ public static class OperationalIssueAlerts
     }
 
     private sealed record AlertCard(string Id, string Message, string Kind, DateTimeOffset CreatedAt, bool Read, string Title, string Operation, string Href, string ActionLabel,
-        string? PlatformCode, string? ConnectionId, string? StoreName, string GroupKey, bool Recorded, string Source, string? Code);
+        string? PlatformCode, string? ConnectionId, string? StoreName, string GroupKey, bool Recorded, string Source);
 }

@@ -6,13 +6,14 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../shared/api/query-keys'
 import { statusExtras } from '../marketplace/integrations/PriceStockMonitorPanel'
-import { connectionProblems, problemConnections, type ProblemCounts } from './problem-counts'
+import { attentionSummary } from '../dashboard/IntegrationStatusPanel'
+import { connectionProblems, type ProblemCounts } from './problem-counts'
 import { problemSpan, problemSubject } from './problems'
 import ProblemsView, { ProblemsDialog } from './ProblemsView'
 
 const hubPoll = vi.fn()
 const hubApi = vi.fn()
-vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: (...args: unknown[]) => hubApi(...args) }))
+vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: (...args: unknown[]) => hubApi(...args), backgroundPollHeaders: {} }))
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 let container: HTMLDivElement
@@ -43,6 +44,7 @@ describe('İşlem Takibi › Sorunlar', () => {
       problem({}),
       problem({ id: 'i2', kind: 'JOB_PARTIAL', canResolve: true, errorCode: null }),
       problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', productTitle: 'Tepsi', variantLabel: 'Mavi', sku: 'TP-1', linkHealth: 'NOT_FOUND', lastJobId: null, errorCode: null, headline: 'Hepsiburada bu varyantın ilanını bulamıyor.' }),
+      problem({ id: 'i5', kind: 'OFFER_UNSENDABLE', subject: 'v2', productId: 'p2', productTitle: 'Gömlek', lastJobId: null, errorCode: null, headline: 'Pazarama barkodu geçersiz.' }),
       problem({ id: 'i4', kind: 'SYNC_FAILING', subject: 'ORDERS_HOT', occurrenceCount: 5, lastJobId: null, errorCode: null, headline: 'Sipariş okuma art arda 5 kez başarısız oldu.' })
     ]))
     hubApi.mockResolvedValue({})
@@ -51,17 +53,21 @@ describe('İşlem Takibi › Sorunlar', () => {
     // The Açık tab is the one count (the same as the menu badge, the pill and the Sorun cells).
     expect(tabs).toEqual(['Açık3', 'Görülenler1', 'Geçmiş4'])
     const rows = Array.from(document.body.querySelectorAll<HTMLTableRowElement>('.md-tbl tbody tr'))
-    expect(rows.map(row => row.cells[1].textContent)).toEqual(['Tamamlanamayan İş', 'İnceleme Bekleyen İş', 'Bulunamayan İlan', 'Okuma Hatası'])
+    expect(rows.map(row => row.cells[1].textContent)).toEqual(['Tamamlanamayan İş', 'İnceleme Bekleyen İş', 'Bulunamayan İlan', 'Gönderilemeyen Teklif', 'Okuma Hatası'])
     expect(rows[0].cells[0].textContent).toBe('Hepsiburada Mağaza')
     expect(rows[0].cells[2].textContent).toContain('4 kez · 01.12.2026 tarihinden beri · PRICE_INVENTORY_REJECTED')
     const buttons = (row: HTMLTableRowElement) => Array.from(row.querySelectorAll('.md-act button, .md-act a')).map(item => item.textContent || item.getAttribute('aria-label'))
     expect(buttons(rows[0])).toEqual(['Görüldü Olarak İşaretle', 'İşi Aç'])
     expect(buttons(rows[1])).toEqual(['Görüldü Olarak İşaretle', 'Çözüldü İşaretle', 'İşi Aç'])
     expect(buttons(rows[2])).toEqual(['Görüldü Olarak İşaretle', 'Eşleştirmeyi Kaldır', 'Ürünü Aç'])
-    expect(buttons(rows[3])).toEqual(['Görüldü Olarak İşaretle', 'Bağlantıya Git'])
+    expect(buttons(rows[3])).toEqual(['Görüldü Olarak İşaretle', 'Sorun Yok', 'Ürünü Aç'])
+    expect(buttons(rows[4])).toEqual(['Görüldü Olarak İşaretle', 'Bağlantıya Git'])
+    await act(async () => { Array.from(rows[3].querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Sorun Yok')!.click() })
+    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/hb/invalid-offers/no-problem')
+    expect(JSON.parse(hubApi.mock.calls[0][1].body)).toEqual({ variantIds: ['v2'] })
     // "Görüldü" goes to the problem record (its jobs are marked with it on the server).
     await act(async () => { rows[0].querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
-    expect(hubApi.mock.calls[0][0]).toBe('/operational-issues/i1/acknowledge')
+    expect(hubApi.mock.calls[1][0]).toBe('/operational-issues/i1/acknowledge')
   })
 
   it('hides every action button from a role the server refuses and keeps the links', async () => {
@@ -70,6 +76,15 @@ describe('İşlem Takibi › Sorunlar', () => {
     expect(document.body.querySelector('.jobs-ack-mark')).toBeNull()
     const labels = Array.from(document.body.querySelectorAll('.md-act button, .md-act a')).map(item => item.textContent)
     expect(labels).toEqual(['İşi Aç', 'Ürünü Aç'])
+  })
+
+  // "Diğer" (review 3 Dec 2026): the older writers' records, asked for by kind, listed with no action and never counted.
+  it('lists the older records under Diğer without actions', async () => {
+    hubPoll.mockResolvedValue(page([problem({ id: 'o1', kind: 'OTHER', subject: null, lastJobId: null, errorCode: null, headline: 'Trendyol fiyatı reddetti; stok fiyatsız gidiyor.' })]))
+    await mount(<ProblemsView />, 'OWNER')
+    const row = document.body.querySelector<HTMLTableRowElement>('.md-tbl tbody tr')!
+    expect(row.cells[1].textContent).toBe('Diğer')
+    expect(row.querySelectorAll('.md-act button, .md-act a')).toHaveLength(0)
   })
 
   it('opens a connection\'s window on its own numbers and reads only that connection', async () => {
@@ -90,8 +105,13 @@ describe('one problem count', () => {
     const row = { connectionId: 'hb', invalidOffers: 0, lastSuccessfulPushAt: null, queuedJobs: 0, waitingForOrderRead: 0, masterSwitchOn: false, priceWriteEnabled: false, stockWriteEnabled: false, automaticWritesOpen: false, orderSource: 'POLLING', orderReadIntervalSeconds: null, lastNotificationAt: null } as unknown as Parameters<typeof statusExtras>[0]
     expect(statusExtras(row, connectionProblems(data, 'hb')).problem?.text).toBe('5')
     expect(statusExtras({ ...row, connectionId: 'ty' }, connectionProblems(data, 'ty')).problem?.text).toBe('1 görüldü')
-    expect(problemConnections(data)).toBe(1)
-    expect(problemConnections(undefined)).toBeNull()
+    // The pill and Sorunlu Bağlantı (review 3 Dec 2026): unseen problems plus the stores the matrix marks without a problem
+    // of their own, nothing counted twice; "Her şey yolunda" only when both are zero.
+    const health = (id: string, attention: boolean) => ({ row: { connectionId: id, displayName: id.toUpperCase() }, attention }) as Parameters<typeof attentionSummary>[0][number]
+    expect(attentionSummary([health('hb', true), health('ty', false), health('n11', true)], data)).toEqual({ topics: 7, stores: 2, names: ['HB', 'N11'] })
+    expect(attentionSummary([health('ty', false)], { open: 0, seen: 0, history: 0, connections: [] })).toEqual({ topics: 0, stores: 0, names: [] })
+    expect(attentionSummary([health('ty', true)], { open: 0, seen: 0, history: 0, connections: [] })).toMatchObject({ topics: 1, stores: 1 })
+    expect(attentionSummary([], undefined)).toBeNull()
     expect(connectionProblems(undefined, 'hb')).toBeNull()
     expect(connectionProblems(data, 'other')).toEqual({ open: 0, seen: 0 })
   })

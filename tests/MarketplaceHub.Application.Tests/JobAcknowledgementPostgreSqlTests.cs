@@ -135,10 +135,10 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.False(await db.IntegrationJobAcknowledgements.AnyAsync(x => x.TenantId == tenantId));
     }
 
-    // Owner, 1 Dec 2026: "Görülenler bildirim yapmasın." Stage 5 (plan 2 Dec 2026): problems ring through the issue alerts
-    // only. A failed job marked as seen raises no bell entry (the issue sync mirrors the marks onto its problem), the failing
-    // read is no notice of the notification center any more (it is a SYNC_FAILING problem), and a new failure of the same
-    // flow clears the mark and rings once.
+    // Owner, 1 Dec 2026: "Görülenler bildirim yapmasın." Stage 5 (plan 2 Dec 2026): failed jobs ring through the job alerts,
+    // what no job alert covers through the issue alerts. A failed job marked as seen raises no bell entry, the failing read is
+    // no notice of the notification center any more (it is a SYNC_FAILING problem), and a new failure of the same flow clears
+    // the mark and rings once.
     [PostgreSqlFact]
     public async Task A_seen_failure_raises_no_notice_and_a_new_failure_does()
     {
@@ -180,7 +180,8 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
             await SyncAndAlertAsync(now);
             await using (var db = fixture.CreateContext())
             {
-                // The marked jobs' problems are seen: no bell entry for them. The failing read rings once, in Turkish.
+                // The marked jobs raise no job alert; the failing read rings once, in Turkish.
+                Assert.False(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix) && !x.ClientKey.StartsWith(OperationalIssueAlerts.KeyPrefix)));
                 var alerts = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey.StartsWith(OperationalIssueAlerts.KeyPrefix)).ToListAsync();
                 var sync = Assert.Single(alerts);
                 Assert.Equal(AttentionNoticePolicy.FailingTitle, sync.Title);
@@ -220,6 +221,8 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
         await using var db = fixture.CreateContext();
         await new OperationalIssueSync(db, new FixedClock(now)).RunAsync(CancellationToken.None);
         await OperationalIssueAlerts.RaiseAsync(db, now, CancellationToken.None);
+        // Failed jobs ring through the job alerts, as before stage 5.
+        await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None);
     }
 
     private async Task<IReadOnlyList<AttentionNoticeView>> AttentionAsync(Guid tenantId, DateTimeOffset now)

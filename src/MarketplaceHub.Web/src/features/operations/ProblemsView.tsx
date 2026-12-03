@@ -15,7 +15,7 @@ import { useLacksElevatedRole } from '../elevated-role'
 import { UnreadableOrdersLink } from '../marketplace/orders/UnreadableOrdersLink'
 import { JobAckControl } from './JobAckControl'
 import { Body, OpenJob, PAGE_SIZE, PagedFoot, openProduct, qs, useClampPage } from './monitor-detail-parts'
-import { PROBLEM_KINDS, problemKindName, problemSpan, problemState, problemSubject, type Problem, type ProblemTab, type ProblemsPage } from './problems'
+import { OTHER_KIND, PROBLEM_KINDS, problemKindName, problemSpan, problemState, problemSubject, type Problem, type ProblemTab, type ProblemsPage } from './problems'
 import './monitor-detail.css'
 
 // İşlem Takibi › Sorunlar and the Sorun cell's window (one connection): the problem records with their actions. Nothing
@@ -35,11 +35,16 @@ function useProblemActions(onUnlinked: (connectionId: string, variantId: string)
     mutationFn: (id: string) => hubApi<ApiAnswer<'postOperationalIssuesByIssueIdResolve'>>(`/operational-issues/${id}/resolve`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('issue-resolve') }, body: '{}' }),
     onSuccess: refresh
   })
+  // "Sorun Yok" on an unsendable offer: only the panel's record closes; it comes back once the offer's values change.
+  const noProblem = useMutation({
+    mutationFn: ({ connectionId, variantId }: { connectionId: string; variantId: string }) => hubApi<ApiAnswer<'postPriceStockMonitorByConnectionIdInvalidOffersNoProblem'>>(`/price-stock-monitor/${connectionId}/invalid-offers/no-problem`, { method: 'POST', body: JSON.stringify({ variantIds: [variantId] }) }),
+    onSuccess: refresh
+  })
   const unlink = useMutation({
     mutationFn: ({ connectionId, variantId, undo }: { connectionId: string; variantId: string; undo: boolean }) => hubApi<ApiAnswer<'postPriceStockMonitorByConnectionIdLostLinksUnlink'>>(`/price-stock-monitor/${connectionId}/lost-links/unlink${undo ? '/undo' : ''}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey(undo ? 'lost-link-relink' : 'lost-link-unlink') }, body: JSON.stringify({ variantIds: [variantId] }) }),
     onSuccess: (_, { connectionId, variantId, undo }) => { if (!undo) onUnlinked(connectionId, variantId); return refresh() }
   })
-  return { ack, resolve, unlink, pending: ack.isPending || resolve.isPending || unlink.isPending, error: ack.error ?? resolve.error ?? unlink.error }
+  return { ack, resolve, unlink, noProblem, pending: ack.isPending || resolve.isPending || unlink.isPending || noProblem.isPending, error: ack.error ?? resolve.error ?? unlink.error ?? noProblem.error }
 }
 
 const seenTitle = (problem: Problem) => problem.acknowledgedAt ? `Görüldü · ${problem.acknowledgedByName ? `${problem.acknowledgedByName}, ` : ''}${formatDateTime(problem.acknowledgedAt)}` : ''
@@ -71,7 +76,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     const accepted = await confirm({ title: 'Eşleştirme Kaldırılsın mı?', message: `${problemSubject(problem)}: eşleştirme kaldırılmış olarak işaretlenir ve denetim kaydına yazılır. Bu varyanta bu pazaryerinde hiçbir gönderim yapılmaz. Pazaryerine şimdi de bir şey gönderilmez; ürün, varyant ve kod kalır. Geri Al, ürün kartından Yayınla ya da yeni bir kod girmek onu yeniden açar.`, confirmLabel: 'Eşleştirmeyi Kaldır', destructive: true })
     if (accepted && problem.connectionId && problem.subject) actions.unlink.mutate({ connectionId: problem.connectionId, variantId: problem.subject, undo: false })
   }
-  const kindOptions = [{ value: '', label: 'Tüm Türler' }, ...PROBLEM_KINDS.map(value => ({ value, label: problemKindName(value) }))]
+  const kindOptions = [{ value: '', label: 'Tüm Türler' }, ...PROBLEM_KINDS.map(value => ({ value, label: problemKindName(value) })), { value: OTHER_KIND, label: 'Diğer (Sayılmaz)' }]
   const platformOptions = [{ value: '', label: 'Tüm Pazaryerleri' }, ...platformDisplayOrder.map(code => ({ value: code, label: platformDisplayName(code) }))]
   return <>
     {confirmDialog}
@@ -86,16 +91,18 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     <Body query={query} empty={!data?.items.length}>{data && <>
       <div className="md-wrap"><table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th>Pazaryeri</th>}<th>Tür</th><th>Sorun</th><th>Durum</th><th /></tr></thead><tbody>
         {data.items.map(problem => <ProblemRow key={problem.id} problem={problem} showStore={!connectionId} canAct={canAct} pending={actions.pending} onOpenJob={onOpenJob}
-          onAck={clear => actions.ack.mutate({ id: problem.id, clear })} onResolve={() => void confirmResolve(problem)} onUnlink={() => void confirmUnlink(problem)} />)}
+          onAck={clear => actions.ack.mutate({ id: problem.id, clear })} onResolve={() => void confirmResolve(problem)} onUnlink={() => void confirmUnlink(problem)} onNoProblem={() => problem.connectionId && problem.subject && actions.noProblem.mutate({ connectionId: problem.connectionId, variantId: problem.subject })} />)}
       </tbody></table></div>
       <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
     </>}</Body>
   </>
 }
 
-function ProblemRow({ problem, showStore, canAct, pending, onOpenJob, onAck, onResolve, onUnlink }: { problem: Problem; showStore: boolean; canAct: boolean; pending: boolean; onOpenJob?: (jobId: string) => void; onAck: (clear: boolean) => void; onResolve: () => void; onUnlink: () => void }) {
+function ProblemRow({ problem, showStore, canAct, pending, onOpenJob, onAck, onResolve, onUnlink, onNoProblem }: { problem: Problem; showStore: boolean; canAct: boolean; pending: boolean; onOpenJob?: (jobId: string) => void; onAck: (clear: boolean) => void; onResolve: () => void; onUnlink: () => void; onNoProblem: () => void }) {
   const state = problemState(problem)
-  const open = problem.status !== 'Resolved'
+  // "Diğer" rows are the older writers' records: listed only, their writers keep their state (no action here).
+  const open = problem.status !== 'Resolved' && problem.kind !== OTHER_KIND
+  const offer = problem.kind === 'OFFER_UNSENDABLE'
   const job = problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL'
   const listing = problem.kind === 'LISTING_MISSING'
   return <tr className={problem.acknowledgedAt && open ? 'md-seen' : undefined}>
@@ -108,7 +115,8 @@ function ProblemRow({ problem, showStore, canAct, pending, onOpenJob, onAck, onR
       {open && canAct && problem.canResolve && <button type="button" className="rr-btn rr-link" disabled={pending} onClick={onResolve}>Çözüldü İşaretle</button>}
       {open && canAct && listing && problem.linkHealth !== 'UNLINKED' && problem.connectionId && <button type="button" className="rr-btn rr-link" disabled={pending} onClick={onUnlink}>Eşleştirmeyi Kaldır</button>}
       {job && problem.lastJobId && <OpenJob jobId={problem.lastJobId} onOpenJob={onOpenJob} />}
-      {listing && openProduct(problem.productId)}
+      {open && canAct && offer && problem.connectionId && <button type="button" className="rr-btn rr-link" disabled={pending} title="Yalnız paneldeki kayıt kapanır; teklifin değerleri değişip yine gönderilemezse geri gelir." onClick={onNoProblem}>Sorun Yok</button>}
+      {(listing || offer) && openProduct(problem.productId)}
       {problem.kind === 'SYNC_FAILING' && problem.connectionId && <Link className="rr-btn rr-link" to={notificationLinks.connection(problem.connectionId, 'akis')}>Bağlantıya Git</Link>}
     </td>
   </tr>

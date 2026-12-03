@@ -261,6 +261,11 @@ public static class OperationalIssueKinds
     // A sync cursor failing three times in a row (the bell's "Senkronizasyon Art Arda Başarısız"): closes on success.
     public const string SyncFailing = "SYNC_FAILING";
 
+    // An offer the automatic price/stock send cannot take (the price-inventory offer issues, "stock-projection-offer-invalid:"
+    // keys, written by their own writer): the issue sync only names the kind on the record; it closes by its own evidence or
+    // the owner's "Sorun Yok" (which keeps its meaning: a marked offer rings and counts again only once its values change).
+    public const string OfferUnsendable = "OFFER_UNSENDABLE";
+
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
     public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing];
 

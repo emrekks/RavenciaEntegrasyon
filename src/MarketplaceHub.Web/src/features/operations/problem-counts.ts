@@ -29,6 +29,3 @@ export function connectionProblems(counts: ProblemCounts | undefined, connection
   const row = counts.connections.find(item => item.connectionId === connectionId)
   return { open: row?.open ?? 0, seen: row?.seen ?? 0 }
 }
-
-/** Sorunlu Bağlantı: the connections with an unseen open problem; unknown (null) until the count is read. */
-export const problemConnections = (counts: ProblemCounts | undefined) => counts ? counts.connections.filter(item => item.open > 0).length : null

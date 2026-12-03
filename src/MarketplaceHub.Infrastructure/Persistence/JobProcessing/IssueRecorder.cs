@@ -39,6 +39,14 @@ internal sealed class IssueRecorder(AppDbContext db)
         ClearAcknowledgement(issue);
     }
 
+    // A seen problem a new failure (or a new state of its link) made unseen again: for the bell it opens once more (stage 5
+    // review), so the next issue alert pass rings for it. Distinct from the owner's own "Geri Al", which rings nothing.
+    internal static void SeenUndoneByNewFailure(OperationalIssue issue)
+    {
+        ClearAcknowledgement(issue);
+        issue.OpenCount++;
+    }
+
     internal static void ClearAcknowledgement(OperationalIssue issue)
     {
         issue.AcknowledgedAt = null;
