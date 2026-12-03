@@ -69,6 +69,32 @@ public sealed class LabelInvoiceGatePostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal(LabelInvoiceGatePolicy.IsInvoicePending(row.InvoiceStatus), printed.Error?.Code == LabelInvoiceGatePolicy.Code);
     }
 
+    // Review of 3 Dec 2026: a bulk print is recorded in one call whose gate reads all its orders at once; the held order is
+    // refused with its reason and keeps no print, the others are marked with one outbox event each.
+    [PostgreSqlFact]
+    public async Task ABulkPrintRefusesTheHeldOrdersAndMarksTheRest()
+    {
+        var (tenant, held, package) = await SeedAsync("""{"micro":true}""");
+        var domestic = new Order { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = held.ConnectionId, ExternalOrderId = $"LG{Guid.NewGuid():N}"[..14], OrderNumber = $"LG{Guid.NewGuid():N}"[..14], Currency = "TRY", OrderedAt = held.OrderedAt, LastRemoteModifiedAt = held.OrderedAt, CustomerSnapshotJson = """{"micro":false}""", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = held.CreatedAt, UpdatedAt = held.UpdatedAt, Version = 1 };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Orders.Add(domestic);
+            seed.ShipmentPackages.Add(new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = held.ConnectionId, OrderId = domestic.Id, ExternalPackageId = $"P{Guid.NewGuid():N}"[..12], RawStatus = "Picking", Status = ShipmentPackageStatus.Processing, StatusOccurredAt = package.StatusOccurredAt, CargoProviderExternalId = "ARASMP", CargoTrackingNumber = "7330000000003", MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced, CreatedAt = package.CreatedAt, UpdatedAt = package.UpdatedAt, Version = 1 });
+            await seed.SaveChangesAsync();
+        }
+        await using var db = fixture.CreateContext();
+        var eventsBefore = await db.IntegrationOutboxEvents.CountAsync(x => x.TenantId == tenant.Id && x.ResourceType == "orders");
+        var result = await Service(db).MarkLabelsPrintedAsync(tenant.Id, new LabelsPrintedCommand([held.Id, domestic.Id, Guid.CreateVersion7()]), CancellationToken.None);
+        Assert.True(result.Succeeded, result.Error?.Message);
+        Assert.Equal(1, result.Value!.Marked);
+        var refusal = Assert.Single(result.Value.Refused);
+        Assert.Equal((held.Id, LabelInvoiceGatePolicy.Code, LabelInvoiceGatePolicy.MicroExportText), (refusal.OrderId, refusal.Code, refusal.Message));
+        Assert.Null((await db.Orders.AsNoTracking().SingleAsync(x => x.Id == held.Id)).LabelPrintedAt);
+        Assert.NotNull((await db.Orders.AsNoTracking().SingleAsync(x => x.Id == domestic.Id)).LabelPrintedAt);
+        Assert.Equal(eventsBefore + 1, await db.IntegrationOutboxEvents.CountAsync(x => x.TenantId == tenant.Id && x.ResourceType == "orders"));
+        Assert.Equal(400, (await Service(db).MarkLabelsPrintedAsync(tenant.Id, new LabelsPrintedCommand([]), CancellationToken.None)).Error?.Status);
+    }
+
     private MarketplaceSalesService Service(AppDbContext db) =>
         new(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().Build(), null!, null!, null!, null!, TimeProvider.System);
 

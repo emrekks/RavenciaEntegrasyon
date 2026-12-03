@@ -200,6 +200,23 @@ public sealed class OrderQuarantinePostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Equal(4, (await OrderQuarantineActions.ListAsync(db, tenant.Id, now, includeResolved: true, CancellationToken.None)).Items.Count);
     }
 
+    // A conflict row stays a manual review after a read of it: the owner's queued read that still does not store the order
+    // counts the try and puts it back to NEEDS_REVIEW (no automatic read would bring it in), and so does an automatic re-read.
+    [PostgreSqlFact]
+    public async Task AConflictRowReadAgainStillNeedsReview()
+    {
+        var (tenant, connection) = await SeedAsync("N11");
+        var conflict = $"N11-CNR-{Guid.NewGuid():N}"[..24];
+        await using var db = fixture.CreateContext();
+        await OrderQuarantine.NoteAsync(db, tenant.Id, connection.Id, "N11", conflict, "ORDER_PACKAGE_ID_CONFLICT", CancellationToken.None);
+        await db.OrderQuarantine.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, OrderQuarantinePolicy.RereadRequested));
+        await OrderQuarantine.AfterRequestedReadAsync(db, tenant.Id, connection.Id, conflict, CancellationToken.None);
+        var row = await db.OrderQuarantine.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+        Assert.Equal((OrderQuarantinePolicy.NeedsReview, 1), (row.Status, row.AttemptCount));
+        await OrderQuarantine.AfterRereadAsync(db, tenant.Id, connection.Id, conflict, spent: false, CancellationToken.None);
+        Assert.Equal(OrderQuarantinePolicy.NeedsReview, (await db.OrderQuarantine.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Status);
+    }
+
     // The bell's quarantine notices go to the roles that can act on them (owner, administrator), not to a read-only user.
     [PostgreSqlFact]
     public async Task TheBellShowsQuarantineNoticesToTheRolesThatCanAct()

@@ -38,6 +38,38 @@ internal sealed partial class ShipmentService
         return ServiceResult<bool>.Ok(true);
     }
 
+    // A bulk print's record: the gate reads every order of the print at once (LabelInvoiceGate.BlockReasonsAsync); a held
+    // order is refused with its reason, the others keep their first print as MarkLabelPrintedAsync does, each first print
+    // announced by its own "orders" outbox event in the same transaction.
+    public async Task<ServiceResult<LabelsPrintedResult>> MarkLabelsPrintedAsync(Guid tenantId, LabelsPrintedCommand command, CancellationToken cancellationToken)
+    {
+        var ids = (command.OrderIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (ids.Length is 0 or > LabelsPrintedCommand.Maximum)
+            return ServiceResult<LabelsPrintedResult>.Fail("LABEL_PRINTED_SELECTION_INVALID", $"Yazdırılan etiket kaydı için 1 ile {LabelsPrintedCommand.Maximum} arasında sipariş gönderin.", 400);
+        var now = timeProvider.GetUtcNow().ToUniversalTime();
+        var orders = await db.Orders.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.Id)).Select(x => new { x.Id, x.Version }).ToListAsync(cancellationToken);
+        var blocked = await LabelInvoiceGate.BlockReasonsAsync(db, CurrentShipmentPackages(), tenantId, orders.Select(x => x.Id).ToArray(), null, cancellationToken);
+        var allowed = orders.Where(x => !blocked.ContainsKey(x.Id)).ToList();
+        if (allowed.Count > 0)
+        {
+            var allowedIds = allowed.Select(x => x.Id).ToArray();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            var marked = await db.Database.SqlQuery<Guid>($"""
+                UPDATE sales.orders SET "LabelPrintedAt" = {now}
+                WHERE "TenantId" = {tenantId} AND "Id" = ANY({allowedIds}) AND "LabelPrintedAt" IS NULL
+                RETURNING "Id" AS "Value"
+                """).ToListAsync(cancellationToken);
+            if (marked.Count > 0)
+            {
+                foreach (var order in allowed.Where(x => marked.Contains(x.Id)))
+                    db.IntegrationOutboxEvents.Add(LabelPrintedOutboxEvent(tenantId, order.Id, order.Version, now));
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
+        return ServiceResult<LabelsPrintedResult>.Ok(new(allowed.Count, [.. blocked.Select(x => new LabelPrintRefusal(x.Key, LabelInvoiceGatePolicy.Code, x.Value))]));
+    }
+
     internal static IntegrationOutboxEvent LabelPrintedOutboxEvent(Guid tenantId, Guid orderId, long version, DateTimeOffset now) => new()
     {
         Id = Guid.CreateVersion7(),

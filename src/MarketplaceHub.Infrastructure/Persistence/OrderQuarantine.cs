@@ -77,23 +77,26 @@ internal static class OrderQuarantine
     }
 
     // A read of the order by its number that found it still refused (an automatic re-read): one more try; EXHAUSTED once the
-    // automatic tries are used up, else WAITING (an owner's request is taken).
+    // automatic tries are used up, else WAITING (an owner's request is taken); a package number conflict stays NEEDS_REVIEW.
     public static Task<int> AfterRereadAsync(AppDbContext db, Guid tenantId, Guid connectionId, string externalOrderId, bool spent, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE sales.order_quarantine SET "AttemptCount" = "AttemptCount" + 1, "LastAttemptAt" = now(),
-                "Status" = CASE WHEN {spent} THEN {OrderQuarantinePolicy.Exhausted} ELSE {OrderQuarantinePolicy.Waiting} END
+                "Status" = CASE WHEN "ReasonCode" = {OrderQuarantinePolicy.PackageIdConflict} THEN {OrderQuarantinePolicy.NeedsReview}
+                    WHEN {spent} THEN {OrderQuarantinePolicy.Exhausted} ELSE {OrderQuarantinePolicy.Waiting} END
             WHERE "TenantId" = {tenantId} AND "ConnectionId" = {connectionId} AND "ExternalOrderId" = {externalOrderId} AND "Status" <> {OrderQuarantinePolicy.Resolved}
             """, cancellationToken);
 
     // The end of a read the owner asked for (a REREAD_REQUESTED row): stored orders are resolved; one still not stored
-    // counts the try and waits again (EXHAUSTED once as many tries as the automatic re-reads make are used up).
+    // counts the try and waits again (EXHAUSTED once as many tries as the automatic re-reads make are used up); a package
+    // number conflict goes back to NEEDS_REVIEW.
     public static async Task AfterRequestedReadAsync(AppDbContext db, Guid tenantId, Guid connectionId, string externalOrderId, CancellationToken cancellationToken)
     {
         await ResolveStoredAsync(db, tenantId, connectionId, cancellationToken);
         var tries = RejectedOrderRereadPolicy.Delays.Count;
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE sales.order_quarantine SET "AttemptCount" = "AttemptCount" + 1, "LastAttemptAt" = now(),
-                "Status" = CASE WHEN "AttemptCount" + 1 >= {tries} THEN {OrderQuarantinePolicy.Exhausted} ELSE {OrderQuarantinePolicy.Waiting} END
+                "Status" = CASE WHEN "ReasonCode" = {OrderQuarantinePolicy.PackageIdConflict} THEN {OrderQuarantinePolicy.NeedsReview}
+                    WHEN "AttemptCount" + 1 >= {tries} THEN {OrderQuarantinePolicy.Exhausted} ELSE {OrderQuarantinePolicy.Waiting} END
             WHERE "TenantId" = {tenantId} AND "ConnectionId" = {connectionId} AND "ExternalOrderId" = {externalOrderId} AND "Status" = {OrderQuarantinePolicy.RereadRequested}
             """, cancellationToken);
     }

@@ -31,7 +31,10 @@ public static class OrderQuarantinePolicy
     public static readonly IReadOnlyList<string> OpenStatuses = [Waiting, RereadRequested, Exhausted, NeedsReview];
 
     // The state a new row starts in: a package number conflict is not read again by itself (manual review).
-    public static string InitialStatus(string? reasonCode) => reasonCode?.Trim() == "ORDER_PACKAGE_ID_CONFLICT" ? NeedsReview : Waiting;
+    public static string InitialStatus(string? reasonCode) => reasonCode?.Trim() == PackageIdConflict ? NeedsReview : Waiting;
+
+    // The refusal of an order whose package number belongs to another order (OrderIngestionService).
+    public const string PackageIdConflict = "ORDER_PACKAGE_ID_CONFLICT";
 
     public const string KeyPrefix = "order-quarantine:";
     public const string Title = "Sipariş İçeri Alınamadı";

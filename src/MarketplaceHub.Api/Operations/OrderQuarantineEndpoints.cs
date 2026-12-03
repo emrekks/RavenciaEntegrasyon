@@ -6,8 +6,8 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 namespace MarketplaceHub.Api.Operations;
 
 // Siparişler › Okunamayan Siparişler (OrderQuarantinePolicy): the orders the panel could not take in, with "Yeniden Oku"
-// (queues a read of the one order by its number; never writes to the marketplace) and "Görüldü". Reading the list is for
-// every signed-in role; the two actions for the owner and administrators.
+// (queues a read of the one order by its number; never writes to the marketplace) and "Görüldü". The list, its count and
+// the two actions are for the owner and administrators (the roles that can act on a row, as its bell notice is).
 public static class OrderQuarantineEndpoints
 {
     public static IEndpointRouteBuilder MapOrderQuarantineEndpoints(this IEndpointRouteBuilder endpoints)

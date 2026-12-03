@@ -20,6 +20,8 @@ public sealed partial class MarketplaceSalesService
         Shipments.SetShopifyOrderStatusAsync(tenantId, userId, orderId, expectedVersion, status, idempotencyKey, correlationId, cancellationToken);
     public Task<ServiceResult<bool>> MarkLabelPrintedAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken) =>
         Shipments.MarkLabelPrintedAsync(tenantId, orderId, cancellationToken);
+    public Task<ServiceResult<LabelsPrintedResult>> MarkLabelsPrintedAsync(Guid tenantId, LabelsPrintedCommand command, CancellationToken cancellationToken) =>
+        Shipments.MarkLabelsPrintedAsync(tenantId, command, cancellationToken);
     public Task<ServiceResult<Guid>> EnqueueShipmentActionAsync(Guid tenantId, Guid packageId, long expectedVersion, ShipmentActionCommand command, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>
         Shipments.EnqueueShipmentActionAsync(tenantId, packageId, expectedVersion, command, idempotencyKey, correlationId, cancellationToken);
     public Task<ServiceResult<ShipmentView>> ProcessShipmentInstantAsync(Guid tenantId, Guid packageId, long expectedVersion, string idempotencyKey, string correlationId, CancellationToken cancellationToken) =>

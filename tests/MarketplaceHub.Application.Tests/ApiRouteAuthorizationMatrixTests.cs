@@ -241,6 +241,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "GET    /api/v1/orders/{id:guid}/finance Working",
         "POST   /api/v1/orders/{id:guid}/instant-process Operations",
         "POST   /api/v1/orders/{id:guid}/label-printed Working",
+        "POST   /api/v1/orders/label-printed Working",
         "POST   /api/v1/orders/{id:guid}/packages Operations",
         "PUT    /api/v1/orders/{id:guid}/shopify-status Operations",
         "GET    /api/v1/orders/facets SignedIn",

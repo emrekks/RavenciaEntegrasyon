@@ -27,3 +27,15 @@ public static class LabelInvoiceGatePolicy
         };
     }
 }
+
+// A bulk print's record (POST /orders/label-printed): the orders whose labels were printed together, at most Maximum.
+public sealed record LabelsPrintedCommand(IReadOnlyList<Guid>? OrderIds)
+{
+    public const int Maximum = 500;
+}
+
+// Marked: the orders now carrying the print (marked before or now); Refused: those the server holds (LabelInvoiceGatePolicy),
+// each with its code and reason. An order the tenant does not have is in neither.
+public sealed record LabelsPrintedResult(int Marked, IReadOnlyList<LabelPrintRefusal> Refused);
+
+public sealed record LabelPrintRefusal(Guid OrderId, string Code, string Message);
