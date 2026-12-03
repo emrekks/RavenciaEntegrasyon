@@ -60,10 +60,14 @@ public sealed partial class PttAvmHttpClient : IInventoryPricePort, IPttAvmProdu
             .Select(read => (Key: read.Barcode ?? (read.VariantId is { } id ? PttAvmVariantMapper.ModelVariantId(code, id) : null), Read: read))
             .Where(x => x.Key is not null)
             .GroupBy(x => x.Key!, StringComparer.OrdinalIgnoreCase)
-            .Select(group => new PttAvmVariantRecordRead(group.Key, group.First().Read.Price, group.First().Read.Quantity))
+            .Select(group => new PttAvmVariantRecordRead(group.Key, group.First().Read.Price, group.First().Read.Quantity, RemoteJson.ParseDecimal(ContractValue(group.First().Read.Source, "Limit"))))
             .ToList();
         var rawPrice = RemoteJson.ParseDecimal(ContractValue(row, "KDVli"));
-        return new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), PttAvmProductMapper.SalePrice(row, null), records)
+        // Live (SLR005LD, 3 Dec 2026 19:05Z) a product with variants answers KDVli 0 and its price as KDVsiz with KDVOran: those
+        // are the price the check compares then (KDVsiz 0 or missing is no price).
+        var withoutVat = RemoteJson.ParseDecimal(ContractValue(row, "KDVsiz"));
+        return new(RemoteJson.ParseDecimal(ContractValue(row, "Miktar")), PttAvmProductMapper.SalePrice(row, null), records,
+            withoutVat > 0 ? withoutVat : null, RemoteJson.ParseDecimal(ContractValue(row, "KDVOran")))
         {
             PriceWithVatState = rawPrice is null ? PttAvmReadValueStates.Missing : rawPrice <= 0 ? PttAvmReadValueStates.Zero : PttAvmReadValueStates.Present,
             RawEntries = entries.Count,

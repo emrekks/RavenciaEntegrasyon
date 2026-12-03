@@ -32023,6 +32023,26 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "lastNightly": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FullStockReconcileRunView"
+              }
+            ]
+          },
+          "gate": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FullStockReconcileShadowGate"
+              }
+            ]
           }
         }
       },
@@ -32090,6 +32110,187 @@
           }
         }
       },
+      "FullStockReconcileNightlyView": {
+        "required": [
+          "verifyAttempts",
+          "outcomes"
+        ],
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "phaseChangedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "verifyDueAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "verifyAttempts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fallbackReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "listingsRead": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "same": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "diff": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "diffStock": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "diffPrice": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unreadableSent": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unreadableNotSendable": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "wouldSend": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "closed": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "openDiff": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "heldPriceDiff": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "notProven": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "missedByDiff": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "outcomes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FullStockReconcileOutcomeCount"
+            }
+          },
+          "readPages": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "readListings": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "outsideDiff": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "FullStockReconcileOutcomeCount": {
+        "required": [
+          "code",
+          "label",
+          "kind",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "FullStockReconcilePreview": {
         "required": [
           "warning",
@@ -32134,6 +32335,12 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -32158,7 +32365,8 @@
           "priceMode",
           "priceHeld",
           "paceHalved",
-          "missing"
+          "missing",
+          "mode"
         ],
         "type": "object",
         "properties": {
@@ -32267,6 +32475,20 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "mode": {
+            "type": "string",
+            "default": "FULL"
+          },
+          "nightly": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FullStockReconcileNightlyView"
+              }
+            ]
           }
         }
       },
@@ -32305,6 +32527,12 @@
             ],
             "format": "int32",
             "default": 0
+          },
+          "mode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -32314,7 +32542,8 @@
           "hour",
           "dayOfWeek",
           "version",
-          "minute"
+          "minute",
+          "mode"
         ],
         "type": "object",
         "properties": {
@@ -32357,6 +32586,48 @@
               "null",
               "string"
             ]
+          },
+          "mode": {
+            "type": "string",
+            "default": "FULL"
+          }
+        }
+      },
+      "FullStockReconcileShadowGate": {
+        "required": [
+          "nights",
+          "missedByDiff",
+          "unreadableShare",
+          "fallbacks",
+          "ready",
+          "reasons"
+        ],
+        "type": "object",
+        "properties": {
+          "nights": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "missedByDiff": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unreadableShare": {
+            "type": "number",
+            "format": "double"
+          },
+          "fallbacks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

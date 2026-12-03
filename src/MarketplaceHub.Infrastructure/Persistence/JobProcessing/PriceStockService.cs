@@ -143,7 +143,7 @@ internal sealed partial class PriceStockService(
             var jobComposer = new PriceInventoryComposer(db);
             var current = hepsiburadaStageManual
                 ? await jobComposer.BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
-                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
+                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
             // A scheduled full reconciliation batch checks its prices again at the moment it is sent: a price edited since the
             // round that would be a first-ever price or beyond the bound is held (PTT AVM: its product stays out).
             if (payload.GuardPrices && resend is not null && current.Succeeded && current.Value!.Lines.Count > 0)
@@ -167,7 +167,7 @@ internal sealed partial class PriceStockService(
                     jobComposer = new PriceInventoryComposer(db);
                     current = resend.Count == 0
                         ? ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Fiyatı onay bekleyen ürünler gönderilmedi.", 422)
-                        : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
+                        : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
                 }
             }
             await RecordListingPendingAsync(tenantId, connectionId, jobComposer.ListingPendingSkus, payload.VariantId is null && payload.ProductId is null && resend is null, cancellationToken);
@@ -199,7 +199,7 @@ internal sealed partial class PriceStockService(
                     payload = payload with { PttAvmPartialAllowed = [], PttAvmChecks = null };
                     // A lease an earlier attempt of this job took is given back: nothing of this request is checked now.
                     await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
-                    var whole = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
+                    var whole = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
                     if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                     draft = whole.Value!;
                 }
@@ -219,7 +219,7 @@ internal sealed partial class PriceStockService(
                 if (partialOnly is not null)
                 {
                     payload = payload with { PttAvmPartialAllowed = partialOnly };
-                    var rebuilt = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
+                    var rebuilt = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
                     if (!rebuilt.Succeeded)
                     {
                         await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
@@ -229,6 +229,15 @@ internal sealed partial class PriceStockService(
                     var checks = (payload.PttAvmChecks ?? []).Where(check => carried.Any(product => string.Equals(product.ProductCode, check.ProductCode, StringComparison.OrdinalIgnoreCase))).ToList();
                     if (checks.Count == 0) await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
                     payload = payload with { PayloadHash = rebuilt.Value.PayloadHash, PayloadJson = rebuilt.Value.PayloadJson, Lines = rebuilt.Value.Lines, PttAvmPartial = rebuilt.Value.PttAvmPartial, PttAvmChecks = checks.Count > 0 ? checks : null };
+                }
+                // Review of 3 Dec 2026: a family priced apart went whole without a read; the job names it beside the reads.
+                if (draft.PttAvmMixedPrices is { Count: > 0 } mixed)
+                {
+                    var known = payload.PttAvmReadFallbacks ?? [];
+                    var added = mixed.Where(code => !known.Any(x => x.Reason == PttAvmReadFallbackReasons.MixedPrices && string.Equals(x.ProductCode, code, StringComparison.OrdinalIgnoreCase)))
+                        .Select(code => new PttAvmReadFallback(code, PttAvmReadFallbackReasons.MixedPrices, null, 0, draft.Lines.Count(line => string.Equals(line.ExternalVariantId, code, StringComparison.OrdinalIgnoreCase)), 0, PttAvmReadValueStates.Unread, PttAvmReadValueStates.Unread, null, false))
+                        .ToList();
+                    if (added.Count > 0) payload = payload with { PttAvmReadFallbacks = [.. known, .. added] };
                 }
                 job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
                 await db.SaveChangesAsync(cancellationToken);

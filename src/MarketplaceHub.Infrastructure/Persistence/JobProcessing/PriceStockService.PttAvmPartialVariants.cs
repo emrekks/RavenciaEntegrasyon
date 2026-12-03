@@ -117,10 +117,10 @@ internal sealed partial class PriceStockService
                 var fallback = await QueuePttAvmWholeFamilyAsync(tenantId, connectionId, applied.SelectMany(product => product.SentVariantIds).Distinct().ToArray(), correlationId, payload.Trigger ?? PriceStockSendTriggers.Reconcile, cancellationToken);
                 return JobExecutionResult.ManualReview(PttAvmPartialVariantPolicy.UnsafeCode, $"{reason} {UnsafeTail}{fallback}", payload.ExternalOperationId);
             }
-            var pausedNow = false; var paused = false;
+            var pausedNow = false; var paused = false; var inconclusivePausedNow = false;
             await UpdatePttAvmPartialStateAsync(tenantId, connectionId, current =>
             {
-                pausedNow = false;
+                pausedNow = false; inconclusivePausedNow = false;
                 foreach (var (product, verdict, _, notListed) in judged)
                 {
                     if (verdict == PttAvmPartialVerdict.Verified) { current = PttAvmPartialVariantPolicy.AfterVerified(current, product.ProductCode); continue; }
@@ -128,7 +128,13 @@ internal sealed partial class PriceStockService
                     if (notListed) { current = PttAvmPartialVariantPolicy.Exclude(current, product.ProductCode); continue; }
                     // Review of 2 Dec 2026: an unexplained difference PTT AVM answered does not count against the connection
                     // (the trial starts over); a result left unknown counts as unproven (pause after three) and ends the trial.
-                    if (verdict == PttAvmPartialVerdict.Inconclusive) { current = PttAvmPartialVariantPolicy.AfterInconclusive(current); continue; }
+                    // Review of 3 Dec 2026: the third inconclusive result in a row pauses partial sends for a day.
+                    if (verdict == PttAvmPartialVerdict.Inconclusive)
+                    {
+                        var (afterInconclusive, pausedByInconclusive) = PttAvmPartialVariantPolicy.AfterInconclusive(current, now);
+                        current = afterInconclusive; inconclusivePausedNow |= pausedByInconclusive;
+                        continue;
+                    }
                     var (next, pausedHere) = PttAvmPartialVariantPolicy.AfterUnproven(current, product.ProductCode, now);
                     current = next; pausedNow |= pausedHere;
                 }
@@ -147,6 +153,14 @@ internal sealed partial class PriceStockService
             var notes = string.Join(" ", unproven.Select(x => x.Verdict == PttAvmPartialVerdict.Unreadable
                 ? $"{x.Reason} Sonuç bilinmiyor; ürün ailesi bütün olarak (tüm varyantlar ve fiyatlarıyla) yeniden gönderiliyor."
                 : $"{x.Reason} Ürün ailesi güvenli tarafta kalmak için bütün olarak yeniden gönderiliyor."));
+            var inconclusiveNote = "";
+            if (inconclusivePausedNow)
+            {
+                var state = (await PttAvmPartialStateAsync(tenantId, connectionId, cancellationToken)).State;
+                if (state.PausedUntil is { } until) await RaisePttAvmPartialInconclusivePausedNoticeAsync(tenantId, connectionId, until, cancellationToken);
+                inconclusiveNote = $" PttAVM'de art arda {PttAvmPartialVariantPolicy.PauseAfterInconclusive} kısmi gönderim sonucu doğrulanamadı; yalnız değişen varyantı göndermek {PttAvmPartialVariantPolicy.InconclusivePauseFor.TotalHours:0} saat duraklatıldı, bu sürede ürün aileleri bütün gider.";
+            }
+            notes += inconclusiveNote;
             if (pausedNow)
             {
                 // Review of 2 Dec 2026: nothing for the owner to decide, so no review job; one bell notice says it.
@@ -207,6 +221,12 @@ internal sealed partial class PriceStockService
         await db.SaveChangesAsync(cancellationToken);
         return $" Bütün gönderim hazırlanamadı: {build.Error!.Message}";
     }
+
+    internal const string InconclusivePausedNoticeMessage = "PTT AVM kısmi gönderim duraklatıldı: sonuçlar doğrulanamıyor. 24 saat boyunca ürün aileleri tüm varyantları ve fiyatlarıyla gönderilecek.";
+
+    // The bell's notice for a pause after inconclusive results, once per pause (its key names the connection and its end).
+    private Task RaisePttAvmPartialInconclusivePausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedUntil, CancellationToken cancellationToken) =>
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-inconclusive:{connectionId:N}:{pausedUntil.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PTT AVM Kısmi Gönderim Duraklatıldı", InconclusivePausedNoticeMessage, cancellationToken);
 
     internal const string PausedNoticeMessage = "PTT AVM'de yalnız değişen varyantı gönderme doğrulanamadı; 7 gün boyunca tüm aile gönderilecek.";
 
