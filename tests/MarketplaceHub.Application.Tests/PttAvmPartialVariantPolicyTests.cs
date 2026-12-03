@@ -258,7 +258,7 @@ public sealed class PttAvmPartialVariantPolicyTests
 
         var json = state.ToJson();
 
-        Assert.Equal("""{"verified":1,"unproven":0,"streak":0,"lastFallback":{"reason":"PRICE_DIFFERENCE_MISSING","at":"2026-12-03T13:28:00+00:00","product":"PS-MODEL"}}""", json);
+        Assert.Equal("""{"verified":1,"unproven":0,"streak":0,"lastFallback":{"reason":"PRICE_DIFFERENCE_MISSING","at":"2026-12-03T13:28:00+00:00","product":"PS-MODEL"},"inconclusive":0}""", json);
         Assert.Equal(state, PttAvmPartialVariantState.Parse(json));
         Assert.Null(PttAvmPartialVariantState.Parse("""{"verified":0,"unproven":0,"streak":0}""").LastFallback);
         Assert.Equal(state.LastFallback, PttAvmPartialVariantPolicy.AfterVerified(state, "X").LastFallback);
@@ -289,6 +289,79 @@ public sealed class PttAvmPartialVariantPolicyTests
         Assert.Equal(PttAvmReadValueStates.Present, priced.PriceWithVatState);
         Assert.Equal(0, priced.RawEntries);
         Assert.Null(priced.RecordFields);
+    }
+
+    // Review of 3 Dec 2026: three inconclusive results in a row pause partial sends for a day (never the unsafe mark); a check
+    // that held between them starts the count over.
+    [Fact]
+    public void ThreeInconclusiveResultsInARow_PauseForADay()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 20, 0, 0, TimeSpan.Zero);
+        var state = new PttAvmPartialVariantState(Streak: 2);
+
+        var (once, pausedOnce) = PttAvmPartialVariantPolicy.AfterInconclusive(state, now);
+        var (twice, pausedTwice) = PttAvmPartialVariantPolicy.AfterInconclusive(once, now);
+        Assert.False(pausedOnce || pausedTwice);
+        Assert.Equal((2, 0), (twice.Inconclusive, twice.Streak));
+        Assert.True(PttAvmPartialVariantPolicy.PartialAllowed(twice, now));
+        Assert.Equal(0, PttAvmPartialVariantPolicy.AfterVerified(twice, "A").Inconclusive);
+
+        var (paused, pausedNow) = PttAvmPartialVariantPolicy.AfterInconclusive(twice, now);
+        Assert.True(pausedNow);
+        Assert.Equal((0, now.AddHours(24), (DateTimeOffset?)null), (paused.Inconclusive, paused.PausedUntil!.Value, paused.PausedAt));
+        Assert.False(PttAvmPartialVariantPolicy.PartialAllowed(paused, now.AddHours(23)));
+        Assert.True(PttAvmPartialVariantPolicy.PartialAllowed(paused, now.AddHours(24)));
+        Assert.Equal(paused, PttAvmPartialVariantState.Parse(paused.ToJson()));
+    }
+
+    // Live (SLR005LD, 3 Dec 2026 19:05Z): a product with variants answers KDVli 0 with KDVsiz and KDVOran set, and its records
+    // are its colour and size values (VariantId, Limit, PriceDifference 0, Quantity 0), not its combinations.
+    private static PttAvmProductStockRead Live(decimal? quantity = 15m, decimal? withoutVat = 100m, decimal? vatRate = 20m, string[]? keys = null, decimal limit = 5m, decimal difference = 0m) =>
+        new(quantity, null, (keys ?? ["SLR/1", "SLR/2", "SLR/3"]).Select(key => new PttAvmVariantRecordRead(key, key == "SLR/2" ? difference : 0m, 0m, key == "SLR/2" ? limit : 5m)).ToList(), withoutVat, vatRate);
+
+    [Fact]
+    public void ALiveReadWithoutKdvli_IsCompleteOnKdvsizAndKdvOran()
+    {
+        Assert.True(PttAvmPartialVariantPolicy.Complete(Live()));
+        Assert.Equal(PttAvmReadFallbackReasons.PriceMissingOrZero, PttAvmPartialVariantPolicy.IncompleteReason(Live(withoutVat: null)));
+        Assert.Equal(PttAvmReadFallbackReasons.PriceMissingOrZero, PttAvmPartialVariantPolicy.IncompleteReason(Live(withoutVat: 0m)));
+        Assert.Equal(PttAvmReadFallbackReasons.PriceMissingOrZero, PttAvmPartialVariantPolicy.IncompleteReason(Live(vatRate: null)));
+    }
+
+    [Fact]
+    public void ALiveRead_IsJudgedOnKdvsizKdvOranAndEachValueRecord()
+    {
+        var product = new PttAvmPartialProduct("SLR", [Guid.NewGuid()], SentQuantity: 4, FamilyQuantity: 14, PreviousFamilyQuantity: 15, SentCodes: ["SLR01"]);
+
+        Assert.Equal(PttAvmPartialVerdict.Verified, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m)).Verdict);
+        // The zeroing signature is still the only unsafe stock result; any other miss proves nothing.
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(4m)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(10m)).Verdict);
+        // No price was sent: the price without VAT, the VAT rate, each record's difference and limit stay as they were.
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m, withoutVat: 90m)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m, vatRate: 10m)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m, difference: 5m)).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m, limit: 0m)).Verdict);
+        // A value record gone is unsafe; one more record after the send leaves the two reads unequal: nothing proven.
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m, keys: ["SLR/1", "SLR/2"])).Verdict);
+        Assert.Equal(PttAvmPartialVerdict.Inconclusive, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m, keys: ["SLR/1", "SLR/2", "SLR/3", "SLR/4"])).Verdict);
+        // A price without VAT the read after the send lacks cannot be compared: unknown, never verified.
+        Assert.Equal(PttAvmPartialVerdict.Unreadable, PttAvmPartialVariantPolicy.Judge(product, Live(15m), Live(14m) with { PriceWithVat = 120m, PriceWithoutVat = null }).Verdict);
+        // KDVli is compared as before whenever either read gives one.
+        Assert.Equal(PttAvmPartialVerdict.Unsafe, PttAvmPartialVariantPolicy.Judge(product, Live(15m) with { PriceWithVat = 120m }, Live(14m) with { PriceWithVat = 110m }).Verdict);
+    }
+
+    [Fact]
+    public void TheAdapterRead_TakesKdvsizKdvOranAndTheRecordLimitFromTheLiveShape()
+    {
+        var row = XElement.Parse("<StokKontrolDetay><Barkod>SLR</Barkod><KDVOran>10</KDVOran><KDVli>0</KDVli><KDVsiz>681.82</KDVsiz><Miktar>15</Miktar><VariantListesi/></StokKontrolDetay>");
+        XElement[] entries = [XElement.Parse("<Variant><Limit>3</Limit><PriceDifference>0</PriceDifference><Quantity>0</Quantity><VariantId>7</VariantId><VariantName>Siyah</VariantName></Variant>")];
+
+        var read = PttAvmHttpClient.ProductStockRead("SLR", row, entries);
+
+        Assert.Equal((15m, (decimal?)null, 681.82m, 10m), (read.Quantity!.Value, read.PriceWithVat, read.PriceWithoutVat!.Value, read.VatRate!.Value));
+        Assert.Equal(new PttAvmVariantRecordRead("SLR/7", 0m, 0m, 3m), Assert.Single(read.Variants));
+        Assert.True(PttAvmPartialVariantPolicy.Complete(read));
     }
 
     // Second diagnosis (3 Dec 2026): the shape of the answer, field names and how each was answered, never a value.
