@@ -6,6 +6,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // next job run by the same processor. ProcessAsync now starts every run with a new context.
 internal sealed class JobRunContext
 {
+    // A reconciliation tier's own cursor (ReconciliationTierPolicy.TierResource): the run's telemetry is written to it as
+    // well as to the flow's shared cursor. Null for every other job.
+    public string? TierResource;
     public int RequestCount;
     public int ReceivedCount;
     public int ChangedCount;

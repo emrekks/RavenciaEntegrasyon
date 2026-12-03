@@ -605,6 +605,18 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         return ServiceResult<IReadOnlyList<CapabilityView>>.Ok(rows);
     }
 
+    // The cursor a policy row is judged by. A reconciliation tier reads its own cursor (ReconciliationTierPolicy) once its
+    // first run after the split wrote one; until then, and for every other flow, the cursor its job writes.
+    internal static SyncCursor? PolicyCursor(string resourceType, IReadOnlyCollection<SyncCursor> cursors)
+    {
+        if (ReconciliationTierPolicy.IsTierPolicy(resourceType)
+            && cursors.FirstOrDefault(candidate => candidate.ResourceType == resourceType.Trim().ToUpperInvariant()) is { } tier)
+            return tier;
+        var cursorResourceType = MarketplaceSyncPolicyRules.CursorResourceType(resourceType);
+        return cursors.FirstOrDefault(candidate => candidate.ResourceType == cursorResourceType)
+            ?? cursors.FirstOrDefault(candidate => candidate.ResourceType == resourceType);
+    }
+
     public async Task<ServiceResult<IReadOnlyList<SyncPolicyView>>> SyncPoliciesAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
@@ -646,9 +658,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var retiredStockOn = policies.Any(x => x.Enabled && ScheduledJobProducer.IsRetiredStockPolicy(x.ResourceType));
         var rows = policies.Select(x =>
         {
-            var cursorResourceType = MarketplaceSyncPolicyRules.CursorResourceType(x.ResourceType);
-            var cursor = cursors.FirstOrDefault(candidate => candidate.ResourceType == cursorResourceType)
-                ?? cursors.FirstOrDefault(candidate => candidate.ResourceType == x.ResourceType);
+            var cursor = PolicyCursor(x.ResourceType, cursors);
             // The interval the scheduler keeps this pass, worked out as ScheduledJobProducer does.
             var cadence = CadenceView(x, connection.PlatformCode, connection.Environment, inputs, now);
             // Health keeps judging by the interval without the test-environment floor, as it did before.

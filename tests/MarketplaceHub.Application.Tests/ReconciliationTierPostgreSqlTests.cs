@@ -1,0 +1,158 @@
+using System.Text.Json;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// The order and return reconciliation tiers (short: the last day; daily: the last 90 days) on a real database: each tier
+// keeps its own record beside the shared cursor. Invented order and claim numbers only.
+[Collection("postgres-integration")]
+public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+{
+    private static readonly DateTimeOffset Start = new(2026, 11, 20, 9, 0, 0, TimeSpan.Zero);
+
+    [PostgreSqlFact]
+    public async Task EachTierKeepsItsOwnSuccessAndFailure()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        var ports = new FakePorts();
+
+        var daily = await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, Payload(connectionId, "DAILY", 90), ports, clock);
+        Assert.True(daily.Succeeded);
+        clock.Advance(TimeSpan.FromHours(1));
+        ports.FailOrderPolls = true;
+        var failing = await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, Payload(connectionId, "SHORT", 1), ports, clock);
+        Assert.False(failing.Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var cursors = await check.SyncCursors.AsNoTracking().Where(x => x.TenantId == tenantId).ToDictionaryAsync(x => x.ResourceType);
+        // The daily tier's own record holds its success, untouched by the short tier's failure.
+        Assert.Equal(Start, cursors["ORDER_RECONCILE_DAILY"].LastSuccessAt);
+        Assert.Equal(0, cursors["ORDER_RECONCILE_DAILY"].ConsecutiveFailureCount);
+        Assert.Null(cursors["ORDER_RECONCILE_DAILY"].LastError);
+        // The short tier's record holds its own failure and has never succeeded.
+        Assert.Null(cursors["ORDER_RECONCILE_SHORT"].LastSuccessAt);
+        Assert.Equal(1, cursors["ORDER_RECONCILE_SHORT"].ConsecutiveFailureCount);
+        Assert.Equal("FAKE_UNAVAILABLE", cursors["ORDER_RECONCILE_SHORT"].LastError);
+        // The shared cursor keeps working as before (its last job failed).
+        Assert.Equal(1, cursors["ORDER_RECONCILIATION"].ConsecutiveFailureCount);
+        Assert.Equal(Start, cursors["ORDER_RECONCILIATION"].LastSuccessAt);
+        // The tier rows are judged by their own cursors.
+        Assert.Same(cursors["ORDER_RECONCILE_DAILY"], MarketplaceConnectionService.PolicyCursor("ORDER_RECONCILE_DAILY", cursors.Values));
+        Assert.Same(cursors["ORDER_RECONCILE_SHORT"], MarketplaceConnectionService.PolicyCursor("ORDER_RECONCILE_SHORT", cursors.Values));
+    }
+
+    [PostgreSqlFact]
+    public async Task AReturnTierRecordsItsOwnRun()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        var result = await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, Payload(connectionId, "SHORT", 1), new FakePorts(), clock);
+        Assert.True(result.Succeeded);
+        await using var check = fixture.CreateContext();
+        var resources = await check.SyncCursors.AsNoTracking().Where(x => x.TenantId == tenantId && x.LastSuccessAt != null).Select(x => x.ResourceType).ToListAsync();
+        Assert.Contains("RETURN_RECONCILIATION", resources);
+        Assert.Contains("RETURN_RECONCILE_SHORT", resources);
+        Assert.DoesNotContain("RETURN_RECONCILE_DAILY", resources);
+    }
+
+    internal static string Payload(Guid connectionId, string tier, int lookbackDays, int? maxLookbackDays = null) =>
+        maxLookbackDays is { } max
+            ? JsonSerializer.Serialize(new { connectionId, tier, lookbackDays, maxLookbackDays = max, batchSize = 25 })
+            : JsonSerializer.Serialize(new { connectionId, tier, lookbackDays, batchSize = 25 });
+
+    internal async Task<JobExecutionResult> RunAsync(Guid tenantId, Guid connectionId, string jobType, string payload, FakePorts ports, TimeProvider clock, Guid? jobId = null)
+    {
+        await using var db = fixture.CreateContext();
+        var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, ports, ports, ports, ports, null!, null!, new ConfigurationBuilder().Build(), clock);
+        return await processor.ProcessAsync(tenantId, connectionId, jobType, payload, $"tier-test-{Guid.NewGuid():N}", CancellationToken.None, jobId);
+    }
+
+    internal async Task<(Guid TenantId, Guid ConnectionId)> SeedAsync(string platform)
+    {
+        var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"tier-{Guid.NewGuid():N}"[..30], DisplayName = "reconcile tiers", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = Start, UpdatedAt = Start, Version = 1 };
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = platform, Environment = "PRODUCTION", DisplayName = platform, ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}" };
+        await using var seed = fixture.CreateContext();
+        seed.Tenants.Add(tenant);
+        seed.PlatformConnections.Add(connection);
+        await seed.SaveChangesAsync();
+        return (tenant.Id, connection.Id);
+    }
+
+    internal sealed class FixedClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset now = start;
+        public void Advance(TimeSpan by) => now += by;
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    // Order and return pages: the first page of each read answers the configured records (once), every read ends there.
+    // Every window asked is recorded.
+    internal sealed class FakePorts : IOrderPort, IOrderPackageReadPort, IReturnPort, IHepsiburadaInvoiceStatusPort
+    {
+        public bool FailOrderPolls { get; set; }
+        public bool FailReturnPolls { get; set; }
+        public List<RemoteOrder> Orders { get; } = [];
+        public List<RemoteReturnClaim> Claims { get; } = [];
+        public List<OrderPollWindow> OrderWindows { get; } = [];
+        public List<ReturnPollWindow> ReturnWindows { get; } = [];
+        public Dictionary<string, RemoteOrder> OrdersById { get; } = new(StringComparer.Ordinal);
+
+        private static AdapterError Unavailable => new(AdapterErrorClass.TransientNetwork, "FAKE_UNAVAILABLE", "fake: not reachable", 503, null, null);
+
+        public Task<AdapterResult<AdapterPageResult<RemoteOrder>>> PollAsync(AdapterContext context, OrderPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
+        {
+            OrderWindows.Add(window);
+            if (FailOrderPolls) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteOrder>>.Failure(Unavailable));
+            var items = Orders.Where(order => order.LastModifiedAt >= window.ModifiedAfter && order.LastModifiedAt <= window.ModifiedBefore).ToList();
+            return Task.FromResult(AdapterResult<AdapterPageResult<RemoteOrder>>.Success(new(items, null, false)));
+        }
+
+        public Task<AdapterResult<AdapterPageResult<RemoteReturnClaim>>> PollAsync(AdapterContext context, ReturnPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
+        {
+            ReturnWindows.Add(window);
+            if (FailReturnPolls) return Task.FromResult(AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Failure(Unavailable));
+            var items = ReturnWindows.Count == 1 ? Claims.ToList() : [];
+            return Task.FromResult(AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Success(new(items, null, false)));
+        }
+
+        public Task<AdapterResult<AdapterPageResult<RemoteOrderPackage>>> PollPackagesAsync(AdapterContext context, PackagePollWindow window, AdapterPageRequest page, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteOrderPackage>>.Success(new([], null, false)));
+
+        public Task<AdapterResult<AdapterPageResult<RemoteCancelledOrderLine>>> ListCancelledOrderLinesAsync(AdapterContext context, DateTimeOffset since, DateTimeOffset until, AdapterPageRequest page, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteCancelledOrderLine>>.Success(new([], null, false)));
+
+        public Task<AdapterResult<AdapterPageResult<RemoteMissingInvoicePackage>>> ListMissingInvoicePackagesAsync(AdapterContext context, AdapterPageRequest page, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<AdapterPageResult<RemoteMissingInvoicePackage>>.Success(new([], null, false)));
+
+        private Task<AdapterResult<RemoteOrder>> Get(string externalOrderId) => Task.FromResult(OrdersById.TryGetValue(externalOrderId, out var order)
+            ? AdapterResult<RemoteOrder>.Success(order)
+            : AdapterResult<RemoteOrder>.Failure(new(AdapterErrorClass.NotFound, "FAKE_NOT_FOUND", "fake: not found", 404, null, null)));
+
+        public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, CancellationToken cancellationToken) => Get(externalOrderId);
+        public Task<AdapterResult<RemoteOrder>> GetAsync(AdapterContext context, string externalOrderId, OrderLookupHint? hint, CancellationToken cancellationToken) => Get(externalOrderId);
+
+        public Task<AdapterResult<RemoteOrderPackage>> GetShipmentPackageAsync(AdapterContext context, string externalPackageId, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<RemoteOrderPackage>.Failure(new(AdapterErrorClass.NotFound, "FAKE_NOT_FOUND", "fake: not found", 404, null, null)));
+        public Task<AdapterResult<IReadOnlyList<RemoteOrder>>> GetShipmentPackagesAsync(AdapterContext context, IReadOnlyList<string> externalPackageIds, OrderLookupHint? hint, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<IReadOnlyList<RemoteOrder>>.Failure(new(AdapterErrorClass.NotFound, "FAKE_NOT_FOUND", "fake: not found", 404, null, null)));
+        public Task<AdapterResult<PackageTrackingStatusSnapshot>> GetPackageTrackingInfoAsync(AdapterContext context, string packageNumber, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<PackageTrackingStatusSnapshot>.Failure(new(AdapterErrorClass.NotFound, "FAKE_NOT_FOUND", "fake: not found", 404, null, null)));
+        Task<AdapterResult<RemoteReturnClaim>> IReturnPort.GetAsync(AdapterContext context, string externalReturnId, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<RemoteReturnClaim>.Failure(new(AdapterErrorClass.NotFound, "FAKE_NOT_FOUND", "fake: not found", 404, null, null)));
+
+        public Task<AdapterResult<PackageActionResult>> ExecutePackageActionAsync(AdapterContext context, PackageActionCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<IReadOnlyList<RemoteCargoCompany>>> GetChangeableCargoCompaniesAsync(AdapterContext context, string externalPackageId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<IReadOnlyList<RemotePackageableLine>>> GetPackageableLineItemsAsync(AdapterContext context, string externalLineItemId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<CreateOrderPackageResult>> CreateOrderPackageAsync(AdapterContext context, CreateOrderPackageCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<bool>> CreateCommonLabelAsync(AdapterContext context, CommonLabelRequest request, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<CommonLabelDocument>> GetCommonLabelAsync(AdapterContext context, string cargoTrackingNumber, CancellationToken cancellationToken, string format = "ZPL") => throw new NotSupportedException();
+        public Task<AdapterResult<StageTestOrderResult>> CreateStageTestOrderAsync(AdapterContext context, string barcode, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<ReturnActionResult>> ExecuteAsync(AdapterContext context, ReturnActionCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<IReadOnlyList<ReturnIssueReason>>> IssueReasonsAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+}

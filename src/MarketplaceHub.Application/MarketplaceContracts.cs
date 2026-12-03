@@ -354,6 +354,52 @@ public static class MarketplaceSyncPolicyRules
         or MarketplaceExternalWritePolicies.Manual;
 }
 
+// The order and return reconciliations run in tiers (short: the last day, hourly; daily: the last 90 days). Their jobs
+// share one telemetry cursor (ORDER_RECONCILIATION / RETURN_RECONCILIATION, CursorResourceType), so each tier also keeps
+// a cursor of its own, named after its policy (ORDER_RECONCILE_SHORT, ...): its own last success, failure streak and last
+// error, so a daily tier that fails or never runs is not shown current by the short tier's successes (scan 4 Dec 2026,
+// B1). The scheduler names the tier in the payload; a job queued before that is told by its window.
+public static class ReconciliationTierPolicy
+{
+    public const string Short = "SHORT";
+    public const string Medium = "MEDIUM";
+    public const string Daily = "DAILY";
+
+    public static string? Tier(string? payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson)) return null;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+            if (root.TryGetProperty("tier", out var tier) && tier.ValueKind == System.Text.Json.JsonValueKind.String)
+                return tier.GetString()?.Trim().ToUpperInvariant() is (Short or Medium or Daily) and var named ? named : null;
+            // A job queued before the tier was named: the windows the scheduler gave each tier (1, 3 and 90 days).
+            if (root.TryGetProperty("lookbackDays", out var days) && days.TryGetInt32(out var lookback))
+                return lookback <= 1 ? Short : lookback >= 30 ? Daily : Medium;
+            return null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    // The tier's own cursor for a reconciliation job; null for any other job or a payload that names no tier.
+    public static string? TierResource(string jobType, string? payloadJson)
+    {
+        var flow = jobType switch
+        {
+            MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation => "ORDER",
+            MarketplaceJobTypes.ReturnReconciliation => "RETURN",
+            _ => null
+        };
+        return flow is null || Tier(payloadJson) is not { } tier ? null : $"{flow}_RECONCILE_{tier}";
+    }
+
+    public static bool IsTierPolicy(string? resourceType) => resourceType?.Trim().ToUpperInvariant() is
+        "ORDER_RECONCILE_SHORT" or "ORDER_RECONCILE_MEDIUM" or "ORDER_RECONCILE_DAILY"
+        or "RETURN_RECONCILE_SHORT" or "RETURN_RECONCILE_MEDIUM" or "RETURN_RECONCILE_DAILY";
+}
+
 public static class MarketplaceExternalWritePolicies
 {
     public const string Price = "PRICE_WRITE";
