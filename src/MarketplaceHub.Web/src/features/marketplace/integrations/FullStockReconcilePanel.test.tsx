@@ -15,7 +15,7 @@ const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan
 const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null })
 const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null }]
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown, failResumePreview: false }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -29,6 +29,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.endsWith('/end')) return { ...(state.run as object), status: 'CANCELLED' }
     if (path.endsWith('/send-missing')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/missing-preview')) return { preview: { ...preview, toSend: 500, confirmText: 'Gönder: 500 teklif, 120 tanesi 0 stok', connections: [{ ...summary, toSend: 500 }] }, priceMode: 'STOCK', scheduledOrigin: false, heldPrices: 0, previouslyRefused: 500, refusals: [{ reason: 'HEPSIBURADA_INVENTORY_UPLOAD_REFUSED', count: 500 }] }
+    if (path.endsWith('/resume-preview') && state.failResumePreview) throw new Error('Özet alınamadı.')
     if (path.endsWith('/resume-preview')) return { ...preview, toSend: 2140, confirmText: 'Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor', connections: [{ ...summary, toSend: 2140, priceChanges: 40 }] }
     throw new Error(`Test API fixture does not handle ${path}`)
   }
@@ -113,6 +114,7 @@ describe('FullStockReconcilePanel', () => {
   beforeEach(() => {
     state.calls.length = 0
     state.run = null
+    state.failResumePreview = false
     container = document.createElement('div')
     document.body.appendChild(container)
   })
@@ -185,6 +187,8 @@ describe('FullStockReconcilePanel', () => {
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
     expect(state.calls.some(call => call.path.endsWith('/resume'))).toBe(false)
     expect(document.body.textContent).toContain('Kalan 2.140 teklifin panel stoğu ve geçerli fiyatı gönderilecek')
+    // Until the server's summary is in, the window's Devam Et cannot be pressed.
+    expect([...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!.disabled).toBe(true)
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     // Devam Et shows the server's summary of what is left, prices included.
     expect(document.body.textContent).toContain('Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor')
@@ -196,6 +200,18 @@ describe('FullStockReconcilePanel', () => {
   })
 
   // Scan of 1 Dec 2026 (O-6): a paused run has no Durdur; Çalışmayı Bitir ends it after saying what stays unsent.
+  it('keeps Devam Et shut while the summary of what is left fails', async () => {
+    state.failResumePreview = true
+    state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
+    await render()
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!
+    expect(confirm.disabled).toBe(true)
+    await act(async () => { confirm.click() })
+    expect(state.calls.some(call => call.path.endsWith('/resume'))).toBe(false)
+  })
+
   it('ends a paused run only after Çalışmayı Bitir says what stays unsent, and offers no Durdur', async () => {
     state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: 'Sizin tarafınızdan durduruldu.', createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()

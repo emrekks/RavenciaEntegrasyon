@@ -1,0 +1,195 @@
+// The layout check (plan "Görsel ve düzen denetimi", stage A2): opens each screen of layout-scenarios.mjs against the
+// mocked API at every width and theme, waits until it is still, measures it once with the rules of layout-rules.mjs and
+// reports every finding as one line that says the measurement. On a finding it writes, under tests/visual/.out/layout/,
+// a cut-out picture of the element framed in magenta, a full-page picture, report.json and report.md.
+//   npm run test:layout                                   build, self-test, every screen × 1440/1085/375 × dark/light
+//   npm run test:layout -- --only orders,returns --widths 1085 --themes dark --no-build
+// Exit code 1 when a finding is not in layout-allow.mjs or the self-test fails (CI runs it in report-only mode for now).
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { relative, resolve } from 'node:path'
+import { chromium } from '@playwright/test'
+import { chromiumExecutable } from './browser.mjs'
+import { startStaticServer } from './server.mjs'
+import { installApiMock } from './api-mock.mjs'
+import { frozenNow } from './scenarios.mjs'
+import { auditConfig, auditLayout, ruleNames, PHONE_MAX_WIDTH } from './layout-rules.mjs'
+import { layoutScenarios, layoutThemes, layoutWidths } from './layout-scenarios.mjs'
+import { layoutAllow } from './layout-allow.mjs'
+import { judgeSelfTest, selfTestHtml } from './layout-selftest.mjs'
+
+const argv = process.argv.slice(2)
+const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
+const flag = name => argv.includes(`--${name}`)
+const root = resolve(import.meta.dirname, '../..')
+const outDir = resolve(import.meta.dirname, '.out/layout')
+const only = option('only')?.split(',')
+const widths = (option('widths') ?? layoutWidths.join(',')).split(',').map(Number)
+const themes = (option('themes') ?? layoutThemes.join(',')).split(',')
+const workers = Number(option('workers') ?? 4)
+const cropsPerRun = 6
+const started = Date.now()
+
+if (only) for (const name of only) if (!layoutScenarios.some(scenario => scenario.name === name)) { console.error(`Bilinmeyen ekran: ${name} (${layoutScenarios.map(s => s.name).join(', ')})`); process.exit(2) }
+for (const theme of themes) if (!layoutThemes.includes(theme)) { console.error(`Bilinmeyen tema: ${theme}`); process.exit(2) }
+if (!flag('no-build')) {
+  const build = spawnSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' })
+  if (build.status !== 0) process.exit(build.status ?? 1)
+}
+rmSync(outDir, { recursive: true, force: true })
+mkdirSync(outDir, { recursive: true })
+
+const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
+
+async function openPage({ path, width, theme, ready = [] }) {
+  const phone = width <= PHONE_MAX_WIDTH
+  const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', ...(phone ? { hasTouch: true, isMobile: true } : {}) })
+  await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
+  const page = await context.newPage()
+  await page.clock.setFixedTime(frozenNow)
+  const unhandled = new Set()
+  await installApiMock(page, { unhandled })
+  await page.addInitScript(value => { try { localStorage.setItem('ravencia.visualTheme', value) } catch { /* no storage */ } }, theme)
+  const problems = []
+  page.on('pageerror', error => problems.push(`sayfa hatası: ${error.message.split('\n')[0]}`))
+  page.on('console', message => { if (message.type() === 'error' && !/Failed to load resource|net::ERR|negotiation|Failed to start the connection/.test(message.text())) problems.push(`konsol hatası: ${message.text().split('\n')[0]}`) })
+  try {
+    await page.goto(server.origin + path)
+    await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
+    await page.locator(`html[data-theme="${theme}"]`).waitFor({ timeout: 5000 }).catch(() => problems.push(`tema ${theme} uygulanmadı`))
+    for (const selector of ready) await page.locator(selector).first().waitFor({ timeout: 10000 }).catch(() => problems.push(`hazır değil: ${selector} görünmedi`))
+    await page.waitForLoadState('networkidle').catch(() => undefined)
+    await page.waitForFunction(() => !document.querySelector('[data-deferred], [aria-busy="true"]'), null, { timeout: 10000 }).catch(() => problems.push('bekleyen blok ([data-deferred]/[aria-busy]) 10 sn içinde bitmedi'))
+    await settle(page)
+    if (await page.locator('.rv-state.is-error, [role="alert"].rv-state').count()) problems.push(`hata ekranı: ${(await page.locator('.rv-state.is-error, [role="alert"].rv-state').first().innerText()).replace(/\s+/g, ' ').slice(0, 120)}`)
+    if (!(await page.locator('.app-shell main').first().innerText()).trim()) problems.push('boş sayfa')
+  } catch (error) { problems.push(`açılmadı: ${String(error.message).split('\n')[0]}`) }
+  return { context, page, problems, unhandled }
+}
+
+// Fonts loaded and two frames drawn since the last change: the layout the user sees.
+const settle = page => page.evaluate(async () => { await document.fonts.ready; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))) })
+
+const slug = text => text.replace(/[^a-z0-9-]+/gi, '-')
+async function pictures(page, run, findings) {
+  const base = `${slug(run.screen)}-${run.width}-${run.theme}`
+  const full = `${base}-full.png`
+  await page.screenshot({ path: resolve(outDir, full), fullPage: true }).catch(() => undefined)
+  run.fullPicture = full
+  const perRule = {}
+  for (const finding of findings) {
+    perRule[finding.rule] = (perRule[finding.rule] ?? 0) + 1
+    finding.picture = full
+    if (!finding.mark || findings.indexOf(finding) >= cropsPerRun) continue
+    const name = `${base}-${finding.rule}-${perRule[finding.rule]}.png`
+    const box = await page.evaluate(({ mark, label }) => {
+      const el = document.querySelector(`[data-layout-mark~="${mark}"]`)
+      if (!el) return null
+      el.scrollIntoView({ block: 'center', inline: 'center' })
+      const r = el.getBoundingClientRect()
+      const frame = document.createElement('div')
+      frame.dataset.layoutFrame = ''
+      frame.style.cssText = `position:fixed;z-index:2147483647;pointer-events:none;left:${r.left - 2}px;top:${r.top - 2}px;width:${r.width + 4}px;height:${r.height + 4}px;outline:2px solid magenta;`
+      const tag = document.createElement('div')
+      tag.dataset.layoutFrame = ''
+      tag.textContent = label
+      tag.style.cssText = `position:fixed;z-index:2147483647;pointer-events:none;left:${Math.max(0, r.left)}px;top:${r.bottom + 4}px;max-width:${Math.max(240, r.width)}px;padding:2px 6px;font:600 11px/1.3 system-ui,sans-serif;color:#fff;background:magenta;border-radius:4px;`
+      document.body.append(frame, tag)
+      return { x: r.left, y: r.top, width: r.width, height: r.height + 40 }
+    }, { mark: finding.mark, label: `${finding.rule} ${finding.msg}` })
+    if (!box) continue
+    const viewport = page.viewportSize()
+    const x = Math.max(0, Math.floor(box.x - 80))
+    const y = Math.max(0, Math.floor(box.y - 80))
+    const clip = { x, y, width: Math.max(1, Math.min(viewport.width, Math.ceil(box.x + box.width + 80)) - x), height: Math.max(1, Math.min(viewport.height, Math.ceil(box.y + box.height + 80)) - y) }
+    await page.screenshot({ path: resolve(outDir, name), clip }).then(() => { finding.picture = name }).catch(() => undefined)
+    await page.evaluate(() => { for (const el of document.querySelectorAll('[data-layout-frame]')) el.remove() })
+  }
+}
+
+async function selfTest() {
+  const located = [...await selfTestPage(1440, html => {
+    document.querySelector('.app-shell main section.content')?.insertAdjacentHTML('afterbegin', html.main)
+    document.body.insertAdjacentHTML('beforeend', html.layer)
+  }), ...await selfTestPage(375, html => document.querySelector('.app-shell main section.content')?.insertAdjacentHTML('afterbegin', html.phone))]
+  const failures = judgeSelfTest(located)
+  if (flag('verbose')) for (const finding of located) console.log(`öz-test bulgusu ${finding.case ?? '-'} ${finding.rule} ${finding.el}: ${finding.msg}`)
+  if (failures.length) failures.push(...located.map(finding => `  (öz-test bulgusu) ${finding.case ?? '-'} ${finding.rule} ${finding.el}: ${finding.msg}`))
+  return failures
+}
+
+// One page with the self-test fixtures injected (inject runs inside the page with selfTestHtml); its located findings.
+async function selfTestPage(width, inject) {
+  const { context, page, problems } = await openPage({ path: '/orders', width, theme: 'dark', ready: ['.rr-metrics > *'] })
+  try {
+    if (problems.length) return [{ rule: 'K13', case: null, el: null, msg: `öz-test sayfası (${width} px) açılmadı: ${problems.join(' | ')}` }]
+    await page.evaluate(inject, selfTestHtml)
+    await settle(page)
+    const findings = await page.evaluate(auditLayout, auditConfig({ scope: '.lt-fixture' }))
+    const located = await page.evaluate(list => list.map(finding => ({ ...finding, case: finding.mark ? document.querySelector(`[data-layout-mark~="${finding.mark}"]`)?.closest('[data-case]')?.dataset.case ?? null : null })), findings)
+    if (judgeSelfTest(located).length) await page.screenshot({ path: resolve(outDir, `self-test-${width}.png`), fullPage: true }).catch(() => undefined)
+    return located
+  } finally { await context.close() }
+}
+
+const runs = []
+const queue = layoutScenarios
+  .filter(scenario => !only || only.includes(scenario.name))
+  .flatMap(scenario => (scenario.widths ?? widths).filter(width => widths.includes(width)).flatMap(width => themes.map(theme => ({ scenario, width, theme }))))
+
+async function measure({ scenario, width, theme }) {
+  const run = { screen: scenario.name, path: scenario.path, width, theme, findings: [] }
+  const { context, page, problems, unhandled } = await openPage({ path: scenario.path, width, theme, ready: scenario.ready })
+  try {
+    for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
+    const allow = layoutAllow.filter(entry => entry.screen === scenario.name && (entry.width === undefined || entry.width === width) && (entry.theme === undefined || entry.theme === theme))
+    const measured = await page.evaluate(auditLayout, auditConfig({ expect: scenario.expect, equalRows: scenario.equalRows, allow }))
+    // The same measurement on many alike elements (every row's thumbnail) is one finding with a count.
+    const alike = new Map()
+    for (const finding of measured) {
+      const key = `${finding.rule}|${finding.allowed}|${finding.el?.split(' ')[0]}|${finding.msg}`
+      if (alike.has(key)) alike.get(key).count += 1
+      else alike.set(key, { ...finding, count: 1 })
+    }
+    run.findings = [...[...new Set(problems)].map(msg => ({ rule: 'K13', el: null, mark: null, msg, allowed: null, count: 1 })), ...alike.values()]
+    for (const finding of run.findings) if (finding.allowed !== null) finding.approved = allow[finding.allowed].approved
+    const open = run.findings.filter(finding => finding.allowed === null)
+    if (open.length) await pictures(page, run, open)
+  } catch (error) {
+    run.findings.push({ rule: 'K13', el: null, mark: null, msg: `ölçülemedi: ${String(error.message).split('\n')[0]}`, allowed: null })
+  } finally { await context.close() }
+  return run
+}
+
+let selfTestFailures = []
+try {
+  selfTestFailures = flag('no-self-test') ? [] : await selfTest()
+  await Promise.all(Array.from({ length: workers }, async () => { for (let job = queue.shift(); job; job = queue.shift()) runs.push(await measure(job)) }))
+} finally { await browser.close(); await server.close() }
+
+const order = new Map(layoutScenarios.map((scenario, index) => [scenario.name, index]))
+runs.sort((a, b) => order.get(a.screen) - order.get(b.screen) || b.width - a.width || a.theme.localeCompare(b.theme))
+const open = runs.flatMap(run => run.findings.filter(finding => finding.allowed === null).map(finding => ({ ...finding, screen: run.screen, width: run.width, theme: run.theme })))
+const allowed = runs.reduce((sum, run) => sum + run.findings.filter(finding => finding.allowed !== null).length, 0)
+const byRule = Object.fromEntries(Object.keys(ruleNames).map(rule => [rule, open.filter(finding => finding.rule === rule).length]).filter(([, count]) => count))
+const seconds = ((Date.now() - started) / 1000).toFixed(1)
+const out = file => relative(root, resolve(outDir, file)).replace(/\\/g, '/')
+
+for (const line of selfTestFailures) console.log(line.startsWith('  ') ? line : `ÖZ-TEST ${line}`)
+for (const f of open) console.log(`${f.screen}@${f.width} ${f.theme} ${f.rule} ${ruleNames[f.rule]}  ${f.el ? `${f.el}: ` : ''}${f.msg}${f.count > 1 ? ` (×${f.count})` : ''}${f.picture ? `  → ${out(f.picture)}` : ''}`)
+
+writeFileSync(resolve(outDir, 'report.json'), `${JSON.stringify({ seconds: Number(seconds), selfTest: { passed: !selfTestFailures.length, failures: selfTestFailures }, totals: { open: open.length, allowed, byRule }, runs }, null, 2)}\n`)
+const cell = text => String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
+writeFileSync(resolve(outDir, 'report.md'), [
+  '# Düzen denetimi', '',
+  `${runs.length} çekim, ${seconds} sn. Açık bulgu: ${open.length}${allowed ? `, izinli: ${allowed}` : ''}. Öz-test: ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'}.`, '',
+  ...(Object.keys(byRule).length ? ['| Kural | Bulgu |', '|---|---|', ...Object.entries(byRule).map(([rule, count]) => `| ${rule} ${ruleNames[rule]} | ${count} |`), ''] : []),
+  ...(selfTestFailures.length ? ['## Öz-test', '', ...selfTestFailures.map(line => `- ${cell(line.trim())}`), ''] : []),
+  ...(open.length ? ['## Bulgular', '', '| Ekran | Genişlik | Tema | Kural | Öğe | Ölçü | Görüntü |', '|---|---|---|---|---|---|---|',
+    ...open.map(f => `| ${f.screen} | ${f.width} | ${f.theme} | ${f.rule} | ${cell(f.el)} | ${cell(f.msg)}${f.count > 1 ? ` (×${f.count})` : ''} | ${f.picture ? `[${f.picture}](${f.picture})` : ''} |`)] : []),
+  '',
+].join('\n'))
+
+console.log(`düzen: ${runs.length} çekim, ${seconds} sn; açık bulgu ${open.length}${Object.keys(byRule).length ? ` (${Object.entries(byRule).map(([rule, count]) => `${rule} ${count}`).join(', ')})` : ''}${allowed ? `, izinli ${allowed}` : ''}; öz-test ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'} → ${out('report.md')}`)
+process.exitCode = open.length || selfTestFailures.length ? 1 : 0

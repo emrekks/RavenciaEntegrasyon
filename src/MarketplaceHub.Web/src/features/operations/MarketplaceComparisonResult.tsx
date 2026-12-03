@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
 import { queryKeys } from '../../shared/api/query-keys'
@@ -54,12 +54,27 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
   const chosenRows = Object.values(chosen)
   const resendIds = resendProductIds(chosenRows)
   const [cancelError, setCancelError] = useState('')
+  // Durdur locks at the first press (until the run list says the stop was asked for); one key per run, so a second
+  // request is the same stop on the server.
+  const [cancelling, setCancelling] = useState(false)
+  const cancelSent = useRef(false)
+  const stopping = run.cancelRequested || cancelling
   async function cancel() {
+    if (stopping || cancelSent.current) return
+    cancelSent.current = true
+    setCancelling(true)
     setCancelError('')
     try {
-      await hubApi(`/marketplace-comparisons/${run.id}/cancel`, { method: 'POST' })
+      await hubApi(`/marketplace-comparisons/${run.id}/cancel`, { method: 'POST', headers: { 'Idempotency-Key': `cancel-comparison:${run.id}` } })
+      const message = `${name} karşılaştırması durduruluyor; durum birkaç saniye içinde güncellenir.`
+      appendNotification({ operation: 'Pazaryeri Karşılaştırması', title: 'Durdurma İstendi', message, kind: 'info' })
+      toastStack.show({ kind: 'info', title: 'Durdurma İstendi', message, durationMs: 4000 })
       await queryClient.invalidateQueries({ queryKey: queryKeys.marketplaceComparison('runs') })
-    } catch (reason) { setCancelError(reason instanceof Error ? reason.message : 'Karşılaştırma durdurulamadı.') }
+    } catch (reason) {
+      cancelSent.current = false
+      setCancelling(false)
+      setCancelError(reason instanceof Error ? reason.message : 'Karşılaştırma durdurulamadı.')
+    }
   }
   const toggle = (key: string) => setOpened(current => { const next = new Set(current); if (next.has(key)) next.delete(key); else next.add(key); return next })
   const pick = (row: ComparisonRow) => setChosen(current => { const next = { ...current }; if (next[row.id]) delete next[row.id]; else next[row.id] = row; return next })
@@ -84,7 +99,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
       <button type="button" className="mpc-back" onClick={onBack}><UiIcon name="arrowLeft" size={14} />Karşılaştırmalar</button>
       <div className="mpc-result-title"><PlatformSquareMark code={run.platformCode} name={name} size="sm" /><strong>{name}</strong><span className={`mpc-status is-${run.status.toLowerCase()}`}>{run.statusLabel}</span></div>
       <small className="mpc-result-meta" title={resultMeta}>{resultMeta}</small>
-      {isOpen(run) && <Button variant="secondary" size="sm" onClick={() => void cancel()} disabled={run.cancelRequested}>{run.cancelRequested ? 'Durduruluyor…' : 'Durdur'}</Button>}
+      {isOpen(run) && <Button variant="secondary" size="sm" onClick={() => void cancel()} disabled={stopping}>{stopping ? 'Durduruluyor…' : 'Durdur'}</Button>}
     </div>
     {cancelError && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{cancelError}</div>}
     {run.error && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{run.error}</div>}
@@ -135,7 +150,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
             <tr className="mpc-model-gap" aria-hidden="true"><td colSpan={columns + 2} /></tr>
           </tbody>
         })}
-        {sections.length === 0 && <tbody><tr><td className="mpc-empty" colSpan={columns}>{isOpen(run) ? <Busy text="Pazaryeri okunuyor…" /> : <EmptyState title="Satır Yok">Bu süzgeçle eşleşen satır yok.</EmptyState>}</td></tr></tbody>}
+        {sections.length === 0 && <tbody><tr><td className="mpc-empty" colSpan={columns + 2}>{isOpen(run) ? <Busy text="Pazaryeri okunuyor…" /> : <EmptyState title="Satır Yok">Bu süzgeçle eşleşen satır yok.</EmptyState>}</td></tr></tbody>}
       </table></div>
       {data && data.rowCount > 0 && <small className="mpc-count">Toplam {data.rowCount.toLocaleString('tr-TR')} satır · {sections.length.toLocaleString('tr-TR')} model</small>}
     </>}

@@ -686,6 +686,17 @@ jobs:
           mkdir -p tests/visual/.out
           node tests/visual/smoke.mjs 2>&1 | tee tests/visual/.out/smoke.log
 
+      # The layout rules (tests/visual/layout-rules.mjs) on every page-level screen at 1440/1085/375 px in both themes;
+      # pictures and report.md land in .out/layout. Runs after a failed smoke too: both are report-only for now.
+      - name: Layout rules
+        if: ${{ !cancelled() }}
+        working-directory: src/MarketplaceHub.Web
+        run: |
+          set -o pipefail
+          mkdir -p tests/visual/.out
+          npm run check:layout-allow
+          npm run test:layout -- --no-build 2>&1 | tee tests/visual/.out/layout.log
+
       - name: Upload layout output
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
