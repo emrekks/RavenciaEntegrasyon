@@ -181,7 +181,9 @@ export const jobAlertPrefix = 'job-alert:'
 export const catchUpNoticePrefix = 'connection-catchup:'
 // An invoice that went wrong in the background (InvoiceProblemNoticePolicy, owner 29 Nov 2026): one per invoice and state.
 export const invoiceProblemPrefix = 'invoice-problem:'
-const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix] as const
+// An order the panel could not take in (OrderQuarantinePolicy, 3 Dec 2026): one per quarantined order, leading to Okunamayan Siparişler.
+export const orderQuarantinePrefix = 'order-quarantine:'
+const serverNoticePrefixes = [newOrderNoticePrefix, cancelledOrderNoticePrefix, jobAlertPrefix, catchUpNoticePrefix, invoiceProblemPrefix, orderQuarantinePrefix] as const
 
 /**
  * The history newest first, each kind cut at its own 20. A kind over its limit gives up its oldest read entries first and
@@ -735,7 +737,8 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
   const cancelled = row.clientKey.startsWith(cancelledOrderNoticePrefix)
   if (row.clientKey.startsWith(catchUpNoticePrefix)) return catchUpNotification(row, card, previous)
   const invoice = row.clientKey.startsWith(invoiceProblemPrefix)
-  const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=REVIEW' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
+  const quarantined = row.clientKey.startsWith(orderQuarantinePrefix)
+  const fallbackHref = alert ? '/jobs' : invoice ? '/invoices?tab=REVIEW' : quarantined ? '/orders/unreadable' : cancelled ? '/orders?status=CANCELLED' : '/orders?status=NEW'
   const href = typeof row.href === 'string' && row.href.startsWith('/') && !row.href.startsWith('//') ? row.href.slice(0, 300) : fallbackHref
   // Read on the server (another device) is read here; a notice that grew since this browser read it is new again.
   const read = row.readAt ? true : previous ? previous.read && previous.message === row.message : false
@@ -743,14 +746,14 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     id: row.clientKey.slice(0, 120),
     message: row.message,
     // A cancellation reads as a warning (its own tone and edge), never as a "Yeni Sipariş" notice.
-    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : invoice ? severityKind(row.severity) : cancelled ? 'warning' : 'info',
+    kind: alert ? (row.severity?.toUpperCase() === 'ERROR' ? 'error' : 'warning') : invoice || quarantined ? severityKind(row.severity) : cancelled ? 'warning' : 'info',
     createdAt: row.createdAt,
     read,
     href,
-    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : invoice ? 'Faturaya Git' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
-    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : invoice ? 'Fatura Sorunu' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
+    actionLabel: text(row.actionLabel, 80) ?? (alert ? 'İşe Git' : invoice ? 'Faturaya Git' : quarantined ? 'Okunamayan Siparişler' : cancelled ? 'İptallere Git' : 'Siparişlere Git'),
+    title: text(row.title, 80) ?? (alert ? 'Arka Plan İşi Durdu' : invoice ? 'Fatura Sorunu' : quarantined ? 'Sipariş İçeri Alınamadı' : cancelled ? 'Sipariş İptal Edildi' : 'Yeni Sipariş'),
     operation: alert ? text(card.operation, 80) ?? 'İş Takibi' : invoice ? text(card.operation, 80) ?? 'Fatura takibi' : 'Sipariş okuma',
-    code: alert || invoice ? text(card.code, 80) : undefined,
+    code: alert || invoice || quarantined ? text(card.code, 80) : undefined,
     platformCode: text(row.platformCode, 40)?.toUpperCase(),
     connectionId: text(card.connectionId, 80),
     storeName: text(row.storeName, 120),

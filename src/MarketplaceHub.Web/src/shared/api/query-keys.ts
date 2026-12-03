@@ -35,6 +35,8 @@ export const queryKeys = {
   // Refreshed by realtime announcements (app/realtime-query-keys.ts).
   orders: queryRoot('orders', ['orders', 'invoices']),
   shipment: queryRoot('shipment', ['orders']),
+  // Siparişler › Okunamayan Siparişler and its count: an order change may resolve a row.
+  orderQuarantine: queryRoot('order-quarantine', ['orders']),
   // The bell's "Yeni Sipariş" notifications (GET /notifications/new-orders): an order change looks for a new one.
   newOrderNotices: queryRoot('new-order-notices', ['orders']),
   invoiceWorkspacePage: queryRoot('invoice-workspace-page', ['orders', 'invoices', 'connections']),

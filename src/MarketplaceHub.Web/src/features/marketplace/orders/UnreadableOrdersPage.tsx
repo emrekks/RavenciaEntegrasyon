@@ -1,0 +1,75 @@
+// Siparişler › Okunamayan Siparişler (OrderQuarantinePolicy, owner 3 Dec 2026): the marketplace orders the panel could not
+// take in (their record was incomplete or inconsistent), one row each with the store, the order number, the reason, when it
+// was first and last seen, how often it was read again and its state. "Yeniden Oku" reads the one order by its number
+// (nothing is written to the marketplace); "Görüldü" takes an open row off the problem count. A row closes by itself once
+// the order is in the panel. The rows hold no customer data.
+import { useState } from 'react'
+import { Link } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hubApi } from '../../../shared/api'
+import type { ApiAnswer } from '../../../shared/api/api-answer'
+import { queryKeys } from '../../../shared/api/query-keys'
+import { newIdempotencyKey } from '../../../shared/idempotency'
+import { formatDateTime } from '../../../shared/format-date'
+import { EmptyState, errorText } from '../../../shared/components'
+import { NoticeToast } from '../../../shared/components/NoticeToast'
+import { RrBadge, RrError, RrIcon, RrLoading, RrLogo } from '../../../shared/ui/rr-components'
+import './unreadable-orders.css'
+
+type Page = ApiAnswer<'getOrderQuarantine'>
+type Entry = Page['items'][number]
+type Notice = { kind: 'success' | 'error' | 'info'; message: string }
+
+export const unreadableOrdersPath = '/orders/unreadable'
+
+const tone = (status: string): 'bad' | 'ok' | 'warn' | 'info' =>
+  status === 'RESOLVED' ? 'ok' : status === 'EXHAUSTED' ? 'bad' : status === 'REREAD_REQUESTED' ? 'info' : 'warn'
+
+export function UnreadableOrdersPage() {
+  const client = useQueryClient()
+  const [includeResolved, setIncludeResolved] = useState(false)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const query = useQuery({
+    queryKey: queryKeys.orderQuarantine('list', includeResolved),
+    queryFn: ({ signal }) => hubApi<Page>(`/order-quarantine${includeResolved ? '?includeResolved=true' : ''}`, { signal })
+  })
+  const refresh = () => void client.invalidateQueries({ queryKey: queryKeys.orderQuarantine() })
+  const reread = useMutation({
+    mutationFn: (entry: Entry) => hubApi<ApiAnswer<'postOrderQuarantineByIdReread'>>(`/order-quarantine/${entry.id}/reread`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('order-quarantine-reread') } }),
+    onSuccess: result => setNotice({ kind: result.outcome === 'RESOLVED' ? 'success' : result.outcome === 'REREAD_REQUESTED' ? 'info' : 'error', message: result.message }),
+    onError: error => setNotice({ kind: 'error', message: errorText(error) }),
+    onSettled: refresh
+  })
+  const seen = useMutation({
+    mutationFn: (ids: string[]) => hubApi<ApiAnswer<'postOrderQuarantineSeen'>>('/order-quarantine/seen', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey('order-quarantine-seen') }, body: JSON.stringify({ ids }) }),
+    onError: error => setNotice({ kind: 'error', message: errorText(error) }),
+    onSettled: refresh
+  })
+  const items = query.data?.items ?? []
+  const unseen = items.filter(item => item.status !== 'RESOLVED' && !item.seenAt).map(item => item.id)
+  return <section className="content f3 rr rr-unreadable-orders">
+    <div className="rr-ph"><div><div className="rr-crumb"><Link to="/orders">Siparişler</Link></div><h1>Okunamayan Siparişler</h1></div><div className="rr-acts">
+      <button type="button" className="rr-btn" aria-pressed={includeResolved} onClick={() => setIncludeResolved(value => !value)}><RrIcon name="filter" />{includeResolved ? 'Çözülenleri Gizle' : 'Çözülenleri Göster'}</button>
+      <button type="button" className="rr-btn" disabled={!unseen.length || seen.isPending} onClick={() => seen.mutate(unseen)}><RrIcon name="check" />Tümünü Görüldü Say</button>
+    </div></div>
+    {notice && <NoticeToast kind={notice.kind} message={notice.message} onClose={() => setNotice(null)} durationMs={6000} />}
+    <p className="rr-unreadable-note">Pazaryeri kaydı eksik ya da tutarsız olduğu için panele alınamayan siparişler. Panel bunları numarasıyla aralıklarla yeniden okur; sipariş panele alınınca kayıt kendiliğinden çözülür. Yeniden Oku pazaryerine bir şey yazmaz.</p>
+    <div className="rr-tblwrap">{query.isLoading ? <RrLoading text="Okunamayan siparişler yükleniyor…" /> : query.isError ? <RrError error={query.error} onRetry={() => void query.refetch()} /> : !items.length
+      ? <EmptyState title="Okunamayan Sipariş Yok" icon="check">Pazaryerlerinden gelen bütün siparişler panele alındı.</EmptyState>
+      : <table className="rr-tbl rr-unreadable-tbl">
+        <colgroup><col className="rr-uq-store" /><col /><col className="rr-uq-state" /><col className="rr-uq-time" /><col className="rr-uq-tries" /><col className="rr-uq-acts" /></colgroup>
+        <thead><tr><th>Mağaza</th><th>Sipariş No ve Neden</th><th>Durum</th><th>Görülme</th><th>Deneme</th><th aria-label="İşlemler" /></tr></thead>
+        <tbody>{items.map(item => <tr key={item.id}>
+          <td data-l="Mağaza"><span className="rr-unreadable-store"><RrLogo code={item.platformCode} /><span>{item.storeName ?? item.platformCode}</span></span></td>
+          <td data-l="Sipariş No"><b className="rr-num">{item.externalOrderId}</b><small className="rr-unreadable-reason" title={item.reasonCode}>{item.reason}</small></td>
+          <td data-l="Durum"><RrBadge label={item.statusLabel} tone={tone(item.status)} />{item.seenAt && item.status !== 'RESOLVED' && <small className="rr-unreadable-seen">Görüldü</small>}</td>
+          <td data-l="Görülme"><small className="rr-unreadable-time"><span>İlk:</span> <b className="rr-num">{formatDateTime(item.firstSeenAt)}</b></small><small className="rr-unreadable-time"><span>Son:</span> <b className="rr-num">{formatDateTime(item.lastSeenAt)}</b></small></td>
+          <td data-l="Deneme" className="rr-num">{item.attemptCount}</td>
+          <td data-l="İşlemler">{item.status !== 'RESOLVED' && <span className="rr-unreadable-actions">
+            <button type="button" className="rr-btn" disabled={reread.isPending} aria-busy={reread.isPending && reread.variables?.id === item.id} onClick={() => reread.mutate(item)}><RrIcon name="refresh" />Yeniden Oku</button>
+            {!item.seenAt && <button type="button" className="rr-btn" disabled={seen.isPending} onClick={() => seen.mutate([item.id])}><RrIcon name="check" />Görüldü</button>}
+          </span>}</td>
+        </tr>)}</tbody>
+      </table>}</div>
+  </section>
+}
