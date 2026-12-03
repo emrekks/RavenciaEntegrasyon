@@ -218,4 +218,75 @@ public sealed class PttAvmPartialVariantPolicyTests
         // The lease and the streak survive the state's JSON.
         Assert.Equal(state with { Streak = 2 }, PttAvmPartialVariantState.Parse((state with { Streak = 2 }).ToJson()));
     }
+
+    // 3 Dec 2026: a read before the send that cannot be judged says why, in the order the check asks, and Complete is unchanged.
+    [Fact]
+    public void AnIncompleteRead_NamesWhatItLacks()
+    {
+        Assert.Equal(PttAvmReadFallbackReasons.ReadFailed, PttAvmPartialVariantPolicy.IncompleteReason(null));
+        Assert.Equal(PttAvmReadFallbackReasons.QuantityMissing, PttAvmPartialVariantPolicy.IncompleteReason(R(null, price: null)));
+        Assert.Equal(PttAvmReadFallbackReasons.PriceMissingOrZero, PttAvmPartialVariantPolicy.IncompleteReason(R(15m, price: null)));
+        Assert.Equal(PttAvmReadFallbackReasons.NoVariantRecords, PttAvmPartialVariantPolicy.IncompleteReason(R(15m, keys: [])));
+        Assert.Equal(PttAvmReadFallbackReasons.PriceDifferenceMissing, PttAvmPartialVariantPolicy.IncompleteReason(R(15m, difference: null)));
+        Assert.Null(PttAvmPartialVariantPolicy.IncompleteReason(R(15m)));
+        Assert.True(PttAvmPartialVariantPolicy.Complete(R(15m)));
+        Assert.False(PttAvmPartialVariantPolicy.Complete(R(15m, difference: null)));
+    }
+
+    [Fact]
+    public void AFallback_CountsTheRecordsAndMarksThePriceAndStock()
+    {
+        var product = Product with { FamilyVariantIds = [Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()] };
+        var read = R(0m, price: null, difference: null) with { PriceWithVatState = PttAvmReadValueStates.Zero, RawEntries = 2 };
+
+        var fallback = PttAvmPartialVariantPolicy.DescribeFallback(product, new(product.ProductCode, read, null), null);
+
+        Assert.Equal(new PttAvmReadFallback("PS-MODEL", PttAvmReadFallbackReasons.PriceMissingOrZero, null, 2, 3, 1, PttAvmReadValueStates.Zero, PttAvmReadValueStates.Zero, 2, true), fallback);
+        var failed = PttAvmPartialVariantPolicy.DescribeFallback(product, null, "PTTAVM_REMOTE_FAULT");
+        Assert.Equal(new PttAvmReadFallback("PS-MODEL", PttAvmReadFallbackReasons.ReadFailed, "PTTAVM_REMOTE_FAULT", 0, 3, 0, PttAvmReadValueStates.Unread, PttAvmReadValueStates.Unread, null, false), failed);
+        var note = PttAvmPartialVariantPolicy.FallbackNote([fallback, failed]);
+        Assert.Contains("PS-MODEL PRICE_MISSING_OR_ZERO, kayıt 2/3, boş fiyat farkı 1, KDVli zero, Miktar zero", note, StringComparison.Ordinal);
+        Assert.Contains("READ_FAILED (PTTAVM_REMOTE_FAULT)", note, StringComparison.Ordinal);
+    }
+
+    // The last fallback is an additive field of the state's JSON: the counters keep their names and an old row still parses.
+    [Fact]
+    public void TheLastFallback_SurvivesTheStatesJsonBesideTheCounters()
+    {
+        var at = new DateTimeOffset(2026, 12, 3, 13, 28, 0, TimeSpan.Zero);
+        var state = new PttAvmPartialVariantState(Verified: 1, LastFallback: new(PttAvmReadFallbackReasons.PriceDifferenceMissing, at, "PS-MODEL"));
+
+        var json = state.ToJson();
+
+        Assert.Equal("""{"verified":1,"unproven":0,"streak":0,"lastFallback":{"reason":"PRICE_DIFFERENCE_MISSING","at":"2026-12-03T13:28:00+00:00","product":"PS-MODEL"}}""", json);
+        Assert.Equal(state, PttAvmPartialVariantState.Parse(json));
+        Assert.Null(PttAvmPartialVariantState.Parse("""{"verified":0,"unproven":0,"streak":0}""").LastFallback);
+        Assert.Equal(state.LastFallback, PttAvmPartialVariantPolicy.AfterVerified(state, "X").LastFallback);
+    }
+
+    [Fact]
+    public void TheReadNote_GoesOnlyOnAJobWithNothingElseToSay()
+    {
+        PttAvmReadFallback[] fallbacks = [new("PS-MODEL", PttAvmReadFallbackReasons.NoVariantRecords, null, 0, 3, 0, "present", "present", 0, true)];
+
+        var noted = MarketplaceHub.Infrastructure.Persistence.PriceStockService.PttAvmReadFallbackNote(JobExecutionResult.Success(), fallbacks);
+        Assert.True(noted.Succeeded);
+        Assert.Equal(PttAvmReadFallbackReasons.NoteCode, noted.ErrorCode);
+        var review = JobExecutionResult.ManualReview("X", "y", null);
+        Assert.Same(review, MarketplaceHub.Infrastructure.Persistence.PriceStockService.PttAvmReadFallbackNote(review, fallbacks));
+        var plain = JobExecutionResult.Success();
+        Assert.Same(plain, MarketplaceHub.Infrastructure.Persistence.PriceStockService.PttAvmReadFallbackNote(plain, null));
+    }
+
+    [Fact]
+    public void TheAdapterRead_MarksAPriceOfZeroApartFromAMissingOne()
+    {
+        static XElement Row(string? price) => XElement.Parse($"<StokKontrolDetay><Barkod>PS-MODEL</Barkod><Miktar>5</Miktar>{(price is null ? "" : $"<KDVli>{price}</KDVli>")}</StokKontrolDetay>");
+
+        Assert.Equal(PttAvmReadValueStates.Zero, PttAvmHttpClient.ProductStockRead("PS-MODEL", Row("0"), []).PriceWithVatState);
+        Assert.Equal(PttAvmReadValueStates.Missing, PttAvmHttpClient.ProductStockRead("PS-MODEL", Row(null), []).PriceWithVatState);
+        var priced = PttAvmHttpClient.ProductStockRead("PS-MODEL", Row("120"), []);
+        Assert.Equal(PttAvmReadValueStates.Present, priced.PriceWithVatState);
+        Assert.Equal(0, priced.RawEntries);
+    }
 }

@@ -113,8 +113,40 @@ public static class PttAvmPartialVariantPolicy
     }
 
     // A read the check can judge: the product's stock and price, and every variant record with its price difference.
-    public static bool Complete(PttAvmProductStockRead? read) =>
-        read is { Quantity: not null, PriceWithVat: not null, Variants.Count: > 0 } && read.Variants.All(x => x.PriceDifference is not null);
+    public static bool Complete(PttAvmProductStockRead? read) => IncompleteReason(read) is null;
+
+    // Why a read cannot be judged (null: it can), in the order Complete asks: no read, no stock, no price (KDVli missing or 0),
+    // no variant record, a record without its price difference.
+    public static string? IncompleteReason(PttAvmProductStockRead? read) =>
+        read is null ? PttAvmReadFallbackReasons.ReadFailed
+        : read.Quantity is null ? PttAvmReadFallbackReasons.QuantityMissing
+        : read.PriceWithVat is null ? PttAvmReadFallbackReasons.PriceMissingOrZero
+        : read.Variants.Count == 0 ? PttAvmReadFallbackReasons.NoVariantRecords
+        : read.Variants.Any(x => x.PriceDifference is null) ? PttAvmReadFallbackReasons.PriceDifferenceMissing
+        : null;
+
+    // 3 Dec 2026: the read before a send sent the product whole and nothing said why. What the read lacked, as counts and
+    // present/missing/zero marks only (no raw answer, nothing but the product code and the price's presence).
+    public static PttAvmReadFallback DescribeFallback(PttAvmPartialProduct product, PttAvmProductStockResult? result, string? wholeReadError)
+    {
+        var read = result?.Read;
+        var errorCode = read is null ? result?.ErrorCode ?? wholeReadError : null;
+        var expected = (product.FamilyVariantIds ?? product.SentVariantIds).Count;
+        var records = read?.Variants.Count ?? 0;
+        return new(product.ProductCode, IncompleteReason(read)!, errorCode, records, expected,
+            read?.Variants.Count(x => x.PriceDifference is null) ?? 0,
+            read is null ? PttAvmReadValueStates.Unread : read.PriceWithVatState ?? (read.PriceWithVat is null ? PttAvmReadValueStates.Missing : PttAvmReadValueStates.Present),
+            read is null ? PttAvmReadValueStates.Unread : ValueState(read.Quantity),
+            read?.RawEntries, read is not null && records != expected);
+    }
+
+    public static string ValueState(decimal? value) => value is null ? PttAvmReadValueStates.Missing : value == 0 ? PttAvmReadValueStates.Zero : PttAvmReadValueStates.Present;
+
+    // The job's note for the products a read sent whole.
+    public static string FallbackNote(IReadOnlyList<PttAvmReadFallback> fallbacks) =>
+        "PttAVM'de yalnız değişen varyantı göndermek için gönderim öncesi okuma eksik geldi; ürün bütün gönderildi: "
+        + string.Join("; ", fallbacks.Select(x => $"{x.ProductCode} {x.Reason}{(x.ErrorCode is { } code ? $" ({code})" : "")}, kayıt {x.Records}/{x.Expected}, boş fiyat farkı {x.MissingDifferences}, KDVli {x.PriceWithVat}, Miktar {x.Quantity}"))
+        + ".";
 
     // Interfered: between the read before the send and the one after, another send carried a variant of the family (another
     // job, a send from the panel, a price), or the family's stock moved in the panel (an order, a cancellation, an edit).
@@ -176,6 +208,35 @@ public static class PttAvmPartialVariantPolicy
 
 public enum PttAvmPartialVerdict { Verified, Unsafe, Inconclusive, Unreadable }
 
+// Why a read before the send sent a product whole (PttAvmPartialVariantPolicy.IncompleteReason).
+public static class PttAvmReadFallbackReasons
+{
+    public const string ReadFailed = "READ_FAILED";
+    public const string QuantityMissing = "QUANTITY_MISSING";
+    public const string PriceMissingOrZero = "PRICE_MISSING_OR_ZERO";
+    public const string NoVariantRecords = "NO_VARIANT_RECORDS";
+    public const string PriceDifferenceMissing = "PRICE_DIFFERENCE_MISSING";
+    // The job's note code when a read sent a product whole and the job has nothing else to say.
+    public const string NoteCode = "PTTAVM_PARTIAL_READ_INCOMPLETE";
+}
+
+public static class PttAvmReadValueStates
+{
+    public const string Present = "present";
+    public const string Missing = "missing";
+    public const string Zero = "zero";
+    public const string Unread = "unread";
+}
+
+// One product a read before the send sent whole: its code, the reason (PttAvmReadFallbackReasons) and the read's error code
+// when it failed, the variant records read against the panel variants expected, the records without a price difference, the
+// presence of KDVli and Miktar (present / missing / zero / unread), the variant list's raw entries for the product, and
+// whether the records read differ in number from the panel variants (shown only: the check never asked for that).
+public sealed record PttAvmReadFallback(string ProductCode, string Reason, string? ErrorCode, int Records, int Expected, int MissingDifferences, string PriceWithVat, string Quantity, int? RawEntries, bool RecordCountMismatch);
+
+// The last time a read sent a product whole: reason, when, which product.
+public sealed record PttAvmPartialFallback(string Reason, DateTimeOffset At, string? Product = null);
+
 // One PTT AVM product an automatic send carried with only the variants whose stock changed. FamilyQuantity: the stock of
 // every variant of the family the panel knows, as PTT AVM should hold it after the send; PreviousFamilyQuantity: the same
 // total as it was last sent (null when a variant has none); SentQuantity: the variants carried; SentPreviousQuantity: what
@@ -192,6 +253,14 @@ public sealed record PttAvmProductStockRead(decimal? Quantity, decimal? PriceWit
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> Entries => Variants.Select(x => x.Key).ToList();
+
+    // For the fallback's diagnosis only (never stored): KDVli as answered (present / missing / zero; PriceWithVat holds no
+    // price for the last two) and the variant list's entries for the product before they became records.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PriceWithVatState { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int? RawEntries { get; init; }
 }
 
 // One variant record: its key (the variant's barcode, else "{product barcode}/{VariantId}", as the variant links name it).
@@ -210,9 +279,11 @@ public interface IPttAvmProductStockPort
 // Verified: checks that held in all; Streak: in a row (the trial ends at TrialStreak); Unproven: checks in a row that proved
 // nothing (each product once); PausedAt: partial sends paused since; TrialAt: when the try after the pause went;
 // ProductMisses: a product's unproven checks in a row; ExcludedProducts: products sent whole for good; CheckJobId/CheckUntil:
-// the job whose checked request is on its way and until when it holds that lease.
+// the job whose checked request is on its way and until when it holds that lease; LastFallback: the last read before a send
+// that sent a product whole (shown only, nothing decides by it).
 public sealed record PttAvmPartialVariantState(int Verified = 0, int Unproven = 0, DateTimeOffset? PausedAt = null, DateTimeOffset? TrialAt = null,
-    IReadOnlyDictionary<string, int>? ProductMisses = null, IReadOnlyList<string>? ExcludedProducts = null, int Streak = 0, Guid? CheckJobId = null, DateTimeOffset? CheckUntil = null)
+    IReadOnlyDictionary<string, int>? ProductMisses = null, IReadOnlyList<string>? ExcludedProducts = null, int Streak = 0, Guid? CheckJobId = null, DateTimeOffset? CheckUntil = null,
+    PttAvmPartialFallback? LastFallback = null)
 {
     private static readonly System.Text.Json.JsonSerializerOptions Options = new(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
     // The row's OpaqueCursor holds at most 4096 characters; the oldest exclusions give way first.

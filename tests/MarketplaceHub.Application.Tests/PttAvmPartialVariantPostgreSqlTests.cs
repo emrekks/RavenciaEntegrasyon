@@ -438,6 +438,34 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         AssertWholeItem(Assert.Single(PttAvmPriceInventoryRules.Items(Assert.Single(port.Pushes))!));
     }
 
+    // 3 Dec 2026: variant records answered without their price difference send the product whole, as before, and the reason
+    // is kept on the job (payload and note) and on the connection's state row; the counters stay as they were.
+    [PostgreSqlFact]
+    public async Task AReadBeforeTheSendWithoutPriceDifferences_GoesWholeAndSaysWhy()
+    {
+        var seeded = await SeedAsync("before-no-difference");
+        var port = new PttPort(Shop(Before with { NoDifferences = true }));
+
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Equal(PttAvmReadFallbackReasons.NoteCode, poll.ErrorCode);
+        Assert.Contains($"{Model} {PttAvmReadFallbackReasons.PriceDifferenceMissing}, kayıt 3/3, boş fiyat farkı 3, KDVli present, Miktar present", poll.ErrorSummary, StringComparison.Ordinal);
+        AssertWholeItem(Assert.Single(PttAvmPriceInventoryRules.Items(Assert.Single(port.Pushes))!));
+        await using var db = fixture.CreateContext();
+        var job = await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == seeded.TenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync);
+        var payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson, Web)!;
+        Assert.Null(payload.PttAvmPartial);
+        Assert.Null(payload.PttAvmChecks);
+        Assert.Equal(new PttAvmReadFallback(Model, PttAvmReadFallbackReasons.PriceDifferenceMissing, null, 3, 3, 3, PttAvmReadValueStates.Present, PttAvmReadValueStates.Present, 3, false), Assert.Single(payload.PttAvmReadFallbacks!));
+        var row = await StateAsync(db, seeded);
+        var state = PttAvmPartialVariantState.Parse(row.OpaqueCursor);
+        Assert.Equal(PttAvmReadFallbackReasons.PriceDifferenceMissing, state.LastFallback?.Reason);
+        Assert.Equal(Model, state.LastFallback?.Product);
+        Assert.Equal(new PttAvmPartialVariantState(LastFallback: state.LastFallback), state);
+        Assert.Null(row.LastErrorAt);
+    }
+
     // PTT AVM's stock also changes outside the panel: the product stock moved exactly as the sent variant did (5 → 4).
     [PostgreSqlFact]
     public async Task AStockChangedOutsideThePanel_IsVerifiedByTheChangeSent()
@@ -813,7 +841,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
 
     // What PTT AVM holds for one product: its stock (Miktar), its VAT-inclusive price (KDVli) and its variant records (by
     // VariantId, each with its price difference and stock; live the record stock is 0).
-    private sealed record ShopProduct(string Code, decimal Quantity, decimal Price = 120m, int[]? Records = null, decimal[]? Differences = null, decimal[]? Stocks = null);
+    private sealed record ShopProduct(string Code, decimal Quantity, decimal Price = 120m, int[]? Records = null, decimal[]? Differences = null, decimal[]? Stocks = null, bool NoDifferences = false);
 
     // A shop answering every read with these products; one it does not hold is not in the product list.
     private static Func<string, string, HttpResponseMessage> Shop(params ShopProduct[] products) => (operation, body) => operation switch
@@ -844,7 +872,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         {
             xml.Append($"<a:ProductWithVariants><a:ProductBarcode>{product.Code}</a:ProductBarcode><a:Variants>");
             foreach (var id in product.Records ?? [1, 2, 3])
-                xml.Append($"<a:Variant><a:Limit>0</a:Limit><a:PriceDifference>{Number(product.Differences?[id - 1] ?? 0m)}</a:PriceDifference><a:Quantity>{Number(product.Stocks?[id - 1] ?? 0m)}</a:Quantity><a:VariantId>{id}</a:VariantId><a:VariantName>Siyah / {Sizes[id - 1]}</a:VariantName></a:Variant>");
+                xml.Append($"<a:Variant><a:Limit>0</a:Limit>{(product.NoDifferences ? "<a:PriceDifference i:nil=\"true\"/>" : $"<a:PriceDifference>{Number(product.Differences?[id - 1] ?? 0m)}</a:PriceDifference>")}<a:Quantity>{Number(product.Stocks?[id - 1] ?? 0m)}</a:Quantity><a:VariantId>{id}</a:VariantId><a:VariantName>Siyah / {Sizes[id - 1]}</a:VariantName></a:Variant>");
             xml.Append("</a:Variants></a:ProductWithVariants>");
         }
         return xml.Append("</a:ProductsWithVariants><a:TotalPage>1</a:TotalPage></GetProductsWithVariantsResult></GetProductsWithVariantsResponse></s:Body></s:Envelope>").ToString();
