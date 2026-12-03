@@ -10,7 +10,7 @@ export function NightlyFigures({ run, nightly }: { run: FullStockRun; nightly: N
   return <>
     {nightly.fallbackReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{`Okuma kullanılamadı, tam gönderildi: ${nightly.fallbackReason}`}</p>}
     <dl className="fsr-summary" aria-label="Okuma ve kanıt">{nightlyFigures(run, nightly).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
-    {run.mode === 'SHADOW' && nightly.missedByDiff != null && <p className={nightly.missedByDiff > 0 ? 'fsr-note' : 'fsr-muted'} role="note">{nightly.missedByDiff > 0 ? <RrIcon name="alert" /> : null}{`Tam gönderimin kapattığı ama fark kümesinin dışında kalan satır: ${nightly.missedByDiff.toLocaleString('tr-TR')} (0 olmalı).`}</p>}
+    {run.mode === 'SHADOW' && nightly.missedByDiff != null && <p className={nightly.missedByDiff > 0 ? 'fsr-note' : 'fsr-muted'} role="note">{nightly.missedByDiff > 0 ? <RrIcon name="alert" /> : null}{`Yalnız farkı gönder modunun göndermeyeceği ${(nightly.outsideDiff ?? 0).toLocaleString('tr-TR')} satırdan tam gönderimin değiştirdiği: ${nightly.missedByDiff.toLocaleString('tr-TR')} (0 olmalı).`}</p>}
     {nightly.outcomes.length > 0 && <section className="fsr-excluded" aria-label="Kanıt sonuçları"><h3>Kanıt Sonuçları</h3><ul>{nightly.outcomes.map(item => <li key={item.code}><b>{item.count.toLocaleString('tr-TR')}</b><span>{item.label}</span></li>)}</ul></section>}
   </>
 }

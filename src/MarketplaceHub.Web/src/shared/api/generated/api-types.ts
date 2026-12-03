@@ -1056,6 +1056,7 @@ export type FullStockReconcileNightlyView = {
   outcomes: FullStockReconcileOutcomeCount[]
   readPages?: null | number
   readListings?: null | number
+  outsideDiff?: null | number
 }
 
 export type FullStockReconcileOutcomeCount = {

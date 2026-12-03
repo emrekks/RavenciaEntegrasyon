@@ -404,7 +404,7 @@ public sealed record FullStockReconcileOutcomeCount(string Code, string Label, s
 // The read and the proof of a SHADOW or DIFF run (plan of 2 Dec 2026, §6.1). Phase: READ, SEND, VERIFY_WAIT, VERIFY, DONE.
 // The counts are null until computed (the read's after its plan, the proof's at the end). FallbackReason: why the run sent in
 // full instead (a read that failed, was cut, ran past its deadline or matched too little). ReadPages/ReadListings: the read
-// under way. MissedByDiff (SHADOW): lines the full send closed outside the difference set (A3: must be 0).
+// under way. MissedByDiff (SHADOW): planned offers DIFF would not have sent whose value the full send changed (A3: must be 0).
 public sealed record FullStockReconcileNightlyView(
     string? Phase,
     DateTimeOffset? PhaseChangedAt,
@@ -426,7 +426,9 @@ public sealed record FullStockReconcileNightlyView(
     int? MissedByDiff,
     IReadOnlyList<FullStockReconcileOutcomeCount> Outcomes,
     int? ReadPages = null,
-    int? ReadListings = null);
+    int? ReadListings = null,
+    // SHADOW: how many planned offers were outside the difference set (MissedByDiff counts those the full send changed).
+    int? OutsideDiff = null);
 
 // A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.
 public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);

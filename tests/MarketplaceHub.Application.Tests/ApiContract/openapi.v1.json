@@ -32113,6 +32113,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "outsideDiff": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

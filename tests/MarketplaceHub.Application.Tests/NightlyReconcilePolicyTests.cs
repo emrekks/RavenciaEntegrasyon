@@ -51,7 +51,7 @@ public sealed class NightlyReconcilePolicyTests
             Row(fulfilled, MarketplaceComparisonOutcomes.Unreadable, Cell(Stock, "UNREADABLE", note: MarketplaceComparisonNotes.MarketplaceFulfilled), Cell(Sale, "SAME", 500, 500)),
             // K-1: a listing whose stock Hepsiburada keeps, with a price difference: it goes (price only, by the composer).
             Row(fulfilledPriceDiff, MarketplaceComparisonOutcomes.Different, Cell(Stock, "UNREADABLE", note: MarketplaceComparisonNotes.MarketplaceFulfilled), Cell(Sale, "DIFFERENT", 500, 480)),
-            Row(shopifyUntracked, MarketplaceComparisonOutcomes.Unreadable, Cell(Stock, "UNREADABLE", note: "Shopify bu varyantın stoğunu izlemiyor: stok gönderimi reddeder"), Cell(Sale, "SAME", 500, 500)),
+            Row(shopifyUntracked, MarketplaceComparisonOutcomes.Unreadable, Cell(Stock, "UNREADABLE", note: MarketplaceComparisonNotes.ShopifyNotTracked), Cell(Sale, "SAME", 500, 500)),
             new(pttValuesOnly, MarketplaceComparisonOutcomes.Unreadable, [], MarketplaceComparisonNotes.PttModelValuesOnly),
             Row(skipped, MarketplaceComparisonOutcomes.Skipped, Cell(Stock, "DIFFERENT", 3, 9)),
             Row(missing, MarketplaceComparisonOutcomes.Missing),
@@ -60,7 +60,7 @@ public sealed class NightlyReconcilePolicyTests
         };
         var candidates = new[] { same, stockDiff, priceDiff, noStockInAnswer, noInventory, fulfilled, fulfilledPriceDiff, shopifyUntracked, pttValuesOnly, skipped, missing, notApproved, noRow };
         var selection = NightlyDiffPolicy.Select(rows, candidates);
-        Assert.Equal(new[] { stockDiff, priceDiff, noStockInAnswer, fulfilledPriceDiff, pttValuesOnly, noRow }.Order(), selection.Send.Order());
+        Assert.Equal(new[] { stockDiff, priceDiff, noStockInAnswer, fulfilledPriceDiff, pttValuesOnly, missing, noRow }.Order(), selection.Send.Order());
         var kinds = selection.Choices.ToDictionary(choice => choice.VariantId, choice => choice.Kind);
         Assert.Equal(NightlyReadKinds.Same, kinds[same]);
         Assert.Equal(NightlyReadKinds.Different, kinds[stockDiff]);
@@ -70,7 +70,8 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal(NightlyReadKinds.UnreadableNotSendable, kinds[shopifyUntracked]);
         Assert.Equal(NightlyReadKinds.UnreadableSent, kinds[pttValuesOnly]);
         Assert.Equal(NightlyReadKinds.Skipped, kinds[skipped]);
-        Assert.Equal(MarketplaceComparisonOutcomes.Missing, kinds[missing]);
+        // "Pazaryerinde Yok": FULL sends its stock, so DIFF sends it too (with the unknowns).
+        Assert.Equal(NightlyReadKinds.Missing, kinds[missing]);
         Assert.Equal(MarketplaceComparisonOutcomes.NotApproved, kinds[notApproved]);
         Assert.Equal(NightlyReadKinds.NoRow, kinds[noRow]);
         Assert.False(kinds.ContainsKey(notCandidate));
@@ -135,17 +136,55 @@ public sealed class NightlyReconcilePolicyTests
         Assert.Equal("NOT_SENDABLE", NightlyReconcileOutcomes.Kind(NightlyReconcileOutcomes.NotSendable));
     }
 
-    // A3's critical figure: the full send closed a field the read called the same.
+    // Rows as the comparison writes them: the row's outcome is the comparison's own RowOutcome over its cells.
+    private static NightlyReadRow Real(Guid id, params MarketplaceComparisonCell[] cells) => new(id, MarketplaceHub.Infrastructure.Persistence.MarketplaceComparisonCells.RowOutcome(cells),
+        cells.Select(cell => new NightlyReadCell(cell.Field, cell.Outcome, decimal.TryParse(cell.Panel, System.Globalization.CultureInfo.InvariantCulture, out var panel) ? panel : null,
+            decimal.TryParse(cell.Marketplace, System.Globalization.CultureInfo.InvariantCulture, out var market) ? market : null, cell.Note)).ToList(), null);
+
+    private static MarketplaceComparisonCell Stocks(decimal? panel, decimal? market, string? note = null) =>
+        new(Stock, note is not null ? MarketplaceComparisonOutcomes.Unreadable : panel == market ? MarketplaceComparisonOutcomes.Same : MarketplaceComparisonOutcomes.Different, panel?.ToString(System.Globalization.CultureInfo.InvariantCulture), market?.ToString(System.Globalization.CultureInfo.InvariantCulture), note);
+
+    private static MarketplaceComparisonCell Sales(decimal panel, decimal market) =>
+        new(Sale, panel == market ? MarketplaceComparisonOutcomes.Same : MarketplaceComparisonOutcomes.Different, panel.ToString(System.Globalization.CultureInfo.InvariantCulture), market.ToString(System.Globalization.CultureInfo.InvariantCulture), null);
+
+    // A3's figure on rows the comparison really writes: only a planned offer DIFF leaves out can count, and it counts when
+    // the proof shows the panel's value where the read showed another or none. The gate is not always 0.
     [Fact]
-    public void ClosedOutsideDiff_CountsOnlyAValueTheSendMovedToThePanels()
+    public void ChangedByFullSend_CountsAnOfferDiffLeftOutThatTheFullSendChanged()
     {
-        Assert.True(NightlyGatePolicy.ClosedOutsideDiff(Cell(Stock, "SAME", 5, 7), Cell(Stock, "SAME", 5, 5), false));
-        Assert.False(NightlyGatePolicy.ClosedOutsideDiff(Cell(Stock, "SAME", 5, 5), Cell(Stock, "SAME", 5, 5), false));
-        // An order moving the stock, a panel that moved between the reads, an unknown side: not counted.
-        Assert.False(NightlyGatePolicy.ClosedOutsideDiff(Cell(Stock, "SAME", 5, 7), Cell(Stock, "SAME", 5, 5), true));
-        Assert.False(NightlyGatePolicy.ClosedOutsideDiff(Cell(Stock, "SAME", 5, 5), Cell(Stock, "SAME", 4, 4), false));
-        Assert.False(NightlyGatePolicy.ClosedOutsideDiff(Cell(Sale, "SAME", 500, null), Cell(Sale, "SAME", 500, 500), false));
-        Assert.True(NightlyGatePolicy.ClosedOutsideDiff(Cell(Sale, "SAME", 500, 450), Cell(Sale, "SAME", 500, 500), true));
+        var id = Guid.NewGuid();
+        // Shopify with several active locations: the read cannot say the stock, DIFF leaves the offer out.
+        var read = Real(id, Stocks(5, null, MarketplaceComparisonNotes.MultiLocation), Sales(500, 500));
+        Assert.Equal(MarketplaceComparisonOutcomes.Unreadable, read.Outcome);
+        Assert.True(NightlyGatePolicy.OutsideDiff(NightlyDiffPolicy.Choose(read).Kind));
+        // After the full send the stock reads at the panel's 5: DIFF would have missed it.
+        Assert.True(NightlyGatePolicy.ChangedByFullSend(read, Real(id, Stocks(5, 5), Sales(500, 500)), false));
+        // Still unknown, or not at the panel's value: not counted. An order moving the stock: not counted.
+        Assert.False(NightlyGatePolicy.ChangedByFullSend(read, Real(id, Stocks(5, null, MarketplaceComparisonNotes.MultiLocation), Sales(500, 500)), false));
+        Assert.False(NightlyGatePolicy.ChangedByFullSend(read, Real(id, Stocks(5, 3), Sales(500, 500)), false));
+        Assert.False(NightlyGatePolicy.ChangedByFullSend(read, Real(id, Stocks(5, 5), Sales(500, 500)), true));
+        // A panel that moved between the reads: the event-driven send carries it in every mode.
+        Assert.False(NightlyGatePolicy.ChangedByFullSend(read, Real(id, Stocks(4, 4), Sales(500, 500)), false));
+        // A row the comparison calls the same has the panel's values on both sides: it can never count (and is not outside).
+        var same = Real(id, Stocks(5, 5), Sales(500, 500));
+        Assert.Equal(MarketplaceComparisonOutcomes.Same, same.Outcome);
+        Assert.False(NightlyGatePolicy.OutsideDiff(NightlyDiffPolicy.Choose(same).Kind));
+        Assert.False(NightlyGatePolicy.ChangedByFullSend(same, same, false));
+        // A difference is sent by DIFF itself: never outside.
+        Assert.False(NightlyGatePolicy.OutsideDiff(NightlyDiffPolicy.Choose(Real(id, Stocks(5, 7), Sales(500, 500))).Kind));
+    }
+
+    // A result the policy does not know is never "the same"; the not-sendable notes are the comparison's own constants.
+    [Fact]
+    public void UnknownOutcomes_AreSent_AndNotSendableNotesAreExactConstants()
+    {
+        var id = Guid.NewGuid();
+        Assert.Equal(NightlyReadKinds.UnreadableSent, NightlyDiffPolicy.Choose(new(id, "SOMETHING_NEW", [], null)).Kind);
+        Assert.Equal(MarketplaceComparisonOutcomes.PassiveOffer, NightlyDiffPolicy.Choose(new(id, MarketplaceComparisonOutcomes.PassiveOffer, [], null)).Kind);
+        Assert.False(NightlyDiffPolicy.SendCanChange(new(Stock, "UNREADABLE", null, null, MarketplaceComparisonNotes.ShopifyNotTracked)));
+        // A note merely containing the same words is not one of them.
+        Assert.True(NightlyDiffPolicy.SendCanChange(new(Stock, "UNREADABLE", null, null, "Başka bir neden: stok gönderimi reddeder")));
+        Assert.True(NightlyDiffPolicy.SendCanChange(new(Stock, "UNREADABLE", null, null, MarketplaceComparisonNotes.NoStockInAnswer)));
     }
 
     [Fact]

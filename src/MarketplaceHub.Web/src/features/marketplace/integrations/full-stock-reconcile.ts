@@ -225,7 +225,7 @@ export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly
 /** A3's gate in one line. */
 export function gateText(gate: FullStockGate): string {
   const share = `%${(Math.round(gate.unreadableShare * 1000) / 10).toLocaleString('tr-TR')}`
-  return `Gölge geceleri: ${count(gate.nights)} · fark dışında kapanan: ${count(gate.missedByDiff)} · okunamayan: ${share} · tam gönderime dönen: ${count(gate.fallbacks)}`
+  return `Gölge geceleri: ${count(gate.nights)} · yalnız farkta gitmeyip tam gönderimin değiştirdiği: ${count(gate.missedByDiff)} · okunamayan: ${share} · tam gönderime dönen: ${count(gate.fallbacks)}`
 }
 
 /** PttAVM gives no stock or price per colour and size combination: Yalnız Farkı Gönder is shut there (FULL or SHADOW only). */

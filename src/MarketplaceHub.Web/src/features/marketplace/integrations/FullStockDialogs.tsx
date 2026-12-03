@@ -10,7 +10,7 @@ import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotenc
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import {
-  fullStockStartLabel, fullStockTitle, modeHint, modeOptionsFor, paceText, pttDiffNote, priceFigures, priceSentence, resumeText, summaryFigures,
+  fullStockStartLabel, fullStockTitle, modeHint, modeLabel, modeOptionsFor, paceText, pttDiffNote, priceFigures, priceSentence, resumeText, summaryFigures,
   type FullStockGate, type FullStockOverview, type FullStockPreview, type FullStockSummary
 } from './full-stock-reconcile'
 import { GateNote } from './FullStockNightly'
@@ -30,14 +30,20 @@ function PriceBlock({ summary }: { summary: FullStockSummary }) {
 
 // Devam Et's window: what the remaining units send now, prices included, read from the server when the window opens.
 // Its Devam Et stays shut until that summary is in (not while it loads or failed), as Başlat's does.
+// A SHADOW or DIFF run paused before its plan (reading) or after its send (its proof) has nothing counted to send: Devam
+// Et reads again, or goes back to the proof, and says so instead of a summary of 0 offers.
 export function ResumeDialog({ run, busy, onClose, onResume }: { run: NonNullable<FullStockOverview['run']>; busy: boolean; onClose: () => void; onResume: () => void }) {
+  const phase = run.nightly?.phase
+  const unplanned = phase === 'READ' || phase === 'VERIFY_WAIT' || phase === 'VERIFY'
   const preview = useQuery({
     queryKey: [...queryKeys.fullStockReconcilePreview(run.id), 'resume'],
     queryFn: ({ signal }) => hubApi<FullStockPreview>(`/connections/full-stock-reconcile/runs/${run.id}/resume-preview`, { signal }),
-    staleTime: 0, gcTime: 0, retry: false
+    staleTime: 0, gcTime: 0, retry: false, enabled: !unplanned
   })
   const summary = preview.data?.connections[0]
-  return <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={onClose} foot={<><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy || !summary || preview.isError} onClick={() => { onClose(); onResume() }}>Devam Et</button></>}><p className="fsr-resume">{resumeText(run)}</p>
+  const foot = <><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="button" className="rr-btn rr-primary" disabled={busy || !unplanned && (!summary || preview.isError)} onClick={() => { onClose(); onResume() }}>Devam Et</button></>
+  if (unplanned) return <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="md" modalClass="fsr-modal" onClose={onClose} foot={foot}><p className="fsr-resume">{phase === 'READ' ? `Devam Et pazaryerini yeniden okur; ne gönderileceği okumadan sonra belirlenir (${modeLabel(run.mode)}).` : 'Gönderim bitti; Devam Et kanıt okumasına döner ve pazaryerine bir şey göndermez.'}</p></RrModal>
+  return <RrModal crumb={fullStockTitle} title="Uzlaştırmayı Sürdür" size="lg" modalClass="fsr-modal" onClose={onClose} foot={foot}><p className="fsr-resume">{resumeText(run)}</p>
     {preview.isLoading ? <RrLoading text="Kalan teklifler hesaplanıyor…" /> : preview.isError || !summary ? <RrError error={preview.error} onRetry={() => void preview.refetch()} />
       : <><dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl><PriceBlock summary={summary} /><p className="fsr-muted">{summary.priceNote}</p><p className="fsr-resume"><b>{preview.data!.confirmText}</b></p></>}</RrModal>
 }

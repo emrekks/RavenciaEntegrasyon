@@ -275,7 +275,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var unsent = await FullStockReconcileRuns.UnsentDetailAsync(db, run, cancellationToken, connection.PlatformCode);
         var plan = await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, unsent.Variants);
         var summary = Summary(connection, plan, run.BatchSize, null);
-        var scheduled = run.Trigger == FullStockReconcilePolicy.ScheduledTrigger && run.PriceMode == FullStockReconcilePolicy.StockPriceMode;
+        var scheduled = FullStockReconcileRuns.NightlyPriceRules(run) && run.PriceMode == FullStockReconcilePolicy.StockPriceMode;
         var held = scheduled ? KeptHeld(run, plan).Count : 0;
         var preview = new FullStockReconcilePreview(FullStockReconcilePolicy.Warning, summary.ToSend, summary.Zero, FullStockReconcilePolicy.ConfirmText(summary.ToSend, summary.Zero, summary.PriceUp, summary.PriceDown, summary.PriceUnknown), [summary]);
         return ServiceResult<FullStockReconcileMissingPreview>.Ok(new(preview, run.PriceMode, scheduled, held, unsent.Refused, unsent.Refusals));
@@ -311,7 +311,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         if (plan.Units.Count == 0) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.NothingToSendCode, "Eksik tekliflerden gönderilecek bağlı teklif kalmadı.", 422);
         // A scheduled run's recovery keeps its price rules unless the owner sends the held prices too in the summary: the
         // prices it held stay held (stock only) and the run checks them again at send time, as a scheduled run does.
-        var keepHeld = run.Trigger == FullStockReconcilePolicy.ScheduledTrigger && run.PriceMode == FullStockReconcilePolicy.StockPriceMode && !command.SendHeldPrices;
+        var keepHeld = FullStockReconcileRuns.NightlyPriceRules(run) && run.PriceMode == FullStockReconcilePolicy.StockPriceMode && !command.SendHeldPrices;
         var held = keepHeld ? KeptHeld(run, plan) : null;
         var recovery = FullStockReconcileRuns.NewRun(tenantId, run.ConnectionId, plan, keepHeld ? FullStockReconcilePolicy.ScheduledTrigger : FullStockReconcilePolicy.ManualTrigger, actorUserId, $"{FullStockReconcilePolicy.MissingRequestPrefix}{run.Id:N}", run.BatchSize, now, run.PriceMode,
             heldPrices: held, heldReason: held is { Count: > 0 } ? run.PriceHeldReason ?? FullStockReconcilePolicy.FirstPriceHeld : null);

@@ -13,7 +13,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
 {
     // A read of one variant: the panel's stock and the marketplace's (null: not in the answer); prices 500 / list 600 on the
     // panel, the marketplace's sale price as given.
-    private sealed record ReadLine(string Key, decimal PanelStock, decimal? MarketStock, decimal? MarketSale = 500m, decimal PanelSale = 500m);
+    private sealed record ReadLine(string Key, decimal PanelStock, decimal? MarketStock, decimal? MarketSale = 500m, decimal PanelSale = 500m, string? StockNote = null);
 
     private static readonly JsonSerializerOptions CellJson = new(JsonSerializerDefaults.Web);
 
@@ -38,7 +38,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             string? Text(decimal? value) => value?.ToString(System.Globalization.CultureInfo.InvariantCulture);
             var cells = new List<MarketplaceComparisonCell>
             {
-                new(MarketplaceComparisonFields.Stock, Outcome(line.PanelStock, line.MarketStock), Text(line.PanelStock), Text(line.MarketStock), line.MarketStock is null ? MarketplaceComparisonNotes.NoStockInAnswer : null),
+                new(MarketplaceComparisonFields.Stock, Outcome(line.PanelStock, line.MarketStock), Text(line.PanelStock), Text(line.MarketStock), line.MarketStock is null ? line.StockNote ?? MarketplaceComparisonNotes.NoStockInAnswer : null),
                 new(MarketplaceComparisonFields.SalePrice, Outcome(line.PanelSale, line.MarketSale), Text(line.PanelSale), Text(line.MarketSale), line.MarketSale is null ? MarketplaceComparisonNotes.NoMarketplaceValue : null)
             };
             var differing = cells.Where(cell => cell.Outcome == MarketplaceComparisonOutcomes.Different).Select(cell => cell.Field).ToList();
@@ -162,35 +162,57 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         }
     }
 
-    // A3's figure: a variant the read called the same whose value the full send moved to the panel's is counted.
+    // A3's figure on rows the comparison really writes: A-M's stock could not be read in a way the send can change (several
+    // stock locations), so DIFF would leave it out; the full send went and the proof reads the panel's 5: one line DIFF
+    // would have missed. A-S, read the same, cannot count; B-S was different (in the set) and closed.
     [PostgreSqlFact]
-    public async Task Shadow_CountsWhatTheFullSendClosedOutsideTheDifferenceSet()
+    public async Task Shadow_CountsWhatTheFullSendChangedOutsideTheDifferenceSet()
     {
         var seed = await SeedAsync();
         var port = new Scripted().Port("TRENDYOL");
         var runId = await StartModeAsync(seed, FullStockReconcileModes.Shadow);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
-        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 4)]);
+        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, [new("A-S", 0, 0), new("A-M", 5, null, StockNote: MarketplaceComparisonNotes.MultiLocation), new("B-S", 3, 4)]);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
+        var planned = await RunRowAsync(runId);
+        Assert.Equal((1, 1, 1), (planned.DiffCount, planned.UnreadableNotSendableCount, planned.WouldSendCount));
         await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch");
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "sent");
         seed.Run.Clock.Advance(TimeSpan.FromMinutes(16));
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "verify");
-        // The read said A-M was 5 (the same); the proof shows 5 too. B-S read 4, proved 3 (in the set, closed). A-S read 0,
-        // proved 0. Make A-S look as if the read had been wrong: it read 0 where the marketplace had 2; the proof shows the
-        // panel's 0 after the full send: that is a line DIFF would have missed.
-        await using (var db = fixture.CreateContext())
-        {
-            var readId = (await RunRowAsync(runId)).ReadComparisonRunId!.Value;
-            var row = await db.MarketplaceComparisonRows.SingleAsync(x => x.RunId == readId && x.VariantId == seed.Variants["A-M"]);
-            row.Cells = JsonSerializer.Serialize(new List<MarketplaceComparisonCell> { new(MarketplaceComparisonFields.Stock, MarketplaceComparisonOutcomes.Same, "5", "9", null), new(MarketplaceComparisonFields.SalePrice, MarketplaceComparisonOutcomes.Same, "500", "500", null) }, CellJson);
-            await db.SaveChangesAsync();
-        }
         await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).VerifyComparisonRunId!.Value, ProofAllClosed);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "proved");
         var done = await RunRowAsync(runId);
-        Assert.Equal(1, FullStockReconcileNightly.Tally(done.OutcomeJson)[NightlyReconcileOutcomes.MissedByDiffKey]);
+        var tally = FullStockReconcileNightly.Tally(done.OutcomeJson);
+        Assert.Equal((1, 1), (tally[NightlyReconcileOutcomes.MissedByDiffKey], tally[NightlyReconcileOutcomes.OutsideDiffKey]));
         Assert.Equal(1, done.ClosedCount);
+        await using var db = fixture.CreateContext();
+        var view = Assert.Single((await Service(db).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!);
+        Assert.Equal((1, 1), (view.Run!.Nightly!.MissedByDiff, view.Run.Nightly.OutsideDiff));
+        Assert.Contains(view.Gate!.Reasons, reason => reason.Contains("göndermeyeceği 1 satırı", StringComparison.Ordinal));
+    }
+
+    // "Pazaryerinde Yok" (Missing): FULL sends its stock, so DIFF sends it too; it counts with the unknowns.
+    [PostgreSqlFact]
+    public async Task Diff_SendsAnOfferTheReadDidNotList()
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+        var readId = (await RunRowAsync(runId)).ReadComparisonRunId!.Value;
+        await CompleteComparisonAsync(seed, readId, [new("A-S", 0, 0), new("A-M", 5, 5)]);
+        await using (var db = fixture.CreateContext())
+        {
+            db.MarketplaceComparisonRows.Add(new MarketplaceComparisonRow { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, RunId = readId, Outcome = MarketplaceComparisonOutcomes.Missing, VariantId = seed.Variants["B-S"], Note = MarketplaceComparisonNotes.NotListed });
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
+        Assert.Equal(seed.Variants["B-S"], Assert.Single((await PendingBatchAsync(seed)).Lines).VariantId);
+        var run = await RunRowAsync(runId);
+        Assert.Equal((1, 0), (run.UnreadableSentCount, run.DiffCount));
+        Assert.Equal(NightlyReadKinds.Missing, Assert.Single(await LinesAsync(runId)).ReadOutcome);
     }
 
     // A2: a read that failed, matched too little, or is still running at its deadline makes the run send in full (as FULL),
@@ -215,8 +237,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal((FullStockReconcilePhases.Send, 3), (run.Phase, run.PlannedCount));
         var batch = await PendingBatchAsync(seed);
         Assert.Equal(3, batch.Lines.Count);
-        // A manual DIFF run that fell back keeps the manual rule (a FULL manual start sends prices; nothing held, no guard).
-        Assert.False(batch.GuardPrices);
+        // A DIFF run that fell back keeps the nightly price rule (first-ever prices held, prices checked at send time).
+        Assert.True(batch.GuardPrices);
         Assert.False(batch.ResendFulfilledPrice);
         if (how == "DEADLINE")
             await using (var db = fixture.CreateContext())
@@ -465,5 +487,44 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         // The full plan (every product whole) is what goes, whatever the read found different.
         var planned = await RunRowAsync(runId);
         Assert.Equal((3, FullStockReconcileModes.Shadow), (planned.PlannedCount, planned.Mode));
+    }
+
+    // A read whose id never reached the run (a cut, or a Durdur racing the round) is taken by the next round, never opened twice.
+    [PostgreSqlFact]
+    public async Task ARead_WhoseIdWasLost_IsTakenNotOpenedTwice()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+        var first = (await RunRowAsync(runId)).ReadComparisonRunId!.Value;
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ReadComparisonRunId, (Guid?)null));
+        Assert.Equal("FULL_STOCK_NIGHTLY_READ_STARTED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "again"))!.ErrorCode);
+        Assert.Equal(first, (await RunRowAsync(runId)).ReadComparisonRunId);
+        await using var check = fixture.CreateContext();
+        Assert.Equal(1, await check.MarketplaceComparisonRuns.CountAsync(x => x.ReconcileRunId == runId));
+    }
+
+    // A DIFF run's Eksikleri Gönder keeps its held prices (the nightly rule), as a scheduled run's does.
+    [PostgreSqlFact]
+    public async Task Diff_SendMissing_KeepsTheHeldPrices()
+    {
+        var seed = await SeedAsync();
+        var script = new Scripted { RefuseAll = true };
+        var port = script.Port("TRENDYOL");
+        var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, ReadWithAmDifferent);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch");
+        Assert.Equal("FULL_STOCK_NIGHTLY_SENT", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "sent"))!.ErrorCode);
+        await using var db = fixture.CreateContext();
+        Assert.Equal(FullStockReconcilePolicy.Incomplete, (await Service(db).EndAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Value!.Status);
+        var preview = (await Service(db).MissingPreviewAsync(seed.Run.Tenant.Id, runId, CancellationToken.None)).Value!;
+        Assert.True(preview.ScheduledOrigin);
+        Assert.Equal(1, preview.HeldPrices);
+        var recovery = await Service(db).SendMissingAsync(seed.Run.Tenant.Id, null, runId, new(), "test", CancellationToken.None);
+        Assert.Equal((FullStockReconcilePolicy.ScheduledTrigger, 1, 1), (recovery.Value!.Trigger, recovery.Value.Planned, recovery.Value.PriceHeld));
     }
 }

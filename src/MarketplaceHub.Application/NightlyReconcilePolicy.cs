@@ -27,8 +27,10 @@ public static class NightlyReconcileOutcomes
     // §3.2: read as unknown where the send cannot change it (no panel stock record, Shopify's locations, a listing whose
     // stock Hepsiburada keeps, no panel price): never sent, counted with its reason.
     public const string NotSendable = "NOT_SENDABLE";
-    // The tally key of SHADOW's gate figure (OutcomeJson): lines the full send closed outside the difference set (A3).
+    // The tally keys of SHADOW's gate (OutcomeJson, A3): planned offers outside the difference set whose value the full send
+    // changed (must be 0), and how many planned offers were outside the difference set at all.
     public const string MissedByDiffKey = "MISSED_BY_DIFF";
+    public const string OutsideDiffKey = "OUTSIDE_DIFF";
 
     public static readonly IReadOnlyList<string> ClosedCodes = [Closed, ClosedPanelMoved];
     public static readonly IReadOnlyList<string> ProblemCodes = [NotReflected, Rejected, UnknownResult, NotSentExcluded, TrendyolPriceRefused, SkippedBySend, MissingSend];
@@ -75,12 +77,15 @@ public static class NightlyReadKinds
     public const string UnreadableNotSendable = "UNREADABLE_NOT_SENDABLE";
     // A planned offer the read gave no row of its own (an ambiguous listing, a link the read could not tie): it goes.
     public const string NoRow = "NO_ROW";
+    // A linked offer the complete read did not list ("Pazaryerinde Yok"): FULL sends its stock, so DIFF sends it too and it
+    // counts with the unknowns (the low-match guard has already made a read with many of them fall back).
+    public const string Missing = "MISSING";
     // A difference on a listing the send skips (a refused link, an archived or closed listing, an unverified Hepsiburada pair).
     public const string Skipped = "SKIPPED";
     // A PTT AVM product's sibling that rides along with a different variant of its product (the unit goes whole).
     public const string Unit = "UNIT";
 
-    public static bool Sends(string kind) => kind is Different or UnreadableSent or NoRow;
+    public static bool Sends(string kind) => kind is Different or UnreadableSent or NoRow or Missing;
 }
 
 // One compared field of a read row, numbers parsed (null: the side is unknown).
@@ -111,23 +116,25 @@ public static class NightlyDiffPolicy
         : [MarketplaceComparisonFields.Stock, MarketplaceComparisonFields.SalePrice];
 
     // §2.3: an unknown the send cannot change is not sent: the stock of a variant without a panel stock record, of a Shopify
-    // variant with several or no active locations or whose stock Shopify does not track (its note says the send refuses), of
-    // a listing Hepsiburada fulfils; a price the panel has none of. Any other unknown (no stock in the answer, a price read as
-    // 0, PTT AVM's values-only listing, a Shopify level the read missed) is sent.
-    public static bool SendCanChange(NightlyReadCell cell) => cell.Note switch
+    // variant with several or no active locations or whose stock Shopify does not track, of a listing Hepsiburada fulfils; a
+    // price the panel has none of. Decided by the comparison's own note constants (MarketplaceComparisonNotes), never by a
+    // part of their text. Any other unknown (no stock in the answer, a price read as 0, PTT AVM's values-only listing, a
+    // Shopify level the read missed) is sent.
+    public static readonly IReadOnlySet<string> NotSendableNotes = new HashSet<string>(StringComparer.Ordinal)
     {
-        MarketplaceComparisonNotes.NoInventory or MarketplaceComparisonNotes.MarketplaceFulfilled or MarketplaceComparisonNotes.MultiLocation
-            or MarketplaceComparisonNotes.ShopifyNoActiveLocation or MarketplaceComparisonNotes.NoPanelValue or MarketplaceComparisonNotes.NoActiveOffer => false,
-        _ => cell.Note is null || !cell.Note.Contains(SendRefusesMarker, StringComparison.Ordinal)
+        MarketplaceComparisonNotes.NoInventory, MarketplaceComparisonNotes.MarketplaceFulfilled, MarketplaceComparisonNotes.MultiLocation,
+        MarketplaceComparisonNotes.ShopifyNoActiveLocation, MarketplaceComparisonNotes.ShopifyNotTracked, MarketplaceComparisonNotes.NoPanelValue,
+        MarketplaceComparisonNotes.NoActiveOffer
     };
 
-    private const string SendRefusesMarker = "stok gönderimi reddeder";
+    public static bool SendCanChange(NightlyReadCell cell) => cell.Note is null || !NotSendableNotes.Contains(cell.Note);
 
-    private static readonly string[] NotSent = [MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
+    // Read results that are never sent (the send puts nothing there or the compared listing stands for it).
+    private static readonly string[] NotSent = [MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched];
 
     // The difference set of a complete read (§1.1, §3.2), over the candidates (the connection's active offers on a non-draft
-    // card): Different rows; unknowns the send can change; candidates the read gave no row. Same, a skipped listing's
-    // difference, a passive offer, a second listing, a listing awaiting approval and a linked listing the read did not see
+    // card): Different rows; unknowns the send can change; candidates the read gave no row or did not list (Missing). Same, a skipped listing's
+    // difference, a passive offer, a second listing and a listing awaiting approval
     // are not sent. Rows of variants that are not candidates are left out.
     public static NightlyDiffSelection Select(IEnumerable<NightlyReadRow> rows, IReadOnlyCollection<Guid> candidates)
     {
@@ -164,8 +171,11 @@ public static class NightlyDiffPolicy
                         ? new(row.VariantId, NightlyReadKinds.UnreadableSent, unknownFields == ",," ? null : unknownFields, note)
                         : new(row.VariantId, NightlyReadKinds.UnreadableNotSendable, null, note);
                 }
+            case MarketplaceComparisonOutcomes.Missing: return new(row.VariantId, NightlyReadKinds.Missing, null, row.Note);
             default:
-                return new(row.VariantId, NotSent.Contains(row.Outcome) ? row.Outcome : NightlyReadKinds.Same, null, row.Note);
+                // A result the policy does not know is never taken for "the same": a known not-sent one stays out, anything
+                // else is sent as an unknown.
+                return NotSent.Contains(row.Outcome) ? new(row.VariantId, row.Outcome, null, row.Note) : new(row.VariantId, NightlyReadKinds.UnreadableSent, null, row.Note ?? row.Outcome);
         }
     }
 }
@@ -261,15 +271,22 @@ public static class NightlyGatePolicy
     public const int MinimumNights = 3;
     public const double MaximumUnreadableShare = 0.05;
 
-    // The full send closed this field outside the difference set: the read showed m0, the proof read shows the panel's
-    // value and not m0. An order moving the stock is not counted, nor a panel value that moved between the reads (the
-    // event-driven send carries that one in every mode). Unknown on any side: not counted.
-    public static bool ClosedOutsideDiff(NightlyReadCell read, NightlyReadCell proof, bool orderActivity)
+    // SHADOW's gate figure (A3): a planned offer DIFF would not have sent (its read result is not one DIFF sends and not
+    // "the same": an unknown the send cannot change, a skipped listing, a result DIFF leaves out) whose value the full send
+    // changed: for some field the proof read shows the panel's value and the first read showed another value or none. An
+    // order moving the stock and a panel value that moved between the reads do not count. Unknown in the proof: not counted.
+    public static bool OutsideDiff(string kind) => !NightlyReadKinds.Sends(kind) && kind != NightlyReadKinds.Same;
+
+    public static bool ChangedByFullSend(NightlyReadRow? read, NightlyReadRow proof, bool orderActivity) =>
+        proof.Cells.Any(after => ChangedByFullSend(read?.Cells.FirstOrDefault(cell => cell.Field == after.Field), after, orderActivity));
+
+    public static bool ChangedByFullSend(NightlyReadCell? read, NightlyReadCell proof, bool orderActivity)
     {
-        if (orderActivity && read.Field == MarketplaceComparisonFields.Stock) return false;
-        if (read.Marketplace is not { } before || proof.Marketplace is not { } after || proof.Panel is not { } panel) return false;
-        if (read.Panel is { } panelBefore && !NightlyVerifyPolicy.Equal(read.Field, panelBefore, panel)) return false;
-        return !NightlyVerifyPolicy.Equal(read.Field, after, before) && NightlyVerifyPolicy.Equal(read.Field, after, panel);
+        if (orderActivity && proof.Field == MarketplaceComparisonFields.Stock) return false;
+        if (proof.Marketplace is not { } after || proof.Panel is not { } panel) return false;
+        if (read?.Panel is { } panelBefore && !NightlyVerifyPolicy.Equal(proof.Field, panelBefore, panel)) return false;
+        if (!NightlyVerifyPolicy.Equal(proof.Field, after, panel)) return false;
+        return read?.Marketplace is not { } before || !NightlyVerifyPolicy.Equal(proof.Field, after, before);
     }
 
     // A3 (owner's decision, applied by the administrator): at least three SHADOW nights, none that fell back, unknowns at most
@@ -286,7 +303,7 @@ public static class NightlyGatePolicy
         if (nights.Count < MinimumNights) reasons.Add($"En az {MinimumNights} gölge gecesi gerekir; {nights.Count} gece var.");
         if (fallbacks > 0) reasons.Add($"Son gecelerin {fallbacks} tanesinde okuma tam gönderime döndü.");
         if (!string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) && share > MaximumUnreadableShare) reasons.Add($"Okunamayan oranı %{Math.Round(share * 100, 1):0.#}; en çok %5 olmalı.");
-        if (missed > 0) reasons.Add($"Tam gönderimin kapattığı {missed} satır fark kümesinin dışındaydı; yalnız fark gönderilseydi açık kalırdı.");
+        if (missed > 0) reasons.Add($"Yalnız farkı gönder modunun göndermeyeceği {missed} satırı tam gönderim pazaryerinde değiştirdi; yalnız fark gönderilseydi açık kalırdı.");
         return new(nights.Count, missed, share, fallbacks, reasons.Count == 0, reasons);
     }
 }

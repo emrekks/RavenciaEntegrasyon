@@ -727,10 +727,10 @@ internal static class FullStockReconcileRuns
     }
 
     // Whether a run holds and checks prices by the nightly rule: every scheduled run (as before), and a DIFF run started by
-    // hand whose plan the owner never saw (its plan is the read's difference set). A run that fell back to the full plan keeps
-    // its trigger's rule. FULL runs are unchanged.
+    // hand (the owner never saw a summary of what it sends), also when it fell back to the full plan and in its Eksikleri Gönder.
+    // FULL and SHADOW runs started by hand are unchanged (they send what Başlat's summary showed).
     internal static bool NightlyPriceRules(FullStockReconcileRun run) =>
-        run.Trigger == FullStockReconcilePolicy.ScheduledTrigger || run.Mode == FullStockReconcileModes.Diff && run.FallbackReason is null;
+        run.Trigger == FullStockReconcilePolicy.ScheduledTrigger || run.Mode == FullStockReconcileModes.Diff;
 
     // A batch of a DIFF run that sends its difference set: a Hepsiburada listing whose stock Hepsiburada keeps goes with its
     // price alone (K-1).

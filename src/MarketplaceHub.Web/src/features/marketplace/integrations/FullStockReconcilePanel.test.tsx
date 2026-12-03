@@ -238,7 +238,7 @@ describe('FullStockReconcilePanel', () => {
 // and the gate's warning before DIFF. Made-up numbers.
 describe('full stock nightly way', () => {
   const nightly = { phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 1, fallbackReason: null, listingsRead: 3012, same: 2940, diff: 41, diffStock: 30, diffPrice: 14, unreadableSent: 25, unreadableNotSendable: 6,
-    wouldSend: 66, closed: 39, openDiff: 2, heldPriceDiff: 1, notProven: 0, missedByDiff: 0, outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }], readPages: null, readListings: null }
+    wouldSend: 66, closed: 39, openDiff: 2, heldPriceDiff: 1, notProven: 0, missedByDiff: 0, outsideDiff: 4, outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }], readPages: null, readListings: null }
   const run = { id: 'r1', connectionId: 'c1', status: 'COMPLETED', trigger: 'SCHEDULED', planned: 3012, zero: 0, neverSent: 0, units: 3012, processed: 3012, sent: 3012, applied: 3012, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 0, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: '2030-01-02T02:00:00Z', priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'SHADOW', nightly }
   const gate = { nights: 1, missedByDiff: 0, unreadableShare: 0.0103, fallbacks: 0, ready: false, reasons: ['En az 3 gölge gecesi gerekir; 1 gece var.'] }
   let container: HTMLDivElement
@@ -265,7 +265,7 @@ describe('full stock nightly way', () => {
     expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor · 2/3')
     expect(phaseText({ status: 'COMPLETED', processed: 3, planned: 3, nightly })).toBe('')
     expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0'])
-    expect(gateText(gate)).toBe('Gölge geceleri: 1 · fark dışında kapanan: 0 · okunamayan: %1 · tam gönderime dönen: 0')
+    expect(gateText(gate)).toBe('Gölge geceleri: 1 · yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0 · okunamayan: %1 · tam gönderime dönen: 0')
     expect(modeLabel('DIFF')).toBe('Yalnız Farkı Gönder')
     const flowBase = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), lastCompletedAt: null, lastNightly: null, gate: null }
     expect(fullStockFlow({ ...flowBase, run: { ...run, status: 'RUNNING', nightly: { ...nightly, phase: 'VERIFY_WAIT' } } }).label).toBe('Kanıt Bekleniyor')
@@ -277,7 +277,7 @@ describe('full stock nightly way', () => {
     await render()
     const text = document.body.textContent ?? ''
     expect(text).toContain('Gölge (yalnız ölç)')
-    expect(text).toContain('Tam gönderimin kapattığı ama fark kümesinin dışında kalan satır: 0 (0 olmalı).')
+    expect(text).toContain('Yalnız farkı gönder modunun göndermeyeceği 4 satırdan tam gönderimin değiştirdiği: 0 (0 olmalı).')
     expect(text).toContain('Kapanmadı: pazaryeri gönderileni göstermiyor')
     await pick('Yöntem', 'Yalnız Farkı Gönder')
     expect(document.body.textContent).toContain('Geçiş ölçütü karşılanmadı.')
@@ -288,6 +288,19 @@ describe('full stock nightly way', () => {
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Yine de Yalnız Farkı Gönder')!.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(JSON.parse(state.calls.find(call => call.path.endsWith('/schedule'))!.body!)).toMatchObject({ mode: 'DIFF' })
+  })
+
+  it('resumes a run paused while reading without a summary of 0 offers', async () => {
+    state.run = { ...run, status: 'PAUSED', mode: 'DIFF', planned: 0, processed: 0, sent: 0, nightly: { ...nightly, phase: 'READ' } }
+    await render()
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
+    await dialogLoaded()
+    expect(document.body.textContent).toContain('Devam Et pazaryerini yeniden okur; ne gönderileceği okumadan sonra belirlenir (Yalnız Farkı Gönder).')
+    expect(document.body.textContent).not.toContain('Kalan 0 teklif')
+    expect(state.calls.some(call => call.path.endsWith('/resume-preview'))).toBe(false)
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/resume')).toHaveLength(1)
   })
 
   it('starts by hand in the chosen way (Tam Gönderim is always offered)', async () => {

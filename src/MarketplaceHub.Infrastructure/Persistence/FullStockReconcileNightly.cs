@@ -127,6 +127,17 @@ internal static class FullStockReconcileNightly
     {
         // A comparison whose job ended without closing it would hold the connection's slot for ever.
         await Comparisons(db, configuration, now).CloseEndedRunsAsync(run.TenantId, cancellationToken);
+        // A read this run opened in this phase whose id was never stored (a cut, or a Durdur racing the round, between the
+        // comparison's save and the run's) is this read: it is taken, never opened twice. One from before the phase began
+        // (a read Devam Et left behind) is stale and stops.
+        var since = (run.PhaseChangedAt ?? run.CreatedAt).ToUniversalTime();
+        foreach (var orphan in await db.MarketplaceComparisonRuns.AsNoTracking()
+                     .Where(x => x.TenantId == run.TenantId && x.ReconcileRunId == run.Id && x.Purpose == purpose && (x.Status == MarketplaceComparisonStatuses.Pending || x.Status == MarketplaceComparisonStatuses.Running))
+                     .OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken))
+        {
+            if (orphan.CreatedAt >= since) return orphan.Id;
+            await Comparisons(db, configuration, now).CancelAsync(run.TenantId, orphan.Id, cancellationToken);
+        }
         if (await db.MarketplaceComparisonRuns.AnyAsync(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && (x.Status == MarketplaceComparisonStatuses.Pending || x.Status == MarketplaceComparisonStatuses.Running), cancellationToken))
             return null;
         var fields = NightlyDiffPolicy.ReadFields(connection.PlatformCode).Where(field => MarketplaceComparisonFields.Available(connection.PlatformCode, field)).ToArray();
@@ -235,7 +246,7 @@ internal static class FullStockReconcileNightly
         run.DiffCount = different.Count;
         run.DiffStockCount = different.Count(choice => choice.StockDiff);
         run.DiffPriceCount = different.Count(choice => choice.PriceDiff);
-        run.UnreadableSentCount = selection.Count(NightlyReadKinds.UnreadableSent) + selection.Count(NightlyReadKinds.NoRow);
+        run.UnreadableSentCount = selection.Count(NightlyReadKinds.UnreadableSent) + selection.Count(NightlyReadKinds.NoRow) + selection.Count(NightlyReadKinds.Missing);
         run.UnreadableNotSendableCount = selection.Count(NightlyReadKinds.UnreadableNotSendable);
         run.WouldSendCount = diff.Lines.Count;
         // §1.1: a DIFF run whose read found nothing to send sends nothing; the read is the proof.
@@ -249,7 +260,7 @@ internal static class FullStockReconcileNightly
         return null;
     }
 
-    private static readonly string[] NotLines = [NightlyReadKinds.Same, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched, MarketplaceComparisonOutcomes.Missing];
+    private static readonly string[] NotLines = [NightlyReadKinds.Same, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched];
 
     // The lines of a run (plan §5.4): every variant the read found different or unknown, a planned one it gave no row, a
     // skipped listing's difference, and the siblings a PTT AVM product carries along; what the read saw, copied.
@@ -421,13 +432,14 @@ internal static class FullStockReconcileNightly
             .GroupBy(x => x.Outcome!).Select(group => new { Outcome = group.Key, Count = group.Count() }).ToDictionaryAsync(x => x.Outcome, x => x.Count, cancellationToken);
         var tally = Tally(run.OutcomeJson);
         var missed = tally.GetValueOrDefault(NightlyReconcileOutcomes.MissedByDiffKey);
+        var outsideDiff = tally.GetValueOrDefault(NightlyReconcileOutcomes.OutsideDiffKey);
         int Sum(IEnumerable<string> codes) => codes.Sum(code => outcomes.GetValueOrDefault(code));
         run.ClosedCount = Sum(NightlyReconcileOutcomes.ClosedCodes);
         run.OpenDiffCount = Sum(NightlyReconcileOutcomes.ProblemCodes);
         run.HeldPriceDiffCount = Sum(NightlyReconcileOutcomes.HeldCodes);
         run.NotProvenCount = Sum(NightlyReconcileOutcomes.NotProvenCodes);
         var stored = outcomes.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value);
-        if (run.Mode == FullStockReconcileModes.Shadow) stored[NightlyReconcileOutcomes.MissedByDiffKey] = missed;
+        if (run.Mode == FullStockReconcileModes.Shadow) { stored[NightlyReconcileOutcomes.MissedByDiffKey] = missed; stored[NightlyReconcileOutcomes.OutsideDiffKey] = outsideDiff; }
         run.OutcomeJson = JsonSerializer.Serialize(stored);
         SetPhase(run, FullStockReconcilePhases.Done, now);
         await db.SaveChangesAsync(cancellationToken);
@@ -444,8 +456,8 @@ internal static class FullStockReconcileNightly
     private static readonly string[] Pending = [NightlyReconcileOutcomes.NotReflected, NightlyReconcileOutcomes.TransientOrder];
 
     // Every line not yet judged (or judged "may still be on its way" by an earlier read) against the proof read. Returns
-    // whether a line asks for another read. SHADOW also counts its gate figure: variants the read found the same whose value
-    // the full send moved to the panel's (MISSED_BY_DIFF).
+    // whether a line asks for another read. SHADOW also counts its gate (NightlyGatePolicy.ChangedByFullSend): planned offers
+    // DIFF would not have sent whose value the full send changed (MISSED_BY_DIFF) and how many there were (OUTSIDE_DIFF).
     private static async Task<bool> ClassifyAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun proof, bool final, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
@@ -455,12 +467,16 @@ internal static class FullStockReconcileNightly
         var read = run.ReadComparisonRunId is { } readId ? await db.MarketplaceComparisonRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == readId, cancellationToken) : null;
         var since = (read?.StartedAt ?? read?.CreatedAt ?? run.CreatedAt) - MarketplaceComparisonPolicy.OrderActivityMargin;
         var allIds = lines.Select(line => line.VariantId).ToHashSet();
-        IReadOnlyList<NightlyReadRow> sameRows = [];
+        // SHADOW's gate (A3): the planned offers DIFF would not have sent, with what the first read saw of them.
+        IReadOnlyList<Guid> outside = [];
+        var readRows = new Dictionary<Guid, NightlyReadRow>();
         if (run.Mode == FullStockReconcileModes.Shadow && read is not null)
         {
-            var lineIds = (await db.FullStockReconcileLines.AsNoTracking().Where(x => x.TenantId == tenantId && x.RunId == run.Id).Select(x => x.VariantId).ToListAsync(cancellationToken)).ToHashSet();
-            sameRows = (await ReadRowsAsync(db, tenantId, read.Id, cancellationToken)).Where(row => row.Outcome == MarketplaceComparisonOutcomes.Same && !lineIds.Contains(row.VariantId)).ToList();
-            allIds.UnionWith(sameRows.Select(row => row.VariantId));
+            readRows = (await ReadRowsAsync(db, tenantId, read.Id, cancellationToken)).Where(row => row.Outcome != MarketplaceComparisonOutcomes.SecondListing)
+                .GroupBy(row => row.VariantId).ToDictionary(group => group.Key, group => group.First());
+            var planned = FullStockReconcileRuns.Units(run).SelectMany(unit => unit).Distinct().ToList();
+            outside = NightlyDiffPolicy.Select(readRows.Values, planned).Choices.Where(choice => NightlyGatePolicy.OutsideDiff(choice.Kind)).Select(choice => choice.VariantId).ToList();
+            allIds.UnionWith(outside);
         }
         var ids = allIds.ToArray();
         var activity = (await (from orderLine in db.OrderLines.AsNoTracking()
@@ -528,10 +544,11 @@ internal static class FullStockReconcileNightly
         }
         if (run.Mode == FullStockReconcileModes.Shadow)
         {
-            var missed = sameRows.Count(row => proofRows.TryGetValue(row.VariantId, out var proofRow)
-                && row.Cells.Any(cell => proofRow.Cells.FirstOrDefault(other => other.Field == cell.Field) is { } after && NightlyGatePolicy.ClosedOutsideDiff(cell, after, activity.Contains(row.VariantId))));
+            var missed = outside.Count(variant => proofRows.TryGetValue(variant, out var proofRow)
+                && NightlyGatePolicy.ChangedByFullSend(readRows.GetValueOrDefault(variant), proofRow, activity.Contains(variant)));
             var tally = Tally(run.OutcomeJson);
             tally[NightlyReconcileOutcomes.MissedByDiffKey] = missed;
+            tally[NightlyReconcileOutcomes.OutsideDiffKey] = outside.Count;
             run.OutcomeJson = JsonSerializer.Serialize(tally);
             run.UpdatedAt = now; run.Version++;
         }
@@ -544,10 +561,11 @@ internal static class FullStockReconcileNightly
     {
         var tally = Tally(run.OutcomeJson);
         int? missed = tally.TryGetValue(NightlyReconcileOutcomes.MissedByDiffKey, out var value) ? value : null;
-        var outcomes = tally.Where(x => x.Key != NightlyReconcileOutcomes.MissedByDiffKey && x.Value > 0)
+        int? outsideDiff = tally.TryGetValue(NightlyReconcileOutcomes.OutsideDiffKey, out var outside) ? outside : null;
+        var outcomes = tally.Where(x => x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey) && x.Value > 0)
             .Select(x => new FullStockReconcileOutcomeCount(x.Key, NightlyReconcileOutcomes.Label(x.Key), NightlyReconcileOutcomes.Kind(x.Key), x.Value))
             .OrderBy(x => x.Kind switch { "OPEN" => 0, "NOT_PROVEN" => 1, "HELD" => 2, "TRANSIENT" => 3, "NOT_SENDABLE" => 4, _ => 5 }).ThenByDescending(x => x.Count).ToList();
         return new(run.Phase, run.PhaseChangedAt, run.VerifyDueAt, run.VerifyAttempts, run.FallbackReason, run.ListingsRead, run.SameCount, run.DiffCount, run.DiffStockCount, run.DiffPriceCount,
-            run.UnreadableSentCount, run.UnreadableNotSendableCount, run.WouldSendCount, run.ClosedCount, run.OpenDiffCount, run.HeldPriceDiffCount, run.NotProvenCount, missed, outcomes);
+            run.UnreadableSentCount, run.UnreadableNotSendableCount, run.WouldSendCount, run.ClosedCount, run.OpenDiffCount, run.HeldPriceDiffCount, run.NotProvenCount, missed, outcomes, OutsideDiff: outsideDiff);
     }
 }
