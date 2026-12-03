@@ -53,10 +53,17 @@ public static class PttAvmPartialVariantPolicy
 
     public static TimeSpan VerifyDelay(int failedReads) => TimeSpan.FromMinutes(2 << Math.Clamp(failedReads - 1, 0, 4));
 
-    // Whether the connection may send partially now: not paused, or paused for a week with no try on its way.
+    // Review of 3 Dec 2026: the value records prove nothing per combination, so inconclusive results could repeat without
+    // end; this many in a row (no check holding between them) pause partial sends for InconclusivePauseFor.
+    public const int PauseAfterInconclusive = 3;
+    public static readonly TimeSpan InconclusivePauseFor = TimeSpan.FromHours(24);
+
+    // Whether the connection may send partially now: not paused after inconclusive results, and not paused after unproven
+    // ones or paused for a week with no try on its way.
     public static bool PartialAllowed(PttAvmPartialVariantState state, DateTimeOffset now) =>
-        state.PausedAt is not { } paused
-        || now - paused >= PauseFor && (state.TrialAt is not { } trial || trial < paused || now - trial >= TrialTimeout);
+        (state.PausedUntil is not { } until || now >= until)
+        && (state.PausedAt is not { } paused
+            || now - paused >= PauseFor && (state.TrialAt is not { } trial || trial < paused || now - trial >= TrialTimeout));
 
     public static bool InTrial(PttAvmPartialVariantState state, DateTimeOffset now) => state.PausedAt is not null && PartialAllowed(state, now);
 
@@ -72,11 +79,18 @@ public static class PttAvmPartialVariantPolicy
 
     // A check that held: the streak grows; the run of unproven checks, the pause and the product's own misses end.
     public static PttAvmPartialVariantState AfterVerified(PttAvmPartialVariantState state, string productCode) =>
-        state with { Verified = state.Verified + 1, Streak = state.Streak + 1, Unproven = 0, PausedAt = null, TrialAt = null, ProductMisses = Without(state.ProductMisses, productCode) };
+        state with { Verified = state.Verified + 1, Streak = state.Streak + 1, Unproven = 0, Inconclusive = 0, PausedAt = null, TrialAt = null, ProductMisses = Without(state.ProductMisses, productCode) };
 
     // Review of 2 Dec 2026: a difference PTT AVM answered that the send cannot explain (another sale, a send between the
-    // reads) is not counted against the connection: the product goes whole and the trial starts over, nothing more.
-    public static PttAvmPartialVariantState AfterInconclusive(PttAvmPartialVariantState state) => state with { Streak = 0 };
+    // reads) is not counted against the connection as unproven: the product goes whole and the trial starts over. Review of
+    // 3 Dec 2026: the third in a row pauses partial sends for a day (Paused: this result started the pause).
+    public static (PttAvmPartialVariantState State, bool Paused) AfterInconclusive(PttAvmPartialVariantState state, DateTimeOffset now)
+    {
+        var next = state with { Streak = 0, Inconclusive = state.Inconclusive + 1 };
+        return next.Inconclusive >= PauseAfterInconclusive
+            ? (next with { Inconclusive = 0, PausedUntil = (now + InconclusivePauseFor).ToUniversalTime() }, true)
+            : (next, false);
+    }
 
     // A check whose result stayed unknown (the read after the send never came). A product counts once towards the connection's streak; its second miss in a row takes it
     // off the partial path. Paused: true when this check started the pause (the one that raises the notice).
@@ -144,8 +158,8 @@ public static class PttAvmPartialVariantPolicy
 
     // The job's note for the products a read sent whole.
     public static string FallbackNote(IReadOnlyList<PttAvmReadFallback> fallbacks) =>
-        "PttAVM'de yalnız değişen varyantı göndermek için gönderim öncesi okuma eksik geldi; ürün bütün gönderildi: "
-        + string.Join("; ", fallbacks.Select(x => $"{x.ProductCode} {x.Reason}{(x.ErrorCode is { } code ? $" ({code})" : "")}, kayıt {x.Records}/{x.Expected}, boş fiyat farkı {x.MissingDifferences}, KDVli {x.PriceWithVat}, Miktar {x.Quantity}"))
+        "PttAVM'de yalnız değişen varyant gönderilemedi (gönderim öncesi okuma eksik ya da varyant fiyatları farklı); ürün bütün gönderildi: "
+        + string.Join("; ", fallbacks.Select(x => x.Reason == PttAvmReadFallbackReasons.MixedPrices ? $"{x.ProductCode} {x.Reason} (varyantlar farklı fiyatlı)" : $"{x.ProductCode} {x.Reason}{(x.ErrorCode is { } code ? $" ({code})" : "")}, kayıt {x.Records}/{x.Expected}, boş fiyat farkı {x.MissingDifferences}, KDVli {x.PriceWithVat}, Miktar {x.Quantity}"))
         + ".";
 
     // Interfered: between the read before the send and the one after, another send carried a variant of the family (another
@@ -187,7 +201,9 @@ public static class PttAvmPartialVariantPolicy
         // each answers Quantity 0: there is no per-variant stock evidence, only the product's Miktar below.
         // A record not sent keeps its stock where PTT AVM gives one per record (live it gives 0 for every record). Record stock
         // is evidence only when every variant sent is found among the records by its code: otherwise a sent record could be
-        // taken for one not sent.
+        // taken for one not sent. Review of 3 Dec 2026: on live this never applies. The codes sent are the variants' barcodes,
+        // the records are colour and size values keyed "{model}/{VariantId}", so recordsMatched is false and nothing below
+        // judges a record's stock; it stays for a store whose records are combinations under the sent codes.
         var sent = new HashSet<string>(product.SentCodes ?? [], StringComparer.OrdinalIgnoreCase);
         var recordsMatched = sent.Count > 0 && sent.All(afterByKey.ContainsKey);
         var unsent = recordsMatched ? before.Variants.Where(x => !sent.Contains(x.Key)).ToList() : [];
@@ -232,6 +248,8 @@ public static class PttAvmReadFallbackReasons
     public const string PriceMissingOrZero = "PRICE_MISSING_OR_ZERO";
     public const string NoVariantRecords = "NO_VARIANT_RECORDS";
     public const string PriceDifferenceMissing = "PRICE_DIFFERENCE_MISSING";
+    // Not a read: the family's variants are priced apart, so it never goes partially (review of 3 Dec 2026).
+    public const string MixedPrices = "MIXED_PRICES";
     // The job's note code when a read sent a product whole and the job has nothing else to say.
     public const string NoteCode = "PTTAVM_PARTIAL_READ_INCOMPLETE";
 }
@@ -311,10 +329,11 @@ public interface IPttAvmProductStockPort
 // nothing (each product once); PausedAt: partial sends paused since; TrialAt: when the try after the pause went;
 // ProductMisses: a product's unproven checks in a row; ExcludedProducts: products sent whole for good; CheckJobId/CheckUntil:
 // the job whose checked request is on its way and until when it holds that lease; LastFallback: the last read before a send
-// that sent a product whole (shown only, nothing decides by it).
+// that sent a product whole (shown only, nothing decides by it); Inconclusive: inconclusive results in a row since a check
+// last held; PausedUntil: partial sends paused after PauseAfterInconclusive of them, until then (review of 3 Dec 2026).
 public sealed record PttAvmPartialVariantState(int Verified = 0, int Unproven = 0, DateTimeOffset? PausedAt = null, DateTimeOffset? TrialAt = null,
     IReadOnlyDictionary<string, int>? ProductMisses = null, IReadOnlyList<string>? ExcludedProducts = null, int Streak = 0, Guid? CheckJobId = null, DateTimeOffset? CheckUntil = null,
-    PttAvmPartialFallback? LastFallback = null)
+    PttAvmPartialFallback? LastFallback = null, int Inconclusive = 0, DateTimeOffset? PausedUntil = null)
 {
     private static readonly System.Text.Json.JsonSerializerOptions Options = new(System.Text.Json.JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
     // The row's OpaqueCursor holds at most 4096 characters; the oldest exclusions give way first.

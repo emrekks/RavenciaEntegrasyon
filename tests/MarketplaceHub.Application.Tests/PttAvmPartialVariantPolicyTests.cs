@@ -258,7 +258,7 @@ public sealed class PttAvmPartialVariantPolicyTests
 
         var json = state.ToJson();
 
-        Assert.Equal("""{"verified":1,"unproven":0,"streak":0,"lastFallback":{"reason":"PRICE_DIFFERENCE_MISSING","at":"2026-12-03T13:28:00+00:00","product":"PS-MODEL"}}""", json);
+        Assert.Equal("""{"verified":1,"unproven":0,"streak":0,"lastFallback":{"reason":"PRICE_DIFFERENCE_MISSING","at":"2026-12-03T13:28:00+00:00","product":"PS-MODEL"},"inconclusive":0}""", json);
         Assert.Equal(state, PttAvmPartialVariantState.Parse(json));
         Assert.Null(PttAvmPartialVariantState.Parse("""{"verified":0,"unproven":0,"streak":0}""").LastFallback);
         Assert.Equal(state.LastFallback, PttAvmPartialVariantPolicy.AfterVerified(state, "X").LastFallback);
@@ -289,6 +289,29 @@ public sealed class PttAvmPartialVariantPolicyTests
         Assert.Equal(PttAvmReadValueStates.Present, priced.PriceWithVatState);
         Assert.Equal(0, priced.RawEntries);
         Assert.Null(priced.RecordFields);
+    }
+
+    // Review of 3 Dec 2026: three inconclusive results in a row pause partial sends for a day (never the unsafe mark); a check
+    // that held between them starts the count over.
+    [Fact]
+    public void ThreeInconclusiveResultsInARow_PauseForADay()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 20, 0, 0, TimeSpan.Zero);
+        var state = new PttAvmPartialVariantState(Streak: 2);
+
+        var (once, pausedOnce) = PttAvmPartialVariantPolicy.AfterInconclusive(state, now);
+        var (twice, pausedTwice) = PttAvmPartialVariantPolicy.AfterInconclusive(once, now);
+        Assert.False(pausedOnce || pausedTwice);
+        Assert.Equal((2, 0), (twice.Inconclusive, twice.Streak));
+        Assert.True(PttAvmPartialVariantPolicy.PartialAllowed(twice, now));
+        Assert.Equal(0, PttAvmPartialVariantPolicy.AfterVerified(twice, "A").Inconclusive);
+
+        var (paused, pausedNow) = PttAvmPartialVariantPolicy.AfterInconclusive(twice, now);
+        Assert.True(pausedNow);
+        Assert.Equal((0, now.AddHours(24), (DateTimeOffset?)null), (paused.Inconclusive, paused.PausedUntil!.Value, paused.PausedAt));
+        Assert.False(PttAvmPartialVariantPolicy.PartialAllowed(paused, now.AddHours(23)));
+        Assert.True(PttAvmPartialVariantPolicy.PartialAllowed(paused, now.AddHours(24)));
+        Assert.Equal(paused, PttAvmPartialVariantState.Parse(paused.ToJson()));
     }
 
     // Live (SLR005LD, 3 Dec 2026 19:05Z): a product with variants answers KDVli 0 with KDVsiz and KDVOran set, and its records

@@ -107,6 +107,13 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
     key `{model}/{VariantId}` (a record gone: unsafe; `PriceDifference` or `Limit` changed: unsafe; a different record
     count: inconclusive). The panel-variant count against the record count is information only. There is NO per-variant
     stock evidence (record `Quantity` 0, records are values): the only stock evidence is the product's `Miktar`.
+  - Review of 3 Dec 2026: only a family whose variants all have one price goes partially (a priceless request resetting a
+    combination's price difference could not be seen); a family priced apart goes whole with prices and the job names it
+    (`PttAvmReadFallbacks` reason `MIXED_PRICES`; live 3 Dec: 14 of 167 linked PTT AVM families). Three inconclusive
+    results in a row (no check holding between them) pause partial sends 24 h (`PausedUntil` on the state row, one bell
+    notice per pause), never the unsafe mark. The REST `products/get-by-barcodes` (per-combination `variantListesi` with
+    barcode, stock, price) would give combination evidence but needs the REST Api-Key/Access-Token the panel does not
+    issue (see Connection), so it is not read.
 - No return service: returns come from "iade" lines, already completed; return actions are refused. RETURN_SYNC reads
   the last 2 days, the whole 3 months every 6 h (PttAvmReturnReadPolicy). A read answered with an unexplained fault
   ("Bilinmeyen bir hata oluştu") is retried (PTTAVM_REMOTE_FAULT); on a write (SaveInvoince, UpdateProductsStockPrice,
