@@ -168,6 +168,9 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var replay = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && x.RequestKey == requestKey).ToListAsync(cancellationToken);
         if (replay.Count > 0) return ServiceResult<FullStockReconcileStarted>.Ok(new(replay.Select(run => FullStockReconcileRuns.View(run, now, FullStockReconcilePolicy.AssumedBatchMinutes)).ToList(), [], true));
         var targets = await TargetsAsync(tenantId, request.ConnectionIds, cancellationToken);
+        // PTT AVM runs FULL or SHADOW only (FullStockReconcileModes.Allowed): a DIFF start for it is refused, nothing starts.
+        if (targets.FirstOrDefault(target => !FullStockReconcileModes.Allowed(target.Connection.PlatformCode, mode)) is { } refused)
+            return ServiceResult<FullStockReconcileStarted>.Fail("VALIDATION_FAILED", $"{refused.Connection.DisplayName}: {FullStockReconcileModes.PttAvmDiffRefused}", 422);
         var started = new List<FullStockReconcileRun>();
         var skipped = new List<FullStockReconcileExclusion>();
         foreach (var target in targets)
@@ -353,8 +356,11 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         if (command.Hour is < 0 or > 23 || command.Minute is < 0 or > 59 || command.DayOfWeek is < 0 or > 6) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Saat 0-23, dakika 0-59, gün 0-6 olmalıdır.", 422);
         var mode = command.Mode is null ? null : FullStockReconcileModes.Parse(command.Mode);
         if (command.Mode is not null && mode is null) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Yöntem Tam Gönderim, Gölge ya da Yalnız Farkı Gönder olmalıdır.", 422);
-        if (!await db.PlatformConnections.AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && FullStockReconcileRuns.Platforms.Contains(x.PlatformCode) && x.Status != "DELETED", cancellationToken))
+        var platformCode = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId && FullStockReconcileRuns.Platforms.Contains(x.PlatformCode) && x.Status != "DELETED").Select(x => x.PlatformCode).SingleOrDefaultAsync(cancellationToken);
+        if (platformCode is null)
             return ServiceResult<FullStockReconcileScheduleView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
+        if (mode is not null && !FullStockReconcileModes.Allowed(platformCode, mode))
+            return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", FullStockReconcileModes.PttAvmDiffRefused, 422);
         var now = timeProvider.GetUtcNow();
         var row = await db.FullStockReconcileSchedules.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
         if (row is null)

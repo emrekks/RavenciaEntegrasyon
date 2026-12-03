@@ -223,7 +223,8 @@ internal static class FullStockReconcileNightly
         var expanded = full.Units.Where(unit => unit.Any(send.Contains)).SelectMany(unit => unit).Concat(send).Distinct().ToList();
         var isHepsiburada = string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
         var diff = expanded.Count == 0 ? new FullStockReconcileRuns.Plan([], [], [], [], []) : await FullStockReconcileRuns.PlanAsync(db, tenantId, connection, cancellationToken, expanded, fulfilledPrice: isHepsiburada);
-        var sending = run.Mode == FullStockReconcileModes.Shadow ? full : diff;
+        // PTT AVM always sends whole products with their price (FullStockReconcileModes.Allowed): a DIFF run there sends the full plan.
+        var sending = run.Mode == FullStockReconcileModes.Shadow || FullStockReconcileRuns.IsPttAvm(connection.PlatformCode) ? full : diff;
         await FullStockReconcileRuns.RecordDraftHeldAsync(db, tenantId, connection.Id, sending, now, cancellationToken);
         var (held, heldReason) = FullStockReconcileRuns.NightlyPriceRules(run) ? await FullStockReconcileRuns.ScheduledHoldsAsync(db, tenantId, connection, sending, configuration, now, cancellationToken) : NoHolds;
         SetPlan(run, sending, held, heldReason);
@@ -238,7 +239,7 @@ internal static class FullStockReconcileNightly
         run.UnreadableNotSendableCount = selection.Count(NightlyReadKinds.UnreadableNotSendable);
         run.WouldSendCount = diff.Lines.Count;
         // §1.1: a DIFF run whose read found nothing to send sends nothing; the read is the proof.
-        if (run.Mode == FullStockReconcileModes.Diff && sending.Units.Count == 0)
+        if (run.Mode == FullStockReconcileModes.Diff && sending == diff && sending.Units.Count == 0)
         {
             await db.SaveChangesAsync(cancellationToken);
             return await FinishAsync(db, run, connection, now, cancellationToken);

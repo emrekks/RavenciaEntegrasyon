@@ -27,6 +27,17 @@ public static class FullStockReconcileModes
         _ => null
     };
 
+    // PTT AVM's read gives no stock or price per colour and size combination (its value records carry 0), so a DIFF read
+    // cannot see a combination's difference and the full nightly send is the only safety net of its partial day sends:
+    // a PTT AVM connection runs FULL or SHADOW only (always whole products with their price).
+    public const string PttAvmDiffRefused = "PttAVM renk ve beden başına stok ve fiyatı okutmadığı için Yalnız Farkı Gönder kullanılamaz; PttAVM her zaman bütün ürün ve fiyatıyla gönderilir (Tam Gönderim ya da Gölge).";
+
+    public static bool Allowed(string platformCode, string mode) =>
+        !(mode == Diff && string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase));
+
+    // The mode a run of this connection really takes: a DIFF stored before the rule runs as SHADOW on PTT AVM (full send).
+    public static string Effective(string platformCode, string mode) => Allowed(platformCode, mode) ? mode : Shadow;
+
     public static string Label(string? mode) => mode switch
     {
         Shadow => "Gölge (yalnız ölç)",

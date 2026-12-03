@@ -436,4 +436,34 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var held = await new PriceInventoryComposer(db).BuildAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None, automatic: true, resendVariantIds: ids, resendRideAlong: true, resendPrice: true, priceHeldVariantIds: [seed.Variants["A-M"]], resendFulfilledPrice: true);
         Assert.DoesNotContain(held.Value!.Lines, line => line.VariantId == seed.Variants["A-M"]);
     }
+
+    // PTT AVM reads no stock or price per colour and size combination: DIFF is refused there (schedule and manual start), a
+    // DIFF stored before the rule runs as SHADOW, and every PTT AVM run sends whole products with their price.
+    [PostgreSqlFact]
+    public async Task PttAvm_RefusesDiff_AndAStoredDiffRunsAsShadowWithTheFullPlan()
+    {
+        var seed = await SeedAsync("PTTAVM");
+        await using (var db = fixture.CreateContext())
+        {
+            var refused = await Service(db).SetScheduleAsync(seed.Run.Tenant.Id, null, seed.Run.Connection.Id, new(FullStockReconcilePolicy.Daily, 11, 1, 0, FullStockReconcileModes.Diff), CancellationToken.None);
+            Assert.Equal(("VALIDATION_FAILED", FullStockReconcileModes.PttAvmDiffRefused), (refused.Error!.Code, refused.Error.Message));
+            Assert.Equal(FullStockReconcileModes.Shadow, (await Service(db).SetScheduleAsync(seed.Run.Tenant.Id, null, seed.Run.Connection.Id, new(FullStockReconcilePolicy.Off, 11, 1, 0, FullStockReconcileModes.Shadow), CancellationToken.None)).Value!.Mode);
+            var start = await Service(db).StartAsync(seed.Run.Tenant.Id, null, new([seed.Run.Connection.Id], FullStockReconcileModes.Diff), $"k-{Guid.NewGuid():N}", "test", CancellationToken.None);
+            Assert.Equal("VALIDATION_FAILED", start.Error!.Code);
+            Assert.False(await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == seed.Run.Tenant.Id));
+            // A DIFF row written before the rule.
+            await db.FullStockReconcileSchedules.Where(x => x.TenantId == seed.Run.Tenant.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Mode, FullStockReconcileModes.Diff).SetProperty(x => x.Frequency, FullStockReconcilePolicy.Daily).SetProperty(x => x.LastStartedAt, (DateTimeOffset?)null));
+        }
+        await SweepAsync();
+        var runId = await LatestRunIdAsync(seed);
+        Assert.Equal(FullStockReconcileModes.Shadow, (await RunRowAsync(runId)).Mode);
+        var port = new Scripted().Port("PTTAVM");
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, ReadWithAmDifferent);
+        // A scheduled PTT AVM run holds a product with a first-ever price whole (its nightly rule, unchanged): here both are.
+        Assert.Contains((await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode, new[] { "FULL_STOCK_BATCH_QUEUED", "FULL_STOCK_NIGHTLY_SENT" });
+        // The full plan (every product whole) is what goes, whatever the read found different.
+        var planned = await RunRowAsync(runId);
+        Assert.Equal((3, FullStockReconcileModes.Shadow), (planned.PlannedCount, planned.Mode));
+    }
 }

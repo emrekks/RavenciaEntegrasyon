@@ -658,6 +658,7 @@ internal static class FullStockReconcileRuns
         if (skipped is null && await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
             skipped = FullStockReconcilePolicy.SkippedOpenRunReason;
         var mode = FullStockReconcileModes.Parse(schedule.Mode) ?? FullStockReconcileModes.Full;
+        if (connection is not null) mode = FullStockReconcileModes.Effective(connection.PlatformCode, mode);
         if (skipped is null && mode != FullStockReconcileModes.Full)
         {
             // SHADOW and DIFF (plan of 2 Dec 2026, §1.1): the run opens in READ with no plan; its first round opens the read,

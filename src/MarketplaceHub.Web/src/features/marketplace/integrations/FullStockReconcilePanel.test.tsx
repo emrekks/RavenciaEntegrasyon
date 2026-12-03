@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { durationText, fullStockFlow, gateText, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
+import { allowedMode, durationText, fullStockFlow, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
 
 // Made-up store and numbers; nothing reaches a marketplace.
 const summary = {
@@ -300,5 +300,14 @@ describe('full stock nightly way', () => {
     await act(async () => { confirm.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(JSON.parse(state.calls.find(call => call.path === '/connections/full-stock-reconcile/runs')!.body!)).toEqual({ connectionIds: ['c1'], mode: 'SHADOW' })
+  })
+})
+
+describe('full stock way on PttAVM', () => {
+  it('offers Yalnız Farkı Gönder nowhere on PttAVM and reads a stored DIFF as Gölge', () => {
+    expect(modeOptionsFor('PTTAVM').find(option => option.value === 'DIFF')).toMatchObject({ disabled: true })
+    expect(modeOptionsFor('TRENDYOL').find(option => option.value === 'DIFF')?.disabled).toBeUndefined()
+    expect(allowedMode('PTTAVM', 'DIFF')).toBe('SHADOW')
+    expect(allowedMode('TRENDYOL', 'DIFF')).toBe('DIFF')
   })
 })

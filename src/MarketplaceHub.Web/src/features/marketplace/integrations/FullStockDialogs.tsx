@@ -10,7 +10,7 @@ import { newIdempotencyKey, sendWindowRequest } from '../../../shared/idempotenc
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import {
-  fullStockStartLabel, fullStockTitle, modeHint, modeOptions, paceText, priceFigures, priceSentence, resumeText, summaryFigures,
+  fullStockStartLabel, fullStockTitle, modeHint, modeOptionsFor, paceText, pttDiffNote, priceFigures, priceSentence, resumeText, summaryFigures,
   type FullStockGate, type FullStockOverview, type FullStockPreview, type FullStockSummary
 } from './full-stock-reconcile'
 import { GateNote } from './FullStockNightly'
@@ -112,8 +112,8 @@ export function ConfirmDialog({ connectionId, defaultMode, gate, onClose, onStar
   return <RrModal crumb="Veri Eşitleme" title={fullStockStartLabel} desc={summary ? `${summary.displayName} · ${paceText(summary)}` : 'Gönderilecek stok ve fiyat hesaplanıyor…'} size="lg" modalClass="fsr-modal" locked={start.isPending} onClose={onClose} foot={foot}>
     {preview.isLoading ? <RrLoading text="Gönderilecek stok ve fiyat hesaplanıyor…" /> : preview.isError ? <RrError error={preview.error} onRetry={() => void preview.refetch()} /> : data && summary ? <>
       <div className="rr-callout rr-warn" role="note"><RrIcon name="alert" /><span><b>{data.warning}</b> {summary.priceNote}</span></div>
-      <div className="sync-policy-modal-fields fsr-mode"><label htmlFor={modeId}><span>Yöntem</span><PanelSelect id={modeId} ariaLabel="Yöntem" value={mode} onChange={setMode} options={modeOptions} /></label></div>
-      <p className="fsr-muted">{modeHint(mode)}{mode === 'DIFF' ? ' Aşağıdaki sayılar tam gönderimin sayılarıdır; yalnız farkı gönderirken en çok bunlar gider.' : ''}{mode === 'DIFF' ? ' Gece kuralları geçerlidir: ilk kez gidecek fiyat ve fiyat koruması onayınızı bekler.' : ''}</p>
+      <div className="sync-policy-modal-fields fsr-mode"><label htmlFor={modeId}><span>Yöntem</span><PanelSelect id={modeId} ariaLabel="Yöntem" value={mode} onChange={setMode} options={modeOptionsFor(summary.platformCode)} /></label></div>
+      <p className="fsr-muted">{modeHint(mode)}{summary.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}{mode === 'DIFF' ? ' Aşağıdaki sayılar tam gönderimin sayılarıdır; yalnız farkı gönderirken en çok bunlar gider.' : ''}{mode === 'DIFF' ? ' Gece kuralları geçerlidir: ilk kez gidecek fiyat ve fiyat koruması onayınızı bekler.' : ''}</p>
       {mode === 'DIFF' && gate && !gate.ready && <GateNote gate={gate} />}
       {!summary.eligible ? <p className="fsr-note" role="note"><RrIcon name="info" />{summary.skipReason}</p> : summary.activeRunId ? <p className="fsr-note" role="note"><RrIcon name="info" />Bu bağlantıda süren bir uzlaştırma var.</p> : <>
         <dl className="fsr-summary">{summaryFigures(summary).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>

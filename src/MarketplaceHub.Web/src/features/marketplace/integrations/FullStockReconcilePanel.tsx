@@ -12,7 +12,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  frequencyOptions, fullStockHint, fullStockTitle, modeHint, modeLabel, modeOptions, phaseText, endText, runFigures, runPercent, runStatusText, scheduleText, weekdayOptions,
+  allowedMode, frequencyOptions, fullStockHint, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -62,9 +62,9 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const [minute, setMinute] = useState(schedule?.minute ?? 0)
   const [day, setDay] = useState(schedule?.dayOfWeek ?? 1)
   // Yöntem (plan of 2 Dec 2026, §6.1): how the nightly run works; owner and administrators only (this window's role rule).
-  const [mode, setMode] = useState(schedule?.mode ?? 'FULL')
+  const [mode, setMode] = useState(allowedMode(overview.data?.[0]?.platformCode, schedule?.mode ?? 'FULL'))
   const [gateWarning, setGateWarning] = useState(false)
-  useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(schedule.mode ?? 'FULL') } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, mode }) }),
     onSuccess: () => { void refresh(); onClose() }
@@ -75,7 +75,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const run = item.run
   const open = run?.status === 'RUNNING' || run?.status === 'PAUSED'
   const minutes = [...new Set([...Array.from({ length: 12 }, (_, value) => value * 5), schedule.minute ?? 0])].sort((x, y) => x - y)
-  const storedMode = schedule.mode ?? 'FULL'
+  const storedMode = allowedMode(item.platformCode, schedule.mode ?? 'FULL')
   const changed = frequency !== schedule.frequency || hour !== schedule.hour || minute !== (schedule.minute ?? 0) || day !== schedule.dayOfWeek || mode !== storedMode
   // A3: going to DIFF before the shadow nights meet the gate asks once more (never blocks; the owner decides).
   const gate = item.gate
@@ -83,7 +83,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const enabled = frequency !== 'OFF'
   const chosen = { ...schedule, frequency, hour, minute, dayOfWeek: day }
   const lastRun = item.lastCompletedAt ? ` · son çalışma ${new Date(item.lastCompletedAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}` : ''
-  const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string }>) => <label htmlFor={`${formId}-${key}`}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
+  const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string; disabled?: boolean }>) => <label htmlFor={`${formId}-${key}`}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
   const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
   return <FullStockWindow onClose={onClose} platformCode={item.platformCode} foot={foot} locked={save.isPending}>
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
@@ -93,9 +93,9 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
         {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
         {frequency !== 'OFF' && field('hour', 'Saat', String(hour), next => setHour(Number(next)), Array.from({ length: 24 }, (_, value) => ({ value: String(value), label: String(value).padStart(2, '0') })))}
         {frequency !== 'OFF' && field('minute', 'Dakika', String(minute), next => setMinute(Number(next)), minutes.map(value => ({ value: String(value), label: String(value).padStart(2, '0') })))}
-        {field('mode', 'Yöntem', mode, setMode, modeOptions)}
+        {field('mode', 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode))}
       </div>
-      <p className="fsr-muted">{modeHint(mode)}</p>
+      <p className="fsr-muted">{modeHint(mode)}{item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}</p>
       {gate && (mode !== 'FULL' || storedMode !== 'FULL') && <Suspense fallback={null}><GateNote gate={gate} /></Suspense>}
       <p className="sync-policy-modal-cadence"><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong><span>Gece çalışması ilk kez gidecek fiyatı göndermez; onayınız için bekletir.</span></p>
       {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.{onOpenWrites && <button type="button" className="rr-btn fsr-linkbtn" onClick={() => { onClose(); onOpenWrites() }}>Pazaryerine Yazma Ayarları</button>}</p>}

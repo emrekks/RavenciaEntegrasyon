@@ -227,3 +227,13 @@ export function gateText(gate: FullStockGate): string {
   const share = `%${(Math.round(gate.unreadableShare * 1000) / 10).toLocaleString('tr-TR')}`
   return `Gölge geceleri: ${count(gate.nights)} · fark dışında kapanan: ${count(gate.missedByDiff)} · okunamayan: ${share} · tam gönderime dönen: ${count(gate.fallbacks)}`
 }
+
+/** PttAVM gives no stock or price per colour and size combination: Yalnız Farkı Gönder is shut there (FULL or SHADOW only). */
+export const pttDiffNote = 'PttAVM renk ve beden başına stok ve fiyatı okutmadığı için Yalnız Farkı Gönder kullanılamaz; her zaman bütün ürün ve fiyatıyla gönderilir.'
+
+export function modeOptionsFor(platformCode?: string | null): Array<{ value: string; label: string; disabled?: boolean }> {
+  return platformCode === 'PTTAVM' ? modeOptions.map(option => option.value === 'DIFF' ? { ...option, label: `${option.label} (PttAVM’de yok)`, disabled: true } : option) : modeOptions
+}
+
+/** The way a connection may take: a DIFF stored for PttAVM reads as Gölge, as the server runs it. */
+export const allowedMode = (platformCode: string | null | undefined, mode: string) => platformCode === 'PTTAVM' && mode === 'DIFF' ? 'SHADOW' : mode
