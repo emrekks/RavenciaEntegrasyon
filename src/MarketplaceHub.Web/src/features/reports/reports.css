@@ -571,6 +571,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-5 { --kpi-columns: 5; }
 .app-shell.stitch-shell main .reports-page .reports-kpis > div { position: relative; overflow: hidden; transition: translate var(--rv-motion-fast) var(--rv-ease-out), background-color 140ms ease, border-color var(--rv-motion-fast) var(--rv-ease-standard), box-shadow var(--rv-motion-fast) var(--rv-ease-standard); display: grid; align-content: start; gap: 6px; min-width: 0; padding: 16px 18px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .reports-page .reports-kpis .reports-kpi-label { color: var(--rv-color-muted); font-size: 13px; white-space: normal; }
+/* The label button of a summary card wraps ("Vadesi Geçmiş Bekleyen" + its ? mark): the generic tip trigger below clips to one line and pushed the label and its mark out of the button. */
+.app-shell.stitch-shell main .reports-page .reports-kpis button.reports-tip-trigger.reports-kpi-label { overflow: visible; white-space: normal; }
 .app-shell.stitch-shell main .reports-page .reports-kpi-change { display: flex; align-items: center; min-height: 22px; }
 /* Every box reads top down, label, figure, change, note (owner, 7 Nov 2026: "hizalama yap"): a box without a change
    takes no empty line for it, so its note comes up into the change's place instead of sitting low. */
