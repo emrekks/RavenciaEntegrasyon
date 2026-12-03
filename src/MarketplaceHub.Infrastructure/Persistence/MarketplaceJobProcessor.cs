@@ -79,6 +79,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
             // ISLEYICI-9 stage 2: a new run starts with its own state (it was reset field by field).
             run = new JobRunContext();
             run.TierResource = telemetryResource is null ? null : ReconciliationTierPolicy.TierResource(jobType, payloadJson);
+            run.CatchSource = ReconciliationCatchPolicy.Source(jobType, payloadJson) is { } catchSource ? new(catchSource.Kind, jobType, catchSource.Source, jobId) : null;
             run.ReadRecordingKind = ReadRecordKind(jobType) ?? "ORDER";
             run.ReadRecordingEnabled = jobId is not null && ReadRecordKind(jobType) is not null;
             BeginNewOrderNotices(currentJobIsBootstrap, payloadJson);

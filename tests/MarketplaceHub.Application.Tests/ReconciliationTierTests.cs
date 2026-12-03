@@ -104,5 +104,37 @@ public sealed class ReconciliationTierTests
         Assert.Equal(Now, cursor.CoveredThrough);
     }
 
+    [Theory]
+    [InlineData(MarketplaceJobTypes.OrderReconciliation, """{"tier":"SHORT"}""", "ORDER", "ORDER_RECONCILE_SHORT")]
+    [InlineData(MarketplaceJobTypes.ShopifyOrderReconciliation, """{"tier":"DAILY"}""", "ORDER", "ORDER_RECONCILE_DAILY")]
+    [InlineData(MarketplaceJobTypes.ReturnReconciliation, """{"lookbackDays":1}""", "RETURN", "RETURN_RECONCILE_SHORT")]
+    // A reconciliation that names no tier is logged under its job type.
+    [InlineData(MarketplaceJobTypes.ReturnReconciliation, "{}", "RETURN", MarketplaceJobTypes.ReturnReconciliation)]
+    public void A_reconciliations_adds_are_logged_by_kind_and_tier(string jobType, string payload, string kind, string source) =>
+        Assert.Equal((kind, source), ReconciliationCatchPolicy.Source(jobType, payload));
+
+    [Theory]
+    [InlineData(MarketplaceJobTypes.OrderSync)]
+    [InlineData(MarketplaceJobTypes.ReturnSync)]
+    [InlineData(MarketplaceJobTypes.WebhookIngest)]
+    [InlineData(MarketplaceJobTypes.OrderRecoverySync)]
+    public void The_main_reads_and_webhooks_log_nothing(string jobType) =>
+        Assert.Null(ReconciliationCatchPolicy.Source(jobType, """{"tier":"SHORT"}"""));
+
+    [Fact]
+    public void The_delay_runs_from_the_marketplace_time_to_the_panels_and_unknown_stays_unknown()
+    {
+        Assert.Equal(5400, ReconciliationCatchPolicy.DelaySeconds(Now.AddMinutes(-90), Now));
+        Assert.Null(ReconciliationCatchPolicy.DelaySeconds(null, Now));
+        Assert.Null(ReconciliationCatchPolicy.DelaySeconds(default(DateTimeOffset), Now));
+        Assert.Equal(0, ReconciliationCatchPolicy.DelaySeconds(Now.AddMinutes(2), Now));
+        var row = ReconciliationCatchPolicy.Create("ORDER", MarketplaceJobTypes.OrderReconciliation, "ORDER_RECONCILE_SHORT", null, Guid.NewGuid(), Guid.NewGuid(), new string('9', 200), Guid.NewGuid(),
+            new DateTimeOffset(2026, 12, 4, 13, 0, 0, TimeSpan.FromHours(3)), Now);
+        Assert.Equal(128, row.ExternalId.Length);
+        Assert.Equal(TimeSpan.Zero, row.MarketplaceCreatedAt!.Value.Offset);
+        Assert.Equal(TimeSpan.Zero, row.InsertedAt.Offset);
+        Assert.Equal(7200, row.DelaySeconds);
+    }
+
     private static SyncCursor Cursor(string resource) => new() { Id = Guid.CreateVersion7(), ResourceType = resource };
 }

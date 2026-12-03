@@ -4,11 +4,25 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // to read again, the read-record mode). It used to be thirty-odd fields of the processor, reset one by one in
 // ResetTelemetry, and a field that reset missed (the re-read list, the read-record reasons) could carry over into the
 // next job run by the same processor. ProcessAsync now starts every run with a new context.
+// Kind: ORDER or RETURN (ReconciliationCatchKinds); Source: the tier's policy (or the job type when it named none).
+internal sealed record ReconciliationCatchSource(string Kind, string JobType, string Source, Guid? JobId);
+
 internal sealed class JobRunContext
 {
     // A reconciliation tier's own cursor (ReconciliationTierPolicy.TierResource): the run's telemetry is written to it as
     // well as to the flow's shared cursor. Null for every other job.
     public string? TierResource;
+    // A reconciliation run: what a record it ADDS is logged as (ReconciliationCatch). Null for every other job, so an order
+    // a return reconciliation builds from a claim is not logged as an order the order reads missed.
+    public ReconciliationCatchSource? CatchSource;
+
+    // Logs an order or claim this run just added, when the run is a reconciliation of that kind (saved with the record).
+    public void NoteReconciliationCatch(MarketplaceHub.Infrastructure.Persistence.AppDbContext db, string kind, Guid tenantId, Guid connectionId, string externalId, Guid recordId, DateTimeOffset? marketplaceCreatedAt, DateTimeOffset insertedAt)
+    {
+        if (CatchSource is not { } source || source.Kind != kind) return;
+        db.ReconciliationCatches.Add(MarketplaceHub.Application.ReconciliationCatchPolicy.Create(source.Kind, source.JobType, source.Source, source.JobId, tenantId, connectionId, externalId, recordId, marketplaceCreatedAt, insertedAt));
+    }
+
     public int RequestCount;
     public int ReceivedCount;
     public int ChangedCount;

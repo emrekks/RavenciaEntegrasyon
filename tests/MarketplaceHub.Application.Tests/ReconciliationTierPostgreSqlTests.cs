@@ -141,6 +141,77 @@ public sealed class ReconciliationTierPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.Equal(Start.AddDays(3), await CoveredAsync(tenantId, "ORDER_RECONCILE_SHORT"));
     }
 
+    [PostgreSqlFact]
+    public async Task AnOrderTheReconciliationAddsIsLoggedWithItsTierAndDelay()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        // An order the main read already stored: a reconciliation that reads it again only updates it, and logs nothing.
+        await using (var db = fixture.CreateContext())
+            await Processor(db, new FakePorts(), clock).UpsertOrders(tenantId, connectionId, [Remote("TIER-TY-0001", Start.AddHours(-5))], CancellationToken.None);
+        var ports = new FakePorts();
+        ports.Orders.Add(Remote("TIER-TY-0001", Start.AddHours(-5), modifiedAt: Start.AddHours(-2), status: "Picking"));
+        // An order nothing else brought, placed three hours before the pass.
+        ports.Orders.Add(Remote("TIER-TY-0002", Start.AddHours(-3)));
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.OrderReconciliation, Payload(connectionId, "SHORT", 1), ports, clock)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var caught = await check.ReconciliationCatches.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync();
+        var row = Assert.Single(caught);
+        Assert.Equal(("ORDER", "TIER-TY-0002", "ORDER_RECONCILE_SHORT", MarketplaceJobTypes.OrderReconciliation), (row.Kind, row.ExternalId, row.Source, row.JobType));
+        Assert.Equal(Start.AddHours(-3), row.MarketplaceCreatedAt);
+        Assert.Equal(Start, row.InsertedAt);
+        Assert.Equal(3 * 3600, row.DelaySeconds);
+        Assert.Equal(await check.Orders.Where(x => x.TenantId == tenantId && x.ExternalOrderId == "TIER-TY-0002").Select(x => x.Id).SingleAsync(), row.RecordId);
+        // The tier's own record counts the run's added and updated records apart.
+        var tier = await check.SyncCursors.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.ResourceType == "ORDER_RECONCILE_SHORT");
+        Assert.True(tier.LastInsertedCount > 0);
+        Assert.True(tier.LastUpdatedCount > 0);
+    }
+
+    [PostgreSqlFact]
+    public async Task AClaimTheReturnReconciliationAddsIsLoggedButTheMainReadsAreNot()
+    {
+        var clock = new FixedClock(Start);
+        var (tenantId, connectionId) = await SeedAsync("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+            await Processor(db, new FakePorts(), clock).UpsertOrders(tenantId, connectionId, [Remote("TIER-RT-0001", Start.AddDays(-6)), Remote("TIER-RT-0002", Start.AddDays(-6))], CancellationToken.None);
+        // The main return read adds a claim: nothing is logged.
+        var main = new FakePorts();
+        main.Claims.Add(Claim("TIER-CLM-0001", "TIER-RT-0001", Start.AddHours(-1)));
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnSync, JsonSerializer.Serialize(new { connectionId }), main, clock)).Succeeded);
+        // The reconciliation adds the claim the main read missed (it opened without a time) and only updates the first.
+        var ports = new FakePorts();
+        ports.Claims.Add(Claim("TIER-CLM-0001", "TIER-RT-0001", Start.AddHours(-1)));
+        ports.Claims.Add(Claim("TIER-CLM-0002", "TIER-RT-0002", null));
+        Assert.True((await RunAsync(tenantId, connectionId, MarketplaceJobTypes.ReturnReconciliation, Payload(connectionId, "DAILY", 90), ports, clock)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        Assert.Equal(2, await check.ReturnClaims.CountAsync(x => x.TenantId == tenantId));
+        var row = Assert.Single(await check.ReconciliationCatches.AsNoTracking().Where(x => x.TenantId == tenantId).ToListAsync());
+        Assert.Equal(("RETURN", "TIER-CLM-0002", "RETURN_RECONCILE_DAILY"), (row.Kind, row.ExternalId, row.Source));
+        // The marketplace gave no opening time: the delay stays unknown.
+        Assert.Null(row.MarketplaceCreatedAt);
+        Assert.Null(row.DelaySeconds);
+    }
+
+    private static MarketplaceJobProcessor Processor(AppDbContext db, FakePorts ports, TimeProvider clock) =>
+        new(db, null!, null!, null!, null!, ports, ports, ports, ports, null!, null!, new ConfigurationBuilder().Build(), clock);
+
+    // An invented one-line, one-package order.
+    internal static RemoteOrder Remote(string number, DateTimeOffset orderedAt, DateTimeOffset? modifiedAt = null, string status = "Created")
+    {
+        var modified = modifiedAt ?? orderedAt;
+        return new RemoteOrder(number, number, orderedAt, modified, "TRY", 100m, 0m, 100m, "{}", "{}", "{}",
+            [new RemoteOrderLine($"{number}-1", "SKU-TIER", null, "Deneme Ürünü", 1m, 100m, 20m, status)],
+            [new RemotePackage($"pkg-{number}", null, status, modified, null, null, [new RemotePackageAllocation($"{number}-1", 1m, 0m, 0m, 0m, 0m)], 100m, 0m, 100m)],
+            "{}");
+    }
+
+    // An invented claim of one unit of the order's line.
+    internal static RemoteReturnClaim Claim(string claimId, string orderNumber, DateTimeOffset? requestedAt) =>
+        new(claimId, orderNumber, "Created", null, null, null, Start.AddMinutes(-30), [new RemoteReturnLine($"{claimId}-1", $"{orderNumber}-1", 1m, RawStatus: "Created")], "{}", RequestedAt: requestedAt);
+
     internal async Task<DateTimeOffset?> CoveredAsync(Guid tenantId, string resource)
     {
         await using var check = fixture.CreateContext();

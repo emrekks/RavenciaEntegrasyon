@@ -119,6 +119,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<PlatformCapability> PlatformCapabilities => Set<PlatformCapability>();
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
     public DbSet<SyncCursor> SyncCursors => Set<SyncCursor>();
+    public DbSet<ReconciliationCatch> ReconciliationCatches => Set<ReconciliationCatch>();
     public DbSet<ConnectionSyncPolicy> ConnectionSyncPolicies => Set<ConnectionSyncPolicy>();
     public DbSet<ReconciliationRun> ReconciliationRuns => Set<ReconciliationRun>();
     public DbSet<ReconciliationDifference> ReconciliationDifferences => Set<ReconciliationDifference>();
@@ -855,6 +856,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(x => x.TenantId);
             entity.HasOne<IntegrationJob>().WithMany().HasForeignKey(x => x.JobId).OnDelete(DeleteBehavior.Cascade);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ReconciliationCatch>(entity =>
+        {
+            entity.ToTable("reconciliation_catches", "integration"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasMaxLength(16);
+            entity.Property(x => x.ExternalId).HasMaxLength(128);
+            entity.Property(x => x.JobType).HasMaxLength(80);
+            entity.Property(x => x.Source).HasMaxLength(64);
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.InsertedAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<PlatformConnection>().WithMany().HasForeignKey(x => x.ConnectionId).OnDelete(DeleteBehavior.Cascade);
         });
         builder.Entity<JobReadSummary>(entity =>
         {

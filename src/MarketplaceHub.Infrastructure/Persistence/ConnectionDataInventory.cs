@@ -23,7 +23,7 @@ public static class ConnectionDataInventory
         "catalog.product_change_entries",
         "inventory.channel_offers", "inventory.channel_inventory_observations",
         "catalog.marketplace_comparison_runs",
-        "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs", "integration.full_stock_reconcile_lines",
+        "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs", "integration.reconciliation_catches", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs", "integration.full_stock_reconcile_lines",
         "integration.sync_cursors", "integration.connection_backoffs", "integration.failure_acknowledgements",
         "integration.reference_snapshots", "integration.reference_items",
         "integration.marketplace_question_sync_states", "integration.marketplace_finance_sync_states",

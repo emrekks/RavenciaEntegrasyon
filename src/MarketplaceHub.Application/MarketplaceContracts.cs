@@ -438,6 +438,49 @@ public static class ReconciliationTierPolicy
         or "RETURN_RECONCILE_SHORT" or "RETURN_RECONCILE_MEDIUM" or "RETURN_RECONCILE_DAILY";
 }
 
+// The log of what a reconciliation added (MarketplaceHub.Domain.ReconciliationCatch): which kind of record a job's adds
+// count as, where they came from, and how late the panel got them.
+public static class ReconciliationCatchPolicy
+{
+    // ORDER for the order reconciliations, RETURN for the return one; null for any other job (it logs nothing).
+    public static (string Kind, string Source)? Source(string jobType, string? payloadJson)
+    {
+        var kind = jobType switch
+        {
+            MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation => ReconciliationCatchKinds.Order,
+            MarketplaceJobTypes.ReturnReconciliation => ReconciliationCatchKinds.Return,
+            _ => null
+        };
+        return kind is null ? null : (kind, ReconciliationTierPolicy.TierResource(jobType, payloadJson) ?? jobType);
+    }
+
+    // Seconds from the marketplace's creation time to the panel's; unknown when the marketplace gave no time. A creation
+    // time after the insert (the two clocks) counts as no delay.
+    public static long? DelaySeconds(DateTimeOffset? marketplaceCreatedAt, DateTimeOffset insertedAt) =>
+        marketplaceCreatedAt is { } created && created != default ? Math.Max(0, (long)(insertedAt - created).TotalSeconds) : null;
+
+    public static ReconciliationCatch Create(string kind, string jobType, string source, Guid? jobId, Guid tenantId, Guid connectionId, string externalId, Guid recordId, DateTimeOffset? marketplaceCreatedAt, DateTimeOffset insertedAt)
+    {
+        var created = marketplaceCreatedAt is { } at && at != default ? at.ToUniversalTime() : (DateTimeOffset?)null;
+        return new ReconciliationCatch
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            Kind = kind,
+            ExternalId = Cut(externalId, 128),
+            RecordId = recordId,
+            JobId = jobId,
+            JobType = Cut(jobType, 80),
+            Source = Cut(source, 64),
+            MarketplaceCreatedAt = created,
+            InsertedAt = insertedAt.ToUniversalTime(),
+            DelaySeconds = DelaySeconds(created, insertedAt)
+        };
+    }
+    private static string Cut(string? value, int length) => string.IsNullOrEmpty(value) ? "" : value.Length <= length ? value : value[..length];
+}
+
 public static class MarketplaceExternalWritePolicies
 {
     public const string Price = "PRICE_WRITE";

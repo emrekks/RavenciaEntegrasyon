@@ -190,6 +190,7 @@ public sealed partial class OperationalDataMaintenanceService
             DELETE FROM catalog.catalog_structure_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.reconciliation_differences d USING integration.reconciliation_runs r WHERE d."TenantId"={{tenantId}} AND d."RunId"=r."Id" AND r."TenantId"={{tenantId}} AND r."ConnectionId"={{connectionId}};
             DELETE FROM integration.reconciliation_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+            DELETE FROM integration.reconciliation_catches WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.external_effect_records WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.price_stock_send_log WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.failure_acknowledgements WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
