@@ -51,7 +51,7 @@ public sealed class BrandReferenceSearchTests
     }
 
     [Fact]
-    public void DailyReferenceRead_ReadsAListAgainOnceADayAndNeverOneFetchedToday()
+    public void ReferenceRead_ReadsTheCategoryTreeDailyAndTheBrandListWeekly()
     {
         var now = new DateTimeOffset(2026, 10, 29, 14, 5, 0, TimeSpan.FromHours(3));
         string[] resources = ["CATEGORIES", "BRANDS"];
@@ -67,9 +67,13 @@ public sealed class BrandReferenceSearchTests
         Assert.Equal(resources, Stale(null, null));
         // Fetched an hour ago (by hand or at activation): nothing to read.
         Assert.Empty(Stale(now.AddHours(-1), now.AddHours(-1)));
-        // Yesterday's brand read ended late in the window (16:40); today's window still reads it again.
-        Assert.Equal(["BRANDS"], Stale(now.AddHours(-1), now.AddDays(-1).AddHours(2.5)));
-        Assert.Equal(resources, Stale(now.AddDays(-3), now.AddDays(-3)));
+        // Scan 4 Dec 2026 (B9): the category tree is read again every day, the brand list once a week.
+        Assert.Empty(Stale(now.AddHours(-1), now.AddDays(-1).AddHours(2.5)));
+        Assert.Equal(["CATEGORIES"], Stale(now.AddDays(-3), now.AddDays(-3)));
+        Assert.Equal(["CATEGORIES"], Stale(now.AddDays(-2), now.AddDays(-6)));
+        // Last week's brand read ended late in the window (16:40); this week's window still reads it again.
+        Assert.Equal(["BRANDS"], Stale(now.AddHours(-1), now.AddDays(-7).AddHours(2.5)));
+        Assert.Equal(resources, Stale(now.AddDays(-8), now.AddDays(-8)));
     }
 }
 
@@ -138,7 +142,7 @@ public sealed class BrandReferenceSearchPostgreSqlTests(PostgreSqlTenantIsolatio
     }
 
     [PostgreSqlFact]
-    public async Task Scheduler_ReadsAStaleBrandListOnceADayAndLeavesAFreshCategoryTree()
+    public async Task Scheduler_ReadsAWeekOldBrandListAndLeavesAFreshCategoryTree()
     {
         var istanbul = TimeSpan.FromHours(3);
         var today = DateTimeOffset.UtcNow.ToOffset(istanbul);
@@ -152,7 +156,8 @@ public sealed class BrandReferenceSearchPostgreSqlTests(PostgreSqlTenantIsolatio
         db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "REFERENCE_DATA", IntervalSeconds = 86_400, OverlapSeconds = 0, JitterSeconds = 60, Enabled = true, Version = 1 });
         db.ReferenceSnapshots.AddRange(
             NewSnapshot(tenant.Id, connection.Id, "CATEGORIES", now.AddHours(-1), 1),
-            NewSnapshot(tenant.Id, connection.Id, "BRANDS", now.AddDays(-2), 1));
+            // Scan 4 Dec 2026 (B9): the brand list is read once a week, so a list of eight days ago is stale.
+            NewSnapshot(tenant.Id, connection.Id, "BRANDS", now.AddDays(-8), 1));
         await db.SaveChangesAsync();
         db.ChangeTracker.Clear();
 

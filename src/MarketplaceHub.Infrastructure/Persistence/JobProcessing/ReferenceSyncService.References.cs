@@ -360,6 +360,9 @@ internal sealed partial class ReferenceSyncService
             }
 
             if (itemCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
+            // Scan 4 Dec 2026, B9: a list much shorter than the stored one is not taken here either (the diff path's rule);
+            // the staging rows are removed below and the stored list stays current.
+            if (stored is not null) await RefuseUntrustedBrandListAsync(tenantId, connectionId, stored.Digests.Length, itemCount, now, cancellationToken);
             // Fewer items than the current snapshot holds: the list changed after all.
             if (staging is null && itemCount != stored!.Digests.Length) await OpenStagingAsync(itemCount);
             // Every item agreed with the current snapshot: its hash is the read's hash.
@@ -380,6 +383,8 @@ internal sealed partial class ReferenceSyncService
             current.ItemCount = itemCount;
             current.IsCurrent = true;
             if (existing is not null && stagingId is not null) db.ReferenceSnapshots.Remove(snapshots.Single(x => x.Id == stagingId));
+            // A taken list ends an earlier refused shrink (and uses up an approval of it), as on the diff path.
+            if (issues is not null) await issues.ResolveAsync(tenantId, BrandListShrankIssueKey(connectionId), now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
             await RevalidateMappingsForCurrentSnapshotAsync(tenantId, connectionId, "BRANDS", "", current, now, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);

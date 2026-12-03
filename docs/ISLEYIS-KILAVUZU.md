@@ -328,7 +328,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | İade Uzlaştırması kısa / günlük | 1 sa / 1 gün | — | — | — | — | — |
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraflar | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
-| Katalog Referansları (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
+| Katalog Referansları (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
 | Stok ve Fiyat Yeniden Deneme | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Yeniden Deneme satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.StockRetryEnabled`) |||||
 | Günlük Yayın Doğrulaması | her gece 03:00–06:00, hepsinde |||||
 | Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||
