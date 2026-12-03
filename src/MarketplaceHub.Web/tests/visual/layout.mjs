@@ -147,6 +147,18 @@ async function measure({ scenario, width, theme }) {
     for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
     const allow = layoutAllow.filter(entry => entry.screen === scenario.name && (entry.width === undefined || entry.width === width) && (entry.theme === undefined || entry.theme === theme))
     const measured = await page.evaluate(auditLayout, auditConfig({ expect: scenario.expect, equalRows: scenario.equalRows, allow }))
+    for (const row of scenario.sameRow ?? []) {
+      const message = await page.evaluate(({ first, second, maxWidth }) => {
+        const a = document.querySelector(first)?.getBoundingClientRect(); const b = document.querySelector(second)?.getBoundingClientRect()
+        if (!a || !b) return `${first} ya da ${second} bulunamadı`
+        const centre = box => (box.top + box.bottom) / 2
+        if (Math.abs(centre(a) - centre(b)) > Math.max(a.height, b.height) / 2) return `${second} ${first} ile aynı satırda değil (orta çizgiler ${centre(a).toFixed(0)} ve ${centre(b).toFixed(0)})`
+        if (b.width > maxWidth) return `${second} içerik genişliğinde değil (${b.width.toFixed(0)} px > ${maxWidth})`
+        if (b.right > innerWidth - 8) return `${second} ekrandan taşıyor (sağ kenar ${b.right.toFixed(0)} px)`
+        return ''
+      }, row)
+      if (message) measured.push({ rule: 'K6', el: row.second, mark: null, msg: message, allowed: null })
+    }
     // The same measurement on many alike elements (every row's thumbnail) is one finding with a count.
     const alike = new Map()
     for (const finding of measured) {

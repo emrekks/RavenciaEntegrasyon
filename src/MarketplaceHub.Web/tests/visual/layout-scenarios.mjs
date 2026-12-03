@@ -49,6 +49,8 @@ export const layoutScenarios = [
       { rule: 'K9', selector: '.mpc-runs' },
     ],
     equalRows: [{ container: '.mpc-runs', align: ['.mpc-card-figures', '.mpc-card-foot'], heightTol: 2 }],
+    // The heading's action sits on the title's row, at the right, as wide as its content (not a full-width bar under the title), at every width.
+    sameRow: [{ first: '.jobs-reference-heading h1', second: '.jobs-reference-heading-actions button', maxWidth: 260 }],
   },
   {
     name: 'reports-payouts', path: '/reports?view=payouts',
