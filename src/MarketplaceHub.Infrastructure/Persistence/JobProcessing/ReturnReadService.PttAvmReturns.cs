@@ -32,7 +32,7 @@ internal sealed partial class ReturnReadService
             foreach (var claim in result.Value!.Items)
             {
                 TrackReceived();
-                await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
+                await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
             }
         }
         if (wide)

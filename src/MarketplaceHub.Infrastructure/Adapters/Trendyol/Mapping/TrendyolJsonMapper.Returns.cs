@@ -10,37 +10,64 @@ namespace MarketplaceHub.Infrastructure.Adapters.Trendyol.Mapping;
 public static partial class TrendyolJsonMapper
 {
     // pageSize and requestedPage are the request's own: a page without totalPages (or page) is not taken as the last one
-    // (B-2), it is followed while it comes back full.
+    // (B-2), it is followed while it comes back full. A claim of the page that cannot be read (a field of the wrong shape,
+    // or no order number) is left out as an issue naming the claim (scan 4 Dec 2026, B8: the return quarantine takes it);
+    // the page's other claims are read. Only a page without its claim list fails as a whole.
     public static AdapterPageResult<RemoteReturnClaim> Returns(string json, int? pageSize = null, int? requestedPage = null)
     {
         using var document = JsonDocument.Parse(json); var root = document.RootElement; var rows = new List<RemoteReturnClaim>();
+        var issues = new List<AdapterPageIssue>();
         var received = 0;
         foreach (var claim in ClaimContent(root))
         {
             received++;
-            var claimId = Text(claim, "claimId", "id"); var orderNumber = Text(claim, "orderNumber"); if (claimId.Length == 0 || orderNumber.Length == 0) continue;
-            var lines = ReturnLines(claim);
-            var status = ClaimStatus(claim);
-            var lastModifiedAt = Instant(claim, "lastModifiedDate");
-            var claimDate = FlexibleInstant(claim, "claimDate", "createdDate", "requestDate");
-            var remoteDueAt = FlexibleInstant(claim, "autoApproveDate", "actionDueDate", "dueDate");
-            // Without a deadline from Trendyol the usual rule is applied, and the
-            // claim says so: the panel shows it as an estimate.
-            var actionDueAt = remoteDueAt
-                ?? (IsWaitingInAction(status) && lastModifiedAt is { } waitingInActionAt ? (DateTimeOffset?)waitingInActionAt.AddHours(48) : null)
-                ?? (claimDate is { } requestedAt ? (DateTimeOffset?)requestedAt.AddDays(7) : null);
-            rows.Add(new(claimId, orderNumber, status, ClaimReasonCode(claim), ClaimReasonText(claim), actionDueAt, lastModifiedAt, lines, claim.GetRawText(), ReturnCargoProvider(claim), ReturnCargoField(claim, "cargoTrackingNumber", "cargoSenderNumber", "trackingNumber"), ReturnCargoField(claim, "cargoTrackingLink", "trackingLink"),
-                ActionDueAtEstimated: remoteDueAt is null && actionDueAt is not null, RejectedPackageState: RejectedPackageState(claim, status),
-                // The request date is the documented claimDate only (GMT epoch milliseconds); no other field stands in.
-                RequestedAt: FlexibleInstant(claim, "claimDate"),
-                CustomerRequest: ReturnCustomerRequestPolicy.FromTrendyol(ClaimReasonCode(claim)),
-                ReplacementPackage: ReplacementPackage(claim), ReplacementInfoPresent: ReplacementInfo(claim) is not null));
+            var claimId = claim.ValueKind == JsonValueKind.Object ? SafeClaimId(claim) : "";
+            try
+            {
+                var claimRow = ReturnClaimRow(claim);
+                if (claimRow is not null) rows.Add(claimRow);
+                else if (claimId.Length > 0) issues.Add(new("RETURN_CLAIM_INVALID", claimId, "Trendyol iade talebi içeri alınmadı: sipariş numarası yok."));
+            }
+            catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException or OverflowException or KeyNotFoundException or ArgumentException)
+            {
+                issues.Add(new(ReturnQuarantinePolicy.ClaimContractInvalid, claimId.Length > 0 ? claimId : $"page:{requestedPage ?? 0}:{received - 1}",
+                    "Trendyol iade talebinin bir alanı beklenen biçimde değil; talep atlandı, sayfadaki diğer talepler okundu."));
+            }
         }
         var page = NullableLong(root, "page") ?? requestedPage ?? 0;
         var hasMore = NullableLong(root, "totalPages") is { } totalPages
             ? totalPages > 0 && page + 1 < totalPages
             : received > 0 && pageSize is > 0 && received >= pageSize;
-        return new(rows, hasMore ? (page + 1).ToString(CultureInfo.InvariantCulture) : null, hasMore);
+        return new(rows, hasMore ? (page + 1).ToString(CultureInfo.InvariantCulture) : null, hasMore, Issues: issues.Count > 0 ? issues : null);
+    }
+
+    // The claim's number when it can be read at all; empty otherwise.
+    private static string SafeClaimId(JsonElement claim)
+    {
+        try { return Text(claim, "claimId", "id"); }
+        catch (Exception exception) when (exception is InvalidOperationException or FormatException) { return ""; }
+    }
+
+    // One claim of a page; null when it names no claim or no order.
+    private static RemoteReturnClaim? ReturnClaimRow(JsonElement claim)
+    {
+        var claimId = Text(claim, "claimId", "id"); var orderNumber = Text(claim, "orderNumber"); if (claimId.Length == 0 || orderNumber.Length == 0) return null;
+        var lines = ReturnLines(claim);
+        var status = ClaimStatus(claim);
+        var lastModifiedAt = Instant(claim, "lastModifiedDate");
+        var claimDate = FlexibleInstant(claim, "claimDate", "createdDate", "requestDate");
+        var remoteDueAt = FlexibleInstant(claim, "autoApproveDate", "actionDueDate", "dueDate");
+        // Without a deadline from Trendyol the usual rule is applied, and the
+        // claim says so: the panel shows it as an estimate.
+        var actionDueAt = remoteDueAt
+            ?? (IsWaitingInAction(status) && lastModifiedAt is { } waitingInActionAt ? (DateTimeOffset?)waitingInActionAt.AddHours(48) : null)
+            ?? (claimDate is { } requestedAt ? (DateTimeOffset?)requestedAt.AddDays(7) : null);
+        return new(claimId, orderNumber, status, ClaimReasonCode(claim), ClaimReasonText(claim), actionDueAt, lastModifiedAt, lines, claim.GetRawText(), ReturnCargoProvider(claim), ReturnCargoField(claim, "cargoTrackingNumber", "cargoSenderNumber", "trackingNumber"), ReturnCargoField(claim, "cargoTrackingLink", "trackingLink"),
+            ActionDueAtEstimated: remoteDueAt is null && actionDueAt is not null, RejectedPackageState: RejectedPackageState(claim, status),
+            // The request date is the documented claimDate only (GMT epoch milliseconds); no other field stands in.
+            RequestedAt: FlexibleInstant(claim, "claimDate"),
+            CustomerRequest: ReturnCustomerRequestPolicy.FromTrendyol(ClaimReasonCode(claim)),
+            ReplacementPackage: ReplacementPackage(claim), ReplacementInfoPresent: ReplacementInfo(claim) is not null);
     }
 
     // getClaims rejectedPackageInfo, read on a rejected claim only: the field is missing while no package back to the

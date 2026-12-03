@@ -38,6 +38,8 @@ export const queryKeys = {
   // Siparişler › Okunamayan Siparişler and its count: read on their own schedule (the header count every few minutes, the
   // list while a queued read waits), not on every order event.
   orderQuarantine: queryRoot('order-quarantine', []),
+  // İadeler › Okunamayan İadeler and its count: read on their own schedule, as the order quarantine's.
+  returnQuarantine: queryRoot('return-quarantine', []),
   // The bell's "Yeni Sipariş" notifications (GET /notifications/new-orders): an order change looks for a new one.
   newOrderNotices: queryRoot('new-order-notices', ['orders']),
   invoiceWorkspacePage: queryRoot('invoice-workspace-page', ['orders', 'invoices', 'connections']),
