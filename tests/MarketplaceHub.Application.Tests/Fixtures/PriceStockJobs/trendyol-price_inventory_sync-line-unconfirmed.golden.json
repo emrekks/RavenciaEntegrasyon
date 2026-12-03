@@ -354,6 +354,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "PRICE_INVENTORY_LINE_UNCONFIRMED",
           "ConnectionId": null,
           "DedupeKey": "price-inventory:connection:869200000002:PRICE_INVENTORY_LINE_UNCONFIRMED",

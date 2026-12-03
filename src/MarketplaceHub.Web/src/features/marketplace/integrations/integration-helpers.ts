@@ -44,6 +44,8 @@ export type PriceStockConnectionMonitor = {
   seenFailedPushes?: number
   seenManualReviewPushes?: number
   seenLinks?: number
+  /** Links the owner removed ("Eşleştirmeyi Kaldır"): never a problem; listed for "Eşleştirmeyi Geri Al". */
+  unlinkedLinks?: number
 }
 
 /** The open problems of a connection marked "Görüldü" (never counted, never coloured). */

@@ -27,6 +27,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "ORDER_LINE_VARIANT_UNMATCHED",
           "ConnectionId": null,
           "DedupeKey": "order-line-variant-unmatched:connection:111111",

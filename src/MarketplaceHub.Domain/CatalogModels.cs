@@ -662,7 +662,18 @@ public static class MarketplaceVariantLinkHealth
     // in a bulk send or one for the variant alone, so a deleted listing does not fail every stock change; it is sent
     // again once a scan or lookup sees it. A twice-refused code (REJECTED) stays out of bulk sends only.
     public static bool SkipsPush(string? healthStatus, bool variantScoped) =>
-        healthStatus is NotFound or ListingPending || !variantScoped && healthStatus == Rejected;
+        healthStatus is NotFound or ListingPending or Unlinked || !variantScoped && healthStatus == Rejected;
+
+    // The owner removed the link ("Eşleştirmeyi Kaldır", 3 Dec 2026). The row stays, so no send falls back to the listing's
+    // barcode, but no path writes to the variant on this marketplace (SkipsPush, a variant-scoped send included) and no
+    // read, scan, lookup or refusal changes it (MarkSeen keeps it). Only the owner's own action opens it again:
+    // "Eşleştirmeyi Geri Al" (the previous state comes back), a new code typed in the product editor or a publication.
+    public const string Unlinked = "UNLINKED";
+    public const string UnlinkedReasonPrefix = "Eşleştirme sahibin isteğiyle kaldırıldı; bu varyanta otomatik gönderim yapılmaz. Önceki durum: ";
+
+    // The state "Eşleştirmeyi Geri Al" brings back (kept at the end of the reason); NOT_FOUND when it cannot be read.
+    public static string UnlinkedPrevious(string? reason) =>
+        reason?.StartsWith(UnlinkedReasonPrefix, StringComparison.Ordinal) == true && reason[UnlinkedReasonPrefix.Length..] == Rejected ? Rejected : NotFound;
 
     // A Hepsiburada product the approval check took as matched (its import line MATCHED, or the documented "Can not update
     // product in matched or in catalog progress status") whose listing the listing service has not shown yet: the code
@@ -689,11 +700,12 @@ public static class MarketplaceVariantLinkHealth
     public static bool IsListingPlaceholder(string? externalId) => externalId?.StartsWith(ListingPlaceholderPrefix, StringComparison.Ordinal) == true;
     public static string? RemoteVariantId(string? externalId) => IsListingPlaceholder(externalId) ? null : externalId;
 
-    // A link the marketplace's product listing showed again is healthy, whatever it was before.
-    public static void MarkSeen(MarketplaceVariantLink link, DateTimeOffset seenAt)
+    // A link the marketplace's product listing showed again is healthy, whatever it was before; one the owner removed
+    // (UNLINKED) stays removed unless the owner's own publication answered it (revive).
+    public static void MarkSeen(MarketplaceVariantLink link, DateTimeOffset seenAt, bool revive = false)
     {
         link.LastSeenAt = seenAt;
-        if (link.HealthStatus is null) return;
+        if (link.HealthStatus is null || link.HealthStatus == Unlinked && !revive) return;
         link.HealthStatus = null;
         link.HealthReason = null;
         link.HealthChangedAt = seenAt;

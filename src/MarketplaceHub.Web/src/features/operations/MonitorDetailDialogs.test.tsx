@@ -101,6 +101,25 @@ describe('seen problems (owner, 3 Dec 2026)', () => {
     expect(Array.from(rows[0].querySelectorAll('button')).some(button => button.textContent === 'Eşleştirmeyi Kaldır')).toBe(true)
   })
 
+  it('says what removing a link stops and undoes it from the removed list', async () => {
+    const removed = { ...link('v9', false), healthStatus: 'UNLINKED' }
+    hubPoll.mockImplementation(async (path: string) => String(path).includes('health=UNLINKED') ? { items: [removed], page: 1, pageSize: 50, totalCount: 1, unseenCount: 1 } : { items: [link('v1', false)], page: 1, pageSize: 50, totalCount: 1, unseenCount: 1 })
+    hubApi.mockResolvedValue({ removed: 1, notBroken: 0 })
+    await mount(<PriceStockProblemDialog connectionId="c1" displayName="Hepsiburada" counts={{ invalidOffers: 0, failedPushes: 0, manualReview: 0, notFoundLinks: 1, rejectedLinks: 0, unlinkedLinks: 1 }} onClose={() => undefined} />, 'OWNER')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Kayıp Bağlantı · Hepsiburada (1)')
+    const unlink = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.md-tbl button')).find(button => button.textContent === 'Eşleştirmeyi Kaldır')!
+    await act(async () => { unlink.click() })
+    expect(document.body.textContent).toContain('Bu varyanta bu pazaryerinde hiçbir gönderim yapılmaz')
+    const confirmButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>('button')).filter(button => button.textContent === 'Eşleştirmeyi Kaldır').pop()!
+    await act(async () => { confirmButton.click() })
+    for (let i = 0; i < 3; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/c1/lost-links/unlink')
+    const undo = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.md-undo button')).find(button => button.textContent === 'Geri Al')!
+    await act(async () => { undo.click() })
+    expect(hubApi.mock.calls[1][0]).toBe('/price-stock-monitor/c1/lost-links/unlink/undo')
+    expect(JSON.parse(hubApi.mock.calls[1][1].body)).toEqual({ variantIds: ['v1'] })
+  })
+
   it('keeps the actions from a role the server refuses', async () => {
     hubPoll.mockResolvedValue({ items: [link('v1', false)], page: 1, pageSize: 50, totalCount: 1, unseenCount: 1 })
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="Hepsiburada" counts={{ invalidOffers: 0, failedPushes: 0, manualReview: 0, notFoundLinks: 1, rejectedLinks: 0 }} onClose={() => undefined} />, 'OPERATIONS')

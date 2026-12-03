@@ -501,6 +501,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "TRENDYOL_PRICE_REFUSED",
           "ConnectionId": null,
           "DedupeKey": "trendyol-price-refused:connection:variant-PR-2",

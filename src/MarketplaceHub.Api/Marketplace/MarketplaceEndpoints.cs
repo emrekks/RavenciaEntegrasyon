@@ -128,7 +128,12 @@ public static partial class MarketplaceEndpoints
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             return Result(await service.UnlinkLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
-        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("removes the named broken links; a repeat finds them gone and removes nothing");
+        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("removes the named broken links; a repeat finds them removed and changes nothing");
+        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/unlink/undo", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, IPriceStockMonitorService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.RelinkLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("restores the named removed links; a repeat finds none removed and changes nothing");
         // Stage 3: a connection's problem records (open or history) and the owner's "Görüldü" / "Çözüldü İşaretle".
         api.MapGet("/connections/{connectionId:guid}/issues", async (Guid connectionId, HttpContext http, IOperationalIssueService service, string? state, int? page, int? pageSize) =>
         {

@@ -49,7 +49,7 @@ export function ApiHealthView({ onFeedback, onOpenJob }: { onFeedback: (feedback
         })}
       </div></section>
       <IntegrationStatusPanel integration={integration} extras={monitor.extras} headerAction={<EmergencyStopButton anyOpen={monitor.anyOpen} onFeedback={onFeedback} />} onProblemOpen={setProblemOf} />
-      {problemRow && <Suspense fallback={null}><PriceStockProblemDialog connectionId={problemRow.connectionId} displayName={problemRow.displayName} counts={{ invalidOffers: problemRow.invalidOffers, failedPushes: problemRow.failedPushes7d, manualReview: problemRow.manualReviewPushes, notFoundLinks: problemRow.notFoundLinks, rejectedLinks: problemRow.rejectedLinks, seenFailedPushes: problemRow.seenFailedPushes ?? 0, seenManualReview: problemRow.seenManualReviewPushes ?? 0, seenLinks: problemRow.seenLinks ?? 0 }} onClose={() => setProblemOf(null)} onOpenJob={onOpenJob} /></Suspense>}
+      {problemRow && <Suspense fallback={null}><PriceStockProblemDialog connectionId={problemRow.connectionId} displayName={problemRow.displayName} counts={{ invalidOffers: problemRow.invalidOffers, failedPushes: problemRow.failedPushes7d, manualReview: problemRow.manualReviewPushes, notFoundLinks: problemRow.notFoundLinks, rejectedLinks: problemRow.rejectedLinks, seenFailedPushes: problemRow.seenFailedPushes ?? 0, seenManualReview: problemRow.seenManualReviewPushes ?? 0, seenLinks: problemRow.seenLinks ?? 0, unlinkedLinks: problemRow.unlinkedLinks ?? 0 }} onClose={() => setProblemOf(null)} onOpenJob={onOpenJob} /></Suspense>}
       <ApiHealthSignalsPanel onOpenJob={onOpenJob} />
     </div>
   </div>

@@ -60,10 +60,15 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
             issue.AcknowledgedAt = now;
             issue.AcknowledgedByUserId = actorUserId;
             issue.AcknowledgedByName = await UserNameAsync(actorUserId, cancellationToken);
+            // A missing listing's mark is for the link's state now (PriceStockMonitorService.MarkHolds).
+            if (issue.Kind == OperationalIssueKinds.ListingMissing && issue.ConnectionId is { } connectionId && Guid.TryParse(issue.Subject, out var variantId))
+                issue.AcknowledgedStateAt = await db.MarketplaceVariantLinks.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
+                    .Select(x => x.HealthChangedAt).FirstOrDefaultAsync(cancellationToken);
         }
         db.AuditLogs.Add(Audit(tenantId, actorUserId, clear ? AcknowledgementClearedAction : AcknowledgedAction, issue,
             clear ? "Sorunun 'Görüldü' işareti kaldırıldı." : "Sorun 'Görüldü' olarak işaretlendi; sorun kapanmadı, yalnız sayaçtan çıktı.", correlationId, now));
-        await db.SaveChangesAsync(cancellationToken);
+        if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;
         return ServiceResult<OperationalIssueView>.Ok(View(issue));
     }
 
@@ -86,8 +91,24 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
         }
         IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
         db.AuditLogs.Add(Audit(tenantId, actorUserId, ResolvedAction, issue, "Sorun 'Çözüldü' olarak işaretlendi; pazaryerine bir şey gönderilmedi, iş yeniden denenmedi.", correlationId, now));
-        await db.SaveChangesAsync(cancellationToken);
+        if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;
         return ServiceResult<OperationalIssueView>.Ok(View(issue));
+    }
+
+    // The record changed after it was read (the issue sync or another owner saved it: xmin): nothing is written, the owner
+    // is asked to look again.
+    private async Task<ServiceResult<OperationalIssueView>?> SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return ServiceResult<OperationalIssueView>.Fail("ISSUE_CHANGED", "Sorun kaydı bu sırada değişti; listeyi yenileyip yeniden deneyin.", 409);
+        }
     }
 
     private static bool IsJobKind(string? kind) => kind is OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial;

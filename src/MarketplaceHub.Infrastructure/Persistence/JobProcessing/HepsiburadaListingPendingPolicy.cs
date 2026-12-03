@@ -24,7 +24,7 @@ internal static class HepsiburadaListingPendingPolicy
     // (NOT_FOUND) is left to the scans.
     public static bool MarkPending(MarketplaceVariantLink link, DateTimeOffset now)
     {
-        if (link.HealthStatus is MarketplaceVariantLinkHealth.ListingPending or MarketplaceVariantLinkHealth.NotFound) return false;
+        if (link.HealthStatus is MarketplaceVariantLinkHealth.ListingPending or MarketplaceVariantLinkHealth.NotFound or MarketplaceVariantLinkHealth.Unlinked) return false;
         link.HealthStatus = MarketplaceVariantLinkHealth.ListingPending;
         link.HealthReason = MarketplaceVariantLinkHealth.ListingPendingReason;
         link.HealthChangedAt = now;

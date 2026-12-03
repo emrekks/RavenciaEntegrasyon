@@ -19,7 +19,7 @@ export type MarketplaceCodeState = keyof typeof codeStateLabels
 const platformCodeNames: Record<string, string> = { HEPSIBURADA: 'SKU', SHOPIFY: 'Variant ID' }
 const platformNames: Record<string, string> = { HEPSIBURADA: 'Hepsiburada', SHOPIFY: 'Shopify' }
 const codePlaceholders: Record<string, string> = { HEPSIBURADA: 'HBCV…', SHOPIFY: 'Variant ID' }
-const codeStateLabels = { linked: 'Bağlı', unverified: 'Doğrulanmadı', broken: 'Koptu', empty: 'Bağlı değil', changed: 'Değişti', invalid: 'Hatalı' } as const
+const codeStateLabels = { linked: 'Bağlı', unverified: 'Doğrulanmadı', broken: 'Koptu', unlinked: 'Kaldırıldı', empty: 'Bağlı değil', changed: 'Değişti', invalid: 'Hatalı' } as const
 
 // What a cell says about its link: a refused or typed-over code first, then the saved code's health. "Koptu" only when
 // the marketplace said twice that it does not know the code (NOT_FOUND / REJECTED); "Doğrulanmadı" only for a code
@@ -29,6 +29,8 @@ export function marketplaceCodeState(input: { error?: string; typed: string; sav
   if (input.typed.trim() !== input.saved) return 'changed'
   if (!input.saved) return 'empty'
   if (input.link?.healthStatus === 'NOT_FOUND' || input.link?.healthStatus === 'REJECTED') return 'broken'
+  // The owner removed it ("Eşleştirmeyi Kaldır"): nothing is sent to it until it is linked again.
+  if (input.link?.healthStatus === 'UNLINKED') return 'unlinked'
   return input.link?.healthStatus === 'UNVERIFIED' && !input.link.lastSeenAt ? 'unverified' : 'linked'
 }
 

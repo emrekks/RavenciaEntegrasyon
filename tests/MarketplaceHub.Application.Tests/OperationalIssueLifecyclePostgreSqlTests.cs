@@ -123,12 +123,12 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         var shopify = NewConnection(tenant, "SHOPIFY");
         var now = DateTimeOffset.UtcNow;
         var review = Job(tenant, shopify, MarketplaceJobTypes.PriceInventorySync, JobStatus.ManualReview, now.AddHours(-3), "PRICE_INVENTORY_PARTIAL_FAILURE");
-        var invoiceReview = Job(tenant, shopify, "SHOPIFY_INVOICE_DELIVERY", JobStatus.ManualReview, now.AddHours(-3), "INVOICE_DELIVERY_UNKNOWN");
+        var invoiceReview = Job(tenant, shopify, InvoicingJobTypes.MarketplaceDelivery, JobStatus.ManualReview, now.AddHours(-3), "INVOICE_DELIVERY_UNKNOWN");
         await Seed(tenant, [shopify], jobs: [review, invoiceReview]);
         await Sync();
         var key = OperationalIssueKeys.Job(OperationalIssueKinds.JobPartial, shopify.Id, MarketplaceJobTypes.PriceInventorySync);
         var issue = await IssueAsync(tenant, key);
-        var invoiceIssue = await IssueAsync(tenant, OperationalIssueKeys.Job(OperationalIssueKinds.JobPartial, shopify.Id, "SHOPIFY_INVOICE_DELIVERY"));
+        var invoiceIssue = await IssueAsync(tenant, OperationalIssueKeys.Job(OperationalIssueKinds.JobPartial, shopify.Id, InvoicingJobTypes.MarketplaceDelivery));
 
         await using (var db = fixture.CreateContext())
         {
@@ -211,10 +211,11 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         await Sync();
         Assert.NotNull((await IssueAsync(tenant, issueKey)).AcknowledgedAt);
 
-        // Re-judged as the same missing listing (the refused code is now unknown): a known problem stays seen (owner, 3 Dec).
+        // The nightly re-check of a code still missing (an observing read that saw a code beside it, a lookup that found
+        // nothing) writes LastSeenAt / LastLookupAt but not the health: the known problem stays seen (owner, 3 Dec).
         await using (var db = fixture.CreateContext())
             await db.MarketplaceVariantLinks.Where(x => x.Id == refusedLink.Id)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.NotFound).SetProperty(x => x.HealthChangedAt, DateTimeOffset.UtcNow.AddSeconds(5)));
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAt, DateTimeOffset.UtcNow.AddSeconds(5)).SetProperty(x => x.LastLookupAt, DateTimeOffset.UtcNow.AddSeconds(5)));
         await using (var db = fixture.CreateContext())
         {
             var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
@@ -224,20 +225,22 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         await Sync();
         Assert.NotNull((await IssueAsync(tenant, issueKey)).AcknowledgedAt);
 
-        // It healed after the mark (a listing read saw it) and broke again before the sync noticed: a new problem, unseen.
+        // An accepted send healed it (no LastSeenAt written) and a refusal broke it again before the sync noticed: its health
+        // changed after the mark, so it is a new problem, unseen.
         await using (var db = fixture.CreateContext())
             await db.MarketplaceVariantLinks.Where(x => x.Id == refusedLink.Id)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastSeenAt, DateTimeOffset.UtcNow.AddSeconds(6)).SetProperty(x => x.HealthChangedAt, DateTimeOffset.UtcNow.AddSeconds(7)));
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthChangedAt, DateTimeOffset.UtcNow.AddSeconds(7)));
         await using (var db = fixture.CreateContext())
         {
             var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
             var row = (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id);
-            Assert.Equal((2, 0), (row.NotFoundLinks, row.SeenLinks));
+            Assert.Equal((1, 1, 0), (row.NotFoundLinks, row.RejectedLinks, row.SeenLinks));
         }
         await Sync();
         Assert.Null((await IssueAsync(tenant, issueKey)).AcknowledgedAt);
 
-        // "Eşleştirmeyi Kaldır": only broken links go, with an audit record; the issue closes as the owner's.
+        // "Eşleştirmeyi Kaldır": only broken links are taken; they stay as UNLINKED (no fallback code), with an audit record;
+        // the issue closes as the owner's and the link leaves every count.
         await using (var db = fixture.CreateContext())
         {
             var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
@@ -245,12 +248,17 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
             Assert.Equal(new PriceStockLostLinksUnlinkView(1, 1), removed.Value);
             var repeat = await service.UnlinkLostLinksAsync(tenant.Id, hepsiburada.Id, [missing.Id], Guid.NewGuid(), "test", CancellationToken.None);
             Assert.Equal(new PriceStockLostLinksUnlinkView(0, 1), repeat.Value);
+            var row = (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id);
+            Assert.Equal((0, 1), (row.NotFoundLinks, row.UnlinkedLinks));
+            var listed = (await service.LostLinksAsync(tenant.Id, hepsiburada.Id, MarketplaceVariantLinkHealth.Unlinked, 1, 50, CancellationToken.None)).Value!;
+            Assert.Equal(missing.Id, Assert.Single(listed.Items).VariantId);
         }
         await using (var check = fixture.CreateContext())
         {
-            Assert.False(await check.MarketplaceVariantLinks.AnyAsync(x => x.Id == missingLink.Id));
-            Assert.True(await check.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == healthy.Id));
-            Assert.False(await check.MarketplaceKnownListingValues.AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == missing.Id));
+            var kept = await check.MarketplaceVariantLinks.SingleAsync(x => x.Id == missingLink.Id);
+            Assert.Equal((MarketplaceVariantLinkHealth.Unlinked, "HBV-1"), (kept.HealthStatus, kept.ExternalId));
+            Assert.True(await check.MarketplaceVariantLinks.AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == healthy.Id && x.HealthStatus == null));
+            Assert.True(await check.MarketplaceKnownListingValues.AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == missing.Id));
             var audit = await check.AuditLogs.SingleAsync(x => x.TenantId == tenant.Id && x.Action == PriceStockMonitorService.LostLinkRemovedAction);
             Assert.Contains("HBV-1", audit.Reason);
             Assert.True(await check.ProductVariants.AnyAsync(x => x.Id == missing.Id));
@@ -267,6 +275,113 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (healed.Status, healed.ResolutionKind));
         var userClosed = await IssueAsync(tenant, OperationalIssueKeys.Listing(hepsiburada.Id, missing.Id));
         Assert.Equal(OperationalIssueKinds.ResolvedUser, userClosed.ResolutionKind);
+
+        // A listing read that sees the removed code never reopens it; only the owner's publication (revive) would.
+        var probe = new MarketplaceVariantLink { ExternalId = "HBV-1", HealthStatus = MarketplaceVariantLinkHealth.Unlinked };
+        MarketplaceVariantLinkHealth.MarkSeen(probe, DateTimeOffset.UtcNow);
+        Assert.Equal(MarketplaceVariantLinkHealth.Unlinked, probe.HealthStatus);
+        MarketplaceVariantLinkHealth.MarkSeen(probe, DateTimeOffset.UtcNow, revive: true);
+        Assert.Null(probe.HealthStatus);
+
+        // "Eşleştirmeyi Geri Al": the link takes back the state it had and counts again; its issue reopens unseen.
+        await using (var db = fixture.CreateContext())
+        {
+            var service = new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider);
+            Assert.Equal(new PriceStockLostLinksUnlinkView(1, 0), (await service.RelinkLostLinksAsync(tenant.Id, hepsiburada.Id, [missing.Id], Guid.NewGuid(), "test", CancellationToken.None)).Value);
+            Assert.Equal(new PriceStockLostLinksUnlinkView(0, 1), (await service.RelinkLostLinksAsync(tenant.Id, hepsiburada.Id, [missing.Id], Guid.NewGuid(), "test", CancellationToken.None)).Value);
+            Assert.Equal(1, (await service.MonitorAsync(tenant.Id, CancellationToken.None)).Connections.Single(x => x.ConnectionId == hepsiburada.Id).NotFoundLinks);
+            Assert.True(await db.AuditLogs.AnyAsync(x => x.TenantId == tenant.Id && x.Action == PriceStockMonitorService.LostLinkRestoredAction));
+        }
+        await Sync();
+        var restored = await IssueAsync(tenant, OperationalIssueKeys.Listing(hepsiburada.Id, missing.Id));
+        Assert.Equal(IssueStatus.Open, restored.Status);
+        Assert.Null(restored.AcknowledgedAt);
+    }
+
+    // Owner, 3 Dec 2026: a removed link gets nothing from any send path (no fallback to another code), a send for that one
+    // variant from the panel included; the undo brings back the state it had.
+    [PostgreSqlFact]
+    public async Task An_unlinked_variant_gets_no_price_or_stock_on_any_send_path()
+    {
+        var tenant = NewTenant("issue-unlink-push");
+        var n11 = NewConnection(tenant, "N11");
+        var (product, variant) = NewVariant(tenant, "UL-1");
+        var link = Link(tenant, n11, variant, "UL-1", MarketplaceVariantLinkHealth.Rejected, DateTimeOffset.UtcNow.AddDays(-1));
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(n11);
+            seed.Products.Add(product);
+            seed.ProductVariants.Add(variant);
+            seed.MarketplaceVariantLinks.Add(link);
+            seed.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenant.Id, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 3m, Available = 3m, ProjectionVersion = 1, Version = 1 });
+            seed.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, VariantId = variant.Id, ListPrice = 150m, SalePrice = 120m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE", PriceVersion = 1, Version = 1 });
+            await seed.SaveChangesAsync();
+        }
+        // Before: the panel's send of that one variant still tries a twice-refused code.
+        await using (var db = fixture.CreateContext())
+            Assert.True((await new PriceInventoryComposer(db).BuildAsync(tenant.Id, n11.Id, CancellationToken.None, variant.Id)).Succeeded);
+        await using (var db = fixture.CreateContext())
+            Assert.True((await new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider).UnlinkLostLinksAsync(tenant.Id, n11.Id, [variant.Id], Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+        await using (var db = fixture.CreateContext())
+        {
+            var composer = new PriceInventoryComposer(db);
+            var builds = new[]
+            {
+                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, variant.Id, automatic: true), // an event send for the variant
+                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true), // a scheduled or retried bulk send
+                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, variant.Id), // the panel's send of that variant
+                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, productId: product.Id), // the panel's send of the product
+                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true, resendVariantIds: [variant.Id], resendRideAlong: true), // a stock resend
+                await composer.BuildAsync(tenant.Id, n11.Id, CancellationToken.None, automatic: true, resendVariantIds: [variant.Id], resendRideAlong: true, resendPrice: true) // the nightly / full reconcile
+            };
+            foreach (var build in builds)
+                Assert.True(!build.Succeeded || build.Value!.Lines.All(line => line.VariantId != variant.Id), build.Error?.Code);
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.True((await new PriceStockMonitorService(db, new ConfigurationBuilder().Build(), fixture.TimeProvider).RelinkLostLinksAsync(tenant.Id, n11.Id, [variant.Id], Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+            Assert.Equal(MarketplaceVariantLinkHealth.Rejected, (await db.MarketplaceVariantLinks.AsNoTracking().SingleAsync(x => x.Id == link.Id)).HealthStatus);
+        }
+    }
+
+    // The issue sync never overwrites an owner's mark saved after it read the record (xmin), and a failing read that leaves
+    // the rule without a success (connection paused) is closed STALE, not solved.
+    [PostgreSqlFact]
+    public async Task The_sync_keeps_an_owner_mark_saved_meanwhile_and_closes_a_paused_failing_read_stale()
+    {
+        var tenant = NewTenant("issue-race");
+        var shopify = NewConnection(tenant, "SHOPIFY");
+        var now = DateTimeOffset.UtcNow;
+        await Seed(tenant, [shopify]);
+        await using (var db = fixture.CreateContext())
+        {
+            db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = shopify.Id, ResourceType = "ORDERS", ConsecutiveFailureCount = 4, LastErrorAt = now.AddMinutes(-5), LastError = "Shopify 503" });
+            await db.SaveChangesAsync();
+        }
+        await Sync();
+        var key = OperationalIssueKeys.Sync(shopify.Id, "ORDERS");
+        var opened = await IssueAsync(tenant, key);
+        Assert.Equal(IssueStatus.Open, opened.Status);
+
+        // A reader holds the record, the owner marks it meanwhile: the reader's stale save is refused.
+        await using (var reader = fixture.CreateContext())
+        {
+            var held = await reader.OperationalIssues.SingleAsync(x => x.Id == opened.Id);
+            await using (var owner = fixture.CreateContext())
+                Assert.True((await new OperationalIssueService(owner, fixture.TimeProvider).AcknowledgeAsync(tenant.Id, opened.Id, false, Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+            held.Summary = "Üzerine yazma denemesi";
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => reader.SaveChangesAsync());
+        }
+        await Sync();
+        Assert.NotNull((await IssueAsync(tenant, key)).AcknowledgedAt);
+
+        // The connection is paused while the read still fails: STALE, never AUTO.
+        await using (var db = fixture.CreateContext())
+            await db.PlatformConnections.Where(x => x.Id == shopify.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "PAUSED"));
+        await Sync();
+        var stale = await IssueAsync(tenant, key);
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedStale), (stale.Status, stale.ResolutionKind));
     }
 
     [PostgreSqlFact]
@@ -379,7 +494,8 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         Assert.Equal(IssueStatus.Open, (await IssueAsync(tenant, derived.DedupeKey)).Status);
         var stale = await IssueAsync(tenant, legacy.DedupeKey);
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedStale), (stale.Status, stale.ResolutionKind));
-        Assert.True(OperationalIssueResolveRules.UserMayResolve(new OperationalIssue { DedupeKey = "legacy:x", Code = "SOME_LEGACY_CODE", Summary = "", Status = IssueStatus.Open }));
+        // Only a problem record of a kind nothing closes by itself may be closed by hand: an older issue without a kind never.
+        Assert.False(OperationalIssueResolveRules.UserMayResolve(new OperationalIssue { DedupeKey = "legacy:x", Code = "SOME_LEGACY_CODE", Summary = "", Status = IssueStatus.Open }));
         Assert.False(OperationalIssueResolveRules.UserMayResolve(new OperationalIssue { DedupeKey = "invoice-adjustment:x", Code = "SOME_CODE", Summary = "", Status = IssueStatus.Open }));
 
         // The same problem recorded again is a regression: open, dated, unseen.

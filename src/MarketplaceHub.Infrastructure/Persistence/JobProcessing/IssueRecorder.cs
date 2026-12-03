@@ -43,6 +43,7 @@ internal sealed class IssueRecorder(AppDbContext db)
         issue.AcknowledgedAt = null;
         issue.AcknowledgedByUserId = null;
         issue.AcknowledgedByName = null;
+        issue.AcknowledgedStateAt = null;
     }
 
     // Closes the issue the way the caller names (AUTO by default: the condition cleared).

@@ -47,6 +47,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "REMOTE_5XX",
           "ConnectionId": null,
           "DedupeKey": "trendyol-cargo-info:connection:9001",

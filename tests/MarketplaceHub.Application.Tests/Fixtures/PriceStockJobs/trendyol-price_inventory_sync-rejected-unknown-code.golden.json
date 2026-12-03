@@ -408,6 +408,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "TRENDYOL_BARCODE_NOT_FOUND",
           "ConnectionId": null,
           "DedupeKey": "price-inventory:connection:869200000002:TRENDYOL_BARCODE_NOT_FOUND",

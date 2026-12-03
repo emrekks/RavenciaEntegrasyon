@@ -192,6 +192,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "STOCK_WRITE_HELD_PRICE_POLICY_DISABLED",
           "ConnectionId": null,
           "DedupeKey": "stock-projection-price-policy:connection",

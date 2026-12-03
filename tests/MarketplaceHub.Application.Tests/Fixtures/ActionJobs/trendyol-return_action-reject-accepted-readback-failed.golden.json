@@ -68,6 +68,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "RETURN_ACTION_READBACK_PENDING",
           "ConnectionId": null,
           "DedupeKey": "return-readback:connection:fixture-id1:REJECT",

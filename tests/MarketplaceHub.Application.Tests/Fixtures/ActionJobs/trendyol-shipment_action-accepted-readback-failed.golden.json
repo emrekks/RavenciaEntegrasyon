@@ -124,6 +124,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "SHIPMENT_ACTION_READBACK_PENDING",
           "ConnectionId": null,
           "DedupeKey": "shipment-readback:connection:P1:PICKING",

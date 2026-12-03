@@ -264,6 +264,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "LISTING_NOT_FOUND",
           "ConnectionId": null,
           "DedupeKey": "listing-not-found:connection",

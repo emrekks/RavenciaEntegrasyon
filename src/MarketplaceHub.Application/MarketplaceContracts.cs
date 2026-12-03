@@ -1374,7 +1374,9 @@ public sealed record PriceStockConnectionMonitorView(
     // never colour the row; the Sorun cell shows them calmly ("3 görüldü") and its window lists them under Görülenler.
     int SeenFailedPushes = 0,
     int SeenLinks = 0,
-    int SeenManualReviewPushes = 0);
+    int SeenManualReviewPushes = 0,
+    // Links the owner removed ("Eşleştirmeyi Kaldır", UNLINKED): no problem, never counted; listed for "Eşleştirmeyi Geri Al".
+    int UnlinkedLinks = 0);
 // One panel product whose linked variant codes the marketplace no longer holds (NOT_FOUND) or refused (REJECTED):
 // its title, how many of its variants, their stock codes in order and when the first of them broke.
 public sealed record PriceStockLostListingView(Guid ProductId, string Title, string HealthStatus, int Variants, IReadOnlyList<string> Skus, DateTimeOffset? Since);
@@ -1446,8 +1448,8 @@ public sealed record PriceStockLostLinksCommand(IReadOnlyList<Guid> VariantIds);
 // "Görüldü" / its "Geri Al": Changed rows marked or unmarked, Unchanged already so, NotBroken named variants whose link is
 // healthy or gone (nothing to mark).
 public sealed record PriceStockLostLinksAcknowledgeView(int Changed, int Unchanged, int NotBroken);
-// "Eşleştirmeyi Kaldır": Removed links (each with an audit record), NotBroken named variants whose link is healthy or
-// gone, which are left alone. Nothing is sent to the marketplace.
+// "Eşleştirmeyi Kaldır" / "Eşleştirmeyi Geri Al": Removed links changed (each with an audit record), NotBroken named variants
+// whose link was not in the state the action takes (healthy, gone, already removed), which are left alone. Nothing is sent.
 public sealed record PriceStockLostLinksUnlinkView(int Removed, int NotBroken);
 
 public interface IPriceStockMonitorService
@@ -1464,9 +1466,12 @@ public interface IPriceStockMonitorService
     // "Görüldü" (clear: its "Geri Al") on broken links of the connection: the link's LISTING_MISSING issue carries the mark;
     // one audit record each. Panel records only. Idempotent.
     Task<ServiceResult<PriceStockLostLinksAcknowledgeView>> AcknowledgeLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
-    // "Eşleştirmeyi Kaldır": removes the named broken (NOT_FOUND / REJECTED) links of the connection, as an empty code in
-    // the product editor does, with one audit record each, and closes their issues. Never automatic; nothing is sent.
+    // "Eşleştirmeyi Kaldır": the named broken (NOT_FOUND / REJECTED) links of the connection become UNLINKED (kept, left out
+    // of every send, never revived by a read), one audit record each, their issues closed. Never automatic; nothing is sent.
     Task<ServiceResult<PriceStockLostLinksUnlinkView>> UnlinkLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
+    // "Eşleştirmeyi Geri Al": the named UNLINKED links of the connection take back the state they had (NOT_FOUND or REJECTED),
+    // with one audit record each. Never automatic; nothing is sent.
+    Task<ServiceResult<PriceStockLostLinksUnlinkView>> RelinkLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
     // "Tüm Otomatik Yazmaları Durdur": every connection's PRICE_WRITE and STOCK_WRITE off and every queued price/stock
     // job cancelled, in one save. Switching them on again takes a new baseline (decision B).
     Task<PriceStockEmergencyStopView> StopAllAutomaticWritesAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken);

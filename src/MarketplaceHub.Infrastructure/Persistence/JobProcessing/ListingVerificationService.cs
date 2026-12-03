@@ -406,7 +406,7 @@ internal sealed class ListingVerificationService(
                     var reason = status == MarketplaceVariantLinkHealth.NotFound ? MarketplaceVariantLinkHealth.NotFoundByLookupReason : MarketplaceVariantLinkHealth.FirstLookupMissReason;
                     var linkId = link.Id;
                     var changed = await db.MarketplaceVariantLinks
-                        .Where(x => x.Id == linkId && x.HealthStatus != MarketplaceVariantLinkHealth.NotFound
+                        .Where(x => x.Id == linkId && x.HealthStatus != MarketplaceVariantLinkHealth.NotFound && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked
                             && (x.HealthChangedAt == null || x.HealthChangedAt <= queuedAt) && (x.LastSeenAt == null || x.LastSeenAt <= queuedAt))
                         .ExecuteUpdateAsync(setters => setters
                             .SetProperty(x => x.HealthStatus, status)

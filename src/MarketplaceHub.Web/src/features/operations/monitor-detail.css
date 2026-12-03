@@ -94,3 +94,5 @@
   .rr-layer.rr-layer .md-tbl tr.md-group { padding: 4px 2px 0; background: none; border: 0; }
   .rr-layer.rr-layer .md-tbl tr.md-group > td { padding: 0; background: none; }
 }
+/* The note after "Eşleştirmeyi Kaldır" with its "Geri Al". */
+.rr-layer.rr-layer .md-undo { margin: 0 0 12px; }

@@ -33,6 +33,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 type: "uuid",
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "AcknowledgedStateAt",
+                schema: "ops",
+                table: "operational_issues",
+                type: "timestamp with time zone",
+                nullable: true);
+
             migrationBuilder.AddColumn<Guid>(
                 name: "ConnectionId",
                 schema: "ops",
@@ -78,8 +85,17 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 maxLength: 256,
                 nullable: true);
 
-            // The model's two new indexes (IX_operational_issues_TenantId_ConnectionId_Kind_Status, IX_jobs_succeeded_flow)
-            // are built CONCURRENTLY by the next migration, OperationalIssueLifecycleIndexes.
+            migrationBuilder.AddColumn<uint>(
+                name: "xmin",
+                schema: "ops",
+                table: "operational_issues",
+                type: "xid",
+                rowVersion: true,
+                nullable: false,
+                defaultValue: 0u);
+
+            // xmin is PostgreSQL's own system column (the concurrency token): Npgsql writes no DDL for it. The model's two new
+            // indexes are built CONCURRENTLY by the next migration, OperationalIssueLifecycleIndexes.
         }
 
         /// <inheritdoc />
@@ -97,6 +113,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "AcknowledgedByUserId",
+                schema: "ops",
+                table: "operational_issues");
+
+            migrationBuilder.DropColumn(
+                name: "AcknowledgedStateAt",
                 schema: "ops",
                 table: "operational_issues");
 
@@ -127,6 +148,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "Subject",
+                schema: "ops",
+                table: "operational_issues");
+
+            migrationBuilder.DropColumn(
+                name: "xmin",
                 schema: "ops",
                 table: "operational_issues");
         }

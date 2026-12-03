@@ -46,6 +46,7 @@
           "AcknowledgedAt": null,
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "REMOTE_ORDER_NOT_FOUND",
           "ConnectionId": null,
           "DedupeKey": "trendyol-return-order-hydration:connection:7003",

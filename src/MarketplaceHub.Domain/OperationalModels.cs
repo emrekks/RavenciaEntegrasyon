@@ -231,6 +231,9 @@ public sealed class OperationalIssue
     public DateTimeOffset? AcknowledgedAt { get; set; }
     public Guid? AcknowledgedByUserId { get; set; }
     public string? AcknowledgedByName { get; set; }
+    // The state the mark was made for: a missing listing's link HealthChangedAt at that moment. The mark holds while the link
+    // has not changed since (PriceStockMonitorService.MarkHolds); null on a job or sync kind.
+    public DateTimeOffset? AcknowledgedStateAt { get; set; }
     // When a resolved issue opened again (a regression).
     public DateTimeOffset? ReopenedAt { get; set; }
     // The newest failed job the issue counts (job kinds only).

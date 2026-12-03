@@ -83,9 +83,10 @@ internal sealed class VariantLinkBookkeeping(
         await seen
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.LastSeenAt, now)
-                .SetProperty(x => x.HealthChangedAt, x => x.HealthStatus != null ? now : x.HealthChangedAt)
-                .SetProperty(x => x.HealthReason, x => x.HealthStatus != null ? null : x.HealthReason)
-                .SetProperty(x => x.HealthStatus, (string?)null), cancellationToken);
+                // A link the owner removed (UNLINKED) stays removed: seeing its code never reopens it.
+                .SetProperty(x => x.HealthChangedAt, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? now : x.HealthChangedAt)
+                .SetProperty(x => x.HealthReason, x => x.HealthStatus != null && x.HealthStatus != MarketplaceVariantLinkHealth.Unlinked ? null : x.HealthReason)
+                .SetProperty(x => x.HealthStatus, x => x.HealthStatus == MarketplaceVariantLinkHealth.Unlinked ? MarketplaceVariantLinkHealth.Unlinked : null), cancellationToken);
     }
 
     // The sale state the page gives each link it names (ListingSaleStateReads): what the marketplace says now, unknown
