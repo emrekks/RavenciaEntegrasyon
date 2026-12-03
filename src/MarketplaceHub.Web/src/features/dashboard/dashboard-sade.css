@@ -550,17 +550,7 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-x .rr-op-sep { margin-inline: -2px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-mp { gap: 6px; vertical-align: baseline; }
 
-/* Gelecek Hakediş: the part of the nearest payout day that is already paid sits on the label line, in the paid-badge green, so the card
-   keeps its height and its one-line rule ("Bugün ödenen ₺19.088,46"; "Ödenen ₺19.088" where it is narrow). In the breakdown the paid payers carry
-   an "Ödendi" tag and the day's three totals close the list. */
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-t > small { display: flex; align-items: center; min-width: 0; white-space: nowrap; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-paid { margin-left: auto; padding-left: 12px; overflow: hidden; color: var(--rr-ok); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-paid-short { display: none; }
-@media (max-width: 760px) {
-  :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-paid-long { display: none; }
-  :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-payout .rr-op-paid-short { display: inline; }
-}
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-tag { margin-left: 6px; padding: 1px 6px; color: var(--rr-ok); background: color-mix(in srgb, var(--rr-ok) 14%, transparent); border-radius: 7px; font-size: 11.5px; font-style: normal; font-weight: 600; }
+/* Gelecek / Bugünkü Hakediş breakdown: the day's total closes the list under its own rule. */
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-r > i { width: 22px; height: 22px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-total { color: var(--rr-muted); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-total b { font-weight: 600; }
