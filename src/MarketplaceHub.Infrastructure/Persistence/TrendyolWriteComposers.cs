@@ -257,9 +257,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
     // PTT AVM is the exception (owner, 3 Dec 2026): it takes no stock without its price and stock safety comes first, so its
     // products go whole with their price as before. Such a held line whose stock mark is current has nothing to send: it is
     // skipped and not settled, so it is not sent again every pass (the loop shield).
-    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false, IReadOnlyCollection<Guid>? priceHeldVariantIds = null, IReadOnlyCollection<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false)
+    public async Task<ServiceResult<PriceInventoryDraft>> BuildAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken, Guid? variantId = null, Guid? productId = null, bool automatic = false, bool holdPrice = false, bool holdStock = false, IReadOnlyCollection<Guid>? resendVariantIds = null, bool resendRideAlong = false, bool resendPrice = false, IReadOnlyCollection<Guid>? priceHeldVariantIds = null, IReadOnlyCollection<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, bool resendFulfilledPrice = false)
     {
         this.holdFirstPrices = holdFirstPrices && automatic && resendVariantIds is null;
+        this.resendFulfilledPrice = resendFulfilledPrice && resendVariantIds is not null && resendPrice;
         firstPricesHeld.Clear();
         if (holdPrice && holdStock) return ServiceResult<PriceInventoryDraft>.Fail("PRICE_INVENTORY_FIELDS_REQUIRED", "Fiyat veya stoktan en az biri seçilmelidir.", 422);
         var connection = await db.PlatformConnections.AsNoTracking()
@@ -278,6 +279,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
 
     private HashSet<Guid> heldPrices = [];
     private bool holdFirstPrices;
+    private bool resendFulfilledPrice;
     private readonly HashSet<Guid> firstPricesHeld = [];
 
     // Whether the retry pass holds this offer's price: the nightly run's own first-ever rule (FullStockReconcileRuns.
@@ -489,11 +491,16 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             }
             else if (isHepsiburada && row.FulfilledByMarketplace == true)
             {
-                // A resend of the stock has nothing to send for a listing whose stock Hepsiburada keeps.
-                if (force) continue;
+                // A resend of the stock has nothing to send for a listing whose stock Hepsiburada keeps. A nightly DIFF run's
+                // batch (K-1, resendFulfilledPrice) sends its price alone, whatever the price mark says (the read found it
+                // different); without a price in force there is nothing to send.
+                if (force)
+                {
+                    if (!resendFulfilledPrice || !priceKnown) continue;
+                }
                 // A listing Hepsiburada fulfils (isFulfilledByHB) keeps its stock at Hepsiburada: only the price goes, and a
                 // stock change alone has nothing to send.
-                if (row.Offer.LastPriceHash == priceHash || !priceKnown) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion)); continue; }
+                else if (row.Offer.LastPriceHash == priceHash || !priceKnown) { settled.Add(new(row.Offer.Id, row.Offer.Version, priceHash, inventory.ProjectionVersion)); continue; }
                 quantityOmitted = true;
             }
             // Hepsiburada and Shopify (owner rule of 18 Nov 2026): the stock goes with the price in force, one request

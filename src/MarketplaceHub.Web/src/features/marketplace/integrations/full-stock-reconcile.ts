@@ -64,7 +64,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (!enabled) return { ...base, label: 'Kapalı', closed: true, detail: 'Zamanlama kapalı; yalnız siz başlatınca çalışır.' }
   if (!item.automaticWritesOpen) return { ...base, label: 'Kapalı', closed: true, detail: 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' }
   const run = item.run
-  if (run?.status === 'RUNNING') return { ...base, label: `Sürüyor ${count(run.processed)}/${count(run.planned)}`, glyph: 'done', detail: 'Uzlaştırma sürüyor.' }
+  if (run?.status === 'RUNNING') return { ...base, label: phaseText(run) || `Sürüyor ${count(run.processed)}/${count(run.planned)}`, glyph: 'done', detail: 'Uzlaştırma sürüyor.' }
   if (run?.status === 'INCOMPLETE' || run?.status === 'COMPLETED' && (run.missing ?? 0) > 0) return { ...base, label: 'Eksik Bitti', glyph: 'partial', issue: true, detail: `${count(run.missing ?? 0)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onlar gönderilir.` }
   if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Uzlaştırma duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
@@ -169,4 +169,61 @@ export function endText(run: Pick<FullStockRun, 'planned' | 'processed' | 'sent'
 export function fullStockNeedsOwner(item: FullStockOverview): boolean {
   const run = item.run
   return run?.status === 'RUNNING' || run?.status === 'PAUSED' || (run?.status === 'INCOMPLETE' && !run.recoveryRunId)
+}
+
+// Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §6.1): the way a run works (Yöntem), its phase,
+// its read and proof figures and A3's gate. The server computes every number; these are its words.
+export type FullStockNightly = NonNullable<FullStockRun['nightly']>
+export type FullStockGate = NonNullable<FullStockOverview['gate']>
+
+export const modeOptions: Array<{ value: string; label: string }> = [
+  { value: 'FULL', label: 'Tam Gönderim' },
+  { value: 'SHADOW', label: 'Gölge (yalnız ölç)' },
+  { value: 'DIFF', label: 'Yalnız Farkı Gönder' }
+]
+
+export const modeLabel = (mode?: string | null) => modeOptions.find(option => option.value === mode)?.label ?? 'Tam Gönderim'
+
+/** What a way does, in one sentence. */
+export function modeHint(mode?: string | null): string {
+  if (mode === 'SHADOW') return 'Önce pazaryeri okunur ve farklar sayılır; gönderim yine tamdır. Sonra kanıt okumasıyla neyin kapandığı ölçülür.'
+  if (mode === 'DIFF') return 'Önce pazaryeri okunur; yalnız farklı ya da okunamayan teklifler gönderilir, sonra kanıt okumasıyla kapandığı denetlenir. Okuma başarısız olursa tam gönderime döner.'
+  return 'Bütün bağlı tekliflerin stoğu ve geçerli fiyatı gönderilir.'
+}
+
+/** The phase of a SHADOW or DIFF run that is under way, in the panel's words; empty for a FULL run. */
+export function phaseText(run: Pick<FullStockRun, 'status' | 'processed' | 'planned'> & { nightly?: FullStockNightly | null }): string {
+  const nightly = run.nightly
+  if (!nightly || (run.status !== 'RUNNING' && run.status !== 'PAUSED')) return ''
+  switch (nightly.phase) {
+    case 'READ': return nightly.readPages != null ? `Okunuyor · ${count(nightly.readPages)} sayfa` : 'Okunuyor'
+    case 'SEND': return `Gönderiliyor · ${count(run.processed)}/${count(run.planned)}`
+    case 'VERIFY_WAIT': return nightly.verifyDueAt ? `Kanıt Bekleniyor · ${new Date(nightly.verifyDueAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : 'Kanıt Bekleniyor'
+    case 'VERIFY': return nightly.readPages != null ? `Kanıt Okunuyor · ${count(nightly.readPages)} sayfa` : 'Kanıt Okunuyor'
+    default: return ''
+  }
+}
+
+const maybe = (value?: number | null) => value == null ? '—' : count(value)
+
+/** The summary of a SHADOW or DIFF run: read, same, different (stock / price), sent, closed, not closed, unknown, held. */
+export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly: FullStockNightly): Array<{ label: string; value: string; tone?: 'warn' }> {
+  return [
+    { label: 'Okunan', value: maybe(nightly.listingsRead) },
+    { label: 'Aynı', value: maybe(nightly.same) },
+    { label: 'Fark (Stok / Fiyat)', value: nightly.diff == null ? '—' : `${count(nightly.diff)} (${maybe(nightly.diffStock)} / ${maybe(nightly.diffPrice)})` },
+    { label: run.mode === 'SHADOW' ? 'Gönderilen (Tam)' : 'Gönderilen', value: count(run.sent) },
+    { label: run.mode === 'SHADOW' ? 'Farkla Gidecekti' : 'Fark Planı', value: maybe(nightly.wouldSend) },
+    { label: 'Kapandı', value: maybe(nightly.closed) },
+    { label: 'Kapanmadı', value: maybe(nightly.openDiff), tone: (nightly.openDiff ?? 0) > 0 ? 'warn' : undefined },
+    { label: 'Okunamadı (Giden / Gidemeyen)', value: `${maybe(nightly.unreadableSent)} / ${maybe(nightly.unreadableNotSendable)}` },
+    { label: 'Fiyat Onay Bekliyor', value: maybe(nightly.heldPriceDiff) },
+    { label: 'Kanıtlanamadı', value: maybe(nightly.notProven), tone: (nightly.notProven ?? 0) > 0 ? 'warn' : undefined }
+  ]
+}
+
+/** A3's gate in one line. */
+export function gateText(gate: FullStockGate): string {
+  const share = `%${(Math.round(gate.unreadableShare * 1000) / 10).toLocaleString('tr-TR')}`
+  return `Gölge geceleri: ${count(gate.nights)} · fark dışında kapanan: ${count(gate.missedByDiff)} · okunamayan: ${share} · tam gönderime dönen: ${count(gate.fallbacks)}`
 }

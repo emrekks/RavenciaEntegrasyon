@@ -238,7 +238,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
     }
 
     // Closes every open run whose job ended without closing it: failed, "Pazaryerinde Yok" not computed.
-    private async Task CloseEndedRunsAsync(Guid tenantId, CancellationToken cancellationToken)
+    internal async Task CloseEndedRunsAsync(Guid tenantId, CancellationToken cancellationToken)
     {
         var open = await db.MarketplaceComparisonRuns
             .Where(x => x.TenantId == tenantId && (x.Status == MarketplaceComparisonStatuses.Pending || x.Status == MarketplaceComparisonStatuses.Running) && x.JobId != null)
