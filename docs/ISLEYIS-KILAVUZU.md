@@ -322,7 +322,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Açık Sipariş Yaşam Döngüsü | 30 dk | 2 dk | — | 2 dk | 15 dk | 30 dk |
 | Kargo Bilgisi Eşitleme | 30 dk | — | — | — | — | — |
 | Sipariş Uzlaştırması kısa / günlük | 1 sa / 1 gün | — | 1 sa / 1 gün | — | — | 45 dk / 3 gün |
-| Paket Fatura Kontrolü (HB ve Shopify: faturası bekleyen, onaysız ya da bilinmeyen paket her turda, faturalı ve onaylı paket günde bir; okunamayan sipariş kalan tur inceleme bekler (JOB_PARTIAL), 4 Ara 2026) | 15 dk | 30 dk | — | — | — | 6 sa |
+| Paket Fatura Kontrolü (HB ve Shopify: faturası bekleyen, onaysız ya da bilinmeyen paket her turda, faturalı ve onaylı paket günde bir; okunamayan siparişler bağlantı başına tek sorun kaydında toplanır, zil yalnız küme büyüyünce, okuma düzelince kendiliğinden kapanır; 4 Ara 2026) | 15 dk | 30 dk | — | — | — | 6 sa |
 | İade Talepleri | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk |
 | Açık İade Yaşam Döngüsü | 30 dk | 30 dk | — | — | — | — |
 | İade Uzlaştırması kısa / günlük | 1 sa / 1 gün | — | — | — | — | — |

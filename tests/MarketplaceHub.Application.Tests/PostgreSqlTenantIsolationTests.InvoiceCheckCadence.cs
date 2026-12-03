@@ -30,9 +30,12 @@ public sealed partial class PostgreSqlTenantIsolationTests
 
             // The invoiced package read two hours ago waits for its daily read; the other three are read.
             Assert.Equal(3, orderPort.OrderReadCalls);
-            Assert.Equal(JobCompletionKind.ManualReview, result.Kind);
-            Assert.Equal(InvoiceCheckRun.PartialFailureCode, result.ErrorCode);
-            Assert.Contains("3 siparişten 3", result.ErrorSummary);
+            // Partial, but the check itself works: the run succeeds and one summary issue names the three orders.
+            Assert.True(result.Succeeded, result.ErrorSummary);
+            await using var check = fixture.CreateContext();
+            var summary = await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == InvoiceReconciliationService.UnreadableIssueKey(connection.Id));
+            Assert.Equal(InvoiceCheckRun.PartialFailureCode, summary.Code);
+            Assert.StartsWith("3 sipariş", summary.Summary);
         }
         finally
         {
@@ -51,6 +54,47 @@ public sealed partial class PostgreSqlTenantIsolationTests
 
             Assert.True(result.Succeeded, result.ErrorSummary);
             Assert.Equal(0, orderPort.OrderReadCalls);
+        }
+        finally
+        {
+            await DeleteInvoiceTestTenantAsync(tenant.Id);
+        }
+    }
+
+    // Owner, 4 Dec 2026: an order that keeps failing raises no new problem each run. The same failing set updates one summary
+    // issue (count, last seen) and rings the bell once; the sync row counts no failure; a good read closes it by itself.
+    [PostgreSqlFact]
+    public async Task InvoiceCheck_AnOrderThatKeepsFailingKeepsOneIssue_RingsOnce_AndClosesWhenItReads()
+    {
+        var (tenant, connection) = await SeedInvoiceCadenceOrdersAsync("b7-repeat", (MarketplaceInvoiceStatus.NotInvoiced, fixture.Now.AddMinutes(-1)));
+        var failing = new ReadOnlyOrderTestPort(CadencePackage(),
+            directOrderError: new AdapterError(AdapterErrorClass.Remote5xx, "SHOPIFY_UNAVAILABLE", "Shopify geçici olarak yanıt vermedi.", 503, null, null));
+        var summaryKey = InvoiceReconciliationService.UnreadableIssueKey(connection.Id);
+        async Task<(OperationalIssue? Summary, int Bells, int Failures)> StateAsync()
+        {
+            await using var db = fixture.CreateContext();
+            var summary = await db.OperationalIssues.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenant.Id && x.DedupeKey == summaryKey);
+            var bells = await db.PanelNotifications.CountAsync(x => x.TenantId == tenant.Id && x.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix));
+            var failures = await db.SyncCursors.Where(x => x.TenantId == tenant.Id && x.ResourceType == "ORDER_INVOICE_RECONCILIATION").Select(x => x.ConsecutiveFailureCount).SingleOrDefaultAsync();
+            return (summary, bells, failures);
+        }
+        try
+        {
+            for (var run = 0; run < 3; run++)
+                Assert.True((await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, failing, $"b7-repeat-{run}")).Succeeded);
+            var repeated = await StateAsync();
+            Assert.Equal(IssueStatus.Open, repeated.Summary!.Status);
+            Assert.Equal(3, repeated.Summary.OccurrenceCount);
+            Assert.Equal(connection.Id, repeated.Summary.ConnectionId);
+            Assert.Equal(1, repeated.Bells);
+            Assert.Equal(0, repeated.Failures);
+
+            var remoteOrder = new RemoteOrder("b7-repeat-order-0", "b7-repeat-order-0", fixture.Now.AddDays(-1), fixture.Now.AddDays(-1), "TRY", 100m, 0m, 100m, "{}", "{}", "{}", [], [CadencePackage()], "{}");
+            var reading = new ReadOnlyOrderTestPort(CadencePackage(), directOrderResult: remoteOrder);
+            Assert.True((await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, reading, "b7-repeat-read")).Succeeded);
+            var settled = await StateAsync();
+            Assert.Equal(IssueStatus.Resolved, settled.Summary!.Status);
+            Assert.Equal(1, settled.Bells);
         }
         finally
         {

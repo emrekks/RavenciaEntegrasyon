@@ -4,14 +4,14 @@
       "Run": "first",
       "JobType": "ORDER_INVOICE_RECONCILIATION",
       "Result": {
-        "Kind": "ManualReview",
+        "Kind": "Succeeded",
         "ErrorCode": "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE",
         "ErrorSummary": "Fatura durumu kontrolünde 3 siparişten 1 tanesi pazaryerinden okunamadı; okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
         "BackOffConnection": false,
-        "Succeeded": false,
+        "Succeeded": true,
         "Continues": false
       },
       "Calls": [
@@ -70,11 +70,33 @@
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
           "AcknowledgedStateAt": null,
+          "Code": "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE",
+          "ConnectionId": "connection",
+          "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
+          "FirstSeenAt": "T+00:00:23",
+          "Id": "id2",
+          "Kind": null,
+          "LastJobId": null,
+          "LastSeenAt": "T+00:00:37",
+          "OccurrenceCount": 2,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
+          "ResolvedAt": null,
+          "Status": "Open",
+          "Subject": "ORDER_INVOICE_RECONCILIATION",
+          "Summary": "1 siparişin pazaryeri fatura durumu okunamıyor; panel her kontrolde yeniden dener, okuma düzelince bu kayıt kendiliğinden kapanır. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
+          "TenantId": "tenant"
+        },
+        {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "REMOTE_5XX",
           "ConnectionId": null,
           "DedupeKey": "trendyol-invoice-package-read:connection:package-8001",
           "FirstSeenAt": "T+00:00:08",
-          "Id": "id2",
+          "Id": "id3",
           "Kind": null,
           "LastJobId": null,
           "LastSeenAt": "T+00:00:08",
@@ -98,7 +120,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id3",
+          "CustomerSearchStamp": "id4",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -126,7 +148,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "Golden",
-          "CustomerSearchStamp": "id4",
+          "CustomerSearchStamp": "id5",
           "CustomerSnapshotJson": {
             "customerFirstName": "Golden"
           },
@@ -154,7 +176,7 @@
           "CreatedAt": "T+00:00:00",
           "Currency": "TRY",
           "CustomerSearchName": "—",
-          "CustomerSearchStamp": "id5",
+          "CustomerSearchStamp": "id6",
           "CustomerSnapshotJson": {
             "_ravenciaReadModelSource": "RETURN_CLAIM"
           },
@@ -175,6 +197,31 @@
           "TenantId": "tenant",
           "UpdatedAt": "T+00:00:00",
           "Version": 1
+        }
+      ]
+    },
+    {
+      "Table": "PanelNotification",
+      "Rows": [
+        {
+          "ActionLabel": "Faturalara Git",
+          "Category": "JOB",
+          "ClientKey": "job-alert:20300101:invoice-unreadable:da74dcfb0845a284",
+          "Count": 1,
+          "CreatedAt": "T+00:00:24",
+          "DismissedAt": null,
+          "Href": "/invoices",
+          "Id": "id7",
+          "Message": "TRENDYOL: 1 siparişin fatura durumu pazaryerinden okunamadı (toplam 1). Panel her kontrolde yeniden dener; okuma düzelince kayıt kendiliğinden kapanır.",
+          "Payload": "{\"operation\":\"Fatura kontrol\\u00FC\",\"code\":\"ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE\",\"connectionId\":\"connection\"}",
+          "PlatformCode": "TRENDYOL",
+          "ReadAt": null,
+          "Severity": "WARNING",
+          "StoreName": "TRENDYOL",
+          "TenantId": "tenant",
+          "Title": "Fatura Durumu Okunamadı",
+          "UpdatedAt": "T+00:00:24",
+          "UserId": null
         }
       ]
     },
@@ -303,8 +350,8 @@
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
           "CursorStagnantSince": null,
-          "Id": "id6",
-          "LastAttemptAt": "T+00:00:30",
+          "Id": "id8",
+          "LastAttemptAt": "T+00:00:33",
           "LastChangedCount": 0,
           "LastCursorAdvancedAt": null,
           "LastDurationMs": "<duration>",
@@ -319,7 +366,7 @@
           "LastRetryCount": 0,
           "LastSkippedCount": 0,
           "LastSliceAt": null,
-          "LastSuccessAt": "T+00:00:34",
+          "LastSuccessAt": "T+00:00:39",
           "LastUpdatedCount": 0,
           "OpaqueCursor": null,
           "ResourceType": "ORDER_INVOICE_RECONCILIATION",
@@ -330,7 +377,7 @@
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
           "CursorStagnantSince": null,
-          "Id": "id7",
+          "Id": "id9",
           "LastAttemptAt": null,
           "LastChangedCount": 0,
           "LastCursorAdvancedAt": "T+00:00:00",

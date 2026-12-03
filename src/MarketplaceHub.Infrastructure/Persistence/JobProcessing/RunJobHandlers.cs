@@ -66,23 +66,20 @@ internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, J
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    // A run with orders whose read failed ends awaiting review (InvoiceCheckRun), never as a plain success.
+    // A run with orders whose read failed is recorded on the order issues and the connection's summary issue (InvoiceCheckRun).
     public async Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
-        var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
-        if (outcome.Partial) throw new JobProcessingException(outcome.PartialResult());
+        await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
         return true;
     }
 
-    // Trendyol's invoice check (the table sends only Trendyol connections here). A partial slice ends the run awaiting
-    // review; the cursor keeps its place, so the next scheduled run continues where it stopped.
+    // Trendyol's invoice check (the table sends only Trendyol connections here). A partial run succeeds with its note; a slice
+    // stopped at its budget continues as before.
     public async Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
         var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
-        if (outcome.Partial) return outcome.PartialResult();
-        return outcome.Unfinished
-            ? JobExecutionResult.Continue("Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.")
-            : JobExecutionResult.Success();
+        if (outcome.Unfinished) return JobExecutionResult.Continue("Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.");
+        return outcome.Partial ? outcome.PartialResult() : JobExecutionResult.Success();
     }
 }
 
