@@ -471,8 +471,8 @@ internal sealed partial class InvoiceReconciliationService(
     {
         var now = timeProvider.GetUtcNow();
         var day = now.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{connectionId:N}|{string.Join(',', joined)}")))[..16];
-        var clientKey = $"{JobFailureAlertPolicy.KeyPrefix}{day}:invoice-unreadable:{digest}";
+        // One notice per connection, day and size of the set: the same set seen again (or a set that only shrank) raises none.
+        var clientKey = $"{JobFailureAlertPolicy.KeyPrefix}{day}:invoice-unreadable:{connectionId:D}:{total}";
         var platform = (platformCode ?? "").ToUpperInvariant();
         var storeName = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.DisplayName).FirstOrDefaultAsync(cancellationToken);
         storeName = string.IsNullOrWhiteSpace(storeName) ? null : storeName.Trim()[..Math.Min(160, storeName.Trim().Length)];

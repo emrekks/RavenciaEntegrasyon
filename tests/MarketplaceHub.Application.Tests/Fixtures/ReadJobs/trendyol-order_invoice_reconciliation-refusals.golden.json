@@ -206,7 +206,7 @@
         {
           "ActionLabel": "Faturalara Git",
           "Category": "JOB",
-          "ClientKey": "job-alert:20300101:invoice-unreadable:da74dcfb0845a284",
+          "ClientKey": "job-alert:20300101:invoice-unreadable:connection:1",
           "Count": 1,
           "CreatedAt": "T+00:00:24",
           "DismissedAt": null,
