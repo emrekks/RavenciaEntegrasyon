@@ -66,6 +66,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
     public sealed record Result(int Opened, int Reopened, int Resolved);
 
     internal const int MaxAttempts = 3;
+    // How long a failing read's "Görüldü" holds while the same error class keeps failing.
+    internal static readonly TimeSpan SeenReadHolds = TimeSpan.FromHours(24);
     private Guid tenant;
 
     public async Task<Result> RunAsync(CancellationToken cancellationToken)
@@ -342,9 +344,13 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             if (issue.Summary != summary) issue.Summary = summary;
             if (at > issue.LastSeenAt) issue.LastSeenAt = at;
             if (cursor.ConsecutiveFailureCount != issue.OccurrenceCount) issue.OccurrenceCount = cursor.ConsecutiveFailureCount;
-            // A "Görüldü" holds for the failures it saw (AcknowledgedStateAt: the read's last error then); a later failure of the
-            // same run undoes it, counts again and rings once (OperationalIssueAlerts keeps its 24-hour quiet time).
-            if (issue.AcknowledgedAt is not null && issue.AcknowledgedStateAt is { } seenError && cursor.LastErrorAt is { } lastError && lastError > seenError) IssueRecorder.SeenUndoneByNewFailure(issue);
+            // A "Görüldü" holds while the same error class keeps failing, for a day from the mark (owner, 4 Dec 2026: "gördüm
+            // ama hep sorun var zannediyorum"). Another class undoes it at once; still failing a day after the mark, it comes
+            // back once (counts again, rings at most once a day). A success ends the record; a new break is a reopen.
+            if (issue.AcknowledgedAt is not null && issue.AcknowledgedStateAt is { } markedAt
+                && (issue.AcknowledgedStateCode is { } markedClass && OperationalProblemText.ErrorClass(cursor.LastError) is { } currentClass && currentClass != markedClass
+                    || now - markedAt >= SeenReadHolds))
+                IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now, recovered);
     }

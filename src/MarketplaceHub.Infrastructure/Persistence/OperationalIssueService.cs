@@ -82,11 +82,14 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
                 issue.AcknowledgedStateAt = await db.MarketplaceVariantLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
                     .Select(x => x.HealthChangedAt).FirstOrDefaultAsync(cancellationToken);
-            // A failing read's mark is for the failures so far: a later failure undoes it (OperationalIssueSync).
+            // A failing read's mark is for its error class, for a day (OperationalIssueSync): the time of the mark and the class.
             if (issue.Kind == OperationalIssueKinds.SyncFailing && issue.ConnectionId is { } readConnectionId)
-                issue.AcknowledgedStateAt = await db.SyncCursors.AsNoTracking()
+            {
+                issue.AcknowledgedStateAt = now;
+                issue.AcknowledgedStateCode = OperationalProblemText.ErrorClass(await db.SyncCursors.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == readConnectionId && x.ResourceType == issue.Subject)
-                    .Select(x => x.LastErrorAt).FirstOrDefaultAsync(cancellationToken);
+                    .Select(x => x.LastError).FirstOrDefaultAsync(cancellationToken));
+            }
         }
         db.AuditLogs.Add(Audit(tenantId, actorUserId, clear ? AcknowledgementClearedAction : AcknowledgedAction, issue,
             clear ? "Sorunun 'Görüldü' işareti kaldırıldı." : "Sorun 'Görüldü' olarak işaretlendi; sorun kapanmadı, yalnız sayaçtan çıktı.", correlationId, now));

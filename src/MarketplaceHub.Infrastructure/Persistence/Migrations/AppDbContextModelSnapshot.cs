@@ -5301,6 +5301,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("AcknowledgedStateAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("AcknowledgedStateCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("text");

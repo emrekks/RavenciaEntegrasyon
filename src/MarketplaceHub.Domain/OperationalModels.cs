@@ -234,6 +234,10 @@ public sealed class OperationalIssue
     // The state the mark was made for: a missing listing's link HealthChangedAt at that moment. The mark holds while the link
     // has not changed since (PriceStockMonitorService.MarkHolds); null on a job or sync kind.
     public DateTimeOffset? AcknowledgedStateAt { get; set; }
+    // A failing read's mark (owner, 4 Dec 2026): the error class it was made for (OperationalProblemText.ErrorClass of the
+    // read's last error). With AcknowledgedStateAt as the mark's time, the mark holds while the same class keeps failing,
+    // for a day; another class undoes it at once. Null on every other kind.
+    public string? AcknowledgedStateCode { get; set; }
     // When a resolved issue opened again (a regression).
     public DateTimeOffset? ReopenedAt { get; set; }
     // The newest failed job the issue counts (job kinds only).

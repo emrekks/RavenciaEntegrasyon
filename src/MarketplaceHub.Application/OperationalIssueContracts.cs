@@ -107,6 +107,16 @@ public static class OperationalProblemText
             : "İş tamamlanamadı; pazaryerinin ya da panelin yanıtı İşi Aç'ta.");
     }
 
+    // The class of a read's error: its code (the text before a ':'), upper case, at most 128 characters; null for none.
+    public static string? ErrorClass(string? lastError)
+    {
+        var text = lastError?.Trim();
+        if (string.IsNullOrEmpty(text)) return null;
+        var colon = text.IndexOf(':');
+        var code = (colon > 0 ? text[..colon] : text).Trim().ToUpperInvariant();
+        return code.Length > 128 ? code[..128] : code;
+    }
+
     // A failing read: what fails and how many times in a row, the last error only when it is Turkish.
     public static string SyncFailing(string resourceType, int failures, string? lastError)
     {

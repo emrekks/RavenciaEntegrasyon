@@ -324,15 +324,16 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         return (product, new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = "TP-1", SkuNormalized = "TP-1", Barcode = barcode, BarcodeNormalized = barcode, OptionSignature = "Renk: Mavi", DefaultListPrice = 150m, DefaultSalePrice = 120m, CreatedAt = now, UpdatedAt = now });
     }
 
-    // Review 3 Dec 2026 (2): a failing read's "Görüldü" holds for the failures it saw; a later failure of the same run undoes
-    // it and counts again; it rings at most once a day (the quiet time), the re-check of the same failure not at all.
+    // Owner, 4 Dec 2026 ("gördüm ama hep sorun var zannediyorum"): a failing read's "Görüldü" holds while the same error class
+    // keeps failing, for a day: (1) the same error within the day stays quiet; (2) still failing a day after the mark, it comes
+    // back once and rings; (3) another error class undoes the mark at once.
     [PostgreSqlFact]
-    public async Task A_later_failure_of_a_seen_read_counts_again_and_rings_once_a_day()
+    public async Task A_seen_read_holds_a_day_for_the_same_error_and_drops_at_once_for_another()
     {
         var tenant = NewTenant();
         var n11 = Connection(tenant, "N11");
         var now = DateTimeOffset.UtcNow;
-        var cursor = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ResourceType = "ORDERS_HOT", LastSuccessAt = now.AddDays(-1), LastAttemptAt = now.AddMinutes(-5), LastError = "N11_REMOTE_ERROR", LastErrorAt = now.AddMinutes(-5), ConsecutiveFailureCount = 4, Version = 1 };
+        var cursor = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ResourceType = "ORDERS_HOT", LastSuccessAt = now.AddDays(-1), LastAttemptAt = now.AddMinutes(-5), LastError = "N11_REMOTE_ERROR: Sunucu yanıt vermedi", LastErrorAt = now.AddMinutes(-5), ConsecutiveFailureCount = 4, Version = 1 };
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
@@ -344,19 +345,28 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         {
             await SyncAsync(now);
             Assert.Equal(1, await RaiseAsync(tenant.Id, now));
-            await AcknowledgeOnlyAsync(tenant.Id);
-            await SyncAsync(now.AddMinutes(5));
-            await AssertOpenAsync(tenant.Id, 0);
-            // The next failure of the run: counted again; it rang within the day, so it is announced silently.
-            await FailAgainAsync(cursor.Id, now.AddMinutes(10));
-            await SyncAsync(now.AddMinutes(10));
+            await AcknowledgeOnlyAsync(tenant.Id, now.AddMinutes(1));
+            // (1) The same error again and again within the day: still seen, no bell.
+            foreach (var later in new[] { now.AddMinutes(10), now.AddHours(6), now.AddHours(23) })
+            {
+                await FailAgainAsync(cursor.Id, later, "N11_REMOTE_ERROR: Zaman aşımı");
+                await SyncAsync(later);
+                await AssertOpenAsync(tenant.Id, 0);
+                Assert.Equal(0, await RaiseAsync(tenant.Id, later));
+            }
+            // (2) Still failing a day after the mark: back once, and it rings (its last bell was a day ago).
+            await FailAgainAsync(cursor.Id, now.AddHours(24).AddMinutes(10), "N11_REMOTE_ERROR");
+            await SyncAsync(now.AddHours(24).AddMinutes(10));
             await AssertOpenAsync(tenant.Id, 1);
-            Assert.Equal(0, await RaiseAsync(tenant.Id, now.AddMinutes(10)));
-            // Seen again and failing again a day later: it rings.
-            await AcknowledgeOnlyAsync(tenant.Id);
-            await FailAgainAsync(cursor.Id, now.AddHours(25));
-            await SyncAsync(now.AddHours(25));
-            Assert.Equal(1, await RaiseAsync(tenant.Id, now.AddHours(25)));
+            Assert.Equal(1, await RaiseAsync(tenant.Id, now.AddHours(24).AddMinutes(10)));
+            // (3) Seen again; another error class undoes the mark at once (it rang minutes ago, so this open is announced quietly).
+            await AcknowledgeOnlyAsync(tenant.Id, now.AddHours(24).AddMinutes(12));
+            await SyncAsync(now.AddHours(24).AddMinutes(15));
+            await AssertOpenAsync(tenant.Id, 0);
+            await FailAgainAsync(cursor.Id, now.AddHours(24).AddMinutes(20), "N11_AUTH_FAILED: Yetki reddedildi");
+            await SyncAsync(now.AddHours(24).AddMinutes(20));
+            await AssertOpenAsync(tenant.Id, 1);
+            Assert.Equal(0, await RaiseAsync(tenant.Id, now.AddHours(24).AddMinutes(20)));
         }
         finally
         {
@@ -365,17 +375,17 @@ public sealed class OperationalProblemCountPostgreSqlTests(PostgreSqlTenantIsola
         }
     }
 
-    private async Task AcknowledgeOnlyAsync(Guid tenantId)
+    private async Task AcknowledgeOnlyAsync(Guid tenantId, DateTimeOffset at)
     {
         await using var db = fixture.CreateContext();
         var id = (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenantId)).Id;
-        Assert.True((await new OperationalIssueService(db, TimeProvider.System).AcknowledgeAsync(tenantId, id, false, Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
+        Assert.True((await new OperationalIssueService(db, new FixedClock(at)).AcknowledgeAsync(tenantId, id, false, Guid.NewGuid(), "test", CancellationToken.None)).Succeeded);
     }
 
-    private async Task FailAgainAsync(Guid cursorId, DateTimeOffset at)
+    private async Task FailAgainAsync(Guid cursorId, DateTimeOffset at, string error)
     {
         await using var db = fixture.CreateContext();
-        await db.SyncCursors.Where(x => x.Id == cursorId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastErrorAt, at).SetProperty(x => x.LastAttemptAt, at).SetProperty(x => x.ConsecutiveFailureCount, x => x.ConsecutiveFailureCount + 1));
+        await db.SyncCursors.Where(x => x.Id == cursorId).ExecuteUpdateAsync(set => set.SetProperty(x => x.LastErrorAt, at).SetProperty(x => x.LastAttemptAt, at).SetProperty(x => x.LastError, error).SetProperty(x => x.ConsecutiveFailureCount, x => x.ConsecutiveFailureCount + 1));
     }
 
     // Review 3 Dec 2026 (3, 5): a grouped entry names every problem it announces: "Görüldü" on any of them reads it, the quiet
