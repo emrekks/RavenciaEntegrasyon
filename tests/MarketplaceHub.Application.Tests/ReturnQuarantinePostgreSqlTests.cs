@@ -16,10 +16,11 @@ public sealed partial class PostgreSqlTenantIsolationTests
     {
         var (tenant, connection, watermark) = await SeedReadGuardConnectionAsync("b8-return-quarantine", "N11", "RETURNS");
         // C-1's own record breaks its storing (its raw claim is no JSON and it carries no lines); C-2 is a closed claim the
-        // read takes and keeps out as usual; C-3 is a row the adapter could not read and names; "offset:5" names no claim.
+        // read takes and keeps out as usual; C-3 is a row the adapter could not read and names; "offset:5" names no claim; C-4 has no order number (a skip, never quarantined).
         var port = new QuarantineReturnPort(
             [Claim("C-1", "{"), Claim("C-2", "{}")],
-            [new AdapterPageIssue(ReturnQuarantinePolicy.ClaimContractInvalid, "C-3", "okunamadı"), new AdapterPageIssue("N11_RETURN_INVALID", "offset:5", "kimliksiz")]);
+            [new AdapterPageIssue(ReturnQuarantinePolicy.ClaimContractInvalid, "C-3", "okunamadı"), new AdapterPageIssue("N11_RETURN_INVALID", "offset:5", "kimliksiz"),
+                new AdapterPageIssue(ReturnQuarantinePolicy.ClaimWithoutOrder, "C-4", "sipariş numarası yok")]);
         try
         {
             var first = await RunReadGuardJobAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ReturnSync, returns: port);

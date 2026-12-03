@@ -38,7 +38,7 @@ internal static class ReturnQuarantine
     public static async Task NotePageIssuesAsync(AppDbContext db, Guid tenantId, Guid connectionId, string? platformCode, IReadOnlyList<AdapterPageIssue>? issues, CancellationToken cancellationToken)
     {
         foreach (var issue in issues ?? [])
-            if (NamesClaim(issue.Identity)) await NoteAsync(db, tenantId, connectionId, platformCode, issue.Identity, issue.Code, cancellationToken);
+            if (NamesClaim(issue.Identity) && ReturnQuarantinePolicy.Quarantines(issue.Code)) await NoteAsync(db, tenantId, connectionId, platformCode, issue.Identity, issue.Code, cancellationToken);
     }
 
     internal static bool NamesClaim(string? identity) =>

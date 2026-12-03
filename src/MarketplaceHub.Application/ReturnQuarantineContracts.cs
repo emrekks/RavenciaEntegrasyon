@@ -18,6 +18,9 @@ public static class ReturnQuarantinePolicy
 
     // The mapper's refusal of one claim of a Trendyol claim page (the page itself was readable).
     public const string ClaimContractInvalid = "RETURN_CLAIM_CONTRACT_INVALID";
+    // A Trendyol claim without an order number: skipped as it always was (counted with the run's skipped records), never
+    // quarantined; the documented contract always carries one, so nothing about it is known that a row could show.
+    public const string ClaimWithoutOrder = "RETURN_CLAIM_WITHOUT_ORDER";
     // A claim whose own record broke its storing (a field of the wrong shape); the other claims were stored.
     public const string ClaimIngestInvalid = "RETURN_CLAIM_INGEST_INVALID";
 
@@ -37,6 +40,9 @@ public static class ReturnQuarantinePolicy
         "HEPSIBURADA_CLAIM_CONTRACT_INVALID" => "Hepsiburada talep kaydında sipariş ve ürün satırı bağlantısı için gerekli alanlar eksik.",
         _ => "Pazaryeri iade kaydı eksik ya da tutarsız olduğu için iade içeri alınamadı."
     };
+
+    // Whether a page issue goes to the quarantine: an unexpected broken record, not a claim skipped on purpose.
+    public static bool Quarantines(string? code) => code != ClaimWithoutOrder;
 
     // What a row shows: RESOLVED when a later read took it.
     public static bool IsOpen(string status) => status != Resolved;

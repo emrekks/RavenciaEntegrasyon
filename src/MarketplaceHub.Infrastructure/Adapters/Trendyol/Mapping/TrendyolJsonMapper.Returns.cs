@@ -26,7 +26,10 @@ public static partial class TrendyolJsonMapper
             {
                 var claimRow = ReturnClaimRow(claim);
                 if (claimRow is not null) rows.Add(claimRow);
-                else if (claimId.Length > 0) issues.Add(new("RETURN_CLAIM_INVALID", claimId, "Trendyol iade talebi içeri alınmadı: sipariş numarası yok."));
+                // getClaims documents orderNumber on every claim and the panel never knew a claim without one: it has been
+                // skipped since the first Trendyol reader (it cannot be tied to any order). It stays a counted skip, never a
+                // quarantine row or a problem (ReturnQuarantinePolicy.ClaimWithoutOrder).
+                else if (claimId.Length > 0) issues.Add(new(ReturnQuarantinePolicy.ClaimWithoutOrder, claimId, "Trendyol iade talebi atlandı: sipariş numarası yok."));
             }
             catch (Exception exception) when (exception is JsonException or InvalidOperationException or FormatException or OverflowException or KeyNotFoundException or ArgumentException)
             {

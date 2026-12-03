@@ -22,7 +22,7 @@ public sealed class ReturnQuarantineMappingTests
         Assert.Equal(["GOOD-1"], page.Items.Select(claim => claim.ExternalClaimId));
         Assert.True(page.HasMore);
         Assert.Equal("1", page.NextCursor);
-        Assert.Equal([("BAD-1", ReturnQuarantinePolicy.ClaimContractInvalid), ("NOORDER-1", "RETURN_CLAIM_INVALID")], page.Issues!.Select(issue => (issue.Identity, issue.Code)));
+        Assert.Equal([("BAD-1", ReturnQuarantinePolicy.ClaimContractInvalid), ("NOORDER-1", ReturnQuarantinePolicy.ClaimWithoutOrder)], page.Issues!.Select(issue => (issue.Identity, issue.Code)));
     }
 
     [Fact]
@@ -34,6 +34,14 @@ public sealed class ReturnQuarantineMappingTests
         Assert.False(ReturnQuarantine.NamesClaim(page.Issues![0].Identity));
 
         Assert.Throws<JsonException>(() => TrendyolJsonMapper.Returns("""{"page":0,"totalElements":3}"""));
+    }
+
+    [Fact]
+    public void AClaimWithoutAnOrderNumberIsASkipNotAQuarantine()
+    {
+        Assert.False(ReturnQuarantinePolicy.Quarantines(ReturnQuarantinePolicy.ClaimWithoutOrder));
+        Assert.True(ReturnQuarantinePolicy.Quarantines(ReturnQuarantinePolicy.ClaimContractInvalid));
+        Assert.True(ReturnQuarantinePolicy.Quarantines("HEPSIBURADA_CLAIM_CONTRACT_INVALID"));
     }
 
     [Theory]

@@ -38,7 +38,7 @@ internal sealed partial class ReturnReadService
     // The claims of a page the adapter could not read and that it names: quarantined (their issues are recorded as before).
     private async Task QuarantineReturnPageIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyList<AdapterPageIssue>? issues, CancellationToken cancellationToken)
     {
-        var named = (issues ?? []).Where(issue => ReturnQuarantine.NamesClaim(issue.Identity)).ToList();
+        var named = (issues ?? []).Where(issue => ReturnQuarantine.NamesClaim(issue.Identity) && ReturnQuarantinePolicy.Quarantines(issue.Code)).ToList();
         if (named.Count == 0) return;
         await ReturnQuarantine.NotePageIssuesAsync(db, tenantId, connectionId, await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), named, cancellationToken);
         openReturnQuarantine ??= await ReturnQuarantine.OpenClaimIdsAsync(db, tenantId, connectionId, cancellationToken);

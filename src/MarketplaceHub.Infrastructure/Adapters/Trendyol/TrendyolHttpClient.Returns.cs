@@ -50,7 +50,7 @@ public sealed partial class TrendyolHttpClient
             var page = TrendyolJsonMapper.Returns(response.Value!);
             var claim = page.Items.FirstOrDefault(x => string.Equals(x.ExternalClaimId, externalReturnId, StringComparison.OrdinalIgnoreCase));
             // A claim the mapper could not read is unknown, never "not found".
-            if (claim is null && page.Issues?.Any(issue => string.Equals(issue.Identity, externalReturnId, StringComparison.OrdinalIgnoreCase)) == true) return AdapterResult<RemoteReturnClaim>.Failure(TrendyolErrorMapper.Contract(), response.RateLimit);
+            if (claim is null && page.Issues?.Any(issue => issue.Code == ReturnQuarantinePolicy.ClaimContractInvalid && string.Equals(issue.Identity, externalReturnId, StringComparison.OrdinalIgnoreCase)) == true) return AdapterResult<RemoteReturnClaim>.Failure(TrendyolErrorMapper.Contract(), response.RateLimit);
             return claim is null ? AdapterResult<RemoteReturnClaim>.Failure(new(AdapterErrorClass.NotFound, "REMOTE_RETURN_NOT_FOUND", "Platform iade kaydı bulunamadı.", 404, null, null), response.RateLimit) : AdapterResult<RemoteReturnClaim>.Success(claim, response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<RemoteReturnClaim>.Failure(TrendyolErrorMapper.Contract()); }
