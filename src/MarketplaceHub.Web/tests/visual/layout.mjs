@@ -17,6 +17,7 @@ import { auditConfig, auditLayout, ruleNames, PHONE_MAX_WIDTH } from './layout-r
 import { layoutScenarios, layoutThemes, layoutWidths } from './layout-scenarios.mjs'
 import { layoutAllow } from './layout-allow.mjs'
 import { judgeSelfTest, selfTestHtml } from './layout-selftest.mjs'
+import { installWriteHold, judgeStability, runStability, stabilityCases } from './layout-stability.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
@@ -30,7 +31,7 @@ const workers = Number(option('workers') ?? 4)
 const cropsPerRun = 6
 const started = Date.now()
 
-if (only) for (const name of only) if (!layoutScenarios.some(scenario => scenario.name === name)) { console.error(`Bilinmeyen ekran: ${name} (${layoutScenarios.map(s => s.name).join(', ')})`); process.exit(2) }
+if (only) for (const name of only) if (name !== 'durumlar-arasi-sabitlik' && !layoutScenarios.some(scenario => scenario.name === name)) { console.error(`Bilinmeyen ekran: ${name} (${layoutScenarios.map(s => s.name).join(', ')})`); process.exit(2) }
 for (const theme of themes) if (!layoutThemes.includes(theme)) { console.error(`Bilinmeyen tema: ${theme}`); process.exit(2) }
 if (!flag('no-build')) {
   const build = spawnSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' })
@@ -162,13 +163,31 @@ async function measure({ scenario, width, theme }) {
   return run
 }
 
+// K15: the quick stock / price window keeps its foot, buttons, first box and size through every state (layout-stability.mjs).
+const stabilityOut = []
+async function stability({ width, theme }, spec) {
+  const run = { screen: `durumlar-arasi-sabitlik-${spec.name}`, path: '/products', width, theme, findings: [] }
+  const { context, page, problems } = await openPage({ path: '/products', width, theme, ready: ['table.rr-ptbl tbody tr'] })
+  try {
+    const hold = await installWriteHold(page)
+    const states = await runStability(page, { shots: outDir, tag: `k15-${width}-${theme}`, name: spec.name, button: spec.button, hold })
+    const { findings, worst } = judgeStability(states, spec.name)
+    stabilityOut.push(`${spec.name}@${width}: ${states.length} durum, en büyük fark ${worst.toFixed(2)} px`)
+    run.findings = [...problems.map(msg => ({ rule: 'K13', el: null, mark: null, msg, allowed: null, count: 1 })), ...findings.map(msg => ({ rule: 'K15', el: null, mark: null, msg, allowed: null, count: 1 }))]
+  } catch (error) {
+    run.findings.push({ rule: 'K13', el: null, mark: null, msg: `ölçülemedi: ${String(error.message).split('\n')[0]}`, allowed: null })
+  } finally { await context.close() }
+  return run
+}
+if (!only || only.includes('durumlar-arasi-sabitlik')) for (const width of widths.filter(width => width === 1440 || width === 375)) for (const spec of stabilityCases) queue.push({ stability: spec, width, theme: 'dark' })
+
 let selfTestFailures = []
 try {
   selfTestFailures = flag('no-self-test') ? [] : await selfTest()
-  await Promise.all(Array.from({ length: workers }, async () => { for (let job = queue.shift(); job; job = queue.shift()) runs.push(await measure(job)) }))
+  await Promise.all(Array.from({ length: workers }, async () => { for (let job = queue.shift(); job; job = queue.shift()) runs.push(job.stability ? await stability(job, job.stability) : await measure(job)) }))
 } finally { await browser.close(); await server.close() }
 
-const order = new Map(layoutScenarios.map((scenario, index) => [scenario.name, index]))
+const order = new Map([...layoutScenarios.map((scenario, index) => [scenario.name, index]), ['durumlar-arasi-sabitlik-stock', 99], ['durumlar-arasi-sabitlik-price', 100]])
 runs.sort((a, b) => order.get(a.screen) - order.get(b.screen) || b.width - a.width || a.theme.localeCompare(b.theme))
 const open = runs.flatMap(run => run.findings.filter(finding => finding.allowed === null).map(finding => ({ ...finding, screen: run.screen, width: run.width, theme: run.theme })))
 const allowed = runs.reduce((sum, run) => sum + run.findings.filter(finding => finding.allowed !== null).length, 0)
@@ -191,5 +210,6 @@ writeFileSync(resolve(outDir, 'report.md'), [
   '',
 ].join('\n'))
 
+for (const line of stabilityOut.sort()) console.log(`sabitlik ${line}`)
 console.log(`düzen: ${runs.length} çekim, ${seconds} sn; açık bulgu ${open.length}${Object.keys(byRule).length ? ` (${Object.entries(byRule).map(([rule, count]) => `${rule} ${count}`).join(', ')})` : ''}${allowed ? `, izinli ${allowed}` : ''}; öz-test ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'} → ${out('report.md')}`)
 process.exitCode = open.length || selfTestFailures.length ? 1 : 0

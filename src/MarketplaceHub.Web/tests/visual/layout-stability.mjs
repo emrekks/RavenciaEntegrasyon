@@ -1,0 +1,96 @@
+// K15 durumlar arası sabitlik: Hızlı Stok / Hızlı Fiyat penceresi düzenleme → onay → kaydediliyor → kaydedildi / hata
+// durumlarından geçerken alt çubuk, iki düğme, ilk giriş kutusu, gövde ve pencere dikdörtgenleri ve kaydırma konumu
+// değişmez (≤ 0,5 px); düğme sırası da aynı kalır. Kayıt isteği tutulur ki "Kaydediliyor…" ölçülsün.
+export const stabilityTolerance = 0.5
+export const stabilityCases = [
+  { name: 'stock', button: '.rr-qbtn[title="Stoğu hızlı düzenle"]' },
+  { name: 'price', button: '.rr-qbtn[title="Fiyatı hızlı düzenle"]' },
+]
+
+const parts = {
+  modal: '.rr-modal.rr-qe-modal',
+  foot: '.rr-modal.rr-qe-modal > .rr-m-foot',
+  text: '.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-text',
+  secondary: '.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-actions > .rr-btn:not(.rr-primary)',
+  primary: '.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-actions > .rr-btn.rr-primary',
+  body: '.rr-modal.rr-qe-modal > .rr-m-body',
+  input: '.rr-modal.rr-qe-modal .rr-cr-body input.rr-mx-in',
+}
+
+const measureParts = page => page.evaluate(selectors => {
+  const out = {}
+  for (const [name, selector] of Object.entries(selectors)) {
+    const el = document.querySelector(selector)
+    if (!el) { out[name] = null; continue }
+    const r = el.getBoundingClientRect()
+    out[name] = { x: r.x, y: r.y, w: r.width, h: r.height, ...(name === 'body' ? { scrollTop: el.scrollTop } : {}), ...(name === 'primary' || name === 'secondary' ? { label: el.textContent.trim() } : {}) }
+  }
+  const actions = document.querySelector('.rr-modal.rr-qe-modal > .rr-m-foot .rv-draftbar-actions')
+  out.order = actions ? [...actions.children].map(child => child.classList.contains('rr-primary') ? 'primary' : 'secondary').join(',') : null
+  return out
+}, parts)
+
+export async function runStability(page, { shots, tag, name, button, hold }) {
+  const states = []
+  const take = async label => {
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    states.push({ label, ...(await measureParts(page)) })
+    if (shots) await page.screenshot({ path: `${shots}/${tag}-${name}-${label}.png` })
+  }
+  await page.locator(button).first().click()
+  const input = page.locator(parts.input).first()
+  await input.waitFor()
+  await take('0-acik')
+  await input.focus(); await input.fill('7'); await input.blur()
+  await take('1-duzenleme')
+  await page.locator(parts.primary).click()
+  await page.locator(`${parts.primary}:has-text("Onayla")`).waitFor()
+  await take('2-onay')
+  hold.arm('ok')
+  await page.locator(parts.primary).click()
+  await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
+  await take('3-kaydediliyor')
+  hold.release()
+  await page.locator('.rr-qe-notice .rr-callout').waitFor()
+  await take('4-kaydedildi')
+  await input.focus(); await input.fill('9'); await input.blur()
+  await page.locator(parts.primary).click()
+  hold.arm('fail')
+  await page.locator(parts.primary).click()
+  await page.locator(`${parts.primary}:has-text("Kaydediliyor")`).waitFor()
+  hold.release()
+  await page.locator('.rr-qe-notice .rr-callout.rr-danger').waitFor()
+  await take('5-hata')
+  return states
+}
+
+/** Compares every state with the editing state; returns the findings and the largest difference. */
+export function judgeStability(states, name) {
+  const base = states.find(state => state.label === '1-duzenleme')
+  const findings = []
+  let worst = 0
+  for (const state of states) {
+    if (state.order !== base.order) findings.push(`${name} ${state.label}: düğme sırası ${base.order} → ${state.order}`)
+    for (const part of ['modal', 'foot', 'text', 'secondary', 'primary', 'body', 'input']) {
+      const a = base[part]; const b = state[part]
+      if (!a || !b) { findings.push(`${name} ${state.label}: ${part} yok`); continue }
+      for (const key of ['x', 'y', 'w', 'h']) {
+        const diff = Math.abs(a[key] - b[key]); worst = Math.max(worst, diff)
+        if (diff > stabilityTolerance) findings.push(`${name} ${part} ${key}: ${state.label} durumunda ${b[key].toFixed(1)}, düzenlemede ${a[key].toFixed(1)} (fark ${diff.toFixed(1)} px)`)
+      }
+    }
+    if (state.body && Math.abs(state.body.scrollTop - base.body.scrollTop) > stabilityTolerance) findings.push(`${name} gövde kaydırma konumu: ${state.label} ${state.body.scrollTop} ≠ ${base.body.scrollTop}`)
+  }
+  return { findings, worst }
+}
+
+/** Holds the next write request of the window until release() and answers it as ok (204) or as a refusal (500). */
+export async function installWriteHold(page) {
+  let mode = null; let gate = null; let open = () => undefined
+  await page.route(url => /\/api\/v1\/(variants|channel-offers|inventory)\//.test(url.pathname), async (route, request) => {
+    if (request.method() === 'GET' || !mode) return route.fallback()
+    const answer = mode; await gate
+    return answer === 'fail' ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ title: 'Sunucu hatası', detail: 'Sunucu hatası' }) }) : route.fulfill({ status: 204 })
+  })
+  return { arm: next => { mode = next; gate = new Promise(done => { open = done }) }, release: () => { open(); mode = null } }
+}

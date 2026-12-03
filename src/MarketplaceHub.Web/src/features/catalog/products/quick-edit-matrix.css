@@ -141,3 +141,8 @@
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-sizes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (min-width: 761px) { .rr-lead-short { display: none; } }
+/* Stable window: the scrollbar's lane is always kept (it never appears and shifts the boxes), and the result line has a slot of
+   two lines that is always there; a longer text scrolls inside it (full text in its tooltip). */
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-modal .rr-m-body { scrollbar-gutter: stable; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-modal .rr-qe-notice { display: grid; height: 56px; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-modal .rr-qe-notice > .rr-callout { align-self: start; box-sizing: border-box; max-height: 56px; overflow-y: auto; }
