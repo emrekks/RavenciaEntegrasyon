@@ -60,7 +60,7 @@ button.rr-mx.rr-mx-open:hover { filter: brightness(1.08); }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-panel-h .psm-stop:not(:disabled) { margin-top: 8px; }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > :is(.rr-mx, .psm-chip) { box-sizing: border-box; height: 22px; min-height: 0; line-height: 22px; }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .psm-chip { line-height: 1; }
-  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .rr-mx.rr-na { padding-left: 14px; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .rr-mx.rr-na { padding-left: 0; color: var(--rr-subtle); }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .rr-mx.rr-off i { flex: none; }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mxt.rr-mxt.rr-mxt td[data-l] > .psm-chip { gap: 4px; padding: 0 6px; }
 }
