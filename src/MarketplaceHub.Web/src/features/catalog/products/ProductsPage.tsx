@@ -20,7 +20,7 @@ import { productPlatformBreakdownTip, productPlatformDisplayLabel, productPlatfo
 import { readStickySort, rememberSort, storedPageSize } from '../../../shared/sticky-sort'
 import { nextProductCatalogSort, parseProductCatalogSort, productCatalogSortOptions, productCatalogSortValue, type ProductCatalogSort } from '../product-catalog-sorting'
 import { productSyncLabel, productSyncPercent } from '../product-sync-progress'
-import { activeProductSyncJobs as filterActiveProductSyncJobs, productSyncJobsPath, settleTrackedProductSyncJobs, trackProductSyncJobs } from '../product-sync-tracking'
+import { activeProductSyncJobs as filterActiveProductSyncJobs, productSyncJobsPath, settleTrackedProductSyncJobs, splitProductImportStarts, trackProductSyncJobs } from '../product-sync-tracking'
 import { productImportConnection, singleProductLookupHint, singleProductLookupLabel } from '../product-import-platforms'
 import { productImportChoiceSummary, productImportModeDescription, productImportNeedsChoice, productImportOptionVisibility as getProductImportOptionVisibility, productImportWritesContent, type PriceImportPreview, productImportWritesPriceStock, productImportOverwriteConfirmation, productImportStartedMessage, type ProductImportMethod, type ProductImportMode } from '../product-import-options'
 import { ProductPlatformFilterPop } from './ProductPlatformFilterPop'
@@ -476,7 +476,8 @@ export function ProductsPage() {
       const mappingOnly = productImportMode === 'MAPPING_ONLY'
       const optionsOnly = false
       const includePendingApproval = productImportSupportsPendingApproval && productImportIncludePendingApproval
-      const queuedProductSyncJobs = await Promise.all(productImportConnectionIds.map(connectionId => {
+      const requestedConnectionIds = productImportConnectionIds
+      const results = await Promise.allSettled(requestedConnectionIds.map(connectionId => {
         const connection = connections.find(item => item.id === connectionId)
         const platformCode = connection?.platformCode.trim().toUpperCase()
         // Each connection gets only the choices its platform honours (product-import-options).
@@ -488,7 +489,16 @@ export function ProductsPage() {
         if (productImportMethod === 'SINGLE') query.set('lookup', productImportLookup.trim())
         return hubApi<ApiAnswer<'postConnectionsByConnectionIdProductSyncJobs'>>(`/connections/${connectionId}/product-sync-jobs?${query.toString()}`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body: '{}' })
       }))
-      setTrackedProductImportJobIds(current => trackProductSyncJobs(current, queuedProductSyncJobs.map(job => job.jobId)))
+      const { jobIds, startedConnectionIds, failed } = splitProductImportStarts(requestedConnectionIds, results, connectionId => connections.find(item => item.id === connectionId)?.displayName ?? connectionId)
+      if (jobIds.length) setTrackedProductImportJobIds(current => trackProductSyncJobs(current, jobIds))
+      if (startedConnectionIds.length) { void productSyncJobsQuery.refetch(); void client.invalidateQueries({ queryKey: queryKeys.jobs() }) }
+      if (failed.length) {
+        // Only the refused connections stay selected, so Çekimi Başlat again does not send a second import to the others.
+        setProductImportConnectionIds(failed.map(item => item.connectionId))
+        const title = startedConnectionIds.length ? `Ürün Çekimi ${startedConnectionIds.length} Bağlantıda Başladı, ${failed.length} Bağlantıda Başlatılamadı` : 'Ürün Çekimi Başlatılamadı'
+        showProductToast(title, startedConnectionIds.length ? 'Başlayan çekimler izleniyor; yeniden denemede yalnızca başlatılamayan bağlantılar seçili.' : 'Platform ürünleri panele alınamadı.', 'error', undefined, { lines: failed.map(item => `${item.name}: ${item.message}`) })
+        return
+      }
       const scope = productImportMethod === 'SINGLE' ? 'single' as const : full ? 'full' as const : productImportMode === 'NEW_ONLY' ? 'new' as const : productImportMode === 'MAPPING_ONLY' ? 'mapping' as const : 'existing' as const
       showProductToast('Ürün Çekimi Başladı', productImportStartedMessage({
         connectionCount: productImportConnectionIds.length,
@@ -499,8 +509,6 @@ export function ProductsPage() {
         contentChoice: productImportMethod === 'BULK' && (full || existingOnly) ? productImportChoices.updateExisting : null,
         priceStock: (productImportMethod === 'SINGLE' || existingOnly) && productImportOptions.showPriceStock ? { updatePrices: productImportChoices.updatePrices, updateStock: productImportChoices.updateStock } : null
       }), 'info')
-      void productSyncJobsQuery.refetch()
-      void client.invalidateQueries({ queryKey: queryKeys.jobs() })
     } catch (err) {
       showProductToast('Ürün Çekimi Başlatılamadı', err instanceof Error ? err.message : 'Platform ürünleri panele alınamadı.', 'error')
     } finally {
