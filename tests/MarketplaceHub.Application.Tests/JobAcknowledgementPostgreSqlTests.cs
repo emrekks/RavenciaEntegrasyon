@@ -135,16 +135,16 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
         Assert.False(await db.IntegrationJobAcknowledgements.AnyAsync(x => x.TenantId == tenantId));
     }
 
-    // Owner, 1 Dec 2026: "Görülenler bildirim yapmasın." A failed job marked as seen raises no bell alert (not even a blocked
-    // job's day-later one), and the read's "Senkronizasyon Art Arda Başarısız" notice of a streak whose failed jobs are all
-    // seen is no longer listed and its open row is read. A new failure of the streak notifies again.
+    // Owner, 1 Dec 2026: "Görülenler bildirim yapmasın." Stage 5 (plan 2 Dec 2026): problems ring through the issue alerts
+    // only. A failed job marked as seen raises no bell entry (the issue sync mirrors the marks onto its problem), the failing
+    // read is no notice of the notification center any more (it is a SYNC_FAILING problem), and a new failure of the same
+    // flow clears the mark and rings once.
     [PostgreSqlFact]
     public async Task A_seen_failure_raises_no_notice_and_a_new_failure_does()
     {
         var now = DateTimeOffset.UtcNow;
         var tenantId = Guid.CreateVersion7();
         var connection = Connection(tenantId, "HEPSIBURADA");
-        // A real failure code: a refusal of specific variants raises no streak notice at all (MarketplaceRejectionPolicy).
         const string code = "HEPSIBURADA_REMOTE_ERROR";
         Guid userId = Guid.CreateVersion7();
         var blockedLongAgo = Failed(connection, MarketplaceJobTypes.ProductUpdate, now.AddHours(-25));
@@ -157,7 +157,7 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
             Id = Guid.CreateVersion7(),
             TenantId = tenantId,
             ConnectionId = connection.Id,
-            ResourceType = "PRODUCT_APPROVAL",
+            ResourceType = "ORDERS_HOT",
             LastSuccessAt = now.AddDays(-6),
             LastAttemptAt = now.AddHours(-2),
             LastError = code,
@@ -165,43 +165,33 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
             ConsecutiveFailureCount = 14,
             Version = 1
         };
-        var openAttention = new PanelNotification
-        {
-            Id = Guid.CreateVersion7(),
-            TenantId = tenantId,
-            ClientKey = $"attention:sync-cursor:{connection.Id:N}:PRODUCT_APPROVAL:1",
-            Severity = PanelNotificationSeverities.Error,
-            Category = "ATTENTION",
-            Title = AttentionNoticePolicy.FailingTitle,
-            Message = "m",
-            CreatedAt = now,
-            UpdatedAt = now
-        };
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(Tenant(tenantId, now));
             seed.PlatformConnections.Add(connection);
             seed.IntegrationJobs.AddRange(blockedLongAgo, reviewA, reviewB);
             seed.SyncCursors.Add(cursor);
-            seed.PanelNotifications.Add(openAttention);
             await seed.SaveChangesAsync();
         }
         try
         {
-            Assert.Contains(await AttentionAsync(tenantId, now), notice => notice.ConnectionId == connection.Id);
+            Assert.DoesNotContain(await AttentionAsync(tenantId, now), notice => notice.Code == AttentionNoticePolicy.SyncCursorFailingCode);
             await MarkAsync(tenantId, userId, now, blockedLongAgo.Id, reviewA.Id, reviewB.Id);
-
-            // No bell alert for the marked jobs, however the alert pass looks at them.
+            await SyncAndAlertAsync(now);
             await using (var db = fixture.CreateContext())
             {
-                await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None);
-                Assert.False(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.ClientKey.StartsWith(JobFailureAlertPolicy.KeyPrefix)));
-                // The read's streak is all seen: its open notice is read and no longer listed.
-                Assert.NotNull((await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.Id == openAttention.Id)).ReadAt);
+                // The marked jobs' problems are seen: no bell entry for them. The failing read rings once, in Turkish.
+                var alerts = await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenantId && x.ClientKey.StartsWith(OperationalIssueAlerts.KeyPrefix)).ToListAsync();
+                var sync = Assert.Single(alerts);
+                Assert.Equal(AttentionNoticePolicy.FailingTitle, sync.Title);
+                Assert.DoesNotContain(code, sync.Message, StringComparison.Ordinal);
             }
-            Assert.DoesNotContain(await AttentionAsync(tenantId, now), notice => notice.ConnectionId == connection.Id);
+            // The next passes (and the nightly re-check) ring nothing more.
+            await SyncAndAlertAsync(now.AddMinutes(5));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == tenantId && x.ClientKey.StartsWith(OperationalIssueAlerts.KeyPrefix)));
 
-            // A new failure of the same streak: listed again and alerted.
+            // A new failure of the reviewed flow: its problem's mark goes and it rings once.
             var reviewC = Failed(connection, MarketplaceJobTypes.ProductApprovalReconcile, now.AddMinutes(-5), JobStatus.ManualReview);
             reviewC.LastErrorCode = code;
             await using (var seed = fixture.CreateContext())
@@ -209,26 +199,33 @@ public sealed class JobAcknowledgementPostgreSqlTests(PostgreSqlTenantIsolationF
                 seed.IntegrationJobs.Add(reviewC);
                 await seed.SaveChangesAsync();
             }
-            Assert.Contains(await AttentionAsync(tenantId, now), notice => notice.ConnectionId == connection.Id);
+            await SyncAndAlertAsync(now.AddMinutes(10));
+            await SyncAndAlertAsync(now.AddMinutes(15));
             await using (var db = fixture.CreateContext())
-            {
-                Assert.True(await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromDays(2), CancellationToken.None) >= 1);
-                Assert.True(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.Href == JobFailureAlertPolicy.Href(reviewC.Id)));
-            }
+                Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == tenantId && x.Href == JobFailureAlertPolicy.Href(reviewC.Id)));
         }
         finally
         {
             await using var cleanup = fixture.CreateContext();
             await cleanup.PanelNotifications.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanup.OperationalIssues.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
             await cleanup.SyncCursors.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
+            await cleanup.IntegrationJobAcknowledgements.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
             await cleanup.IntegrationJobs.Where(x => x.TenantId == tenantId).ExecuteDeleteAsync();
         }
+    }
+
+    private async Task SyncAndAlertAsync(DateTimeOffset now)
+    {
+        await using var db = fixture.CreateContext();
+        await new OperationalIssueSync(db, new FixedClock(now)).RunAsync(CancellationToken.None);
+        await OperationalIssueAlerts.RaiseAsync(db, now, CancellationToken.None);
     }
 
     private async Task<IReadOnlyList<AttentionNoticeView>> AttentionAsync(Guid tenantId, DateTimeOffset now)
     {
         await using var db = fixture.CreateContext();
-        return await new AttentionNoticeService(db, new FixedClock(now)).ListAsync(tenantId, CancellationToken.None);
+        return await new AttentionNoticeService(db).ListAsync(tenantId, CancellationToken.None);
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

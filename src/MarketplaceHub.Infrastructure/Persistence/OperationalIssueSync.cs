@@ -152,7 +152,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             var key = OperationalIssueKeys.Job(kind, connectionId, jobType);
             live.Add((tenantId, key));
             var latest = group.OrderByDescending(job => job.EndedAt).ThenByDescending(job => job.Id).First();
-            var summary = JobErrorMessages.Display(latest.Code, latest.Summary) ?? latest.Code ?? "İş tamamlanamadı.";
+            // Turkish only (stage 4): the code's text or a Turkish summary, never the marketplace's English sentence.
+            var summary = OperationalProblemText.JobReason(kind, latest.Code, latest.Summary);
             if (!issues.TryGetValue((tenantId, key), out var issue))
             {
                 issue = new OperationalIssue
@@ -267,7 +268,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         var state = healthStatus == MarketplaceVariantLinkHealth.NotFound
             ? $"{platform} bu varyantın ilanını bulamıyor."
             : $"{platform} bu varyantın kodunu reddetti; toplu fiyat-stok gönderimine katılmıyor.";
-        return string.IsNullOrWhiteSpace(reason) ? state : $"{state} {reason.Trim()}";
+        return OperationalProblemText.Turkish(reason) is { } turkish ? $"{state} {turkish}" : state;
     }
 
     private async Task SyncCursorsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
@@ -296,7 +297,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         {
             var key = OperationalIssueKeys.Sync(cursor.ConnectionId, cursor.ResourceType);
             live.Add((cursor.TenantId, key));
-            var summary = AttentionNoticePolicy.FailingMessage(cursor.ResourceType, cursor.ConsecutiveFailureCount, cursor.LastError);
+            var summary = OperationalProblemText.SyncFailing(cursor.ResourceType, cursor.ConsecutiveFailureCount, cursor.LastError);
             var at = cursor.LastErrorAt ?? now;
             if (!issues.TryGetValue((cursor.TenantId, key), out var issue))
             {

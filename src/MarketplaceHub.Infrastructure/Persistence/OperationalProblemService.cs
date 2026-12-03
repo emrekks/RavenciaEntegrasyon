@@ -1,0 +1,124 @@
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// Stage 4 (plan 2 Dec 2026): the problem records as one set, and the one count every counter reads. A problem is an issue
+// record of a state-derived kind (OperationalIssueKinds.StateDerived) of the tenant, of no connection (a tenant-wide job)
+// or of a connection not deleted. Open: not resolved; it counts while nobody marked it "Görüldü" (owner, 3 Dec 2026).
+public static class OperationalProblems
+{
+    public static readonly string[] Kinds = OperationalIssueKinds.StateDerived;
+
+    public static IQueryable<OperationalIssue> Records(AppDbContext db, Guid tenantId) =>
+        db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Kind != null && Kinds.Contains(x.Kind)
+                && (x.ConnectionId == null || db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.Status != "DELETED")));
+
+    // The rows the counters count: open and unseen.
+    public static IQueryable<OperationalIssue> Counted(AppDbContext db, Guid tenantId) =>
+        Records(db, tenantId).Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null);
+
+    public static async Task<OperationalProblemCountsView> CountsAsync(AppDbContext db, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var groups = await Records(db, tenantId)
+            .GroupBy(x => new { x.ConnectionId, Resolved = x.Status == IssueStatus.Resolved, Seen = x.AcknowledgedAt != null })
+            .Select(group => new { group.Key.ConnectionId, group.Key.Resolved, group.Key.Seen, Count = group.Count() })
+            .ToListAsync(cancellationToken);
+        var open = groups.Where(x => !x.Resolved && !x.Seen).Sum(x => x.Count);
+        var seen = groups.Where(x => !x.Resolved && x.Seen).Sum(x => x.Count);
+        var history = groups.Where(x => x.Resolved).Sum(x => x.Count);
+        var connections = groups.Where(x => !x.Resolved && x.ConnectionId is not null)
+            .GroupBy(x => x.ConnectionId!.Value)
+            .Select(group => new ConnectionProblemCountView(group.Key, group.Where(x => !x.Seen).Sum(x => x.Count), group.Where(x => x.Seen).Sum(x => x.Count)))
+            .OrderBy(x => x.ConnectionId)
+            .ToList();
+        return new OperationalProblemCountsView(open, seen, history, connections);
+    }
+}
+
+public sealed class OperationalProblemService(AppDbContext db) : IOperationalProblemService
+{
+    public Task<OperationalProblemCountsView> CountsAsync(Guid tenantId, CancellationToken cancellationToken) => OperationalProblems.CountsAsync(db, tenantId, cancellationToken);
+
+    public async Task<OperationalProblemsView> ListAsync(Guid tenantId, OperationalProblemQuery request, CancellationToken cancellationToken)
+    {
+        var tab = (request.Tab?.Trim().ToLowerInvariant()) switch
+        {
+            null or "" or "open" => "open",
+            "seen" => "seen",
+            "history" => "history",
+            _ => throw new ArgumentException("tab open, seen ya da history olmalıdır.")
+        };
+        var kind = request.Kind?.Trim().ToUpperInvariant();
+        if (!string.IsNullOrEmpty(kind) && !OperationalProblems.Kinds.Contains(kind)) throw new ArgumentException("Bilinmeyen sorun türü.");
+        var platform = request.Platform?.Trim().ToUpperInvariant();
+        var query = OperationalProblems.Records(db, tenantId);
+        query = tab switch
+        {
+            "open" => query.Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt == null),
+            "seen" => query.Where(x => x.Status != IssueStatus.Resolved && x.AcknowledgedAt != null),
+            _ => query.Where(x => x.Status == IssueStatus.Resolved)
+        };
+        if (!string.IsNullOrEmpty(kind)) query = query.Where(x => x.Kind == kind);
+        if (request.ConnectionId is { } connectionId) query = query.Where(x => x.ConnectionId == connectionId);
+        if (!string.IsNullOrEmpty(platform))
+            query = query.Where(x => x.ConnectionId != null && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == x.ConnectionId && connection.PlatformCode == platform));
+        var total = await query.CountAsync(cancellationToken);
+        var ordered = tab == "history"
+            ? query.OrderByDescending(x => x.ResolvedAt).ThenByDescending(x => x.Id)
+            : query.OrderByDescending(x => x.LastSeenAt).ThenByDescending(x => x.Id);
+        var issues = await ordered.Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToListAsync(cancellationToken);
+        var items = await DescribeAsync(tenantId, issues, cancellationToken);
+        return new OperationalProblemsView(items, request.Page, request.PageSize, total, await OperationalProblems.CountsAsync(db, tenantId, cancellationToken));
+    }
+
+    // The page's rows with their connection, the newest failed job's code and a missing listing's product, in one query each.
+    private async Task<List<OperationalProblemView>> DescribeAsync(Guid tenantId, List<OperationalIssue> issues, CancellationToken cancellationToken)
+    {
+        var connectionIds = issues.Where(x => x.ConnectionId is not null).Select(x => x.ConnectionId!.Value).Distinct().ToArray();
+        var connections = connectionIds.Length == 0 ? [] : await db.PlatformConnections.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.PlatformCode, x.DisplayName })
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var jobIds = issues.Where(x => x.LastJobId is not null).Select(x => x.LastJobId!.Value).Distinct().ToArray();
+        var codes = jobIds.Length == 0 ? [] : await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && jobIds.Contains(x.Id))
+            .Select(x => new { x.Id, x.LastErrorCode })
+            .ToDictionaryAsync(x => x.Id, x => x.LastErrorCode, cancellationToken);
+        var variantIds = issues.Where(x => x.Kind == OperationalIssueKinds.ListingMissing && Guid.TryParse(x.Subject, out _)).Select(x => Guid.Parse(x.Subject!)).Distinct().ToArray();
+        var variants = variantIds.Length == 0 ? [] : await (
+                from variant in db.ProductVariants.AsNoTracking()
+                join product in EffectiveCatalog.Products(db) on variant.ProductId equals product.Id
+                where variant.TenantId == tenantId && product.TenantId == tenantId && variantIds.Contains(variant.Id)
+                select new { variant.Id, ProductId = product.Id, product.Title, variant.Sku, variant.OptionSignature })
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+        var links = variantIds.Length == 0 ? [] : await db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && variantIds.Contains(x.VariantId))
+            .Select(x => new { x.ConnectionId, x.VariantId, x.HealthStatus })
+            .ToListAsync(cancellationToken);
+        return issues.Select(issue =>
+        {
+            var connection = issue.ConnectionId is { } id && connections.TryGetValue(id, out var found) ? found : null;
+            var variant = issue.Kind == OperationalIssueKinds.ListingMissing && Guid.TryParse(issue.Subject, out var variantId) && variants.TryGetValue(variantId, out var known) ? known : null;
+            var health = variant is null ? null : links.FirstOrDefault(x => x.ConnectionId == issue.ConnectionId && x.VariantId == variant.Id)?.HealthStatus;
+            var code = issue.LastJobId is { } jobId ? codes.GetValueOrDefault(jobId) : null;
+            return new OperationalProblemView(
+                issue.Id, issue.ConnectionId, connection?.PlatformCode, connection?.DisplayName, issue.Kind!, issue.Subject, Headline(issue, code), issue.Status.ToString(),
+                issue.FirstSeenAt, issue.LastSeenAt, issue.OccurrenceCount, issue.ReopenedAt, issue.ResolvedAt, issue.ResolutionKind, issue.AcknowledgedAt, issue.AcknowledgedByName,
+                issue.LastJobId, code, variant?.ProductId, variant?.Title, variant is null ? null : PriceStockMonitorService.VariantLabel(variant.OptionSignature), variant?.Sku, health,
+                OperationalIssueResolveRules.UserMayResolve(issue));
+        }).ToList();
+    }
+
+    // The record's summary is written Turkish by the issue sync; a row the sync has not rewritten yet still carries a
+    // code's text or nothing English (the job kinds read their code again here).
+    private static string Headline(OperationalIssue issue, string? code) => issue.Kind switch
+    {
+        OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial when code is not null && JobErrorMessages.Messages.ContainsKey(code.Trim().ToUpperInvariant())
+            => OperationalProblemText.JobReason(issue.Kind, code, null),
+        OperationalIssueKinds.JobFailed or OperationalIssueKinds.JobPartial => OperationalProblemText.JobReason(issue.Kind, null, issue.Summary),
+        _ => OperationalProblemText.Turkish(issue.Summary) ?? issue.Summary
+    };
+}

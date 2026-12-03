@@ -66,6 +66,13 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
                     .Select(x => x.HealthChangedAt).FirstOrDefaultAsync(cancellationToken);
         }
+        // Its bell entries are read with it (stage 5): a seen problem asks for nothing.
+        if (!clear)
+        {
+            var prefix = OperationalIssueAlerts.IssuePrefix(issue.Id);
+            await db.PanelNotifications.Where(notice => notice.TenantId == tenantId && notice.UserId == null && notice.ReadAt == null && notice.ClientKey.StartsWith(prefix))
+                .ExecuteUpdateAsync(set => set.SetProperty(notice => notice.ReadAt, now.ToUniversalTime()), cancellationToken);
+        }
         db.AuditLogs.Add(Audit(tenantId, actorUserId, clear ? AcknowledgementClearedAction : AcknowledgedAction, issue,
             clear ? "Sorunun 'Görüldü' işareti kaldırıldı." : "Sorun 'Görüldü' olarak işaretlendi; sorun kapanmadı, yalnız sayaçtan çıktı.", correlationId, now));
         if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;

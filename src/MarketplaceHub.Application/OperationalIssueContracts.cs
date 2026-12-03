@@ -36,3 +36,82 @@ public interface IOperationalIssueService
     // "Çözüldü İşaretle": only where CanResolve; ISSUE_NOT_RESOLVABLE (409) otherwise. A review job kind marks its jobs seen.
     Task<ServiceResult<OperationalIssueView>> ResolveAsync(Guid tenantId, Guid issueId, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
 }
+
+// Stage 4 (plan 2 Dec 2026): İşlem Takibi › Sorunlar, every connection's problem records in one list. Tab "open" (unseen
+// open problems: the counters' own rows), "seen" (open, marked "Görüldü") or "history" (closed within the retention).
+// Headline is the problem in Turkish (OperationalProblemText): a marketplace's or the server's English sentence is never
+// shown; ErrorCode is the newest failed job's code (job kinds). The variant fields name a missing listing's product.
+public sealed record OperationalProblemView(
+    Guid Id,
+    Guid? ConnectionId,
+    string? PlatformCode,
+    string? ConnectionName,
+    string Kind,
+    string? Subject,
+    string Headline,
+    string Status,
+    DateTimeOffset FirstSeenAt,
+    DateTimeOffset LastSeenAt,
+    int OccurrenceCount,
+    DateTimeOffset? ReopenedAt,
+    DateTimeOffset? ResolvedAt,
+    string? ResolutionKind,
+    DateTimeOffset? AcknowledgedAt,
+    string? AcknowledgedByName,
+    Guid? LastJobId,
+    string? ErrorCode,
+    Guid? ProductId,
+    string? ProductTitle,
+    string? VariantLabel,
+    string? Sku,
+    string? LinkHealth,
+    bool CanResolve);
+
+// The one problem count every counter reads (OperationalProblems.CountsAsync): Open is the unseen open problems (the Sorun
+// cell, the "N Konu Bekliyor" pill, the menu badge, the Sorunlar window's Açık tab), Seen the open ones marked
+// "Görüldü"; per connection the same two, so Sorunlu Bağlantı is the connections with Open > 0. Invoice reviews and the
+// unreadable orders keep their own counters and are not in it.
+public sealed record OperationalProblemCountsView(int Open, int Seen, int History, IReadOnlyList<ConnectionProblemCountView> Connections);
+
+public sealed record ConnectionProblemCountView(Guid ConnectionId, int Open, int Seen);
+
+public sealed record OperationalProblemsView(IReadOnlyList<OperationalProblemView> Items, int Page, int PageSize, int TotalCount, OperationalProblemCountsView Counts);
+
+public sealed record OperationalProblemQuery(string? Tab, string? Platform, string? Kind, Guid? ConnectionId, int Page, int PageSize);
+
+public interface IOperationalProblemService
+{
+    Task<OperationalProblemsView> ListAsync(Guid tenantId, OperationalProblemQuery query, CancellationToken cancellationToken);
+    Task<OperationalProblemCountsView> CountsAsync(Guid tenantId, CancellationToken cancellationToken);
+}
+
+// The Turkish words of a problem (owner, 3 Dec 2026: the server's English sentence is not shown). A text counts as
+// Turkish when it carries a Turkish letter; any other text (a marketplace's or the framework's English message) is left out.
+public static class OperationalProblemText
+{
+    private const string TurkishLetters = "çğıöşüÇĞİÖŞÜ";
+
+    public static string? Turkish(string? text)
+    {
+        var trimmed = text?.Trim();
+        return string.IsNullOrEmpty(trimmed) || trimmed.IndexOfAny(TurkishLetters.ToCharArray()) < 0 ? null : trimmed.Length > 300 ? trimmed[..300] : trimmed;
+    }
+
+    // A failed job's reason: the code's Turkish text (JobErrorMessages), else the job's own summary when it is Turkish, else
+    // the kind's plain sentence. The code itself stays on the row (ErrorCode), never in the sentence.
+    public static string JobReason(string kind, string? code, string? summary)
+    {
+        if (code is not null && JobErrorMessages.Messages.TryGetValue(code.Trim().ToUpperInvariant(), out var known)) return known;
+        return Turkish(JobErrorMessages.Display(null, summary)) ?? (kind == MarketplaceHub.Domain.OperationalIssueKinds.JobPartial
+            ? "İş kısmen tamamlandı; kararınızı bekliyor. Ayrıntı İşi Aç'ta."
+            : "İş tamamlanamadı; pazaryerinin ya da panelin yanıtı İşi Aç'ta.");
+    }
+
+    // A failing read: what fails and how many times in a row, the last error only when it is Turkish.
+    public static string SyncFailing(string resourceType, int failures, string? lastError)
+    {
+        var reason = Turkish(lastError);
+        return $"{AttentionNoticePolicy.ResourceLabel(resourceType)} art arda {failures} kez başarısız oldu.{(reason is null ? "" : $" Son hata: {reason}")}";
+    }
+}
+

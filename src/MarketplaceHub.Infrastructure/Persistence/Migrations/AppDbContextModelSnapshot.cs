@@ -5325,7 +5325,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("NotifiedOpenCount")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OccurrenceCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OpenCount")
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("ReopenedAt")

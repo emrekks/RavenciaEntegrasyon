@@ -34,6 +34,7 @@ internal sealed class IssueRecorder(AppDbContext db)
     {
         issue.Status = IssueStatus.Open;
         issue.ReopenedAt = now;
+        issue.OpenCount++;
         issue.ResolutionKind = null;
         ClearAcknowledgement(issue);
     }

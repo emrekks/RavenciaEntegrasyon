@@ -238,6 +238,11 @@ public sealed class OperationalIssue
     public DateTimeOffset? ReopenedAt { get; set; }
     // The newest failed job the issue counts (job kinds only).
     public Guid? LastJobId { get; set; }
+    // Stage 5 (plan 2 Dec 2026): how many times the issue opened (1 at its first open, one more at every reopen) and the
+    // open the bell already announced (OperationalIssueAlerts). The bell rings once per issue and open: while
+    // NotifiedOpenCount < OpenCount. Rows written before stage 5 start at 1 / 1 (announced by the old job alerts).
+    public int OpenCount { get; set; } = 1;
+    public int NotifiedOpenCount { get; set; }
 }
 
 // The problem types an issue record may carry (OperationalIssue.Kind) and how each closes. Null is an older issue whose
