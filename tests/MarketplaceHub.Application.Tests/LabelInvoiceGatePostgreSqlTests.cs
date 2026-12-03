@@ -43,6 +43,32 @@ public sealed class LabelInvoiceGatePostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.NotNull((await db.Orders.AsNoTracking().SingleAsync(x => x.Id == order.Id)).LabelPrintedAt);
     }
 
+    // Review of 3 Dec 2026: a common-label job is judged by its own package (the invoice state of that package), and "label
+    // printed" by the package the order list shows, so the server answers what the list row says.
+    [PostgreSqlTheory]
+    [InlineData(MarketplaceInvoiceStatus.Invoiced, MarketplaceInvoiceStatus.NotInvoiced)]
+    [InlineData(MarketplaceInvoiceStatus.NotInvoiced, MarketplaceInvoiceStatus.Invoiced)]
+    public async Task EachLabelIsJudgedByItsPackageAndLabelPrintedByTheListsRow(MarketplaceInvoiceStatus first, MarketplaceInvoiceStatus second)
+    {
+        var (tenant, order, package) = await SeedAsync("""{"micro":true}""", first);
+        var other = new ShipmentPackage { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = package.ConnectionId, OrderId = order.Id, ExternalPackageId = $"P{Guid.NewGuid():N}"[..12], RawStatus = "Picking", Status = ShipmentPackageStatus.Processing, StatusOccurredAt = package.StatusOccurredAt.AddMinutes(5), CargoProviderExternalId = "ARASMP", CargoTrackingNumber = "7330000000002", MarketplaceInvoiceStatus = second, CreatedAt = package.CreatedAt, UpdatedAt = package.UpdatedAt, Version = 1 };
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.ShipmentPackages.Add(other);
+            await seed.SaveChangesAsync();
+        }
+        await using var db = fixture.CreateContext();
+        var sales = Service(db);
+        foreach (var (target, status) in new[] { (package, first), (other, second) })
+        {
+            var job = await sales.EnqueueCommonLabelAsync(tenant.Id, target.Id, target.Version, 1, 1, $"label-gate-{Guid.NewGuid():N}", "label-gate", CancellationToken.None);
+            Assert.Equal(status == MarketplaceInvoiceStatus.NotInvoiced, job.Error?.Code == LabelInvoiceGatePolicy.Code);
+        }
+        var row = Assert.Single((await sales.OrdersAsync(tenant.Id, 50, 1, null, new OrderListQuery(), CancellationToken.None)).Items);
+        var printed = await sales.MarkLabelPrintedAsync(tenant.Id, order.Id, CancellationToken.None);
+        Assert.Equal(LabelInvoiceGatePolicy.IsInvoicePending(row.InvoiceStatus), printed.Error?.Code == LabelInvoiceGatePolicy.Code);
+    }
+
     private MarketplaceSalesService Service(AppDbContext db) =>
         new(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().Build(), null!, null!, null!, null!, TimeProvider.System);
 
