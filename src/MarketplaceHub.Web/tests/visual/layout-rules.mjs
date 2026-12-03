@@ -18,7 +18,7 @@ export const CHECKBOX_SIZE = 16
 
 export const ruleNames = {
   K1: 'yatay kaydırma', K2: 'taşma/kesilme', K3: 'kontrol yüksekliği', K4: 'köşe yarıçapı', K5: 'onay kutusu',
-  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık',
+  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık', K14: 'rozet yazısı',
 }
 
 export const selectors = {
@@ -43,6 +43,9 @@ export const selectors = {
   ].join(', '),
   /** K4: cards and windows (besides the controls) whose corners must be 7, 12 or 14 px. */
   cards: '.rr-metrics > *, .invoice-reference-metrics > *, .rr-panel, .rr-fcard, .rr-modal, .mpc-card',
+  /** K4 and K14: badges and chips (status badges, tags): corners 7 px or a pill, text at most 12.5 px (a badge with the heading's size or square corners is an unstyled one). */
+  badges: '.status-ring, .mpc-status, .rv-badge, [class*="badge"], [class*="chip"]:not(button):not([role="tab"]), [class*="-tag"]',
+  badgeMaxFont: 12.5,
   radiusExempt: '.rv-topbar, .rv-dock-layer, .rv-tabs, [role="tab"]',
   /** K5: switches are inputs drawn as a toggle, not checkboxes. */
   switches: '[role="switch"], [class*="switch"], [class*="toggle"]',
@@ -244,7 +247,7 @@ export function auditLayout(cfg) {
   })
 
   run('K4', () => {
-    for (const el of [...new Set([...controls, ...matching(cfg.cards)])]) {
+    for (const el of [...new Set([...controls, ...matching(cfg.cards), ...matching(cfg.badges)])]) {
       if (el.closest(cfg.radiusExempt) || !hasBox(el)) continue
       const r = el.getBoundingClientRect()
       const pill = Math.min(r.width, r.height) / 2 - tol
@@ -255,6 +258,14 @@ export function auditLayout(cfg) {
       const bad = corners.filter(value => value < pill && value > tol && !cfg.radii.some(allowed => Math.abs(value - allowed) <= 0.5))
       if (bad.length) add('K4', el, `köşe yarıçapı ${[...new Set(corners.map(value => +value.toFixed(1)))].join('/')} px; ${cfg.radii.join(', ')} ya da hap olmalı`)
       else if (corners.every(value => value <= tol)) add('K4', el, `köşeleri kare (0 px); ${cfg.radii.join(', ')} ya da hap olmalı`)
+    }
+  })
+
+  run('K14', () => {
+    for (const el of matching(cfg.badges)) {
+      if (el.closest(cfg.radiusExempt) || !hasBox(el) || !(el.textContent ?? '').trim() || el.getBoundingClientRect().height > 32) continue
+      const size = px(css(el).fontSize)
+      if (size > cfg.badgeMaxFont + 0.1) add('K14', el, `rozet yazısı ${size} px; en çok ${cfg.badgeMaxFont} px olmalı`)
     }
   })
 

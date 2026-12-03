@@ -1018,12 +1018,18 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-payout-regions > ul { grid-template-columns: minmax(0, 1fr); }
   .app-shell.stitch-shell main .reports-page .reports-payout-day > header { flex-wrap: wrap; }
   /* A row becomes a small card: the store, the amount and the open mark on top, the state under the store. */
-  .app-shell.stitch-shell main .reports-page .reports-payout-row { grid-template-columns: minmax(0, 1fr) auto 16px; gap: 6px 10px; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-day > header { padding-right: 16px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-row { grid-template-columns: minmax(0, 1fr) auto 16px; gap: 0 10px; min-height: 58px; padding: 10px 12px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-day > header { padding-right: 12px; }
   .app-shell.stitch-shell main .reports-page .reports-payout-store { grid-column: 1; grid-row: 1; }
   .app-shell.stitch-shell main .reports-page .reports-payout-amount { grid-column: 2; grid-row: 1; }
   .app-shell.stitch-shell main .reports-page .reports-payout-row > svg { grid-column: 3; grid-row: 1; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-store,
+  /* The logo (36 px) beside a text column: the name, and the region tag under it when there is one; every row is 58 px. */
+  .app-shell.stitch-shell main .reports-page .reports-payout-store { grid-column: 1; display: grid; grid-template-columns: 36px minmax(0, 1fr); align-content: center; align-items: center; column-gap: 8px; row-gap: 0; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-store .platform-square-mark { grid-row: 1 / span 2; width: 36px; height: 36px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-store > span:not(.platform-square-mark) { grid-column: 2; grid-row: 1 / span 2; align-self: center; line-height: 16px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-store:has(> .reports-payout-chip) > span:not(.platform-square-mark) { grid-row: 1; align-self: end; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-store > .reports-payout-chip { grid-column: 2; grid-row: 2; align-self: start; justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: block; margin: 0; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-amount { align-self: center; white-space: nowrap; }
   .app-shell.stitch-shell main .reports-page .reports-payout-state { grid-column: 1; flex-wrap: wrap; }
   .app-shell.stitch-shell main .reports-page .reports-payout-state:empty { display: none; }
 }
@@ -1044,21 +1050,16 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-payout-region-name { font-size: 12px; }
   .app-shell.stitch-shell main .reports-page .reports-payout-region-next { font-size: 11.5px; white-space: normal; }
   .app-shell.stitch-shell main .reports-page .reports-payout-region .rv-card-bg { transform: scale(.6); transform-origin: top right; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-day > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 8px; padding: 8px 12px; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-day > header > strong { grid-column: 3; grid-row: 1; margin-left: 0; font-size: 15px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-day > header { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 8px 12px; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-day > header > strong { grid-column: 4; grid-row: 1; margin-left: 0; font-size: 15px; white-space: nowrap; }
   .app-shell.stitch-shell main .reports-page .reports-payout-day-name small,
   .app-shell.stitch-shell main .reports-page .reports-payout-chip-more { display: none; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-day-chips { grid-column: 2 / 4; grid-row: 2; flex-wrap: wrap; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-day-chips { grid-column: 3; grid-row: 1; flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+  .app-shell.stitch-shell main .reports-page .reports-payout-day-chips .reports-payout-chip { flex: none; line-height: 20px; }
   .app-shell.stitch-shell main .reports-page .reports-payout-day-chips:empty { display: none; }
   .app-shell.stitch-shell main .reports-page .reports-payout-list .reports-subtabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .app-shell.stitch-shell main .reports-page .reports-payout-list .reports-subtabs [role="tab"] { justify-content: center; min-width: 0; padding-inline: 6px; font-size: 13px; }
   .app-shell.stitch-shell main .reports-page .reports-payout-list .reports-subtabs .rv-view-tab-icon { width: 13px; height: 13px; }
-}
-@media (min-width: 401px) and (max-width: 760px) {
-  /* Wider phones keep the chips beside the date when the line has room. */
-  .app-shell.stitch-shell main .reports-page .reports-payout-day > header { grid-template-columns: auto auto minmax(0, 1fr) auto; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-day > header > strong { grid-column: 4; }
-  .app-shell.stitch-shell main .reports-page .reports-payout-day-chips { grid-column: 3; grid-row: 1; }
 }
 .app-shell.stitch-shell main .reports-page .reports-payout-chip-short { display: none; }
 @media (max-width: 760px) {
@@ -1205,9 +1206,13 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .reports-page .reports-kpis:is(.is-long, .is-stack):nth-child(n):nth-child(n) { --kpi-columns: 1; gap: var(--reports-gap-m, 12px); }
+  /* Phones (owner, 3 Dec 2026): the long strips (Hakediş, Kârlılık, İadeler, İptaller, Kargo) go two by two, as the other tabs's strips do; a lone last box spans the row. Müşteriler (is-stack) stays one column. */
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n):nth-child(n) { --kpi-columns: 2; gap: var(--reports-gap-m, 12px); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long > div { padding-inline: 10px; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long .reports-kpi-label { font-size: 12px; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n):nth-child(n) { --kpi-columns: 1; gap: var(--reports-gap-m, 12px); }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; }
-  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: auto; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: 1 / -1; }
 }
 /* Stok: thirteen boxes, every row full and equal: 5+4+4 (20 columns) from a 1050px strip, 4+3+3+3 (12) from 840px,
    3+3+3+2+2 (6) from 640px, then 2 per row with the last whole, one on a phone. */
@@ -1308,4 +1313,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
    Sipariş Kârlılığı 16 and every other tab 20 (the desktop step); the Hakediş list's own rule above uses the same variable. */
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .reports-page :is(.reports-overview, .reports-summary, .reports-order-profit) { gap: var(--reports-gap-m, 12px); }
+}
+/* Phones, a next-payment day: its two chips do not fit beside the date and the total, so they sit under the date, one row. */
+@media (max-width: 440px) {
+  .app-shell.stitch-shell main .reports-page .reports-payout-day.is-next > header .reports-payout-day-chips { grid-column: 2 / -1; grid-row: 2; }
 }
