@@ -4,14 +4,14 @@
       "Run": "first",
       "JobType": "ORDER_INVOICE_RECONCILIATION",
       "Result": {
-        "Kind": "Succeeded",
-        "ErrorCode": null,
-        "ErrorSummary": null,
+        "Kind": "ManualReview",
+        "ErrorCode": "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE",
+        "ErrorSummary": "Fatura durumu kontrolünde 3 siparişten 1 tanesi pazaryerinden okunamadı; okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
         "BackOffConnection": false,
-        "Succeeded": true,
+        "Succeeded": false,
         "Continues": false
       },
       "Calls": [

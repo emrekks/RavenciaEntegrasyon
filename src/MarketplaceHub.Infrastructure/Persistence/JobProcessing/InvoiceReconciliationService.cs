@@ -74,8 +74,11 @@ internal sealed partial class InvoiceReconciliationService(
         run.ReadRecorder.Add("INVOICE", new JobReadRecord(package.ExternalPackageId, package.MarketplaceInvoiceNumber, package.MarketplaceInvoiceStatus.ToString(), changed ? JobReadOutcomes.Updated : JobReadOutcomes.Unchanged));
     }
 
-    // Unfinished: a Trendyol run stopped at its slice budget with orders left; it continues shortly.
-    internal async Task<(bool Succeeded, bool Unfinished)> ReconcileOrderInvoices(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
+    // Unfinished: a Trendyol run stopped at its slice budget with orders left; it continues shortly. FailedOrders: the orders
+    // of this run whose invoice state read failed (a counted adapter failure; a NotFound the check keeps quiet, or a failed
+    // hydration of a claim-built order, is not one), out of
+    // CheckedOrders. A run with any is partial (InvoiceCheckRun.Result), not a plain success.
+    internal async Task<InvoiceCheckRun> ReconcileOrderInvoices(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
         var isShopify = platformCode == "SHOPIFY";
@@ -267,6 +270,9 @@ internal sealed partial class InvoiceReconciliationService(
             cancellationToken);
 
         var changedOrders = 0;
+        // Whether the order being read had its invoice state read fail (a counted adapter failure of that read; the
+        // opportunistic hydration of a claim-built order before it does not count).
+        var currentOrderFailed = false;
         async Task ReconcileOrderInvoiceAsync(string externalOrderId)
         {
             if (isTrendyol)
@@ -276,7 +282,9 @@ internal sealed partial class InvoiceReconciliationService(
                 // order contract before reconciling package invoice data.
                 if (!await HydrateTrendyolReturnClaimOrder(tenantId, connectionId, externalOrderId, correlationId, cancellationToken))
                     return;
+                var failuresBefore = run.FailedCount;
                 await ReconcileTrendyolPackageInvoices(tenantId, connectionId, externalOrderId, correlationId, sweepOrderIds.Contains(externalOrderId), batchObservedPackages, cancellationToken);
+                if (run.FailedCount > failuresBefore) currentOrderFailed = true;
                 return;
             }
 
@@ -284,7 +292,7 @@ internal sealed partial class InvoiceReconciliationService(
             var result = await orders.GetAsync(Context(tenantId, connectionId, correlationId, $"order-invoice-reconciliation:{externalOrderId}"), externalOrderId, cancellationToken);
             if (!result.IsSuccess)
             {
-                if (result.Error?.Class != AdapterErrorClass.NotFound) TrackResultFailure(result.Error);
+                if (result.Error?.Class != AdapterErrorClass.NotFound) { TrackResultFailure(result.Error); currentOrderFailed = true; }
                 await RecordIssue(tenantId, $"order-invoice-reconciliation:{connectionId}:{externalOrderId}", result.Error!.Code,
                     $"Siparişin pazaryeri fatura durumu yenilenemedi; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
                 return;
@@ -301,6 +309,7 @@ internal sealed partial class InvoiceReconciliationService(
         }
 
         var processedOrders = 0;
+        var failedOrders = 0;
         var stoppedByTimeBudget = false;
         for (var index = 0; index < externalOrderIds.Count; index++)
         {
@@ -310,6 +319,7 @@ internal sealed partial class InvoiceReconciliationService(
                 break;
             }
 
+            currentOrderFailed = false;
             try
             {
                 await ReconcileOrderInvoiceAsync(externalOrderIds[index]);
@@ -356,6 +366,7 @@ internal sealed partial class InvoiceReconciliationService(
                 await ReconcileOrderInvoiceAsync(externalOrderIds[index]);
                 await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, keptCursors);
             }
+            if (currentOrderFailed) failedOrders++;
         }
 
         if (isHepsiburada)
@@ -391,14 +402,13 @@ internal sealed partial class InvoiceReconciliationService(
             cancellationToken,
             isTrendyol ? null : changedOrders);
 
-        return (true, isTrendyol && stoppedByTimeBudget);
+        return new InvoiceCheckRun(isTrendyol && stoppedByTimeBudget, failedOrders, processedOrders);
     }
 
     private IQueryable<Order> DueInvoiceReconciliationOrders(Guid tenantId, Guid connectionId, DateTimeOffset now)
     {
-        var recentOrderCutoff = now - MarketplaceInvoiceReconciliationCadencePolicy.RecentOrderWindow;
-        var recentCheckCutoff = now - MarketplaceInvoiceReconciliationCadencePolicy.RecentInterval;
-        var olderCheckCutoff = now - MarketplaceInvoiceReconciliationCadencePolicy.OlderInterval;
+        // Not invoiced, unknown or a local invoice still waiting: every run. Invoiced and settled: once a day.
+        var confirmedCheckCutoff = now - MarketplaceInvoiceReconciliationCadencePolicy.ConfirmedInterval;
 
         return db.Orders.AsNoTracking()
             .Where(order => order.TenantId == tenantId
@@ -425,9 +435,8 @@ internal sealed partial class InvoiceReconciliationService(
                                     && attempt.InvoiceId == invoice.Id
                                     && attempt.PackageId == package.Id
                                     && attempt.Status == "CONFIRMED")))
-                    || (order.OrderedAt >= recentOrderCutoff
-                        ? package.MarketplaceInvoiceObservedAt == null || package.MarketplaceInvoiceObservedAt <= recentCheckCutoff
-                        : package.MarketplaceInvoiceObservedAt == null || package.MarketplaceInvoiceObservedAt <= olderCheckCutoff))));
+                    || package.MarketplaceInvoiceObservedAt == null
+                    || package.MarketplaceInvoiceObservedAt <= confirmedCheckCutoff)));
     }
 
     // The sweep's packages of the last month are read through Order V2 fifty at a time; the
@@ -1131,4 +1140,18 @@ internal sealed partial class InvoiceReconciliationService(
         else
             await ResolveIssue(tenantId, issueKey, cancellationToken);
     }
+}
+
+// One run of the order invoice check (scan 4 Dec 2026, B2): a run whose orders all read is a success; one where some
+// order's read failed ends awaiting review (JOB_PARTIAL) with how many, instead of "başarılı". The orders that read are
+// stored and the cursor moved as before; the failed ones keep their own issue and are read again on a later run.
+internal sealed record InvoiceCheckRun(bool Unfinished, int FailedOrders, int CheckedOrders)
+{
+    public const string PartialFailureCode = "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE";
+
+    public bool Partial => FailedOrders > 0;
+
+    public JobExecutionResult PartialResult() => JobExecutionResult.ManualReview(
+        PartialFailureCode,
+        $"Fatura durumu kontrolünde {CheckedOrders:N0} siparişten {FailedOrders:N0} tanesi pazaryerinden okunamadı; okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.");
 }

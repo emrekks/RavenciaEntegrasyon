@@ -66,14 +66,24 @@ internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, J
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public async Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        (await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken)).Succeeded;
+    // A run with orders whose read failed ends awaiting review (InvoiceCheckRun), never as a plain success.
+    public async Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    {
+        var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+        if (outcome.Partial) throw new JobProcessingException(outcome.PartialResult());
+        return true;
+    }
 
-    // Trendyol's invoice check (the table sends only Trendyol connections here).
-    public async Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        (await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken)).Unfinished
+    // Trendyol's invoice check (the table sends only Trendyol connections here). A partial slice ends the run awaiting
+    // review; the cursor keeps its place, so the next scheduled run continues where it stopped.
+    public async Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    {
+        var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+        if (outcome.Partial) return outcome.PartialResult();
+        return outcome.Unfinished
             ? JobExecutionResult.Continue("Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.")
             : JobExecutionResult.Success();
+    }
 }
 
 // Trendyol's cargo-info check (OrderReadService.ReconcileTrendyolCargoInfo); another store's job ends in the dispatch
