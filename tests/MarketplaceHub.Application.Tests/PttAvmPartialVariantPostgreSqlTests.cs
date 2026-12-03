@@ -185,6 +185,42 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal((2L, 4m), (offer.LastStockProjectionVersion, offer.LastSentQuantity!.Value));
     }
 
+    // 3 Dec 2026: the live shape (KDVli 0, KDVsiz and KDVOran set, value records with a Limit) is a read the check can judge:
+    // the changed variant goes alone without a price and the check holds on the price without VAT and the product stock.
+    [PostgreSqlFact]
+    public async Task TheLiveShape_SendsTheChangedVariantAloneAndIsVerified()
+    {
+        var seeded = await SeedAsync("live-shape");
+        var port = new PttPort(Shop(Before with { Live = true, Limit = 5m }), Shop(After with { Live = true, Limit = 5m }));
+
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.True(poll.Succeeded, poll.ErrorSummary);
+        Assert.Null(poll.ErrorCode);
+        var item = Assert.Single(PttAvmPriceInventoryRules.Items(Assert.Single(port.Pushes))!);
+        Assert.Null(item.PriceWithVat);
+        Assert.Single(item.Variants!);
+        await using var db = fixture.CreateContext();
+        var state = await StateAsync(db, seeded);
+        Assert.Null(state.LastErrorAt);
+        var counters = PttAvmPartialVariantState.Parse(state.OpaqueCursor);
+        Assert.Equal((1, 1, (Guid?)null, (PttAvmPartialFallback?)null), (counters.Verified, counters.Streak, counters.CheckJobId, counters.LastFallback));
+    }
+
+    // The same shape with the price without VAT moved by the send: unsafe for good, the family goes whole at once.
+    [PostgreSqlFact]
+    public async Task TheLiveShapeWithAMovedPriceWithoutVat_IsUnsafe()
+    {
+        var seeded = await SeedAsync("live-shape-price");
+        var port = new PttPort(Shop(Before with { Live = true }), Shop(After with { Live = true, Price = 108m }));
+
+        var (_, poll) = await SendAsync(seeded, port);
+
+        Assert.Equal(PttAvmPartialVariantPolicy.UnsafeCode, poll.ErrorCode);
+        await using var db = fixture.CreateContext();
+        Assert.NotNull((await StateAsync(db, seeded)).LastErrorAt);
+    }
+
     [PostgreSqlFact]
     public async Task AProductStockAtTheSentVariant_IsUnsafeAndGoesWholeAtOnce()
     {
@@ -843,7 +879,8 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
 
     // What PTT AVM holds for one product: its stock (Miktar), its VAT-inclusive price (KDVli) and its variant records (by
     // VariantId, each with its price difference and stock; live the record stock is 0).
-    private sealed record ShopProduct(string Code, decimal Quantity, decimal Price = 120m, int[]? Records = null, decimal[]? Differences = null, decimal[]? Stocks = null, bool NoDifferences = false);
+    // Live: the shape PTT AVM answered on 3 Dec 2026 (KDVli 0, the price as KDVsiz with KDVOran; records with a Limit).
+    private sealed record ShopProduct(string Code, decimal Quantity, decimal Price = 120m, int[]? Records = null, decimal[]? Differences = null, decimal[]? Stocks = null, bool NoDifferences = false, bool Live = false, decimal Limit = 0m);
 
     // A shop answering every read with these products; one it does not hold is not in the product list.
     private static Func<string, string, HttpResponseMessage> Shop(params ShopProduct[] products) => (operation, body) => operation switch
@@ -863,7 +900,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
     private static string StockListAnswer(ShopProduct? product) => $"""
         <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><StokKontrolListesiResponse xmlns="http://tempuri.org/">
         <StokKontrolListesiResult xmlns:a="http://schemas.datacontract.org/2004/07/ePttAVMService" xmlns:i="http://www.w3.org/2001/XMLSchema-instance">{(product is null ? "" : $"""
-        <a:StokKontrolDetay><a:Aktif>true</a:Aktif><a:Barkod>{product.Code}</a:Barkod><a:KDVOran>20</a:KDVOran><a:KDVli>{Number(product.Price)}</a:KDVli><a:Miktar>{Number(product.Quantity)}</a:Miktar><a:RowCount>1</a:RowCount><a:UrunAdi>Model</a:UrunAdi><a:UrunId>1523</a:UrunId><a:VariantListesi i:nil="true"/></a:StokKontrolDetay>
+        <a:StokKontrolDetay><a:Aktif>true</a:Aktif><a:Barkod>{product.Code}</a:Barkod><a:KDVOran>20</a:KDVOran>{(product.Live ? $"<a:KDVli>0</a:KDVli><a:KDVsiz>{Number(decimal.Round(product.Price / 1.2m, 2))}</a:KDVsiz>" : $"<a:KDVli>{Number(product.Price)}</a:KDVli>")}<a:Miktar>{Number(product.Quantity)}</a:Miktar><a:RowCount>1</a:RowCount><a:UrunAdi>Model</a:UrunAdi><a:UrunId>1523</a:UrunId><a:VariantListesi i:nil="true"/></a:StokKontrolDetay>
         """)}</StokKontrolListesiResult></StokKontrolListesiResponse></s:Body></s:Envelope>
         """;
 
@@ -874,7 +911,7 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         {
             xml.Append($"<a:ProductWithVariants><a:ProductBarcode>{product.Code}</a:ProductBarcode><a:Variants>");
             foreach (var id in product.Records ?? [1, 2, 3])
-                xml.Append($"<a:Variant><a:Limit>0</a:Limit>{(product.NoDifferences ? "<a:PriceDifference i:nil=\"true\"/>" : $"<a:PriceDifference>{Number(product.Differences?[id - 1] ?? 0m)}</a:PriceDifference>")}<a:Quantity>{Number(product.Stocks?[id - 1] ?? 0m)}</a:Quantity><a:VariantId>{id}</a:VariantId><a:VariantName>Siyah / {Sizes[id - 1]}</a:VariantName></a:Variant>");
+                xml.Append($"<a:Variant><a:Limit>{Number(product.Limit)}</a:Limit>{(product.NoDifferences ? "<a:PriceDifference i:nil=\"true\"/>" : $"<a:PriceDifference>{Number(product.Differences?[id - 1] ?? 0m)}</a:PriceDifference>")}<a:Quantity>{Number(product.Stocks?[id - 1] ?? 0m)}</a:Quantity><a:VariantId>{id}</a:VariantId><a:VariantName>Siyah / {Sizes[id - 1]}</a:VariantName></a:Variant>");
             xml.Append("</a:Variants></a:ProductWithVariants>");
         }
         return xml.Append("</a:ProductsWithVariants><a:TotalPage>1</a:TotalPage></GetProductsWithVariantsResult></GetProductsWithVariantsResponse></s:Body></s:Envelope>").ToString();

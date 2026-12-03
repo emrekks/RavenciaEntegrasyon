@@ -120,7 +120,7 @@ public static class PttAvmPartialVariantPolicy
     public static string? IncompleteReason(PttAvmProductStockRead? read) =>
         read is null ? PttAvmReadFallbackReasons.ReadFailed
         : read.Quantity is null ? PttAvmReadFallbackReasons.QuantityMissing
-        : read.PriceWithVat is null ? PttAvmReadFallbackReasons.PriceMissingOrZero
+        : read.PriceWithVat is null && !(read.PriceWithoutVat > 0 && read.VatRate is not null) ? PttAvmReadFallbackReasons.PriceMissingOrZero
         : read.Variants.Count == 0 ? PttAvmReadFallbackReasons.NoVariantRecords
         : read.Variants.Any(x => x.PriceDifference is null) ? PttAvmReadFallbackReasons.PriceDifferenceMissing
         : null;
@@ -157,6 +157,9 @@ public static class PttAvmPartialVariantPolicy
         if (before is null || after is null) return (PttAvmPartialVerdict.Unreadable, $"PttAVM'de {product.ProductCode} ürünü gönderimden önce veya sonra okunamadı.");
         if (!Complete(before) || !Complete(after))
             return (PttAvmPartialVerdict.Unreadable, $"PttAVM {product.ProductCode} ürününün stoğunu, fiyatını veya varyant fiyat farklarını eksik bildirdi.");
+        // A price without VAT read before the send must be read after it too, or the price cannot be compared.
+        if (before.PriceWithoutVat is not null && (after.PriceWithoutVat is null || after.VatRate is null))
+            return (PttAvmPartialVerdict.Unreadable, $"PttAVM {product.ProductCode} ürününün KDV'siz fiyatını veya KDV oranını gönderimden sonra bildirmedi.");
         var afterByKey = after.Variants.GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase).ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
         var gone = before.Variants.Where(x => !afterByKey.ContainsKey(x.Key)).ToList();
         if (gone.Count > 0)
@@ -166,9 +169,22 @@ public static class PttAvmPartialVariantPolicy
         // Nothing sent a price: the product's price and every record's difference must be as they were.
         if (after.PriceWithVat != before.PriceWithVat)
             return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün fiyatı fiyat gönderilmeden {before.PriceWithVat:0.00} TL'den {after.PriceWithVat:0.00} TL'ye değişti.");
+        // 3 Dec 2026: live a product with variants answers KDVli 0 and its price as KDVsiz with KDVOran; both must be as they
+        // were (compared whenever the read before the send gave them).
+        if (before.PriceWithoutVat is not null && (after.PriceWithoutVat != before.PriceWithoutVat || after.VatRate != before.VatRate))
+            return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün KDV'siz fiyatı veya KDV oranı fiyat gönderilmeden değişti ({before.PriceWithoutVat:0.00} TL, %{before.VatRate:0.##} → {after.PriceWithoutVat:0.00} TL, %{after.VatRate:0.##}).");
         var repriced = before.Variants.Where(x => afterByKey[x.Key].PriceDifference != x.PriceDifference).ToList();
         if (repriced.Count > 0)
             return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün {repriced.Count} varyantının fiyat farkı fiyat gönderilmeden değişti ({repriced[0].PriceDifference:0.00} → {afterByKey[repriced[0].Key].PriceDifference:0.00} TL).");
+        // A record's Limit (live on every colour and size value record) is compared where the read before the send gave one.
+        var relimited = before.Variants.Where(x => x.Limit is not null && afterByKey[x.Key].Limit != x.Limit).ToList();
+        if (relimited.Count > 0)
+            return (PttAvmPartialVerdict.Unsafe, $"PttAVM'de {product.ProductCode} ürününün {relimited.Count} varyant kaydının limiti yalnız değişen varyantlar gönderildikten sonra değişti.");
+        // The two reads must hold the same records: one more after the send leaves them unequal and proves nothing.
+        if (after.Variants.Count != before.Variants.Count || afterByKey.Count != before.Variants.Count)
+            return (PttAvmPartialVerdict.Inconclusive, $"PttAVM'de {product.ProductCode} ürününün varyant kaydı sayısı gönderimden önce {before.Variants.Count}, sonra {after.Variants.Count}; karşılaştırma yapılamadı.");
+        // Live the records are the product's colour and size values (keyed "{model}/{VariantId}"), not its combinations, and
+        // each answers Quantity 0: there is no per-variant stock evidence, only the product's Miktar below.
         // A record not sent keeps its stock where PTT AVM gives one per record (live it gives 0 for every record). Record stock
         // is evidence only when every variant sent is found among the records by its code: otherwise a sent record could be
         // taken for one not sent.
@@ -249,9 +265,10 @@ public sealed record PttAvmPartialProduct(string ProductCode, IReadOnlyList<Guid
 // The check of one product of a send: what PTT AVM held before the send, and when it was read.
 public sealed record PttAvmPartialCheck(string ProductCode, PttAvmProductStockRead Before, DateTimeOffset? ReadAt = null);
 
-// A PTT AVM product's own stock (StokKontrolListesi Miktar) and VAT-inclusive price (KDVli), and its variant records
+// A PTT AVM product's own stock (StokKontrolListesi Miktar), VAT-inclusive price (KDVli; live 0 for a product with variants)
+// and, as live it answers instead, its price without VAT (KDVsiz, null when 0 or missing) with its VAT rate (KDVOran), and its variant records
 // (GetProductsWithVariants) with their price difference and stock.
-public sealed record PttAvmProductStockRead(decimal? Quantity, decimal? PriceWithVat, IReadOnlyList<PttAvmVariantRecordRead> Variants)
+public sealed record PttAvmProductStockRead(decimal? Quantity, decimal? PriceWithVat, IReadOnlyList<PttAvmVariantRecordRead> Variants, decimal? PriceWithoutVat = null, decimal? VatRate = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<string> Entries => Variants.Select(x => x.Key).ToList();
@@ -276,8 +293,9 @@ public sealed record PttAvmProductStockRead(decimal? Quantity, decimal? PriceWit
     public int? CombinationNamedRecords { get; init; }
 }
 
-// One variant record: its key (the variant's barcode, else "{product barcode}/{VariantId}", as the variant links name it).
-public sealed record PttAvmVariantRecordRead(string Key, decimal? PriceDifference, decimal? Quantity);
+// One variant record: its key (the variant's barcode, else "{product barcode}/{VariantId}", as the variant links name it), its
+// price difference, stock and Limit. Live (3 Dec 2026) a record is a colour or size value, with Quantity 0.
+public sealed record PttAvmVariantRecordRead(string Key, decimal? PriceDifference, decimal? Quantity, decimal? Limit = null);
 
 // One product's read: the read, or the code it failed with (PTTAVM_PRODUCT_NOT_LISTED: the product list does not hold it).
 public sealed record PttAvmProductStockResult(string ProductCode, PttAvmProductStockRead? Read, string? ErrorCode);

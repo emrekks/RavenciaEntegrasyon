@@ -97,6 +97,16 @@ least advanced known line decides. Code: `PttAvmOrderMapper.PackageStatus`.
     stock proves nothing there. Three unknown results pause partial
     sends 7 days (`PTTAVM_PARTIAL_VARIANT_PAUSED_UNVERIFIED`); a product unproven twice or not listed
     (`PTTAVM_PRODUCT_NOT_LISTED`) goes whole for good. Tam Sıfırlama deleting the sync cursor forgets the state on purpose.
+  - Live field map (diagnosis `PttAvmReadFallbacks.RowFields`/`RecordFields` in job payloads, SLR005LD 3 Dec 2026 19:05Z;
+    also MZ019CD, MZ043DDC, MB002LP01): a product with variants answers StokKontrolDetay `KDVli` 0, `KDVsiz` and `KDVOran`
+    set, `Miktar` set, `VariantListesi` nil; its GetProductsWithVariants records are its colour and size VALUES, not its
+    combinations (`Limit` set, `PriceDifference` 0, `Quantity` 0, `VariantId`, `VariantName` without "/"): 11 records for
+    30 panel variants, 8 for 12 (2 colours + 6 sizes). So until 3 Dec every read before a partial send was incomplete
+    (`PRICE_MISSING_OR_ZERO`) and every product went whole. Since then the price evidence is `KDVli` when > 0, else
+    `KDVsiz` > 0 with `KDVOran` (both compared before/after; KDVsiz 0 or missing still goes whole); records are compared by
+    key `{model}/{VariantId}` (a record gone: unsafe; `PriceDifference` or `Limit` changed: unsafe; a different record
+    count: inconclusive). The panel-variant count against the record count is information only. There is NO per-variant
+    stock evidence (record `Quantity` 0, records are values): the only stock evidence is the product's `Miktar`.
 - No return service: returns come from "iade" lines, already completed; return actions are refused. RETURN_SYNC reads
   the last 2 days, the whole 3 months every 6 h (PttAvmReturnReadPolicy). A read answered with an unexplained fault
   ("Bilinmeyen bir hata oluştu") is retried (PTTAVM_REMOTE_FAULT); on a write (SaveInvoince, UpdateProductsStockPrice,
