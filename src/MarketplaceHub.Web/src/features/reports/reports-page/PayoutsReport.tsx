@@ -167,7 +167,9 @@ ${otherText}` : ''}` },
     <div className="rr-fld"><small>{label}</small><RrAnchor trigger={(isOpen, toggle) => <button type="button" className={`rr-trigger${isOpen ? ' rr-on' : ''}`} onClick={toggle} disabled={disabled}>
       <span>{options.find(option => option.value === value)?.label ?? options[0].label}</span><RrIcon name="chev" /></button>}>
       {close => <ReturnColumnPop label={label} options={options} value={value} right={right} onPick={next => { pick(next); close() }} />}</RrAnchor></div>
-  const row = (group: PayoutGroup) => {
+  // dayLabel: the state the day's heading already names; a row of that same state does not repeat it.
+  const rowChip = (group: PayoutGroup, dayLabel?: string) => payoutState(group) !== 'EXPECTED' && payoutStateLabels[payoutState(group)] !== dayLabel
+  const row = (group: PayoutGroup, dayLabel?: string) => {
     const expanded = open === group.key
     const gap = payoutGap(group)
     const area = regionLabel(group)
@@ -178,7 +180,7 @@ ${otherText}` : ''}` },
         <span className="reports-payout-store"><PlatformSquareMark code={group.platformCode} name={platformName(group.platformCode)} /><span>{group.storeName}</span>
           {area && <em className="reports-payout-chip is-region">{area}</em>}</span>
         <span className="reports-payout-state">{applied.sort === 'amount' && <small>{shortDay(group.day, false)}</small>}
-          {payoutState(group) !== 'EXPECTED' && <em className={`reports-payout-chip is-${payoutState(group).toLowerCase()}`}>{payoutStateLabels[payoutState(group)]}</em>}</span>
+          {rowChip(group, dayLabel) && <em className={`reports-payout-chip is-${payoutState(group).toLowerCase()}`}>{payoutStateLabels[payoutState(group)]}</em>}</span>
         <strong className="reports-payout-amount" title={estimate ?? undefined}>{formatTl(group.amount)}</strong>
         <UiIcon name="chevronDown" size={16} />
       </button>
@@ -259,7 +261,7 @@ ${otherText}` : ''}` },
                       <em className={`reports-payout-chip ${stateTone}`}>{stateLabel}</em></span>
                     <strong>{formatTl(item.total)}</strong>
                   </header>
-                  <ul className="reports-payout-rows">{item.groups.map(row)}</ul>
+                  <ul className={`reports-payout-rows${item.groups.some(group => rowChip(group, stateLabel)) ? ' has-state' : ''}`}>{item.groups.map(group => row(group, stateLabel))}</ul>
                 </section>
               })}
               {deductions.length > 0 && <section className="reports-payout-day is-deduction" aria-label="Bekleyen kesinti">
@@ -268,7 +270,7 @@ ${otherText}` : ''}` },
                   <span className="reports-payout-day-name"><b>Bekleyen Kesinti</b><small>Sonraki ödemeden düşülür</small></span>
                   <strong>{formatTl(deductions.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
-                <ul className="reports-payout-rows">{deductions.map(row)}</ul>
+                <ul className={`reports-payout-rows${deductions.some(group => rowChip(group)) ? ' has-state' : ''}`}>{deductions.map(group => row(group))}</ul>
               </section>}
               {waiting.length > 0 && <section className="reports-payout-day is-waiting" aria-label="Vadesi geçmiş, ödeme bekleyen">
                 <header>
@@ -276,7 +278,7 @@ ${otherText}` : ''}` },
                   <span className="reports-payout-day-name"><b>Vadesi Geçmiş, Ödeme Bekleyen</b><small>Ödeme günü belli değil</small></span>
                   <strong>{formatTl(waiting.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
-                <ul className="reports-payout-rows">{waiting.map(row)}</ul>
+                <ul className="reports-payout-rows">{waiting.map(group => row(group))}</ul>
               </section>}
               {undated.length > 0 && <section className="reports-payout-day is-waiting" aria-label="Vade tarihi belli olmayan, ödeme bekleyen">
                 <header>
@@ -284,7 +286,7 @@ ${otherText}` : ''}` },
                   <span className="reports-payout-day-name"><b>Vade Tarihi Belli Değil</b><small>Pazaryeri ödeme tarihini bildirmedi</small></span>
                   <strong>{formatTl(undated.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
-                <ul className="reports-payout-rows">{undated.map(row)}</ul>
+                <ul className="reports-payout-rows">{undated.map(group => row(group))}</ul>
               </section>}
             </div>}</TabSlidePanel>
         </>}

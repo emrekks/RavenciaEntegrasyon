@@ -17,6 +17,7 @@ import { auditConfig, auditLayout, ruleNames, PHONE_MAX_WIDTH } from './layout-r
 import { layoutScenarios, layoutThemes, layoutWidths } from './layout-scenarios.mjs'
 import { layoutAllow } from './layout-allow.mjs'
 import { judgeSelfTest, selfTestHtml } from './layout-selftest.mjs'
+import { longProductList, pagerAudit, pagerPath, pagerReady } from './layout-pager.mjs'
 import { installWriteHold, judgeStability, runStability, stabilityCases } from './layout-stability.mjs'
 
 const argv = process.argv.slice(2)
@@ -31,7 +32,7 @@ const workers = Number(option('workers') ?? 4)
 const cropsPerRun = 6
 const started = Date.now()
 
-if (only) for (const name of only) if (name !== 'durumlar-arasi-sabitlik' && !layoutScenarios.some(scenario => scenario.name === name)) { console.error(`Bilinmeyen ekran: ${name} (${layoutScenarios.map(s => s.name).join(', ')})`); process.exit(2) }
+if (only) for (const name of only) if (!['durumlar-arasi-sabitlik', 'sayfalama'].includes(name) && !layoutScenarios.some(scenario => scenario.name === name)) { console.error(`Bilinmeyen ekran: ${name} (${layoutScenarios.map(s => s.name).join(', ')})`); process.exit(2) }
 for (const theme of themes) if (!layoutThemes.includes(theme)) { console.error(`Bilinmeyen tema: ${theme}`); process.exit(2) }
 if (!flag('no-build')) {
   const build = spawnSync('npx', ['vite', 'build', '--logLevel', 'warn'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' })
@@ -43,14 +44,14 @@ mkdirSync(outDir, { recursive: true })
 const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 
-async function openPage({ path, width, theme, ready = [] }) {
+async function openPage({ path, width, theme, ready = [], overrides = [] }) {
   const phone = width <= PHONE_MAX_WIDTH
   const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', ...(phone ? { hasTouch: true, isMobile: true } : {}) })
   await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
   const page = await context.newPage()
   await page.clock.setFixedTime(frozenNow)
   const unhandled = new Set()
-  await installApiMock(page, { unhandled })
+  await installApiMock(page, { unhandled, overrides })
   await page.addInitScript(value => { try { localStorage.setItem('ravencia.visualTheme', value) } catch { /* no storage */ } }, theme)
   const problems = []
   page.on('pageerror', error => problems.push(`sayfa hatası: ${error.message.split('\n')[0]}`))
@@ -145,7 +146,21 @@ async function measure({ scenario, width, theme }) {
   try {
     for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
     const allow = layoutAllow.filter(entry => entry.screen === scenario.name && (entry.width === undefined || entry.width === width) && (entry.theme === undefined || entry.theme === theme))
-    const measured = await page.evaluate(auditLayout, auditConfig({ expect: scenario.expect, equalRows: scenario.equalRows, allow }))
+    if (scenario.act) await scenario.act(page)
+    const measured = scenario.checksOnly ? [] : await page.evaluate(auditLayout, auditConfig({ expect: scenario.expect, equalRows: scenario.equalRows, allow }))
+    for (const check of scenario.checks ?? []) for (const msg of await page.evaluate(check.run)) measured.push({ rule: check.rule, el: null, mark: null, msg, allowed: null })
+    for (const row of scenario.sameRow ?? []) {
+      const message = await page.evaluate(({ first, second, maxWidth }) => {
+        const a = document.querySelector(first)?.getBoundingClientRect(); const b = document.querySelector(second)?.getBoundingClientRect()
+        if (!a || !b) return `${first} ya da ${second} bulunamadı`
+        const centre = box => (box.top + box.bottom) / 2
+        if (Math.abs(centre(a) - centre(b)) > Math.max(a.height, b.height) / 2) return `${second} ${first} ile aynı satırda değil (orta çizgiler ${centre(a).toFixed(0)} ve ${centre(b).toFixed(0)})`
+        if (b.width > maxWidth) return `${second} içerik genişliğinde değil (${b.width.toFixed(0)} px > ${maxWidth})`
+        if (b.right > innerWidth - 8) return `${second} ekrandan taşıyor (sağ kenar ${b.right.toFixed(0)} px)`
+        return ''
+      }, row)
+      if (message) measured.push({ rule: 'K6', el: row.second, mark: null, msg: message, allowed: null })
+    }
     // The same measurement on many alike elements (every row's thumbnail) is one finding with a count.
     const alike = new Map()
     for (const finding of measured) {
@@ -181,13 +196,28 @@ async function stability({ width, theme }, spec) {
 }
 if (!only || only.includes('durumlar-arasi-sabitlik')) for (const width of widths.filter(width => width === 1440 || width === 375)) for (const spec of stabilityCases) queue.push({ stability: spec, width, theme: 'dark' })
 
+// K16: the shared pager of a long list keeps one row, equal buttons, no overflow (layout-pager.mjs).
+async function pagerRun({ width, theme }) {
+  const run = { screen: 'sayfalama', path: pagerPath, width, theme, findings: [] }
+  const { context, page, problems } = await openPage({ path: pagerPath, width, theme, ready: pagerReady, overrides: [longProductList] })
+  try {
+    const found = await page.evaluate(pagerAudit)
+    run.findings = [...problems.map(msg => ({ rule: 'K13', el: null, mark: null, msg, allowed: null, count: 1 })), ...found.map(msg => ({ rule: 'K16', el: null, mark: null, msg, allowed: null, count: 1 }))]
+    await page.locator('.rr-pager').first().screenshot({ path: resolve(outDir, `k16-${width}.png`) }).catch(() => undefined)
+  } catch (error) {
+    run.findings.push({ rule: 'K13', el: null, mark: null, msg: `ölçülemedi: ${String(error.message).split('\n')[0]}`, allowed: null })
+  } finally { await context.close() }
+  return run
+}
+if (!only || only.includes('sayfalama')) for (const width of widths.filter(width => width === 1440 || width === 375)) queue.push({ pager: true, width, theme: 'dark' })
+
 let selfTestFailures = []
 try {
   selfTestFailures = flag('no-self-test') ? [] : await selfTest()
-  await Promise.all(Array.from({ length: workers }, async () => { for (let job = queue.shift(); job; job = queue.shift()) runs.push(job.stability ? await stability(job, job.stability) : await measure(job)) }))
+  await Promise.all(Array.from({ length: workers }, async () => { for (let job = queue.shift(); job; job = queue.shift()) runs.push(job.pager ? await pagerRun(job) : job.stability ? await stability(job, job.stability) : await measure(job)) }))
 } finally { await browser.close(); await server.close() }
 
-const order = new Map([...layoutScenarios.map((scenario, index) => [scenario.name, index]), ['durumlar-arasi-sabitlik-stock', 99], ['durumlar-arasi-sabitlik-price', 100]])
+const order = new Map([...layoutScenarios.map((scenario, index) => [scenario.name, index]), ['durumlar-arasi-sabitlik-stock', 99], ['durumlar-arasi-sabitlik-price', 100], ['sayfalama', 101]])
 runs.sort((a, b) => order.get(a.screen) - order.get(b.screen) || b.width - a.width || a.theme.localeCompare(b.theme))
 const open = runs.flatMap(run => run.findings.filter(finding => finding.allowed === null).map(finding => ({ ...finding, screen: run.screen, width: run.width, theme: run.theme })))
 const allowed = runs.reduce((sum, run) => sum + run.findings.filter(finding => finding.allowed !== null).length, 0)
