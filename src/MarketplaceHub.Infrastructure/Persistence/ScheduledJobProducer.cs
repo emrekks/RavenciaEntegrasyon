@@ -133,8 +133,15 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                                         && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11" || connection.PlatformCode == "PAZARAMA" || connection.PlatformCode == "PTTAVM")
                                     select new { Policy = policy, Connection = connection }).ToListAsync(cancellationToken);
         var retiredStockOn = loadedPolicies.Where(row => row.Policy.Enabled && IsRetiredStockPolicy(row.Policy.ResourceType)).Select(row => row.Connection.Id).ToHashSet();
+        // The order and return reconciliation's short and daily rows that are on, per connection (RetiredMediumReconcileRuns).
+        var reconcileOn = loadedPolicies
+            .Where(row => row.Policy.Enabled && (row.Policy.ResourceType.EndsWith("_RECONCILE_SHORT", StringComparison.Ordinal) || row.Policy.ResourceType.EndsWith("_RECONCILE_DAILY", StringComparison.Ordinal)))
+            .Select(row => (row.Connection.Id, row.Policy.ResourceType)).ToHashSet();
         var policies = loadedPolicies
             .Where(row => !IsRetiredStockPolicy(row.Policy.ResourceType)
+                && (!IsRetiredMediumReconcilePolicy(row.Policy.ResourceType) || RetiredMediumReconcileRuns(
+                    reconcileOn.Contains((row.Connection.Id, row.Policy.ResourceType.Replace("_MEDIUM", "_SHORT", StringComparison.Ordinal))),
+                    reconcileOn.Contains((row.Connection.Id, row.Policy.ResourceType.Replace("_MEDIUM", "_DAILY", StringComparison.Ordinal)))))
                 && (row.Policy.ResourceType != StockRetryPolicy || StockRetryEnabled(row.Policy.Enabled, row.Policy.UserDefined, retiredStockOn.Contains(row.Connection.Id))))
             .Where(row => row.Connection.PlatformCode == "TRENDYOL" || row.Connection.PlatformCode == "SHOPIFY" && (IsShopifyReadPolicy(row.Policy.ResourceType) || IsStockReconcilePolicy(row.Policy.ResourceType)) || row.Connection.PlatformCode == "HEPSIBURADA" && SupportsHepsiburadaScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "N11" && SupportsN11ScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "PAZARAMA" && SupportsPazaramaScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "PTTAVM" && SupportsPttAvmScheduledPolicy(row.Policy.ResourceType))
             // Keep the hot order stream ahead of lifecycle and reconciliation
@@ -982,13 +989,12 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         new("ORDER_LIFECYCLE", configuration.GetValue("MarketplaceSync:OrderLifecycle:IntervalSeconds", 180), 0, configuration.GetValue("MarketplaceSync:OrderLifecycle:JitterSeconds", 10)),
         new("ORDER_CARGO_INFO", configuration.GetValue("MarketplaceSync:TrendyolCargoInfo:IntervalSeconds", 300), 0, configuration.GetValue("MarketplaceSync:TrendyolCargoInfo:JitterSeconds", 15)),
         new("ORDER_RECONCILE_SHORT", configuration.GetValue("MarketplaceSync:OrderReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:OrderReconciliation:ShortJitterSeconds", 30)),
-        new("ORDER_RECONCILE_MEDIUM", configuration.GetValue("MarketplaceSync:OrderReconciliation:MediumIntervalSeconds", 3600), 0, configuration.GetValue("MarketplaceSync:OrderReconciliation:MediumJitterSeconds", 120)),
+        // The medium order and return reconciliation rows are retired (3 Dec 2026): no default (IsRetiredMediumReconcilePolicy).
         new("ORDER_RECONCILE_DAILY", configuration.GetValue("MarketplaceSync:OrderReconciliation:DailyIntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:OrderReconciliation:DailyJitterSeconds", 900)),
         new("ORDER_INVOICE_RECONCILIATION", configuration.GetValue("MarketplaceSync:OrderInvoiceReconciliation:IntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:OrderInvoiceReconciliation:JitterSeconds", 30)),
         new("RETURNS", configuration.GetValue("MarketplaceSync:Returns:IntervalSeconds", 180), configuration.GetValue("MarketplaceSync:Returns:SafetyWindowSeconds", 900), configuration.GetValue("MarketplaceSync:Returns:JitterSeconds", 10)),
         new("RETURN_LIFECYCLE", configuration.GetValue("MarketplaceSync:ReturnLifecycle:IntervalSeconds", 180), 0, configuration.GetValue("MarketplaceSync:ReturnLifecycle:JitterSeconds", 10)),
         new("RETURN_RECONCILE_SHORT", configuration.GetValue("MarketplaceSync:ReturnReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:ReturnReconciliation:ShortJitterSeconds", 30)),
-        new("RETURN_RECONCILE_MEDIUM", configuration.GetValue("MarketplaceSync:ReturnReconciliation:MediumIntervalSeconds", 3600), 0, configuration.GetValue("MarketplaceSync:ReturnReconciliation:MediumJitterSeconds", 120)),
         new("RETURN_RECONCILE_DAILY", configuration.GetValue("MarketplaceSync:ReturnReconciliation:DailyIntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:ReturnReconciliation:DailyJitterSeconds", 900)),
         new("REFERENCE_DATA", configuration.GetValue("MarketplaceSync:ReferenceData:IntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:ReferenceData:JitterSeconds", 60)),
         new("QUESTIONS", configuration.GetValue("MarketplaceSync:Questions:IntervalSeconds", 120), 0, 0),
@@ -1200,6 +1206,14 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
     // (every save of this row marks it UserDefined) and only its own value counts.
     internal static bool StockRetryEnabled(bool retryEnabled, bool retryUserDefined, bool retiredRowOn) =>
         retryEnabled || !retryUserDefined && retiredRowOn;
+
+    // The medium order and return reconciliation (3 days, every 6 hours) is retired (owner decision, 3 Dec 2026): the short
+    // (1 day, hourly) and daily (90 days) rows cover its window. Its saved rows are neither removed nor changed
+    // (configuration is not data) and get no default; they queue nothing, except on a connection that left only the medium
+    // row on (short and daily of the same flow off), so no connection is left without a reconciliation.
+    internal static bool IsRetiredMediumReconcilePolicy(string resourceType) => resourceType is "ORDER_RECONCILE_MEDIUM" or "RETURN_RECONCILE_MEDIUM";
+
+    internal static bool RetiredMediumReconcileRuns(bool shortOn, bool dailyOn) => !shortOn && !dailyOn;
 
     private (string JobType, string DedupPrefix, string PayloadJson)? Definition(string resourceType, Guid connectionId, string platformCode) => resourceType switch
     {

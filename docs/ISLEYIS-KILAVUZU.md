@@ -281,7 +281,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 |---|---|---|
 | Sipariş Akışları | Siparişler ve Paket Durumları · Sipariş Geçmişi Kurtarma · Açık Sipariş Yaşam Döngüsü | `ORDERS`, `ORDER_RECOVERY`, `ORDER_LIFECYCLE` |
 | İade Akışları | İade Talepleri · Açık İade Yaşam Döngüsü | `RETURNS`, `RETURN_LIFECYCLE` |
-| Uzlaştırma Akışları | Kısa / Orta / Günlük Sipariş Uzlaştırması (Shopify'da günlük olan "Üç Günlük") · Kısa / Orta / Günlük İade Uzlaştırması · Stok ve Fiyat Yeniden Deneme · Günlük Yayın Doğrulaması | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_SHORT`, `LISTING_VERIFY` |
+| Uzlaştırma Akışları | Kısa / Günlük Sipariş Uzlaştırması (Shopify'da günlük olan "Üç Günlük") · Kısa / Günlük İade Uzlaştırması (Orta kademe 3 Ara 2026'da kalktı: iş üretmez, ekranda görünmez, kayıtlı satırı silinmez; bir bağlantıda kısa ve günlük kapalı, orta açıksa orta çalışmayı sürdürür, `ScheduledJobProducer.RetiredMediumReconcileRuns`) · Stok ve Fiyat Yeniden Deneme · Günlük Yayın Doğrulaması | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_SHORT`, `LISTING_VERIFY` |
 | Faturalama Akışları | Paket Fatura Kontrolü | `ORDER_INVOICE_RECONCILIATION` |
 | Finans Akışları | Cari Hesap ve Masraflar | `FINANCE` |
 | Referans Veri Akışları | Katalog Referansları | `REFERENCE_DATA` |
@@ -321,11 +321,11 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Sipariş Geçmişi Kurtarma | 15 dk | 15 dk | 15 dk | 15 dk | 15 dk | 1 sa |
 | Açık Sipariş Yaşam Döngüsü | 30 dk | 2 dk | — | 2 dk | 15 dk | 30 dk |
 | Kargo Bilgisi Eşitleme | 30 dk | — | — | — | — | — |
-| Sipariş Uzlaştırması kısa / orta / günlük | 1 sa / 6 sa / 1 gün | — | 1 sa / 6 sa / 1 gün | — | — | 45 dk / 3 sa / 3 gün |
+| Sipariş Uzlaştırması kısa / günlük | 1 sa / 1 gün | — | 1 sa / 1 gün | — | — | 45 dk / 3 gün |
 | Paket Fatura Kontrolü | 15 dk | 30 dk | — | — | — | 6 sa |
 | İade Talepleri | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk |
 | Açık İade Yaşam Döngüsü | 30 dk | 30 dk | — | — | — | — |
-| İade Uzlaştırması kısa / orta / günlük | 1 sa / 6 sa / 1 gün | — | — | — | — | — |
+| İade Uzlaştırması kısa / günlük | 1 sa / 1 gün | — | — | — | — | — |
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraflar | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
 | Katalog Referansları (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
@@ -1445,7 +1445,7 @@ kısmi onay sipariş düzeyinde de hesaplanır (`ReturnDecisionScope.cs:14-31`).
 - **Listeye girmeyenler**: pazaryerinin iptal ettiği talepler, etkin olmayan bağlantıların talepleri, Hepsiburada'nın iade
   geçmişi penceresinden eski Hepsiburada talepleri (`OrderQueueQueries.cs:25-40`).
 - **İade Senkronizasyonu** düğmesi Trendyol, Hepsiburada, N11, Pazarama, PttAVM ve Shopify bağlantılarını kapsar
-  (`return-sync.ts:4-8`). Zamanlanmış iade okuması canlıda 10 dakikada birdir; ayrıca kısa/orta/günlük
+  (`return-sync.ts:4-8`). Zamanlanmış iade okuması canlıda 10 dakikada birdir; ayrıca kısa/günlük
   uzlaştırmalar var (2.3).
 
 **Karar: onay ve ret**
@@ -2075,7 +2075,7 @@ işlenmiş 30 gün, en geç 90 gün; kota kullanım satırları 2 gün. (canlı,
 | `*_ORDER_SYNC` | Yeni Sipariş Çekme | Okuma | Zamanlayıcı (Siparişler ve Paket Durumları), Kullanıcı |
 | `*_ORDER_RECOVERY_SYNC` | Sipariş Geçmişi Taraması | Okuma | Zamanlayıcı (Sipariş Geçmişi Kurtarma) |
 | `ORDER_STATUS_SYNC`, `*_ORDER_STATUS_SYNC` | Açık Sipariş Durumu Kontrolü | Okuma | Zamanlayıcı; açık paket yoksa konmaz |
-| `ORDER_RECONCILIATION`, `SHOPIFY_ORDER_RECONCILIATION` | Sipariş Uzlaştırması | Okuma | Zamanlayıcı (Sipariş Uzlaştırması; geriye 1 / 3 / 90 gün) |
+| `ORDER_RECONCILIATION`, `SHOPIFY_ORDER_RECONCILIATION` | Sipariş Uzlaştırması | Okuma | Zamanlayıcı (Sipariş Uzlaştırması; geriye 1 / 90 gün; eski orta kademe 3 gün) |
 | `*ORDER_INVOICE_RECONCILIATION` | Paket Fatura Durumu Kontrolü | Okuma | Zamanlayıcı (Paket Fatura Kontrolü) |
 | `TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION` | Kargo Bilgisi Tamamlama | Okuma | Zamanlayıcı |
 | `*_WEBHOOK_INGEST` | Anlık Bildirim İşleme | Bildirim | Webhook |
@@ -2643,7 +2643,7 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Tekrar Payı** | Okuma penceresinin geriye taşması (kaçan kayıt güvenliği) | "örtüşme", "tolerans" |
 | **Seyrekleşme** / **Seyrek Sıklık** | Sessizken aralığın büyümesi ve üst sınırı | "uyku modu", "durdurma" |
 | İmleç | Bir okumanın kaldığı yer | "cursor" (ekranda "İmleç Durumu") |
-| **Uzlaştırma** (akış ve iş adı) | Bir pencereyi baştan okuyup panelle karşılaştırma. Akış adı "Kısa/Orta/Günlük Sipariş Uzlaştırması", ürettiği işin adı "Sipariş Uzlaştırması" (eski "Mutabakat" adı kalktı). | Hakedişle karıştırmak |
+| **Uzlaştırma** (akış ve iş adı) | Bir pencereyi baştan okuyup panelle karşılaştırma. Akış adı "Kısa/Günlük Sipariş Uzlaştırması" (Orta kademe 3 Ara 2026'da kalktı), ürettiği işin adı "Sipariş Uzlaştırması" (eski "Mutabakat" adı kalktı). | Hakedişle karıştırmak |
 | **Stok ve Fiyat Yeniden Deneme** | 15 dakikada bir, gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatı yeniden gönderen akış; pazaryerinden okumaz, ilk kez gidecek fiyatı göndermez (eski Kısa / Orta / Günlük Stok Uzlaştırması) | "Stok Uzlaştırması" (eski ad) |
 | **Tam Stok ve Fiyat Uzlaştırma** (ve **Turu**) | Bağlantının bütün tekliflerinin stoğunu geçerli fiyatla, imlere bakmadan gönderen çalışma (elle ya da gece); her turu bir iş | Yeniden Deneme ile karıştırmak |
 | **Sipariş Geçmişi Kurtarma** | Kaçan siparişleri arayan okuma | "recovery" |
