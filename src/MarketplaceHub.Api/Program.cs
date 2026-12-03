@@ -167,6 +167,7 @@ app.MapCatalogEndpoints();
 app.MapDashboardEndpoints();
 app.MapReportsEndpoints();
 app.MapJobEndpoints();
+app.MapOrderQuarantineEndpoints();
 app.MapPriceStockSendLogEndpoints();
 app.MapMarketplaceComparisonEndpoints();
 app.MapNotificationEndpoints();

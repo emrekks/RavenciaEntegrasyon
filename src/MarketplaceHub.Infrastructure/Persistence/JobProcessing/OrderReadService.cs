@@ -60,6 +60,9 @@ internal sealed partial class OrderReadService(
 
     private void NoteRefusedOrders(IReadOnlyList<AdapterPageIssue>? pageIssues) => orderIngestion.NoteRefusedOrders(pageIssues);
 
+    private Task QuarantineRefusedOrdersAsync(Guid tenantId, Guid connectionId, IReadOnlyList<AdapterPageIssue>? pageIssues, CancellationToken cancellationToken) =>
+        orderIngestion.QuarantineRefusedOrdersAsync(tenantId, connectionId, pageIssues, cancellationToken);
+
     private Task MergeMarketplaceInvoiceState(ShipmentPackage package, RemotePackage remotePackage, CancellationToken cancellationToken, string? discoverySource = null) =>
         orderIngestion.MergeMarketplaceInvoiceState(package, remotePackage, cancellationToken, discoverySource);
 

@@ -149,7 +149,17 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(InvoiceProblemNoticePolicy.ListLimit)
             .ToListAsync(cancellationToken);
-        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
+        // "Sipariş İçeri Alınamadı" (OrderQuarantinePolicy, "order-quarantine:"): one per quarantined order, with a limit of its
+        // own, for the roles that can act on it ("Yeniden Oku" and "Görüldü": the owner and administrators).
+        var quarantinePattern = $"{CatalogService.EscapeLike(OrderQuarantinePolicy.KeyPrefix)}%";
+        var canAct = await db.TenantMemberships.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.UserId == userId && x.Status == RecordStatus.Active
+            && (x.Role == MembershipRole.Owner || x.Role == MembershipRole.Administrator), cancellationToken);
+        var quarantined = !canAct ? [] : await Visible(tenantId, userId).AsNoTracking()
+            .Where(x => x.UserId == null && EF.Functions.Like(x.ClientKey, quarantinePattern, LikeEscape))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
+            .Take(OrderQuarantinePolicy.ListLimit)
+            .ToListAsync(cancellationToken);
+        return [.. orders.Concat(alerts).Concat(cancelled).Concat(catchUps).Concat(invoices).Concat(quarantined).OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(View)];
     }
 
     private IQueryable<PanelNotification> Visible(Guid tenantId, Guid userId)

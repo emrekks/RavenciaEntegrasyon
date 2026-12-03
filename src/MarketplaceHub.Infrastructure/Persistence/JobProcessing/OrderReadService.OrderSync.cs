@@ -34,7 +34,21 @@ internal sealed partial class OrderReadService
     internal async Task<bool> SyncOrdersAndMatchLines(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, string cursorResourceType, bool allowBaseline, CancellationToken cancellationToken)
     {
         run.OrderRereadRan = false;
-        var synced = await SyncOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
+        // A read of one order by its number (Okunamayan Siparişler › "Yeniden Oku" queues it): when it ends without the
+        // order stored, its quarantine row records the try (OrderQuarantine.AfterRequestedReadAsync); a retry keeps the row
+        // waiting for the job's next attempt.
+        var targeted = JobPayloadReader.OrderRead(payloadJson)?.ExternalOrderId?.Trim();
+        bool synced;
+        try
+        {
+            synced = await SyncOrders(tenantId, connectionId, payloadJson, correlationId, cursorResourceType, allowBaseline, cancellationToken);
+        }
+        catch (JobProcessingException exception) when (!string.IsNullOrEmpty(targeted) && exception.Result.Kind != JobCompletionKind.Retry)
+        {
+            await OrderQuarantine.AfterRequestedReadAsync(db, tenantId, connectionId, targeted, cancellationToken);
+            throw;
+        }
+        if (!string.IsNullOrEmpty(targeted)) await OrderQuarantine.AfterRequestedReadAsync(db, tenantId, connectionId, targeted, cancellationToken);
         // Every marketplace: orders stored with an unreadable product line are read again by number (UnreadableOrderLines).
         // The Trendyol stream read does this itself once its read completed (it also re-reads the orders it refused).
         if (synced && !run.OrderRereadRan && !cancellationToken.IsCancellationRequested) await RereadOrders(tenantId, connectionId, correlationId, cancellationToken);
@@ -400,6 +414,11 @@ internal sealed partial class OrderReadService
         // refused new orders, or one whose tries ran out a week ago) are read again now.
         var seeded = await RefusedOrdersToRereadAsync(tenantId, connectionId, entries.Select(entry => entry.OrderId).ToHashSet(StringComparer.Ordinal), now, cancellationToken);
         if (seeded.Count > 0) entries = RejectedOrderRereadPolicy.Seed(entries, seeded, now);
+        // Sipariş karantinası: a row whose order another path stored is resolved, and the orders the owner's "Yeniden Oku"
+        // could not read at once are read first now.
+        await OrderQuarantine.ResolveStoredAsync(db, tenantId, connectionId, cancellationToken);
+        var requested = await OrderQuarantine.RereadRequestedAsync(db, tenantId, connectionId, cancellationToken);
+        if (requested.Count > 0) entries = RejectedOrderRereadPolicy.Hurry(entries, requested, now);
         if (dropped.Count > 0)
             await RecordIssue(tenantId, $"order-reread-full:{connectionId}", RejectedOrderRereadPolicy.OverflowIssueCode, RejectedOrderRereadPolicy.OverflowSummary(dropped), cancellationToken);
         if (saved is null && entries.Count == 0)
@@ -425,6 +444,9 @@ internal sealed partial class OrderReadService
             else if (read.Error?.Class is AdapterErrorClass.NotFound or AdapterErrorClass.ContractViolation || read.Error?.HttpStatus == 404) stillRefused = true;
             else break;
             entries = RejectedOrderRereadPolicy.AfterRead(entries, entry, stillRefused, now);
+            if (stillRefused)
+                await OrderQuarantine.AfterRereadAsync(db, tenantId, connectionId, entry.OrderId,
+                    entries.FirstOrDefault(listed => string.Equals(listed.OrderId, entry.OrderId, StringComparison.Ordinal)) is { } after && RejectedOrderRereadPolicy.IsSpent(after), cancellationToken);
         }
         run.RereadOrderIds.Clear();
         var serialized = RejectedOrderRereadPolicy.Serialize(entries);

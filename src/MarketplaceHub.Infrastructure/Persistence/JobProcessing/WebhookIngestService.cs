@@ -48,6 +48,9 @@ internal sealed partial class WebhookIngestService(
 
     private void NoteRefusedOrders(IReadOnlyList<AdapterPageIssue>? pageIssues) => orderIngestion.NoteRefusedOrders(pageIssues);
 
+    private Task QuarantineRefusedOrdersAsync(Guid tenantId, Guid connectionId, IReadOnlyList<AdapterPageIssue>? pageIssues, CancellationToken cancellationToken) =>
+        orderIngestion.QuarantineRefusedOrdersAsync(tenantId, connectionId, pageIssues, cancellationToken);
+
     private Task UpsertReturn(Guid tenantId, Guid connectionId, RemoteReturnClaim remote, CancellationToken cancellationToken) =>
         returnIngestion.UpsertReturn(tenantId, connectionId, remote, cancellationToken);
 
