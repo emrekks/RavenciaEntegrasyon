@@ -1,0 +1,16 @@
+/* Siparişler › Okunamayan Siparişler (UnreadableOrdersPage) and the header link to it (UnreadableOrdersLink). */
+.rr-unreadable-note { margin: 0 0 12px; color: var(--rr-subtle); font-size: 13px; line-height: 1.5; }
+.rr-unreadable-store { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.rr-unreadable-actions { display: inline-flex; gap: 8px; flex-wrap: nowrap; }
+.rr-unreadable-seen { display: block; margin-top: 4px; color: var(--rr-subtle); }
+main .rr.rr-unreadable-orders .rr-unreadable-reason { display: block; margin-top: 4px; color: var(--rr-subtle); line-height: 1.4; white-space: normal; overflow: visible; text-overflow: clip; }
+.rr-unreadable-time { display: block; white-space: nowrap; }
+.rr-unreadable-time > span { color: var(--rr-subtle); }
+.rr-btn.rr-unreadable-link-warn { color: var(--rr-warn); }
+/* Fixed table layout (rr-tbl): the number-and-reason column takes the room the others leave. */
+@media (min-width: 761px) { main .rr.rr-unreadable-orders .rr-unreadable-tbl { min-width: 960px; } }
+.rr-unreadable-tbl .rr-uq-store { width: 170px; }
+.rr-unreadable-tbl .rr-uq-state { width: 130px; }
+.rr-unreadable-tbl .rr-uq-time { width: 160px; }
+.rr-unreadable-tbl .rr-uq-tries { width: 80px; }
+.rr-unreadable-tbl .rr-uq-acts { width: 256px; }

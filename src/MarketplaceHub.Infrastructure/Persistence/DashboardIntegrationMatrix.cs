@@ -87,6 +87,13 @@ public static class DashboardIntegrationMatrix
             .GroupBy(x => x.ConnectionId)
             .Select(g => new { ConnectionId = g.Key, Since = g.Min(x => x.CreatedAt) })
             .ToDictionaryAsync(x => x.ConnectionId, x => x.Since, cancellationToken);
+        // Sipariş karantinası: orders the store could not take in, open and not marked "Görüldü", are a problem of its
+        // order flow like a failed read (OrderQuarantinePolicy).
+        var quarantined = await OrderQuarantine.Unseen(db, tenantId, now)
+            .Where(x => plainIds.Contains(x.ConnectionId))
+            .GroupBy(x => x.ConnectionId)
+            .Select(g => new { ConnectionId = g.Key, Count = g.Count(), Since = g.Min(x => x.FirstSeenAt) })
+            .ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
         return connections.Select(connection =>
         {
             string? issue = null;
@@ -112,6 +119,12 @@ public static class DashboardIntegrationMatrix
                     if (problem?.NextAttemptAt is { } next && (cellNextAttempt is null || next < cellNextAttempt)) cellNextAttempt = next;
                     if (typeState == "bad" && (problem is null || !Failed.Contains(problem.Status))) silent = true;
                     state = Worst(state, typeState);
+                }
+                if (key == "orders" && quarantined.TryGetValue(connection.Id, out var unread))
+                {
+                    state = Worst(state, "bad");
+                    if (cellProblem is null || unread.Since > cellProblem) cellProblem = unread.Since;
+                    issue ??= $"{unread.Count} sipariş içeri alınamadı; Siparişler › Okunamayan Siparişler'de görün.";
                 }
                 cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem, cellNextAttempt);
             }

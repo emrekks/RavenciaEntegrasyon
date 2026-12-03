@@ -2443,13 +2443,13 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
                 new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider),
                 new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider);
 
-            Assert.True(await sales.MarkLabelPrintedAsync(tenant.Id, printed.Id, CancellationToken.None));
+            Assert.True((await sales.MarkLabelPrintedAsync(tenant.Id, printed.Id, CancellationToken.None)).Value);
             var firstPrint = (await db.Orders.AsNoTracking().SingleAsync(x => x.Id == printed.Id)).LabelPrintedAt;
             Assert.NotNull(firstPrint);
             // Printing again keeps the first time; an unknown order is reported as missing.
-            Assert.True(await sales.MarkLabelPrintedAsync(tenant.Id, printed.Id, CancellationToken.None));
+            Assert.True((await sales.MarkLabelPrintedAsync(tenant.Id, printed.Id, CancellationToken.None)).Value);
             Assert.Equal(firstPrint, (await db.Orders.AsNoTracking().SingleAsync(x => x.Id == printed.Id)).LabelPrintedAt);
-            Assert.False(await sales.MarkLabelPrintedAsync(tenant.Id, Guid.CreateVersion7(), CancellationToken.None));
+            Assert.False((await sales.MarkLabelPrintedAsync(tenant.Id, Guid.CreateVersion7(), CancellationToken.None)).Value);
             // The first print is announced once to the other screens (an "orders" outbox event); printing again is not.
             var announced = await db.IntegrationOutboxEvents.AsNoTracking()
                 .Where(x => x.TenantId == tenant.Id && x.ResourceType == "orders" && x.AggregateId == printed.Id)

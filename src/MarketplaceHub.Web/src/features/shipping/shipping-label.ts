@@ -1,4 +1,4 @@
-import { readRecentKeys, rememberRecentKey } from '../../shared/recent-keys-storage'
+import { forgetRecentKey, readRecentKeys, rememberRecentKey } from '../../shared/recent-keys-storage'
 
 export type ShippingLabelBlockKind ='trackingBarcode' | 'address' | 'orderInfo' | 'packageBarcode' | 'sender' | 'custom'
 export type ShippingLabelField = 'trackingNumber' | 'packageNumber' | 'orderNumber' | 'customerName' | 'address' | 'cargoProvider' | 'senderName' | 'senderAddress' | 'customerEmail'
@@ -324,6 +324,11 @@ export function printedShippingLabelKey(orderId: string, format: ShippingLabelFo
 // the list cannot fill the site's storage.
 export function loadPrintedShippingLabels(): string[] {
   return readRecentKeys(printedLabelsStorageKey)
+}
+
+// The server refused the print's record (LABEL_BLOCKED_BY_INVOICE): this browser's mark goes too.
+export function unmarkShippingLabelPrinted(orderId: string, format: ShippingLabelFormat) {
+  forgetRecentKey(printedLabelsStorageKey, printedShippingLabelKey(orderId, format))
 }
 
 export function markShippingLabelPrinted(orderId: string, format: ShippingLabelFormat) {

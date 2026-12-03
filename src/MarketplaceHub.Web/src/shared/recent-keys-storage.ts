@@ -47,3 +47,10 @@ export function rememberRecentKey(storageKey: string, key: string, { limit = rec
   // Keyed by what storage now holds: after a refused write this page still knows the new key.
   parsed.set(storageKey, { raw: readStoredItem(storageKey), entries: next })
 }
+
+/** Drops a key (a mark the server refused) and writes the list back. */
+export function forgetRecentKey(storageKey: string, key: string, now = Date.now()) {
+  const kept = readEntries(storageKey, now).filter(entry => entry.key !== key)
+  writeStoredItem(storageKey, JSON.stringify(kept))
+  parsed.set(storageKey, { raw: readStoredItem(storageKey), entries: kept })
+}
