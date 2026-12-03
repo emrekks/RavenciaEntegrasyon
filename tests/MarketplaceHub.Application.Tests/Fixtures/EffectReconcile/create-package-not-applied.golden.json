@@ -28,6 +28,7 @@
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
           "AcknowledgedStateAt": null,
+          "AcknowledgedStateCode": null,
           "Code": "EXTERNAL_EFFECT_NOT_APPLIED",
           "ConnectionId": null,
           "DedupeKey": "external-effect:effect",

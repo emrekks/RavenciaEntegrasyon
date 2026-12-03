@@ -29,6 +29,7 @@
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
           "AcknowledgedStateAt": null,
+          "AcknowledgedStateCode": null,
           "Code": "ORDER_LINE_VARIANT_UNMATCHED",
           "ConnectionId": null,
           "DedupeKey": "order-line-variant-unmatched:connection:SKU-FAKE-HB1",

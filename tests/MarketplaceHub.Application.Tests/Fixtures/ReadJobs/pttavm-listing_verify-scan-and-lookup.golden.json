@@ -245,6 +245,7 @@
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
           "AcknowledgedStateAt": null,
+          "AcknowledgedStateCode": null,
           "Code": "LISTING_VERIFY_OBSERVE",
           "ConnectionId": null,
           "DedupeKey": "listing-verify-observe:connection",

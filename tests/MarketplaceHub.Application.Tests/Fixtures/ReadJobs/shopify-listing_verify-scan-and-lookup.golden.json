@@ -188,6 +188,7 @@
           "AcknowledgedByName": null,
           "AcknowledgedByUserId": null,
           "AcknowledgedStateAt": null,
+          "AcknowledgedStateCode": null,
           "Code": "LISTING_NOT_FOUND",
           "ConnectionId": null,
           "DedupeKey": "listing-not-found:connection",
