@@ -25,7 +25,7 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
                 || x.PaymentOrderId != null && db.MarketplacePayoutOrders.Any(payout => payout.TenantId == tenantId && payout.ConnectionId == x.ConnectionId
                     && payout.ExternalId == x.PaymentOrderId && payout.PayoutDate >= since))
             .ToListAsync(cancellationToken);
-        rows = await WithCargoRegionsAsync(tenantId, rows, cancellationToken);
+        rows = PayoutBuilder.WithPazaramaCargoDebts(await WithCargoRegionsAsync(tenantId, rows, cancellationToken), today);
         var payouts = await db.MarketplacePayoutOrders.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.PayoutDate >= since)
             .Select(x => new PayoutOrderRow(x.ConnectionId, x.ExternalId, x.Amount, x.PayoutDate, x.RegionCode, x.RegionName, x.LinesReadAt != null))
@@ -145,6 +145,14 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
         // API-GUVENLIK-8: a total order (the date, then the record id), so a page and its cursor always name the same rows.
         var read = await WithCargoRegionsAsync(tenantId, await rows.OrderBy(x => x.TransactionDate).ThenBy(x => x.Id).ToListAsync(cancellationToken), cancellationToken);
         read = PayoutBuilder.Stage(read, await ListedAsync(tenantId, read, cancellationToken), today);
+        // A Pazarama return's cargo debt stands on the payout day that takes it (WithPazaramaCargoDebts), worked out from
+        // every agreement of the store, so a search or a day finds it as the summary counts it.
+        if (string.IsNullOrEmpty(query.PayoutId) && ids.Any(id => stores[id].PlatformCode == "PAZARAMA"))
+        {
+            var agreements = await Rows(tenantId, ids).Where(x => x.Source == PazaramaFinanceSyncJobHandler.Source).ToListAsync(cancellationToken);
+            read.AddRange(PayoutBuilder.WithPazaramaCargoDebts(agreements, today).Where(x => x.PazaramaCargoDebt
+                && (string.IsNullOrEmpty(search) || x.OrderNumber == search || x.ExternalId == search)));
+        }
         var payoutOrders = await db.MarketplacePayoutOrders.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId))
             .Select(x => new PayoutOrderRow(x.ConnectionId, x.ExternalId, x.Amount, x.PayoutDate, x.RegionCode, x.RegionName, x.LinesReadAt != null))
@@ -197,7 +205,8 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
                 PaymentDate = x.PaymentDate,
                 Country = x.Country,
                 Affiliate = x.Affiliate,
-                Currency = x.Currency
+                Currency = x.Currency,
+                PazaramaRawJson = x.Source == PazaramaFinanceSyncJobHandler.Source ? x.RawJson : null
             });
 
     private async Task<(Dictionary<Guid, PayoutStore> Stores, DateOnly Today)> ScopeAsync(Guid tenantId, PayoutQuery query, CancellationToken cancellationToken)
@@ -265,6 +274,11 @@ internal sealed record PayoutRow
     // before the payout itself is listed, and the day that payout is expected on.
     public string? PendingPayoutId { get; init; }
     public DateOnly? PendingPayoutDay { get; init; }
+    // A Pazarama agreement's movement as read (its cargo debt is only there), and the cargo debt record made from a return's
+    // (PayoutBuilder.WithPazaramaCargoDebts) with the state of the payout day it stands on.
+    public string? PazaramaRawJson { get; init; }
+    public bool PazaramaCargoDebt { get; init; }
+    public string? StatusOverride { get; init; }
 }
 
 // What a Trendyol payout day's estimate needs beyond its records: the store's cargo tariff per parcel, the orders whose
@@ -382,6 +396,66 @@ internal static class PayoutBuilder
             : row).ToList();
     }
 
+    // A Pazarama return's allowance leaves its cargo debt out (live: −725 + 104.40 commission + 6.59 withholding = −614.01,
+    // merchantCargoDebt 224.66 apart; a sale's allowance has its cargo in already: 799 − 115.05 − 8.28 − 7.26 − 112.33 =
+    // 556.08), and Pazarama takes that debt off an earlier payout than the return's own day: its Hakediş Ödeme Raporu paid
+    // 331.42 on 3 Dec 2026, the day's sale 556.08 less one return's 224.66, while the return itself is due 14 Dec.
+    // paymentAgreement names neither the payout nor the day a cargo debt is taken on (pazarama-api-son.md:3666-3716; no
+    // payout report service is documented), so the day is estimated: the store's first payout day (a day its agreements
+    // are due on) at least CargoDebtLagDays after the return. Of the two returns of 6 and 20 Nov 2026 only the first was
+    // taken on 3 Dec: the lag lies between 14 and 27 days, the shortest is used. Each such debt becomes one record on that
+    // day: paid when Pazarama says that day's agreements are paid, else expected (or unknown once past). A return whose
+    // movement names no cargo debt adds none (unknown stays unknown).
+    internal const int CargoDebtLagDays = 14;
+
+    internal static List<PayoutRow> WithPazaramaCargoDebts(IEnumerable<PayoutRow> rows, DateOnly today)
+    {
+        var list = rows.Where(row => !row.PazaramaCargoDebt).ToList();
+        foreach (var store in list.Where(row => row.Source == PazaramaFinanceSyncJobHandler.Source).GroupBy(row => row.ConnectionId).ToList())
+        {
+            var days = store.Where(row => row.PaymentDate is not null).GroupBy(row => Day(row.PaymentDate!.Value))
+                .Select(group => (Day: group.Key, Paid: group.Any(row => Status(row, today) == Paid))).OrderBy(x => x.Day).ToList();
+            foreach (var row in store.Where(row => row.Debt > row.Credit))
+            {
+                if (CargoDebt(row.PazaramaRawJson) is not { } debt || debt == 0m) continue;
+                var from = Day(row.TransactionDate).AddDays(CargoDebtLagDays);
+                var payout = days.Where(x => x.Day >= from).Select(x => ((DateOnly Day, bool Paid)?)x).FirstOrDefault();
+                list.Add(row with
+                {
+                    Id = Guid.Empty,
+                    ExternalId = $"{row.ExternalId}:KARGO",
+                    TransactionType = "İade Kargo Borcu",
+                    Category = MarketplaceFinanceCategories.Cargo,
+                    Credit = 0m,
+                    Debt = Math.Abs(debt),
+                    CommissionAmount = null,
+                    SellerRevenue = -Math.Abs(debt),
+                    PaymentDate = payout is { } day ? DayStart(day.Day) : null,
+                    PazaramaRawJson = null,
+                    PazaramaCargoDebt = true,
+                    StatusOverride = payout is not { } at ? Expected : at.Paid ? Paid : at.Day >= today ? Expected : Unknown
+                });
+            }
+        }
+        return list;
+    }
+
+    // merchantCargoDebt as the agreement read stored it (RemoteFinanceTransaction.CargoDebt); null when it is not there.
+    internal static decimal? CargoDebt(string? rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson)) return null;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(rawJson);
+            return document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object && document.RootElement.TryGetProperty("CargoDebt", out var value)
+                && value.ValueKind == System.Text.Json.JsonValueKind.Number ? value.GetDecimal() : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
     // Hepsiburada writes each payout once more as a TotalPayment record, the sum of the records it paid (to the kuruş on
     // every week read in Sep-Nov 2026): the payout's own figure, never one more record.
     internal static bool IsHepsiburadaTotal(PayoutRow row) =>
@@ -402,6 +476,7 @@ internal static class PayoutBuilder
     // when the day has passed with no payout seen (the payout may not be read yet: never "unpaid").
     public static string Status(PayoutRow row, DateOnly today)
     {
+        if (row.StatusOverride is { } decided) return decided;
         if (row.Source == PazaramaFinanceSyncJobHandler.Source)
         {
             var text = TrendyolFinanceCategorizer.Fold(row.TransactionType);

@@ -84,6 +84,13 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   out are 0; a missing commission is stored null and the report keeps the order's commission estimate (5 Nov 2026).
   An order whose movements all carry it is costed at their net and labelled Gerçek Komisyon, no longer "tahmini"
   (`ReportMarketplaceCommissions`, 5 Nov 2026).
+- Payouts: no payout report service is documented (the panel's "Mutabakat Raporu > Hakediş Ödeme Raporu" with Ödeme ID
+  has no API; only `paymentAgreement`, whose request also takes `allowanceStartDate`/`allowanceEndDate`). A sale's
+  allowance has its cargo in (799 − 115.05 − 8.28 − 7.26 − 112.33 = 556.08); a return's leaves `merchantCargoDebt` out
+  (−725 + 104.40 + 6.59 = −614.01, cargo debt 224.66 apart) and Pazarama takes it off an earlier payout than the
+  return's own day: 3 Dec 2026 paid 331.42 = 556.08 − 224.66 (one of two returns, transacted 6 Nov; the other, 20 Nov,
+  not yet). The Hakediş places each such debt on the first payout day at least 14 days after the return
+  (`PayoutBuilder.WithPazaramaCargoDebts`; the data only bounds the lag to 14-27 days).
 
 ## Time
 Turkey time without offset; finance dates sent in Turkey time with milliseconds.
