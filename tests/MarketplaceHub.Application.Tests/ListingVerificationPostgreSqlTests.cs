@@ -56,6 +56,10 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         var state = ListingVerificationState.Parse(await db.SyncCursors.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id && x.ResourceType == ListingVerificationPolicy.StateCursorResource).Select(x => x.OpaqueCursor).SingleAsync());
         Assert.Equal(1, state.CompletedRuns);
         Assert.NotNull(state.LastCompletedAt);
+        // A full scan: it settles the day and is the flow's completed coverage.
+        Assert.False(state.LastRunShort);
+        Assert.Equal(state.LastCompletedAt, state.LastFullCompletedAt);
+        Assert.Equal(state.LastCompletedAt, state.DayCompletedAt);
     }
 
     // Live 9 Nov 2026: SLR007VCD's seven Trendyol-linked colour cards had no listing profile (only products a product sync
@@ -245,6 +249,13 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Null((await Link(check, seed.Connection.Id, seed.Missed.Id)).HealthStatus);
         Assert.True(await check.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "VARIANT_LINK_SCAN_SHORT"));
         Assert.False(await check.IntegrationJobs.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.JobType == MarketplaceJobTypes.ListingLookup));
+        // A short scan is not the day's run (the scheduler queues another) and not a full completion for the health.
+        var state = ListingVerificationState.Parse(await check.SyncCursors.AsNoTracking().Where(x => x.ConnectionId == seed.Connection.Id && x.ResourceType == ListingVerificationPolicy.StateCursorResource).Select(x => x.OpaqueCursor).SingleAsync());
+        Assert.True(state.LastRunShort);
+        Assert.NotNull(state.LastCompletedAt);
+        Assert.Null(state.LastFullCompletedAt);
+        Assert.Null(state.DayCompletedAt);
+        Assert.Null(state.FullCompletedAt);
     }
 
     [PostgreSqlFact]

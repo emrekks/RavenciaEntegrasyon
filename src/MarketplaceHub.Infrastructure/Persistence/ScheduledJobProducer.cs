@@ -464,14 +464,15 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             ? DailyScheduleWindowPolicy.IsDue(now, latest, intervalSeconds, jitterSeconds)
             : latest is not { } last || last.AddSeconds(intervalSeconds + jitterSeconds) <= now;
 
-    // When the connection's last verification run completed (its state cursor), null before the first.
+    // When the connection's last verification run that settles the day completed (its state cursor; a short scan does
+    // not), null before the first.
     internal async Task<DateTimeOffset?> ListingVerifyCompletedAtAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var state = await db.SyncCursors.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == ListingVerificationPolicy.StateCursorResource)
             .Select(x => x.OpaqueCursor)
             .FirstOrDefaultAsync(cancellationToken);
-        return ListingVerificationState.Parse(state).LastCompletedAt;
+        return ListingVerificationState.Parse(state).DayCompletedAt;
     }
 
     // The verification runs queued for the connection in this cycle, and whether one of them ended blocked (a
