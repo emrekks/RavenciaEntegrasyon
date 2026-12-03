@@ -643,6 +643,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var lifecycleWaitsForPackages = ScheduledJobProducer.LifecycleFollowsOpenPackagesOnly(MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.OrderStatusSync))
             && policies.Any(x => x.ResourceType == "ORDER_LIFECYCLE" && x.Enabled)
             && !await ScheduledJobProducer.OpenPackagesExistAsync(db, tenantId, id, cancellationToken);
+        var retiredStockOn = policies.Any(x => x.Enabled && ScheduledJobProducer.IsRetiredStockPolicy(x.ResourceType));
         var rows = policies.Select(x =>
         {
             var cursorResourceType = MarketplaceSyncPolicyRules.CursorResourceType(x.ResourceType);
@@ -682,7 +683,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 cursorStalledAfter).ToString().ToUpperInvariant();
             var gap = MarketplaceSyncHealthPolicy.RecoveryGap(cursor?.LastModifiedWatermark, now, recoveryGapWarning, recoveryGapCritical);
             var requiresExternalWrites = MarketplaceSyncPolicyRules.RequiresExternalWrites(x.ResourceType);
-            var effectiveEnabled = x.Enabled && (!requiresExternalWrites || externalWritesEnabled);
+            // The stock retry row shows what the scheduler runs: on while a retired row stands in for it (StockRetryEnabled).
+            var enabled = x.ResourceType == ScheduledJobProducer.StockRetryPolicy ? ScheduledJobProducer.StockRetryEnabled(x.Enabled, x.UserDefined, retiredStockOn) : x.Enabled;
+            var effectiveEnabled = enabled && (!requiresExternalWrites || externalWritesEnabled);
             return new SyncPolicyView(x.Id, x.ResourceType, x.IntervalSeconds, x.OverlapSeconds, x.JitterSeconds, effectiveEnabled, x.Version, cursor?.LastSuccessAt, cursor?.LastModifiedWatermark, health, cursor?.LastAttemptAt, cursor?.ConsecutiveFailureCount ?? 0, cursor?.LastRequestCount ?? 0, cursor?.LastReceivedCount ?? 0, cursor?.LastChangedCount ?? 0, cursor?.LastInsertedCount ?? 0, cursor?.LastUpdatedCount ?? 0, cursor?.LastSkippedCount ?? 0, cursor?.LastFailedCount ?? 0, cursor?.LastRetryCount ?? 0, cursor?.LastRateLimitCount ?? 0, gap.Status, gap.Days, requiresExternalWrites, cursor?.LastDurationMs, connectionBacklog?.Count ?? 0, connectionBacklog?.OldestCreatedAt, manualReviewCount, deadJobCount24h, cursor?.LastCursorAdvancedAt, cursor?.CursorStagnantSince, cursorProgress, cadence);
         }).ToList();
         return ServiceResult<IReadOnlyList<SyncPolicyView>>.Ok(rows);
@@ -791,6 +794,9 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         var saved = command.ResetToDefault && defaults is { } reset ? reset : (command.IntervalSeconds, command.OverlapSeconds, command.JitterSeconds);
         var current = isNew ? defaults : (policy.IntervalSeconds, policy.OverlapSeconds, policy.JitterSeconds);
         policy.UserDefined = !command.ResetToDefault && ScheduledJobProducer.MarksUserDefined(!isNew && policy.UserDefined, current, saved);
+        // The stock retry row, once saved (also a switch or a reset), is the user's own: the retired rows no longer stand in
+        // for it (ScheduledJobProducer.StockRetryEnabled).
+        if (normalized == ScheduledJobProducer.StockRetryPolicy) policy.UserDefined = true;
         if (command.ResetToDefault) { policy.IdleBackoffEnabled = true; policy.IdleIntervalSeconds = null; }
         else
         {

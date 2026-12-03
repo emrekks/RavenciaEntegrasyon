@@ -204,6 +204,18 @@ public static class MarketplaceComparisonStatuses
     public static bool Open(string status) => status is Pending or Running;
 }
 
+// Why a comparison run was made (MarketplaceComparisonRun.Purpose): null is one the owner started by hand; the nightly
+// reconciliation's read and proof keep their own history (MarketplaceComparisonRetention).
+public static class MarketplaceComparisonPurposes
+{
+    public const string Manual = "MANUAL";
+    public const string NightlyRead = "NIGHTLY_READ";
+    public const string NightlyVerify = "NIGHTLY_VERIFY";
+
+    // The retention group of a stored purpose: null and anything unknown count as the owner's own.
+    public static string Group(string? purpose) => purpose is NightlyRead or NightlyVerify ? purpose : Manual;
+}
+
 public static class MarketplaceComparisonOutcomes
 {
     public const string Same = "SAME";

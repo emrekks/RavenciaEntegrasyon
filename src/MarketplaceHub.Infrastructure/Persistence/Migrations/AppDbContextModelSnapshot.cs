@@ -1959,6 +1959,135 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("file_assets", "ops");
                 });
 
+            modelBuilder.Entity("MarketplaceHub.Domain.FullStockReconcileLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DiffFields")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<decimal?>("MarketListAtRead")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("MarketSaleAtRead")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("MarketStockAtRead")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<Guid?>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("OutcomeNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<decimal?>("PanelListAtRead")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("PanelSaleAtRead")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("PanelStockAtRead")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<string>("PriceHeldReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<long?>("PriceVersionAtRead")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ProjectionVersionAtRead")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ReadOutcome")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SendErrorCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<Guid?>("SendJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SendResult")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<decimal?>("SentListPrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("SentQuantity")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("SentSalePrice")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("VerifyAttempt")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("VerifyList")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("VerifySale")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("VerifyStock")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RunId", "Outcome");
+
+                    b.HasIndex("TenantId", "ConnectionId", "VariantId", "CreatedAt")
+                        .IsDescending(false, false, false, true);
+
+                    b.ToTable("full_stock_reconcile_lines", "integration");
+                });
+
             modelBuilder.Entity("MarketplaceHub.Domain.FullStockReconcileRun", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1969,6 +2098,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer");
 
                     b.Property<int>("BatchSize")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ClosedCount")
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("CompletedAt")
@@ -1989,8 +2121,27 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("Cursor")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("DiffCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DiffPriceCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("DiffStockCount")
+                        .HasColumnType("integer");
+
                     b.Property<string>("ExcludedJson")
                         .HasColumnType("text");
+
+                    b.Property<string>("FallbackReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int?>("HeldPriceDiffCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ListingsRead")
+                        .HasColumnType("integer");
 
                     b.Property<int>("MissingCount")
                         .HasColumnType("integer");
@@ -1998,8 +2149,24 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<string>("MissingJson")
                         .HasColumnType("text");
 
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("FULL");
+
                     b.Property<int>("NeverSentCount")
                         .HasColumnType("integer");
+
+                    b.Property<int?>("NotProvenCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("OpenDiffCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("OutcomeJson")
+                        .HasColumnType("text");
 
                     b.Property<bool>("PaceHalved")
                         .HasColumnType("boolean");
@@ -2013,6 +2180,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("PausedSeconds")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Phase")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("PhaseChangedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<int>("PlannedCount")
                         .HasColumnType("integer");
@@ -2041,6 +2215,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("ProcessedCount")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ReadComparisonRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("RecoveryRunId")
                         .HasColumnType("uuid");
 
@@ -2054,6 +2231,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("RequestedByUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<int?>("SameCount")
+                        .HasColumnType("integer");
 
                     b.Property<int>("SentCount")
                         .HasColumnType("integer");
@@ -2080,12 +2260,32 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("UnknownCount")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("UnreadableNotSendableCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("UnreadableSentCount")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("VerifyAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<Guid?>("VerifyComparisonRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("VerifyDueAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("WouldSendCount")
+                        .HasColumnType("integer");
 
                     b.Property<int>("ZeroCount")
                         .HasColumnType("integer");
@@ -2137,6 +2337,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("Minute")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Mode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasDefaultValue("FULL");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -2155,6 +2362,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("full_stock_reconcile_schedules", "integration", t =>
                         {
                             t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
+
+                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule_mode", "\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')");
                         });
                 });
 
@@ -4039,6 +4248,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("PassiveOffer")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("ReconcileRunId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("RequestedByUserId")
                         .HasColumnType("uuid");
 
@@ -4094,6 +4310,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasFilter("\"Status\" IN ('PENDING', 'RUNNING')");
 
                     b.HasIndex("TenantId", "ConnectionId", "CreatedAt");
+
+                    b.HasIndex("TenantId", "ConnectionId", "Purpose");
 
                     b.ToTable("marketplace_comparison_runs", "catalog");
                 });
@@ -8869,6 +9087,15 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("MarketplaceHub.Domain.FileAsset", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.FullStockReconcileLine", b =>
                 {
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()

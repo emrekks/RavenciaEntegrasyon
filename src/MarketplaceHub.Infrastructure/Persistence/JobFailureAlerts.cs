@@ -47,7 +47,7 @@ public static class JobFailureAlerts
         var stopped = await db.Database.SqlQuery<StoppedRow>($"""
             SELECT * FROM (
                 SELECT DISTINCT ON (job."TenantId", job."ConnectionId", job."JobType", coalesce(job."LastErrorCode", ''), raised.day)
-                       job."Id", job."TenantId", job."ConnectionId", job."JobType", job."Status", job."LastErrorCode", job."LastErrorSummary", job."CompletedAt"
+                       job."Id", job."TenantId", job."ConnectionId", job."JobType", job."Status", job."LastErrorCode", job."LastErrorSummary", job."CompletedAt", job."JobDedupKey"
                 FROM integration.jobs job
                 CROSS JOIN LATERAL (SELECT ((CASE WHEN job."Status" = 'BLOCKED' THEN job."CompletedAt" + {blockedFor} ELSE job."CompletedAt" END)
                     AT TIME ZONE 'Europe/Istanbul')::date AS day) raised
@@ -108,11 +108,11 @@ public static class JobFailureAlerts
             var platformCode = connection?.PlatformCode.ToUpperInvariant();
             var platformName = platformCode is null ? "Panel" : AttentionNoticePolicy.PlatformName(platformCode);
             var storeName = Clip(connection?.DisplayName, 160);
-            var message = JobFailureAlertPolicy.Message(kind, storeName, platformName, job.JobType, JobFailureAlertPolicy.Reason(job.LastErrorCode, job.LastErrorSummary));
+            var message = JobFailureAlertPolicy.Message(kind, storeName, platformName, job.JobType, JobFailureAlertPolicy.Reason(job.LastErrorCode, job.LastErrorSummary), job.JobDedupKey);
             var title = JobFailureAlertPolicy.Title(kind);
             var href = JobFailureAlertPolicy.Href(job.Id);
             var severity = JobFailureAlertPolicy.Severity(kind);
-            var jobName = JobFailureAlertPolicy.JobName(job.JobType);
+            var jobName = JobFailureAlertPolicy.JobName(job.JobType, job.JobDedupKey);
             // The bell's card (shared/notifications.ts AppNotification), so the bell and the center show it alike.
             string? payload = JsonSerializer.Serialize(new AlertCard(key, message, severity == PanelNotificationSeverities.Error ? "error" : "warning", utcNow, false, title, "İş Takibi", href,
                 JobFailureAlertPolicy.ActionLabel, platformCode, job.ConnectionId?.ToString("D"), storeName, new AlertSubject("job", job.Id.ToString("D"), jobName, href), key, true, "Otomatik", job.LastErrorCode), PayloadJson);
@@ -165,7 +165,7 @@ public static class JobFailureAlerts
             """, cancellationToken) > 0 && existing is null ? 1 : 0;
     }
 
-    private sealed record StoppedRow(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string Status, string? LastErrorCode, string? LastErrorSummary, DateTimeOffset CompletedAt);
+    private sealed record StoppedRow(Guid Id, Guid TenantId, Guid? ConnectionId, string JobType, string Status, string? LastErrorCode, string? LastErrorSummary, DateTimeOffset CompletedAt, string JobDedupKey);
 
     private static string? Clip(string? value, int maximum)
     {

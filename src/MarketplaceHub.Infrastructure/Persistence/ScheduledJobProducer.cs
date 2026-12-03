@@ -125,12 +125,17 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         // Jobs and policy timestamps of this pass are saved together below; nothing tracked by the
         // passes above may ride along.
         db.ChangeTracker.Clear();
-        var policies = (await (from policy in db.ConnectionSyncPolicies.AsNoTracking()
-                               join connection in db.PlatformConnections.AsNoTracking()
-                                   on new { policy.TenantId, Id = policy.ConnectionId } equals new { connection.TenantId, connection.Id }
-                               where policy.Enabled && policy.ResourceType != "PRODUCTS" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
-                                   && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11" || connection.PlatformCode == "PAZARAMA" || connection.PlatformCode == "PTTAVM")
-                               select new { Policy = policy, Connection = connection }).ToListAsync(cancellationToken))
+        // The stock retry row is read also while it is off: it runs while one of the retired stock rows is on (StockRetryEnabled).
+        var loadedPolicies = await (from policy in db.ConnectionSyncPolicies.AsNoTracking()
+                                    join connection in db.PlatformConnections.AsNoTracking()
+                                        on new { policy.TenantId, Id = policy.ConnectionId } equals new { connection.TenantId, connection.Id }
+                                    where (policy.Enabled || policy.ResourceType == StockRetryPolicy) && policy.ResourceType != "PRODUCTS" && (connection.Status == "ACTIVE" || connection.Status == "VERIFIED")
+                                        && (connection.PlatformCode == "TRENDYOL" || connection.PlatformCode == "SHOPIFY" || connection.PlatformCode == "HEPSIBURADA" || connection.PlatformCode == "N11" || connection.PlatformCode == "PAZARAMA" || connection.PlatformCode == "PTTAVM")
+                                    select new { Policy = policy, Connection = connection }).ToListAsync(cancellationToken);
+        var retiredStockOn = loadedPolicies.Where(row => row.Policy.Enabled && IsRetiredStockPolicy(row.Policy.ResourceType)).Select(row => row.Connection.Id).ToHashSet();
+        var policies = loadedPolicies
+            .Where(row => !IsRetiredStockPolicy(row.Policy.ResourceType)
+                && (row.Policy.ResourceType != StockRetryPolicy || StockRetryEnabled(row.Policy.Enabled, row.Policy.UserDefined, retiredStockOn.Contains(row.Connection.Id))))
             .Where(row => row.Connection.PlatformCode == "TRENDYOL" || row.Connection.PlatformCode == "SHOPIFY" && (IsShopifyReadPolicy(row.Policy.ResourceType) || IsStockReconcilePolicy(row.Policy.ResourceType)) || row.Connection.PlatformCode == "HEPSIBURADA" && SupportsHepsiburadaScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "N11" && SupportsN11ScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "PAZARAMA" && SupportsPazaramaScheduledPolicy(row.Policy.ResourceType) || row.Connection.PlatformCode == "PTTAVM" && SupportsPttAvmScheduledPolicy(row.Policy.ResourceType))
             // Keep the hot order stream ahead of lifecycle and reconciliation
             // scans. The query has no guaranteed row order, so an incidental
@@ -990,9 +995,9 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         // Trendyol's accounting records and Pazarama's order money movements (production stores only, see EnqueueDueAsync).
         // Every six hours since 4 Nov 2026: the payout view shows what is due, a day old was too stale.
         new("FINANCE", configuration.GetValue("MarketplaceSync:TrendyolFinance:IntervalSeconds", 21_600), 0, configuration.GetValue("MarketplaceSync:TrendyolFinance:JitterSeconds", 900)),
-        new("STOCK_RECONCILE_SHORT", configuration.GetValue("MarketplaceSync:StockReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:StockReconciliation:ShortJitterSeconds", 30)),
-        new("STOCK_RECONCILE_MEDIUM", configuration.GetValue("MarketplaceSync:StockReconciliation:MediumIntervalSeconds", 3600), 0, configuration.GetValue("MarketplaceSync:StockReconciliation:MediumJitterSeconds", 120)),
-        new("STOCK_RECONCILE_DAILY", configuration.GetValue("MarketplaceSync:StockReconciliation:DailyIntervalSeconds", 86_400), 0, configuration.GetValue("MarketplaceSync:StockReconciliation:DailyJitterSeconds", 900)),
+        // "Stok ve Fiyat Yeniden Deneme" (plan of 2 Dec 2026, §9): one stock retry row. The retired medium and daily rows get no
+        // default any more; rows already saved stay as they are (configuration is not data) and are not scheduled.
+        new(StockRetryPolicy, configuration.GetValue("MarketplaceSync:StockReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:StockReconciliation:ShortJitterSeconds", 30)),
         // The nightly link verification of every connection (03:00-06:00 Istanbul, ListingVerificationPolicy).
         new(ListingVerificationPolicy.ResourceType, ListingVerificationPolicy.DefaultIntervalSeconds, 0, configuration.GetValue("MarketplaceSync:ListingVerify:JitterSeconds", ListingVerificationPolicy.DefaultJitterSeconds)),
         new(MarketplaceExternalWritePolicies.Price, 0, 0, 0),
@@ -1183,6 +1188,19 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
     // price/stock writes are open, so a closed connection gets no reconcile job at all.
     internal static bool IsStockReconcilePolicy(string resourceType) => resourceType is "STOCK_RECONCILE_SHORT" or "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY";
 
+    // "Stok ve Fiyat Yeniden Deneme" (plan of 2 Dec 2026, §9.3): the short row is the one stock retry flow. The medium and
+    // daily rows ran the very same pass less often; they are retired: they queue nothing and cannot be started, but their
+    // saved rows are neither removed nor changed, so a revert brings the three flows back as they were.
+    internal const string StockRetryPolicy = "STOCK_RECONCILE_SHORT";
+
+    internal static bool IsRetiredStockPolicy(string resourceType) => resourceType is "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY";
+
+    // Whether the stock retry flow runs (§9.5): the short row as it is or, for a connection that kept only a retired row on,
+    // that row, so its retry is not lost (short || medium || daily). Once someone saves the retry row it is the user's own
+    // (every save of this row marks it UserDefined) and only its own value counts.
+    internal static bool StockRetryEnabled(bool retryEnabled, bool retryUserDefined, bool retiredRowOn) =>
+        retryEnabled || !retryUserDefined && retiredRowOn;
+
     private (string JobType, string DedupPrefix, string PayloadJson)? Definition(string resourceType, Guid connectionId, string platformCode) => resourceType switch
     {
         "ORDERS" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderSync), $"scheduled:orders:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, externalOrderId = (string?)null })),
@@ -1200,8 +1218,6 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         "RETURN_RECONCILE_MEDIUM" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-medium:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:MediumLookbackDays", 3, 1, 30) })),
         "RETURN_RECONCILE_DAILY" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-daily:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:DailyLookbackDays", 90, 1, 90) })),
         "STOCK_RECONCILE_SHORT" => (MarketplaceJobTypes.StockReconciliation, $"scheduled:stock-reconcile-short:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackHours = ConfigInt("MarketplaceSync:StockReconciliation:ShortLookbackHours", 1, 1, 24 * 7) })),
-        "STOCK_RECONCILE_MEDIUM" => (MarketplaceJobTypes.StockReconciliation, $"scheduled:stock-reconcile-medium:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackHours = ConfigInt("MarketplaceSync:StockReconciliation:MediumLookbackHours", 6, 1, 24 * 30) })),
-        "STOCK_RECONCILE_DAILY" => (MarketplaceJobTypes.StockReconciliation, $"scheduled:stock-reconcile-daily:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackHours = ConfigInt("MarketplaceSync:StockReconciliation:DailyLookbackHours", 720, 1, 24 * 90) })),
         "REFERENCE_DATA" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.ReferenceSync), $"scheduled:reference:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, resourceType = "CATEGORIES", parentExternalId = (string?)null })),
         "QUESTIONS" => (MarketplaceJobTypes.QuestionSync, $"scheduled:questions:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, kind = (string?)null })),
         "FINANCE" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.TrendyolFinanceSync, $"scheduled:finance:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),

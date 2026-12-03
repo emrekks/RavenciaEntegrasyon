@@ -143,7 +143,7 @@ internal sealed partial class PriceStockService(
             var jobComposer = new PriceInventoryComposer(db);
             var current = hepsiburadaStageManual
                 ? await jobComposer.BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
-                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed);
+                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
             // A scheduled full reconciliation batch checks its prices again at the moment it is sent: a price edited since the
             // round that would be a first-ever price or beyond the bound is held (PTT AVM: its product stays out).
             if (payload.GuardPrices && resend is not null && current.Succeeded && current.Value!.Lines.Count > 0)
@@ -167,7 +167,7 @@ internal sealed partial class PriceStockService(
                     jobComposer = new PriceInventoryComposer(db);
                     current = resend.Count == 0
                         ? ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Fiyatı onay bekleyen ürünler gönderilmedi.", 422)
-                        : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed);
+                        : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
                 }
             }
             await RecordListingPendingAsync(tenantId, connectionId, jobComposer.ListingPendingSkus, payload.VariantId is null && payload.ProductId is null && resend is null, cancellationToken);
@@ -199,7 +199,7 @@ internal sealed partial class PriceStockService(
                     payload = payload with { PttAvmPartialAllowed = [], PttAvmChecks = null };
                     // A lease an earlier attempt of this job took is given back: nothing of this request is checked now.
                     await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
-                    var whole = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed);
+                    var whole = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
                     if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                     draft = whole.Value!;
                 }
@@ -219,7 +219,7 @@ internal sealed partial class PriceStockService(
                 if (partialOnly is not null)
                 {
                     payload = payload with { PttAvmPartialAllowed = partialOnly };
-                    var rebuilt = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed);
+                    var rebuilt = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices);
                     if (!rebuilt.Succeeded)
                     {
                         await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
@@ -779,7 +779,7 @@ internal sealed partial class PriceStockService(
     // build left out are reported; the offers it carries are fine again, so their offer issues close.
     // resendVariantIds: a PTT AVM family sent whole again after a send of its changed variants alone was not proven
     // (PttAvmPartialVariantPolicy); the job is rebuilt as a resend of those variants with the product's other cards.
-    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null)
+    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false)
     {
         foreach (var invalid in draft.InvalidOffers)
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
@@ -799,7 +799,7 @@ internal sealed partial class PriceStockService(
         }
         var id = Guid.CreateVersion7();
         var jobPayload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null, variantId, Automatic: true, Trigger: trigger,
-            ResendVariantIds: resendVariantIds, ResendRideAlong: resendVariantIds is not null, PttAvmPartial: draft.PttAvmPartial, PttAvmPartialAllowed: pttAvmPartialAllowed));
+            ResendVariantIds: resendVariantIds, ResendRideAlong: resendVariantIds is not null, PttAvmPartial: draft.PttAvmPartial, PttAvmPartialAllowed: pttAvmPartialAllowed, HoldFirstPrices: holdFirstPrices));
         var writeDelay = await ExternalWriteDelaySecondsAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Stock, cancellationToken);
         Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, jobPayload, dedup, correlationId, now.AddSeconds(writeDelay)) { Id = id, Priority = JobPriorityPolicy.For(MarketplaceJobTypes.PriceInventorySync, userInitiated: true), MaxAttempts = 10, CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
@@ -845,8 +845,13 @@ internal sealed partial class PriceStockService(
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
         var composer = new PriceInventoryComposer(db);
-        var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, pttAvmPartialAllowed: []);
+        // "Stok ve Fiyat Yeniden Deneme" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
+        // held (its stock goes alone) and goes with the owner or the next panel event, never from this pass. PTT AVM holds none
+        // (owner, 3 Dec 2026: it takes no stock without its price; stock safety first). The catch-up pass sends PTT AVM
+        // products whole (no partial variant sends). The job carries the rule, so its SUBMIT rebuilds the same request.
+        var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, pttAvmPartialAllowed: [], holdFirstPrices: true);
         await RecordListingPendingAsync(tenantId, connectionId, composer.ListingPendingSkus, wholeConnection: true, cancellationToken);
+        await NotifyFirstPricesHeldAsync(tenantId, connectionId, composer.FirstPricesHeld, cancellationToken);
         if (!build.Succeeded)
         {
             var code = build.Error!.Code;
@@ -866,7 +871,18 @@ internal sealed partial class PriceStockService(
         // Review of 2 Dec 2026: the catch-up scan is a resend of what did not go; on PTT AVM it never carries a product
         // partially (its job says so, so the build at SUBMIT is the same whole one).
         var pttAvm = string.Equals(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), "PTTAVM", StringComparison.OrdinalIgnoreCase);
-        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken, pttAvmPartialAllowed: pttAvm ? [] : null);
+        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value, null, correlationId, PriceStockSendTriggers.Reconcile, cancellationToken, pttAvmPartialAllowed: pttAvm ? [] : null, holdFirstPrices: true);
+    }
+
+    // The prices the retry pass held are not silent: one bell notice per connection and unchanged held set, on the nightly
+    // run's channel and key family (FullStockReconcilePolicy.HeldSetKey), so the same set is never announced twice.
+    private async Task NotifyFirstPricesHeldAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> held, CancellationToken cancellationToken)
+    {
+        if (held.Count == 0) return;
+        var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
+        if (connection is null) return;
+        await FullStockReconcileRuns.NotifyAsync(db, tenantId, connectionId, connection, FullStockReconcilePolicy.HeldSetKey(connectionId, FullStockReconcilePolicy.FirstPriceKeyKind, held),
+            PanelNotificationSeverities.Warning, FullStockReconcilePolicy.FirstPriceTitle, FullStockReconcilePolicy.RetryFirstPriceMessage(connection.DisplayName, held.Count), timeProvider.GetUtcNow(), cancellationToken);
     }
 
     // Variants a send left out because Hepsiburada has not shown their listing yet: one open issue per connection names

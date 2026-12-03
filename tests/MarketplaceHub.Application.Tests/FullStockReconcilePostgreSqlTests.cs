@@ -13,7 +13,7 @@ namespace MarketplaceHub.Application.Tests;
 // a connection whatever its marks say, through the connection's stock reconciliation rounds and the normal
 // PRICE_INVENTORY_SYNC pipeline. The marketplace below is scripted; all codes and quantities are made up.
 [Collection("postgres-integration")]
-public sealed class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class FullStockReconcilePostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly DateTimeOffset Start = JobGolden.Start;
     private const string Model = "FSR001";

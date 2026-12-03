@@ -22,20 +22,22 @@ const hepsiburadaReadSyncPolicies = new Set([
   'SHIPMENT_WRITE',
   'RETURN_WRITE',
   'LISTING_VERIFY',
-  'STOCK_RECONCILE_SHORT',
-  'STOCK_RECONCILE_MEDIUM',
-  'STOCK_RECONCILE_DAILY'
+  'STOCK_RECONCILE_SHORT'
 ])
 
+// The medium and daily stock reconcile rows are retired (plan of 2 Dec 2026, §9.5): the short row is the one "Stok ve Fiyat
+// Yeniden Deneme" flow. Their saved rows stay on the server and are not shown.
+const retiredSyncPolicies = new Set(['STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY'])
+
 // N11 flows join phase by phase.
-const n11ReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_RECONCILE_SHORT', 'ORDER_RECONCILE_MEDIUM', 'ORDER_RECONCILE_DAILY', 'RETURNS', 'QUESTIONS', 'FINANCE', 'REFERENCE_DATA', 'STOCK_RECONCILE_SHORT', 'STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY', 'PRICE_WRITE', 'STOCK_WRITE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'LISTING_VERIFY'])
+const n11ReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_RECONCILE_SHORT', 'ORDER_RECONCILE_MEDIUM', 'ORDER_RECONCILE_DAILY', 'RETURNS', 'QUESTIONS', 'FINANCE', 'REFERENCE_DATA', 'STOCK_RECONCILE_SHORT', 'PRICE_WRITE', 'STOCK_WRITE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'LISTING_VERIFY'])
 
 // Pazarama: the order reads (new orders, history, open-order status scan); its write flows join with their phases.
-const pazaramaReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'REFERENCE_DATA', 'PRICE_WRITE', 'STOCK_WRITE', 'RETURNS', 'QUESTIONS', 'FINANCE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'LISTING_VERIFY', 'STOCK_RECONCILE_SHORT', 'STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY'])
+const pazaramaReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'REFERENCE_DATA', 'PRICE_WRITE', 'STOCK_WRITE', 'RETURNS', 'QUESTIONS', 'FINANCE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'LISTING_VERIFY', 'STOCK_RECONCILE_SHORT'])
 
 // PttAVM: the order reads (new orders, history, open-order status scan), the category tree and the returned lines; its write flows join with their phases.
 // MANUAL_WRITE is PttAVM's own "Manuel Dış Yazmalar" switch (panel-started price-stock and product sends).
-const pttAvmReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'REFERENCE_DATA', 'RETURNS', 'PRICE_WRITE', 'STOCK_WRITE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'MANUAL_WRITE', 'LISTING_VERIFY', 'STOCK_RECONCILE_SHORT', 'STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY'])
+const pttAvmReadSyncPolicies = new Set(['ORDERS', 'ORDER_RECOVERY', 'ORDER_LIFECYCLE', 'REFERENCE_DATA', 'RETURNS', 'PRICE_WRITE', 'STOCK_WRITE', 'SHIPMENT_WRITE', 'RETURN_WRITE', 'MANUAL_WRITE', 'LISTING_VERIFY', 'STOCK_RECONCILE_SHORT'])
 
 export function isOrderMarketplacePlatform(platformCode: string) {
   return orderMarketplacePlatformCodes.includes(normalizeMarketplacePlatformCode(platformCode) as typeof orderMarketplacePlatformCodes[number])
@@ -93,7 +95,7 @@ export function supportsSyncPolicyManagement(platformCode: string) {
 }
 
 export function supportsSyncPolicy(platformCode: string, resourceType: string) {
-  if (!supportsSyncPolicyManagement(platformCode)) return false
+  if (!supportsSyncPolicyManagement(platformCode) || retiredSyncPolicies.has(resourceType)) return false
   if (platformCode === 'N11') return n11ReadSyncPolicies.has(resourceType)
   if (platformCode === 'PAZARAMA') return pazaramaReadSyncPolicies.has(resourceType)
   if (platformCode === 'PTTAVM') return pttAvmReadSyncPolicies.has(resourceType)

@@ -7,6 +7,28 @@ namespace MarketplaceHub.Application;
 // by the connection's own schedule (Kapalı by default). It goes through the normal pipeline: each round of the
 // connection's stock reconciliation queues one PRICE_INVENTORY_SYNC batch of the run (same composer, limits, lanes, quota
 // and order-read guard), stock only (PTT AVM with the price it cannot take stock without). Zero-stock offers go first.
+// How a nightly run works (plan of 2 Dec 2026, §1 and §5): FULL sends every offer (as all runs do today); SHADOW reads and
+// compares first but still sends in full; DIFF sends only what the read found different. A schedule row names its
+// connection's mode; a run keeps the mode it started with. Only FULL is used so far.
+public static class FullStockReconcileModes
+{
+    public const string Full = "FULL";
+    public const string Shadow = "SHADOW";
+    public const string Diff = "DIFF";
+
+    public static readonly IReadOnlyList<string> All = [Full, Shadow, Diff];
+}
+
+// The phase of a SHADOW or DIFF run (FullStockReconcileRun.Phase; null for a FULL run).
+public static class FullStockReconcilePhases
+{
+    public const string Read = "READ";
+    public const string Send = "SEND";
+    public const string VerifyWait = "VERIFY_WAIT";
+    public const string Verify = "VERIFY";
+    public const string Done = "DONE";
+}
+
 public static class FullStockReconcilePolicy
 {
     public const string Running = "RUNNING";
@@ -166,6 +188,11 @@ public static class FullStockReconcilePolicy
     }
     public static string PttHeldMessage(string store, int variants) =>
         $"{store}: {Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi. Onaylamak için özeti görüp elle başlatın.";
+    // First-ever prices held by "Stok ve Fiyat Yeniden Deneme": one notice per unchanged held set (HeldSetKey with this kind).
+    public const string FirstPriceKeyKind = "first-price";
+    public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
+    public static string RetryFirstPriceMessage(string store, int count) =>
+        $"{store}: {Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor. Stok ve Fiyat Yeniden Deneme bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir; fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.";
     public static string FirstPriceHeldText(int count) => $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor.";
     public const string PriceGuardTitle = "Tam Stok ve Fiyat Uzlaştırma Onay Bekliyor";
     public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";

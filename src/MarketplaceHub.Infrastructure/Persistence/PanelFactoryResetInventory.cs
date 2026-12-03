@@ -156,7 +156,7 @@ public static class PanelFactoryResetInventory
         D("integration.job_acknowledgements", Jobs, "İşlem Takibi'nin \"Görüldü\" işaretleri; işleriyle gider"),
         D("integration.failure_acknowledgements", Jobs,"Entegrasyon Durumu'nun \"Görüldü\" işaretleri; işler gidince anlamları kalmaz"),
         D("integration.external_effect_records", Jobs), D("integration.reconciliation_runs", Jobs), D("integration.reconciliation_differences", Jobs),
-        D("integration.full_stock_reconcile_runs", Jobs, "tam stok uzlaştırma çalıştırmaları"),
+        D("integration.full_stock_reconcile_runs", Jobs, "tam stok uzlaştırma çalıştırmaları"), D("integration.full_stock_reconcile_lines", Jobs, "gece uzlaştırmasının fark ve kanıt satırları"),
         D("integration.sync_cursors", Jobs, "eşitleme imleçleri: yeniden çekim baştan başlar"),
         D("integration.outbox_events", Jobs, "değişiklik olayları (panellere ve önbelleğe giden iç olaylar)"),
         S("integration.connection_backoffs", Jobs, "bağlantıların bekleme süreleri (TenantId yok; bağlantı kimliğiyle)"),

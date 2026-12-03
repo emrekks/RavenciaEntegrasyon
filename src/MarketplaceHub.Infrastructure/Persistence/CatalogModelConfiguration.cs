@@ -384,7 +384,10 @@ internal static class CatalogModelConfiguration
             entity.ToTable("marketplace_comparison_runs", "catalog"); entity.HasKey(x => x.Id); entity.HasAlternateKey(x => new { x.TenantId, x.Id });
             entity.Property(x => x.Scope).HasMaxLength(16); entity.Property(x => x.Fields).HasMaxLength(512); entity.Property(x => x.ScopeModelIds).HasColumnType("text");
             entity.Property(x => x.Status).HasMaxLength(16); entity.Property(x => x.NextCursor).HasMaxLength(2048); entity.Property(x => x.Error).HasMaxLength(1000);
+            entity.Property(x => x.Purpose).HasMaxLength(16);
             entity.Property(x => x.Version).IsConcurrencyToken();
+            // A connection's runs of one purpose (the nightly read and proof beside the owner's own; the retention groups by it).
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.Purpose });
             // The runs of a connection, newest first (the screen's list, the "one at a time" check and the retention).
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.CreatedAt });
             // One open run per connection: a second start that slipped past the service's check fails here.

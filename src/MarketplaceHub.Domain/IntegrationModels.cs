@@ -173,10 +173,78 @@ public sealed class FullStockReconcileRun
     // Variants the composer legitimately left out at build or send time (its own reasons): never missing. Null: a run of
     // the version before this was tracked, whose skipped count also held failed batches.
     public string? ExcludedJson { get; set; }
+    // Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §5.1). Nothing uses these yet: every run
+    // is FULL (FullStockReconcileModes) and keeps the mode it started with to its end. Phase (null: a FULL run, or one from
+    // before) is READ, SEND, VERIFY_WAIT, VERIFY or DONE; the comparison runs it read and proved with; the counts of its
+    // read and proof (null: not computed); OutcomeJson: outcome code to count; WouldSendCount: what a DIFF run would send
+    // (SHADOW).
+    public string Mode { get; set; } = "FULL";
+    public string? Phase { get; set; }
+    public DateTimeOffset? PhaseChangedAt { get; set; }
+    public Guid? ReadComparisonRunId { get; set; }
+    public Guid? VerifyComparisonRunId { get; set; }
+    public int VerifyAttempts { get; set; }
+    public DateTimeOffset? VerifyDueAt { get; set; }
+    public string? FallbackReason { get; set; }
+    public int? ListingsRead { get; set; }
+    public int? SameCount { get; set; }
+    public int? DiffCount { get; set; }
+    public int? DiffStockCount { get; set; }
+    public int? DiffPriceCount { get; set; }
+    public int? UnreadableSentCount { get; set; }
+    public int? UnreadableNotSendableCount { get; set; }
+    public int? ClosedCount { get; set; }
+    public int? OpenDiffCount { get; set; }
+    public int? HeldPriceDiffCount { get; set; }
+    public int? NotProvenCount { get; set; }
+    public string? OutcomeJson { get; set; }
+    public int? WouldSendCount { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
     public long Version { get; set; } = 1;
+}
+
+// One line of a nightly run (plan of 2 Dec 2026, §5.4): a variant whose read found a difference or could not be read, with
+// what the read saw, what was sent and what the proof read found (Outcome, §4.3). Values are copied, so a purged comparison
+// leaves the line whole; linked to its run by RunId (no foreign key, as the runs' other records). Operational data, kept 30
+// days. Nothing writes it yet.
+public sealed class FullStockReconcileLine
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid RunId { get; set; }
+    public Guid ConnectionId { get; set; }
+    public Guid VariantId { get; set; }
+    public Guid? OfferId { get; set; }
+    // PTT AVM: the product code the line was sent under.
+    public string? Unit { get; set; }
+    // The fields that differ, wrapped in commas (",STOCK,SALE_PRICE,").
+    public string? DiffFields { get; set; }
+    public string? ReadOutcome { get; set; }
+    public decimal? PanelStockAtRead { get; set; }
+    public decimal? MarketStockAtRead { get; set; }
+    public decimal? PanelSaleAtRead { get; set; }
+    public decimal? MarketSaleAtRead { get; set; }
+    public decimal? PanelListAtRead { get; set; }
+    public decimal? MarketListAtRead { get; set; }
+    public long? ProjectionVersionAtRead { get; set; }
+    public long? PriceVersionAtRead { get; set; }
+    public Guid? SendJobId { get; set; }
+    public string? SendResult { get; set; }
+    public string? SendErrorCode { get; set; }
+    public decimal? SentQuantity { get; set; }
+    public decimal? SentSalePrice { get; set; }
+    public decimal? SentListPrice { get; set; }
+    public string? PriceHeldReason { get; set; }
+    public decimal? VerifyStock { get; set; }
+    public decimal? VerifySale { get; set; }
+    public decimal? VerifyList { get; set; }
+    public int? VerifyAttempt { get; set; }
+    public string? Outcome { get; set; }
+    public string? OutcomeNote { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 // The connection's "Tam Stok Uzlaştırma" schedule: OFF (no row is OFF too), DAILY or WEEKLY at Hour (Istanbul), on
@@ -194,6 +262,9 @@ public sealed class FullStockReconcileSchedule
     // Why the last due slot started nothing; null after a slot that started a run.
     public DateTimeOffset? LastSkippedAt { get; set; }
     public string? LastSkipReason { get; set; }
+    // How the nightly run of this connection works (FullStockReconcileModes: FULL, SHADOW, DIFF; plan of 2 Dec 2026, §5.2).
+    // Configuration, kept by a reset. Every row is FULL until the nightly diff phases switch a connection.
+    public string Mode { get; set; } = "FULL";
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;
 }

@@ -12,7 +12,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
   const connection = () => ({ id: 'c1', publicId: 'c1', platformCode: apiState.platformCode, environment: 'PRODUCTION', displayName: `${apiState.platformCode} Mağaza`, externalStoreId: '1234', status: 'ACTIVE', apiVersion: 'V1', lastTestedAt: '2026-10-28T10:00:00Z', lastSuccessAt: '2026-10-28T10:00:00Z', lastErrorCode: null, hasCredential: true, externalWritesEnabled: apiState.externalWritesEnabled, invoiceCreationEnabled: apiState.invoiceCreationEnabled, version: 3 })
   const policy = (resourceType: string, enabled: boolean, requiresExternalWrites = false) => ({ id: `p-${resourceType}`, resourceType, intervalSeconds: requiresExternalWrites ? 0 : 300, overlapSeconds: 0, jitterSeconds: 0, enabled, version: 1, lastSuccessAt: '2026-10-28T10:00:00Z', lastModifiedWatermark: null, healthStatus: requiresExternalWrites ? 'PERMISSION' : 'HEALTHY', requiresExternalWrites })
-  const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_DAILY', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true)]
+  const policies = () => [policy('ORDERS', true), policy('ORDER_RECONCILE_SHORT', true), policy('ORDER_RECONCILE_DAILY', true), policy('STOCK_RECONCILE_SHORT', true), policy('STOCK_RECONCILE_MEDIUM', true), policy('STOCK_RECONCILE_DAILY', true), policy('RETURN_RECONCILE_DAILY', true), policy('PRICE_WRITE', false, true), policy('STOCK_WRITE', false, true), policy('SHIPMENT_WRITE', true, true), policy('RETURN_WRITE', true, true), policy('MANUAL_WRITE', true, true)]
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
@@ -164,6 +164,16 @@ describe('integration settings parity', () => {
     await renderFor('TRENDYOL', '?ac=tam-uzlastirma')
     await openVeriEsitleme()
     expect(document.querySelector('.rr-modal.fsr-window')).not.toBeNull()
+  })
+
+  // Plan of 2 Dec 2026 (§9): one stock retry row, "Stok ve Fiyat Yeniden Deneme"; the retired medium and daily rows the
+  // server still lists are not shown.
+  it.each(marketplaces)('%s shows one stock retry row and hides the retired medium and daily rows', async platformCode => {
+    await renderFor(platformCode)
+    await openVeriEsitleme()
+    const text = container.textContent ?? ''
+    expect(text.split('Stok ve Fiyat Yeniden Deneme').length - 1).toBe(1)
+    for (const retired of ['Kısa Stok Uzlaştırması', 'Orta Stok Uzlaştırması', 'Günlük Stok Uzlaştırması', 'STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY']) expect(text).not.toContain(retired)
   })
 
   it('PTT AVM manual writes have their own switch, saved on the MANUAL_WRITE policy', async () => {

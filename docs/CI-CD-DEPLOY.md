@@ -201,6 +201,10 @@ Deploy önce migration'ı uygular, yeni API/Worker ancak sonra başlar (`fast-de
    (`ALTER COLUMN ... TYPE`) tabloyu ACCESS EXCLUSIVE altında baştan yazar: yeni sütun eklenip doldurulur (genişlet-daralt).
    Aynı migration'ın yarattığı tabloda düz `CreateIndex`/`AddForeignKey` serbesttir. Bilinçli istisna (birkaç satırlık
    tablo, yeniden yazmayan varchar genişletmesi): dosyaya `// migration-lock-ok: <neden>`.
+3. **Bastırılmış komutlar önce gelir**: EF, ilk `suppressTransaction: true` komutunda açık transaction'ı commit eder; ondan
+   önceki komutlar kalıcı olur, bastırılmış komut yarıda kalırsa yeniden çalıştırma var olan sütunda durur. Bu yüzden
+   `suppressTransaction` komutları transactional komutlardan sonra gelemez (`CustomerSearchName` sırası); bu kurala
+   `migration-lock-ok` istisna sağlamaz.
 
 `tests/ops/migration-guard.sh` bu kuralları 20261115000000 ve sonrası migration'larda denetler (Validate `ops` işi,
 `tests/ops/test-migration-guard.sh`); önceki migration'lar canlıda uygulanmış olduğundan denetlenmez.
