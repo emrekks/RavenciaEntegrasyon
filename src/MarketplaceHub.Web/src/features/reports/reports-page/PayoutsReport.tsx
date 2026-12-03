@@ -278,7 +278,7 @@ ${otherText}` : ''}` },
                   <span className="reports-payout-day-name"><b>Vadesi Geçmiş, Ödeme Bekleyen</b><small>Ödeme günü belli değil</small></span>
                   <strong>{formatTl(waiting.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
-                <ul className="reports-payout-rows">{waiting.map(row)}</ul>
+                <ul className="reports-payout-rows">{waiting.map(group => row(group))}</ul>
               </section>}
               {undated.length > 0 && <section className="reports-payout-day is-waiting" aria-label="Vade tarihi belli olmayan, ödeme bekleyen">
                 <header>
@@ -286,7 +286,7 @@ ${otherText}` : ''}` },
                   <span className="reports-payout-day-name"><b>Vade Tarihi Belli Değil</b><small>Pazaryeri ödeme tarihini bildirmedi</small></span>
                   <strong>{formatTl(undated.reduce((sum, group) => sum + group.amount, 0))}</strong>
                 </header>
-                <ul className="reports-payout-rows">{undated.map(row)}</ul>
+                <ul className="reports-payout-rows">{undated.map(group => row(group))}</ul>
               </section>}
             </div>}</TabSlidePanel>
         </>}
