@@ -4,7 +4,7 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-result-head > * { flex: none; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-result-head > .mpc-result-meta { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-result-head small { color: var(--rv-color-muted); font-size: 12px; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-result-head .mpc-result-title .mpc-status { flex: none; margin-left: 4px; height: 22px; padding: 0 8px; font-size: 12px; font-weight: 500; line-height: 1; border-radius: 7px; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-result-head .mpc-result-title .mpc-status { margin-left: 4px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-back { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 0; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; box-shadow: none; font-size: 13px; text-transform: none; cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-chips { display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; padding-right: 28px; scrollbar-width: none; -ms-overflow-style: none; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-chips::-webkit-scrollbar { display: none; }
