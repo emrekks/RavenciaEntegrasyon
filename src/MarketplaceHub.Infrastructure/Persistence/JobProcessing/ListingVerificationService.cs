@@ -247,13 +247,16 @@ internal sealed class ListingVerificationService(
             }
         }
         // A code already NOT_FOUND gets no price or stock (SkipsPush), so only a lookup can heal one the marketplace lists
-        // again: each is asked again at most once a night, after the new suspects and inside the same cap.
+        // again: each is asked again at most once a night, after the new suspects and inside the same cap. A twice-refused
+        // code (REJECTED) is left out of every bulk send and so cannot heal by an accepted one either: it is asked the same
+        // way (plan 2 Dec 2026, stage 2), and a listing the lookup finds heals it (MarkSeen) and closes its issue.
         var room = ListingVerificationPolicy.MaxLookupsPerRun - queued.Count;
         if (room > 0 && (healthy > 0 ? complete : state.Received > 0))
         {
             var askedBefore = now - ListingVerificationPolicy.NotFoundRelookupSpacing;
             var broken = await JudgeableVariantLinks(tenantId, connectionId)
-                .Where(x => x.HealthStatus == MarketplaceVariantLinkHealth.NotFound && (x.LastLookupAt == null || x.LastLookupAt < askedBefore)
+                .Where(x => (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected)
+                    && (x.LastLookupAt == null || x.LastLookupAt < askedBefore)
                     && (x.LastSeenAt == null || x.LastSeenAt < startedAt))
                 .OrderBy(x => x.LastLookupAt != null).ThenBy(x => x.LastLookupAt)
                 .Select(x => new { x.VariantId, x.ExternalId, x.ExternalSku, x.ExternalBarcode })
@@ -386,7 +389,10 @@ internal sealed class ListingVerificationService(
                     missing++;
                     // PTT AVM's "not held" must come on two separate nights: the first makes the code suspect only.
                     var secondNight = previousOutcome == MarketplaceListingLookupOutcome.NotFound && previousLookupAt is { } previous && now - previous >= ListingVerificationPolicy.NotFoundRelookupSpacing;
-                    if (!payload.ObserveOnly && link.HealthStatus != MarketplaceVariantLinkHealth.NotFound)
+                    // The nightly re-ask of a REJECTED code only heals: a "not held" answer leaves it as it was (it is already
+                    // counted as missing; a change of health would clear the owner's "Görüldü" and announce it again).
+                    var nightlyRejected = payload.Source == ListingLookupScanSource && link.HealthStatus == MarketplaceVariantLinkHealth.Rejected;
+                    if (!payload.ObserveOnly && link.HealthStatus != MarketplaceVariantLinkHealth.NotFound && !nightlyRejected)
                         breakTo = platform != "PTTAVM" || secondNight
                             ? MarketplaceVariantLinkHealth.NotFound
                             : link.HealthStatus is null or MarketplaceVariantLinkHealth.Unverified ? MarketplaceVariantLinkHealth.Suspect : null;

@@ -19,11 +19,38 @@ internal sealed class IssueRecorder(AppDbContext db)
             db.OperationalIssues.Add(new OperationalIssue { Id = Guid.CreateVersion7(), TenantId = tenantId, DedupeKey = key, Code = code, Summary = summary, Status = IssueStatus.Open, FirstSeenAt = now, LastSeenAt = now, OccurrenceCount = 1 });
             return;
         }
+        if (issue.Status == IssueStatus.Resolved) Reopen(issue, now);
         issue.Status = IssueStatus.Open;
         issue.Code = code;
         issue.Summary = summary;
         issue.LastSeenAt = now;
         issue.OccurrenceCount++;
+    }
+
+    // A resolved issue seen again is a regression (plan 2 Dec 2026, principle 4): it opens with the time it reopened, and
+    // the owner's "Görüldü" and the way it was closed go, so it counts again. An issue still open keeps its mark: the same
+    // ongoing problem seen once more is not a new one. ResolvedAt stays (when it was last resolved).
+    internal static void Reopen(OperationalIssue issue, DateTimeOffset now)
+    {
+        issue.Status = IssueStatus.Open;
+        issue.ReopenedAt = now;
+        issue.ResolutionKind = null;
+        ClearAcknowledgement(issue);
+    }
+
+    internal static void ClearAcknowledgement(OperationalIssue issue)
+    {
+        issue.AcknowledgedAt = null;
+        issue.AcknowledgedByUserId = null;
+        issue.AcknowledgedByName = null;
+    }
+
+    // Closes the issue the way the caller names (AUTO by default: the condition cleared).
+    internal static void Close(OperationalIssue issue, DateTimeOffset now, string resolutionKind = OperationalIssueKinds.ResolvedAuto)
+    {
+        issue.Status = IssueStatus.Resolved;
+        issue.ResolvedAt = now;
+        issue.ResolutionKind = resolutionKind;
     }
 
     // Resolves the issue under its key when it is not resolved yet. The stamps are what each caller wrote before: the
@@ -34,6 +61,7 @@ internal sealed class IssueRecorder(AppDbContext db)
         var issue = await FindAsync(tenantId, key, cancellationToken);
         if (issue is null || issue.Status == IssueStatus.Resolved) return;
         issue.Status = IssueStatus.Resolved;
+        issue.ResolutionKind = OperationalIssueKinds.ResolvedAuto;
         if (stamps.HasFlag(IssueResolveStamps.ResolvedAt)) issue.ResolvedAt = now;
         if (stamps.HasFlag(IssueResolveStamps.LastSeenAt)) issue.LastSeenAt = now;
     }
@@ -44,8 +72,7 @@ internal sealed class IssueRecorder(AppDbContext db)
     {
         var issue = await FindAsync(tenantId, key, cancellationToken);
         if (issue is null || issue.Status == IssueStatus.Resolved || onlyIf?.Invoke(issue) == false) return false;
-        issue.Status = IssueStatus.Resolved;
-        issue.ResolvedAt = clock.GetUtcNow();
+        Close(issue, clock.GetUtcNow());
         return true;
     }
 

@@ -1417,9 +1417,22 @@ public sealed record PriceStockOfferNoProblemView(int Marked, int AlreadyClosed)
 public sealed record PriceStockFailedPushesView(IReadOnlyList<PriceStockPushFailureView> Items, int Page, int PageSize, int TotalCount);
 // One variant link the marketplace no longer holds (NOT_FOUND) or refused (REJECTED); product fields are null when the
 // variant or its card is gone.
-public sealed record PriceStockLostLinkView(Guid VariantId, Guid? ProductId, string? Sku, string? Barcode, string? ProductTitle, string? VariantLabel, string HealthStatus, DateTimeOffset? Since);
-// TotalCount is the monitor's NotFoundLinks or RejectedLinks (both when no health is asked).
-public sealed record PriceStockLostLinksView(IReadOnlyList<PriceStockLostLinkView> Items, int Page, int PageSize, int TotalCount);
+// AcknowledgedAt/AcknowledgedByName: the owner's "Görüldü" on the link (plan 2 Dec 2026, decision 3): the row stays listed
+// (faded) but leaves the monitor's numbers; it holds until the link breaks again. ExternalId/HealthReason: the code the
+// link holds and why it broke.
+public sealed record PriceStockLostLinkView(Guid VariantId, Guid? ProductId, string? Sku, string? Barcode, string? ProductTitle, string? VariantLabel, string HealthStatus, DateTimeOffset? Since,
+    string? ExternalId = null, string? HealthReason = null, DateTimeOffset? AcknowledgedAt = null, string? AcknowledgedByName = null);
+// TotalCount: every broken link of the asked health, seen or not (the window lists them all). UnseenCount: those not
+// marked "Görüldü", which is the monitor's NotFoundLinks or RejectedLinks (both when no health is asked).
+public sealed record PriceStockLostLinksView(IReadOnlyList<PriceStockLostLinkView> Items, int Page, int PageSize, int TotalCount, int UnseenCount = 0);
+// The lost-links window's row actions, over variants of one connection (at most PriceStockLostLinkActionLimit).
+public sealed record PriceStockLostLinksCommand(IReadOnlyList<Guid> VariantIds);
+// "Görüldü" / its "Geri Al": Changed rows marked or unmarked, Unchanged already so, NotBroken named variants whose link is
+// healthy or gone (nothing to mark).
+public sealed record PriceStockLostLinksAcknowledgeView(int Changed, int Unchanged, int NotBroken);
+// "Eşleştirmeyi Kaldır": Removed links (each with an audit record), NotBroken named variants whose link is healthy or
+// gone, which are left alone. Nothing is sent to the marketplace.
+public sealed record PriceStockLostLinksUnlinkView(int Removed, int NotBroken);
 
 public interface IPriceStockMonitorService
 {
@@ -1432,6 +1445,12 @@ public interface IPriceStockMonitorService
     Task<ServiceResult<PriceStockOfferNoProblemView>> MarkOffersNoProblemAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<PriceStockFailedPushesView>> FailedPushesAsync(Guid tenantId, Guid connectionId, string? kind, int page, int pageSize, CancellationToken cancellationToken);
     Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken);
+    // "Görüldü" (clear: its "Geri Al") on broken links of the connection: the link's LISTING_MISSING issue carries the mark;
+    // one audit record each. Panel records only. Idempotent.
+    Task<ServiceResult<PriceStockLostLinksAcknowledgeView>> AcknowledgeLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
+    // "Eşleştirmeyi Kaldır": removes the named broken (NOT_FOUND / REJECTED) links of the connection, as an empty code in
+    // the product editor does, with one audit record each, and closes their issues. Never automatic; nothing is sent.
+    Task<ServiceResult<PriceStockLostLinksUnlinkView>> UnlinkLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
     // "Tüm Otomatik Yazmaları Durdur": every connection's PRICE_WRITE and STOCK_WRITE off and every queued price/stock
     // job cancelled, in one save. Switching them on again takes a new baseline (decision B).
     Task<PriceStockEmergencyStopView> StopAllAutomaticWritesAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken);

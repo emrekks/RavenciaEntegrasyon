@@ -27,6 +27,9 @@ public static class ConnectionDataInventory
         "integration.sync_cursors", "integration.connection_backoffs", "integration.failure_acknowledgements",
         "integration.reference_snapshots", "integration.reference_items",
         "integration.marketplace_question_sync_states", "integration.marketplace_finance_sync_states",
+        // The problem records of the connection (Kind set, ConnectionId: sorun yaşam döngüsü, 2 Dec 2026). Older issue rows
+        // have no connection column value and are resolved by their key below the deletes instead.
+        "ops.operational_issues",
     ];
 
     public static readonly IReadOnlyList<string> Kept =

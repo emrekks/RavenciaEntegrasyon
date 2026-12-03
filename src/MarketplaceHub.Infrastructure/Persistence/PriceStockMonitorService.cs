@@ -53,13 +53,14 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         var offerIssues = await PriceInventoryOfferIssues.Open(db, tenantId, issuePrefix)
             .Select(x => new { x.DedupeKey, x.Code, x.Summary, x.LastSeenAt })
             .ToListAsync(cancellationToken);
-        var linkHealth = await BrokenLinks(db, tenantId, ids)
+        // Only the links nobody marked "Görüldü" count (owner, 2 Dec 2026); the window still lists the marked ones.
+        var linkHealth = await Unseen(db, BrokenLinks(db, tenantId, ids))
             .GroupBy(x => new { x.ConnectionId, x.HealthStatus })
             .Select(group => new { group.Key.ConnectionId, group.Key.HealthStatus, Count = group.Count() })
             .ToListAsync(cancellationToken);
         // Which panel products those broken links belong to (read only when there are any).
         var lostLinks = linkHealth.Count == 0 ? [] : await (
-                from link in db.MarketplaceVariantLinks.AsNoTracking()
+                from link in Unseen(db, db.MarketplaceVariantLinks.AsNoTracking())
                 join variant in db.ProductVariants.AsNoTracking() on link.VariantId equals variant.Id
                 join product in EffectiveCatalog.Products(db) on variant.ProductId equals product.Id
                 where link.TenantId == tenantId && variant.TenantId == tenantId && product.TenantId == tenantId && ids.Contains(link.ConnectionId)
@@ -118,6 +119,17 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
     private static IQueryable<MarketplaceVariantLink> BrokenLinks(AppDbContext db, Guid tenantId, Guid[] ids) =>
         db.MarketplaceVariantLinks.AsNoTracking()
             .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected));
+
+    // Stage 2 (plan 2 Dec 2026): a broken link leaves the counters while its LISTING_MISSING issue is open and marked
+    // "Görüldü" no earlier than the link last changed health (a link that broke again, or went from REJECTED to NOT_FOUND,
+    // counts again).
+    internal static IQueryable<MarketplaceVariantLink> Unseen(AppDbContext db, IQueryable<MarketplaceVariantLink> links)
+    {
+        var kind = OperationalIssueKinds.ListingMissing;
+        return links.Where(x => !db.OperationalIssues.Any(issue => issue.TenantId == x.TenantId && issue.ConnectionId == x.ConnectionId && issue.Kind == kind
+            && issue.Subject == x.VariantId.ToString() && issue.Status != IssueStatus.Resolved && issue.AcknowledgedAt != null
+            && (x.HealthChangedAt == null || issue.AcknowledgedAt >= x.HealthChangedAt)));
+    }
 
     private static ServiceResult<T> ConnectionNotFound<T>() => ServiceResult<T>.Fail("CONNECTION_NOT_FOUND", "Pazaryeri bağlantısı bulunamadı.", 404);
 
@@ -203,6 +215,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 : OfferIssueNoProblem.CurrentShape + OfferIssueNoProblem.Fingerprint(issue.Code, null, null, null);
             issue.Status = IssueStatus.Resolved;
             issue.ResolvedAt = now;
+            issue.ResolutionKind = OperationalIssueKinds.ResolvedUser;
             issue.Summary += OfferIssueNoProblem.Mark(fingerprint);
             db.AuditLogs.Add(new AuditLog
             {
@@ -252,16 +265,173 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockLostLinksView>();
         var query = BrokenLinks(db, tenantId, [connectionId]).Where(x => wanted == null || x.HealthStatus == wanted);
         var total = await query.CountAsync(cancellationToken);
+        var unseen = await Unseen(db, query).CountAsync(cancellationToken);
         var links = await query.OrderBy(x => x.HealthChangedAt).ThenBy(x => x.VariantId)
             .Skip((page - 1) * pageSize).Take(pageSize)
-            .Select(x => new { x.VariantId, x.HealthStatus, x.HealthChangedAt })
+            .Select(x => new { x.VariantId, x.HealthStatus, x.HealthChangedAt, x.ExternalId, x.HealthReason })
             .ToListAsync(cancellationToken);
         var variants = await VariantFactsAsync(tenantId, links.Select(x => x.VariantId).Distinct().ToArray(), cancellationToken);
+        var marks = await ListingIssuesAsync(tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
         return ServiceResult<PriceStockLostLinksView>.Ok(new(links.Select(link =>
         {
             variants.TryGetValue(link.VariantId, out var variant);
-            return new PriceStockLostLinkView(link.VariantId, variant?.ProductId, variant?.Sku, variant?.Barcode, variant?.Title, VariantLabel(variant?.OptionSignature), link.HealthStatus!, link.HealthChangedAt);
-        }).ToList(), page, pageSize, total));
+            // The same rule as Unseen: an open issue marked no earlier than the link's last health change.
+            var mark = marks.GetValueOrDefault(link.VariantId);
+            var seen = mark is { Status: not IssueStatus.Resolved, AcknowledgedAt: { } at } && (link.HealthChangedAt is null || at >= link.HealthChangedAt);
+            return new PriceStockLostLinkView(link.VariantId, variant?.ProductId, variant?.Sku, variant?.Barcode, variant?.Title, VariantLabel(variant?.OptionSignature), link.HealthStatus!, link.HealthChangedAt,
+                MarketplaceVariantLinkHealth.IsListingPlaceholder(link.ExternalId) ? null : link.ExternalId, link.HealthReason,
+                seen ? mark!.AcknowledgedAt : null, seen ? mark!.AcknowledgedByName : null);
+        }).ToList(), page, pageSize, total, unseen));
+    }
+
+    // The LISTING_MISSING issue of each named variant on the connection (tracked: the actions write them).
+    private async Task<Dictionary<Guid, OperationalIssue>> ListingIssuesAsync(Guid tenantId, Guid connectionId, Guid[] variantIds, CancellationToken cancellationToken)
+    {
+        if (variantIds.Length == 0) return [];
+        var keys = variantIds.Select(id => OperationalIssueKeys.Listing(connectionId, id)).ToArray();
+        var issues = await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey)).ToListAsync(cancellationToken);
+        return issues.Where(x => Guid.TryParse(x.Subject, out _)).GroupBy(x => Guid.Parse(x.Subject!)).ToDictionary(group => group.Key, group => group.First());
+    }
+
+    // At most one list page's worth of rows a request (the window acts on the rows it shows).
+    public const int LostLinkActionLimit = 500;
+
+    private static ServiceResult<T>? LostLinkSelectionError<T>(Guid[] ids) =>
+        ids.Length == 0 ? ServiceResult<T>.Fail("VARIANTS_REQUIRED", "En az bir varyant seçin.", 422)
+        : ids.Length > LostLinkActionLimit ? ServiceResult<T>.Fail("TOO_MANY_VARIANTS", $"Bir seferde en çok {LostLinkActionLimit} varyant seçilebilir.", 422)
+        : null;
+
+    // The named variants' links on the connection that are broken now (tracked).
+    private Task<List<MarketplaceVariantLink>> BrokenLinksOfAsync(Guid tenantId, Guid connectionId, Guid[] variantIds, CancellationToken cancellationToken) =>
+        db.MarketplaceVariantLinks
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && variantIds.Contains(x.VariantId)
+                && (x.HealthStatus == MarketplaceVariantLinkHealth.NotFound || x.HealthStatus == MarketplaceVariantLinkHealth.Rejected))
+            .ToListAsync(cancellationToken);
+
+    public const string LostLinkAcknowledgedAction = "LISTING_MISSING_ACKNOWLEDGED";
+    public const string LostLinkAcknowledgementClearedAction = "LISTING_MISSING_ACKNOWLEDGEMENT_CLEARED";
+    public const string LostLinkRemovedAction = "VARIANT_LINK_REMOVED";
+
+    // Stage 2 "Görüldü" (owner, 2 Dec 2026, decision 3): the broken link leaves the counters and stays listed (faded); the
+    // mark sits on the link's LISTING_MISSING issue (opened here when the issue sync has not yet) and holds until the link
+    // changes health again. Clear is its "Geri Al". One audit record per changed link; panel records only.
+    public async Task<ServiceResult<PriceStockLostLinksAcknowledgeView>> AcknowledgeLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    {
+        var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (LostLinkSelectionError<PriceStockLostLinksAcknowledgeView>(ids) is { } invalid) return invalid;
+        var connection = await db.PlatformConnections.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED" && MarketplacePlatforms.Contains(x.PlatformCode))
+            .Select(x => new { x.PlatformCode })
+            .SingleOrDefaultAsync(cancellationToken);
+        if (connection is null) return ConnectionNotFound<PriceStockLostLinksAcknowledgeView>();
+        var links = await BrokenLinksOfAsync(tenantId, connectionId, ids, cancellationToken);
+        var issues = await ListingIssuesAsync(tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        var userName = clear ? null : await db.Users.AsNoTracking().Where(user => user.Id == actorUserId).Select(user => user.DisplayName).SingleOrDefaultAsync(cancellationToken);
+        int changed = 0, unchanged = 0;
+        foreach (var link in links)
+        {
+            issues.TryGetValue(link.VariantId, out var issue);
+            var holds = issue is { Status: not IssueStatus.Resolved, AcknowledgedAt: { } at } && (link.HealthChangedAt is null || at >= link.HealthChangedAt);
+            if (clear ? !holds : holds) { unchanged++; continue; }
+            if (clear) IssueRecorder.ClearAcknowledgement(issue!);
+            else
+            {
+                if (issue is null)
+                {
+                    issue = OperationalIssueSync.NewListingIssue(tenantId, connectionId, link.VariantId, link.HealthStatus!,
+                        OperationalIssueSync.ListingSummary(connection.PlatformCode, link.HealthStatus!, link.HealthReason), link.HealthChangedAt ?? now);
+                    db.OperationalIssues.Add(issue);
+                }
+                else if (issue.Status == IssueStatus.Resolved)
+                {
+                    IssueRecorder.Reopen(issue, now);
+                    issue.OccurrenceCount++;
+                }
+                issue.AcknowledgedAt = now;
+                issue.AcknowledgedByUserId = actorUserId;
+                issue.AcknowledgedByName = userName;
+            }
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = actorUserId,
+                Action = clear ? LostLinkAcknowledgementClearedAction : LostLinkAcknowledgedAction,
+                TargetType = nameof(MarketplaceVariantLink),
+                TargetId = link.Id.ToString("D"),
+                Reason = clear
+                    ? $"Bulunamayan ilanın 'Görüldü' işareti kaldırıldı ({link.HealthStatus}, varyant {link.VariantId:D})."
+                    : $"Bulunamayan ilan 'Görüldü' olarak işaretlendi ({link.HealthStatus}, varyant {link.VariantId:D}); eşleştirme ve pazaryeri değişmedi.",
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
+            changed++;
+        }
+        if (changed > 0) await db.SaveChangesAsync(cancellationToken);
+        return ServiceResult<PriceStockLostLinksAcknowledgeView>.Ok(new(changed, unchanged, ids.Length - links.Count));
+    }
+
+    // Stage 2 "Eşleştirmeyi Kaldır" (owner, 2 Dec 2026): the owner's own action, never an automatic one. Only a broken link
+    // (NOT_FOUND / REJECTED) is removed, the way an empty code in the product editor removes one: the link and the
+    // marketplace values last known for it go (AppDbContext marks the offer unsent for the next send, as for an edited
+    // code). Its LISTING_MISSING issue closes as the owner's. One audit record per link with the code it held. Nothing is
+    // sent to the marketplace here; the product, its variants and offers stay.
+    public async Task<ServiceResult<PriceStockLostLinksUnlinkView>> UnlinkLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    {
+        var ids = (variantIds ?? []).Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (LostLinkSelectionError<PriceStockLostLinksUnlinkView>(ids) is { } invalid) return invalid;
+        if (!await MonitoredAsync(tenantId, connectionId, cancellationToken)) return ConnectionNotFound<PriceStockLostLinksUnlinkView>();
+        // The links are locked while they are judged and removed: a scan or lookup healing one meanwhile (an update that
+        // does not raise the row version) waits, and a link healed just before is no longer broken and stays.
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted, cancellationToken);
+        var notFound = MarketplaceVariantLinkHealth.NotFound;
+        var rejected = MarketplaceVariantLinkHealth.Rejected;
+        var links = await db.MarketplaceVariantLinks
+            .FromSqlInterpolated($"""
+                SELECT * FROM catalog.marketplace_variant_links
+                WHERE "TenantId" = {tenantId} AND "ConnectionId" = {connectionId} AND "VariantId" = ANY({ids}) AND "HealthStatus" IN ({notFound}, {rejected})
+                FOR UPDATE
+                """)
+            .ToListAsync(cancellationToken);
+        if (links.Count == 0) return ServiceResult<PriceStockLostLinksUnlinkView>.Ok(new(0, ids.Length));
+        var linkedIds = links.Select(x => x.VariantId).ToArray();
+        var issues = await ListingIssuesAsync(tenantId, connectionId, linkedIds, cancellationToken);
+        var knownValues = await db.MarketplaceKnownListingValues
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && linkedIds.Contains(x.VariantId))
+            .ToListAsync(cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        db.MarketplaceKnownListingValues.RemoveRange(knownValues);
+        foreach (var link in links)
+        {
+            db.MarketplaceVariantLinks.Remove(link);
+            if (issues.TryGetValue(link.VariantId, out var issue) && issue.Status != IssueStatus.Resolved)
+                IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
+            db.AuditLogs.Add(new AuditLog
+            {
+                TenantId = tenantId,
+                ActorUserId = actorUserId,
+                Action = LostLinkRemovedAction,
+                TargetType = nameof(MarketplaceVariantLink),
+                TargetId = link.Id.ToString("D"),
+                Reason = CatalogAttributeService.Short($"Bulunamayan ilanın eşleştirmesi kaldırıldı ({link.HealthStatus}, varyant {link.VariantId:D}, kod {link.ExternalId}"
+                    + (link.ExternalBarcode is null ? "" : $", barkod {link.ExternalBarcode}") + (link.ExternalSku is null ? "" : $", stok kodu {link.ExternalSku}")
+                    + "); pazaryerine bir şey gönderilmedi.", 512),
+                CorrelationId = correlationId,
+                CreatedAt = now
+            });
+        }
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
+            return ServiceResult<PriceStockLostLinksUnlinkView>.Fail("LOST_LINKS_CHANGED", "Eşleştirmeler bu sırada başka bir işlemde değişti; pencereyi yenileyip yeniden deneyin.", 409);
+        }
+        return ServiceResult<PriceStockLostLinksUnlinkView>.Ok(new(links.Count, ids.Length - links.Count));
     }
 
     internal const int LostListingProductLimit = 20;

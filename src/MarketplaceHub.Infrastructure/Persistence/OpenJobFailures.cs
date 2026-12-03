@@ -73,14 +73,16 @@ public static class OpenJobFailures
     public static readonly string[] ReplacedCodes =
         ["PRICE_INVENTORY_SUPERSEDED", "PRODUCT_UPDATE_SUPERSEDED", "PRODUCT_ARCHIVE_SUPERSEDED", "PRODUCT_APPROVAL_SUPERSEDED"];
 
-    public static IQueryable<IntegrationJob> Query(AppDbContext db, Guid tenantId, IReadOnlyCollection<JobStatus>? statuses = null) =>
-        Open(db, db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId), statuses);
+    public static IQueryable<IntegrationJob> Query(AppDbContext db, Guid tenantId, IReadOnlyCollection<JobStatus>? statuses = null, bool includeAcknowledged = false) =>
+        Open(db, db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId), statuses, includeAcknowledged);
 
     // Every tenant's open failures: the bell's pass and the job retention run for all tenants at once.
-    internal static IQueryable<IntegrationJob> QueryAllTenants(AppDbContext db, IReadOnlyCollection<JobStatus>? statuses = null) =>
-        Open(db, db.IntegrationJobs.AsNoTracking(), statuses);
+    internal static IQueryable<IntegrationJob> QueryAllTenants(AppDbContext db, IReadOnlyCollection<JobStatus>? statuses = null, bool includeAcknowledged = false) =>
+        Open(db, db.IntegrationJobs.AsNoTracking(), statuses, includeAcknowledged);
 
-    private static IQueryable<IntegrationJob> Open(AppDbContext db, IQueryable<IntegrationJob> jobs, IReadOnlyCollection<JobStatus>? statuses)
+    // includeAcknowledged: the issue sync reads the failures the owner marked too (a mark takes a problem off the counters,
+    // it does not close it).
+    private static IQueryable<IntegrationJob> Open(AppDbContext db, IQueryable<IntegrationJob> jobs, IReadOnlyCollection<JobStatus>? statuses, bool includeAcknowledged = false)
     {
         var wanted = (statuses ?? FailedStatuses).Intersect(FailedStatuses).ToArray();
         var settingCodes = SettingBlockCodes;
@@ -91,11 +93,13 @@ public static class OpenJobFailures
         // A scheduled read folded into one already running did nothing itself: no sign the flow works (as in the matrix).
         var coalesced = MarketplaceSyncExecutionLock.CoalescedCode;
         var retiredMarker = PriceInventoryOutboxPolicy.RetiredMarker;
-        return jobs
+        jobs = jobs
             .Where(x => wanted.Contains(x.Status))
             .Where(x => !(x.Status == JobStatus.Blocked && x.LastErrorCode != null && settingCodes.Contains(x.LastErrorCode)))
-            .Where(x => x.LastErrorCode == null || !replaced.Contains(x.LastErrorCode))
-            .Where(x => !db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)))
+            .Where(x => x.LastErrorCode == null || !replaced.Contains(x.LastErrorCode));
+        if (!includeAcknowledged)
+            jobs = jobs.Where(x => !db.IntegrationJobAcknowledgements.Any(mark => mark.JobId == x.Id && mark.AcknowledgedAt >= (x.CompletedAt ?? x.CreatedAt)));
+        return jobs
             .Where(x => !(recoverable.Contains(x.Status) && (
                 // Flow: the connection's stream ran successfully after the failure ended.
                 flow.Contains(x.JobType) && db.IntegrationJobs.Any(success => success.TenantId == x.TenantId && success.ConnectionId == x.ConnectionId && success.JobType == x.JobType
