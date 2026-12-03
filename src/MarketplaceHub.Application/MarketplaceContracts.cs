@@ -735,6 +735,15 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? PriceHeldVariantIds = null,
     // A scheduled full reconciliation batch: its prices are checked again against the confirmed ones when it is sent.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool GuardPrices = false,
+    // PTT AVM (2 Dec 2026): the products the request carries with only their changed variants, and the checks of them
+    // (what PTT AVM held before the send), PttAvmPartialVariantPolicy. Null on every other send.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PttAvmPartialProduct>? PttAvmPartial = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PttAvmPartialCheck>? PttAvmChecks = null,
+    // PTT AVM: the only products this request may carry partially; empty: every product whole (the catch-up scan, a request
+    // that fell back). Null: the composer decides by the connection's state.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? PttAvmPartialAllowed = null,
+    // PTT AVM: reads after the send that failed so far (they are tried again before the check's result is unknown).
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int PttAvmVerifyReads = 0,
     // The variants that check held at the send (FS-4): the run counts them held, never missing, skipped or excluded. PTT AVM
     // leaves their products out of the request; elsewhere they go with their stock alone.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? GuardHeldVariantIds = null);
