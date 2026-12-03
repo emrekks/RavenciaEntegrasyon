@@ -47,8 +47,8 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
             var (row, failed, reviews) = await MonitorAsync(tenantId, hb.Id, now);
             Assert.Equal((2, 1), (row.FailedPushes7d, row.ManualReviewPushes));
             Assert.Equal(unlogged.Id, row.LatestFailure!.JobId);
-            // The window lists newest first (CompletedAt, then Id): the unlogged send ended after X.
-            Assert.Equal([unlogged.Id, refusedX.Id], failed);
+            // The window lists the unseen newest first (CompletedAt, then Id; the unlogged send ended after X), then the seen one (owner, 3 Dec 2026).
+            Assert.Equal([unlogged.Id, refusedX.Id, seen.Id], failed);
             Assert.Equal(review.Id, Assert.Single(reviews));
 
             // X itself is taken by a later send: X drops; the unlogged send and the review stay.
@@ -57,7 +57,7 @@ public sealed class OpenJobFailuresPostgreSqlTests(PostgreSqlTenantIsolationFixt
             await LogAsync(Line(hb, takenX, variantX, PriceStockSendResults.Applied, takenX.CreatedAt));
             (row, failed, reviews) = await MonitorAsync(tenantId, hb.Id, now);
             Assert.Equal((1, 1), (row.FailedPushes7d, row.ManualReviewPushes));
-            Assert.Equal(unlogged.Id, Assert.Single(failed));
+            Assert.Equal([unlogged.Id, seen.Id], failed);
         }
         finally { await CleanupAsync(tenantId); }
     }
