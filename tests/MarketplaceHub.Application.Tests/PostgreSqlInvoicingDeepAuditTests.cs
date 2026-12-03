@@ -743,6 +743,47 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // Two "Tekrar Gönder" requests at the same moment queue one job: the second waits for the first and gets 409.
+    [PostgreSqlFact]
+    public async Task TwoConcurrentOwnerRetriesQueueOneJob()
+    {
+        var seed = NewSeed("retry-race", InvoiceStatus.MarketplaceFailed, "HEPSIBURADA");
+        seed.Invoice.LastErrorCode = InvoiceDeliveryRecoveryPolicy.DocumentMissingNotDeliveredErrorCode;
+        seed.Invoice.DeliveryRetryAttempts = InvoiceDeliveryAutoRetryPolicy.MaxAttempts;
+        var observation = NewDeliveryState(seed, "REVOKED");
+        observation.ExternalIdempotencyKey = $"{InvoiceDeliveryRecoveryPolicy.ObservationOnlyStateKeyPrefix}{seed.Invoice.Id:N}";
+        await SeedAsync(seed, db => db.MarketplaceDeliveryStates.Add(observation));
+        try
+        {
+            // A third session holds the invoice row while both requests start, so they read and write at the same time.
+            await using var holder = fixture.CreateContext();
+            await using var hold = await holder.Database.BeginTransactionAsync();
+            await holder.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM billing.invoices WHERE "Id" = {seed.Invoice.Id} FOR UPDATE""");
+            await using var first = fixture.CreateContext();
+            await using var second = fixture.CreateContext();
+            var requests = new[]
+            {
+                Task.Run(() => NewBillingService(first, OpenWrites).RetryDeliveryAsync(seed.Tenant.Id, seed.Invoice.Id, "race-a", "race-a", CancellationToken.None)),
+                Task.Run(() => NewBillingService(second, OpenWrites).RetryDeliveryAsync(seed.Tenant.Id, seed.Invoice.Id, "race-b", "race-b", CancellationToken.None))
+            };
+            await Task.Delay(TimeSpan.FromSeconds(1));
+            await hold.RollbackAsync();
+            var results = await Task.WhenAll(requests);
+
+            Assert.Single(results, result => result.Succeeded);
+            var refused = Assert.Single(results, result => !result.Succeeded);
+            Assert.Equal(InvoiceDeliveryAutoRetryPolicy.AlreadyRunningCode, refused.Error?.Code);
+            Assert.Equal(409, refused.Error?.Status);
+            await using var verification = fixture.CreateContext();
+            Assert.Equal(1, await verification.IntegrationJobs.CountAsync(job => job.TenantId == seed.Tenant.Id
+                && (job.JobType == InvoicingJobTypes.InvoiceDocumentFetch || job.JobType == InvoicingJobTypes.MarketplaceDelivery)));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // A delivery that may have reached the marketplace is never retried from here.
     [PostgreSqlFact]
     public async Task ADeliveryThatStartedIsNotRetriedByTheScan()
