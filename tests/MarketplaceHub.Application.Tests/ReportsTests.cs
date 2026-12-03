@@ -791,6 +791,69 @@ public sealed class PostgreSqlReportsTests(PostgreSqlTenantIsolationFixture fixt
         }
     }
 
+    // Trendyol writes the coming payout's id on its deductions (and a sale or two) before it lists the payout (live
+    // 3 Dec 2026): those records stand in that payout to come, in the summary and in its day's lines.
+    [PostgreSqlFact]
+    public async Task Records_stamped_with_a_payout_not_listed_yet_stand_in_that_payout_to_come()
+    {
+        var tenant = NewTenant("rep-payout-stamped");
+        var trendyol = NewConnection(tenant.Id, "TRENDYOL", "PRODUCTION");
+        var thursday = new DateOnly(2026, 10, 22);
+        MarketplaceFinanceTransaction Record(string id, string source, string category, decimal credit, decimal debt, decimal? revenue, DateOnly due, string? payout) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = trendyol.Id,
+            PlatformCode = "TRENDYOL",
+            Source = source,
+            ExternalId = id,
+            RequestedType = source == "SETTLEMENTS" ? "Sale" : "DeductionInvoices",
+            TransactionType = source == "SETTLEMENTS" ? "Satış" : "Kargo Fatura",
+            Category = category,
+            TransactionDate = PayoutBuilder.DayStart(due).AddHours(-3),
+            OrderNumber = source == "SETTLEMENTS" ? $"o-{id}" : null,
+            Credit = credit,
+            Debt = debt,
+            SellerRevenue = revenue,
+            PaymentOrderId = payout,
+            PaymentDate = PayoutBuilder.DayStart(due),
+            Country = "Türkiye",
+            Affiliate = "TRENDYOLTR",
+            RawJson = "{}",
+            FirstSeenAt = Now,
+            UpdatedAt = Now
+        };
+        var records = new[]
+        {
+            Record("s1", "SETTLEMENTS", MarketplaceFinanceCategories.Sale, 1000m, 0m, 800m, thursday, null),
+            Record("s2", "SETTLEMENTS", MarketplaceFinanceCategories.Sale, 125m, 0m, 100m, thursday.AddDays(1), "PO-NEXT"),
+            Record("k1", "OTHER_FINANCIALS", MarketplaceFinanceCategories.Cargo, 0m, 98.34m, null, thursday.AddDays(-1), "PO-NEXT")
+        };
+        try
+        {
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.Tenants.Add(tenant);
+                seed.PlatformConnections.Add(trendyol);
+                seed.MarketplaceFinanceTransactions.AddRange(records);
+                await seed.SaveChangesAsync();
+            }
+            await using var db = fixture.CreateContext();
+            var service = new PayoutsService(db, new FixedClock(Now));
+            var scope = new PayoutQuery([], null, false);
+            var view = (await service.SummaryAsync(tenant.Id, scope, CancellationToken.None)).Value!;
+            var group = Assert.Single(view.Upcoming, x => x.Day == thursday && x.Kind == "PAYOUT_DAY");
+            Assert.Equal((PayoutBuilder.TrGulf, 3, 801.66m), (group.Region, group.Records, group.LinesAmount ?? group.Amount));
+            var lines = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(trendyol.Id, null, thursday, PayoutBuilder.TrGulf, null, 0, "PAYOUT_DAY"), CancellationToken.None)).Value!;
+            Assert.Equal(["k1", "s1", "s2"], lines.Items.Select(x => x.ExternalId).Order(StringComparer.Ordinal));
+            Assert.All(lines.Items, x => Assert.Equal(PayoutBuilder.Expected, x.Status));
+        }
+        finally
+        {
+            await DeleteTenantAsync(tenant.Id);
+        }
+    }
+
     private async Task<ReportSalesView> ReportAsync(Guid tenantId, bool includeTest)
     {
         await using var db = fixture.CreateContext();

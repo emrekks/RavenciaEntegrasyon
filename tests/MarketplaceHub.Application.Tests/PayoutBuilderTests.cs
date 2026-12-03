@@ -472,7 +472,8 @@ public sealed class PayoutBuilderTests
         };
         var paid = Sale("s1", 100m, 80m, Today.AddDays(-7), payout: "P-1");
 
-        var read = PayoutBuilder.OpenOnADay(new[] { undated, paid }.AsQueryable()).ToList();
+        var listed = new[] { new MarketplacePayoutOrder { ConnectionId = Store, ExternalId = "P-1", PlatformCode = "PAZARAMA", RawJson = "{}" } }.AsQueryable();
+        var read = PayoutBuilder.OpenOnADay(new[] { undated, paid }.AsQueryable(), listed).ToList();
         var line = PayoutBuilder.Line(Assert.Single(read), Today);
 
         Assert.True(PayoutBuilder.Open(line));
