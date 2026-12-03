@@ -2017,7 +2017,18 @@ public sealed partial class InvoicingBillingService(
     // The manual "Tekrar Dene" runs the scheduler's retry at once and starts its count again: a missing document is
     // fetched from E-Faturam (the delivery follows it), a stored one is delivered under the usual gates. The delivery job's
     // state machine still refuses a second write to a package that was STARTED, SUBMITTED or CONFIRMED.
+    // Two requests at once run one after the other: the invoice row stays locked from the "no job running" check until
+    // the job is queued, so the second one sees the first one's job and gets 409 instead of queueing another.
     public async Task<ServiceResult<Guid>> RetryDeliveryAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
+    {
+        await using var transaction = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        await db.Database.ExecuteSqlInterpolatedAsync($"""SELECT 1 FROM billing.invoices WHERE "TenantId" = {tenantId} AND "Id" = {id} FOR UPDATE""", cancellationToken);
+        var result = await RetryDeliveryLockedAsync(tenantId, id, idempotencyKey, correlationId, cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    private async Task<ServiceResult<Guid>> RetryDeliveryLockedAsync(Guid tenantId, Guid id, string idempotencyKey, string correlationId, CancellationToken cancellationToken)
     {
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken); if (invoice is null) return NotFound<Guid>();
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken)) return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtları pazaryeri fatura aktarımına gönderilemez.", 422);
