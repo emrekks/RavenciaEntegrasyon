@@ -298,7 +298,7 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
           onClick={event => { if (!touch() || !item.tip) return; const cell = event.currentTarget.parentElement; if (!cell || !(event.target instanceof Element) || !event.target.closest('.reports-qmark')) return; if (open?.key === item.key) hide(); else show(item.key, cell) }}
           // With a "?" mark the tip belongs to the label: it closes as the pointer leaves it, not only the card.
           onMouseLeave={marks && !item.split?.length ? hide : undefined}
-          onFocus={item.tip ? event => { if (!touch() && event.currentTarget.parentElement) show(item.key, event.currentTarget.parentElement) } : undefined} onBlur={() => { if (!touch()) hide() }}>{item.label}{marks && item.tip && <TipMark />}</button>
+          onFocus={item.tip ? event => { if (!touch() && event.currentTarget.parentElement) show(item.key, event.currentTarget.parentElement) } : undefined} onBlur={() => { if (!touch()) hide() }}><span className="reports-kpi-text">{item.label}</span>{marks && item.tip && <TipMark />}</button>
         <strong>{hasSource === false ? noValue : item.text ?? (item.value === null ? noValue : <Figure value={item.value} format={format} shown={shown} />)}</strong>
         {/* The previous period's figure opens under the change chip on a tap, instead of always taking a line. */}
         {compares && <span className="reports-kpi-change">{item.delta !== undefined && (previousNote(item) ? <button type="button" className="reports-kpi-delta-toggle" aria-expanded={peek === item.key} onClick={() => setPeek(peek === item.key ? null : item.key)}><Delta delta={item.delta} invert={item.invert} /></button> : <Delta delta={item.delta} invert={item.invert} />)}</span>}
