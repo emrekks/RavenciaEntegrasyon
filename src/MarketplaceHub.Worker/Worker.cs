@@ -154,6 +154,7 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         if (schedulerEnabled) loops.Add(RunPolicyMaintenanceAsync(stoppingToken));
         if (schedulerEnabled && configuration.GetValue("Worker:JobRetention:Enabled", true)) loops.Add(RunJobRetentionAsync(stoppingToken));
         if (schedulerEnabled && configuration.GetValue("Worker:IssueRetention:Enabled", true)) loops.Add(RunIssueRetentionAsync(stoppingToken));
+        if (schedulerEnabled && configuration.GetValue("Worker:IssueSync:Enabled", true)) loops.Add(RunIssueSyncAsync(stoppingToken));
         if (schedulerEnabled) loops.Add(RunWebhookUpkeepAsync(stoppingToken));
         if (schedulerEnabled) loops.Add(RunLaneWaitAlertsAsync(stoppingToken));
         if (schedulerEnabled) loops.Add(RunExternalEffectSweepAsync(stoppingToken));
@@ -1373,6 +1374,20 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             if (deleted > 0) logger.LogInformation("Issue retention deleted {Count} resolved operational issue(s) not seen for {Days} days", deleted, resolvedRetention.TotalDays);
         }, exception => logger.LogError(exception, "Issue retention pass failed"), stoppingToken, "issue-retention");
     }
+
+    // Sorun yaşam döngüsü (plan 2 Dec 2026, stage 3): every five minutes the state-derived problem records (failed jobs,
+    // missing listings, failing syncs) follow the live state: opened, reopened, their "Görüldü" kept in step with the
+    // jobs' marks, closed when the condition cleared (OperationalIssueSync). Panel records only. Worker:IssueSync:Enabled
+    // false stops it (read at worker start).
+    private Task RunIssueSyncAsync(CancellationToken stoppingToken) =>
+        RunPeriodicAsync(TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(5), async token =>
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            var sync = scope.ServiceProvider.GetRequiredService<OperationalIssueSync>();
+            var result = await sync.RunAsync(token);
+            if (result.Opened + result.Reopened + result.Resolved > 0)
+                logger.LogInformation("Issue sync: {Opened} opened, {Reopened} reopened, {Resolved} resolved", result.Opened, result.Reopened, result.Resolved);
+        }, exception => logger.LogError(exception, "Issue sync pass failed"), stoppingToken, "issue-sync");
 
     // KATALOG-6: half an hour after start and then daily, every card is linked to its model again (a link that failed after
     // a save no longer waits for the next save of that model) and every model takes its cards' shared values

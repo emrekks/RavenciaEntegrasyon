@@ -34,7 +34,9 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
                 var resetLineId = await db.OrderLines.Where(x => x.TenantId == seed.Tenant.Id && x.OrderId == seed.ResetOrder.Id).Select(x => x.Id).SingleAsync();
                 resetShortfall = new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = $"stock-order-consumption:{resetLineId:N}", Code = "STOCK_ORDER_CONSUMPTION_BLOCKED", Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 };
                 otherShortfall = new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = $"stock-order-consumption:{Guid.CreateVersion7():N}", Code = "STOCK_ORDER_CONSUMPTION_BLOCKED", Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 };
-                db.OperationalIssues.AddRange(resetShortfall, otherShortfall, resetFinance, otherFinance, pendingPause, pendingResume);
+                // A problem record of each connection (Kind set): the reset deletes its own, the other connection keeps its.
+                OperationalIssue KindIssue(PlatformConnection connection) => new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = OperationalIssueKeys.Sync(connection.Id, "ORDERS"), Kind = OperationalIssueKinds.SyncFailing, ConnectionId = connection.Id, Subject = "ORDERS", Code = OperationalIssueKinds.SyncFailing, Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 3 };
+                db.OperationalIssues.AddRange(resetShortfall, otherShortfall, resetFinance, otherFinance, pendingPause, pendingResume, KindIssue(seed.Reset), KindIssue(seed.Other));
                 await db.SaveChangesAsync();
             }
             var removedBefore = await CountsAsync(ConnectionDataInventory.Removed, seed.Reset.Id);
@@ -149,7 +151,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
     // The tables the scenario puts a row of the reset store into (the others are checked for 0 rows all the same).
     private static readonly string[] SeededTables =
     [
-        "sales.orders", "sales.shipment_packages", "sales.return_claims", "sales.marketplace_invoice_reference_history", "sales.marketplace_questions",
+        "ops.operational_issues", "sales.orders", "sales.shipment_packages", "sales.return_claims", "sales.marketplace_invoice_reference_history", "sales.marketplace_questions",
         "sales.marketplace_finance_transactions", "sales.marketplace_cargo_invoice_items",
         "billing.marketplace_delivery_states", "billing.manual_order_invoice_documents", "billing.manual_order_invoice_delivery_states",
         "catalog.marketplace_product_links", "catalog.marketplace_variant_links", "catalog.marketplace_listing_states", "catalog.marketplace_known_listing_values", "catalog.external_identifier_aliases",

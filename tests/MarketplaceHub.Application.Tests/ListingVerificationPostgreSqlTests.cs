@@ -320,6 +320,49 @@ public sealed class ListingVerificationPostgreSqlTests(PostgreSqlTenantIsolation
         Assert.Equal(MarketplaceListingLookupOutcome.Found, healed.LastLookupOutcome);
     }
 
+    // Sorun yaşam döngüsü stage 2 (2 Dec 2026): a twice-refused code (REJECTED) gets no bulk send, so it cannot heal by an
+    // accepted one; the nightly lookup asks it like a NOT_FOUND code and heals it when the listing is there.
+    [PostgreSqlFact]
+    public async Task A_rejected_code_is_asked_again_each_night_and_heals_when_the_marketplace_lists_it()
+    {
+        var seed = await Seed("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Rejected).SetProperty(x => x.HealthChangedAt, DateTimeOffset.UtcNow.AddDays(-2)));
+        var port = new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001")], LookupAnswer = [Remote("Ürün", "869100000002")] };
+
+        Assert.True((await Verify(seed, port)).Succeeded);
+        Assert.True((await RunLookupJob(seed, port)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var healed = await Link(check, seed.Connection.Id, seed.Missed.Id);
+        Assert.Null(healed.HealthStatus);
+        Assert.Equal(MarketplaceListingLookupOutcome.Found, healed.LastLookupOutcome);
+    }
+
+    // The nightly re-ask only heals a REJECTED code: a "not held" answer leaves it REJECTED (no new notice, the owner's
+    // "Görüldü" stays), and only the answer is recorded.
+    [PostgreSqlFact]
+    public async Task A_rejected_code_the_nightly_lookup_does_not_find_stays_rejected()
+    {
+        var seed = await Seed("TRENDYOL");
+        var brokeAt = DateTimeOffset.UtcNow.AddDays(-2);
+        await using (var db = fixture.CreateContext())
+            await db.MarketplaceVariantLinks.Where(x => x.ConnectionId == seed.Connection.Id && x.VariantId == seed.Missed.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Rejected).SetProperty(x => x.HealthChangedAt, brokeAt));
+        var port = new ScriptedProductPort { Catalog = [Remote("Ürün", "869100000001")] };
+
+        Assert.True((await Verify(seed, port)).Succeeded);
+        Assert.True((await RunLookupJob(seed, port)).Succeeded);
+
+        await using var check = fixture.CreateContext();
+        var link = await Link(check, seed.Connection.Id, seed.Missed.Id);
+        Assert.Equal(MarketplaceVariantLinkHealth.Rejected, link.HealthStatus);
+        Assert.Equal(MarketplaceListingLookupOutcome.NotFound, link.LastLookupOutcome);
+        Assert.Equal(brokeAt.ToUnixTimeMilliseconds(), link.HealthChangedAt!.Value.ToUnixTimeMilliseconds());
+        Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == seed.Tenant.Id && x.Code == "LISTING_NOT_FOUND"));
+    }
+
     [PostgreSqlFact]
     public async Task A_ptt_avm_code_breaks_only_after_two_nights_of_not_held_answers()
     {

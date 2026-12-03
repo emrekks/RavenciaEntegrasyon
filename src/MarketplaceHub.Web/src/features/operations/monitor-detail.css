@@ -82,3 +82,17 @@
   .rr-layer.rr-layer .md-tbl tr:has(> td.md-pick) > td.md-num:nth-child(5)::before { content: "Panel Fiyatı"; }
   .rr-layer.rr-layer .md-tbl tr:has(> td.md-pick) > td.md-num:nth-child(6)::before { content: "Teklif Fiyatı"; }
 }
+/* "Görüldü" in the Sorun window (owner, 3 Dec 2026): the eye button of İşlem Takibi (JobAckControl) beside the row's
+   actions, the seen rows faded under a "Görülenler" line. The global button rule's 44 px floor is reset. */
+.rr-layer.rr-layer .md-modal :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; align-items: center; justify-content: center; gap: 4px; box-sizing: border-box; width: 24px; height: 24px; min-height: 0; margin: 0 8px 0 0; padding: 0; color: var(--rr-muted); background: transparent; border: 1px solid var(--rr-line); border-radius: 7px; box-shadow: none; vertical-align: middle; cursor: pointer; }
+.rr-layer.rr-layer .md-modal .jobs-ack-chip { background: var(--rv-color-surface-raised); }
+.rr-layer.rr-layer .md-modal :is(button.jobs-ack-mark, button.jobs-ack-chip):hover:not(:disabled) { color: var(--rv-color-primary-text); border-color: var(--rv-color-primary); }
+.rr-layer.rr-layer .md-modal :is(.jobs-ack-mark, .jobs-ack-chip):disabled { opacity: .55; cursor: default; }
+.rr-layer.rr-layer .md-tbl tr.md-seen > td:not(.md-act) { opacity: .6; }
+.rr-layer.rr-layer .md-tbl tr.md-group > td { padding: 6px 12px; color: var(--rr-muted); background: var(--rv-color-table-head); font-size: 12px; font-weight: 600; }
+@media (max-width: 760px) {
+  .rr-layer.rr-layer .md-tbl tr.md-group { padding: 4px 2px 0; background: none; border: 0; }
+  .rr-layer.rr-layer .md-tbl tr.md-group > td { padding: 0; background: none; }
+}
+/* The note after "Eşleştirmeyi Kaldır" with its "Geri Al". */
+.rr-layer.rr-layer .md-undo { margin: 0 0 12px; }

@@ -1,4 +1,6 @@
+using System.Globalization;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Jobs.Handlers;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -784,6 +786,131 @@ public sealed class PostgreSqlReportsTests(PostgreSqlTenantIsolationFixture fixt
             Assert.Equal(expected.Select(id => byId[id].TransactionDate), whole.Items.Select(line => byId[line.ExternalId].TransactionDate));
             var again = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(null, "PO-PAGES", null, null, null, 0), CancellationToken.None)).Value!;
             Assert.Equal(whole.Items.Select(line => line.ExternalId), again.Items.Select(line => line.ExternalId));
+        }
+        finally
+        {
+            await DeleteTenantAsync(tenant.Id);
+        }
+    }
+
+    // Trendyol writes the coming payout's id on its deductions (and a sale or two) before it lists the payout (live
+    // 3 Dec 2026): those records stand in that payout to come, in the summary and in its day's lines.
+    [PostgreSqlFact]
+    public async Task Records_stamped_with_a_payout_not_listed_yet_stand_in_that_payout_to_come()
+    {
+        var tenant = NewTenant("rep-payout-stamped");
+        var trendyol = NewConnection(tenant.Id, "TRENDYOL", "PRODUCTION");
+        var thursday = new DateOnly(2026, 10, 22);
+        MarketplaceFinanceTransaction Record(string id, string source, string category, decimal credit, decimal debt, decimal? revenue, DateOnly due, string? payout) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = trendyol.Id,
+            PlatformCode = "TRENDYOL",
+            Source = source,
+            ExternalId = id,
+            RequestedType = source == "SETTLEMENTS" ? "Sale" : "DeductionInvoices",
+            TransactionType = source == "SETTLEMENTS" ? "Satış" : "Kargo Fatura",
+            Category = category,
+            TransactionDate = PayoutBuilder.DayStart(due).AddHours(-3),
+            OrderNumber = source == "SETTLEMENTS" ? $"o-{id}" : null,
+            Credit = credit,
+            Debt = debt,
+            SellerRevenue = revenue,
+            PaymentOrderId = payout,
+            PaymentDate = PayoutBuilder.DayStart(due),
+            Country = "Türkiye",
+            Affiliate = "TRENDYOLTR",
+            RawJson = "{}",
+            FirstSeenAt = Now,
+            UpdatedAt = Now
+        };
+        var records = new[]
+        {
+            Record("s1", "SETTLEMENTS", MarketplaceFinanceCategories.Sale, 1000m, 0m, 800m, thursday, null),
+            Record("s2", "SETTLEMENTS", MarketplaceFinanceCategories.Sale, 125m, 0m, 100m, thursday.AddDays(1), "PO-NEXT"),
+            Record("k1", "OTHER_FINANCIALS", MarketplaceFinanceCategories.Cargo, 0m, 98.34m, null, thursday.AddDays(-1), "PO-NEXT")
+        };
+        try
+        {
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.Tenants.Add(tenant);
+                seed.PlatformConnections.Add(trendyol);
+                seed.MarketplaceFinanceTransactions.AddRange(records);
+                await seed.SaveChangesAsync();
+            }
+            await using var db = fixture.CreateContext();
+            var service = new PayoutsService(db, new FixedClock(Now));
+            var scope = new PayoutQuery([], null, false);
+            var view = (await service.SummaryAsync(tenant.Id, scope, CancellationToken.None)).Value!;
+            var group = Assert.Single(view.Upcoming, x => x.Day == thursday && x.Kind == "PAYOUT_DAY");
+            Assert.Equal((PayoutBuilder.TrGulf, 3, 801.66m), (group.Region, group.Records, group.LinesAmount ?? group.Amount));
+            var lines = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(trendyol.Id, null, thursday, PayoutBuilder.TrGulf, null, 0, "PAYOUT_DAY"), CancellationToken.None)).Value!;
+            Assert.Equal(["k1", "s1", "s2"], lines.Items.Select(x => x.ExternalId).Order(StringComparer.Ordinal));
+            Assert.All(lines.Items, x => Assert.Equal(PayoutBuilder.Expected, x.Status));
+        }
+        finally
+        {
+            await DeleteTenantAsync(tenant.Id);
+        }
+    }
+
+    // A Pazarama return's cargo debt, read only in the stored movement, comes off the payout day that takes it in the
+    // summary and in that day's lines (live 3 Dec 2026: 556.08 − 224.66 = 331.42, Pazarama's own figure); a search by the
+    // return's order finds it too.
+    [PostgreSqlFact]
+    public async Task A_pazarama_return_s_cargo_debt_comes_off_the_payout_day_that_takes_it()
+    {
+        var tenant = NewTenant("rep-payout-pz-cargo");
+        var pazarama = NewConnection(tenant.Id, "PAZARAMA", "PRODUCTION");
+        var now = new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero);
+        MarketplaceFinanceTransaction Agreement(string code, string status, DateOnly transaction, decimal amount, decimal allowance, decimal cargo, DateOnly transfer) => new()
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenant.Id,
+            ConnectionId = pazarama.Id,
+            PlatformCode = "PAZARAMA",
+            Source = PazaramaFinanceSyncJobHandler.Source,
+            ExternalId = code,
+            RequestedType = PazaramaFinanceSyncJobHandler.RequestedType,
+            TransactionType = status,
+            Category = amount < 0 ? MarketplaceFinanceCategories.Return : MarketplaceFinanceCategories.Sale,
+            TransactionDate = PayoutBuilder.DayStart(transaction),
+            OrderNumber = $"o-{code}",
+            Credit = Math.Max(0m, amount),
+            Debt = Math.Max(0m, -amount),
+            SellerRevenue = allowance,
+            PaymentDate = PayoutBuilder.DayStart(transfer),
+            RawJson = $"{{\"TransactionCode\":\"{code}\",\"CargoDebt\":{cargo.ToString(CultureInfo.InvariantCulture)}}}",
+            FirstSeenAt = now,
+            UpdatedAt = now
+        };
+        var records = new[]
+        {
+            Agreement("s1", "Hakediş Ödemesi Bekliyor", new(2026, 10, 19), 799m, 556.08m, 112.33m, new(2026, 12, 3)),
+            Agreement("r1", "İade", new(2026, 11, 6), -725m, -614.01m, 224.66m, new(2026, 12, 14))
+        };
+        try
+        {
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.Tenants.Add(tenant);
+                seed.PlatformConnections.Add(pazarama);
+                seed.MarketplaceFinanceTransactions.AddRange(records);
+                await seed.SaveChangesAsync();
+            }
+            await using var db = fixture.CreateContext();
+            var service = new PayoutsService(db, new FixedClock(now));
+            var scope = new PayoutQuery([], null, false);
+            var view = (await service.SummaryAsync(tenant.Id, scope, CancellationToken.None)).Value!;
+            var dec3 = new DateOnly(2026, 12, 3);
+            Assert.Equal((dec3, 331.42m, PayoutBuilder.Expected), (view.Next!.Day, view.Next.Amount, view.Next.Status));
+            Assert.Equal(556.08m - 614.01m - 224.66m, view.Expected);
+            var lines = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(pazarama.Id, null, dec3, PayoutBuilder.NoRegion, null, 0, "DUE_DAY"), CancellationToken.None)).Value!;
+            Assert.Equal((2, 331.42m), (lines.TotalCount, lines.Net));
+            var found = (await service.LinesAsync(tenant.Id, scope, new PayoutLinesQuery(null, null, null, null, "o-r1", 0), CancellationToken.None)).Value!;
+            Assert.Equal(["r1", "r1:KARGO"], found.Items.Select(x => x.ExternalId).Order(StringComparer.Ordinal));
         }
         finally
         {

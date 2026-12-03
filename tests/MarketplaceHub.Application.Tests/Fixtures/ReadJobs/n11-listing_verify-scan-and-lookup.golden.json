@@ -241,14 +241,24 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "LISTING_VERIFY_OBSERVE",
+          "ConnectionId": null,
           "DedupeKey": "listing-verify-observe:connection",
           "FirstSeenAt": "T+00:00:11",
           "Id": "id4",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:01:22",
           "OccurrenceCount": 3,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "N11 doğrulama taraması (gözlem 1/2): 2 ürün okundu, bağlı 2 koddan 1 tanesi görüldü; 1 kod şüpheli, 0 kod bulunamadı işaretlenecekti, 2 kod tekil sorguya alındı (1 tanesi bulunamadı kodun yeniden sorgusu). Tekil sorgu: 1 kod bulundu, 1 kod bulunamadı, 0 kod belirsiz kaldı. Bağların sağlık durumu değiştirilmedi; yalnız görülme ve sorgu zamanları kaydedildi.",
           "TenantId": "tenant"
         }

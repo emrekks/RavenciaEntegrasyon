@@ -97,7 +97,12 @@ internal sealed partial class OrderIngestionService
             }
         }
         if (conflictedOrderIds.Count > 0)
+        {
             mergedRemotes = mergedRemotes.Where(remote => !conflictedOrderIds.Contains(remote.ExternalOrderId)).ToList();
+            // A conflicted order the panel does not have is not lost silently: it is quarantined (OrderQuarantinePolicy).
+            await OrderQuarantine.NoteMissingAsync(db, tenantId, connectionId, platformCode,
+                conflictedOrderIds.Where(id => !string.IsNullOrWhiteSpace(id)).ToDictionary(id => id, _ => "ORDER_PACKAGE_ID_CONFLICT", StringComparer.Ordinal), cancellationToken);
+        }
         if (mergedRemotes.Count == 0) return;
         var batch = new OrderIngestionBatch();
         var externalIds = mergedRemotes.Select(x => x.ExternalOrderId).ToArray();
@@ -212,7 +217,7 @@ internal sealed partial class OrderIngestionService
         var keptWithUnreadableLines = remote.Packages.Any(package => package.UnreadableLineCount > 0);
         if ((!isTrendyol && remote.Lines.Count == 0 && !keptWithUnreadableLines) || remote.Packages.Count == 0 && !isHepsiburada)
         {
-            await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, cancellationToken);
+            await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_CONTRACT_INVALID", platformCode, cancellationToken);
             await RecordIssue(tenantId, $"order-contract:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_CONTRACT_INVALID", "Pazar yeri siparişinde satır veya paket verisi eksikti; eksik sipariş projeksiyonu uygulanmadı.", cancellationToken);
             if (saveChanges) await db.SaveChangesAsync(cancellationToken);
             return false;
@@ -222,7 +227,7 @@ internal sealed partial class OrderIngestionService
             remoteLineQuantities = new Dictionary<string, decimal>(StringComparer.Ordinal);
             if (remote.Lines.Count > 0 && !PackageIngestionSafety.TryGetOrderedQuantities(remote.Lines, out remoteLineQuantities))
             {
-                await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, cancellationToken);
+                await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", platformCode, cancellationToken);
                 await RecordIssue(tenantId, $"order-lines:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_LINE_QUANTITY_INVARIANT_REJECTED", "Sipariş satır kimliği veya miktarı geçersizdi; olayın hiçbir parçası uygulanmadı.", cancellationToken);
                 if (saveChanges) await db.SaveChangesAsync(cancellationToken);
                 return false;
@@ -249,7 +254,7 @@ internal sealed partial class OrderIngestionService
         var allocatedLineIds = detailedPackages.SelectMany(x => x.Allocations).Select(x => x.ExternalLineId).ToHashSet(StringComparer.Ordinal);
         if (remoteLineQuantities.Count > 0 && detailedPackages.Length > 0 && remoteLineQuantities.Keys.Any(lineId => !allocatedLineIds.Contains(lineId)))
         {
-            await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, cancellationToken);
+            await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "ORDER_LINE_COVERAGE_INVALID", platformCode, cancellationToken);
             await RecordIssue(tenantId, $"order-coverage:{connectionId}:{remote.ExternalOrderId}:{remote.LastModifiedAt.ToUnixTimeMilliseconds()}", "ORDER_LINE_COVERAGE_INVALID", "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.", cancellationToken);
             if (saveChanges) await db.SaveChangesAsync(cancellationToken);
             return false;
@@ -268,7 +273,7 @@ internal sealed partial class OrderIngestionService
             var rejectedEventId = remote.Packages.Count > 0
                 ? PackageIngestionSafety.EventId(remote.Packages[0].ExternalPackageId, remote.Packages[0].OccurredAt)
                 : remote.ExternalOrderId;
-            await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, cancellationToken);
+            await NoteRefusedOrderAsync(tenantId, connectionId, remote, isTrendyol, order is null, "PACKAGE_QUANTITY_INVARIANT_REJECTED", platformCode, cancellationToken);
             await RecordIssue(tenantId, $"package-quantity:{connectionId}:{rejectedEventId}", "PACKAGE_QUANTITY_INVARIANT_REJECTED", "Paket miktarları sipariş satırı bütünlüğünü sağlamadı; olayın hiçbir parçası uygulanmadı.", cancellationToken);
             if (saveChanges) await db.SaveChangesAsync(cancellationToken);
             return false;
@@ -852,12 +857,21 @@ internal sealed partial class OrderIngestionService
             await RecordIssue(tenantId, $"{issueKeyPrefix}:{connectionId}:{issue.Identity}:{issue.Code}", issue.Code, issue.Message, cancellationToken);
         NoteRefusedOrders(page.Issues);
         await UpsertOrders(tenantId, connectionId, page.Items, cancellationToken);
+        await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Issues, cancellationToken);
     }
 
     internal void NoteRefusedOrders(IReadOnlyList<AdapterPageIssue>? issues)
     {
         foreach (var issue in issues ?? [])
             if (!string.IsNullOrWhiteSpace(issue.RereadOrderId)) run.RereadOrderIds.Add(issue.RereadOrderId.Trim());
+    }
+
+    // Sipariş karantinası: after the page is stored, every order a refusal names that the panel still does not have keeps a
+    // row the owner sees (OrderQuarantinePolicy). A refusal without a readable number keeps only its issue.
+    internal async Task QuarantineRefusedOrdersAsync(Guid tenantId, Guid connectionId, IReadOnlyList<AdapterPageIssue>? issues, CancellationToken cancellationToken)
+    {
+        if (!(issues ?? []).Any(issue => !string.IsNullOrWhiteSpace(issue.RereadOrderId))) return;
+        await OrderQuarantine.NoteRefusedIssuesAsync(db, tenantId, connectionId, await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), issues, cancellationToken);
     }
 
     // The split parents of an order (O8): the packages that a package of this read, or one the order already stores,

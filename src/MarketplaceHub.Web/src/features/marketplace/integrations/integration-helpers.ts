@@ -40,7 +40,17 @@ export type PriceStockConnectionMonitor = {
   lastNotificationAt?: string | null
   /** The cadence the scheduled order read actually runs at; null when the order read is off. */
   orderReadIntervalSeconds?: number | null
+  /** Open problems the owner marked "Görüldü": in none of the counts above; the Sorun cell shows them calmly (absent from an older API). */
+  seenFailedPushes?: number
+  seenManualReviewPushes?: number
+  seenLinks?: number
+  /** Links the owner removed ("Eşleştirmeyi Kaldır"): never a problem; listed for "Eşleştirmeyi Geri Al". */
+  unlinkedLinks?: number
 }
+
+/** The open problems of a connection marked "Görüldü" (never counted, never coloured). */
+export const priceStockSeenProblems = (row: Pick<PriceStockConnectionMonitor, 'seenFailedPushes' | 'seenManualReviewPushes' | 'seenLinks'>) =>
+  (row.seenFailedPushes ?? 0) + (row.seenManualReviewPushes ?? 0) + (row.seenLinks ?? 0)
 
 /** One panel product whose linked codes the marketplace no longer holds (NOT_FOUND) or refused (REJECTED). */
 export type PriceStockLostListing = { productId: string; title: string; healthStatus: 'NOT_FOUND' | 'REJECTED' | string; variants: number; skus: string[]; since: string | null }

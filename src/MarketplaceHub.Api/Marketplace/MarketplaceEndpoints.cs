@@ -112,6 +112,50 @@ public static partial class MarketplaceEndpoints
             var request = NumberedPageRequest.From(page, pageSize);
             return Result(await service.LostLinksAsync(tenant.TenantId, connectionId, health, request.Page, request.PageSize, http.RequestAborted), Results.Ok);
         }).Produces<PriceStockLostLinksView>();
+        // Stage 2 of the problem lifecycle (owner, 2 Dec 2026): "Görüldü", its "Geri Al" and "Eşleştirmeyi Kaldır" on the
+        // lost-links rows (owner and administrators). Panel records only; nothing is sent to the marketplace.
+        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/acknowledge", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, IPriceStockMonitorService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.AcknowledgeLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, false, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksAcknowledgeView>().Idempotent("marks the named links seen; a repeat finds them marked and changes nothing");
+        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/acknowledge/clear", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, IPriceStockMonitorService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.AcknowledgeLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, true, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksAcknowledgeView>().Idempotent("clears the named links' marks; a repeat finds none and changes nothing");
+        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/unlink", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, IPriceStockMonitorService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.UnlinkLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("removes the named broken links; a repeat finds them removed and changes nothing");
+        api.MapPost("/price-stock-monitor/{connectionId:guid}/lost-links/unlink/undo", async (Guid connectionId, PriceStockLostLinksCommand command, HttpContext http, IPriceStockMonitorService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.RelinkLostLinksAsync(tenant.TenantId, connectionId, command.VariantIds, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<PriceStockLostLinksUnlinkView>().Idempotent("restores the named removed links; a repeat finds none removed and changes nothing");
+        // Stage 3: a connection's problem records (open or history) and the owner's "Görüldü" / "Çözüldü İşaretle".
+        api.MapGet("/connections/{connectionId:guid}/issues", async (Guid connectionId, HttpContext http, IOperationalIssueService service, string? state, int? page, int? pageSize) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var request = NumberedPageRequest.From(page, pageSize);
+            return Result(await service.ListAsync(tenant.TenantId, connectionId, state, request.Page, request.PageSize, http.RequestAborted), Results.Ok);
+        }).Produces<OperationalIssuesView>();
+        api.MapPost("/operational-issues/{issueId:guid}/acknowledge", async (Guid issueId, HttpContext http, IOperationalIssueService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.AcknowledgeAsync(tenant.TenantId, issueId, false, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<OperationalIssueView>().Idempotent("marks the issue seen; a repeat finds it marked");
+        api.MapPost("/operational-issues/{issueId:guid}/acknowledge/clear", async (Guid issueId, HttpContext http, IOperationalIssueService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.AcknowledgeAsync(tenant.TenantId, issueId, true, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<OperationalIssueView>().Idempotent("clears the issue's mark; a repeat finds none");
+        api.MapPost("/operational-issues/{issueId:guid}/resolve", async (Guid issueId, HttpContext http, IOperationalIssueService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            return Result(await service.ResolveAsync(tenant.TenantId, issueId, tenant.UserId, OperationCorrelation(http), http.RequestAborted), Results.Ok);
+        }).RequireGate(ApiGate.Elevated).Produces<OperationalIssueView>().Idempotent("closes the issue; a repeat finds it closed");
         api.MapGet("/api-health-signals/{connectionId:guid}/attempts", async (Guid connectionId, HttpContext http, IApiHealthSignalsService service, [Microsoft.AspNetCore.Mvc.FromQuery(Name = "class")] string? attemptClass, int? page, int? pageSize) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
@@ -154,10 +198,20 @@ public static partial class MarketplaceEndpoints
                 ? Results.Ok(InvoiceLinkVisibility.ForRole(await service.OrdersAsync(tenant.TenantId, PageSize(limit), PageNumber(page), after, OrderQuery(status, search, platform, platforms, listing, cargo, invoice, invoiceType, invoiceRegion, dateFrom, dateTo, sort, labelPrinted, cancelFrom, cancelTo, partialCancel, micro, resentNotShipped), http.RequestAborted), tenant.Role))
                 : Unauthorized(http)).Produces<PageResult<OrderListView>>();
         // Records that a shipping label of the order was printed, so every computer sees it.
+        // 409 LABEL_BLOCKED_BY_INVOICE while a micro-export (or unknown export) order's invoice must come first (SK-1).
         api.MapPost("/orders/{id:guid}/label-printed", async (Guid id, HttpContext http, IMarketplaceSalesService service) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var marked = await service.MarkLabelPrintedAsync(tenant.TenantId, id, http.RequestAborted);
+            if (!marked.Succeeded) return Problem(http, marked.Error!);
+            return marked.Value ? Results.NoContent() : Results.NotFound();
+        }).RequireGate(ApiGate.Working).Produces(StatusCodes.Status204NoContent).Idempotent("marks the order's label printed; a repeat marks it again");
+        // A bulk print's record (at most LabelsPrintedCommand.Maximum orders): one gate read for all; the orders held while
+        // their invoice must come first come back in Refused with their reason, the rest are marked.
+        api.MapPost("/orders/label-printed", async (LabelsPrintedCommand command, HttpContext http, IMarketplaceSalesService service) =>
             Tenant(http) is { } tenant
-                ? await service.MarkLabelPrintedAsync(tenant.TenantId, id, http.RequestAborted) ? Results.NoContent() : Results.NotFound()
-                : Unauthorized(http)).RequireGate(ApiGate.Working).Produces(StatusCodes.Status204NoContent).Idempotent("marks the order's label printed; a repeat marks it again");
+                ? EndpointHelpers.Result(http, await service.MarkLabelsPrintedAsync(tenant.TenantId, command, http.RequestAborted))
+                : Unauthorized(http)).RequireGate(ApiGate.Working).Produces<LabelsPrintedResult>().Idempotent("marks the orders' labels printed; a repeat marks them again");
         // Tab counters for the same filters as GET /orders (the status tab itself is ignored).
         api.MapGet("/orders/summary", async (HttpContext http, IMarketplaceSalesService service, string? search, string? platform, string? platforms, string? listing, string? cargo, string? invoice, string? invoiceType, string? invoiceRegion, DateTimeOffset? dateFrom, DateTimeOffset? dateTo, bool? labelPrinted, string? tabs, DateTimeOffset? cancelFrom, DateTimeOffset? cancelTo, bool? partialCancel, bool? micro, bool? resentNotShipped) =>
             Tenant(http) is { } tenant

@@ -24,14 +24,24 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "ORDER_LINE_VARIANT_UNMATCHED",
+          "ConnectionId": null,
           "DedupeKey": "order-line-variant-unmatched:connection:111111",
           "FirstSeenAt": "T+00:00:10",
           "Id": "id1",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:00:10",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Eşleşmeyen sipariş satırı: Trendyol siparişi 10654411111 içindeki 111111 kodlu ürün (Kuş ve Çiçek Desenli Tepsi - Yeşil / Altın Sarısı - 49 cm, 01SYM134, Tek Ebat) paneldeki hiçbir varyanta eşlenemedi; satır stoğu etkilemiyor. Bu kodla bir varyant oluşturun ya da pazaryeri ürününü bir varyanta eşleyin.",
           "TenantId": "tenant"
         }

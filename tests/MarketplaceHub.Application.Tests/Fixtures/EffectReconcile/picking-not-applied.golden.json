@@ -24,14 +24,24 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "EXTERNAL_EFFECT_NOT_APPLIED",
+          "ConnectionId": null,
           "DedupeKey": "external-effect:effect",
           "FirstSeenAt": "T+00:00:05",
           "Id": "id1",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:00:05",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Pazaryerine gönderilen işlem uygulanmamış görünüyor; panelden yeniden deneyebilirsiniz.",
           "TenantId": "tenant"
         }

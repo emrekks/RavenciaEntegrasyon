@@ -1,30 +1,25 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from 'react-router'
 import { hubApi, hubPoll } from '../../shared/api'
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { queryKeys } from '../../shared/api/query-keys'
-import { Pager } from '../../shared/components/Pager'
-import { copyText } from '../../shared/copy-text'
 import { formatDateTime } from '../../shared/format-date'
-import { formatMoney } from '../../shared/format-money'
 import { PanelSelect } from '../../shared/PanelSelect'
-import { RrError, RrLoading, RrModal } from '../../shared/ui/rr-components'
+import { RrLoading, RrModal } from '../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../elevated-role'
-import { hasInvoiceFailureReason, invoiceFailureReason } from '../invoicing/invoice-failure-reasons'
-import { jobStatusLabel } from '../../shared/job-status-labels'
 import { jobTitle } from './job-presentation'
+import { Body, ErrorCell, Identity, OpenJob, PAGE_SIZE, PagedFoot, Product, money, openProduct, qs, useClampPage, useDebounced } from './monitor-detail-parts'
 import './monitor-detail.css'
+// The failed-push and lost-link tabs (with "Görüldü", "Eşleştirmeyi Kaldır" and its undo) load when one opens.
+const FailedPushesTab = lazy(() => import('./MonitorProblemTabs').then(module => ({ default: module.FailedPushesTab })))
+const LostLinksTab = lazy(() => import('./MonitorProblemTabs').then(module => ({ default: module.LostLinksTab })))
 
 // Read-only detail lists behind the cells of API Sağlık: the Sorun cell of Entegrasyon Durumu (offers not sent, failed and
 // review-waiting pushes, listings the marketplace lost) and the Hata Oranı / Hız Sınırı cells of API Sağlığı (the attempts
 // behind the numbers). Nothing here sends or retries anything; every figure comes from the stored data the cell counts.
-const PAGE_SIZE = 50
 
 type InvalidOffers = ApiAnswer<'getPriceStockMonitorByConnectionIdInvalidOffers'>
 type NoProblem = ApiAnswer<'postPriceStockMonitorByConnectionIdInvalidOffersNoProblem'>
-type FailedPushes = ApiAnswer<'getPriceStockMonitorByConnectionIdFailedPushes'>
-type LostLinks = ApiAnswer<'getPriceStockMonitorByConnectionIdLostLinks'>
 type Attempts = ApiAnswer<'getApiHealthSignalsByConnectionIdAttempts'>
 
 const REASONS: Record<string, string> = {
@@ -37,61 +32,6 @@ export const reasonText = (code: string) => REASONS[code] ?? code
 const SIDES: Record<string, string> = { marketplace: 'Pazaryeri tarafı', ours: 'Bizim taraf', rateLimited: 'Kota sınırı', workflowOther: 'İş akışı beklemesi / diğer' }
 export const sideText = (value: string) => SIDES[value] ?? value
 
-function qs(values: Record<string, string | number>) {
-  return Object.entries(values).filter(([, value]) => value !== '').map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`).join('&')
-}
-
-function useDebounced(value: string, delay = 300) {
-  const [debounced, setDebounced] = useState(value)
-  useEffect(() => { const timer = window.setTimeout(() => setDebounced(value), delay); return () => window.clearTimeout(timer) }, [value, delay])
-  return debounced
-}
-
-const money = (value: number | null | undefined, currency?: string | null) => value == null ? '—' : formatMoney(value, currency ?? 'TRY')
-
-function CopyCode({ value, label }: { value: string | null | undefined; label: string }) {
-  const [copied, setCopied] = useState(false)
-  if (!value) return <span className="md-code md-none">—</span>
-  return <button type="button" className="md-code" title={`${label} kopyala: ${value}`} onClick={() => { void copyText(value).then(done => { if (done) { setCopied(true); window.setTimeout(() => setCopied(false), 1200) } }) }}>{copied ? 'Kopyalandı' : value}</button>
-}
-
-// A failed attempt's error: a known code reads as its existing Turkish sentence, otherwise the stored sentence stays
-// as it came; the raw code is the small second line. An unknown code stays as it is.
-function ErrorCell({ code, summary }: { code?: string | null; summary?: string | null }) {
-  const text = hasInvoiceFailureReason(code) ? invoiceFailureReason(code!) : summary ?? null
-  return <span className="md-err"><span>{text ?? '—'}</span>{code && <small className="md-errcode">{code}</small>}</span>
-}
-
-function Identity({ barcode, sku }: { barcode?: string | null; sku?: string | null }) {
-  return <span className="md-ident"><CopyCode value={barcode} label="Barkod" />{sku && sku !== barcode ? <CopyCode value={sku} label="Stok kodu" /> : null}</span>
-}
-
-function Product({ title, variant }: { title?: string | null; variant?: string | null }) {
-  return <span className="md-prod"><b title={title ?? undefined}>{title || 'Ürün adı yok'}</b>{variant ? <small>{variant}</small> : null}</span>
-}
-
-// The product opens in a new tab (this window and the list stay where they are); a job opens its detail over the page.
-const openProduct = (productId?: string | null) => productId ? <Link className="rr-btn rr-link" to={`/products/${productId}`} target="_blank" rel="noopener noreferrer">Ürünü Aç</Link> : <span className="md-none">—</span>
-function OpenJob({ jobId, onOpenJob }: { jobId: string; onOpenJob?: (jobId: string) => void }) {
-  return onOpenJob ? <button type="button" className="rr-btn rr-link" onClick={() => onOpenJob(jobId)}>İşi Aç</button> : <Link className="rr-btn rr-link" to={`/jobs?ara=${encodeURIComponent(jobId)}`}>İşi Aç</Link>
-}
-
-// The list shrank under the person (a fix elsewhere, a refresh): a page past the last one is an empty page with no pager, so it goes back to the last real page.
-function useClampPage(data: { items: unknown[]; pageSize: number } | undefined, total: number | undefined, page: number, setPage: (page: number) => void) {
-  useEffect(() => { if (data && total != null && data.items.length === 0 && total > 0 && page > 1) setPage(Math.max(1, Math.ceil(total / data.pageSize))) }, [data, total, page, setPage])
-}
-
-function PagedFoot({ page, pageSize, total, onPage, shown }: { page: number; pageSize: number; total: number; onPage: (page: number) => void; shown: number }) {
-  const pages = Math.max(1, Math.ceil(total / pageSize))
-  return <div className="md-foot"><span className="rr-lead">{total.toLocaleString('tr-TR')} kayıttan {shown ? `${((page - 1) * pageSize + 1).toLocaleString('tr-TR')}–${((page - 1) * pageSize + shown).toLocaleString('tr-TR')}` : '0'} gösteriliyor</span>{pages > 1 ? <Pager page={page} totalPages={pages} onPageChange={onPage} /> : null}</div>
-}
-
-function Body({ query, empty, children }: { query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown }; empty: boolean; children: ReactNode }) {
-  if (query.isPending) return <RrLoading />
-  if (query.isError) return <RrError error={query.error} onRetry={() => void query.refetch()} />
-  if (empty) return <p className="rr-lead md-empty">Bu listede kayıt yok.</p>
-  return <>{children}</>
-}
 
 // "Sorun Yok" (owner, 24 Nov 2026): the owner and administrators hide an offer they accept as it is. Only the panel's record
 // closes; nothing goes to the marketplace and no price changes. It comes back once the offer's values change and the
@@ -142,71 +82,37 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
   </>
 }
 
-function FailedPushesTab({ connectionId, kind, onOpenJob }: { connectionId: string; kind: 'failed' | 'manual-review'; onOpenJob?: (jobId: string) => void }) {
-  const [page, setPage] = useState(1)
-  const query = useQuery({ queryKey: queryKeys.priceStockMonitor('failed-pushes', connectionId, kind, page), placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => hubPoll<FailedPushes>(`/price-stock-monitor/${connectionId}/failed-pushes?${qs({ kind, page, pageSize: PAGE_SIZE })}`, { signal }) })
-  const data = query.data
-  useClampPage(data, data?.totalCount, page, setPage)
-  return <Body query={query} empty={!data?.items.length}>{data && <>
-    <div className="md-wrap"><table className="md-tbl"><thead><tr><th>Zaman</th><th>Durum</th><th>Hata</th><th /></tr></thead><tbody>
-      {data.items.map(item => <tr key={item.jobId}>
-        <td className="md-nowrap">{item.at ? formatDateTime(item.at) : '—'}</td>
-        <td>{jobStatusLabel(item.status)}</td>
-        <td title={item.errorSummary ?? undefined}><ErrorCell code={item.errorCode} summary={item.errorSummary} /></td>
-        <td className="md-act"><OpenJob jobId={item.jobId} onOpenJob={onOpenJob} /></td></tr>)}
-    </tbody></table></div>
-    <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
-  </>}</Body>
-}
 
-function LostLinksTab({ connectionId, notFound, rejected }: { connectionId: string; notFound: number; rejected: number }) {
-  const [health, setHealth] = useState(notFound > 0 || rejected === 0 ? 'NOT_FOUND' : 'REJECTED'); const [page, setPage] = useState(1)
-  const query = useQuery({ queryKey: queryKeys.priceStockMonitor('lost-links', connectionId, health, page), placeholderData: keepPreviousData,
-    queryFn: ({ signal }) => hubPoll<LostLinks>(`/price-stock-monitor/${connectionId}/lost-links?${qs({ health, page, pageSize: PAGE_SIZE })}`, { signal }) })
-  const data = query.data
-  useClampPage(data, data?.totalCount, page, setPage)
-  return <>
-    <div className="md-filters"><label className="rr-fld"><small>Durum</small><PanelSelect ariaLabel="Durum" value={health} onChange={value => { setHealth(value); setPage(1) }} width={240}
-      options={[{ value: 'NOT_FOUND', label: `Bulunamadı (${notFound.toLocaleString('tr-TR')})` }, { value: 'REJECTED', label: `Reddedildi (${rejected.toLocaleString('tr-TR')})` }]} /></label></div>
-    <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap"><table className="md-tbl"><thead><tr><th>Barkod / Stok Kodu</th><th>Ürün</th><th>Durum</th><th>Tarihten Beri</th><th /></tr></thead><tbody>
-        {data.items.map(item => <tr key={item.variantId}>
-          <td><Identity barcode={item.barcode} sku={item.sku} /></td>
-          <td><Product title={item.productTitle} variant={item.variantLabel} /></td>
-          <td>{item.healthStatus === 'REJECTED' ? 'Reddedildi' : 'Bulunamadı'}</td>
-          <td className="md-nowrap">{item.since ? formatDateTime(item.since) : '—'}</td>
-          <td className="md-act">{openProduct(item.productId)}</td></tr>)}
-      </tbody></table></div>
-      <PagedFoot page={data.page} pageSize={data.pageSize} total={data.totalCount} shown={data.items.length} onPage={setPage} />
-    </>}</Body>
-  </>
-}
-
-export type ProblemCounts = { invalidOffers: number; failedPushes: number; manualReview: number; notFoundLinks: number; rejectedLinks: number }
+/** The Sorun cell's counts: the unseen ones (the cell's number) and, apart, the open ones marked "Görüldü". */
+export type ProblemCounts = { invalidOffers: number; failedPushes: number; manualReview: number; notFoundLinks: number; rejectedLinks: number; seenFailedPushes?: number; seenManualReview?: number; seenLinks?: number; unlinkedLinks?: number }
 export const problemTotal = (counts: ProblemCounts) => counts.invalidOffers + counts.failedPushes + counts.manualReview + counts.notFoundLinks + counts.rejectedLinks
 
 // The Sorun cell's window: the title count is the cell's number; a tab per kind of problem, each with its own count.
 export function PriceStockProblemDialog({ connectionId, displayName, counts, onClose, onOpenJob }: { connectionId: string; displayName: string; counts: ProblemCounts; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
   // A job opened from here opens over this window, which stays as it is underneath (page, search and scroll kept).
   const openJob = onOpenJob
+  // A tab per kind with open problems, seen ones included (they are listed under Görülenler); its number is the unseen ones.
   const tabs = [
-    { id: 'invalid', label: 'Gönderilemeyen Teklif', count: counts.invalidOffers },
-    { id: 'failed', label: 'Başarısız Gönderim', count: counts.failedPushes },
-    { id: 'review', label: 'İnceleme Bekleyen', count: counts.manualReview },
-    { id: 'lost', label: 'Kayıp Bağlantı', count: counts.notFoundLinks + counts.rejectedLinks }
-  ].filter(tab => tab.count > 0)
+    { id: 'invalid', label: 'Gönderilemeyen Teklif', count: counts.invalidOffers, seen: 0 },
+    { id: 'failed', label: 'Başarısız Gönderim', count: counts.failedPushes, seen: counts.seenFailedPushes ?? 0 },
+    { id: 'review', label: 'İnceleme Bekleyen', count: counts.manualReview, seen: counts.seenManualReview ?? 0 },
+    // Removed links are no problem: they keep the tab only while there is something to undo from it.
+    { id: 'lost', label: 'Kayıp Bağlantı', count: counts.notFoundLinks + counts.rejectedLinks, seen: (counts.seenLinks ?? 0) + (counts.unlinkedLinks ?? 0) }
+  ].filter(tab => tab.count + tab.seen > 0)
   const [active, setActive] = useState(tabs[0]?.id ?? 'invalid')
   const current = tabs.find(tab => tab.id === active) ?? tabs[0]
   const total = problemTotal(counts)
-  const title = `${tabs.length === 1 && current ? current.label.replace('Teklif', 'Teklifler') : 'Gönderim Sorunları'} · ${displayName} (${total.toLocaleString('tr-TR')})`
+  const seen = (counts.seenFailedPushes ?? 0) + (counts.seenManualReview ?? 0) + (counts.seenLinks ?? 0)
+  const title = `${tabs.length === 1 && current ? current.label.replace('Teklif', 'Teklifler') : 'Sorunlar'} · ${displayName} (${total.toLocaleString('tr-TR')}${seen ? ` · ${seen.toLocaleString('tr-TR')} görüldü` : ''})`
   return <RrModal crumb="API Sağlık" title={title} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
-    {tabs.length > 1 && <div className="md-tabs" role="tablist" aria-label="Sorun türü">{tabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={tab.id === current?.id} className={tab.id === current?.id ? 'md-on' : undefined} onClick={() => setActive(tab.id)}>{tab.label}<span className="rr-num">{tab.count.toLocaleString('tr-TR')}</span></button>)}</div>}
-    <p className="rr-lead md-lead">Yalnız okuma: buradan bir şey gönderilmez veya yeniden denenmez. Düzeltmek için ürüne gidin.{current?.id === 'invalid' ? ' "Sorun Yok" yalnız satırı gizler; teklifin değerleri değişip yine gönderilemezse satır geri gelir.' : ''}</p>
+    {tabs.length > 1 && <div className="md-tabs" role="tablist" aria-label="Sorun türü">{tabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={tab.id === current?.id} className={tab.id === current?.id ? 'md-on' : undefined} title={tab.seen ? `${tab.seen.toLocaleString('tr-TR')} görüldü` : undefined} onClick={() => setActive(tab.id)}>{tab.label}<span className="rr-num">{tab.count.toLocaleString('tr-TR')}</span></button>)}</div>}
+    <p className="rr-lead md-lead">Buradan pazaryerine bir şey gönderilmez veya yeniden denenmez. Göz simgesi (Görüldü) sorunu kapatmaz, yalnız sayaçlardan çıkarır; koşul düzelince sorun kendiliğinden kapanır, yeniden olursa yeniden sayılır.{current?.id === 'invalid' ? ' "Sorun Yok" yalnız satırı gizler; teklifin değerleri değişip yine gönderilemezse satır geri gelir.' : ''}{current?.id === 'lost' ? ' Eşleştirmeyi Kaldır pazaryerine bir şey göndermez, yalnız bu varyanta gönderimi durdurur; Kaldırılanlar listesinden geri alınır.' : ''}</p>
     {current?.id === 'invalid' && <InvalidOffersTab key="invalid" connectionId={connectionId} />}
+    <Suspense fallback={<RrLoading />}>
     {current?.id === 'failed' && <FailedPushesTab key="failed" connectionId={connectionId} kind="failed" onOpenJob={openJob} />}
     {current?.id === 'review' && <FailedPushesTab key="review" connectionId={connectionId} kind="manual-review" onOpenJob={openJob} />}
-    {current?.id === 'lost' && <LostLinksTab key="lost" connectionId={connectionId} notFound={counts.notFoundLinks} rejected={counts.rejectedLinks} />}
+    {current?.id === 'lost' && <LostLinksTab key="lost" connectionId={connectionId} unlinkedCount={counts.unlinkedLinks ?? 0} />}
+    </Suspense>
   </RrModal>
 }
 

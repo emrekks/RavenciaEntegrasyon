@@ -43,6 +43,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ProductChangeEntry> ProductChangeEntries => Set<ProductChangeEntry>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<OperationalIssue> OperationalIssues => Set<OperationalIssue>();
+    public DbSet<OrderQuarantineEntry> OrderQuarantine => Set<OrderQuarantineEntry>();
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
@@ -829,6 +830,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             // The job list pages a tenant's jobs newest first (CreatedAt DESC, Id DESC). Created CONCURRENTLY by
             // migration AddJobListAndAttemptIndexes.
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id }).IsDescending(false, true, true);
+            // A connection's later success of a job type (OpenJobFailures' flow recovery, the matrix, the issue sync).
+            // Created CONCURRENTLY by migration OperationalIssueLifecycleIndexes.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.JobType, x.CompletedAt }).HasFilter("\"Status\" = 'SUCCEEDED'").HasDatabaseName("IX_jobs_succeeded_flow");
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<JobAttempt>(entity =>
@@ -1011,10 +1015,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(x => x.CreatedAt);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
+        builder.Entity<OrderQuarantineEntry>(entity =>
+        {
+            entity.ToTable("order_quarantine", "sales"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.PlatformCode).HasMaxLength(32); entity.Property(x => x.ExternalOrderId).HasMaxLength(256);
+            entity.Property(x => x.ReasonCode).HasMaxLength(96); entity.Property(x => x.Status).HasMaxLength(24);
+            // One row per marketplace order (OrderQuarantine.NoteAsync upserts on it); the list reads a tenant's rows by state.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.ExternalOrderId }).IsUnique();
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.LastSeenAt });
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
         builder.Entity<OperationalIssue>(entity =>
         {
             entity.ToTable("operational_issues", "ops"); entity.HasKey(x => x.Id);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24); entity.HasIndex(x => new { x.TenantId, x.DedupeKey }).IsUnique();
+            entity.Property(x => x.Kind).HasMaxLength(32); entity.Property(x => x.Subject).HasMaxLength(256); entity.Property(x => x.ResolutionKind).HasMaxLength(16);
+            entity.Property(x => x.AcknowledgedByName).HasMaxLength(256);
+            // PostgreSQL's xmin as the concurrency token (no column of its own): the issue sync never overwrites an owner's
+            // "Görüldü" or close saved after it read the record (OperationalIssueSync), nor the owner one the sync saved.
+            entity.Property<uint>("xmin").IsRowVersion();
+            // A connection's problems by kind (the issue sync and the connection's issue list). Created CONCURRENTLY by migration OperationalIssueLifecycleIndexes.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.Kind, x.Status });
         });
         builder.Entity<FeatureFlag>(entity =>
         {

@@ -219,6 +219,49 @@ public sealed class OperationalIssue
     public int OccurrenceCount { get; set; }
     // When the issue was last resolved; retention deletes a resolved issue only some time after this.
     public DateTimeOffset? ResolvedAt { get; set; }
+    // Sorun yaşam döngüsü (plan 2 Dec 2026, stage 3): the issue as the one problem record. All null on the rows written
+    // before; the older writers leave them null (no backfill). Kind names the problem type (OperationalIssueKinds), with
+    // the connection and the subject (a job type, a variant, a sync resource) it is about.
+    public Guid? ConnectionId { get; set; }
+    public string? Kind { get; set; }
+    public string? Subject { get; set; }
+    // How it was closed last: AUTO (the condition cleared), USER (the owner closed it) or STALE (not seen for a month).
+    public string? ResolutionKind { get; set; }
+    // "Görüldü": the owner has seen it. It never closes the issue, only takes it off the counters; a reopen clears it.
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+    public Guid? AcknowledgedByUserId { get; set; }
+    public string? AcknowledgedByName { get; set; }
+    // The state the mark was made for: a missing listing's link HealthChangedAt at that moment. The mark holds while the link
+    // has not changed since (PriceStockMonitorService.MarkHolds); null on a job or sync kind.
+    public DateTimeOffset? AcknowledgedStateAt { get; set; }
+    // When a resolved issue opened again (a regression).
+    public DateTimeOffset? ReopenedAt { get; set; }
+    // The newest failed job the issue counts (job kinds only).
+    public Guid? LastJobId { get; set; }
+}
+
+// The problem types an issue record may carry (OperationalIssue.Kind) and how each closes. Null is an older issue whose
+// writer predates the kinds.
+public static class OperationalIssueKinds
+{
+    // A dead or blocked job still open by OpenJobFailures, per connection and job type: closes when the rule no longer
+    // lists any (a later success covered it, it was cancelled or retried).
+    public const string JobFailed = "JOB_FAILED";
+    // A job awaiting review (MANUAL_REVIEW), per connection and job type: never closes by itself (OpenJobFailures), so the
+    // owner may close it ("Çözüldü İşaretle").
+    public const string JobPartial = "JOB_PARTIAL";
+    // A variant link the marketplace no longer holds or refused (NOT_FOUND / REJECTED): closes when the link is healthy
+    // again (a listing read or the nightly lookup saw the code) or the owner removed the link.
+    public const string ListingMissing = "LISTING_MISSING";
+    // A sync cursor failing three times in a row (the bell's "Senkronizasyon Art Arda Başarısız"): closes on success.
+    public const string SyncFailing = "SYNC_FAILING";
+
+    // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
+    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing];
+
+    public const string ResolvedAuto = "AUTO";
+    public const string ResolvedUser = "USER";
+    public const string ResolvedStale = "STALE";
 }
 
 public sealed class FeatureFlag

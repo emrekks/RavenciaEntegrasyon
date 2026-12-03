@@ -24,14 +24,24 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "ORDER_LINE_VARIANT_UNMATCHED",
+          "ConnectionId": null,
           "DedupeKey": "order-line-variant-unmatched:connection:SKU-FAKE-HB1",
           "FirstSeenAt": "T+00:00:08",
           "Id": "id1",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:00:08",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Eşleşmeyen sipariş satırı: Hepsiburada siparişi 4000000001 içindeki SKU-FAKE-HB1 kodlu ürün (Fake HB Ürün 1) paneldeki hiçbir varyanta eşlenemedi; satır stoğu etkilemiyor. Bu kodla bir varyant oluşturun ya da pazaryeri ürününü bir varyanta eşleyin.",
           "TenantId": "tenant"
         }

@@ -1343,7 +1343,8 @@ public interface IOperationalDataMaintenanceService
 }
 
 // G: the automatic price/stock pipeline of each marketplace connection, as the monitor panel shows it.
-public sealed record PriceStockPushFailureView(Guid JobId, string? ErrorCode, string? ErrorSummary, string Status, DateTimeOffset? At);
+// AcknowledgedAt: the job's "Görüldü" in the failed-pushes list (null when unseen, and always in the monitor's LatestFailure).
+public sealed record PriceStockPushFailureView(Guid JobId, string? ErrorCode, string? ErrorSummary, string Status, DateTimeOffset? At, DateTimeOffset? AcknowledgedAt = null);
 public sealed record PriceStockOfferIssueView(string Code, string Summary, DateTimeOffset LastSeenAt);
 public sealed record PriceStockConnectionMonitorView(
     Guid ConnectionId,
@@ -1371,7 +1372,14 @@ public sealed record PriceStockConnectionMonitorView(
     int? OrderReadIntervalSeconds,
     // The panel products behind NotFoundLinks and RejectedLinks, so the seller can see which listings the marketplace
     // no longer holds (most first, at most PriceStockMonitorService.LostListingProductLimit).
-    IReadOnlyList<PriceStockLostListingView> LostListings);
+    IReadOnlyList<PriceStockLostListingView> LostListings,
+    // Problems still open that the owner marked "Görüldü" (owner, 3 Dec 2026): they are in none of the counts above and
+    // never colour the row; the Sorun cell shows them calmly ("3 görüldü") and its window lists them under Görülenler.
+    int SeenFailedPushes = 0,
+    int SeenLinks = 0,
+    int SeenManualReviewPushes = 0,
+    // Links the owner removed ("Eşleştirmeyi Kaldır", UNLINKED): no problem, never counted; listed for "Eşleştirmeyi Geri Al".
+    int UnlinkedLinks = 0);
 // One panel product whose linked variant codes the marketplace no longer holds (NOT_FOUND) or refused (REJECTED):
 // its title, how many of its variants, their stock codes in order and when the first of them broke.
 public sealed record PriceStockLostListingView(Guid ProductId, string Title, string HealthStatus, int Variants, IReadOnlyList<string> Skus, DateTimeOffset? Since);
@@ -1426,12 +1434,26 @@ public sealed record PriceStockOfferNoProblemCommand(IReadOnlyList<Guid> Variant
 public sealed record PriceStockOfferNoProblemView(int Marked, int AlreadyClosed);
 // The monitor's FailedPushes7d (kind "failed": blocked or dead in the last 7 days) or ManualReviewPushes (kind
 // "manual-review"), newest first; TotalCount is that monitor number.
-public sealed record PriceStockFailedPushesView(IReadOnlyList<PriceStockPushFailureView> Items, int Page, int PageSize, int TotalCount);
+// TotalCount: every open send of the kind, seen or not (seen ones last); UnseenCount: those the monitor counts.
+public sealed record PriceStockFailedPushesView(IReadOnlyList<PriceStockPushFailureView> Items, int Page, int PageSize, int TotalCount, int UnseenCount = 0);
 // One variant link the marketplace no longer holds (NOT_FOUND) or refused (REJECTED); product fields are null when the
 // variant or its card is gone.
-public sealed record PriceStockLostLinkView(Guid VariantId, Guid? ProductId, string? Sku, string? Barcode, string? ProductTitle, string? VariantLabel, string HealthStatus, DateTimeOffset? Since);
-// TotalCount is the monitor's NotFoundLinks or RejectedLinks (both when no health is asked).
-public sealed record PriceStockLostLinksView(IReadOnlyList<PriceStockLostLinkView> Items, int Page, int PageSize, int TotalCount);
+// AcknowledgedAt/AcknowledgedByName: the owner's "Görüldü" on the link (plan 2 Dec 2026, decision 3): the row stays listed
+// (faded) but leaves the monitor's numbers; it holds until the link breaks again. ExternalId/HealthReason: the code the
+// link holds and why it broke.
+public sealed record PriceStockLostLinkView(Guid VariantId, Guid? ProductId, string? Sku, string? Barcode, string? ProductTitle, string? VariantLabel, string HealthStatus, DateTimeOffset? Since,
+    string? ExternalId = null, string? HealthReason = null, DateTimeOffset? AcknowledgedAt = null, string? AcknowledgedByName = null);
+// TotalCount: every broken link of the asked health, seen or not (the window lists them all). UnseenCount: those not
+// marked "Görüldü", which is the monitor's NotFoundLinks or RejectedLinks (both when no health is asked).
+public sealed record PriceStockLostLinksView(IReadOnlyList<PriceStockLostLinkView> Items, int Page, int PageSize, int TotalCount, int UnseenCount = 0);
+// The lost-links window's row actions, over variants of one connection (at most PriceStockLostLinkActionLimit).
+public sealed record PriceStockLostLinksCommand(IReadOnlyList<Guid> VariantIds);
+// "Görüldü" / its "Geri Al": Changed rows marked or unmarked, Unchanged already so, NotBroken named variants whose link is
+// healthy or gone (nothing to mark).
+public sealed record PriceStockLostLinksAcknowledgeView(int Changed, int Unchanged, int NotBroken);
+// "Eşleştirmeyi Kaldır" / "Eşleştirmeyi Geri Al": Removed links changed (each with an audit record), NotBroken named variants
+// whose link was not in the state the action takes (healthy, gone, already removed), which are left alone. Nothing is sent.
+public sealed record PriceStockLostLinksUnlinkView(int Removed, int NotBroken);
 
 public interface IPriceStockMonitorService
 {
@@ -1444,6 +1466,15 @@ public interface IPriceStockMonitorService
     Task<ServiceResult<PriceStockOfferNoProblemView>> MarkOffersNoProblemAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<PriceStockFailedPushesView>> FailedPushesAsync(Guid tenantId, Guid connectionId, string? kind, int page, int pageSize, CancellationToken cancellationToken);
     Task<ServiceResult<PriceStockLostLinksView>> LostLinksAsync(Guid tenantId, Guid connectionId, string? health, int page, int pageSize, CancellationToken cancellationToken);
+    // "Görüldü" (clear: its "Geri Al") on broken links of the connection: the link's LISTING_MISSING issue carries the mark;
+    // one audit record each. Panel records only. Idempotent.
+    Task<ServiceResult<PriceStockLostLinksAcknowledgeView>> AcknowledgeLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
+    // "Eşleştirmeyi Kaldır": the named broken (NOT_FOUND / REJECTED) links of the connection become UNLINKED (kept, left out
+    // of every send, never revived by a read), one audit record each, their issues closed. Never automatic; nothing is sent.
+    Task<ServiceResult<PriceStockLostLinksUnlinkView>> UnlinkLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
+    // "Eşleştirmeyi Geri Al": the named UNLINKED links of the connection take back the state they had (NOT_FOUND or REJECTED),
+    // with one audit record each. Never automatic; nothing is sent.
+    Task<ServiceResult<PriceStockLostLinksUnlinkView>> RelinkLostLinksAsync(Guid tenantId, Guid connectionId, IReadOnlyList<Guid> variantIds, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
     // "Tüm Otomatik Yazmaları Durdur": every connection's PRICE_WRITE and STOCK_WRITE off and every queued price/stock
     // job cancelled, in one save. Switching them on again takes a new baseline (decision B).
     Task<PriceStockEmergencyStopView> StopAllAutomaticWritesAsync(Guid tenantId, Guid actorUserId, string correlationId, CancellationToken cancellationToken);
@@ -1906,7 +1937,10 @@ public sealed record ReturnExchangeMarkCommand(bool Marked);
 public interface IMarketplaceSalesService
 {
     Task<PageResult<OrderListView>> OrdersAsync(Guid tenantId, int limit, int page, string? after, OrderListQuery query, CancellationToken cancellationToken);
-    Task<bool> MarkLabelPrintedAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken);
+    // Ok(false): no such order. Fails with LabelInvoiceGatePolicy.Code (409) while the invoice must come first.
+    Task<ServiceResult<bool>> MarkLabelPrintedAsync(Guid tenantId, Guid orderId, CancellationToken cancellationToken);
+    // A bulk print's record: one gate read for all the orders; the held ones are refused, the rest marked.
+    Task<ServiceResult<LabelsPrintedResult>> MarkLabelsPrintedAsync(Guid tenantId, LabelsPrintedCommand command, CancellationToken cancellationToken);
     // tabs: only these counters are computed (the others answer 0); null computes every tab. allowCached lets a
     // polling caller share a recent identical answer instead of running the count again.
     Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery query, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs = null, bool allowCached = false);

@@ -23,10 +23,15 @@ public sealed class OperationalIssueRetentionService(AppDbContext db, TimeProvid
     {
         var now = timeProvider.GetUtcNow();
         var cutoff = now - staleAfter;
+        // An issue whose state the issue sync derives (OperationalIssueKinds.StateDerived: a failed job still open, a
+        // missing listing, a failing sync) closes when its condition clears, however long that takes.
+        var derived = OperationalIssueKinds.StateDerived;
         return await db.OperationalIssues
-            .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code)
+            .Where(issue => issue.Status == IssueStatus.Open && issue.LastSeenAt < cutoff && issue.Code != OrderNotImportedCode && issue.Code != TrendyolPriceRefusal.Code
+                && (issue.Kind == null || !derived.Contains(issue.Kind)))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(issue => issue.Status, IssueStatus.Resolved)
+                .SetProperty(issue => issue.ResolutionKind, OperationalIssueKinds.ResolvedStale)
                 .SetProperty(issue => issue.ResolvedAt, now), cancellationToken);
     }
 

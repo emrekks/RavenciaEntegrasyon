@@ -80,7 +80,7 @@ internal sealed partial class ProductJobService
         if (replacePlaceholder && !string.Equals(variantLink.ExternalId, externalVariantId, StringComparison.Ordinal) && ProductApprovalReconciliationPolicy.IsTrendyolPlaceholderId(variantLink.ExternalId))
         {
             variantLink.ExternalId = externalVariantId;
-            MarketplaceVariantLinkHealth.MarkSeen(variantLink, now);
+            MarketplaceVariantLinkHealth.MarkSeen(variantLink, now, revive: true);
             variantLink.Version++;
             return;
         }
@@ -97,7 +97,7 @@ internal sealed partial class ProductJobService
     private void HealLiveLink(MarketplaceVariantLink link, DateTimeOffset now)
     {
         var wasBroken = link.HealthStatus is not null;
-        MarketplaceVariantLinkHealth.MarkSeen(link, now);
+        MarketplaceVariantLinkHealth.MarkSeen(link, now, revive: true);
         if (wasBroken && db.Entry(link).State != EntityState.Added) link.Version++;
     }
 

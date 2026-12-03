@@ -125,6 +125,7 @@ internal sealed partial class OrderReadService
                 .Where(order => HepsiburadaOrderHistoryPolicy.ShouldImportPaidOrder(order, state.AnchorEnd))
                 .ToArray();
             await UpsertOrders(tenantId, connectionId, importableOrders, cancellationToken);
+            await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Value.Issues, cancellationToken);
 
             // ISLEYICI-9 round 10: a list that names the offset just read as the next one, or never ends, stops here with its
             // own code. The position saved after the previous page stays, the watermark does not move, and the next run

@@ -1,26 +1,34 @@
 import { useEffect, useState } from 'react'
+import { useMediaQuery } from '../hooks/useMediaQuery'
 import { UiIcon } from './UiIcon'
 
 // The one pagination of the panel (the "rr" look of Ürünler, Siparişler and İadeler): numbered pages, previous and next
 // arrows, and "Sayfaya Git" with a Git button. Pages are 1-based. hasNext lets a cursor-based list say that a page
 // after the last known one exists.
-// The page list: page 1 and the last page are always there, so both stay one click away. Up to 7 pages show every
-// page; more pages show 7 slots (numbers and "…" gaps, null = gap) whatever the current page, so the arrows do not move
-// while paging. A gap always hides at least two pages (one hidden page is shown as a number instead).
-export function pagerPages(page: number, totalPages: number): Array<number | null> {
+// The page list, one rule at every width: the first and the last page, the current page and its neighbours (`neighbours` on
+// each side: 1 on a phone, 2 elsewhere) are always there; a skipped range is a "…" gap (null), and a range of exactly one
+// page shows that page's number instead (never "1 … 3"). The window is computed here, not hidden by CSS.
+export function pagerPages(page: number, totalPages: number, neighbours = 2): Array<number | null> {
   const total = Math.max(1, Math.floor(totalPages))
-  if (total <= 7) return Array.from({ length: total }, (_, index) => index + 1)
   const current = Math.min(Math.max(1, Math.floor(page)), total)
-  const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index)
-  if (current <= 4) return [...range(1, 5), null, total]
-  if (current >= total - 3) return [1, null, ...range(total - 4, total)]
-  return [1, null, current - 1, current, current + 1, null, total]
+  const shown = new Set([1, total])
+  for (let value = current - neighbours; value <= current + neighbours; value += 1) if (value >= 1 && value <= total) shown.add(value)
+  const sorted = [...shown].sort((left, right) => left - right)
+  const out: Array<number | null> = []
+  sorted.forEach((value, index) => {
+    const before = sorted[index - 1]
+    if (before !== undefined && value - before === 2) out.push(before + 1)
+    else if (before !== undefined && value - before > 2) out.push(null)
+    out.push(value)
+  })
+  return out
 }
 
 // The numbered buttons (and gaps) of the rr pager; shared by every list so they all page the same way.
 export function PagerNumbers({ page, totalPages, disabled = false, onGo }: { page: number; totalPages: number; disabled?: boolean; onGo: (page: number) => void }) {
   const total = Math.max(1, totalPages)
-  return <>{pagerPages(page, total).map((value, index) => value === null
+  const phone = useMediaQuery('(max-width: 760px)')
+  return <>{pagerPages(page, total, phone ? 1 : 2).map((value, index) => value === null
     ? <span key={`gap-${index}`} className="rr-pages-gap" aria-hidden="true">…</span>
     : <button key={value} type="button" className={value === page ? 'rr-on' : undefined} data-of={value === page ? total : undefined} data-edge={total > 1 && (value === 1 || value === total) ? '' : undefined} aria-current={value === page ? 'page' : undefined} aria-label={total > 1 && value === 1 ? 'Sayfa 1, ilk sayfa' : total > 1 && value === total ? `Sayfa ${total}, son sayfa` : undefined} disabled={disabled} onClick={() => onGo(value)}>{value}</button>)}</>
 }

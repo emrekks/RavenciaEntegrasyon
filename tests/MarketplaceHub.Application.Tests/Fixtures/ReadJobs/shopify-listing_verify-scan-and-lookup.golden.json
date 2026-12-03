@@ -184,14 +184,24 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "LISTING_NOT_FOUND",
+          "ConnectionId": null,
           "DedupeKey": "listing-not-found:connection",
           "FirstSeenAt": "T+00:01:18",
           "Id": "id1",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:01:21",
           "OccurrenceCount": 2,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Shopify: 1 ürün pazaryerinde bulunamadı.",
           "TenantId": "tenant"
         }

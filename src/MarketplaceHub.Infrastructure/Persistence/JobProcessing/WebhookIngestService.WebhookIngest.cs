@@ -95,6 +95,7 @@ internal sealed partial class WebhookIngestService
             // B-10: saved after the upsert, so an order the upsert refused (a package kept without a line it could not
             // read, a package whose quantities do not add up) joins the re-read list too; before, it was saved first.
             await SaveRefusedOrdersForRereadAsync(tenantId, connectionId, cancellationToken);
+            await QuarantineRefusedOrdersAsync(tenantId, connectionId, page.Issues, cancellationToken);
         }
         var inbox = await db.InboxMessages.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Source == source && x.ExternalMessageId == externalMessageId, cancellationToken); if (inbox is not null) inbox.ProcessedAt = timeProvider.GetUtcNow(); await db.SaveChangesAsync(cancellationToken); return true;
     }

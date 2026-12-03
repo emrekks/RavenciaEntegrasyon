@@ -5709,8 +5709,6 @@ exports[`Raporlar figures > renders every figure of /reports?view=orders as befo
 <button type="button" class="rr-on" data-of="12" data-edge="" aria-current="page" aria-label="Sayfa 1, ilk sayfa">1</button>
 <button type="button">2</button>
 <button type="button">3</button>
-<button type="button">4</button>
-<button type="button">5</button>
 <span class="rr-pages-gap" aria-hidden="true">…</span>
 <button type="button" data-edge="" aria-label="Sayfa 12, son sayfa">12</button>
 <button type="button" aria-label="Sonraki">

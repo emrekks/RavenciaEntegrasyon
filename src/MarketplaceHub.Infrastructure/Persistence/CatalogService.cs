@@ -1279,7 +1279,18 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         foreach (var ((variantId, connectionId), code) in wanted)
         {
             var existing = links.FirstOrDefault(x => x.ConnectionId == connectionId && x.VariantId == variantId);
-            if (existing is not null && string.Equals(existing.ExternalId, code, StringComparison.Ordinal)) continue;
+            if (existing is not null && string.Equals(existing.ExternalId, code, StringComparison.Ordinal))
+            {
+                // The same code saved again over a link the owner removed (UNLINKED) links it again, unverified.
+                if (existing.HealthStatus == MarketplaceVariantLinkHealth.Unlinked)
+                {
+                    existing.HealthStatus = MarketplaceVariantLinkHealth.Unverified;
+                    existing.HealthReason = null;
+                    existing.HealthChangedAt = timeProvider.GetUtcNow();
+                    existing.Version++;
+                }
+                continue;
+            }
             // K-3: what was sent went to the old code (or, without a link, the fallback code); the new one gets it again.
             readdressed.Add((tenantId, connectionId, variantId));
             if (existing is not null) db.MarketplaceVariantLinks.Remove(existing);

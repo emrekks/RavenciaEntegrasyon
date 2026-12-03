@@ -351,14 +351,24 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "PRICE_INVENTORY_LINE_UNCONFIRMED",
+          "ConnectionId": null,
           "DedupeKey": "price-inventory:connection:869200000002:PRICE_INVENTORY_LINE_UNCONFIRMED",
           "FirstSeenAt": "T+00:01:15",
           "Id": "id2",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:01:15",
           "OccurrenceCount": 1,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "Pazar yeri fiyat-stok sonucu 869200000002 için satır vermedi; 869200000002 için sonuç belirsiz, gönderilmiş sayılmadı.",
           "TenantId": "tenant"
         }

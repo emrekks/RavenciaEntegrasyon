@@ -18,7 +18,7 @@ export const CHECKBOX_SIZE = 16
 
 export const ruleNames = {
   K1: 'yatay kaydırma', K2: 'taşma/kesilme', K3: 'kontrol yüksekliği', K4: 'köşe yarıçapı', K5: 'onay kutusu',
-  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık', K14: 'rozet yazısı',
+  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık', K14: 'rozet yazısı', K15: 'durumlar arası sabitlik', K16: 'sayfalama',
 }
 
 export const selectors = {
@@ -178,6 +178,31 @@ export function auditLayout(cfg) {
           for (const inner of el.querySelectorAll('*')) reported.add(inner)
         }
       }
+    }
+    // A button's own content (icon, label) stays inside the button: a clipped label ("Excel'e Akta") or an icon pushed out of the
+    // left edge is a finding even when the button clips it with overflow hidden or an ellipsis.
+    for (const button of matching('button, a.rr-btn, .rv-button')) {
+      if (reported.has(button) || button.closest(cfg.skip) || !shown(button)) continue
+      const b = button.getBoundingClientRect()
+      let out = 0
+      let hasLabel = false
+      const inFlow = el => { for (let node = el; node && node !== button; node = node.parentElement) if (['absolute', 'fixed'].includes(css(node).position) || css(node).display === 'none') return false; return true }
+      const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (!node.textContent.trim() || !node.parentElement || !inFlow(node.parentElement) || !shown(node.parentElement)) continue
+        hasLabel = true
+        const range = document.createRange(); range.selectNodeContents(node)
+        const r = range.getBoundingClientRect()
+        out = Math.max(out, r.right - b.right, b.left - r.left)
+      }
+      if (!hasLabel) continue
+      // the label's icon too (svg / img beside the text)
+      for (const icon of button.querySelectorAll('svg, img')) {
+        if (!inFlow(icon) || !shown(icon)) continue
+        const r = icon.getBoundingClientRect()
+        out = Math.max(out, r.right - b.right, b.left - r.left)
+      }
+      if (out > tol) { add('K2', button, `düğme içeriği düğmeye sığmıyor (${out.toFixed(1)} px taşma/kesilme)`); reported.add(button) }
     }
     for (const el of all) {
       if (reported.has(el)) continue

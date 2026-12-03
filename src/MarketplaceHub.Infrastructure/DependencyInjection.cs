@@ -70,6 +70,8 @@ public static class DependencyInjection
                 provider.GetService<Microsoft.Extensions.Logging.ILogger<PostgresSharedCircuitStore>>()));
         services.AddScoped<JobRetentionService>();
         services.AddScoped<OperationalIssueRetentionService>();
+        services.AddScoped<OperationalIssueSync>();
+        services.AddScoped<IOperationalIssueService, OperationalIssueService>();
         services.AddScoped<IJobOperationsService, JobOperationsService>();
         services.AddScoped<IPriceStockSendLogService, PriceStockSendLogService>();
         services.AddScoped<IMarketplaceComparisonService, MarketplaceComparisonService>();

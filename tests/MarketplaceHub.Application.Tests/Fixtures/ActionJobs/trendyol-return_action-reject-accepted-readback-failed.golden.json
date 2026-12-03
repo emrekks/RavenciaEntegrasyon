@@ -65,14 +65,24 @@
       "Table": "OperationalIssue",
       "Rows": [
         {
+          "AcknowledgedAt": null,
+          "AcknowledgedByName": null,
+          "AcknowledgedByUserId": null,
+          "AcknowledgedStateAt": null,
           "Code": "RETURN_ACTION_READBACK_PENDING",
+          "ConnectionId": null,
           "DedupeKey": "return-readback:connection:fixture-id1:REJECT",
           "FirstSeenAt": "T+00:00:07",
           "Id": "id2",
+          "Kind": null,
+          "LastJobId": null,
           "LastSeenAt": "T+00:01:11",
           "OccurrenceCount": 2,
+          "ReopenedAt": null,
+          "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
+          "Subject": null,
           "Summary": "İade aksiyonu daha önce kabul edildi ancak read-back tamamlanamadı; planlı return sync kesinleştirecek.",
           "TenantId": "tenant"
         }
