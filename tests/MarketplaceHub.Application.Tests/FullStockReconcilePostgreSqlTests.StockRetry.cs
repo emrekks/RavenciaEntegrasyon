@@ -179,6 +179,37 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Single(pushes);
     }
 
+    // A link the owner removed (UNLINKED, "Eşleştirmeyi Kaldır") takes no write from the retry pass either: B-S changes stock
+    // and price with its price never confirmed, the pass queues no batch for it and announces no held price for it.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL")]
+    [InlineData("HEPSIBURADA")]
+    [InlineData("SHOPIFY")]
+    [InlineData("N11")]
+    [InlineData("PAZARAMA")]
+    [InlineData("PTTAVM")]
+    public async Task RetryPass_WritesNothingToAnUnlinkedVariant(string platform)
+    {
+        var seed = await SeedAsync(platform);
+        if (platform == "PTTAVM") await SplitPttProductsAsync(seed);
+        var bs = seed.Variants["B-S"];
+        await using (var db = fixture.CreateContext())
+        {
+            await db.MarketplaceVariantLinks.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == bs).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.HealthStatus, MarketplaceVariantLinkHealth.Unlinked));
+            await db.InventoryItems.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == bs).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Available, 7m).SetProperty(x => x.OnHand, 7m).SetProperty(x => x.ProjectionVersion, 5));
+            await db.ChannelOffers.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == bs).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 450m).SetProperty(x => x.PriceVersion, x => x.PriceVersion + 1));
+        }
+        var port = new GoldenMarketplace();
+        var pass = await seed.Run.RunAsync("retry-unlinked", MarketplaceJobTypes.StockReconciliation, port, "{}", seed.Run.NewId());
+        Assert.Equal(JobCompletionKind.Succeeded, pass.Kind);
+        await using (var check = fixture.CreateContext())
+        {
+            var batches = await check.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == seed.Run.Tenant.Id && x.JobType == MarketplaceJobTypes.PriceInventorySync).Select(x => x.PayloadJson).ToListAsync();
+            Assert.DoesNotContain(batches, payload => JsonSerializer.Deserialize<PriceInventoryJobPayload>(payload)!.Lines.Any(line => line.VariantId == bs));
+            Assert.Equal(0, await check.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.ClientKey.Contains(":first-price:")));
+        }
+    }
+
     // Outside the retry pass nothing changes: a due automatic send (StockProjectionDispatch, PRICE_EDIT…) still carries the
     // price in force with the stock (owner rule of 18 Nov 2026), a first-ever one too.
     [PostgreSqlTheory]
