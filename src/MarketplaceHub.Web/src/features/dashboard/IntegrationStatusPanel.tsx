@@ -15,6 +15,7 @@ import { webhookCell } from './integration-health'
 import { useProblemCounts, type ProblemCounts } from '../operations/problem-counts'
 import './dashboard-sade.css'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
+import { useLacksElevatedRole } from '../elevated-role'
 
 // Entegrasyon Durumu: one row per marketplace store with the last 7 days of each data flow, the webhook and the
 // 24-hour job counts. Genel Bakış and İşlem Takibi › API Sağlık draw the same panel from the same queries.
@@ -159,6 +160,24 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
           <td data-l="Sorun">{extra?.problem ? (onProblemOpen ? <button type="button" className={`rr-mx rr-${extra.problem.tone} rr-mx-open`} title={extra.problem.title} aria-haspopup="dialog" onClick={() => onProblemOpen(row.connectionId)}><i />{extra.problem.text}</button> : <span className={`rr-mx rr-${extra.problem.tone}`} title={extra.problem.title}><i />{extra.problem.text}</span>) : null}</td></> : null}
         <td className="rr-mx-act">{link && <Link className="rr-btn rr-link" to={link}>İncele</Link>}</td></tr> })}
     </tbody></table></div>
-    <div className="rr-mx-foot"><span>Son 24 saatte <b className="rr-num">{loadingValue(metrics?.recentJobCount)}</b> istek · Açıkta kalan: <Link className="rr-mx-foot-link" to="/jobs?statu=DEAD&aralik=tum" title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link" to="/jobs?statu=MANUAL_REVIEW&aralik=tum" title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link></span><span className="rr-legend"><span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span><span title="Son başarılı iş beklenen aralıktan eski, ya da bir iş hatadan sonra yeniden denenmeyi bekliyor; sırasını bekleyen bir iş (sipariş okuması, kota) 15 dakikayı aşmadıkça sayılmaz"><i className="rr-mx-l rr-warn" />Gecikiyor</span><span title="Tamamlanamayan, engellenen ya da kararınızı bekleyen iş var"><i className="rr-mx-l rr-bad" />Hata Var</span><span title="Son 7 günde bu akışta iş yok"><i className="rr-mx-l rr-off" />İşlem Yok</span></span></div>
+    <div className="rr-mx-foot"><span>Son 24 saatte <b className="rr-num">{loadingValue(metrics?.recentJobCount)}</b> istek · Açıkta kalan: <Link className="rr-mx-foot-link" to="/jobs?statu=DEAD&aralik=tum" title="Deneme hakkı dolan, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.deadJobCount)}</b> tamamlanamayan</Link> · <Link className="rr-mx-foot-link" to="/jobs?statu=MANUAL_REVIEW&aralik=tum" title="Kararınızı bekleyen, görülmemiş ve sonrasında düzelmemiş işler; İşlem Takibi’nde tüm zamanlarla açılır"><b className="rr-num">{loadingValue(metrics?.manualReviewJobCount)}</b> karar bekleyen iş</Link><NightlyCheckFoot /></span><span className="rr-legend"><span title="Son başarılı iş beklenen aralıkta"><i className="rr-mx-l rr-ok" />Güncel</span><span title="Son başarılı iş beklenen aralıktan eski, ya da bir iş hatadan sonra yeniden denenmeyi bekliyor; sırasını bekleyen bir iş (sipariş okuması, kota) 15 dakikayı aşmadıkça sayılmaz"><i className="rr-mx-l rr-warn" />Gecikiyor</span><span title="Tamamlanamayan, engellenen ya da kararınızı bekleyen iş var"><i className="rr-mx-l rr-bad" />Hata Var</span><span title="Son 7 günde bu akışta iş yok"><i className="rr-mx-l rr-off" />İşlem Yok</span></span></div>
   </section>
+}
+
+/** The morning summary of the nightly stock and price check in one line (phase A4): how many lines the last nights left not
+ * closed or not proven over the stores that ran one, each store's line in the title. Owner and administrators only; null
+ * until read or when no store has run a nightly check. */
+export function nightlyCheckLine(summary: ApiAnswer<'getConnectionsFullStockReconcileNightly'> | undefined) {
+  const ran = (summary ?? []).filter(item => item.lastRun?.nightly && item.line)
+  if (!ran.length) return null
+  const open = ran.reduce((sum, item) => sum + (item.lastRun?.nightly?.openDiff ?? 0) + (item.lastRun?.nightly?.notProven ?? 0), 0)
+  return { text: open > 0 ? `${open.toLocaleString('tr-TR')} kapanmayan fark` : 'kapanmayan fark yok', open, title: ran.map(item => `${item.displayName}: ${item.line}`).join('\n') }
+}
+
+function NightlyCheckFoot() {
+  const lacksRole = useLacksElevatedRole()
+  const summary = useQuery({ queryKey: queryKeys.dashboard('nightly-check'), queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsFullStockReconcileNightly'>>('/connections/full-stock-reconcile/nightly', { ...poll, signal }), ...refresh, enabled: !lacksRole })
+  const line = nightlyCheckLine(summary.data)
+  if (!line) return null
+  return <> · Gece kontrolü: <Link className="rr-mx-foot-link" to={line.open > 0 ? '/jobs?sekme=sorunlar' : '/integrations'} title={line.title}>{line.open > 0 ? <><b className="rr-num">{line.open.toLocaleString('tr-TR')}</b> kapanmayan fark</> : 'kapanmayan fark yok'}</Link></>
 }

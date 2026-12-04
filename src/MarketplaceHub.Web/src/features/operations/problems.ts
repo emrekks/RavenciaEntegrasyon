@@ -8,7 +8,7 @@ export type ProblemsPage = ApiAnswer<'getOperationalIssues'>
 export type Problem = ProblemsPage['items'][number]
 export type ProblemTab = 'open' | 'seen' | 'history'
 
-export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'INVOICE_READ_FAILING'] as const
+export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'INVOICE_READ_FAILING', 'RECONCILE_OPEN_DIFF'] as const
 /** "Diğer": the older writers' open records, listed on request and never counted. */
 export const OTHER_KIND = 'OTHER'
 const KIND_NAMES: Record<string, string> = {
@@ -19,6 +19,8 @@ const KIND_NAMES: Record<string, string> = {
   SYNC_FAILING: 'Okuma Hatası',
   // The order invoice check's orders it keeps failing to read: one record per store (the orders' own records are "Diğer").
   INVOICE_READ_FAILING: 'Okunamayan Fatura Durumu',
+  // The nightly stock and price check's lines that did not close or were not proven: one record per store.
+  RECONCILE_OPEN_DIFF: 'Gece Kontrolünde Kapanmayan Fark',
   OTHER: 'Diğer'
 }
 export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
@@ -35,13 +37,14 @@ export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'prod
   if (problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') return [problem.productTitle ?? 'Ürün', problem.variantLabel, problem.sku].filter(Boolean).join(' · ')
   if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
   if (problem.kind === 'INVOICE_READ_FAILING') return 'Sipariş Fatura Kontrolü'
+  if (problem.kind === 'RECONCILE_OPEN_DIFF') return 'Stok ve Fiyat Kontrolü (Gecelik)'
   return problem.kind === OTHER_KIND ? 'Operasyon Kaydı' : problem.subject ?? ''
 }
 
 /** How many and since when: "3 kez · 01.12.2026'den beri" (a reopened problem counts from its reopening). */
 export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 'firstSeenAt' | 'reopenedAt'>) {
   const since = problem.reopenedAt ?? problem.firstSeenAt
-  const count = problem.kind === 'SYNC_FAILING' ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez` : problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE' || problem.kind === OTHER_KIND ? null : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
+  const count = problem.kind === 'SYNC_FAILING' ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez` : problem.kind === 'RECONCILE_OPEN_DIFF' ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif` : problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE' || problem.kind === OTHER_KIND ? null : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
   return [count, `${formatDate(since)} tarihinden beri`].filter(Boolean).join(' · ')
 }
 

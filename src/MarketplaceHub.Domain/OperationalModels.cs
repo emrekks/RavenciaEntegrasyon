@@ -276,6 +276,12 @@ public static class OperationalIssueKinds
     // A read failure, not an invoice review: it counts.
     public const string InvoiceReadFailing = "INVOICE_READ_FAILING";
 
+    // A connection whose last nightly SHADOW or DIFF run left lines not closed or not proven ("Stok ve Fiyat Kontrolü
+    // (Gecelik)", plan of 2 Dec 2026, §6.3): one record per connection, written by the run at its end with its kind, connection
+    // and subject (the run); its count is the lines (OccurrenceCount). It closes by itself on the next night that leaves none;
+    // a night that cannot prove (its read fell back) leaves it as it is. Counts and rings (OperationalIssueAlerts).
+    public const string ReconcileOpenDiff = "RECONCILE_OPEN_DIFF";
+
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
     public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing];
 

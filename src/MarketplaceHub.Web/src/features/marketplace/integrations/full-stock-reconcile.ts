@@ -81,10 +81,14 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (held > 0 && run?.priceHeldReason === 'PRICE_GUARD')
     return { ...base, label: 'Fiyatlar Bekletildi', glyph: 'partial', issue: true, lastSuccessAt, detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
   if (held > 0 && run?.priceHeldReason === 'FIRST_PRICE') return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', waiting: true, detail: ptt ? `${count(held)} teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
+  // The morning summary (phase A4): the last night's line; lines it left not closed or not proven need a look.
+  const nightlyLine = run?.nightly?.phase === 'DONE' ? run.nightly.line ?? null : null
+  const openLines = nightlyLine ? (run?.nightly?.openDiff ?? 0) + (run?.nightly?.notProven ?? 0) : 0
+  if (openLines > 0) return { ...base, label: `${count(openLines)} Kapanmadı`, glyph: 'partial', issue: true, detail: `Son gece: ${nightlyLine}` }
   if (!lastSuccessAt) return { ...base, label: 'İlk Çalışma Bekleniyor', waiting: true, detail: 'İlk çalışma zamanlamadaki saatte.' }
   const period = (schedule.frequency === 'WEEKLY' ? 7 * 24 : 24) * 3_600_000
   if (now - Date.parse(lastSuccessAt) > period + 3 * 3_600_000) return { ...base, label: 'Gecikiyor', glyph: 'partial', issue: true, detail: 'Son başarılı çalışma beklenenden eski.' }
-  return { ...base, label: 'Güncel', glyph: 'done', detail: 'Son çalışma tamamlandı.' }
+  return { ...base, label: 'Güncel', glyph: 'done', detail: nightlyLine ? `Son gece: ${nightlyLine}` : 'Son çalışma tamamlandı.' }
 }
 
 export function runStatusText(run: Pick<FullStockRun, 'status' | 'trigger'>): string {

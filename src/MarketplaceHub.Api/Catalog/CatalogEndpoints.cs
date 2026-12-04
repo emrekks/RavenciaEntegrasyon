@@ -363,6 +363,13 @@ public static partial class CatalogEndpoints
         api.MapGet("/connections/full-stock-reconcile/runs/{runId:guid}/resume-preview", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant ? Result(await service.ResumePreviewAsync(tenant.TenantId, runId, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .RequireGate(ApiGate.Elevated).Produces<FullStockReconcilePreview>();
+        // The morning summary of the nightly check (phase A4) and a nightly run's lines (open: those not closed or not proven).
+        api.MapGet("/connections/full-stock-reconcile/nightly", async (HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Results.Ok(await service.NightlyAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<IReadOnlyList<FullStockReconcileNightlySummary>>();
+        api.MapGet("/connections/full-stock-reconcile/runs/{runId:guid}/lines", async (Guid runId, bool? open, HttpContext http, IFullStockReconcileService service) =>
+            Tenant(http) is { } tenant ? Result(await service.LinesAsync(tenant.TenantId, runId, open ?? false, http.RequestAborted), Results.Ok) : Unauthorized(http))
+            .RequireGate(ApiGate.Elevated).Produces<IReadOnlyList<FullStockReconcileLineView>>();
         api.MapPost("/connections/full-stock-reconcile/runs/{runId:guid}/resume", async (Guid runId, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant ? Result(await service.ResumeAsync(tenant.TenantId, tenant.UserId, runId, http.TraceIdentifier, http.RequestAborted), Results.Ok) : Unauthorized(http))
             .RequireGate(ApiGate.Elevated).Produces<FullStockReconcileRunView>().Idempotent("resumes a paused run; a repeat is refused as not paused (409)");

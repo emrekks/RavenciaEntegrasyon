@@ -428,7 +428,9 @@ public sealed record FullStockReconcileNightlyView(
     int? ReadPages = null,
     int? ReadListings = null,
     // SHADOW: how many planned offers were outside the difference set (MissedByDiff counts those the full send changed).
-    int? OutsideDiff = null);
+    int? OutsideDiff = null,
+    // The night in one line (NightlySummaryText.Line), once the run reached its end.
+    string? Line = null);
 
 // A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.
 public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);
@@ -453,6 +455,15 @@ public sealed record FullStockReconcileConnectionView(
 
 public sealed record FullStockReconcileStarted(IReadOnlyList<FullStockReconcileRunView> Runs, IReadOnlyList<FullStockReconcileExclusion> Skipped, bool Replayed);
 
+// The morning summary of one connection (phase A4): its nightly way, whether DIFF may be chosen there (PTT AVM: FULL or
+// SHADOW only), its last nightly run that reached its end with the summary line, and A3's gate (computed in one place).
+public sealed record FullStockReconcileNightlySummary(Guid ConnectionId, string PlatformCode, string DisplayName, string Mode, bool DiffAllowed, string? DiffRefusedReason, FullStockReconcileRunView? LastRun, string? Line, FullStockReconcileShadowGate Gate);
+
+// One line of a nightly run (full_stock_reconcile_lines) as the window lists it: the variant, what the read saw, what was sent
+// and what the proof read found, with the outcome in words.
+public sealed record FullStockReconcileLineView(Guid VariantId, string? Sku, string? ModelCode, string? ReadOutcome, IReadOnlyList<string> DiffFields, string? Outcome, string? OutcomeLabel, string? OutcomeKind, string? Note,
+    decimal? PanelStock, decimal? MarketStock, decimal? SentQuantity, decimal? VerifyStock, decimal? PanelSale, decimal? MarketSale, decimal? SentSale, decimal? VerifySale);
+
 public interface IFullStockReconcileService
 {
     Task<ServiceResult<IReadOnlyList<FullStockReconcileConnectionView>>> OverviewAsync(Guid tenantId, Guid? connectionId, CancellationToken cancellationToken);
@@ -465,5 +476,8 @@ public interface IFullStockReconcileService
     Task<ServiceResult<FullStockReconcilePreview>> ResumePreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileRunView>> ResumeAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<FullStockReconcileNightlySummary>> NightlyAsync(Guid tenantId, CancellationToken cancellationToken);
+    // openOnly: the lines that did not close or were not proven (the problem record's list).
+    Task<ServiceResult<IReadOnlyList<FullStockReconcileLineView>>> LinesAsync(Guid tenantId, Guid runId, bool openOnly, CancellationToken cancellationToken);
     Task<ServiceResult<FullStockReconcileScheduleView>> SetScheduleAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, FullStockReconcileScheduleCommand command, CancellationToken cancellationToken);
 }

@@ -30,7 +30,7 @@ public static class OperationalIssueAlerts
     public const int DailyCap = JobFailureAlertPolicy.DailyCap;
     public static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
     public static readonly TimeSpan OfferWindow = TimeSpan.FromDays(2);
-    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing];
+    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff];
     private const int MaximumPerPass = 500;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
@@ -107,6 +107,14 @@ public static class OperationalIssueAlerts
             {
                 foreach (var issue in issues)
                     entries.Add(new Entry(group.Key.TenantId, [issue], Title("Fatura Durumu Okunamıyor", [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Warning, platformCode, store));
+                continue;
+            }
+            // The nightly stock and price check's lines that did not close: one record per connection, rung when it opens and
+            // when its count grows (the run counts that as an open).
+            if (group.Key.Kind == OperationalIssueKinds.ReconcileOpenDiff)
+            {
+                foreach (var issue in issues)
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Gece Kontrolünde Kapanmayan Fark", [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Warning, platformCode, store));
                 continue;
             }
             var listing = group.Key.Kind == OperationalIssueKinds.ListingMissing;

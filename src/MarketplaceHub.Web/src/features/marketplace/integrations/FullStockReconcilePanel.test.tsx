@@ -29,6 +29,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.endsWith('/end')) return { ...(state.run as object), status: 'CANCELLED' }
     if (path.endsWith('/send-missing')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/missing-preview')) return { preview: { ...preview, toSend: 500, confirmText: 'Gönder: 500 teklif, 120 tanesi 0 stok', connections: [{ ...summary, toSend: 500 }] }, priceMode: 'STOCK', scheduledOrigin: false, heldPrices: 0, previouslyRefused: 500, refusals: [{ reason: 'HEPSIBURADA_INVENTORY_UPLOAD_REFUSED', count: 500 }] }
+    if (path.includes('/lines?open=true')) return [{ variantId: 'v1', sku: 'KZK-01-M', modelCode: 'KZK-01', readOutcome: 'DIFFERENT', diffFields: ['STOCK'], outcome: 'NOT_REFLECTED', outcomeLabel: 'Kapanmadı: pazaryeri gönderileni göstermiyor', outcomeKind: 'OPEN', note: null, panelStock: 5, marketStock: 7, sentQuantity: 5, verifyStock: 7, panelSale: 500, marketSale: 500, sentSale: 500, verifySale: 500 }]
     if (path.endsWith('/resume-preview') && state.failResumePreview) throw new Error('Özet alınamadı.')
     if (path.endsWith('/resume-preview')) return { ...preview, toSend: 2140, confirmText: 'Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor', connections: [{ ...summary, toSend: 2140, priceChanges: 40 }] }
     throw new Error(`Test API fixture does not handle ${path}`)
@@ -238,7 +239,7 @@ describe('FullStockReconcilePanel', () => {
 // and the gate's warning before DIFF. Made-up numbers.
 describe('full stock nightly way', () => {
   const nightly = { phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 1, fallbackReason: null, listingsRead: 3012, same: 2940, diff: 41, diffStock: 30, diffPrice: 14, unreadableSent: 25, unreadableNotSendable: 6,
-    wouldSend: 66, closed: 39, openDiff: 2, heldPriceDiff: 1, notProven: 0, missedByDiff: 0, outsideDiff: 4, outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }], readPages: null, readListings: null }
+    wouldSend: 66, closed: 39, openDiff: 2, heldPriceDiff: 1, notProven: 0, missedByDiff: 0, outsideDiff: 4, outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }], readPages: null, readListings: null, line: '3.012 okundu · 2 kapanmadı' }
   const run = { id: 'r1', connectionId: 'c1', status: 'COMPLETED', trigger: 'SCHEDULED', planned: 3012, zero: 0, neverSent: 0, units: 3012, processed: 3012, sent: 3012, applied: 3012, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 0, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: '2030-01-02T02:00:00Z', priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'SHADOW', nightly }
   const gate = { nights: 1, missedByDiff: 0, unreadableShare: 0.0103, fallbacks: 0, ready: false, reasons: ['En az 3 gölge gecesi gerekir; 1 gece var.'] }
   let container: HTMLDivElement
@@ -269,6 +270,9 @@ describe('full stock nightly way', () => {
     expect(modeLabel('DIFF')).toBe('Yalnız Farkı Gönder')
     const flowBase = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), lastCompletedAt: null, lastNightly: null, gate: null }
     expect(fullStockFlow({ ...flowBase, run: { ...run, status: 'RUNNING', nightly: { ...nightly, phase: 'VERIFY_WAIT' } } }).label).toBe('Kanıt Bekleniyor')
+    // The morning summary on the flow row (phase A4): open lines need a look, a clean night says its line.
+    expect(fullStockFlow({ ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: '2 Kapanmadı', issue: true, detail: 'Son gece: 3.012 okundu · 2 kapanmadı' })
+    expect(fullStockFlow({ ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run: { ...run, nightly: { ...nightly, openDiff: 0, notProven: 0, line: '3.012 okundu · 0 kapanmadı' } } }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: 'Güncel', detail: 'Son gece: 3.012 okundu · 0 kapanmadı' })
   })
 
   it('shows the last nightly run, saves Yöntem, and warns before DIFF while the gate is not met', async () => {
@@ -279,6 +283,9 @@ describe('full stock nightly way', () => {
     expect(text).toContain('Gölge (yalnız ölç)')
     expect(text).toContain('Yalnız farkı gönder modunun göndermeyeceği 4 satırdan tam gönderimin değiştirdiği: 0 (0 olmalı).')
     expect(text).toContain('Kapanmadı: pazaryeri gönderileni göstermiyor')
+    // The offers the night left open, listed for the problem record (phase A4).
+    for (let attempt = 0; attempt < 50 && !document.body.textContent?.includes('KZK-01-M'); attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(document.body.textContent).toContain('Kapanmayan Teklifler')
     await pick('Yöntem', 'Yalnız Farkı Gönder')
     expect(document.body.textContent).toContain('Geçiş ölçütü karşılanmadı.')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })

@@ -68,16 +68,68 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             var nightly = nightlyRuns.GetValueOrDefault(target.Connection.Id) ?? [];
             runs.TryGetValue(target.Connection.Id, out var run);
             var lastNightly = nightly.FirstOrDefault(x => x.Id != run?.Id);
-            var shadowNights = nightly.Where(x => x.Mode == FullStockReconcileModes.Shadow)
-                .Select(x => new NightlyShadowNight(x.ListingsRead ?? 0, (x.UnreadableSentCount ?? 0) + (x.UnreadableNotSendableCount ?? 0), FullStockReconcileNightly.Tally(x.OutcomeJson).GetValueOrDefault(NightlyReconcileOutcomes.MissedByDiffKey), x.FallbackReason is not null))
-                .ToList();
-            var gate = NightlyGatePolicy.Evaluate(shadowNights, target.Connection.PlatformCode);
             return new FullStockReconcileConnectionView(target.Connection.Id, target.Connection.PlatformCode, target.Connection.DisplayName, target.SkipReason is null, schedule,
                 run is not null ? WithProgress(FullStockReconcileRuns.View(run, now, minutesPerBatch) with { Missing = chainMissing.GetValueOrDefault(run.Id, run.MissingCount) }, run) : null,
                 completed.GetValueOrDefault(target.Connection.Id),
                 lastNightly is null ? null : FullStockReconcileRuns.View(lastNightly, now, minutesPerBatch),
-                new FullStockReconcileShadowGate(gate.Nights, gate.MissedByDiff, gate.UnreadableShare, gate.Fallbacks, gate.Ready, gate.Reasons));
+                Gate(target.Connection.PlatformCode, nightly));
         }).ToList());
+    }
+
+    // A3's gate in one place (the window and the morning summary read it): the connection's SHADOW nights that reached their
+    // end, newest first. PTT AVM never goes DIFF (FullStockReconcileModes.Allowed): its gate says so and is never ready.
+    private static FullStockReconcileShadowGate Gate(string platformCode, IReadOnlyList<FullStockReconcileRun> nightly)
+    {
+        var nights = nightly.Where(x => x.Mode == FullStockReconcileModes.Shadow).OrderByDescending(x => x.CreatedAt)
+            .Select(x => new NightlyShadowNight(x.ListingsRead ?? 0, (x.UnreadableSentCount ?? 0) + (x.UnreadableNotSendableCount ?? 0), FullStockReconcileNightly.Tally(x.OutcomeJson).GetValueOrDefault(NightlyReconcileOutcomes.MissedByDiffKey), x.FallbackReason is not null))
+            .ToList();
+        var gate = NightlyGatePolicy.Evaluate(nights, platformCode);
+        return FullStockReconcileModes.Allowed(platformCode, FullStockReconcileModes.Diff)
+            ? new(gate.Nights, gate.MissedByDiff, gate.UnreadableShare, gate.Fallbacks, gate.Ready, gate.Reasons)
+            : new(gate.Nights, gate.MissedByDiff, gate.UnreadableShare, gate.Fallbacks, false, [FullStockReconcileModes.PttAvmDiffRefused]);
+    }
+
+    // The morning summary (phase A4): per marketplace connection its nightly way, whether DIFF may be chosen, its last SHADOW or
+    // DIFF run that reached its end with its line, and the gate. Reads only.
+    public async Task<IReadOnlyList<FullStockReconcileNightlySummary>> NightlyAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var targets = await TargetsAsync(tenantId, null, cancellationToken);
+        var ids = targets.Select(x => x.Connection.Id).ToArray();
+        var modes = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, x => x.Mode, cancellationToken);
+        var nightly = (await db.FullStockReconcileRuns.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done)
+                .OrderByDescending(x => x.CreatedAt).Take(30 * Math.Max(1, ids.Length)).ToListAsync(cancellationToken))
+            .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
+        var now = timeProvider.GetUtcNow();
+        return targets.Select(target =>
+        {
+            var platform = target.Connection.PlatformCode;
+            var runs = nightly.GetValueOrDefault(target.Connection.Id) ?? [];
+            var last = runs.FirstOrDefault();
+            var view = last is null ? null : FullStockReconcileRuns.View(last, now, FullStockReconcileRuns.MinutesPerBatch(configuration, platform));
+            var allowed = FullStockReconcileModes.Allowed(platform, FullStockReconcileModes.Diff);
+            var mode = FullStockReconcileModes.Effective(platform, FullStockReconcileModes.Parse(modes.GetValueOrDefault(target.Connection.Id)) ?? FullStockReconcileModes.Full);
+            return new FullStockReconcileNightlySummary(target.Connection.Id, platform, target.Connection.DisplayName, mode, allowed, allowed ? null : FullStockReconcileModes.PttAvmDiffRefused,
+                view, view?.Nightly is { } figures ? NightlySummaryText.Line(view.Mode, view.Sent, figures) : null, Gate(platform, runs));
+        }).ToList();
+    }
+
+    public async Task<ServiceResult<IReadOnlyList<FullStockReconcileLineView>>> LinesAsync(Guid tenantId, Guid runId, bool openOnly, CancellationToken cancellationToken)
+    {
+        if (!await db.FullStockReconcileRuns.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken))
+            return ServiceResult<IReadOnlyList<FullStockReconcileLineView>>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
+        var open = NightlyReconcileOutcomes.ProblemCodes.Concat(NightlyReconcileOutcomes.NotProvenCodes).ToArray();
+        var rows = await (from line in db.FullStockReconcileLines.AsNoTracking()
+                          join variant in db.ProductVariants.AsNoTracking() on new { line.TenantId, Id = line.VariantId } equals new { variant.TenantId, variant.Id } into variants
+                          from variant in variants.DefaultIfEmpty()
+                          where line.TenantId == tenantId && line.RunId == runId && (!openOnly || line.Outcome != null && open.Contains(line.Outcome))
+                          orderby variant.ModelCode, variant.Sku
+                          select new { line, Sku = variant == null ? null : variant.Sku, ModelCode = variant == null ? null : variant.ModelCode })
+            .Take(5000).ToListAsync(cancellationToken);
+        return ServiceResult<IReadOnlyList<FullStockReconcileLineView>>.Ok(rows.Select(row => new FullStockReconcileLineView(row.line.VariantId, row.Sku, row.ModelCode, row.line.ReadOutcome,
+            (row.line.DiffFields ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries), row.line.Outcome, row.line.Outcome is null ? null : NightlyReconcileOutcomes.Label(row.line.Outcome),
+            row.line.Outcome is null ? null : NightlyReconcileOutcomes.Kind(row.line.Outcome), row.line.OutcomeNote, row.line.PanelStockAtRead, row.line.MarketStockAtRead, row.line.SentQuantity, row.line.VerifyStock,
+            row.line.PanelSaleAtRead, row.line.MarketSaleAtRead, row.line.SentSalePrice, row.line.VerifySale)).ToList());
     }
 
     private static FullStockReconcileScheduleView ScheduleView(FullStockReconcileSchedule row) =>

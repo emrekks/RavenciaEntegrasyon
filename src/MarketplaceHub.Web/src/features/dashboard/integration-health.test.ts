@@ -57,3 +57,13 @@ describe('webhookCell', () => {
     expect(cell.title).toBe('Webhook · Kapalı adrese istek geliyor · Bu adrese istek geliyor (son: 23.11.2026 13:00).')
   })
 })
+
+describe('nightly check line on Genel Bakış (phase A4)', () => {
+  it('counts the open lines of the stores that ran a nightly check and lists their lines in the title', async () => {
+    const { nightlyCheckLine } = await import('./IntegrationStatusPanel')
+    const store = (name: string, open: number | null, line: string | null) => ({ connectionId: name, platformCode: 'TRENDYOL', displayName: name, mode: 'SHADOW', diffAllowed: true, diffRefusedReason: null, line, gate: { nights: 1, missedByDiff: 0, unreadableShare: 0, fallbacks: 0, ready: false, reasons: [] },
+      lastRun: open === null ? null : { nightly: { openDiff: open, notProven: 1 } } }) as never
+    expect(nightlyCheckLine([])).toBeNull()
+    expect(nightlyCheckLine([store('Mağaza A', 2, '3 okundu · 2 kapanmadı'), store('Mağaza B', null, null)])).toEqual({ text: '3 kapanmayan fark', open: 3, title: 'Mağaza A: 3 okundu · 2 kapanmadı' })
+  })
+})

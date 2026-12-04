@@ -3239,6 +3239,44 @@
         }
       }
     },
+    "/api/v1/connections/full-stock-reconcile/nightly": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsFullStockReconcileNightly",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FullStockReconcileNightlySummary"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/connections/full-stock-reconcile/preview": {
       "post": {
         "tags": [
@@ -3486,6 +3524,65 @@
           },
           "422": {
             "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
+    "/api/v1/connections/full-stock-reconcile/runs/{runId}/lines": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "getConnectionsFullStockReconcileRunsByRunIdLines",
+        "parameters": [
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "open",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FullStockReconcileLineView"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "429": {
             "$ref": "#/components/responses/TooManyRequests"
@@ -32212,6 +32309,123 @@
           }
         }
       },
+      "FullStockReconcileLineView": {
+        "required": [
+          "variantId",
+          "diffFields"
+        ],
+        "type": "object",
+        "properties": {
+          "variantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "modelCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "readOutcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "diffFields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outcome": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcomeLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "outcomeKind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "panelStock": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketStock": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "sentQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "verifyStock": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "panelSale": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "marketSale": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "sentSale": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "verifySale": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "FullStockReconcileMissingCommand": {
         "type": "object",
         "properties": {
@@ -32257,6 +32471,60 @@
             "items": {
               "$ref": "#/components/schemas/FullStockReconcileExclusion"
             }
+          }
+        }
+      },
+      "FullStockReconcileNightlySummary": {
+        "required": [
+          "connectionId",
+          "platformCode",
+          "displayName",
+          "mode",
+          "diffAllowed",
+          "gate"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformCode": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "diffAllowed": {
+            "type": "boolean"
+          },
+          "diffRefusedReason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/FullStockReconcileRunView"
+              }
+            ]
+          },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "gate": {
+            "$ref": "#/components/schemas/FullStockReconcileShadowGate"
           }
         }
       },
@@ -32414,6 +32682,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "line": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

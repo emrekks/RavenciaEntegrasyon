@@ -203,4 +203,17 @@ public sealed class NightlyReconcilePolicyTests
         // PTT AVM's values-only listings cannot be read: its unknown share does not count.
         Assert.True(NightlyGatePolicy.Evaluate([unreadable, unreadable, unreadable], "PTTAVM").Ready);
     }
+
+    // The morning summary's words (phase A4): unknown counts are left out, a fallback names its reason, SHADOW its gate figures.
+    [Fact]
+    public void SummaryText_SaysTheNightInOneLine()
+    {
+        var view = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 1, null, 3012, 2940, 41, 30, 14, 25, 6, 66, 39, 2, 1, 3, 0, [], OutsideDiff: 4);
+        Assert.Equal("3.012 okundu · 2.940 aynı · 41 fark (30 stok / 14 fiyat) · 3.012 gönderildi · 39 kapandı · 2 kapanmadı · 3 kanıtlanamadı · 31 okunamadı · 1 fiyat onay bekliyor · fark dışında 4, kaçak 0",
+            NightlySummaryText.Line(FullStockReconcileModes.Shadow, 3012, view));
+        var fellBack = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, "Okuma başarısız: yetki.", null, null, null, null, null, null, null, null, null, null, null, null, null, []);
+        Assert.Equal("3.012 gönderildi · tam gönderime döndü: Okuma başarısız: yetki", NightlySummaryText.Line(FullStockReconcileModes.Diff, 3012, fellBack));
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı, 1 teklif kanıtlanamadı. Hangi teklifler olduğu Veri Eşitleme › Stok ve Fiyat Kontrolü (Gecelik) penceresinde; sonraki temiz gece bu kayıt kendiliğinden kapanır.",
+            NightlySummaryText.IssueSummary(2, 1));
+    }
 }

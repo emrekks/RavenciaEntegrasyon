@@ -441,6 +441,8 @@ internal static class FullStockReconcileNightly
         var stored = outcomes.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value);
         if (run.Mode == FullStockReconcileModes.Shadow) { stored[NightlyReconcileOutcomes.MissedByDiffKey] = missed; stored[NightlyReconcileOutcomes.OutsideDiffKey] = outsideDiff; }
         run.OutcomeJson = JsonSerializer.Serialize(stored);
+        // Lines left not closed or not proven are the connection's one problem record (phase A4); a clean night closes it.
+        await FullStockReconcileIssues.RecordAsync(db, run, now, cancellationToken);
         SetPhase(run, FullStockReconcilePhases.Done, now);
         await db.SaveChangesAsync(cancellationToken);
         return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
@@ -565,7 +567,9 @@ internal static class FullStockReconcileNightly
         var outcomes = tally.Where(x => x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey) && x.Value > 0)
             .Select(x => new FullStockReconcileOutcomeCount(x.Key, NightlyReconcileOutcomes.Label(x.Key), NightlyReconcileOutcomes.Kind(x.Key), x.Value))
             .OrderBy(x => x.Kind switch { "OPEN" => 0, "NOT_PROVEN" => 1, "HELD" => 2, "TRANSIENT" => 3, "NOT_SENDABLE" => 4, _ => 5 }).ThenByDescending(x => x.Count).ToList();
-        return new(run.Phase, run.PhaseChangedAt, run.VerifyDueAt, run.VerifyAttempts, run.FallbackReason, run.ListingsRead, run.SameCount, run.DiffCount, run.DiffStockCount, run.DiffPriceCount,
+        var view = new FullStockReconcileNightlyView(run.Phase, run.PhaseChangedAt, run.VerifyDueAt, run.VerifyAttempts, run.FallbackReason, run.ListingsRead, run.SameCount, run.DiffCount, run.DiffStockCount, run.DiffPriceCount,
             run.UnreadableSentCount, run.UnreadableNotSendableCount, run.WouldSendCount, run.ClosedCount, run.OpenDiffCount, run.HeldPriceDiffCount, run.NotProvenCount, missed, outcomes, OutsideDiff: outsideDiff);
+        // The morning summary line (phase A4), once the run reached its end.
+        return run.Phase == FullStockReconcilePhases.Done ? view with { Line = NightlySummaryText.Line(run.Mode, run.SentCount, view) } : view;
     }
 }

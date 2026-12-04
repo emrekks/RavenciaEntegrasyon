@@ -307,3 +307,38 @@ public static class NightlyGatePolicy
         return new(nights.Count, missed, share, fallbacks, reasons.Count == 0, reasons);
     }
 }
+
+// The morning summary of a nightly run in words (plan of 2 Dec 2026, §6.1-6.3, phase A4): the flow row's state text, the
+// one line on Genel Bakış and the problem record's summary all read these, so they never disagree.
+public static class NightlySummaryText
+{
+    private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
+
+    // "3.012 okundu · 41 fark (30 stok / 14 fiyat) · 3.012 gönderildi · 39 kapandı · 2 kapanmadı · …". Unknown counts are
+    // left out (never written as 0); a run that fell back says so with its reason.
+    public static string Line(string mode, int sent, FullStockReconcileNightlyView nightly)
+    {
+        var parts = new List<string>();
+        if (nightly.ListingsRead is { } read) parts.Add($"{Tr(read)} okundu");
+        if (nightly.Same is { } same) parts.Add($"{Tr(same)} aynı");
+        if (nightly.Diff is { } diff) parts.Add($"{Tr(diff)} fark ({Tr(nightly.DiffStock ?? 0)} stok / {Tr(nightly.DiffPrice ?? 0)} fiyat)");
+        parts.Add($"{Tr(sent)} gönderildi");
+        if (nightly.Closed is { } closed) parts.Add($"{Tr(closed)} kapandı");
+        if (nightly.OpenDiff is { } open) parts.Add($"{Tr(open)} kapanmadı");
+        if (nightly.NotProven is > 0) parts.Add($"{Tr(nightly.NotProven.Value)} kanıtlanamadı");
+        var unreadable = (nightly.UnreadableSent ?? 0) + (nightly.UnreadableNotSendable ?? 0);
+        if (nightly.UnreadableSent is not null || nightly.UnreadableNotSendable is not null) parts.Add($"{Tr(unreadable)} okunamadı");
+        if (nightly.HeldPriceDiff is > 0) parts.Add($"{Tr(nightly.HeldPriceDiff.Value)} fiyat onay bekliyor");
+        if (mode == FullStockReconcileModes.Shadow && nightly.MissedByDiff is { } missed) parts.Add($"fark dışında {Tr(nightly.OutsideDiff ?? 0)}, kaçak {Tr(missed)}");
+        if (nightly.FallbackReason is { } reason) parts.Add($"tam gönderime döndü: {reason.TrimEnd('.')}");
+        return string.Join(" · ", parts);
+    }
+
+    public static string IssueSummary(int open, int notProven)
+    {
+        var parts = new List<string>();
+        if (open > 0) parts.Add($"{Tr(open)} teklifin farkı kapanmadı");
+        if (notProven > 0) parts.Add($"{Tr(notProven)} teklif kanıtlanamadı");
+        return $"Son gece kontrolünde {string.Join(", ", parts)}. Hangi teklifler olduğu Veri Eşitleme › Stok ve Fiyat Kontrolü (Gecelik) penceresinde; sonraki temiz gece bu kayıt kendiliğinden kapanır.";
+    }
+}
