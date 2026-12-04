@@ -41,6 +41,7 @@ import { phoneShellQuery } from '../shared/phone-shell'
 import { shouldResetScroll } from './page-scroll'
 import { BackTargetContext, backLabel, type BackTarget } from '../shared/components'
 import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, useBackNavigation, useDockHostState, useExitPresence, useMenuHistory, useNotificationHistory, type MenuEntry, type MenuGroup } from './BottomDock'
+import { menuBadgeRefetchMs, useMenuBadgeRefresh } from './menu-badge-refresh'
 import { problemCountsQuery } from '../features/operations/problem-counts'
 
 // Loaded ahead (when the page is idle, or when the pointer reaches the bell) so the first open does not wait for it.
@@ -136,8 +137,10 @@ function Shell({ me }: { me: Me }) {
     window.addEventListener('pageshow', onReturn)
     return () => { document.removeEventListener('visibilitychange', onReturn); window.removeEventListener('pageshow', onReturn) }
   }, [])
-  const navigationSummary = useQuery({ queryKey: queryKeys.dashboardBootstrap(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getDashboardBootstrap'>>('/dashboard/bootstrap', { signal }), staleTime: 30_000, refetchOnWindowFocus: true })
-  const invoiceWorkspaceSummary = useQuery({ queryKey: queryKeys.invoiceWorkspaceSummary(), queryFn: ({ signal }) => hubApi<ApiAnswer<'getInvoiceWorkspaceSummary'>>('/invoice-workspace/summary', { signal }), staleTime: 30_000, refetchOnWindowFocus: true })
+  const navigationSummary = useQuery({ queryKey: queryKeys.dashboardBootstrap(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getDashboardBootstrap'>>('/dashboard/bootstrap', { signal }), staleTime: 30_000, refetchInterval: menuBadgeRefetchMs, refetchIntervalInBackground: false, refetchOnWindowFocus: true })
+  const invoiceWorkspaceSummary = useQuery({ queryKey: queryKeys.invoiceWorkspaceSummary(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getInvoiceWorkspaceSummary'>>('/invoice-workspace/summary', { signal }), staleTime: 30_000, refetchInterval: menuBadgeRefetchMs, refetchIntervalInBackground: false, refetchOnWindowFocus: true })
+  // The badges also read again when their page just read, and after every mutation (menu-badge-refresh.ts).
+  useMenuBadgeRefresh()
   // The menu counts poll only while the tab is on screen, and say they are automatic (hubPoll) so the server does not count
   // them as the person using the panel (otherwise an open tab would never reach the idle sign-out).
   // The same query as the overview's Bekleyen Siparişler card: the badge and the card always say the same number.

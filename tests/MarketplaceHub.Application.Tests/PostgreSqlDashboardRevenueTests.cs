@@ -203,6 +203,37 @@ public sealed class PostgreSqlDashboardRevenueTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    // The İadeler menu badge: the waiting returns come live, not from the snapshot that is rebuilt up to 30 s after a change.
+    [PostgreSqlFact]
+    public async Task Bootstrap_reads_the_waiting_returns_live_while_the_snapshot_is_old()
+    {
+        var tenant = NewTenant("dash-live-ret");
+        var store = NewConnection(tenant.Id, "TRENDYOL", "ACTIVE");
+        var order = NewOrder(tenant.Id, store.Id, "live-ret", Noon, 100m, "DELIVERED");
+        try
+        {
+            await SeedAsync(tenant, [store], db =>
+            {
+                db.Orders.Add(order);
+                db.DashboardSnapshots.Add(new DashboardSnapshot { TenantId = tenant.Id, UpdatedAt = Now.AddMinutes(-1), PendingReturns = 3, PendingByPlatformJson = "{}", Version = 1 });
+            });
+            await using (var db = fixture.CreateContext())
+            {
+                db.ReturnClaims.Add(new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = store.Id, OrderId = order.Id, ExternalClaimId = "claim-live", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Now, CreatedAt = Now, UpdatedAt = Now });
+                await db.SaveChangesAsync();
+            }
+
+            await using var read = fixture.CreateContext();
+            var metrics = (await new DashboardReadService(read, new FixedClock(Now)).BootstrapAsync(tenant.Id, CancellationToken.None)).Metrics;
+            Assert.Equal(1, metrics.PendingReturns);
+            Assert.Equal(1, metrics.PendingReturnsByConnection[store.Id.ToString("D")]);
+        }
+        finally
+        {
+            await DeleteTenantAsync(tenant.Id);
+        }
+    }
+
     // Hepsiburada's list is the price paid (its totalPrice), so its own campaign discount (hbDiscount, which it pays the
     // seller) is counted up to the lines' value; a Trendyol order with no net known keeps its list price, discount inside.
     [PostgreSqlFact]

@@ -336,6 +336,21 @@ describe('the Bekleyen count on the Siparişler page (W2)', () => {
   })
 })
 
+describe('the menu badges (4 Dec 2026: the menu lagged behind the page)', () => {
+  it('poll while the tab is on screen and read again when the person returns to it', async () => {
+    server.me = [{ status: 200, body: active }]
+    const { host, client } = mount('/dashboard')
+    await waitFor(() => shell(host))
+    await waitFor(() => client.getQueryCache().find({ queryKey: ['dashboard-bootstrap'] })?.observers.length)
+    for (const root of ['dashboard-bootstrap', 'invoice-workspace-summary']) {
+      const options = client.getQueryCache().find({ queryKey: [root] })!.observers[0].options
+      expect(options.refetchInterval).toBe(30_000)
+      expect(options.refetchIntervalInBackground).toBe(false)
+      expect(options.refetchOnWindowFocus).toBe(true)
+    }
+  })
+})
+
 describe('a session that ends while the panel is open', () => {
   // Scan 25 Nov 2026 (D-7): the workspace used to give way to the sign-in screen, and every unsaved edit went with it.
   // It now stays where it is (not mounted afresh) behind a window that signs in again and continues the work.

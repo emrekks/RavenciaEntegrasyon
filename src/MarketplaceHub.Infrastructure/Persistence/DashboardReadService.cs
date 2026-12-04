@@ -28,8 +28,11 @@ public sealed class DashboardReadService(AppDbContext db, TimeProvider timeProvi
         var pendingUnits = breakdown.PendingUnits ?? await PendingUnitsAsync(tenantId, timeProvider.GetUtcNow(), cancellationToken);
         // Read live, not from the snapshot: a mark in İşlem Takibi or a later send changes them without a dashboard data event.
         var (dead, review) = await OpenFailureCountsAsync(tenantId, cancellationToken);
+        // The returns waiting for a decision are read live too (a count per store over the claims): the snapshot is rebuilt
+        // up to 30 s after a change (a debounce), so the İadeler badge kept the old number meanwhile while the page read live.
+        var returns = await PendingReturnMetricsQuery(db, tenantId, timeProvider.GetUtcNow()).GroupBy(x => x.ConnectionId).Select(x => new { x.Key, Count = x.Count() }).ToListAsync(cancellationToken);
         return new(
-            new DashboardMetricsView(snapshot.PendingOrders, snapshot.LateOrders, snapshot.PendingReturns, breakdown.Pending, breakdown.Late, breakdown.Returns,
+            new DashboardMetricsView(snapshot.PendingOrders, snapshot.LateOrders, returns.Sum(x => x.Count), breakdown.Pending, breakdown.Late, returns.ToDictionary(x => x.Key.ToString("D"), x => x.Count),
                 dead, review, snapshot.RecentJobCount, pendingUnits),
             channels,
             snapshot.UpdatedAt,
