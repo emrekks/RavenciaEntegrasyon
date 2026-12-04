@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { allowedMode, durationText, fullStockFlow, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
+import { allowedMode, durationText, fullStockFlow, gateStatus, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
 
 // Made-up store and numbers; nothing reaches a marketplace.
 const summary = {
@@ -29,7 +29,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.endsWith('/end')) return { ...(state.run as object), status: 'CANCELLED' }
     if (path.endsWith('/send-missing')) return { ...(state.run as object), status: 'RUNNING' }
     if (path.endsWith('/missing-preview')) return { preview: { ...preview, toSend: 500, confirmText: 'Gönder: 500 teklif, 120 tanesi 0 stok', connections: [{ ...summary, toSend: 500 }] }, priceMode: 'STOCK', scheduledOrigin: false, heldPrices: 0, previouslyRefused: 500, refusals: [{ reason: 'HEPSIBURADA_INVENTORY_UPLOAD_REFUSED', count: 500 }] }
-    if (path.includes('/lines?open=true')) return [{ variantId: 'v1', sku: 'KZK-01-M', modelCode: 'KZK-01', readOutcome: 'DIFFERENT', diffFields: ['STOCK'], outcome: 'NOT_REFLECTED', outcomeLabel: 'Kapanmadı: pazaryeri gönderileni göstermiyor', outcomeKind: 'OPEN', note: null, panelStock: 5, marketStock: 7, sentQuantity: 5, verifyStock: 7, panelSale: 500, marketSale: 500, sentSale: 500, verifySale: 500 }]
+    if (path.includes('/lines?open=true')) return [{ variantId: 'v1', sku: 'KZK-01-M', modelCode: 'KZK-01', readOutcome: 'DIFFERENT', diffFields: ['STOCK'], outcome: 'NOT_REFLECTED', outcomeLabel: 'Kapanmadı: pazaryeri gönderileni göstermiyor', outcomeKind: 'OPEN', note: null, panelStock: 5, marketStock: 7, sentQuantity: 5, verifyStock: 7, panelSale: 500, marketSale: 500, sentSale: 500, verifySale: 500, problem: true }, { variantId: 'v2', sku: 'KZK-01-L', modelCode: 'KZK-01', readOutcome: 'UNREADABLE_SENT', diffFields: [], outcome: 'NOT_PROVEN_UNREADABLE', outcomeLabel: 'Kanıtlanamadı: kanıt okumasında değer yok', outcomeKind: 'NOT_PROVEN', note: null, panelStock: 3, marketStock: null, sentQuantity: 3, verifyStock: null, panelSale: 500, marketSale: 500, sentSale: 500, verifySale: 500, problem: false }]
     if (path.endsWith('/resume-preview') && state.failResumePreview) throw new Error('Özet alınamadı.')
     if (path.endsWith('/resume-preview')) return { ...preview, toSend: 2140, confirmText: 'Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor', connections: [{ ...summary, toSend: 2140, priceChanges: 40 }] }
     throw new Error(`Test API fixture does not handle ${path}`)
@@ -265,8 +265,12 @@ describe('full stock nightly way', () => {
     expect(phaseText({ status: 'RUNNING', processed: 0, planned: 0, nightly: { ...nightly, phase: 'READ', readPages: 12 } })).toBe('Okunuyor · 12 sayfa')
     expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor · 2/3')
     expect(phaseText({ status: 'COMPLETED', processed: 3, planned: 3, nightly })).toBe('')
-    expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0'])
+    expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0', '4 / 0'])
     expect(gateText(gate)).toBe('Gölge geceleri: 1 · yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0 · okunamayan: %1 · tam gönderime dönen: 0')
+    expect(gateStatus(gate, 'TRENDYOL')).toMatchObject({ text: 'Fark Moduna Geçiş: 1 / 3 Gece', warn: false })
+    expect(gateStatus({ ...gate, nights: 4, ready: true, reasons: [] }, 'TRENDYOL').text).toBe('Fark Moduna Geçiş: Hazır (3 / 3 Gece)')
+    expect(gateStatus(gate, 'PTTAVM').text).toBe('Fark Moduna Geçiş: PttAVM’de Yok')
+    expect(gateStatus(gate, 'TRENDYOL').title).toContain('En az 3 gölge gecesi gerekir')
     expect(modeLabel('DIFF')).toBe('Yalnız Farkı Gönder')
     const flowBase = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), lastCompletedAt: null, lastNightly: null, gate: null, openDiffProblem: 0 }
     expect(fullStockFlow({ ...flowBase, run: { ...run, status: 'RUNNING', nightly: { ...nightly, phase: 'VERIFY_WAIT' } } }).label).toBe('Kanıt Bekleniyor')
@@ -285,13 +289,19 @@ describe('full stock nightly way', () => {
     await render()
     const text = document.body.textContent ?? ''
     expect(text).toContain('Gölge (yalnız ölç)')
-    expect(text).toContain('Yalnız farkı gönder modunun göndermeyeceği 4 satırdan tam gönderimin değiştirdiği: 0 (0 olmalı).')
+    // Figures, not sentences (owner, 5 Dec 2026): the gate figure and the held prices by their labels.
+    expect(text).toContain('Fark Dışı / Kaçak4 / 0')
+    expect(text).toContain('Fiyatı Farklı Olup Tutulan1')
+    expect(text).not.toContain('Önce pazaryeri okunur')
     expect(text).toContain('Kapanmadı: pazaryeri gönderileni göstermiyor')
     // The offers the night left open, listed for the problem record (phase A4).
     for (let attempt = 0; attempt < 50 && !document.body.textContent?.includes('KZK-01-M'); attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-    expect(document.body.textContent).toContain('Kapanmayan Teklifler')
+    expect(document.body.textContent).toContain('Kapanmayan Teklifler (1)')
+    // The lines the proof could not judge are apart, closed by default.
+    expect(document.querySelector('details.fsr-excluded summary')?.textContent).toBe('Kanıtlanamayan Teklifler (1)')
+    expect(document.querySelector('details.fsr-excluded')?.hasAttribute('open')).toBe(false)
     await pick('Yöntem', 'Yalnız Farkı Gönder')
-    expect(document.body.textContent).toContain('Geçiş ölçütü karşılanmadı.')
+    expect(document.body.textContent).toContain('Fark Moduna Geçiş: 1 / 3 Gece')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
     // Not saved yet: the warning asks first; the owner may still go on.
     expect(state.calls.some(call => call.path.endsWith('/schedule'))).toBe(false)

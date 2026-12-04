@@ -138,7 +138,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         return ServiceResult<IReadOnlyList<FullStockReconcileLineView>>.Ok(rows.Select(row => new FullStockReconcileLineView(row.line.VariantId, row.Sku, row.ModelCode, row.line.ReadOutcome,
             (row.line.DiffFields ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries), row.line.Outcome, row.line.Outcome is null ? null : NightlyReconcileOutcomes.Label(row.line.Outcome),
             row.line.Outcome is null ? null : NightlyReconcileOutcomes.Kind(row.line.Outcome), row.line.OutcomeNote, row.line.PanelStockAtRead, row.line.MarketStockAtRead, row.line.SentQuantity, row.line.VerifyStock,
-            row.line.PanelSaleAtRead, row.line.MarketSaleAtRead, row.line.SentSalePrice, row.line.VerifySale)).ToList());
+            row.line.PanelSaleAtRead, row.line.MarketSaleAtRead, row.line.SentSalePrice, row.line.VerifySale, NightlyReconcileOutcomes.CountsAsProblem(row.line.Outcome, row.line.ReadOutcome, row.line.MarketStockAtRead))).ToList());
     }
 
     private static FullStockReconcileScheduleView ScheduleView(FullStockReconcileSchedule row) =>

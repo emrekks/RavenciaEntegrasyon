@@ -469,7 +469,9 @@ public sealed record FullStockReconcileNightlySummary(Guid ConnectionId, string 
 // One line of a nightly run (full_stock_reconcile_lines) as the window lists it: the variant, what the read saw, what was sent
 // and what the proof read found, with the outcome in words.
 public sealed record FullStockReconcileLineView(Guid VariantId, string? Sku, string? ModelCode, string? ReadOutcome, IReadOnlyList<string> DiffFields, string? Outcome, string? OutcomeLabel, string? OutcomeKind, string? Note,
-    decimal? PanelStock, decimal? MarketStock, decimal? SentQuantity, decimal? VerifyStock, decimal? PanelSale, decimal? MarketSale, decimal? SentSale, decimal? VerifySale);
+    decimal? PanelStock, decimal? MarketStock, decimal? SentQuantity, decimal? VerifyStock, decimal? PanelSale, decimal? MarketSale, decimal? SentSale, decimal? VerifySale,
+    // The line really did not close (NightlyReconcileOutcomes.CountsAsProblem: the problem record counts it).
+    bool Problem = false);
 
 public interface IFullStockReconcileService
 {

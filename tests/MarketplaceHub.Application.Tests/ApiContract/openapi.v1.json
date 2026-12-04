@@ -32318,7 +32318,8 @@
       "FullStockReconcileLineView": {
         "required": [
           "variantId",
-          "diffFields"
+          "diffFields",
+          "problem"
         ],
         "type": "object",
         "properties": {
@@ -32429,6 +32430,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "problem": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

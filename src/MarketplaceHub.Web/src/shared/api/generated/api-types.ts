@@ -1046,6 +1046,7 @@ export type FullStockReconcileLineView = {
   marketSale?: null | number
   sentSale?: null | number
   verifySale?: null | number
+  problem: boolean
 }
 
 export type FullStockReconcileMissingCommand = {

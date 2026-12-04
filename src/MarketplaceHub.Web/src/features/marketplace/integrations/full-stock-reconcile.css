@@ -36,3 +36,10 @@
 .rr-layer .fsr-modal .fsr-mode label > span { font-size: 13px; font-weight: 600; white-space: nowrap; }
 /* A warning figure (Kapanmadı, Kanıtlanamadı) keeps its colour inside the run block too. */
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry .fsr-summary .fsr-warn dd { color: var(--rr-bad, #c0392b); }
+.fsr-excluded summary { cursor: pointer; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.fsr-reasons { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; }
+/* A phone: the schedule fields go two by two (one row would push the window past the screen). */
+@media (max-width: 760px) {
+  .rr-layer.rr-layer .fsr-window .fsr-form .sync-policy-modal-fields { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.fsr-excluded li b { white-space: nowrap; }

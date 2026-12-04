@@ -74,7 +74,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await using (var db = fixture.CreateContext())
         {
             Assert.Equal(1, await OperationalProblems.Counted(db, seed.Run.Tenant.Id).CountAsync(x => x.Kind == OperationalIssueKinds.ReconcileOpenDiff));
-            Assert.Equal(NightlyReconcileOutcomes.NotReflected, Assert.Single((await Service(db).LinesAsync(seed.Run.Tenant.Id, second, true, CancellationToken.None)).Value!).Outcome);
+            var openLine = Assert.Single((await Service(db).LinesAsync(seed.Run.Tenant.Id, second, true, CancellationToken.None)).Value!);
+            Assert.Equal((NightlyReconcileOutcomes.NotReflected, true), (openLine.Outcome, openLine.Problem));
             await OperationalIssueAlerts.RaiseAsync(db, seed.Run.Clock.GetUtcNow(), CancellationToken.None);
             Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.Payload != null && x.Payload.Contains(OperationalIssueAlerts.Token(issue.Id, 1))));
             // The overview and the morning summary show the record's own count.

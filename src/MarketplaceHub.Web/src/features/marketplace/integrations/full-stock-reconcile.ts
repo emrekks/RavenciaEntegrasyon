@@ -223,10 +223,14 @@ export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly
     { label: run.mode === 'SHADOW' ? 'Gönderilen (Tam)' : 'Gönderilen', value: count(run.sent) },
     { label: run.mode === 'SHADOW' ? 'Farkla Gidecekti' : 'Fark Planı', value: maybe(nightly.wouldSend) },
     { label: 'Kapandı', value: maybe(nightly.closed) },
-    { label: 'Kapanmadı', value: maybe(nightly.openDiff), tone: (nightly.openDiff ?? 0) > 0 ? 'warn' : undefined },
+    // The lines that really did not close (the problem record's count); older runs carry only the wider count.
+    { label: 'Kapanmadı', value: maybe(nightly.problemCount ?? nightly.openDiff), tone: (nightly.problemCount ?? nightly.openDiff ?? 0) > 0 ? 'warn' : undefined },
     { label: 'Okunamadı (Giden / Gidemeyen)', value: `${maybe(nightly.unreadableSent)} / ${maybe(nightly.unreadableNotSendable)}` },
-    { label: 'Fiyat Onay Bekliyor', value: maybe(nightly.heldPriceDiff) },
-    { label: 'Kanıtlanamadı', value: maybe(nightly.notProven), tone: (nightly.notProven ?? 0) > 0 ? 'warn' : undefined }
+    // Of the prices the run held (first-ever or the guard), those the read found different on the marketplace (§4.3 PRICE_HELD_*).
+    { label: 'Fiyatı Farklı Olup Tutulan', value: maybe(nightly.heldPriceDiff) },
+    { label: 'Kanıtlanamadı', value: maybe(nightly.notProven), tone: (nightly.notProven ?? 0) > 0 ? 'warn' : undefined },
+    // SHADOW's gate figure (A3): planned offers DIFF would leave out, and of them those the full send changed (must be 0).
+    ...(run.mode === 'SHADOW' && nightly.missedByDiff != null ? [{ label: 'Fark Dışı / Kaçak', value: `${maybe(nightly.outsideDiff)} / ${count(nightly.missedByDiff)}`, tone: nightly.missedByDiff > 0 ? 'warn' as const : undefined }] : [])
   ]
 }
 
@@ -245,3 +249,11 @@ export function modeOptionsFor(platformCode?: string | null): Array<{ value: str
 
 /** The way a connection may take: a DIFF stored for PttAVM reads as Gölge, as the server runs it. */
 export const allowedMode = (platformCode: string | null | undefined, mode: string) => platformCode === 'PTTAVM' && mode === 'DIFF' ? 'SHADOW' : mode
+
+/** A3's gate as one short status line, its figures and reasons in the title. */
+export function gateStatus(gate: FullStockGate, platformCode?: string | null): { text: string; title: string; warn: boolean } {
+  const title = [gateText(gate), ...gate.reasons].join('\n')
+  if (platformCode === 'PTTAVM') return { text: 'Fark Moduna Geçiş: PttAVM’de Yok', title: pttDiffNote, warn: false }
+  const nights = `${count(Math.min(gate.nights, 3))} / 3 Gece`
+  return { text: gate.ready ? `Fark Moduna Geçiş: Hazır (${nights})` : `Fark Moduna Geçiş: ${nights}`, title, warn: gate.missedByDiff > 0 || gate.fallbacks > 0 }
+}
