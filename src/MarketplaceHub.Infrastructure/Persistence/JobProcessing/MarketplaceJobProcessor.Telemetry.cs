@@ -25,11 +25,18 @@ public sealed partial class MarketplaceJobProcessor
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastErrorCode, errorCode).SetProperty(x => x.LastErrorClass, nameof(AdapterErrorClass.Authentication)), cancellationToken);
     }
 
+    // The cursors a run's telemetry goes to: the flow's own and, for a reconciliation tier, the tier's (run.TierResource).
+    internal static IReadOnlyList<string> TelemetryCursors(string resourceType, string? tierResource) =>
+        tierResource is { } tier && !string.Equals(tier, resourceType, StringComparison.Ordinal) ? [resourceType, tier] : [resourceType];
+
     private async Task RecordSyncAttempt(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken)
     {
-        var cursor = await Cursor(tenantId, connectionId, resourceType, cancellationToken);
-        cursor.LastAttemptAt = timeProvider.GetUtcNow();
-        cursor.Version++;
+        foreach (var resource in TelemetryCursors(resourceType, run.TierResource))
+        {
+            var cursor = await Cursor(tenantId, connectionId, resource, cancellationToken);
+            cursor.LastAttemptAt = timeProvider.GetUtcNow();
+            cursor.Version++;
+        }
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -53,19 +60,22 @@ public sealed partial class MarketplaceJobProcessor
     // endFailureStreak: the marketplace answered normally (still processing): the failure streak ends, the last success stays.
     private async Task RecordSyncSlice(Guid tenantId, Guid connectionId, string resourceType, TimeSpan duration, CancellationToken cancellationToken, bool endFailureStreak = false)
     {
-        var cursor = await Cursor(tenantId, connectionId, resourceType, cancellationToken);
-        ApplySliceTelemetry(cursor, timeProvider.GetUtcNow(), duration);
-        if (endFailureStreak) EndFailureStreak(cursor);
         var counts = CurrentCursorCounts();
-        cursor.LastRequestCount = run.RequestCount;
-        cursor.LastReceivedCount = counts.Received;
-        cursor.LastChangedCount = counts.Changed;
-        cursor.LastInsertedCount = run.InsertedCount;
-        cursor.LastUpdatedCount = run.UpdatedCount;
-        cursor.LastSkippedCount = counts.Skipped;
-        cursor.LastRetryCount = run.RetryCount;
-        cursor.LastRateLimitCount = run.RateLimitCount;
-        cursor.Version++;
+        foreach (var resource in TelemetryCursors(resourceType, run.TierResource))
+        {
+            var cursor = await Cursor(tenantId, connectionId, resource, cancellationToken);
+            ApplySliceTelemetry(cursor, timeProvider.GetUtcNow(), duration);
+            if (endFailureStreak) EndFailureStreak(cursor);
+            cursor.LastRequestCount = run.RequestCount;
+            cursor.LastReceivedCount = counts.Received;
+            cursor.LastChangedCount = counts.Changed;
+            cursor.LastInsertedCount = run.InsertedCount;
+            cursor.LastUpdatedCount = run.UpdatedCount;
+            cursor.LastSkippedCount = counts.Skipped;
+            cursor.LastRetryCount = run.RetryCount;
+            cursor.LastRateLimitCount = run.RateLimitCount;
+            cursor.Version++;
+        }
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -91,8 +101,14 @@ public sealed partial class MarketplaceJobProcessor
     private async Task RecordSyncCompletion(Guid tenantId, Guid connectionId, string resourceType, TimeSpan duration, bool succeeded, string? error, CancellationToken cancellationToken)
     {
         if (!succeeded) db.ChangeTracker.Clear();
-        var cursor = await Cursor(tenantId, connectionId, resourceType, cancellationToken);
         var counts = CurrentCursorCounts();
+        foreach (var resource in TelemetryCursors(resourceType, run.TierResource))
+            ApplyCompletionTelemetry(await Cursor(tenantId, connectionId, resource, cancellationToken), counts, duration, succeeded, error);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    private void ApplyCompletionTelemetry(SyncCursor cursor, CursorCounts counts, TimeSpan duration, bool succeeded, string? error)
+    {
         cursor.LastDurationMs = Math.Max(0, (long)duration.TotalMilliseconds);
         if (succeeded)
         {
@@ -118,7 +134,6 @@ public sealed partial class MarketplaceJobProcessor
         cursor.LastRetryCount = run.RetryCount + (succeeded ? 0 : 1);
         cursor.LastRateLimitCount = run.RateLimitCount;
         cursor.Version++;
-        await db.SaveChangesAsync(cancellationToken);
     }
 
     internal readonly record struct CursorCounts(int Received, int Changed, int Skipped, int Failed);

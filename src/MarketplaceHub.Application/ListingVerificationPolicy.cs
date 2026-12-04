@@ -129,6 +129,9 @@ public static class ListingVerificationPolicy
 
 // The position of a connection's verification, kept as JSON in its LISTING_VERIFY_STATE cursor: the run in progress
 // (its job, start, next page and counts) and the runs completed so far. An unreadable cursor starts afresh.
+// LastRunShort / LastFullCompletedAt (4 Dec 2026): whether the last finished run was a short scan (too few linked codes
+// seen to judge, VARIANT_LINK_SCAN_SHORT) and when the last full one finished. A short scan does not count as the day's
+// run (DayCompletedAt) and is no completed coverage for the flow's health; both are null in a state saved before.
 public sealed record ListingVerificationState(
     Guid? RunJobId = null,
     DateTimeOffset? StartedAt = null,
@@ -136,8 +139,16 @@ public sealed record ListingVerificationState(
     int Pages = 0,
     int Received = 0,
     int CompletedRuns = 0,
-    DateTimeOffset? LastCompletedAt = null)
+    DateTimeOffset? LastCompletedAt = null,
+    bool? LastRunShort = null,
+    DateTimeOffset? LastFullCompletedAt = null,
+    int ShortRunsInRow = 0)
 {
+    // A connection whose scans keep coming out short (its catalog lists fewer of the linked codes than the guard needs)
+    // gets one more scan for a short one, not MaxRunsPerCycle: from the second short scan in a row a short scan settles
+    // the day, so such a connection costs one catalog scan a night (its VARIANT_LINK_SCAN_SHORT issue stays open).
+    public const int ShortRunsBeforeSettling = 2;
+
     private static readonly System.Text.Json.JsonSerializerOptions Options = new(System.Text.Json.JsonSerializerDefaults.Web);
 
     public static ListingVerificationState Parse(string? json)
@@ -152,5 +163,24 @@ public sealed record ListingVerificationState(
     // A new run of this job: position and counts reset, the completed-run tally kept.
     public ListingVerificationState Begin(Guid jobId, DateTimeOffset now) => this with { RunJobId = jobId, StartedAt = now.ToUniversalTime(), Next = null, Pages = 0, Received = 0 };
 
-    public ListingVerificationState Complete(DateTimeOffset now) => this with { RunJobId = null, Next = null, CompletedRuns = CompletedRuns + 1, LastCompletedAt = now.ToUniversalTime() };
+    public ListingVerificationState Complete(DateTimeOffset now, bool full = true) => this with
+    {
+        RunJobId = null,
+        Next = null,
+        CompletedRuns = CompletedRuns + 1,
+        LastCompletedAt = now.ToUniversalTime(),
+        LastRunShort = !full,
+        LastFullCompletedAt = full ? now.ToUniversalTime() : LastFullCompletedAt,
+        ShortRunsInRow = full ? 0 : ShortRunsInRow + 1
+    };
+
+    // The run that settles the day for the scheduler: a first short scan does not, so the day's run is queued once more
+    // (ShortRunsBeforeSettling). A state saved before the mark keeps its last completion.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset? DayCompletedAt => LastRunShort == true && ShortRunsInRow < ShortRunsBeforeSettling ? LastFullCompletedAt : LastCompletedAt;
+
+    // When the last full scan finished, as the flow's health reads it: unknown in a state saved before the mark, unless
+    // that state's last run is known to be full.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTimeOffset? FullCompletedAt => LastFullCompletedAt ?? (LastRunShort == false ? LastCompletedAt : null);
 }

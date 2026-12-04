@@ -283,6 +283,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id5",
           "LastAttemptAt": "T+00:10:07",
@@ -310,6 +311,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id6",
           "LastAttemptAt": "T+00:10:08",

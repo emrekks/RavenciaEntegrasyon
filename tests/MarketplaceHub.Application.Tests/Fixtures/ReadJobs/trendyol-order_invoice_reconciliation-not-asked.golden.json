@@ -358,9 +358,10 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id8",
-          "LastAttemptAt": "T+00:00:30",
+          "LastAttemptAt": "T+00:00:32",
           "LastChangedCount": 0,
           "LastCursorAdvancedAt": null,
           "LastDurationMs": "<duration>",
@@ -375,7 +376,7 @@
           "LastRetryCount": 0,
           "LastSkippedCount": 0,
           "LastSliceAt": null,
-          "LastSuccessAt": "T+00:00:34",
+          "LastSuccessAt": "T+00:00:38",
           "LastUpdatedCount": 0,
           "OpaqueCursor": null,
           "ResourceType": "ORDER_INVOICE_RECONCILIATION",
@@ -385,6 +386,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id9",
           "LastAttemptAt": null,

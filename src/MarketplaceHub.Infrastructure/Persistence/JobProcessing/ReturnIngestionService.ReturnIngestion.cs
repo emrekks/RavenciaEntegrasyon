@@ -86,7 +86,7 @@ internal sealed partial class ReturnIngestionService
             (db.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger<ReturnIngestionService>()
                 .LogInformation("Exchange claim {ExternalClaimId} read: replacementOutboundpackageinfo present={Present}, package id={HasPackageId}", remote.ExternalClaimId, replacementPresent, remote.ReplacementPackage is not null);
         var remoteIsFresh = claim is null || !IsStaleReturnObservation(claim.LastRemoteModifiedAt, remote.LastModifiedAt);
-        if (claim is null) { claim = NewReturnClaim(tenantId, connectionId, order.Id, remote, target, now); db.ReturnClaims.Add(claim); run.InsertedCount++; }
+        if (claim is null) { claim = NewReturnClaim(tenantId, connectionId, order.Id, remote, target, now); db.ReturnClaims.Add(claim); run.InsertedCount++; run.NoteReconciliationCatch(db, ReconciliationCatchKinds.Return, tenantId, connectionId, remote.ExternalClaimId, claim.Id, remote.RequestedAt, now); }
         else
         {
             var claimChanged = false;

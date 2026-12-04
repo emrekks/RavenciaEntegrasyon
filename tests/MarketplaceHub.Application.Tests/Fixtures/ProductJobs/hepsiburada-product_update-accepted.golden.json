@@ -3759,6 +3759,7 @@
         {
           "ConnectionId": "connection-HEPSIBURADA",
           "ConsecutiveFailureCount": 1,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id83",
           "LastAttemptAt": "T+00:02:07",

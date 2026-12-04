@@ -100,6 +100,26 @@ internal sealed partial class ReferenceSyncService
             + "sonraki planlı okuma yeniden dener.";
     }
 
+    // A complete read that lacks more of the current list than the shrink rule allows is not taken (unless the owner
+    // approved the shrink): the stored list stays, the shrink issue is raised (operational_issues) and the job ends
+    // blocked with its cause, so the sync row counts the failure. Both write paths (the diff and the full copy) ask here.
+    private async Task RefuseUntrustedBrandListAsync(Guid tenantId, Guid connectionId, int currentCount, int readCount, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (IsTrustedBrandListSize(readCount, currentCount)) return;
+        var shrinkApproved = IsLiveShrinkApproval(await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.DedupeKey == BrandListShrankIssueKey(connectionId))
+            .OrderByDescending(x => x.LastSeenAt)
+            .FirstOrDefaultAsync(cancellationToken), now);
+        if (shrinkApproved) return;
+        var summary = BrandListShrinkSummary(currentCount, readCount);
+        if (issues is not null)
+        {
+            await issues.RecordAsync(tenantId, BrandListShrankIssueKey(connectionId), BrandListShrankCode, summary, now, cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        throw new JobProcessingException(JobExecutionResult.Blocked(BrandListShrankCode, summary));
+    }
+
     // The current brand snapshot's rows, or null when the connection has none (or an empty one): the first list is then
     // stored whole by the full-copy path.
     private async Task<CurrentBrandRows?> LoadCurrentBrandRowsAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
@@ -163,20 +183,7 @@ internal sealed partial class ReferenceSyncService
         var diff = await DiffBrandListAsync(current, ReadBrandPagesAsync(tenantId, connectionId, correlationId, cancellationToken), cancellationToken);
         var now = timeProvider.GetUtcNow();
         if (diff.ReadCount == 0) throw new JobProcessingException(JobExecutionResult.Blocked("REFERENCE_EMPTY_RESPONSE", "Trendyol BRANDS salt-okunur çağrısı boş koleksiyon döndürdü; mevcut snapshot korunuyor."));
-        var shrinkApproved = IsLiveShrinkApproval(await db.OperationalIssues.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.DedupeKey == BrandListShrankIssueKey(connectionId))
-            .OrderByDescending(x => x.LastSeenAt)
-            .FirstOrDefaultAsync(cancellationToken), now);
-        if (!IsTrustedBrandListSize(diff.ReadCount, current.Count) && !shrinkApproved)
-        {
-            var summary = BrandListShrinkSummary(current.Count, diff.ReadCount);
-            if (issues is not null)
-            {
-                await issues.RecordAsync(tenantId, BrandListShrankIssueKey(connectionId), BrandListShrankCode, summary, now, cancellationToken);
-                await db.SaveChangesAsync(cancellationToken);
-            }
-            throw new JobProcessingException(JobExecutionResult.Blocked(BrandListShrankCode, summary));
-        }
+        await RefuseUntrustedBrandListAsync(tenantId, connectionId, current.Count, diff.ReadCount, now, cancellationToken);
         var sourceVersion = await db.PlatformCapabilities.AsNoTracking().Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Code == MarketplaceCapabilities.ReferenceRead).Select(x => x.SourceVersion).SingleOrDefaultAsync(cancellationToken)
             ?? await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.ApiVersion).SingleAsync(cancellationToken);
 

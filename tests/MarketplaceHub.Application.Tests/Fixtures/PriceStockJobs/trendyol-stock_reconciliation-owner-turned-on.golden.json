@@ -328,7 +328,7 @@
           "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
           "Id": "id2",
           "Message": "TRENDYOL: 2 teklifin fiyatı ilk gönderim için onayınızı bekliyor. Stok ve Fiyat Gönderimi (Bekleyenler) bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir; fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.",
-          "Payload": "{\"id\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"message\":\"TRENDYOL: 2 teklifin fiyat\\u0131 ilk g\\u00F6nderim i\\u00E7in onay\\u0131n\\u0131z\\u0131 bekliyor. Stok ve Fiyat G\\u00F6nderimi (Bekleyenler) bu fiyatlar\\u0131 kendili\\u011Finden g\\u00F6ndermez, yaln\\u0131z stoklar\\u0131 g\\u00F6nderir; fiyat, bedenin bir sonraki panel de\\u011Fi\\u015Fikli\\u011Finde ya da elle g\\u00F6nderimde gider.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"Fiyat Onay\\u0131n\\u0131z\\u0131 Bekliyor\",\"operation\":\"Tam Stok ve Fiyat Uzla\\u015Ft\\u0131rma\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
+          "Payload": "{\"id\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"message\":\"TRENDYOL: 2 teklifin fiyat\\u0131 ilk g\\u00F6nderim i\\u00E7in onay\\u0131n\\u0131z\\u0131 bekliyor. Stok ve Fiyat G\\u00F6nderimi (Bekleyenler) bu fiyatlar\\u0131 kendili\\u011Finden g\\u00F6ndermez, yaln\\u0131z stoklar\\u0131 g\\u00F6nderir; fiyat, bedenin bir sonraki panel de\\u011Fi\\u015Fikli\\u011Finde ya da elle g\\u00F6nderimde gider.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"Fiyat Onay\\u0131n\\u0131z\\u0131 Bekliyor\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
           "PlatformCode": "TRENDYOL",
           "ReadAt": null,
           "Severity": "WARNING",
@@ -477,6 +477,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id4",
           "LastAttemptAt": "T+00:01:07",

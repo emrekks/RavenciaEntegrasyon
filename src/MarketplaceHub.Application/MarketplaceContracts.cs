@@ -354,6 +354,150 @@ public static class MarketplaceSyncPolicyRules
         or MarketplaceExternalWritePolicies.Manual;
 }
 
+// The order and return reconciliations run in tiers (short: the last day, hourly; daily: the last 90 days). Their jobs
+// share one telemetry cursor (ORDER_RECONCILIATION / RETURN_RECONCILIATION, CursorResourceType), so each tier also keeps
+// a cursor of its own, named after its policy (ORDER_RECONCILE_SHORT, ...): its own last success, failure streak and last
+// error, so a daily tier that fails or never runs is not shown current by the short tier's successes (scan 4 Dec 2026,
+// B1). The scheduler names the tier in the payload; a job queued before that is told by its window.
+public static class ReconciliationTierPolicy
+{
+    public const string Short = "SHORT";
+    public const string Medium = "MEDIUM";
+    public const string Daily = "DAILY";
+
+    public static string? Tier(string? payloadJson)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson)) return null;
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
+            if (root.TryGetProperty("tier", out var tier) && tier.ValueKind == System.Text.Json.JsonValueKind.String)
+                return tier.GetString()?.Trim().ToUpperInvariant() is (Short or Medium or Daily) and var named ? named : null;
+            // A job queued before the tier was named: the windows the scheduler gave each tier (1, 3 and 90 days).
+            if (root.TryGetProperty("lookbackDays", out var days) && days.TryGetInt32(out var lookback))
+                return lookback <= 1 ? Short : lookback >= 30 ? Daily : Medium;
+            return null;
+        }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    // The tier's own cursor for a reconciliation job; null for any other job or a payload that names no tier.
+    public static string? TierResource(string jobType, string? payloadJson)
+    {
+        var flow = jobType switch
+        {
+            MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation => "ORDER",
+            MarketplaceJobTypes.ReturnReconciliation => "RETURN",
+            _ => null
+        };
+        return flow is null ? null : TierResourceOf(flow, payloadJson);
+    }
+
+    // flow: ORDER or RETURN.
+    public static string? TierResourceOf(string flow, string? payloadJson) =>
+        Tier(payloadJson) is { } tier ? $"{flow}_RECONCILE_{tier}" : null;
+
+    // A pass resumes where the tier's last complete pass ended, so the days a stopped worker missed are read: its window
+    // starts at the earlier of "anchor − lookback" (the usual window) and "covered − Overlap", but never before
+    // "anchor − maxLookback" (the daily tier's window). Without a complete pass yet (covered null) it is the usual window.
+    public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(5);
+
+    // The window cap: the daily tier's window (maxLookbackDays, 90 days when the payload names none or an unreadable one).
+    public static TimeSpan MaxLookback(string? payloadJson, TimeSpan lookback)
+    {
+        var days = 90;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(payloadJson))
+            {
+                using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
+                if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                    && document.RootElement.TryGetProperty("maxLookbackDays", out var value) && value.TryGetInt32(out var named))
+                    days = Math.Clamp(named, 1, 90);
+            }
+        }
+        catch (System.Text.Json.JsonException) { }
+        var max = TimeSpan.FromDays(days);
+        return max > lookback ? max : lookback;
+    }
+
+    // A short tier widens its window to the last complete pass only this far back; a longer gap is the daily tier's to
+    // close, so a short pass never reads more than a week at once.
+    public static readonly TimeSpan ShortResumeCap = TimeSpan.FromDays(7);
+
+    // The window start of a tier's pass: it resumes from the tier's last complete pass only while the tier has no failure
+    // streak (a pass that keeps failing reads its usual window instead of an ever wider one), never further back than the
+    // daily window and, for a tier with a window under a week, never more than ShortResumeCap.
+    public static DateTimeOffset ResumeWindowStart(DateTimeOffset anchorEnd, TimeSpan lookback, DateTimeOffset? coveredThrough, int consecutiveFailures, string? payloadJson)
+    {
+        var cap = MaxLookback(payloadJson, lookback);
+        if (lookback < ShortResumeCap && cap > ShortResumeCap) cap = ShortResumeCap;
+        return WindowStart(anchorEnd, lookback, consecutiveFailures > 0 ? null : coveredThrough, cap);
+    }
+
+    public static DateTimeOffset WindowStart(DateTimeOffset anchorEnd, TimeSpan lookback, DateTimeOffset? coveredThrough, TimeSpan maxLookback)
+    {
+        var usual = anchorEnd - lookback;
+        if (coveredThrough is not { } covered) return usual;
+        var resume = covered - Overlap;
+        var floor = anchorEnd - (maxLookback > lookback ? maxLookback : lookback);
+        var start = resume < usual ? resume : usual;
+        return start < floor ? floor : start;
+    }
+
+    public static bool IsTierPolicy(string? resourceType) => resourceType?.Trim().ToUpperInvariant() is
+        "ORDER_RECONCILE_SHORT" or "ORDER_RECONCILE_MEDIUM" or "ORDER_RECONCILE_DAILY"
+        or "RETURN_RECONCILE_SHORT" or "RETURN_RECONCILE_MEDIUM" or "RETURN_RECONCILE_DAILY";
+}
+
+// The log of what a reconciliation added (MarketplaceHub.Domain.ReconciliationCatch): which kind of record a job's adds
+// count as, where they came from, and how late the panel got them.
+public static class ReconciliationCatchPolicy
+{
+    // How long the log keeps a row (JobRetentionService.PurgeReconciliationCatchesAsync).
+    public static readonly TimeSpan Retention = TimeSpan.FromDays(180);
+
+    // ORDER for the order reconciliations, RETURN for the return one; null for any other job (it logs nothing).
+    public static (string Kind, string Source)? Source(string jobType, string? payloadJson)
+    {
+        var kind = jobType switch
+        {
+            MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation => ReconciliationCatchKinds.Order,
+            MarketplaceJobTypes.ReturnReconciliation => ReconciliationCatchKinds.Return,
+            _ => null
+        };
+        return kind is null ? null : (kind, ReconciliationTierPolicy.TierResource(jobType, payloadJson) ?? jobType);
+    }
+
+    // Seconds from the marketplace's creation time to the panel's; unknown when the marketplace gave no time. A creation
+    // time after the insert (the two clocks) counts as no delay.
+    public static long? DelaySeconds(DateTimeOffset? marketplaceCreatedAt, DateTimeOffset insertedAt) =>
+        marketplaceCreatedAt is { } created && created != default ? Math.Max(0, (long)(insertedAt - created).TotalSeconds) : null;
+
+    public static ReconciliationCatch Create(string kind, string jobType, string source, Guid? jobId, Guid tenantId, Guid connectionId, string externalId, Guid recordId, DateTimeOffset? marketplaceCreatedAt, DateTimeOffset insertedAt)
+    {
+        var created = marketplaceCreatedAt is { } at && at != default ? at.ToUniversalTime() : (DateTimeOffset?)null;
+        return new ReconciliationCatch
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            Kind = kind,
+            ExternalId = Cut(externalId, 128),
+            RecordId = recordId,
+            JobId = jobId,
+            JobType = Cut(jobType, 80),
+            Source = Cut(source, 64),
+            MarketplaceCreatedAt = created,
+            InsertedAt = insertedAt.ToUniversalTime(),
+            DelaySeconds = DelaySeconds(created, insertedAt)
+        };
+    }
+    private static string Cut(string? value, int length) => string.IsNullOrEmpty(value) ? "" : value.Length <= length ? value : value[..length];
+}
+
 public static class MarketplaceExternalWritePolicies
 {
     public const string Price = "PRICE_WRITE";
@@ -767,32 +911,26 @@ public sealed record RemotePackageInvoiceObservation(
     DateTimeOffset? SourceUpdatedAt,
     bool ReferencesAreAuthoritative = false);
 
+// How often the order invoice check (Hepsiburada, Shopify) reads a package again. A package not invoiced, unknown or not
+// read yet on the marketplace, or one whose local sale invoice still waits for its confirmation, is read on every run of
+// the check (its schedule). A package the marketplace shows invoiced, with no local invoice still waiting, is read once a
+// day whatever the order's age (scan 4 Dec 2026, B7: hourly re-reads of settled orders found nothing). The check only
+// reads; unknown stays in the frequent group.
 public static class MarketplaceInvoiceReconciliationCadencePolicy
 {
     public static readonly TimeSpan UnresolvedInterval = TimeSpan.FromMinutes(15);
-    public static readonly TimeSpan RecentInterval = TimeSpan.FromHours(1);
-    public static readonly TimeSpan OlderInterval = TimeSpan.FromHours(24);
-    public static readonly TimeSpan RecentOrderWindow = TimeSpan.FromDays(90);
+    public static readonly TimeSpan ConfirmedInterval = TimeSpan.FromHours(24);
 
-    public static TimeSpan IntervalFor(
-        MarketplaceInvoiceStatus platformStatus,
-        bool hasUnresolvedLocalInvoice,
-        DateTimeOffset orderCreatedAt,
-        DateTimeOffset now)
-    {
-        if (platformStatus != MarketplaceInvoiceStatus.Invoiced || hasUnresolvedLocalInvoice)
-            return UnresolvedInterval;
-        return now - orderCreatedAt < RecentOrderWindow ? RecentInterval : OlderInterval;
-    }
+    public static TimeSpan IntervalFor(MarketplaceInvoiceStatus platformStatus, bool hasUnresolvedLocalInvoice) =>
+        platformStatus != MarketplaceInvoiceStatus.Invoiced || hasUnresolvedLocalInvoice ? UnresolvedInterval : ConfirmedInterval;
 
     public static bool IsDue(
         MarketplaceInvoiceStatus platformStatus,
         bool hasUnresolvedLocalInvoice,
-        DateTimeOffset orderCreatedAt,
         DateTimeOffset? lastSuccessfulCheckAt,
         DateTimeOffset now) =>
         lastSuccessfulCheckAt is null
-        || now - lastSuccessfulCheckAt.Value >= IntervalFor(platformStatus, hasUnresolvedLocalInvoice, orderCreatedAt, now);
+        || now - lastSuccessfulCheckAt.Value >= IntervalFor(platformStatus, hasUnresolvedLocalInvoice);
 }
 // Trendyol invoice reconciliation reads only what can still change: packages whose local
 // invoice is not confirmed yet (every run) and the shipped or delivered packages of the last

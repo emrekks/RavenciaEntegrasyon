@@ -3723,6 +3723,7 @@
         {
           "ConnectionId": "connection-N11",
           "ConsecutiveFailureCount": 2,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id81",
           "LastAttemptAt": "T+00:07:11",

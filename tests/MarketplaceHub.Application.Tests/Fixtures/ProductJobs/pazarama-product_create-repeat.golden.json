@@ -3877,6 +3877,7 @@
         {
           "ConnectionId": "connection-PAZARAMA",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id86",
           "LastAttemptAt": "T+00:14:20",
@@ -3904,6 +3905,7 @@
         {
           "ConnectionId": "connection-PAZARAMA",
           "ConsecutiveFailureCount": 1,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id87",
           "LastAttemptAt": "T+00:09:17",

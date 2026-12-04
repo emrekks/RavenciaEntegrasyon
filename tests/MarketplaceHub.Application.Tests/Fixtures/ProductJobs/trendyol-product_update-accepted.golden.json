@@ -3850,6 +3850,7 @@
         {
           "ConnectionId": "connection-TRENDYOL",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id87",
           "LastAttemptAt": "T+00:04:11",

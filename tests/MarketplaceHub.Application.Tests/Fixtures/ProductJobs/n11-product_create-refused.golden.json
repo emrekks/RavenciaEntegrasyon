@@ -3667,6 +3667,7 @@
         {
           "ConnectionId": "connection-N11",
           "ConsecutiveFailureCount": 1,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id80",
           "LastAttemptAt": "T+00:00:01",

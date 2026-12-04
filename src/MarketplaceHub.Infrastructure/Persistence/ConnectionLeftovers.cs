@@ -71,6 +71,7 @@ public static class ConnectionLeftovers
             DELETE FROM integration.webhook_subscriptions WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.sync_cursors WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM sales.order_quarantine WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+            DELETE FROM sales.return_quarantine WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.connection_backoffs WHERE "ConnectionId"={{connectionId}};
             DELETE FROM integration.external_effect_records WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.price_stock_send_log WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
@@ -79,6 +80,7 @@ public static class ConnectionLeftovers
             DELETE FROM integration.marketplace_finance_sync_states WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.reconciliation_differences d USING integration.reconciliation_runs r WHERE d."TenantId"={{tenantId}} AND d."RunId"=r."Id" AND r."TenantId"={{tenantId}} AND r."ConnectionId"={{connectionId}};
             DELETE FROM integration.reconciliation_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+            DELETE FROM integration.reconciliation_catches WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.reference_items i USING integration.reference_snapshots s WHERE i."TenantId"={{tenantId}} AND i."SnapshotId"=s."Id" AND s."TenantId"={{tenantId}} AND s."ConnectionId"={{connectionId}};
             DELETE FROM integration.reference_snapshots WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.job_attempts a USING integration.jobs j WHERE a."TenantId"={{tenantId}} AND a."JobId"=j."Id" AND j."TenantId"={{tenantId}} AND j."ConnectionId"={{connectionId}} AND j."Status"<>'LEASED';

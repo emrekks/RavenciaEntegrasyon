@@ -211,8 +211,19 @@ public static class HepsiburadaReturnHistoryPolicy
     }
 }
 
+// The proof a flow covered what it reads, beside its last successful job (scan 4 Dec 2026, B2): when its last COMPLETE
+// pass finished (CompletedAt: a reconciliation tier's CoveredThrough, Trendyol finance's coverage, the end of the invoice
+// sweep, the last full listing scan, the oldest of the reference lists), how often one is expected, and whether the last
+// pass ended partial (a short listing scan, finance types the marketplace refused). CompletedAt null: not known, and an
+// unknown completion changes nothing.
+public sealed record MarketplaceSyncCoverage(DateTimeOffset? CompletedAt, TimeSpan ExpectedEvery, bool Partial = false);
+
 public static class MarketplaceSyncHealthPolicy
 {
+    // A complete pass older than twice its expected interval (plus the degraded allowance) is clearly late.
+    public static TimeSpan CoverageStaleAfter(TimeSpan expectedEvery, TimeSpan degradedAfter) =>
+        expectedEvery + expectedEvery + degradedAfter;
+
     public static MarketplaceSyncHealth Classify(
         DateTimeOffset? lastSuccessAt,
         DateTimeOffset now,
@@ -221,7 +232,29 @@ public static class MarketplaceSyncHealthPolicy
         TimeSpan offlineAfter,
         int consecutiveFailureCount = 0,
         int lastFailedCount = 0,
-        TimeSpan? expectedCadence = null)
+        TimeSpan? expectedCadence = null,
+        MarketplaceSyncCoverage? coverage = null)
+    {
+        var health = ClassifyRuns(lastSuccessAt, now, delayedAfter, degradedAfter, offlineAfter, consecutiveFailureCount, lastFailedCount, expectedCadence);
+        // Coverage only makes a current flow look worse, never a failing one better: a pass that ended partial is a
+        // partial failure, a complete pass clearly older than its interval is late although the jobs keep succeeding.
+        if (coverage is null || health is MarketplaceSyncHealth.Offline || health is MarketplaceSyncHealth.Degraded) return health;
+        if (coverage.ExpectedEvery < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(coverage), "Expected coverage interval cannot be negative.");
+        if (coverage.Partial) return MarketplaceSyncHealth.Degraded;
+        if (coverage.CompletedAt is { } completed && now - completed >= CoverageStaleAfter(coverage.ExpectedEvery, degradedAfter))
+            return MarketplaceSyncHealth.Delayed;
+        return health;
+    }
+
+    private static MarketplaceSyncHealth ClassifyRuns(
+        DateTimeOffset? lastSuccessAt,
+        DateTimeOffset now,
+        TimeSpan delayedAfter,
+        TimeSpan degradedAfter,
+        TimeSpan offlineAfter,
+        int consecutiveFailureCount,
+        int lastFailedCount,
+        TimeSpan? expectedCadence)
     {
         if (delayedAfter <= TimeSpan.Zero || degradedAfter <= delayedAfter || offlineAfter <= degradedAfter)
             throw new ArgumentException("Sync health thresholds must be strictly increasing.");

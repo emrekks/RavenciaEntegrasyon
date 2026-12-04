@@ -8,7 +8,7 @@ export type ProblemsPage = ApiAnswer<'getOperationalIssues'>
 export type Problem = ProblemsPage['items'][number]
 export type ProblemTab = 'open' | 'seen' | 'history'
 
-export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING'] as const
+export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'INVOICE_READ_FAILING'] as const
 /** "Diğer": the older writers' open records, listed on request and never counted. */
 export const OTHER_KIND = 'OTHER'
 const KIND_NAMES: Record<string, string> = {
@@ -17,6 +17,8 @@ const KIND_NAMES: Record<string, string> = {
   LISTING_MISSING: 'Bulunamayan İlan',
   OFFER_UNSENDABLE: 'Gönderilemeyen Teklif',
   SYNC_FAILING: 'Okuma Hatası',
+  // The order invoice check's orders it keeps failing to read: one record per store (the orders' own records are "Diğer").
+  INVOICE_READ_FAILING: 'Okunamayan Fatura Durumu',
   OTHER: 'Diğer'
 }
 export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
@@ -24,7 +26,7 @@ export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
 const SYNC_RESOURCES: Record<string, string> = {
   ORDERS_HOT: 'Sipariş Çekimi', ORDERS_RECOVERY: 'Sipariş Geçmişi Taraması', ORDER_LIFECYCLE: 'Açık Sipariş Takibi', ORDER_RECONCILIATION: 'Sipariş Kontrolü',
   ORDER_CARGO_INFO_RECONCILIATION: 'Kargo Bilgisi Takibi', ORDER_INVOICE_RECONCILIATION: 'Fatura Durumu Takibi', RETURNS: 'İade Çekimi', RETURN_LIFECYCLE: 'Açık İade Takibi',
-  RETURN_RECONCILIATION: 'İade Kontrolü', QUESTIONS: 'Müşteri Soruları', REFERENCE_DATA: 'Kategori ve Marka Listeleri'
+  RETURN_RECONCILIATION: 'İade Kontrolü', ORDER_RECONCILE_SHORT: 'Sipariş Kontrolü (Son 24 Saat)', ORDER_RECONCILE_DAILY: 'Sipariş Kontrolü (Son 90 Gün)', RETURN_RECONCILE_SHORT: 'İade Kontrolü (Son 24 Saat)', RETURN_RECONCILE_DAILY: 'İade Kontrolü (Son 90 Gün)', QUESTIONS: 'Müşteri Soruları', REFERENCE_DATA: 'Kategori ve Marka Listeleri'
 }
 
 /** What the problem is about: the job, the product of a missing listing, or the read that fails. */
@@ -32,6 +34,7 @@ export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'prod
   if (problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL') return problem.subject ? jobTitle(problem.subject) : 'Arka Plan İşi'
   if (problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') return [problem.productTitle ?? 'Ürün', problem.variantLabel, problem.sku].filter(Boolean).join(' · ')
   if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
+  if (problem.kind === 'INVOICE_READ_FAILING') return 'Sipariş Fatura Kontrolü'
   return problem.kind === OTHER_KIND ? 'Operasyon Kaydı' : problem.subject ?? ''
 }
 

@@ -283,7 +283,8 @@ internal sealed class ListingVerificationService(
         // 2026: three stayed open after ten runs). Only the marketplaces that have an observe period ever wrote one.
         else if (ListingVerificationPolicy.ObservesOnly(platform, 0)) await ResolveIssue(tenantId, $"listing-verify-observe:{connectionId}", cancellationToken);
         var cursor = await Cursor(tenantId, connectionId, ListingVerificationPolicy.StateCursorResource, cancellationToken);
-        cursor.OpaqueCursor = state.Complete(now).ToJson();
+        // A short scan (codes not judged) is not a full one: the day's run is queued again and the health shows it.
+        cursor.OpaqueCursor = state.Complete(now, full: healthy == 0 || complete).ToJson();
         cursor.Version++;
         if (queued.Count > 0)
         {

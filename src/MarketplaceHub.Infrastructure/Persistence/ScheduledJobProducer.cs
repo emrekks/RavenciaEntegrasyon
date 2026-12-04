@@ -464,14 +464,15 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             ? DailyScheduleWindowPolicy.IsDue(now, latest, intervalSeconds, jitterSeconds)
             : latest is not { } last || last.AddSeconds(intervalSeconds + jitterSeconds) <= now;
 
-    // When the connection's last verification run completed (its state cursor), null before the first.
+    // When the connection's last verification run that settles the day completed (its state cursor; a short scan does
+    // not), null before the first.
     internal async Task<DateTimeOffset?> ListingVerifyCompletedAtAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var state = await db.SyncCursors.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == ListingVerificationPolicy.StateCursorResource)
             .Select(x => x.OpaqueCursor)
             .FirstOrDefaultAsync(cancellationToken);
-        return ListingVerificationState.Parse(state).LastCompletedAt;
+        return ListingVerificationState.Parse(state).DayCompletedAt;
     }
 
     // The verification runs queued for the connection in this cycle, and whether one of them ended blocked (a
@@ -1169,12 +1170,14 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         ConnectionReferencePlan.SupportsBrands(platformCode) ? ["CATEGORIES", "BRANDS"] : ["CATEGORIES"];
 
     // The lists to read again: those never fetched and those fetched too long ago. The category tree keeps its rule
-    // (fresh for the interval and jitter). A brand list counts as fresh for the interval less the daily window, so a
-    // read that ends a little later every day cannot slide out of the window and skip a day.
+    // (fresh for the interval and jitter). A brand list counts as fresh for its own interval (a week at least,
+    // ReferenceReadSchedulePolicy.BrandListInterval) less the daily window, so a read that ends a little later every time
+    // cannot slide out of the window and skip a turn.
     internal static IReadOnlyList<string> StaleReferenceResources(IReadOnlyList<string> resources, IReadOnlyDictionary<string, DateTimeOffset> fetchedAt, int intervalSeconds, int jitterSeconds, DateTimeOffset now)
     {
         var interval = TimeSpan.FromSeconds(intervalSeconds);
-        var brandFreshFor = DailyScheduleWindowPolicy.Applies(intervalSeconds) ? interval - (DailyScheduleWindowPolicy.WindowEnd - DailyScheduleWindowPolicy.WindowStart) : interval;
+        var brandInterval = TimeSpan.FromSeconds(ReferenceReadSchedulePolicy.ListIntervalSeconds("BRANDS", intervalSeconds));
+        var brandFreshFor = DailyScheduleWindowPolicy.Applies(intervalSeconds) ? brandInterval - (DailyScheduleWindowPolicy.WindowEnd - DailyScheduleWindowPolicy.WindowStart) : brandInterval;
         return resources.Where(resource => !fetchedAt.TryGetValue(resource, out var at)
             || at <= now - (resource == "CATEGORIES" ? interval + TimeSpan.FromSeconds(jitterSeconds) : brandFreshFor)).ToArray();
     }
@@ -1221,16 +1224,16 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         "ORDER_RECOVERY" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderRecoverySync), $"scheduled:order-recovery:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, externalOrderId = (string?)null })),
         "ORDER_LIFECYCLE" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderStatusSync), $"scheduled:order-lifecycle:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
         "ORDER_CARGO_INFO" => (MarketplaceJobTypes.TrendyolOrderCargoInfoReconciliation, $"scheduled:order-cargo-info:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
-        "ORDER_RECONCILE_SHORT" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderReconciliation), $"scheduled:order-reconcile-short:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:OrderReconciliation:ShortLookbackDays", 1, 1, 14), batchSize = ConfigInt("MarketplaceSync:OrderReconciliation:ShortBatchSize", 25, 1, 100) })),
-        "ORDER_RECONCILE_MEDIUM" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderReconciliation), $"scheduled:order-reconcile-medium:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:OrderReconciliation:MediumLookbackDays", 3, 1, 30), batchSize = ConfigInt("MarketplaceSync:OrderReconciliation:MediumBatchSize", 50, 1, 100) })),
-        "ORDER_RECONCILE_DAILY" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderReconciliation), $"scheduled:order-reconcile-daily:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:OrderReconciliation:DailyLookbackDays", 90, 1, 90), batchSize = ConfigInt("MarketplaceSync:OrderReconciliation:DailyBatchSize", 50, 1, 100) })),
+        "ORDER_RECONCILE_SHORT" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderReconciliation), $"scheduled:order-reconcile-short:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, tier = ReconciliationTierPolicy.Short, lookbackDays = ConfigInt("MarketplaceSync:OrderReconciliation:ShortLookbackDays", 1, 1, 14), maxLookbackDays = ConfigInt("MarketplaceSync:OrderReconciliation:DailyLookbackDays", 90, 1, 90), batchSize = ConfigInt("MarketplaceSync:OrderReconciliation:ShortBatchSize", 25, 1, 100) })),
+        "ORDER_RECONCILE_MEDIUM" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderReconciliation), $"scheduled:order-reconcile-medium:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, tier = ReconciliationTierPolicy.Medium, lookbackDays = ConfigInt("MarketplaceSync:OrderReconciliation:MediumLookbackDays", 3, 1, 30), batchSize = ConfigInt("MarketplaceSync:OrderReconciliation:MediumBatchSize", 50, 1, 100) })),
+        "ORDER_RECONCILE_DAILY" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderReconciliation), $"scheduled:order-reconcile-daily:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, tier = ReconciliationTierPolicy.Daily, lookbackDays = ConfigInt("MarketplaceSync:OrderReconciliation:DailyLookbackDays", 90, 1, 90), batchSize = ConfigInt("MarketplaceSync:OrderReconciliation:DailyBatchSize", 50, 1, 100) })),
         "ORDER_INVOICE_RECONCILIATION" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.OrderInvoiceReconciliation), $"scheduled:order-invoice-reconciliation:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, batchSize = InvoiceReconciliationBatchSize(platformCode, configuration) })),
         "RETURNS" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.ReturnSync), $"scheduled:returns:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
         "RETURN_LIFECYCLE" => (MarketplaceJobTypes.ReturnStatusSync, $"scheduled:return-lifecycle:{connectionId:N}", JsonSerializer.Serialize(new { connectionId })),
         // Trendyol only: the return reconciliation reads Trendyol's claim buckets and storefronts (ReturnReadService.ReconcileReturns).
-        "RETURN_RECONCILE_SHORT" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-short:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:ShortLookbackDays", 1, 1, 14) })),
-        "RETURN_RECONCILE_MEDIUM" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-medium:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:MediumLookbackDays", 3, 1, 30) })),
-        "RETURN_RECONCILE_DAILY" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-daily:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:DailyLookbackDays", 90, 1, 90) })),
+        "RETURN_RECONCILE_SHORT" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-short:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, tier = ReconciliationTierPolicy.Short, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:ShortLookbackDays", 1, 1, 14), maxLookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:DailyLookbackDays", 90, 1, 90) })),
+        "RETURN_RECONCILE_MEDIUM" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-medium:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, tier = ReconciliationTierPolicy.Medium, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:MediumLookbackDays", 3, 1, 30) })),
+        "RETURN_RECONCILE_DAILY" when platformCode == "TRENDYOL" => (MarketplaceJobTypes.ReturnReconciliation, $"scheduled:return-reconcile-daily:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, tier = ReconciliationTierPolicy.Daily, lookbackDays = ConfigInt("MarketplaceSync:ReturnReconciliation:DailyLookbackDays", 90, 1, 90) })),
         "STOCK_RECONCILE_SHORT" => (MarketplaceJobTypes.StockReconciliation, $"scheduled:stock-reconcile-short:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, lookbackHours = ConfigInt("MarketplaceSync:StockReconciliation:ShortLookbackHours", 1, 1, 24 * 7) })),
         "REFERENCE_DATA" => (MarketplaceJobTypes.ForPlatform(platformCode, MarketplaceJobTypes.ReferenceSync), $"scheduled:reference:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, resourceType = "CATEGORIES", parentExternalId = (string?)null })),
         "QUESTIONS" => (MarketplaceJobTypes.QuestionSync, $"scheduled:questions:{connectionId:N}", JsonSerializer.Serialize(new { connectionId, kind = (string?)null })),

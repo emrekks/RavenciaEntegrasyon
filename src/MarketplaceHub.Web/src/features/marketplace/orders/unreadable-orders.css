@@ -14,3 +14,5 @@ main .rr.rr-unreadable-orders .rr-unreadable-reason { display: block; margin-top
 .rr-unreadable-tbl .rr-uq-time { width: 160px; }
 .rr-unreadable-tbl .rr-uq-tries { width: 80px; }
 .rr-unreadable-tbl .rr-uq-acts { width: 256px; }
+/* İadeler › Okunamayan İadeler (UnreadableReturnsPage) uses the same table; its action column holds "Görüldü" only. */
+.rr-unreadable-tbl .rr-uq-seen { width: 130px; }

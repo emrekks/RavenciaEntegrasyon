@@ -106,6 +106,7 @@ public static class PanelFactoryResetInventory
         // sales
         D("sales.order_financial_allocations", Orders), D("sales.order_lines", Orders), D("sales.order_status_history", Orders), D("sales.orders", Orders),
         D("sales.order_quarantine", Orders, "okunamayan sipariş kayıtları (yalnız pazaryeri sipariş numarası)"),
+        D("sales.return_quarantine", Orders, "okunamayan iade kayıtları (yalnız pazaryeri talep numarası)"),
         D("sales.package_line_allocations", Orders), D("sales.shipment_document_attempts", Orders), D("sales.shipment_documents", Orders), D("sales.shipment_packages", Orders),
         D("sales.return_claims", Orders), D("sales.return_decisions", Orders), D("sales.return_evidence", Orders), D("sales.return_lines", Orders), D("sales.return_stock_dispositions", Orders),
         D("sales.marketplace_invoice_reference_history", Orders), D("sales.manual_resends", Orders),
@@ -155,7 +156,7 @@ public static class PanelFactoryResetInventory
         D("integration.job_read_summaries", Jobs), D("integration.job_variant_results", Jobs),
         D("integration.job_acknowledgements", Jobs, "İşlem Takibi'nin \"Görüldü\" işaretleri; işleriyle gider"),
         D("integration.failure_acknowledgements", Jobs,"Entegrasyon Durumu'nun \"Görüldü\" işaretleri; işler gidince anlamları kalmaz"),
-        D("integration.external_effect_records", Jobs), D("integration.reconciliation_runs", Jobs), D("integration.reconciliation_differences", Jobs),
+        D("integration.external_effect_records", Jobs), D("integration.reconciliation_runs", Jobs), D("integration.reconciliation_differences", Jobs), D("integration.reconciliation_catches", Jobs),
         D("integration.full_stock_reconcile_runs", Jobs, "stok ve fiyat kontrolü çalıştırmaları"), D("integration.full_stock_reconcile_lines", Jobs, "gecelik kontrolün fark ve kanıt satırları"),
         D("integration.sync_cursors", Jobs, "eşitleme imleçleri: yeniden çekim baştan başlar"),
         D("integration.outbox_events", Jobs, "değişiklik olayları (panellere ve önbelleğe giden iç olaylar)"),

@@ -30,7 +30,7 @@ public static class OperationalIssueAlerts
     public const int DailyCap = JobFailureAlertPolicy.DailyCap;
     public static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
     public static readonly TimeSpan OfferWindow = TimeSpan.FromDays(2);
-    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable];
+    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing];
     private const int MaximumPerPass = 500;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
@@ -99,6 +99,14 @@ public static class OperationalIssueAlerts
             {
                 foreach (var issue in issues)
                     entries.Add(new Entry(group.Key.TenantId, [issue], Title(AttentionNoticePolicy.FailingTitle, [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Error, platformCode, store));
+                continue;
+            }
+            // The order invoice check's unreadable orders: one record per connection, rung when it opens and when an order
+            // joins the set (the check counts a new failure as an open).
+            if (group.Key.Kind == OperationalIssueKinds.InvoiceReadFailing)
+            {
+                foreach (var issue in issues)
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Fatura Durumu Okunamıyor", [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Warning, platformCode, store));
                 continue;
             }
             var listing = group.Key.Kind == OperationalIssueKinds.ListingMissing;

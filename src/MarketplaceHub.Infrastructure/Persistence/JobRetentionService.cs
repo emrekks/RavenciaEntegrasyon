@@ -271,6 +271,28 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         return deleted;
     }
 
+    // What a reconciliation added (integration.reconciliation_catches) keeps ReconciliationCatchPolicy.Retention (180 days):
+    // enough to compare months, never an ever-growing log.
+    public async Task<int> PurgeReconciliationCatchesAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
+    {
+        var cutoff = timeProvider.GetUtcNow().ToUniversalTime() - retention;
+        var deleted = 0;
+        for (var batch = 0; batch < maximumBatches; batch++)
+        {
+            var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                WITH doomed AS (
+                    SELECT caught."Id" FROM integration.reconciliation_catches caught
+                    WHERE caught."InsertedAt" < {cutoff}
+                    ORDER BY caught."InsertedAt"
+                    LIMIT {BatchSize})
+                DELETE FROM integration.reconciliation_catches caught USING doomed WHERE caught."Id" = doomed."Id"
+                """, cancellationToken);
+            deleted += count;
+            if (count < BatchSize) break;
+        }
+        return deleted;
+    }
+
     // Settles the send log rows still "Gönderildi · Yanıt Bekleniyor" whose job is over (PriceStockSendLogRepair): only what
     // stored data proves, otherwise UNKNOWN. Writes nothing but those rows; at most maximumBatches x 200 open rows per pass.
     // Returns the rows settled per result.
@@ -279,6 +301,28 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         // A failed save leaves its rows tracked; the next steps of the pass share this context, so they are let go either way.
         try { return await PriceStockSendLogRepair.RunAsync(db, timeProvider.GetUtcNow(), maximumBatches, cancellationToken); }
         finally { db.ChangeTracker.Clear(); }
+    }
+
+    // İade karantinası (ReturnQuarantinePolicy): a resolved row is kept for ResolvedRetention after it resolved, then removed;
+    // an open row stays.
+    public async Task<int> PurgeResolvedReturnQuarantineAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
+    {
+        var cutoff = timeProvider.GetUtcNow().ToUniversalTime() - retention;
+        var deleted = 0;
+        for (var batch = 0; batch < maximumBatches; batch++)
+        {
+            var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                WITH doomed AS (
+                    SELECT q."Id" FROM sales.return_quarantine q
+                    WHERE q."Status" = {ReturnQuarantinePolicy.Resolved} AND q."ResolvedAt" < {cutoff}
+                    ORDER BY q."ResolvedAt"
+                    LIMIT {BatchSize})
+                DELETE FROM sales.return_quarantine q USING doomed WHERE q."Id" = doomed."Id"
+                """, cancellationToken);
+            deleted += count;
+            if (count < BatchSize) break;
+        }
+        return deleted;
     }
 
     // The notification center keeps a notification for a week after it was raised (PanelNotificationPolicy.Retention),

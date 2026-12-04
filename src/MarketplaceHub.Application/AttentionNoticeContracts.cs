@@ -84,7 +84,9 @@ public static class AttentionNoticePolicy
         "SHIPMENT_ACTION", "RETURN_ACTION", "COMMON_LABEL", "CAPABILITY_PROBE", "STAGE_TEST_ORDER"
     };
 
-    public static bool IsReadResource(string resourceType) => !ActionResources.Contains(resourceType);
+    // A reconciliation tier's own cursor (ReconciliationTierPolicy) repeats its flow's shared cursor: the shared one alone
+    // raises the failing-read issue and notice, so one fault is reported once.
+    public static bool IsReadResource(string resourceType) => !ActionResources.Contains(resourceType) && !ReconciliationTierPolicy.IsTierPolicy(resourceType);
 
     public static string ResourceLabel(string resourceType) => resourceType switch
     {
@@ -97,6 +99,12 @@ public static class AttentionNoticePolicy
         "RETURNS" => "İade çekimi",
         "RETURN_LIFECYCLE" => "Açık iade takibi",
         "RETURN_RECONCILIATION" => "İade kontrolü",
+        "ORDER_RECONCILE_SHORT" => "Sipariş Kontrolü (Son 24 Saat)",
+        "ORDER_RECONCILE_MEDIUM" => "Sipariş Kontrolü (Orta Kademe)",
+        "ORDER_RECONCILE_DAILY" => "Sipariş Kontrolü (Son 90 Gün)",
+        "RETURN_RECONCILE_SHORT" => "İade Kontrolü (Son 24 Saat)",
+        "RETURN_RECONCILE_MEDIUM" => "İade Kontrolü (Orta Kademe)",
+        "RETURN_RECONCILE_DAILY" => "İade Kontrolü (Son 90 Gün)",
         "QUESTIONS" => "Müşteri sorusu okuma",
         "REFERENCE_DATA" => "Kategori ve marka listeleri",
         "PRODUCTS" => "Ürün çekimi",

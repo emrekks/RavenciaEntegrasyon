@@ -13,6 +13,7 @@ export const IntegrationsPage = lazyPage(() => import('../features/marketplace/i
 export const MappingPage = lazyPage(() => import('../features/marketplace/mappings/MappingPages').then(module => ({ default: module.MappingPage })))
 export const OrdersPage = lazyPage(() => import('../features/marketplace/orders/OrdersPage').then(module => ({ default: module.OrdersPage })))
 export const UnreadableOrdersPage = lazyPage(() => import('../features/marketplace/orders/UnreadableOrdersPage').then(module => ({ default: module.UnreadableOrdersPage })))
+export const UnreadableReturnsPage = lazyPage(() => import('../features/marketplace/returns/UnreadableReturnsPage').then(module => ({ default: module.UnreadableReturnsPage })))
 export const ReturnDetailPage = lazyPage(() => import('../features/marketplace/returns/ReturnPages').then(module => ({ default: module.ReturnDetailPage })))
 export const ReturnsPage = lazyPage(() => import('../features/marketplace/returns/ReturnPages').then(module => ({ default: module.ReturnsPage })))
 export const ShipmentDetailPage = lazyPage(() => import('../features/marketplace/orders/ShipmentPages').then(module => ({ default: module.ShipmentDetailPage })))

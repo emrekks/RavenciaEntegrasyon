@@ -191,8 +191,9 @@ public sealed partial class PostgreSqlTenantIsolationTests
         await transaction.RollbackAsync();
     }
 
-    // A reconcile run walks its window from where the last one stopped, so an order that does not change (and so keeps
-    // its UpdatedAt) is not read again on every run.
+    // A reconcile run walks its window in order from where the last one stopped, so an order that does not change (and so
+    // keeps its UpdatedAt) is not read again on every run. A tier (named, or told by its 1-day window) walks batch after
+    // batch until the rotation ends (4 Dec 2026), so one run reads the whole window and the last batch wraps to its start.
     [PostgreSqlFact]
     public async Task OrderReconciliation_WalksTheWholeWindowAcrossRuns()
     {
@@ -216,7 +217,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         var read = new List<string>();
         try
         {
-            for (var run = 0; run < 3; run++)
+            for (var run = 0; run < 1; run++)
             {
                 await using var db = fixture.CreateContext();
                 var port = new RecordingNotFoundOrderPort(read);
@@ -224,7 +225,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
                 var result = await processor.ProcessAsync(tenant.Id, connection.Id, MarketplaceJobTypes.ShopifyOrderReconciliation, """{"lookbackDays":1,"batchSize":2}""", $"reconcile-rotation-{run}", CancellationToken.None);
                 Assert.True(result.Succeeded, result.ErrorSummary);
             }
-            // 2 + 2 + (1 and the wrap to the first).
+            // Batches of 2 in one run: 2 + 2 + (1 and the wrap to the first).
             Assert.Equal(["SH-0", "SH-1", "SH-2", "SH-3", "SH-4", "SH-0"], read);
         }
         finally

@@ -60,7 +60,7 @@ public sealed class N11ContractTests
         Assert.Equal(0m, Assert.Single(page.Items[1].Lines).Quantity);
         // An undocumented state is carried as sent.
         Assert.Equal("SOME_FUTURE_STATE", page.Items[2].RawStatus);
-        Assert.Equal("RETURN_CLAIM_INVALID", Assert.Single(page.Issues!).Code);
+        Assert.Equal(ReturnQuarantinePolicy.ClaimWithoutOrder, Assert.Single(page.Issues!).Code);
         Assert.True(page.HasMore);
         Assert.Equal("1", page.NextCursor);
     }

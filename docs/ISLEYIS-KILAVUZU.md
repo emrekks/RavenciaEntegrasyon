@@ -322,13 +322,13 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Açık Sipariş Takibi | 30 dk | 2 dk | — | 2 dk | 15 dk | 30 dk |
 | Kargo Bilgisi Takibi | 30 dk | — | — | — | — | — |
 | Sipariş Kontrolü (Son 24 Saat / Son 90 Gün) | 1 sa / 1 gün | — | 1 sa / 1 gün | — | — | 45 dk / 3 gün |
-| Fatura Durumu Takibi | 15 dk | 30 dk | — | — | — | 6 sa |
+| Fatura Durumu Takibi (HB ve Shopify: faturası bekleyen, onaysız ya da bilinmeyen paket her turda, faturalı ve onaylı paket günde bir; okunamayan siparişler bağlantı başına tek sorun kaydında toplanır, zil yalnız küme büyüyünce, okuma düzelince kendiliğinden kapanır; 4 Ara 2026) | 15 dk | 30 dk | — | — | — | 6 sa |
 | İade Çekimi | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk |
 | Açık İade Takibi | 30 dk | 30 dk | — | — | — | — |
 | İade Kontrolü (Son 24 Saat / Son 90 Gün) | 1 sa / 1 gün | — | — | — | — | — |
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraf Çekimi | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
-| Kategori ve Marka Listeleri (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
+| Kategori ve Marka Listeleri (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
 | Stok ve Fiyat Gönderimi (Bekleyenler) | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026; şimdiki adı Stok ve Fiyat Gönderimi (Bekleyenler)) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Stok ve Fiyat Gönderimi (Bekleyenler) satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.StockRetryEnabled`) |||||
 | Yayın Kontrolü (Gecelik) | her gece 03:00–06:00, hepsinde |||||
 | Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||

@@ -458,6 +458,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id5",
           "LastAttemptAt": "T+00:00:01",
@@ -485,6 +486,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id6",
           "LastAttemptAt": "T+00:01:20",
@@ -512,6 +514,7 @@
         {
           "ConnectionId": "connection",
           "ConsecutiveFailureCount": 0,
+          "CoveredThrough": null,
           "CursorStagnantSince": null,
           "Id": "id7",
           "LastAttemptAt": null,
@@ -531,7 +534,7 @@
           "LastSliceAt": null,
           "LastSuccessAt": null,
           "LastUpdatedCount": 0,
-          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:00:09+00:00\"}",
+          "OpaqueCursor": "{\"runJobId\":null,\"startedAt\":\"2030-01-01T09:00:02+00:00\",\"next\":null,\"pages\":2,\"received\":2,\"completedRuns\":1,\"lastCompletedAt\":\"2030-01-01T09:00:09+00:00\",\"lastRunShort\":false,\"lastFullCompletedAt\":\"2030-01-01T09:00:09+00:00\",\"shortRunsInRow\":0}",
           "ResourceType": "LISTING_VERIFY_STATE",
           "TenantId": "tenant",
           "Version": 4

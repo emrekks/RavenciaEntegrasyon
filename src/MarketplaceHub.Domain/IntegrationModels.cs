@@ -86,6 +86,9 @@ public sealed class SyncCursor
     public DateTimeOffset? LastSuccessAt { get; set; }
     // When a slice of a long run (Continue) last finished; LastSuccessAt moves only when the whole run completes.
     public DateTimeOffset? LastSliceAt { get; set; }
+    // The moment up to which the flow's last COMPLETE run read everything it reads (a reconciliation tier: the end of its
+    // last pass that finished without a failed read). Moves only on such a run; null until the first one.
+    public DateTimeOffset? CoveredThrough { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset? LastErrorAt { get; set; }
     public int ConsecutiveFailureCount { get; set; }
@@ -100,6 +103,32 @@ public sealed class SyncCursor
     public int LastRetryCount { get; set; }
     public int LastRateLimitCount { get; set; }
     public long Version { get; set; } = 1;
+}
+
+// An order or return claim a reconciliation ADDED: the main read and the webhooks had not brought it, so it measures what
+// they miss (scan 4 Dec 2026, B6). Source: the tier that found it (ORDER_RECONCILE_SHORT, RETURN_RECONCILE_DAILY, ...;
+// the job type when the job named no tier). MarketplaceCreatedAt: when the marketplace says the order was placed or the
+// claim opened, null when it does not say; DelaySeconds: from then to InsertedAt, null when unknown. Read with SQL only.
+public sealed class ReconciliationCatch
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    public required string Kind { get; set; }
+    public required string ExternalId { get; set; }
+    public Guid RecordId { get; set; }
+    public Guid? JobId { get; set; }
+    public required string JobType { get; set; }
+    public required string Source { get; set; }
+    public DateTimeOffset? MarketplaceCreatedAt { get; set; }
+    public DateTimeOffset InsertedAt { get; set; }
+    public long? DelaySeconds { get; set; }
+}
+
+public static class ReconciliationCatchKinds
+{
+    public const string Order = "ORDER";
+    public const string Return = "RETURN";
 }
 
 public sealed class ConnectionSyncPolicy

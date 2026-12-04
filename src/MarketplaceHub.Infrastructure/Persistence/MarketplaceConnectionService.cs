@@ -605,6 +605,53 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         return ServiceResult<IReadOnlyList<CapabilityView>>.Ok(rows);
     }
 
+    // The cursor a policy row is judged by. A reconciliation tier reads its own cursor (ReconciliationTierPolicy) once a
+    // run of the tier has ended on it (a success or a failure; a row only attempted would show the flow offline); until
+    // then, and for every other flow, the cursor its job writes.
+    internal static SyncCursor? PolicyCursor(string resourceType, IReadOnlyCollection<SyncCursor> cursors)
+    {
+        if (ReconciliationTierPolicy.IsTierPolicy(resourceType)
+            && cursors.FirstOrDefault(candidate => candidate.ResourceType == resourceType.Trim().ToUpperInvariant()) is { } tier
+            && (tier.LastSuccessAt is not null || tier.ConsecutiveFailureCount > 0))
+            return tier;
+        var cursorResourceType = MarketplaceSyncPolicyRules.CursorResourceType(resourceType);
+        return cursors.FirstOrDefault(candidate => candidate.ResourceType == cursorResourceType)
+            ?? cursors.FirstOrDefault(candidate => candidate.ResourceType == resourceType);
+    }
+
+    // What the completion markers already kept say about a flow (MarketplaceSyncCoverage); null where the flow keeps none.
+    // Reconciliation tiers: the tier cursor's CoveredThrough. Trendyol finance: the coverage its last finished run reached
+    // (CoveredThrough at its run time; refused transaction types make it partial). Trendyol invoice check: the end of
+    // its last full sweep (every six hours). Listing verification: the last FULL scan; a short one is partial.
+    // Reference lists: the oldest of the lists the daily read keeps (an unread list says nothing).
+    internal sealed record CoverageInputs(MarketplaceFinanceSyncState? Finance, IReadOnlyDictionary<string, DateTimeOffset> ReferenceFetched);
+
+    internal static MarketplaceSyncCoverage? Coverage(string resourceType, string platformCode, SyncCursor? policyCursor, IReadOnlyCollection<SyncCursor> cursors, CoverageInputs inputs, TimeSpan expectedCadence)
+    {
+        var type = resourceType.Trim().ToUpperInvariant();
+        var platform = platformCode.Trim().ToUpperInvariant();
+        if (ReconciliationTierPolicy.IsTierPolicy(type))
+            return policyCursor is not null && policyCursor.ResourceType == type ? new(policyCursor.CoveredThrough, expectedCadence) : null;
+        switch (type)
+        {
+            case "FINANCE" when platform == "TRENDYOL" && inputs.Finance is { } finance:
+                DateTimeOffset? finished = finance.CoveredThrough is { } through && finance.LastSyncedAt is { } synced ? (through < synced ? through : synced) : null;
+                return new(finished, expectedCadence, !string.IsNullOrWhiteSpace(finance.RejectedTypes));
+            case "ORDER_INVOICE_RECONCILIATION" when platform == "TRENDYOL":
+                return cursors.FirstOrDefault(x => x.ResourceType == TrendyolInvoiceReconciliationPolicy.SweepCursorResource) is { LastSuccessAt: { } swept }
+                    ? new(swept, TrendyolInvoiceReconciliationPolicy.SweepInterval + expectedCadence) : null;
+            case ListingVerificationPolicy.ResourceType:
+                if (cursors.FirstOrDefault(x => x.ResourceType == ListingVerificationPolicy.StateCursorResource) is not { } stateCursor) return null;
+                var state = ListingVerificationState.Parse(stateCursor.OpaqueCursor);
+                return new(state.FullCompletedAt, expectedCadence, state.LastRunShort == true);
+            case "REFERENCE_DATA":
+                var fetched = ScheduledJobProducer.ScheduledReferenceResources(platform).Where(inputs.ReferenceFetched.ContainsKey).Select(resource => inputs.ReferenceFetched[resource]).ToList();
+                return fetched.Count == 0 ? null : new(fetched.Min(), expectedCadence);
+            default:
+                return null;
+        }
+    }
+
     public async Task<ServiceResult<IReadOnlyList<SyncPolicyView>>> SyncPoliciesAsync(Guid tenantId, Guid id, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED" && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
@@ -644,11 +691,21 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
             && policies.Any(x => x.ResourceType == "ORDER_LIFECYCLE" && x.Enabled)
             && !await ScheduledJobProducer.OpenPackagesExistAsync(db, tenantId, id, cancellationToken);
         var retiredStockOn = policies.Any(x => x.Enabled && ScheduledJobProducer.IsRetiredStockPolicy(x.ResourceType));
+        var referenceResources = ScheduledJobProducer.ScheduledReferenceResources(connection.PlatformCode);
+        var coverageInputs = new CoverageInputs(
+            connection.PlatformCode == "TRENDYOL" && policies.Any(x => x.ResourceType == "FINANCE")
+                ? await db.MarketplaceFinanceSyncStates.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == id, cancellationToken)
+                : null,
+            policies.Any(x => x.ResourceType == "REFERENCE_DATA")
+                ? await db.ReferenceSnapshots.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == id && referenceResources.Contains(x.ResourceType) && x.ScopeExternalId == "" && x.IsCurrent)
+                    .GroupBy(x => x.ResourceType)
+                    .Select(group => new { ResourceType = group.Key, FetchedAt = group.Max(x => x.FetchedAt) })
+                    .ToDictionaryAsync(x => x.ResourceType, x => x.FetchedAt, cancellationToken)
+                : new Dictionary<string, DateTimeOffset>());
         var rows = policies.Select(x =>
         {
-            var cursorResourceType = MarketplaceSyncPolicyRules.CursorResourceType(x.ResourceType);
-            var cursor = cursors.FirstOrDefault(candidate => candidate.ResourceType == cursorResourceType)
-                ?? cursors.FirstOrDefault(candidate => candidate.ResourceType == x.ResourceType);
+            var cursor = PolicyCursor(x.ResourceType, cursors);
             // The interval the scheduler keeps this pass, worked out as ScheduledJobProducer does.
             var cadence = CadenceView(x, connection.PlatformCode, connection.Environment, inputs, now);
             // Health keeps judging by the interval without the test-environment floor, as it did before.
@@ -666,7 +723,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 offlineAfter,
                 cursor?.ConsecutiveFailureCount ?? 0,
                 cursor?.LastFailedCount ?? 0,
-                expectedCadence).ToString().ToUpperInvariant();
+                expectedCadence,
+                Coverage(x.ResourceType, connection.PlatformCode, cursor, cursors, coverageInputs, expectedCadence)).ToString().ToUpperInvariant();
             // A write policy is a permission switch, not a scheduled read: it has no cursor to judge.
             if (MarketplaceExternalWritePolicies.IsPermissionPolicy(x.ResourceType)) health = "PERMISSION";
             else if (inputs.StockReconcileHeld && ScheduledJobProducer.IsStockReconcilePolicy(x.ResourceType)) health = "PAUSED_WRITES_OFF";
