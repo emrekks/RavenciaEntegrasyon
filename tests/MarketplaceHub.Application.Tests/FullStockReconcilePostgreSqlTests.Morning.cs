@@ -7,13 +7,18 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // "Stok ve Fiyat Kontrolü (Gecelik)", phase A4 (plan of 2 Dec 2026, §6): the morning summary, the problem record of the lines
-// a night left open, and the gate in one place. Nothing here writes to a marketplace. Made-up codes and quantities.
+// the nights really left open, and the gate in one place. Nothing here writes to a marketplace. Made-up codes and quantities.
 public sealed partial class FullStockReconcilePostgreSqlTests
 {
-    // One DIFF night started by hand: read, plan, send, proof (a second proof when the first finds lines on their way).
-    private async Task<Guid> NightAsync(Seed seed, GoldenMarketplace port, ReadLine[] read, ReadLine[] proof)
+    private enum ProofEnd { Judged, Failed, Ended }
+
+    // One night of the schedule (a DIFF run whose trigger is the schedule's): read, plan, send, proof (a second proof when the
+    // first finds lines on their way), or a proof that fails or that the owner ends.
+    private async Task<Guid> NightAsync(Seed seed, GoldenMarketplace port, ReadLine[] read, ReadLine[] proof, ProofEnd end = ProofEnd.Judged, string mode = FullStockReconcileModes.Diff)
     {
-        var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+        var runId = await StartModeAsync(seed, mode);
+        await using (var db = fixture.CreateContext())
+            await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Trigger, FullStockReconcilePolicy.ScheduledTrigger));
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
         await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, read);
         var planned = (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode;
@@ -24,7 +29,15 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         {
             seed.Run.Clock.Advance(TimeSpan.FromMinutes(attempt == 0 ? 16 : 31));
             await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"verify-{attempt}");
-            await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).VerifyComparisonRunId!.Value, proof);
+            var verifyId = (await RunRowAsync(runId)).VerifyComparisonRunId!.Value;
+            if (end == ProofEnd.Ended)
+            {
+                await using var db = fixture.CreateContext();
+                Assert.True((await Service(db).EndAsync(seed.Run.Tenant.Id, null, runId, "test", CancellationToken.None)).Succeeded);
+                break;
+            }
+            if (end == ProofEnd.Failed) await CompleteComparisonAsync(seed, verifyId, [], MarketplaceComparisonStatuses.Failed, "Pazaryeri okuması reddedildi");
+            else await CompleteComparisonAsync(seed, verifyId, proof);
             if ((await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"proved-{attempt}"))!.ErrorCode != "FULL_STOCK_NIGHTLY_VERIFY_AGAIN") break;
         }
         Assert.Equal(FullStockReconcilePhases.Done, (await RunRowAsync(runId)).Phase);
@@ -38,47 +51,48 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     }
 
     private static readonly ReadLine[] ReadTwoDifferent = [new("A-S", 0, 0), new("A-M", 5, 7), new("B-S", 3, 4)];
+    // A stock the read could not see (no stock in the answer): the proof cannot judge it either (PTT AVM's nightly case).
+    private static readonly ReadLine[] ReadAmUnknown = [new("A-S", 0, 0), new("A-M", 5, null), new("B-S", 3, 3)];
 
-    // §6.3: a night that leaves lines open opens one record per connection (kind, connection, the run as subject, the lines
-    // as its count); more lines the next night ring again; "Görüldü" holds while the count does not grow, for a day; a clean
-    // night closes it by itself; the lines it points to are the run's open ones.
+    // §6.3: lines that really did not close open one record per connection only on the second night in a row; a small change
+    // of the count rings nothing; "Görüldü" holds while the count does not grow clearly; a clean night closes it.
     [PostgreSqlFact]
-    public async Task OpenLines_AreOneProblemPerConnection_ThatGrowsHoldsASeenMarkForADay_AndClosesOnACleanNight()
+    public async Task OpenLines_OpenOnTheSecondNight_RingOnlyOnClearGrowth_AndCloseOnACleanNight()
     {
         var seed = await SeedAsync();
         await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
         var port = new Scripted().Port("TRENDYOL");
         var first = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        Assert.Equal(1, FullStockReconcileNightly.Tally((await RunRowAsync(first)).OutcomeJson)[NightlyReconcileOutcomes.ProblemCountKey]);
+        // One night's difference is no problem yet.
+        Assert.Null(await OpenDiffIssueAsync(seed));
+
+        var second = await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
         var issue = (await OpenDiffIssueAsync(seed))!;
-        Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReconcileOpenDiff, seed.Run.Connection.Id, first.ToString("N"), 1, 1), (issue.Status, issue.Kind, issue.ConnectionId, issue.Subject, issue.OccurrenceCount, issue.OpenCount));
-        Assert.Contains("1 teklifin farkı kapanmadı", issue.Summary, StringComparison.Ordinal);
+        Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReconcileOpenDiff, seed.Run.Connection.Id, 1, 1), (issue.Status, issue.Kind, issue.ConnectionId, issue.OccurrenceCount, issue.OpenCount));
+        Assert.Equal("Son gece kontrolünde 1 teklifin farkı kapanmadı.", issue.Summary);
         await using (var db = fixture.CreateContext())
         {
             Assert.Equal(1, await OperationalProblems.Counted(db, seed.Run.Tenant.Id).CountAsync(x => x.Kind == OperationalIssueKinds.ReconcileOpenDiff));
-            var lines = (await Service(db).LinesAsync(seed.Run.Tenant.Id, first, true, CancellationToken.None)).Value!;
-            Assert.Equal((NightlyReconcileOutcomes.NotReflected, "OPEN"), (Assert.Single(lines).Outcome, lines[0].OutcomeKind));
-            // The bell announces it once.
-            await OperationalIssueAlerts.RaiseAsync(db, seed.Run.Clock.GetUtcNow(), CancellationToken.None);
+            Assert.Equal(NightlyReconcileOutcomes.NotReflected, Assert.Single((await Service(db).LinesAsync(seed.Run.Tenant.Id, second, true, CancellationToken.None)).Value!).Outcome);
             await OperationalIssueAlerts.RaiseAsync(db, seed.Run.Clock.GetUtcNow(), CancellationToken.None);
             Assert.Equal(1, await db.PanelNotifications.CountAsync(x => x.TenantId == seed.Run.Tenant.Id && x.Payload != null && x.Payload.Contains(OperationalIssueAlerts.Token(issue.Id, 1))));
+            // The overview and the morning summary show the record's own count.
+            Assert.Equal(1, Assert.Single((await Service(db).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).OpenDiffProblem);
+            Assert.Equal(1, (await Service(db).NightlyAsync(seed.Run.Tenant.Id, CancellationToken.None)).Single(x => x.ConnectionId == seed.Run.Connection.Id).OpenDiffProblem);
         }
 
-        // More lines the next night: a new open for the bell.
+        // One more line is no clear growth: the count follows, the bell stays quiet.
         await NightAsync(seed, port, ReadTwoDifferent, ReadTwoDifferent);
         issue = (await OpenDiffIssueAsync(seed))!;
-        Assert.Equal((2, 2), (issue.OccurrenceCount, issue.OpenCount));
+        Assert.Equal((2, 1), (issue.OccurrenceCount, issue.OpenCount));
 
-        // Marked seen: the same count the next night keeps the mark...
+        // Marked seen at 2: the same count keeps the mark.
         await using (var db = fixture.CreateContext())
-            await db.OperationalIssues.Where(x => x.Id == issue.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AcknowledgedAt, seed.Run.Clock.GetUtcNow()));
-        await NightAsync(seed, port, ReadTwoDifferent, ReadTwoDifferent);
-        Assert.NotNull((await OpenDiffIssueAsync(seed))!.AcknowledgedAt);
-        // ...a day after the mark it counts again.
+            await db.OperationalIssues.Where(x => x.Id == issue.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.AcknowledgedAt, seed.Run.Clock.GetUtcNow()).SetProperty(x => x.AcknowledgedStateCode, "2"));
         seed.Run.Clock.Advance(TimeSpan.FromHours(25));
         await NightAsync(seed, port, ReadTwoDifferent, ReadTwoDifferent);
-        issue = (await OpenDiffIssueAsync(seed))!;
-        Assert.Null(issue.AcknowledgedAt);
-        Assert.Equal(3, issue.OpenCount);
+        Assert.NotNull((await OpenDiffIssueAsync(seed))!.AcknowledgedAt);
 
         // A clean night closes it by itself.
         await NightAsync(seed, port, ProofAllClosed, ProofAllClosed);
@@ -86,27 +100,91 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (issue.Status, issue.ResolutionKind));
     }
 
-    // A night whose read fell back proves nothing: the record stays as it was.
+    [Fact]
+    public void Growth_RingsOnlyWhenClear()
+    {
+        Assert.False(FullStockReconcileIssues.Grew(40, 38));
+        Assert.False(FullStockReconcileIssues.Grew(40, 41));
+        Assert.False(FullStockReconcileIssues.Grew(40, 49));
+        Assert.True(FullStockReconcileIssues.Grew(40, 50));
+        Assert.False(FullStockReconcileIssues.Grew(1, 5));
+        Assert.True(FullStockReconcileIssues.Grew(1, 6));
+    }
+
+    // Lines the proof could not judge (PTT AVM's values-only listings every night) are no problem: nights of them open nothing.
     [PostgreSqlFact]
-    public async Task ANightThatFellBack_LeavesTheRecordAsItWas()
+    public async Task NightsOfUnprovenLinesOnly_OpenNothing()
+    {
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        var first = await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
+        await NightAsync(seed, port, ReadAmUnknown, ReadAmUnknown);
+        var run = await RunRowAsync(first);
+        Assert.Equal((1, 0), (run.NotProvenCount, FullStockReconcileNightly.Tally(run.OutcomeJson)[NightlyReconcileOutcomes.ProblemCountKey]));
+        Assert.Null(await OpenDiffIssueAsync(seed));
+    }
+
+    // A night that did not judge (its read fell back, its proof failed, it was ended in its proof), a manual run and a FULL run
+    // leave the record as it was; switching the connection to FULL closes it. Ending in the proof answers normally.
+    [PostgreSqlTheory]
+    [InlineData("FALLBACK")]
+    [InlineData("PROOF_FAILED")]
+    [InlineData("ENDED")]
+    [InlineData("MANUAL")]
+    public async Task ANightThatDidNotJudge_LeavesTheRecord_AndFullClosesIt(string how)
     {
         var seed = await SeedAsync();
         await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
         var port = new Scripted().Port("TRENDYOL");
         await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
+        await NightAsync(seed, port, ReadWithAmDifferent, ReadWithAmDifferent);
         var before = (await OpenDiffIssueAsync(seed))!;
-        var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
-        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
-        await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, [], MarketplaceComparisonStatuses.Failed, "Pazaryeri okuması reddedildi");
-        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "fallback");
-        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch");
-        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "end"))!.ErrorCode);
+        Assert.Equal(IssueStatus.Open, before.Status);
+        if (how == "FALLBACK")
+        {
+            var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+            await using (var db = fixture.CreateContext())
+                await db.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Trigger, FullStockReconcilePolicy.ScheduledTrigger));
+            await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+            await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, [], MarketplaceComparisonStatuses.Failed, "Pazaryeri okuması reddedildi");
+            await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "fallback");
+            await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch");
+            Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "end"))!.ErrorCode);
+        }
+        else if (how == "MANUAL")
+        {
+            // A clean manual run: it would close the record if it counted.
+            var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+            await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+            await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, ProofAllClosed);
+            Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
+        }
+        else await NightAsync(seed, port, ReadWithAmDifferent, ProofAllClosed, how == "ENDED" ? ProofEnd.Ended : ProofEnd.Failed);
         var after = (await OpenDiffIssueAsync(seed))!;
-        Assert.Equal((before.Status, before.OccurrenceCount, before.Subject, before.LastSeenAt), (after.Status, after.OccurrenceCount, after.Subject, after.LastSeenAt));
+        Assert.Equal((before.Status, before.OccurrenceCount, before.LastSeenAt), (after.Status, after.OccurrenceCount, after.LastSeenAt));
+
+        await using (var db = fixture.CreateContext())
+            Assert.True((await Service(db).SetScheduleAsync(seed.Run.Tenant.Id, null, seed.Run.Connection.Id, new(FullStockReconcilePolicy.Daily, 11, 1, 0, FullStockReconcileModes.Full), CancellationToken.None)).Succeeded);
+        Assert.Equal(IssueStatus.Resolved, (await OpenDiffIssueAsync(seed))!.Status);
     }
 
-    // The morning summary: per connection its way, its last night's line and the gate (one place); PTT AVM says FULL or
-    // SHADOW only.
+    // A SHADOW night ended in its proof has no gate figure: it is no clean night for the gate.
+    [PostgreSqlFact]
+    public async Task AShadowNightEndedInItsProof_IsNoCleanNightForTheGate()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        await NightAsync(seed, port, ReadWithAmDifferent, ProofAllClosed, ProofEnd.Ended, FullStockReconcileModes.Shadow);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0, Assert.Single((await Service(db).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).Gate!.Nights);
+        await NightAsync(seed, port, ReadWithAmDifferent, ProofAllClosed, mode: FullStockReconcileModes.Shadow);
+        await using (var check = fixture.CreateContext())
+            Assert.Equal(1, Assert.Single((await Service(check).OverviewAsync(seed.Run.Tenant.Id, seed.Run.Connection.Id, CancellationToken.None)).Value!).Gate!.Nights);
+    }
+
+    // The morning summary: per connection its way, its last scheduled night's line and the gate (one place); PTT AVM says FULL
+    // or SHADOW only; a manual run is not "the last night".
     [PostgreSqlFact]
     public async Task MorningSummary_GivesTheLastNightsLine_TheGate_AndPttAvmsRule()
     {
@@ -114,12 +192,17 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
         var port = new Scripted().Port("TRENDYOL");
         await NightAsync(seed, port, ReadWithAmDifferent, ProofAllClosed);
+        var manual = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+        await CompleteComparisonAsync(seed, (await RunRowAsync(manual)).ReadComparisonRunId!.Value, ProofAllClosed);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
         await using var db = fixture.CreateContext();
         var summary = await Service(db).NightlyAsync(seed.Run.Tenant.Id, CancellationToken.None);
         var trendyol = summary.Single(x => x.ConnectionId == seed.Run.Connection.Id);
         Assert.True(trendyol.DiffAllowed);
-        Assert.Equal(FullStockReconcileModes.Diff, trendyol.LastRun!.Mode);
+        Assert.NotEqual(manual, trendyol.LastRun!.Id);
         Assert.Equal("3 okundu · 2 aynı · 1 fark (1 stok / 0 fiyat) · 1 gönderildi · 1 kapandı · 0 kapanmadı · 0 okunamadı", trendyol.Line);
+        Assert.Equal((0, true), (trendyol.OpenDiffProblem, trendyol.LastRun.Nightly!.Proven));
         Assert.False(trendyol.Gate.Ready);
         var ptt = summary.Single(x => x.ConnectionId == seed.Extra["PTTAVM"]);
         Assert.Equal((false, FullStockReconcileModes.PttAvmDiffRefused, (string?)null), (ptt.DiffAllowed, ptt.DiffRefusedReason, ptt.Line));

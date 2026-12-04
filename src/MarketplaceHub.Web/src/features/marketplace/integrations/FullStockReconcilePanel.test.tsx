@@ -13,7 +13,7 @@ const summary = {
 }
 const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.', toSend: 3140, zero: 1949, confirmText: 'Gönder: 3.140 teklif, 1.949 tanesi 0 stok, 167 fiyat değişiyor', connections: [summary] }
 const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL' })
-const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null, lastNightly: null, gate: state.gate }]
+const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null, lastNightly: null, gate: state.gate, openDiffProblem: 0 }]
 
 const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown, failResumePreview: false, gate: null as unknown }))
 
@@ -63,7 +63,7 @@ describe('full stock reconcile text', () => {
 // The flow row on Veri Eşitleme (owner, 2 Dec 2026).
 describe('full stock flow row state', () => {
   const now = Date.parse('2030-01-02T12:00:00Z')
-  const base = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), run: null, lastCompletedAt: '2030-01-02T00:00:00Z', lastNightly: null, gate: null }
+  const base = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), run: null, lastCompletedAt: '2030-01-02T00:00:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }
   const run = { id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'SCHEDULED', planned: 3099, zero: 1895, neverSent: 0, units: 3099, processed: 1000, sent: 1000, applied: 1000, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 20, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'FULL', nightly: null }
   it('says Kapalı, Sürüyor, Duraklatıldı, İptal Edildi, Atlandı, Gecikiyor or Güncel', () => {
     expect(fullStockFlow({ ...base, schedule: schedule('OFF') }, now)).toMatchObject({ label: 'Kapalı', closed: true, enabled: false })
@@ -239,7 +239,7 @@ describe('FullStockReconcilePanel', () => {
 // and the gate's warning before DIFF. Made-up numbers.
 describe('full stock nightly way', () => {
   const nightly = { phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 1, fallbackReason: null, listingsRead: 3012, same: 2940, diff: 41, diffStock: 30, diffPrice: 14, unreadableSent: 25, unreadableNotSendable: 6,
-    wouldSend: 66, closed: 39, openDiff: 2, heldPriceDiff: 1, notProven: 0, missedByDiff: 0, outsideDiff: 4, outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }], readPages: null, readListings: null, line: '3.012 okundu · 2 kapanmadı' }
+    wouldSend: 66, closed: 39, openDiff: 2, heldPriceDiff: 1, notProven: 0, missedByDiff: 0, outsideDiff: 4, outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }], readPages: null, readListings: null, line: '3.012 okundu · 2 kapanmadı', problemCount: 2, proven: true }
   const run = { id: 'r1', connectionId: 'c1', status: 'COMPLETED', trigger: 'SCHEDULED', planned: 3012, zero: 0, neverSent: 0, units: 3012, processed: 3012, sent: 3012, applied: 3012, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 0, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: '2030-01-02T02:00:00Z', priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'SHADOW', nightly }
   const gate = { nights: 1, missedByDiff: 0, unreadableShare: 0.0103, fallbacks: 0, ready: false, reasons: ['En az 3 gölge gecesi gerekir; 1 gece var.'] }
   let container: HTMLDivElement
@@ -268,10 +268,14 @@ describe('full stock nightly way', () => {
     expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0'])
     expect(gateText(gate)).toBe('Gölge geceleri: 1 · yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0 · okunamayan: %1 · tam gönderime dönen: 0')
     expect(modeLabel('DIFF')).toBe('Yalnız Farkı Gönder')
-    const flowBase = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), lastCompletedAt: null, lastNightly: null, gate: null }
+    const flowBase = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), lastCompletedAt: null, lastNightly: null, gate: null, openDiffProblem: 0 }
     expect(fullStockFlow({ ...flowBase, run: { ...run, status: 'RUNNING', nightly: { ...nightly, phase: 'VERIFY_WAIT' } } }).label).toBe('Kanıt Bekleniyor')
     // The morning summary on the flow row (phase A4): open lines need a look, a clean night says its line.
-    expect(fullStockFlow({ ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: '2 Kapanmadı', issue: true, detail: 'Son gece: 3.012 okundu · 2 kapanmadı' })
+    // The record's own count, not the night's lines: one night's lines open no record (phase A4).
+    expect(fullStockFlow({ ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: 'Güncel', detail: 'Son gece: 3.012 okundu · 2 kapanmadı' })
+    expect(fullStockFlow({ ...flowBase, openDiffProblem: 2, lastCompletedAt: '2030-01-02T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: '2 Kapanmadı', issue: true, detail: 'Son gece: 3.012 okundu · 2 kapanmadı' })
+    // A late run still says so with an open record.
+    expect(fullStockFlow({ ...flowBase, openDiffProblem: 2, lastCompletedAt: '2029-12-30T02:00:00Z', run }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: 'Gecikiyor', issue: true })
     expect(fullStockFlow({ ...flowBase, lastCompletedAt: '2030-01-02T02:00:00Z', run: { ...run, nightly: { ...nightly, openDiff: 0, notProven: 0, line: '3.012 okundu · 0 kapanmadı' } } }, Date.parse('2030-01-02T08:00:00Z'))).toMatchObject({ label: 'Güncel', detail: 'Son gece: 3.012 okundu · 0 kapanmadı' })
   })
 

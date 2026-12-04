@@ -158,7 +158,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             var view = Assert.Single((await Service(db).OverviewAsync(shadow.Run.Tenant.Id, shadow.Run.Connection.Id, CancellationToken.None)).Value!);
             Assert.Equal((FullStockReconcileModes.Shadow, 1, 0), (view.Run!.Mode, view.Run.Nightly!.Closed, view.Run.Nightly.MissedByDiff));
             Assert.False(view.Gate!.Ready);
-            Assert.Equal(1, view.Gate.Nights);
+            // A run started by hand is not a night of the schedule: the gate counts none (phase A4).
+            Assert.Equal(0, view.Gate.Nights);
         }
     }
 
@@ -171,6 +172,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var seed = await SeedAsync();
         var port = new Scripted().Port("TRENDYOL");
         var runId = await StartModeAsync(seed, FullStockReconcileModes.Shadow);
+        await using (var scheduled = fixture.CreateContext())
+            await scheduled.FullStockReconcileRuns.Where(x => x.Id == runId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Trigger, FullStockReconcilePolicy.ScheduledTrigger));
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
         await CompleteComparisonAsync(seed, (await RunRowAsync(runId)).ReadComparisonRunId!.Value, [new("A-S", 0, 0), new("A-M", 5, null, StockNote: MarketplaceComparisonNotes.MultiLocation), new("B-S", 3, 4)]);
         await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");

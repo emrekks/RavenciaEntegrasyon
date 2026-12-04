@@ -1020,6 +1020,7 @@ export type FullStockReconcileConnectionView = {
   lastCompletedAt?: null | string
   lastNightly?: null | FullStockReconcileRunView
   gate?: null | FullStockReconcileShadowGate
+  openDiffProblem: number
 }
 
 export type FullStockReconcileExclusion = {
@@ -1070,6 +1071,7 @@ export type FullStockReconcileNightlySummary = {
   lastRun?: null | FullStockReconcileRunView
   line?: null | string
   gate: FullStockReconcileShadowGate
+  openDiffProblem: number
 }
 
 export type FullStockReconcileNightlyView = {
@@ -1096,6 +1098,8 @@ export type FullStockReconcileNightlyView = {
   readListings?: null | number
   outsideDiff?: null | number
   line?: null | string
+  problemCount?: null | number
+  proven: boolean
 }
 
 export type FullStockReconcileOutcomeCount = {

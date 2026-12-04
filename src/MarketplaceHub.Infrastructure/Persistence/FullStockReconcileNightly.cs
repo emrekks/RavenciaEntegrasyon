@@ -253,7 +253,7 @@ internal static class FullStockReconcileNightly
         if (run.Mode == FullStockReconcileModes.Diff && sending == diff && sending.Units.Count == 0)
         {
             await db.SaveChangesAsync(cancellationToken);
-            return await FinishAsync(db, run, connection, now, cancellationToken);
+            return await FinishAsync(db, run, connection, now, cancellationToken, proven: true);
         }
         SetPhase(run, FullStockReconcilePhases.Send, now);
         await db.SaveChangesAsync(cancellationToken);
@@ -410,7 +410,7 @@ internal static class FullStockReconcileNightly
             return await WaitAsync(db, run, correlationId, run.VerifyDueAt.Value, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_AGAIN", "Gecelik kontrol: henüz yansımayan satırlar için ikinci kanıt okuması bekleniyor.", cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
-        return await FinishAsync(db, run, connection, now, cancellationToken);
+        return await FinishAsync(db, run, connection, now, cancellationToken, proven: true);
     }
 
     // The proof read failed (or the run was ended in its proof): every line still unclassified is "not proven" with that
@@ -422,31 +422,42 @@ internal static class FullStockReconcileNightly
             line.Outcome = outcome; line.VerifyAttempt = run.VerifyAttempts; line.UpdatedAt = now;
         }
         await db.SaveChangesAsync(cancellationToken);
-        return await FinishAsync(db, run, connection, now, cancellationToken);
+        return await FinishAsync(db, run, connection, now, cancellationToken, proven: false);
     }
 
-    // DONE: the counts of the lines, then the run completes as every run does.
-    private static async Task<JobExecutionResult> FinishAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
+    // DONE: the counts of the lines, then the run completes as every run does. proven: the proof read judged the night (a
+    // proof that failed or a run ended in its proof did not: its problem record is left as it is, and a SHADOW night of it is
+    // no clean night for the gate).
+    private static async Task<JobExecutionResult> FinishAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken, bool proven)
     {
-        var outcomes = await db.FullStockReconcileLines.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.RunId == run.Id && x.Outcome != null)
-            .GroupBy(x => x.Outcome!).Select(group => new { Outcome = group.Key, Count = group.Count() }).ToDictionaryAsync(x => x.Outcome, x => x.Count, cancellationToken);
+        var lines = await db.FullStockReconcileLines.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.RunId == run.Id && x.Outcome != null)
+            .Select(x => new { Outcome = x.Outcome!, x.ReadOutcome, x.MarketStockAtRead }).ToListAsync(cancellationToken);
+        var outcomes = lines.GroupBy(x => x.Outcome).ToDictionary(group => group.Key, group => group.Count());
         var tally = Tally(run.OutcomeJson);
-        var missed = tally.GetValueOrDefault(NightlyReconcileOutcomes.MissedByDiffKey);
-        var outsideDiff = tally.GetValueOrDefault(NightlyReconcileOutcomes.OutsideDiffKey);
         int Sum(IEnumerable<string> codes) => codes.Sum(code => outcomes.GetValueOrDefault(code));
         run.ClosedCount = Sum(NightlyReconcileOutcomes.ClosedCodes);
         run.OpenDiffCount = Sum(NightlyReconcileOutcomes.ProblemCodes);
         run.HeldPriceDiffCount = Sum(NightlyReconcileOutcomes.HeldCodes);
         run.NotProvenCount = Sum(NightlyReconcileOutcomes.NotProvenCodes);
         var stored = outcomes.OrderBy(x => x.Key, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.Value);
-        if (run.Mode == FullStockReconcileModes.Shadow) { stored[NightlyReconcileOutcomes.MissedByDiffKey] = missed; stored[NightlyReconcileOutcomes.OutsideDiffKey] = outsideDiff; }
+        if (run.Mode == FullStockReconcileModes.Shadow && proven && tally.TryGetValue(NightlyReconcileOutcomes.MissedByDiffKey, out var missed))
+        {
+            stored[NightlyReconcileOutcomes.MissedByDiffKey] = missed;
+            stored[NightlyReconcileOutcomes.OutsideDiffKey] = tally.GetValueOrDefault(NightlyReconcileOutcomes.OutsideDiffKey);
+        }
+        stored[NightlyReconcileOutcomes.ProblemCountKey] = lines.Count(x => NightlyReconcileOutcomes.CountsAsProblem(x.Outcome, x.ReadOutcome, x.MarketStockAtRead));
+        stored[NightlyReconcileOutcomes.ProvenKey] = proven ? 1 : 0;
         run.OutcomeJson = JsonSerializer.Serialize(stored);
-        // Lines left not closed or not proven are the connection's one problem record (phase A4); a clean night closes it.
-        await FullStockReconcileIssues.RecordAsync(db, run, now, cancellationToken);
         SetPhase(run, FullStockReconcilePhases.Done, now);
         await db.SaveChangesAsync(cancellationToken);
+        // The lines that really did not close are the connection's one problem record (phase A4), written after the run.
+        await FullStockReconcileIssues.RecordAsync(db, run, now, cancellationToken);
         return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
     }
+
+    // Whether the proof read judged the run: its own mark, else (a run from before the mark) a SHADOW gate figure was written.
+    internal static bool Proven(IReadOnlyDictionary<string, int> tally) =>
+        tally.TryGetValue(NightlyReconcileOutcomes.ProvenKey, out var proven) ? proven == 1 : tally.ContainsKey(NightlyReconcileOutcomes.MissedByDiffKey);
 
     internal static Dictionary<string, int> Tally(string? json)
     {
@@ -564,11 +575,13 @@ internal static class FullStockReconcileNightly
         var tally = Tally(run.OutcomeJson);
         int? missed = tally.TryGetValue(NightlyReconcileOutcomes.MissedByDiffKey, out var value) ? value : null;
         int? outsideDiff = tally.TryGetValue(NightlyReconcileOutcomes.OutsideDiffKey, out var outside) ? outside : null;
-        var outcomes = tally.Where(x => x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey) && x.Value > 0)
+        int? problems = tally.TryGetValue(NightlyReconcileOutcomes.ProblemCountKey, out var counted) ? counted : null;
+        var proven = Proven(tally);
+        var outcomes = tally.Where(x => x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey or NightlyReconcileOutcomes.ProblemCountKey or NightlyReconcileOutcomes.ProvenKey) && x.Value > 0)
             .Select(x => new FullStockReconcileOutcomeCount(x.Key, NightlyReconcileOutcomes.Label(x.Key), NightlyReconcileOutcomes.Kind(x.Key), x.Value))
             .OrderBy(x => x.Kind switch { "OPEN" => 0, "NOT_PROVEN" => 1, "HELD" => 2, "TRANSIENT" => 3, "NOT_SENDABLE" => 4, _ => 5 }).ThenByDescending(x => x.Count).ToList();
         var view = new FullStockReconcileNightlyView(run.Phase, run.PhaseChangedAt, run.VerifyDueAt, run.VerifyAttempts, run.FallbackReason, run.ListingsRead, run.SameCount, run.DiffCount, run.DiffStockCount, run.DiffPriceCount,
-            run.UnreadableSentCount, run.UnreadableNotSendableCount, run.WouldSendCount, run.ClosedCount, run.OpenDiffCount, run.HeldPriceDiffCount, run.NotProvenCount, missed, outcomes, OutsideDiff: outsideDiff);
+            run.UnreadableSentCount, run.UnreadableNotSendableCount, run.WouldSendCount, run.ClosedCount, run.OpenDiffCount, run.HeldPriceDiffCount, run.NotProvenCount, missed, outcomes, OutsideDiff: outsideDiff, ProblemCount: problems, Proven: proven);
         // The morning summary line (phase A4), once the run reached its end.
         return run.Phase == FullStockReconcilePhases.Done ? view with { Line = NightlySummaryText.Line(run.Mode, run.SentCount, view) } : view;
     }

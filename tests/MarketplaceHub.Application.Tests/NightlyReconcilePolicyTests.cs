@@ -194,7 +194,7 @@ public sealed class NightlyReconcilePolicyTests
         Assert.True(NightlyGatePolicy.Evaluate([clean, clean, clean], "TRENDYOL").Ready);
         var few = NightlyGatePolicy.Evaluate([clean, clean], "TRENDYOL");
         Assert.False(few.Ready);
-        Assert.Contains(few.Reasons, reason => reason.Contains("3 gölge", StringComparison.Ordinal));
+        Assert.Contains(few.Reasons, reason => reason.Contains("3 kanıtlanmış gölge", StringComparison.Ordinal));
         var missed = NightlyGatePolicy.Evaluate([new(1000, 10, 2, false), clean, clean], "TRENDYOL");
         Assert.Equal((false, 2), (missed.Ready, missed.MissedByDiff));
         Assert.False(NightlyGatePolicy.Evaluate([new(1000, 10, 0, true), clean, clean], "TRENDYOL").Ready);
@@ -213,7 +213,7 @@ public sealed class NightlyReconcilePolicyTests
             NightlySummaryText.Line(FullStockReconcileModes.Shadow, 3012, view));
         var fellBack = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, "Okuma başarısız: yetki.", null, null, null, null, null, null, null, null, null, null, null, null, null, []);
         Assert.Equal("3.012 gönderildi · tam gönderime döndü: Okuma başarısız: yetki", NightlySummaryText.Line(FullStockReconcileModes.Diff, 3012, fellBack));
-        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı, 1 teklif kanıtlanamadı. Hangi teklifler olduğu Veri Eşitleme › Stok ve Fiyat Kontrolü (Gecelik) penceresinde; sonraki temiz gece bu kayıt kendiliğinden kapanır.",
-            NightlySummaryText.IssueSummary(2, 1));
+        Assert.Equal("Son gece kontrolünde 2 teklifin farkı kapanmadı.",
+            NightlySummaryText.IssueSummary(2));
     }
 }

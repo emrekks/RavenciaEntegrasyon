@@ -32234,7 +32234,8 @@
           "platformCode",
           "displayName",
           "automaticWritesOpen",
-          "schedule"
+          "schedule",
+          "openDiffProblem"
         ],
         "type": "object",
         "properties": {
@@ -32290,6 +32291,11 @@
                 "$ref": "#/components/schemas/FullStockReconcileShadowGate"
               }
             ]
+          },
+          "openDiffProblem": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -32481,7 +32487,8 @@
           "displayName",
           "mode",
           "diffAllowed",
-          "gate"
+          "gate",
+          "openDiffProblem"
         ],
         "type": "object",
         "properties": {
@@ -32525,13 +32532,19 @@
           },
           "gate": {
             "$ref": "#/components/schemas/FullStockReconcileShadowGate"
+          },
+          "openDiffProblem": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
       "FullStockReconcileNightlyView": {
         "required": [
           "verifyAttempts",
-          "outcomes"
+          "outcomes",
+          "proven"
         ],
         "type": "object",
         "properties": {
@@ -32688,6 +32701,17 @@
               "null",
               "string"
             ]
+          },
+          "problemCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "proven": {
+            "type": "boolean",
+            "default": true
           }
         }
       },

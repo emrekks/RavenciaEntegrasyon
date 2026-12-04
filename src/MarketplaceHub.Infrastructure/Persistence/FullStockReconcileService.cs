@@ -38,6 +38,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var completed = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Status == FullStockReconcilePolicy.Completed)
             .GroupBy(x => x.ConnectionId).Select(group => new { ConnectionId = group.Key, At = group.Max(x => x.CompletedAt) }).ToDictionaryAsync(x => x.ConnectionId, x => x.At, cancellationToken);
         var now = timeProvider.GetUtcNow();
+        var problems = await OpenDiffProblemsAsync(tenantId, cancellationToken);
         // A recovery run that completed while its first run still has missing offers (one of the version before 2 Dec 2026
         // counted refused lines as sent) shows them, so Eksikleri Gönder stays reachable from the run the panel shows.
         var chainMissing = new Dictionary<Guid, int>();
@@ -46,8 +47,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // SHADOW and DIFF (plan of 2 Dec 2026, §6.1): the read or proof under way (its pages), the last such run that reached its
         // end, and A3's gate over the last SHADOW nights.
         var nightlyRuns = (await db.FullStockReconcileRuns.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done)
-                .OrderByDescending(x => x.CreatedAt).Take(60).ToListAsync(cancellationToken))
+                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger)
+                .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Take(60).ToListAsync(cancellationToken))
             .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
         var readingIds = runs.Values.Where(x => x.Status == FullStockReconcilePolicy.Running && x.Phase is FullStockReconcilePhases.Read or FullStockReconcilePhases.Verify)
             .Select(x => x.Phase == FullStockReconcilePhases.Read ? x.ReadComparisonRunId : x.VerifyComparisonRunId).Where(x => x is not null).Select(x => x!.Value).ToArray();
@@ -72,16 +73,23 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
                 run is not null ? WithProgress(FullStockReconcileRuns.View(run, now, minutesPerBatch) with { Missing = chainMissing.GetValueOrDefault(run.Id, run.MissingCount) }, run) : null,
                 completed.GetValueOrDefault(target.Connection.Id),
                 lastNightly is null ? null : FullStockReconcileRuns.View(lastNightly, now, minutesPerBatch),
-                Gate(target.Connection.PlatformCode, nightly));
+                Gate(target.Connection.PlatformCode, nightly), problems.GetValueOrDefault(target.Connection.Id));
         }).ToList());
     }
+
+    // The open "Gece Kontrolünde Kapanmayan Fark" records by connection: their count (the one Sorunlar shows).
+    private async Task<Dictionary<Guid, int>> OpenDiffProblemsAsync(Guid tenantId, CancellationToken cancellationToken) =>
+        (await db.OperationalIssues.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Kind == OperationalIssueKinds.ReconcileOpenDiff && x.Status != IssueStatus.Resolved && x.ConnectionId != null)
+            .Select(x => new { ConnectionId = x.ConnectionId!.Value, x.OccurrenceCount }).ToListAsync(cancellationToken))
+        .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.Max(x => x.OccurrenceCount));
 
     // A3's gate in one place (the window and the morning summary read it): the connection's SHADOW nights that reached their
     // end, newest first. PTT AVM never goes DIFF (FullStockReconcileModes.Allowed): its gate says so and is never ready.
     private static FullStockReconcileShadowGate Gate(string platformCode, IReadOnlyList<FullStockReconcileRun> nightly)
     {
-        var nights = nightly.Where(x => x.Mode == FullStockReconcileModes.Shadow).OrderByDescending(x => x.CreatedAt)
-            .Select(x => new NightlyShadowNight(x.ListingsRead ?? 0, (x.UnreadableSentCount ?? 0) + (x.UnreadableNotSendableCount ?? 0), FullStockReconcileNightly.Tally(x.OutcomeJson).GetValueOrDefault(NightlyReconcileOutcomes.MissedByDiffKey), x.FallbackReason is not null))
+        var nights = nightly.Where(x => x.Mode == FullStockReconcileModes.Shadow).OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id)
+            .Select(x => new NightlyShadowNight(x.ListingsRead ?? 0, (x.UnreadableSentCount ?? 0) + (x.UnreadableNotSendableCount ?? 0), FullStockReconcileNightly.Tally(x.OutcomeJson).GetValueOrDefault(NightlyReconcileOutcomes.MissedByDiffKey), x.FallbackReason is not null, FullStockReconcileNightly.Proven(FullStockReconcileNightly.Tally(x.OutcomeJson))))
             .ToList();
         var gate = NightlyGatePolicy.Evaluate(nights, platformCode);
         return FullStockReconcileModes.Allowed(platformCode, FullStockReconcileModes.Diff)
@@ -97,10 +105,11 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var ids = targets.Select(x => x.Connection.Id).ToArray();
         var modes = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, x => x.Mode, cancellationToken);
         var nightly = (await db.FullStockReconcileRuns.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done)
-                .OrderByDescending(x => x.CreatedAt).Take(30 * Math.Max(1, ids.Length)).ToListAsync(cancellationToken))
+                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger)
+                .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Take(30 * Math.Max(1, ids.Length)).ToListAsync(cancellationToken))
             .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
         var now = timeProvider.GetUtcNow();
+        var problems = await OpenDiffProblemsAsync(tenantId, cancellationToken);
         return targets.Select(target =>
         {
             var platform = target.Connection.PlatformCode;
@@ -110,7 +119,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             var allowed = FullStockReconcileModes.Allowed(platform, FullStockReconcileModes.Diff);
             var mode = FullStockReconcileModes.Effective(platform, FullStockReconcileModes.Parse(modes.GetValueOrDefault(target.Connection.Id)) ?? FullStockReconcileModes.Full);
             return new FullStockReconcileNightlySummary(target.Connection.Id, platform, target.Connection.DisplayName, mode, allowed, allowed ? null : FullStockReconcileModes.PttAvmDiffRefused,
-                view, view?.Nightly is { } figures ? NightlySummaryText.Line(view.Mode, view.Sent, figures) : null, Gate(platform, runs));
+                view, view?.Nightly is { } figures ? NightlySummaryText.Line(view.Mode, view.Sent, figures) : null, Gate(platform, runs), problems.GetValueOrDefault(target.Connection.Id));
         }).ToList();
     }
 
@@ -267,8 +276,27 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         return ServiceResult<FullStockReconcileStarted>.Ok(new(started.Select(run => FullStockReconcileRuns.View(run, now, FullStockReconcileRuns.MinutesPerBatch(configuration, platformOf[run.ConnectionId]))).ToList(), skipped, false));
     }
 
+    // A run's round saving at the same moment (the run's Version) makes Durdur or Çalışmayı Bitir say so instead of failing:
+    // nothing of the press was saved, the owner presses again on the run as it is now.
+    public Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken) =>
+        AnswerChangedAsync(() => StopCoreAsync(tenantId, actorUserId, runId, correlationId, cancellationToken));
+
+    public Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken) =>
+        AnswerChangedAsync(() => EndCoreAsync(tenantId, actorUserId, runId, correlationId, cancellationToken));
+
+    private async Task<ServiceResult<FullStockReconcileRunView>> AnswerChangedAsync(Func<Task<ServiceResult<FullStockReconcileRunView>>> action)
+    {
+        try { return await action(); }
+        catch (DbUpdateConcurrencyException)
+        {
+            db.ChangeTracker.Clear();
+            return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_CHANGED", "Uzlaştırma bu sırada ilerledi; durumunu yenileyip yeniden deneyin.", 409);
+        }
+    }
+
+
     // Durdur: the owner's own stop pauses the run (Devam Et continues it); its waiting jobs go, a batch being sent finishes.
-    public async Task<ServiceResult<FullStockReconcileRunView>> StopAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
+    private async Task<ServiceResult<FullStockReconcileRunView>> StopCoreAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
@@ -288,7 +316,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
 
     // Çalışmayı Bitir (O-6): the owner ends a running or paused run; it is cancelled with what was sent and what is left, and
     // its one notice. A batch already submitted finishes on its own; one not yet sent is withdrawn.
-    public async Task<ServiceResult<FullStockReconcileRunView>> EndAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
+    private async Task<ServiceResult<FullStockReconcileRunView>> EndCoreAsync(Guid tenantId, Guid? actorUserId, Guid runId, string correlationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
@@ -427,6 +455,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // The nightly way (plan §6.1): owner and administrators only (the route's role rule), written to the audit log.
         var modeChange = mode is not null && mode != (FullStockReconcileModes.Parse(row.Mode) ?? FullStockReconcileModes.Full) ? $" Yöntem: {FullStockReconcileModes.Label(row.Mode)} → {FullStockReconcileModes.Label(mode)}." : "";
         if (mode is not null) row.Mode = mode;
+        // Back to FULL: no nightly proof any more, so the open-lines problem record of the connection closes.
+        if (mode == FullStockReconcileModes.Full) await FullStockReconcileIssues.CloseAsync(db, tenantId, connectionId, now, cancellationToken);
         // A schedule switched on (or moved) does not start for a slot that has already passed today.
         if (frequency != FullStockReconcilePolicy.Off && FullStockReconcilePolicy.DueSlot(frequency, command.Hour, command.DayOfWeek, null, now, command.Minute) is { } passed) row.LastStartedAt = passed;
         Audit(tenantId, actorUserId, connectionId, $"Zamanlama: {frequency} {command.Hour:00}:{command.Minute:00} (gün {command.DayOfWeek}).{modeChange}", "schedule", now);

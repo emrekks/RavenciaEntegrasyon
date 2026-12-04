@@ -430,7 +430,11 @@ public sealed record FullStockReconcileNightlyView(
     // SHADOW: how many planned offers were outside the difference set (MissedByDiff counts those the full send changed).
     int? OutsideDiff = null,
     // The night in one line (NightlySummaryText.Line), once the run reached its end.
-    string? Line = null);
+    string? Line = null,
+    // The lines that really did not close (NightlyReconcileOutcomes.CountsAsProblem; the problem record's count), and whether
+    // the proof read judged the night (false: it failed or the run was ended in its proof).
+    int? ProblemCount = null,
+    bool Proven = true);
 
 // A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.
 public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);
@@ -451,13 +455,16 @@ public sealed record FullStockReconcileConnectionView(
     // The connection's last SHADOW or DIFF run that reached its end (its summary, when the latest run is another one) and
     // A3's gate over its last SHADOW nights.
     FullStockReconcileRunView? LastNightly = null,
-    FullStockReconcileShadowGate? Gate = null);
+    FullStockReconcileShadowGate? Gate = null,
+    // The open problem record "Gece Kontrolünde Kapanmayan Fark" of the connection: its count (0: none open).
+    int OpenDiffProblem = 0);
 
 public sealed record FullStockReconcileStarted(IReadOnlyList<FullStockReconcileRunView> Runs, IReadOnlyList<FullStockReconcileExclusion> Skipped, bool Replayed);
 
 // The morning summary of one connection (phase A4): its nightly way, whether DIFF may be chosen there (PTT AVM: FULL or
 // SHADOW only), its last nightly run that reached its end with the summary line, and A3's gate (computed in one place).
-public sealed record FullStockReconcileNightlySummary(Guid ConnectionId, string PlatformCode, string DisplayName, string Mode, bool DiffAllowed, string? DiffRefusedReason, FullStockReconcileRunView? LastRun, string? Line, FullStockReconcileShadowGate Gate);
+// OpenDiffProblem: the open problem record's count (the one Sorunlar shows; 0: none open).
+public sealed record FullStockReconcileNightlySummary(Guid ConnectionId, string PlatformCode, string DisplayName, string Mode, bool DiffAllowed, string? DiffRefusedReason, FullStockReconcileRunView? LastRun, string? Line, FullStockReconcileShadowGate Gate, int OpenDiffProblem = 0);
 
 // One line of a nightly run (full_stock_reconcile_lines) as the window lists it: the variant, what the read saw, what was sent
 // and what the proof read found, with the outcome in words.

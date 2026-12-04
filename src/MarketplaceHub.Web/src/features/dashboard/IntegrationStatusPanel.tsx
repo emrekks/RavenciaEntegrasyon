@@ -164,14 +164,15 @@ export function IntegrationStatusPanel({ integration, extras, headerAction, onPr
   </section>
 }
 
-/** The morning summary of the nightly stock and price check in one line (phase A4): how many lines the last nights left not
- * closed or not proven over the stores that ran one, each store's line in the title. Owner and administrators only; null
- * until read or when no store has run a nightly check. */
+/** The morning summary of the nightly stock and price check in one line (phase A4): the open problem records' counts (the
+ * ones Sorunlar shows) and, apart from them, the lines the last nights could not prove; each store's line in the title. Owner
+ * and administrators only; null until read or when no store has run a scheduled nightly check. */
 export function nightlyCheckLine(summary: ApiAnswer<'getConnectionsFullStockReconcileNightly'> | undefined) {
   const ran = (summary ?? []).filter(item => item.lastRun?.nightly && item.line)
   if (!ran.length) return null
-  const open = ran.reduce((sum, item) => sum + (item.lastRun?.nightly?.openDiff ?? 0) + (item.lastRun?.nightly?.notProven ?? 0), 0)
-  return { text: open > 0 ? `${open.toLocaleString('tr-TR')} kapanmayan fark` : 'kapanmayan fark yok', open, title: ran.map(item => `${item.displayName}: ${item.line}`).join('\n') }
+  const open = (summary ?? []).reduce((sum, item) => sum + (item.openDiffProblem ?? 0), 0)
+  const notProven = ran.reduce((sum, item) => sum + (item.lastRun?.nightly?.notProven ?? 0), 0)
+  return { open, notProven, title: ran.map(item => `${item.displayName}: ${item.line}`).join('\n') }
 }
 
 function NightlyCheckFoot() {
@@ -179,5 +180,5 @@ function NightlyCheckFoot() {
   const summary = useQuery({ queryKey: queryKeys.dashboard('nightly-check'), queryFn: ({ signal }) => hubApi<ApiAnswer<'getConnectionsFullStockReconcileNightly'>>('/connections/full-stock-reconcile/nightly', { ...poll, signal }), ...refresh, enabled: !lacksRole })
   const line = nightlyCheckLine(summary.data)
   if (!line) return null
-  return <> · Gece kontrolü: <Link className="rr-mx-foot-link" to={line.open > 0 ? '/jobs?sekme=sorunlar' : '/integrations'} title={line.title}>{line.open > 0 ? <><b className="rr-num">{line.open.toLocaleString('tr-TR')}</b> kapanmayan fark</> : 'kapanmayan fark yok'}</Link></>
+  return <> · Gece kontrolü: <Link className="rr-mx-foot-link" to={line.open > 0 ? '/jobs?sekme=sorunlar' : '/integrations'} title={line.title}>{line.open > 0 ? <><b className="rr-num">{line.open.toLocaleString('tr-TR')}</b> kapanmayan fark</> : 'kapanmayan fark yok'}{line.notProven > 0 ? <> · <b className="rr-num">{line.notProven.toLocaleString('tr-TR')}</b> kanıtlanamadı</> : null}</Link></>
 }

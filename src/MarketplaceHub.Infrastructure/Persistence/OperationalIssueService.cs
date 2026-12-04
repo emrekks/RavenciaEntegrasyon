@@ -82,6 +82,9 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
                 issue.AcknowledgedStateAt = await db.MarketplaceVariantLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
                     .Select(x => x.HealthChangedAt).FirstOrDefaultAsync(cancellationToken);
+            // The nightly check's open lines: the mark is for the count at this moment (FullStockReconcileIssues rings again only
+            // when the count grows clearly past it).
+            if (issue.Kind == OperationalIssueKinds.ReconcileOpenDiff) issue.AcknowledgedStateCode = issue.OccurrenceCount.ToString(System.Globalization.CultureInfo.InvariantCulture);
             // A failing read's mark is for its error class, for a day (OperationalIssueSync): the time of the mark and the class.
             if (issue.Kind == OperationalIssueKinds.SyncFailing && issue.ConnectionId is { } readConnectionId)
             {
