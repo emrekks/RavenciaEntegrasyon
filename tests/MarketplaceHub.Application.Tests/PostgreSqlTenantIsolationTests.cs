@@ -1852,7 +1852,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
         var resolved = await new OperationalIssueRetentionService(db, fixture.TimeProvider).ResolveStaleAsync(TimeSpan.FromDays(30), CancellationToken.None);
 
-        Assert.Equal(1, resolved);
+        // The pass covers every tenant: other tests' open issues in the same database may be stale too (the nightly check's
+        // runs leave theirs), so this tenant's stale one is counted among them and checked by itself below.
+        Assert.True(resolved >= 1);
         db.ChangeTracker.Clear();
         Assert.Equal(IssueStatus.Resolved, (await db.OperationalIssues.SingleAsync(x => x.Id == stale.Id)).Status);
         Assert.Equal(IssueStatus.Open, (await db.OperationalIssues.SingleAsync(x => x.Id == fresh.Id)).Status);
