@@ -938,7 +938,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         else if (type.Contains("ORDER_INVOICE_RECONCILIATION", StringComparison.Ordinal))
         {
             mode = "INVOICE";
-            label = "Paket fatura taraması";
+            label = "Fatura durumu takibi";
             detail = "Teslim edilmiş ve açık paketlerin pazaryeri fatura durumu ayrı kontrol edilir; sipariş gövdesinin eski olması bu kontrolü engellemez.";
             window = "Faturası kesinleşmemiş paketler";
         }
@@ -947,7 +947,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             mode = "COMPREHENSIVE";
             label = "Kapsamlı sipariş taraması";
             detail = "Yerel siparişler ile pazaryeri kayıtları karşılaştırılır; durum ve paket farklılıkları düzeltilir.";
-            window = lookbackDays is > 0 ? $"Son {lookbackDays} gün" : "Uzlaştırma kapsamı";
+            window = lookbackDays is > 0 ? $"Son {lookbackDays} gün" : "Kontrol kapsamı";
         }
         else if (type.Contains("ORDER_STATUS_SYNC", StringComparison.Ordinal))
         {
@@ -961,7 +961,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             mode = "COMPREHENSIVE";
             label = "Kapsamlı iade taraması";
             detail = "Yerel iade kayıtları ile pazaryeri kayıtları karşılaştırılır ve farklar giderilir.";
-            window = lookbackDays is > 0 ? $"Son {lookbackDays} gün" : "Uzlaştırma kapsamı";
+            window = lookbackDays is > 0 ? $"Son {lookbackDays} gün" : "Kontrol kapsamı";
         }
         else if (type.Contains("RETURN_SYNC", StringComparison.Ordinal))
         {
@@ -982,7 +982,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             mode = "COMPREHENSIVE";
             label = "Kapsamlı stok taraması";
             detail = "Yerel stok projeksiyonları ile pazaryeri stokları karşılaştırılır.";
-            window = lookbackHours is > 0 ? $"Son {lookbackHours} saat" : "Uzlaştırma kapsamı";
+            window = lookbackHours is > 0 ? $"Son {lookbackHours} saat" : "Kontrol kapsamı";
         }
         else if (type.Contains("PRODUCT_SYNC", StringComparison.Ordinal))
         {
@@ -1330,7 +1330,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         if (job.LastErrorCode == OwnerAcceptedCode)
             return new("Sonuç", "Sahip kararıyla kapatıldı", job.LastErrorSummary ?? "Sahip kararıyla kabul sayıldı.");
         if (type is MarketplaceJobTypes.OrderReconciliation or MarketplaceJobTypes.ShopifyOrderReconciliation) return new("Tarama türü", "Kapsamlı sipariş taraması", "Yerel siparişler ile pazaryeri kayıtları karşılaştırıldı; durum ve paket farklılıkları düzeltildi.");
-        if (type is MarketplaceJobTypes.OrderInvoiceReconciliation or MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation or MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation) return new("Tarama türü", "Paket fatura taraması", "Teslim edilmiş ve açık paketlerin pazaryeri fatura durumu kontrol edildi.");
+        if (type is MarketplaceJobTypes.OrderInvoiceReconciliation or MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation or MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation) return new("Tarama türü", "Fatura durumu takibi", "Teslim edilmiş ve açık paketlerin pazaryeri fatura durumu kontrol edildi.");
         if (type is MarketplaceJobTypes.OrderRecoverySync or MarketplaceJobTypes.ShopifyOrderRecoverySync or MarketplaceJobTypes.HepsiburadaOrderRecoverySync or MarketplaceJobTypes.N11OrderRecoverySync or MarketplaceJobTypes.PazaramaOrderRecoverySync or MarketplaceJobTypes.PttAvmOrderRecoverySync) return new("Tarama türü", "Tam sipariş taraması", "Erişilebilen sipariş pencereleri taranarak eksik yerel kayıtlar tamamlandı.");
         if (type is MarketplaceJobTypes.OrderSync or MarketplaceJobTypes.ShopifyOrderSync or MarketplaceJobTypes.HepsiburadaOrderSync or MarketplaceJobTypes.N11OrderSync or MarketplaceJobTypes.PazaramaOrderSync or MarketplaceJobTypes.PttAvmOrderSync) return new("Yapılan değişiklik", "Sipariş senkronizasyonu", "Sipariş bilgileri pazaryerinden eşitlendi.");
         if (type is MarketplaceJobTypes.ReferenceSync or MarketplaceJobTypes.HepsiburadaReferenceSync or MarketplaceJobTypes.N11ReferenceSync or MarketplaceJobTypes.PazaramaReferenceSync or MarketplaceJobTypes.PttAvmReferenceSync)
@@ -1397,7 +1397,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         };
     }
 
-    // What tells two jobs of one type apart: a round of "Tam Stok ve Fiyat Uzlaştırma" from the stock retry pass (both
+    // What tells two jobs of one type apart: a round of "Stok ve Fiyat Kontrolü" from the stock retry pass (both
     // STOCK_RECONCILIATION, the key says which), else the payload's list.
     internal const string FullStockRoundResource = "FULL_STOCK_RECONCILE";
 

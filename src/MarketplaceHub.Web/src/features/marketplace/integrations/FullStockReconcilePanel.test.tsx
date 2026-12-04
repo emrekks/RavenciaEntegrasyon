@@ -181,7 +181,7 @@ describe('FullStockReconcilePanel', () => {
   it('shows a running run with its progress and Durdur, and no second start', async () => {
     state.run = { id: 'r1', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()
-    expect(document.body.textContent).toContain('Elle başlatılan uzlaştırma sürüyor')
+    expect(document.body.textContent).toContain('Elle başlatılan kontrol sürüyor')
     expect(document.body.textContent).toContain('1.000 / 3.140')
     expect(document.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('32')
     expect([...document.querySelectorAll<HTMLButtonElement>('button')].some(button => button.textContent === 'Durdur')).toBe(true)

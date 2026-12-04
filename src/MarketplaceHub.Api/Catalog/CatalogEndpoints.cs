@@ -328,7 +328,7 @@ public static partial class CatalogEndpoints
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.EnqueueStockResendAsync(tenant.TenantId, tenant.UserId, command, http.Request.Headers["Idempotency-Key"].ToString(), http.TraceIdentifier, http.RequestAborted), value => Results.Accepted("/api/v1/jobs", value)) : MissingContext(http))
             .RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<StockResendQueued>(StatusCodes.Status202Accepted);
 
-        // "Tam Stok Uzlaştırma" (FullStockReconcilePolicy): owner and administrators only (RoleAuthorizationMiddleware). The
+        // "Stok ve Fiyat Kontrolü" (FullStockReconcilePolicy): owner and administrators only (RoleAuthorizationMiddleware). The
         // overview and the preview read; Başlat queues the runs' first rounds; nothing here calls a marketplace.
         api.MapGet("/connections/full-stock-reconcile", async (Guid? connectionId, HttpContext http, IFullStockReconcileService service) =>
             Tenant(http) is { } tenant ? Result(await service.OverviewAsync(tenant.TenantId, connectionId, http.RequestAborted), Results.Ok) : Unauthorized(http))

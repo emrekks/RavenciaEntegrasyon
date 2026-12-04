@@ -1,4 +1,4 @@
-// Entegrasyonlar › bağlantı › Veri Eşitleme › Uzlaştırma Akışları › "Tam Stok ve Fiyat Uzlaştırma" (owner, 2 Dec 2026).
+// Entegrasyonlar › bağlantı › Veri Eşitleme › Kontrol Akışları › "Stok ve Fiyat Kontrolü (Gecelik)" (owner, 2 Dec 2026).
 // One setting, two views: the row's switch and the schedule in the window the row opens (FullStockReconcilePanel)
 // are the same stored schedule (PUT .../full-stock-reconcile/schedule). Closed, the row keeps a summary (state, schedule,
 // last finished run); a click on the row opens the settings window the panel draws itself (owner, 2 Dec 2026: not inline under the row), the switch never does. The page decides when it starts

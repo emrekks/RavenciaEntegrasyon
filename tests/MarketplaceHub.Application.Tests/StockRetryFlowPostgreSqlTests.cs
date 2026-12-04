@@ -6,7 +6,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// "Stok ve Fiyat Yeniden Deneme" (plan of 2 Dec 2026, §9.3 and §9.5): the short stock reconcile row is the one retry flow;
+// "Stok ve Fiyat Gönderimi (Bekleyenler)" (plan of 2 Dec 2026, §9.3 and §9.5): the short stock reconcile row is the one retry flow;
 // the medium and daily rows queue nothing any more, but their saved rows are neither removed nor changed. A connection
 // that kept only a retired row on keeps its retry (short || medium || daily) until someone saves the retry row.
 [Collection("postgres-integration")]
@@ -76,9 +76,9 @@ public sealed class StockRetryFlowPostgreSqlTests(PostgreSqlTenantIsolationFixtu
     [Fact]
     public void TheBellNamesTheRetryPassAndAFullRoundApart()
     {
-        Assert.Equal("Stok ve Fiyat Yeniden Deneme", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.StockReconciliation, "scheduled:stock-reconcile-short:abc"));
-        Assert.Equal("Tam Stok ve Fiyat Uzlaştırma Turu", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.StockReconciliation, FullStockReconcilePolicy.RoundDedupKey(Guid.CreateVersion7())));
-        Assert.StartsWith("Mağaza: Tam Stok ve Fiyat Uzlaştırma Turu işi", JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, "Mağaza", "Trendyol", MarketplaceJobTypes.StockReconciliation, "x", FullStockReconcilePolicy.RoundDedupKey(Guid.CreateVersion7())), StringComparison.Ordinal);
+        Assert.Equal("Stok ve Fiyat Gönderimi (Bekleyenler)", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.StockReconciliation, "scheduled:stock-reconcile-short:abc"));
+        Assert.Equal("Stok ve Fiyat Kontrolü Turu", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.StockReconciliation, FullStockReconcilePolicy.RoundDedupKey(Guid.CreateVersion7())));
+        Assert.StartsWith("Mağaza: Stok ve Fiyat Kontrolü Turu işi", JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, "Mağaza", "Trendyol", MarketplaceJobTypes.StockReconciliation, "x", FullStockReconcilePolicy.RoundDedupKey(Guid.CreateVersion7())), StringComparison.Ordinal);
     }
 
     private static async Task<List<(Guid ConnectionId, string ResourceType, bool Enabled, bool UserDefined, int IntervalSeconds, long Version)>> StockRowsAsync(AppDbContext db, Guid tenantId) =>

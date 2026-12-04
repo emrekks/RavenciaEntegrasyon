@@ -65,11 +65,11 @@ export function jobChangeKindLabel(kind: string) {
   return kinds[kind] ?? kind
 }
 
-/** Where the line came from: a send's trigger (Sipariş #…, Elle Stok, Excel, Uzlaştırma…) or an import's source. */
+/** Where the line came from: a send's trigger (Sipariş #…, Elle Stok, Excel, Bekleyen Gönderim…) or an import's source. */
 export function jobChangeSourceLabel(line: Pick<JobChangeLine, 'source' | 'result'>, orderNumber?: string | null) {
   if (line.result === 'CHANGED') return activitySourceLabel(line.source)
   if (line.source === 'ORDER') return orderNumber ? `Sipariş #${orderNumber}` : 'Sipariş'
-  if (line.source === 'RECONCILE') return 'Uzlaştırma'
+  if (line.source === 'RECONCILE') return 'Bekleyen Gönderim'
   if (line.source === 'MANUAL_STOCK') return 'Elle Stok'
   if (line.source === 'STOCK_IMPORT') return 'Çekim'
   return sendLogTriggerLabel(line.source)

@@ -104,7 +104,7 @@ describe('JobChanges', () => {
 
     const text = await show('STOCK_RECONCILIATION', id => opened.push(id))
     expect(text).toContain('Doğan Gönderim İşleri')
-    expect(text).toContain('Uzlaştırma')
+    expect(text).toContain('Bekleyen Gönderim')
     const link = [...container.querySelectorAll('button')].find(button => button.textContent?.includes('Fiyat-Stok Gönderimi'))!
     await act(async () => { link.click() })
     expect(opened).toEqual(['send-9'])

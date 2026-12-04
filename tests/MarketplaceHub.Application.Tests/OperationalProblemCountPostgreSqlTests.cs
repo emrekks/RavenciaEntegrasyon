@@ -642,8 +642,8 @@ public sealed class OperationalProblemTextTests
     {
         Assert.Null(OperationalProblemText.Turkish("Request failed with status code 500"));
         Assert.Equal("Ürün bulunamadı", OperationalProblemText.Turkish(" Ürün bulunamadı "));
-        Assert.Equal("Sipariş okuma art arda 4 kez başarısız oldu.", OperationalProblemText.SyncFailing("ORDERS_HOT", 4, "Timeout while reading orders"));
-        Assert.Equal("Sipariş okuma art arda 4 kez başarısız oldu. Son hata: Mağaza kapalı.", OperationalProblemText.SyncFailing("ORDERS_HOT", 4, "Mağaza kapalı."));
+        Assert.Equal("Sipariş çekimi art arda 4 kez başarısız oldu.", OperationalProblemText.SyncFailing("ORDERS_HOT", 4, "Timeout while reading orders"));
+        Assert.Equal("Sipariş çekimi art arda 4 kez başarısız oldu. Son hata: Mağaza kapalı.", OperationalProblemText.SyncFailing("ORDERS_HOT", 4, "Mağaza kapalı."));
         var known = JobErrorMessages.Messages.First();
         Assert.Equal(known.Value, OperationalProblemText.JobReason(OperationalIssueKinds.JobFailed, known.Key, "Something broke"));
         Assert.DoesNotContain("Something", OperationalProblemText.JobReason(OperationalIssueKinds.JobFailed, "UNKNOWN_CODE", "Something broke"), StringComparison.Ordinal);

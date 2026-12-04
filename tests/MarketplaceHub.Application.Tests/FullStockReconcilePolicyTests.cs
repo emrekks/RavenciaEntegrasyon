@@ -2,7 +2,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// The rules of "Tam Stok Uzlaştırma" that need no database (FullStockReconcilePolicy). Times are fixed values.
+// The rules of "Stok ve Fiyat Kontrolü" that need no database (FullStockReconcilePolicy). Times are fixed values.
 public sealed class FullStockReconcilePolicyTests
 {
     private static readonly DateTimeOffset Noon = new(2030, 1, 1, 9, 0, 0, TimeSpan.Zero); // 12:00 Istanbul, a Tuesday

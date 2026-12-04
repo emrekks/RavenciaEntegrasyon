@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The owner's side of "Tam Stok Uzlaştırma" (FullStockReconcilePolicy): what a run would send (read only, with the Excel
+// The owner's side of "Stok ve Fiyat Kontrolü" (FullStockReconcilePolicy): what a run would send (read only, with the Excel
 // list), Başlat, Durdur, Devam Et and the connection's schedule. A start plans every chosen connection again under the
 // tenant's lock, stores the plan on the run and queues its first round now; the rounds (PriceStockService.FullStockRoundAsync)
 // send it batch by batch. Nothing here sends to a marketplace.
@@ -92,8 +92,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     public async Task<ServiceResult<FullStockReconcilePreview>> ResumePreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
     {
         var run = await db.FullStockReconcileRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
-        if (run is null) return ServiceResult<FullStockReconcilePreview>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status != FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcilePreview>.Fail("FULL_STOCK_RECONCILE_NOT_PAUSED", "Yalnız duraklatılmış bir uzlaştırmanın kalanı gösterilir.", 409);
+        if (run is null) return ServiceResult<FullStockReconcilePreview>.Fail("RESOURCE_NOT_FOUND", "Stok ve fiyat kontrolü bulunamadı.", 404);
+        if (run.Status != FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcilePreview>.Fail("FULL_STOCK_RECONCILE_NOT_PAUSED", "Yalnız duraklatılmış bir kontrolün kalanı gösterilir.", 409);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == run.ConnectionId, cancellationToken);
         if (connection is null) return ServiceResult<FullStockReconcilePreview>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
         var remaining = FullStockReconcileRuns.Units(run).Skip(run.Cursor).SelectMany(unit => unit).Distinct().ToArray();
@@ -142,7 +142,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
                     line.SalePrice is not null && line.PreviousSalePrice is null ? "Evet" : null,
                     line.LastSentQuantity is null ? null : (double)line.LastSentQuantity, line.LastSentAt?.ToOffset(TurkeyClock.Offset).ToString("dd.MM.yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture) ?? "hiç gönderilmedi"]);
         }
-        var file = await JobExportWorkbook.WriteAsync("Tam Stok ve Fiyat Uzlaştırma",
+        var file = await JobExportWorkbook.WriteAsync("Stok ve Fiyat Kontrolü",
             ["Mağaza", "Varyant Kodu", "Model Kodu", "Panelde Kullanılabilir", "Güvenlik Stoğu", "Gönderilecek Stok", "Pazaryerindeki Son Fiyat", "Gönderilecek Fiyat", "Fiyat Farkı", "Fiyat İlk Kez Gidecek", "Son Gönderilen Stok", "Son Gönderim"],
             [22, 26, 18, 14, 12, 14, 16, 16, 12, 14, 14, 18], Rows(rows), cancellationToken);
         return ServiceResult<JobExportFile>.Ok(new($"tam-stok-fiyat-uzlastirma-{timeProvider.GetUtcNow().ToOffset(TurkeyClock.Offset):yyyyMMdd-HHmm}.xlsx", file));
@@ -220,10 +220,10 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     {
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
-        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
+        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Stok ve fiyat kontrolü bulunamadı.", 404);
         // Scan of 1 Dec 2026 (O-6): a stop of a run that is not running says so instead of answering "done".
         if (run.Status == FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcileRunView>.Fail(FullStockReconcilePolicy.AlreadyPausedCode, FullStockReconcilePolicy.AlreadyPausedMessage, 409);
-        if (run.Status != FullStockReconcilePolicy.Running) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu tam stok uzlaştırması bitmiş ya da iptal edilmiş.", 409);
+        if (run.Status != FullStockReconcilePolicy.Running) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu stok ve fiyat kontrolü bitmiş ya da iptal edilmiş.", 409);
         run.Status = FullStockReconcilePolicy.Paused; run.PauseReason = FullStockReconcilePolicy.StoppedReason; run.PausedAt = now; run.UpdatedAt = now; run.Version++;
         await FullStockReconcileRuns.StopWaitingWorkAsync(db, run, now, cancellationToken);
         // Plan §1.2: a stop while reading stops the read too (Devam Et reads again: the old read is stale). A stop while waiting
@@ -240,8 +240,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     {
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
-        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status is not (FullStockReconcilePolicy.Running or FullStockReconcilePolicy.Paused)) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu tam stok uzlaştırması zaten bitmiş ya da iptal edilmiş.", 409);
+        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Stok ve fiyat kontrolü bulunamadı.", 404);
+        if (run.Status is not (FullStockReconcilePolicy.Running or FullStockReconcilePolicy.Paused)) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_RUNNING", "Bu stok ve fiyat kontrolü zaten bitmiş ya da iptal edilmiş.", 409);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == run.ConnectionId, cancellationToken);
         Audit(tenantId, actorUserId, run.ConnectionId, $"Bitirildi: {run.ProcessedCount}/{run.PlannedCount}.", correlationId, now);
         // Plan §1.2: a SHADOW or DIFF run ended in its proof has sent everything: its unproven lines close as "not proven
@@ -267,8 +267,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     public async Task<ServiceResult<FullStockReconcileMissingPreview>> MissingPreviewAsync(Guid tenantId, Guid runId, CancellationToken cancellationToken)
     {
         var run = await db.FullStockReconcileRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
-        if (run is null) return ServiceResult<FullStockReconcileMissingPreview>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status is not (FullStockReconcilePolicy.Incomplete or FullStockReconcilePolicy.Completed)) return ServiceResult<FullStockReconcileMissingPreview>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir uzlaştırmanın eksikleri gösterilir.", 409);
+        if (run is null) return ServiceResult<FullStockReconcileMissingPreview>.Fail("RESOURCE_NOT_FOUND", "Stok ve fiyat kontrolü bulunamadı.", 404);
+        if (run.Status is not (FullStockReconcilePolicy.Incomplete or FullStockReconcilePolicy.Completed)) return ServiceResult<FullStockReconcileMissingPreview>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir kontrolün eksikleri gösterilir.", 409);
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == run.ConnectionId, cancellationToken);
         if (connection is null) return ServiceResult<FullStockReconcileMissingPreview>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
         // Counted now, from the plan and every result since: what a recovery already sent is not sent again.
@@ -296,8 +296,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await FullStockReconcileRuns.LockTenantAsync(db, tenantId, cancellationToken);
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
-        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status is not (FullStockReconcilePolicy.Incomplete or FullStockReconcilePolicy.Completed)) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir uzlaştırmanın eksikleri gönderilir.", 409);
+        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Stok ve fiyat kontrolü bulunamadı.", 404);
+        if (run.Status is not (FullStockReconcilePolicy.Incomplete or FullStockReconcilePolicy.Completed)) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_INCOMPLETE", "Yalnız eksik biten bir kontrolün eksikleri gönderilir.", 409);
         // A recovery still open blocks a second one (one open run per connection, below); once it has ended, the button works
         // again and sends only what is still missing.
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
@@ -328,8 +328,8 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     {
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId, cancellationToken);
-        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Tam stok uzlaştırması bulunamadı.", 404);
-        if (run.Status != FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_PAUSED", "Yalnız duraklatılmış bir uzlaştırma sürdürülebilir.", 409);
+        if (run is null) return ServiceResult<FullStockReconcileRunView>.Fail("RESOURCE_NOT_FOUND", "Stok ve fiyat kontrolü bulunamadı.", 404);
+        if (run.Status != FullStockReconcilePolicy.Paused) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_PAUSED", "Yalnız duraklatılmış bir kontrol sürdürülebilir.", 409);
         // Devam Et goes through the same checks as Başlat: a connection still not eligible stays paused.
         var target = (await TargetsAsync(tenantId, [run.ConnectionId], cancellationToken)).SingleOrDefault();
         if (target?.SkipReason is { } skip) return ServiceResult<FullStockReconcileRunView>.Fail("FULL_STOCK_RECONCILE_NOT_ELIGIBLE", skip, 409);

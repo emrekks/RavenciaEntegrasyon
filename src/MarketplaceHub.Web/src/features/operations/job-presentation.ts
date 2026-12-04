@@ -16,15 +16,15 @@ const PANEL: JobDirection = 'Panel İçi'
 const job = (title: string, icon: JobTypeIconName, direction: JobDirection, action: string, description: string): JobPresentation => ({ title, icon, direction, action, description })
 
 const connectionTest = job('Bağlantı Testi', 'connection', READ, 'Bağlantı Testi', 'Kayıtlı kimlik bilgileriyle platforma bağlanılır; hesap ve erişim yetkileri doğrulanır. Platformdaki kayıtlarda değişiklik yapılmaz.')
-const referenceSync = job('Kategori Listesi', 'product', READ, 'Kategori ve Özellik Listesi Çekme', 'Platformun kategori, özellik ve marka listeleri okunarak eşleştirme ekranlarında kullanılmak üzere güncellenir. Platforma veri gönderilmez.')
-const orderSync = job('Yeni Siparişler', 'order', READ, 'Yeni Sipariş Çekme', 'Son okumadan bu yana oluşan ve değişen siparişler platformdan alınarak panele işlenir.')
-const orderRecovery = job('Sipariş Geçmişi', 'order', READ, 'Sipariş Geçmişi Taraması', 'Geçmiş dönemlerin siparişleri yeniden okunur; kaçırılmış veya eksik kalmış kayıtlar tamamlanır.')
-const orderStatus = job('Açık Sipariş Durumları', 'order', READ, 'Açık Sipariş Durumu Kontrolü', 'Henüz teslim edilmemiş siparişlerin güncel paket ve kargo durumu platformdan okunarak panelde güncellenir.')
-const orderReconciliation = job('Sipariş Uzlaştırması', 'order', READ, 'Sipariş Uzlaştırması', 'Paneldeki siparişler platform kayıtlarıyla karşılaştırılır; durum ve paket farkları giderilir.')
-const packageInvoice = job('Paket Fatura Durumları', 'invoice', READ, 'Paket Fatura Durumu Kontrolü', 'Paketlerin platformdaki fatura bilgisi okunarak panele işlenir. Yeni fatura oluşturulmaz.')
+const referenceSync = job('Kategori ve Marka Listeleri', 'product', READ, 'Kategori ve Özellik Listesi Çekme', 'Platformun kategori, özellik ve marka listeleri okunarak eşleştirme ekranlarında kullanılmak üzere güncellenir. Platforma veri gönderilmez.')
+const orderSync = job('Sipariş Çekimi', 'order', READ, 'Yeni Sipariş Çekme', 'Son okumadan bu yana oluşan ve değişen siparişler platformdan alınarak panele işlenir.')
+const orderRecovery = job('Sipariş Geçmişi Taraması', 'order', READ, 'Sipariş Geçmişi Taraması', 'Geçmiş dönemlerin siparişleri yeniden okunur; kaçırılmış veya eksik kalmış kayıtlar tamamlanır.')
+const orderStatus = job('Açık Sipariş Takibi', 'order', READ, 'Açık Sipariş Durumu Kontrolü', 'Henüz teslim edilmemiş siparişlerin güncel paket ve kargo durumu platformdan okunarak panelde güncellenir.')
+const orderReconciliation = job('Sipariş Kontrolü', 'order', READ, 'Sipariş Kontrolü', 'Paneldeki siparişler platform kayıtlarıyla karşılaştırılır; durum ve paket farkları giderilir.')
+const packageInvoice = job('Fatura Durumu Takibi', 'invoice', READ, 'Paket Fatura Durumu Kontrolü', 'Paketlerin platformdaki fatura bilgisi okunarak panele işlenir. Yeni fatura oluşturulmaz.')
 const webhook = job('Anlık Sipariş Bildirimi', 'order', NOTICE, 'Anlık Bildirim İşleme', 'Platformun gönderdiği anlık sipariş bildirimi doğrulanır ve ilgili sipariş panelde güncellenir.')
 const productSync = job('Ürünler', 'product', READ, 'Ürün Çekme', 'Platformdaki ürünler ve varyantları okunarak panel kataloğuyla eşleştirilir.')
-const returnSync = job('Yeni İadeler', 'return', READ, 'Yeni İade Çekme', 'Platformda oluşan ve değişen iade talepleri okunarak panele işlenir.')
+const returnSync = job('İade Çekimi', 'return', READ, 'Yeni İade Çekme', 'Platformda oluşan ve değişen iade talepleri okunarak panele işlenir.')
 
 const catalogue: Record<string, JobPresentation> = {
   TRENDYOL_CONNECTION_TEST: connectionTest, SHOPIFY_CONNECTION_TEST: connectionTest, HEPSIBURADA_CONNECTION_TEST: connectionTest,
@@ -40,7 +40,7 @@ const catalogue: Record<string, JobPresentation> = {
   ORDER_STATUS_SYNC: orderStatus, SHOPIFY_ORDER_STATUS_SYNC: orderStatus, HEPSIBURADA_ORDER_STATUS_SYNC: orderStatus, PAZARAMA_ORDER_STATUS_SYNC: orderStatus, PTTAVM_ORDER_STATUS_SYNC: orderStatus,
   ORDER_RECONCILIATION: orderReconciliation, SHOPIFY_ORDER_RECONCILIATION: orderReconciliation,
   ORDER_INVOICE_RECONCILIATION: packageInvoice, SHOPIFY_ORDER_INVOICE_RECONCILIATION: packageInvoice, HEPSIBURADA_ORDER_INVOICE_RECONCILIATION: packageInvoice,
-  TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION: job('Kargo Bilgileri', 'order', READ, 'Kargo Bilgisi Tamamlama', 'Kargo firması veya takip numarası eksik paketlerin bu bilgileri platformdan okunarak tamamlanır.'),
+  TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION: job('Kargo Bilgisi Takibi', 'order', READ, 'Kargo Bilgisi Tamamlama', 'Kargo firması veya takip numarası eksik paketlerin bu bilgileri platformdan okunarak tamamlanır.'),
   SHIPMENT_ACTION: job('Paket Durumu Gönderimi', 'order', SEND, 'Paket İşlemi Gönderme', 'Panelden başlattığınız paket işlemi (işleme alma, kargo firması, takip numarası, tedarik edememe) platforma gönderilir.'),
   TRENDYOL_COMMON_LABEL: job('Kargo Etiketi', 'order', SEND, 'Kargo Etiketi Oluşturma', 'Paket için ortak kargo etiketi platformda oluşturulur ve yazdırılmak üzere alınır.'),
   TRENDYOL_WEBHOOK_INGEST: webhook, SHOPIFY_WEBHOOK_INGEST: webhook, HEPSIBURADA_WEBHOOK_INGEST: webhook,
@@ -49,15 +49,15 @@ const catalogue: Record<string, JobPresentation> = {
   PRODUCT_UPDATE: job('Ürün Güncelleme', 'product', SEND, 'Ürün Güncelleme', 'Ürün bilgilerinde yapılan değişiklikler platformdaki ürüne iletilir.'),
   PRODUCT_ARCHIVE: job('Ürünü Satıştan Kaldırma', 'product', SEND, 'Ürünü Satışa Kapatma', 'Ürün platformda satışa kapatılır veya arşive alınır.'),
   PRODUCT_APPROVAL_RECONCILE: job('Ürün Onay Durumu', 'product', READ, 'Ürün Onay Durumu Kontrolü', 'Platforma gönderilen ürünlerin onay ve yayın durumu okunarak panelde güncellenir.'),
-  LISTING_VERIFY: job('Yayın Doğrulaması', 'product', READ, 'Günlük Yayın Doğrulaması', 'Mağazadaki bütün ürünler okunur; paneldeki varyantların pazaryerinde hâlâ durup durmadığı kontrol edilir. Ürün bilgisi, fiyat ve stok değiştirilmez.'),
+  LISTING_VERIFY: job('Yayın Kontrolü', 'product', READ, 'Yayın Kontrolü', 'Mağazadaki bütün ürünler okunur; paneldeki varyantların pazaryerinde hâlâ durup durmadığı kontrol edilir. Ürün bilgisi, fiyat ve stok değiştirilmez.'),
   MARKETPLACE_COMPARISON: job('Pazaryeri Karşılaştırması', 'product', READ, 'Elle Başlatılan Karşılaştırma', 'Mağazadaki bütün ürünler bir kez okunur ve seçilen alanlar (stok) panelin göndereceği değerle karşılaştırılır. Hiçbir şey gönderilmez, panelde hiçbir şey değişmez.'),
   LISTING_LOOKUP: job('Varyant Arama', 'product', READ, 'Varyant Pazaryerinde Aranıyor', 'Görülmeyen ya da stok gönderiminde tanınmayan varyantlar barkodla aranır; pazaryeri yok derse Bulunamadı olarak işaretlenir.'),
   PRICE_INVENTORY_SYNC: job('Fiyat ve Stok Gönderimi', 'price', SEND, 'Fiyat ve Stok Gönderme', 'Güncel fiyat ve stok bilgileri platforma iletilir. Dış yazma kapalıysa gönderim yapılmaz.'),
   STOCK_PROJECTION_DISPATCH: job('Stok Gönderim Hazırlığı', 'price', PANEL, 'Stok Gönderim Hazırlığı', 'Stok değişiklikleri gönderilmek üzere sıraya alınır. Bu adım platforma veri göndermez; gönderimi ayrı bir Fiyat ve Stok Gönderme işi yapar.'),
-  STOCK_RECONCILIATION: job('Stok ve Fiyat Yeniden Deneme', 'price', PANEL, 'Stok ve Fiyat Yeniden Deneme', 'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatlar yeniden gönderilmek üzere hazırlanır; ilk kez gidecek fiyat gönderilmez. Pazaryerinden okuma yapılmaz.'),
+  STOCK_RECONCILIATION: job('Stok ve Fiyat Gönderimi (Bekleyenler)', 'price', PANEL, 'Stok ve Fiyat Gönderimi (Bekleyenler)', 'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatlar yeniden gönderilmek üzere hazırlanır; ilk kez gidecek fiyat gönderilmez. Pazaryerinden okuma yapılmaz.'),
   RETURN_SYNC: returnSync, HEPSIBURADA_RETURN_SYNC: returnSync,
-  RETURN_STATUS_SYNC: job('Açık İade Durumları', 'return', READ, 'Açık İade Durumu Kontrolü', 'Sonuçlanmamış iade taleplerinin güncel durumu platformdan okunarak panelde güncellenir.'),
-  RETURN_RECONCILIATION: job('İade Uzlaştırması', 'return', READ, 'İade Uzlaştırması', 'Paneldeki iadeler platform kayıtlarıyla karşılaştırılır; eksik veya farklı kayıtlar düzeltilir.'),
+  RETURN_STATUS_SYNC: job('Açık İade Takibi', 'return', READ, 'Açık İade Durumu Kontrolü', 'Sonuçlanmamış iade taleplerinin güncel durumu platformdan okunarak panelde güncellenir.'),
+  RETURN_RECONCILIATION: job('İade Kontrolü', 'return', READ, 'İade Kontrolü', 'Paneldeki iadeler platform kayıtlarıyla karşılaştırılır; eksik veya farklı kayıtlar düzeltilir.'),
   RETURN_ACTION: job('İade Kararı', 'return', SEND, 'İade Kararı Gönderme', 'İade talebi için verilen onay veya ret kararı platforma iletilir.'),
   EXTERNAL_EFFECT_RECONCILE: job('Gönderim Doğrulaması', 'connection', READ, 'Gönderim Sonucu Doğrulama', 'Sonucu belli olmayan bir gönderimin platformda uygulanıp uygulanmadığı kontrol edilir; uygulanmadıysa yeniden gönderilir.'),
   MARKETPLACE_QUESTION_SYNC: job('Müşteri Soruları', 'connection', READ, 'Müşteri Sorularını Çekme', 'Ürün ve sipariş soruları platformdan okunarak panele alınır. Platforma cevap gönderilmez.'),
@@ -106,9 +106,9 @@ const referenceResources: Record<string, Pick<JobPresentation, 'title' | 'action
 referenceResources.ATTRIBUTES = referenceResources.CATEGORY_ATTRIBUTES
 referenceResources.ATTRIBUTE_VALUES = referenceResources.CATEGORY_ATTRIBUTES
 
-// A round of "Tam Stok ve Fiyat Uzlaştırma" is a STOCK_RECONCILIATION job too; the server names it by its key
+// A round of "Stok ve Fiyat Kontrolü (Gecelik)" is a STOCK_RECONCILIATION job too; the server names it by its key
 // (JobOperationsService.FullStockRoundResource), so it is not read as the retry pass.
-const fullStockRound: Pick<JobPresentation, 'title' | 'action' | 'description'> = { title: 'Tam Stok ve Fiyat Uzlaştırma Turu', action: 'Tam Stok ve Fiyat Uzlaştırma Turu', description: 'Tam Stok ve Fiyat Uzlaştırma çalışmasının bir turu: sıradaki teklif grubunun stok ve fiyatı bir gönderim partisi olarak hazırlanır.' }
+const fullStockRound: Pick<JobPresentation, 'title' | 'action' | 'description'> = { title: 'Stok ve Fiyat Kontrolü Turu', action: 'Stok ve Fiyat Kontrolü Turu', description: 'Stok ve Fiyat Kontrolü çalışmasının bir turu: sıradaki teklif grubunun stok ve fiyatı bir gönderim partisi olarak hazırlanır.' }
 
 /** The job's presentation; resource is the job's payload resourceType, which tells apart the lists a reference sync reads. */
 export function jobPresentation(jobType: string, resource?: string | null): JobPresentation {

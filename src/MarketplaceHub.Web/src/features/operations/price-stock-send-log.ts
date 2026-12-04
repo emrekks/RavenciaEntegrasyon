@@ -41,11 +41,11 @@ const triggers: Record<string, string> = {
   PRICE_EDIT: 'Fiyat Değişikliği',
   STOCK_IMPORT: 'Pazaryeri Stok Çekimi',
   STOCK_CHANGE: 'Stok Değişikliği',
-  RECONCILE: 'Kontrol Taraması',
+  RECONCILE: 'Bekleyen Gönderim',
   PANEL_SEND: 'Panelden Gönderim',
   AUTOMATIC: 'Otomatik',
   RESEND: 'Yeniden Gönderim',
-  FULL_RECONCILE: 'Tam Uzlaştırma'
+  FULL_RECONCILE: 'Stok ve Fiyat Kontrolü'
 }
 
 // Otomatik: the panel sent it on its own after an order, a stock change or a check; Panelden: someone changed or sent

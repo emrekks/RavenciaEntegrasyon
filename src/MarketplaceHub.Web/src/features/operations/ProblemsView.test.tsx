@@ -122,7 +122,7 @@ describe('one problem count', () => {
 
   it('names what a problem is about and since when', () => {
     expect(problemSubject({ kind: 'LISTING_MISSING', subject: 'v', productTitle: 'Tepsi', variantLabel: 'Mavi', sku: 'TP-1' })).toBe('Tepsi · Mavi · TP-1')
-    expect(problemSubject({ kind: 'SYNC_FAILING', subject: 'RETURNS', productTitle: null, variantLabel: null, sku: null })).toBe('İade Okuma')
+    expect(problemSubject({ kind: 'SYNC_FAILING', subject: 'RETURNS', productTitle: null, variantLabel: null, sku: null })).toBe('İade Çekimi')
     expect(problemSpan({ kind: 'SYNC_FAILING', occurrenceCount: 3, firstSeenAt: '2026-11-30T09:00:00Z', reopenedAt: '2026-12-02T09:00:00Z' })).toBe('art arda 3 kez · 02.12.2026 tarihinden beri')
     expect(problemSpan({ kind: 'LISTING_MISSING', occurrenceCount: 1, firstSeenAt: '2026-12-01T09:00:00Z', reopenedAt: null })).toBe('01.12.2026 tarihinden beri')
   })

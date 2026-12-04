@@ -1,7 +1,7 @@
 namespace MarketplaceHub.Application;
 
 // Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §1-4, phases A2 and A3): the pure rules of a
-// SHADOW or DIFF run of "Tam Stok ve Fiyat Uzlaştırma". The read (a Pazaryeri Karşılaştırması of the stock and the prices)
+// SHADOW or DIFF run of "Stok ve Fiyat Kontrolü". The read (a Pazaryeri Karşılaştırması of the stock and the prices)
 // says per variant what differs; NightlyDiffPolicy picks what a DIFF run sends (§3.2); NightlyVerifyPolicy says per line
 // whether the proof read found it closed (§4.3); NightlyGatePolicy measures whether a connection may go from SHADOW to
 // DIFF (A3). No database, no marketplace: the infrastructure feeds them what it read.

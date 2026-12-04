@@ -67,10 +67,10 @@ internal static class JobChangesExportRows
         ["PRICE_EDIT"] = "Fiyat Değişikliği",
         ["STOCK_IMPORT"] = "Aktarım",
         ["STOCK_CHANGE"] = "Stok Değişikliği",
-        ["RECONCILE"] = "Uzlaştırma",
+        ["RECONCILE"] = "Bekleyen Gönderim",
         ["PANEL_SEND"] = "Panelden Gönderim",
         ["RESEND"] = "Yeniden Gönderim",
-        ["FULL_RECONCILE"] = "Tam Uzlaştırma",
+        ["FULL_RECONCILE"] = "Stok ve Fiyat Kontrolü",
         ["AUTOMATIC"] = "Otomatik"
     };
 

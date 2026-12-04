@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// "Tam Stok Uzlaştırma" (FullStockReconcilePolicy): what a run of a connection would send (the plan, shared by the
+// "Stok ve Fiyat Kontrolü" (FullStockReconcilePolicy): what a run of a connection would send (the plan, shared by the
 // confirmation, the Excel list and the run itself, so the numbers shown are the ones sent), who may run one, the start of a
 // run and its bell notices. The plan is built by the normal composer for every active offer of the connection on a
 // non-draft card, with the stock marks bypassed (resendVariantIds) and the price held as in "Stoğu Yeniden Gönder".
@@ -269,7 +269,7 @@ internal static class FullStockReconcileRuns
 
     // The one "first-ever price" rule (owner, 2 Dec 2026): a priced line whose price the marketplace never confirmed for the
     // code it goes by. The nightly plan (PlannedLine.PreviousSalePrice, ScheduledPriceHolds), its send-time check
-    // (ScheduledViolationsAsync) and "Stok ve Fiyat Yeniden Deneme" (PriceInventoryComposer holdFirstPrices) all ask this; each
+    // (ScheduledViolationsAsync) and "Stok ve Fiyat Gönderimi (Bekleyenler)" (PriceInventoryComposer holdFirstPrices) all ask this; each
     // asks it only of a line that carries a price (Pazarama: one that differs from the price Pazarama holds).
     internal static bool FirstEverPrice(string? lastSentCode, decimal? lastSentSalePrice, string code) =>
         ConfirmedPrice(lastSentCode, lastSentSalePrice, code) is null;
@@ -501,12 +501,12 @@ internal static class FullStockReconcileRuns
     {
         var roundPrefix = FullStockReconcilePolicy.RoundPrefix(run.Id);
         foreach (var round in await db.IntegrationJobs.Where(x => x.TenantId == run.TenantId && x.JobDedupKey.StartsWith(roundPrefix) && (x.Status == JobStatus.Pending || x.Status == JobStatus.RetryScheduled)).ToListAsync(cancellationToken))
-            Jobs.JobStateMachine.Cancel(db, round, now, "FULL_STOCK_RECONCILE_CANCELLED", "Tam stok uzlaştırması durduğu için bu tur çalıştırılmadı.", Jobs.JobEvent.Publish);
+            Jobs.JobStateMachine.Cancel(db, round, now, "FULL_STOCK_RECONCILE_CANCELLED", "Stok ve fiyat kontrolü durduğu için bu tur çalıştırılmadı.", Jobs.JobEvent.Publish);
         if (run.CurrentJobId is not { } batchId) return;
         var batch = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == batchId, cancellationToken);
         if (batch is null || batch.Status is not (JobStatus.Pending or JobStatus.RetryScheduled) || !AtSubmit(batch.PayloadJson)) return;
         if (await db.ExternalEffectRecords.AnyAsync(x => x.TenantId == run.TenantId && x.EffectType == MarketplaceJobTypes.PriceInventorySync && x.IdempotencyKey == batch.EffectIdempotencyKey, cancellationToken)) return;
-        Jobs.JobStateMachine.Cancel(db, batch, now, FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması durduruldu; parti pazaryerine gönderilmeden geri alındı.", Jobs.JobEvent.Publish);
+        Jobs.JobStateMachine.Cancel(db, batch, now, FullStockReconcilePolicy.BatchWithdrawnCode, "Stok ve fiyat kontrolü durduruldu; parti pazaryerine gönderilmeden geri alındı.", Jobs.JobEvent.Publish);
         ReturnBatch(run, batch, now);
     }
 
@@ -563,7 +563,7 @@ internal static class FullStockReconcileRuns
             await NotifyAsync(db, run, connection, FullStockReconcilePolicy.DoneKey(run.Id), PanelNotificationSeverities.Success, FullStockReconcilePolicy.DoneTitle,
             FullStockReconcilePolicy.DoneMessage(connection?.DisplayName ?? "Bağlantı", run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_COMPLETED", "Tam stok uzlaştırması tamamlandı.");
+        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_COMPLETED", "Stok ve fiyat kontrolü tamamlandı.");
     }
 
     private static async Task<JobExecutionResult> IncompleteAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection? connection, DateTimeOffset now, CancellationToken cancellationToken)
@@ -829,7 +829,7 @@ internal static class FullStockReconcileRuns
             createdAt = now,
             read = false,
             title,
-            operation = "Tam Stok ve Fiyat Uzlaştırma",
+            operation = "Stok ve Fiyat Kontrolü",
             href,
             actionLabel = "Bağlantıya Git",
             platformCode,

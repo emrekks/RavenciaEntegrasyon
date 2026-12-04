@@ -9,7 +9,7 @@ using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
 
-// "Tam Stok Uzlaştırma" writes every panel stock of a connection to its marketplace: its routes are the owner's and
+// "Stok ve Fiyat Kontrolü" writes every panel stock of a connection to its marketplace: its routes are the owner's and
 // administrators' (reads included); Başlat needs an Idempotency-Key.
 [Collection("postgres-integration")]
 public sealed class FullStockReconcileApiTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>

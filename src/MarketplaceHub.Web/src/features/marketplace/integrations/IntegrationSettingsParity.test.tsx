@@ -166,24 +166,24 @@ describe('integration settings parity', () => {
     expect(document.querySelector('.rr-modal.fsr-window')).not.toBeNull()
   })
 
-  // Plan of 2 Dec 2026 (§9): one stock retry row, "Stok ve Fiyat Yeniden Deneme"; the retired medium and daily rows the
+  // Plan of 2 Dec 2026 (§9): one stock retry row, "Stok ve Fiyat Gönderimi (Bekleyenler)"; the retired medium and daily rows the
   // server still lists are not shown.
   it.each(marketplaces)('%s shows one stock retry row and hides the retired medium and daily rows', async platformCode => {
     await renderFor(platformCode)
     await openVeriEsitleme()
     const text = container.textContent ?? ''
-    expect(text.split('Stok ve Fiyat Yeniden Deneme').length - 1).toBe(1)
+    expect(text.split('Stok ve Fiyat Gönderimi (Bekleyenler)').length - 1).toBe(1)
     for (const retired of ['Kısa Stok Uzlaştırması', 'Orta Stok Uzlaştırması', 'Günlük Stok Uzlaştırması', 'STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY']) expect(text).not.toContain(retired)
   })
 
   // 3 Dec 2026: the medium order and return reconciliation is retired; the short and daily rows stay (Shopify's daily row
-  // keeps its "Üç Günlük" name), and the medium rows the server still lists are not shown.
+  // is named by its window like the others: it reads the last 90 days, only every three days), and the medium rows the server still lists are not shown.
   it.each(['TRENDYOL', 'N11', 'SHOPIFY'])('%s shows the short and daily order reconciliation and hides the retired medium rows', async platformCode => {
     await renderFor(platformCode)
     await openVeriEsitleme()
     const text = container.textContent ?? ''
-    expect(text).toContain('Kısa Sipariş Uzlaştırması')
-    expect(text).toContain(platformCode === 'SHOPIFY' ? 'Üç Günlük Sipariş Uzlaştırması' : 'Günlük Sipariş Uzlaştırması')
+    expect(text).toContain('Sipariş Kontrolü (Son 24 Saat)')
+    expect(text).toContain('Sipariş Kontrolü (Son 90 Gün)')
     for (const retired of ['Orta Sipariş Uzlaştırması', 'Orta İade Uzlaştırması', 'ORDER_RECONCILE_MEDIUM', 'RETURN_RECONCILE_MEDIUM']) expect(text).not.toContain(retired)
   })
 

@@ -123,7 +123,7 @@ public sealed class ConnectionSyncPolicy
     public long Version { get; set; } = 1;
 }
 
-// "Tam Stok Uzlaştırma" (FullStockReconcilePolicy): one run of a connection. PlannedJson is the ordered list of the units
+// "Stok ve Fiyat Kontrolü" (FullStockReconcilePolicy): one run of a connection. PlannedJson is the ordered list of the units
 // it walks (each unit a list of variant ids: one variant, or a PTT AVM product with all its variants), zero-stock first;
 // Cursor is the next unit. The counts are the run's own (the send log keeps the lines). Operational data: a reset removes it.
 public sealed class FullStockReconcileRun
@@ -247,7 +247,7 @@ public sealed class FullStockReconcileLine
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
-// The connection's "Tam Stok Uzlaştırma" schedule: OFF (no row is OFF too), DAILY or WEEKLY at Hour (Istanbul), on
+// The connection's "Stok ve Fiyat Kontrolü" schedule: OFF (no row is OFF too), DAILY or WEEKLY at Hour (Istanbul), on
 // DayOfWeek (0 Sunday) for WEEKLY. Configuration: a reset keeps it.
 public sealed class FullStockReconcileSchedule
 {

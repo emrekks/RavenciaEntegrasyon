@@ -1,6 +1,6 @@
 namespace MarketplaceHub.Application;
 
-// Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Tam Stok Uzlaştırma" (owner, 30 Nov 2026: "bir uzlaştırma, kaldığı yere
+// Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Stok ve Fiyat Kontrolü" (owner, 30 Nov 2026: "bir uzlaştırma, kaldığı yere
 // bakmadan paneldeki BÜTÜN stokları göndersin"). Beside the incremental reconciliation (STOCK_RECONCILIATION, which sends
 // only offers whose stock mark is behind), a full run sends the panel's stock of EVERY eligible offer of a connection,
 // whatever its marks say, once per run. It starts only by the owner's hand (Başlat, after a server-computed summary) or
@@ -64,10 +64,10 @@ public static class FullStockReconcilePolicy
     public const string Completed = "COMPLETED";
     // Finished with offers it could not send (a failed batch): "Eksik Bitti"; Eksikleri Gönder sends exactly those.
     public const string Incomplete = "INCOMPLETE";
-    public const string IncompleteTitle = "Tam Stok ve Fiyat Uzlaştırma Eksik Bitti";
+    public const string IncompleteTitle = "Stok ve Fiyat Kontrolü Eksik Bitti";
     public static string IncompleteKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:incomplete";
     public static string IncompleteMessage(string store, int missing) =>
-        $"{store}: tam stok ve fiyat uzlaştırması eksik bitti; {Tr(missing)} teklif gönderilemedi. Eksikleri Gönder ile yalnız onları gönderebilirsiniz.";
+        $"{store}: stok ve fiyat kontrolü eksik bitti; {Tr(missing)} teklif gönderilemedi. Eksikleri Gönder ile yalnız onları gönderebilirsiniz.";
     public const string MissingRequestPrefix = "missing:";
 
     public const string ManualTrigger = "MANUAL";
@@ -215,20 +215,20 @@ public static class FullStockReconcilePolicy
     }
     public static string PttHeldMessage(string store, int variants) =>
         $"{store}: {Tr(variants)} teklifin fiyatı ilk kez gidecek ya da sınırın üstünde değişiyor; PttAVM stoğu fiyatsız almadığı için bu ürünler gece hiç gönderilmedi. Onaylamak için özeti görüp elle başlatın.";
-    // First-ever prices held by "Stok ve Fiyat Yeniden Deneme": one notice per unchanged held set (HeldSetKey with this kind).
+    // First-ever prices held by "Stok ve Fiyat Gönderimi (Bekleyenler)": one notice per unchanged held set (HeldSetKey with this kind).
     public const string FirstPriceKeyKind = "first-price";
     public const string FirstPriceTitle = "Fiyat Onayınızı Bekliyor";
     public static string RetryFirstPriceMessage(string store, int count) =>
-        $"{store}: {Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor. Stok ve Fiyat Yeniden Deneme bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir; fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.";
+        $"{store}: {Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor. Stok ve Fiyat Gönderimi (Bekleyenler) bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir; fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.";
     public static string FirstPriceHeldText(int count) => $"{Tr(count)} teklifin fiyatı ilk gönderim için onayınızı bekliyor.";
-    public const string PriceGuardTitle = "Tam Stok ve Fiyat Uzlaştırma Onay Bekliyor";
+    public const string PriceGuardTitle = "Stok ve Fiyat Kontrolü Onay Bekliyor";
     public static string PriceGuardKey(Guid connectionId, DateTimeOffset slot) => $"{NoticeKeyPrefix}{connectionId:N}:price-guard:{slot.ToUniversalTime():yyyyMMddHHmm}";
     public static string PriceGuardMessage(string store, int changes, double largestShare) =>
         $"{store}: fiyat değişikliği beklenenden fazla, onayınız gerekiyor. Bu gecenin planında {Tr(changes)} teklifin fiyatı değişiyordu, en büyük değişiklik yüzde {Math.Round(largestShare * 100):0}. Zamanlanmış çalışma yalnız stokları gönderiyor, hiçbir fiyatı göndermiyor; fiyatlar için özeti görüp elle başlatabilirsiniz.";
     public static bool PriceGuardTrips(int changes, double largestShare, int limit, double maxShare) => changes > limit || largestShare > maxShare;
 
     public const string AlreadyRunningCode = "FULL_STOCK_RECONCILE_RUNNING";
-    public const string AlreadyRunningMessage = "Bu bağlantıda süren bir tam stok uzlaştırması var; yenisini o bitince ya da durdurulunca başlatın.";
+    public const string AlreadyRunningMessage = "Bu bağlantıda süren bir stok ve fiyat kontrolü var; yenisini o bitince ya da durdurulunca başlatın.";
     public const string NothingToSendCode = "FULL_STOCK_RECONCILE_NOTHING_TO_SEND";
 
     private static string Tr(int value) => value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
@@ -294,30 +294,30 @@ public static class FullStockReconcilePolicy
         _ => (1, 10)
     };
     public const string DefaultedAuditAction = "FULL_STOCK_SCHEDULE_DEFAULTED";
-    public const string SkippedOpenRunReason = "Bu bağlantıda süren ya da duraklatılmış bir tam stok uzlaştırması vardı; zamanlanmış çalışma atlandı.";
+    public const string SkippedOpenRunReason = "Bu bağlantıda süren ya da duraklatılmış bir stok ve fiyat kontrolü vardı; zamanlanmış çalışma atlandı.";
     public const string SkippedNothingReason = "Gönderilecek bağlı teklif yoktu.";
 
     public const string NoticeKeyPrefix = JobFailureAlertPolicy.KeyPrefix + "fullstock:";
     public static string DoneKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:done";
     public static string PausedKey(Guid runId, int cursor) => $"{NoticeKeyPrefix}{runId:N}:paused:{cursor}";
     public static string CancelledKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:cancelled";
-    public const string CancelledTitle = "Tam Stok ve Fiyat Uzlaştırma İptal Edildi";
+    public const string CancelledTitle = "Stok ve Fiyat Kontrolü İptal Edildi";
     public const string StoppedReason = "Sizin tarafınızdan durduruldu.";
     public const string EndedReason = "Sizin tarafınızdan bitirildi.";
     public const string AlreadyPausedCode = "FULL_STOCK_RECONCILE_ALREADY_PAUSED";
-    public const string AlreadyPausedMessage = "Uzlaştırma zaten duraklatılmış; Devam Et ile sürdürün ya da Çalışmayı Bitir ile sonlandırın.";
+    public const string AlreadyPausedMessage = "Kontrol zaten duraklatılmış; Devam Et ile sürdürün ya da Çalışmayı Bitir ile sonlandırın.";
 
     public static string CancelledMessage(string store, string reason, int sent, int left) =>
-        $"{store}: tam stok ve fiyat uzlaştırması iptal edildi. Neden: {reason.TrimEnd('.')}. {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı. Yeniden göndermek için yeni bir uzlaştırma başlatın.";
+        $"{store}: stok ve fiyat kontrolü iptal edildi. Neden: {reason.TrimEnd('.')}. {Tr(sent)} teklif gönderildi, {Tr(left)} teklif kaldı. Yeniden göndermek için yeni bir kontrol başlatın.";
 
-    public const string DoneTitle = "Tam Stok ve Fiyat Uzlaştırma Tamamlandı";
-    public const string PausedTitle = "Tam Stok ve Fiyat Uzlaştırma Duraklatıldı";
+    public const string DoneTitle = "Stok ve Fiyat Kontrolü Tamamlandı";
+    public const string PausedTitle = "Stok ve Fiyat Kontrolü Duraklatıldı";
 
     public static string DoneMessage(string store, int sent, int applied, int rejected, int unknown) =>
-        $"{store}: tam stok ve fiyat uzlaştırması bitti; {Tr(sent)} teklifin stoğu ve fiyatı gönderildi; {Tr(applied)} uygulandı, {Tr(rejected)} reddedildi, {Tr(unknown)} belirsiz.";
+        $"{store}: stok ve fiyat kontrolü bitti; {Tr(sent)} teklifin stoğu ve fiyatı gönderildi; {Tr(applied)} uygulandı, {Tr(rejected)} reddedildi, {Tr(unknown)} belirsiz.";
 
     public static string PausedMessage(string store, int lines, int refused) =>
-        $"{store}: tam stok ve fiyat uzlaştırması duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.";
+        $"{store}: stok ve fiyat kontrolü duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.";
 }
 
 // Mode: how a manual start works (FullStockReconcileModes); null is FULL.

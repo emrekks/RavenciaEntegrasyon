@@ -96,10 +96,10 @@ public sealed class QueuePhase1ASchedulingTests
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(B, MarketplaceJobTypes.ReturnSync, "PTTAVM_NETWORK_ERROR", at));
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(A, MarketplaceJobTypes.PttAvmOrderSync, "PTTAVM_NETWORK_ERROR", at));
         var message = JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, "Deneme Mağaza", "PttAVM", MarketplaceJobTypes.ReturnSync, "Pazaryeri · yanıt vermedi");
-        Assert.Equal("Deneme Mağaza: Yeni İadeler işi denemeleri bittiği için durdu. Neden: Pazaryeri, yanıt vermedi", message);
+        Assert.Equal("Deneme Mağaza: İade Çekimi işi denemeleri bittiği için durdu. Neden: Pazaryeri, yanıt vermedi", message);
         Assert.DoesNotContain(" · ", message);
-        Assert.Equal("Kategori ve Marka Listesi", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.PazaramaReferenceSync));
-        Assert.Equal("Sipariş Geçmişi", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.PttAvmOrderRecoverySync));
+        Assert.Equal("Kategori ve Marka Listeleri", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.PazaramaReferenceSync));
+        Assert.Equal("Sipariş Geçmişi Taraması", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.PttAvmOrderRecoverySync));
     }
 
     [Fact]
@@ -370,7 +370,7 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         Assert.All(rows, row => { Assert.Null(row.UserId); Assert.StartsWith(JobFailureAlertPolicy.KeyPrefix, row.ClientKey); Assert.Equal("JOB", row.Category); Assert.StartsWith("/jobs?ara=", row.Href); });
         var dead = Assert.Single(rows, row => row.Severity == PanelNotificationSeverities.Error);
         Assert.Equal("Arka Plan İşi Durdu", dead.Title);
-        Assert.Contains("Yeni İadeler işi denemeleri bittiği için durdu", dead.Message);
+        Assert.Contains("İade Çekimi işi denemeleri bittiği için durdu", dead.Message);
         Assert.Equal("PTTAVM", dead.PlatformCode);
         Assert.Contains(rows, row => row.Title == "İş İnceleme Bekliyor");
         Assert.Contains(rows, row => row.Title == "İş Bir Gündür Engelli" && row.Message.Contains("Ürün Oluşturma", StringComparison.Ordinal));
@@ -410,7 +410,7 @@ public sealed class QueuePhase1ASchedulingPostgreSqlTests(PostgreSqlTenantIsolat
         db.ChangeTracker.Clear();
         Assert.Equal(1, await JobFailureAlerts.RaiseAsync(db, now, TimeSpan.FromHours(6), CancellationToken.None));
         var row = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenantId);
-        Assert.Contains("Yeni İadeler", row.Message);
+        Assert.Contains("İade Çekimi", row.Message);
         await transaction.RollbackAsync();
     }
 

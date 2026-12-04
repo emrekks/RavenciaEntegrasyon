@@ -22,9 +22,9 @@ const KIND_NAMES: Record<string, string> = {
 export const problemKindName = (kind: string) => KIND_NAMES[kind] ?? 'Sorun'
 
 const SYNC_RESOURCES: Record<string, string> = {
-  ORDERS_HOT: 'Sipariş Okuma', ORDERS_RECOVERY: 'Sipariş Kurtarma Taraması', ORDER_LIFECYCLE: 'Açık Sipariş Durumları', ORDER_RECONCILIATION: 'Sipariş Uzlaştırma',
-  ORDER_CARGO_INFO_RECONCILIATION: 'Kargo Bilgisi Uzlaştırma', ORDER_INVOICE_RECONCILIATION: 'Sipariş Fatura Kontrolü', RETURNS: 'İade Okuma', RETURN_LIFECYCLE: 'Açık İadeler',
-  RETURN_RECONCILIATION: 'İade Uzlaştırma', QUESTIONS: 'Müşteri Soruları', REFERENCE_DATA: 'Kategori ve Marka Okuma'
+  ORDERS_HOT: 'Sipariş Çekimi', ORDERS_RECOVERY: 'Sipariş Geçmişi Taraması', ORDER_LIFECYCLE: 'Açık Sipariş Takibi', ORDER_RECONCILIATION: 'Sipariş Kontrolü',
+  ORDER_CARGO_INFO_RECONCILIATION: 'Kargo Bilgisi Takibi', ORDER_INVOICE_RECONCILIATION: 'Fatura Durumu Takibi', RETURNS: 'İade Çekimi', RETURN_LIFECYCLE: 'Açık İade Takibi',
+  RETURN_RECONCILIATION: 'İade Kontrolü', QUESTIONS: 'Müşteri Soruları', REFERENCE_DATA: 'Kategori ve Marka Listeleri'
 }
 
 /** What the problem is about: the job, the product of a missing listing, or the read that fails. */

@@ -87,23 +87,23 @@ public static class JobFailureAlertPolicy
         return string.IsNullOrWhiteSpace(errorCode) ? "Neden kaydedilmedi" : errorCode.Trim();
     }
 
-    public const string FullStockRoundName = "Tam Stok ve Fiyat Uzlaştırma Turu";
+    public const string FullStockRoundName = "Stok ve Fiyat Kontrolü Turu";
 
     // The job's Turkish name as İşlem Takibi titles it (features/operations/job-presentation.ts, without the platform).
-    // A round of "Tam Stok ve Fiyat Uzlaştırma" is a STOCK_RECONCILIATION job too; its key tells it from the retry pass.
+    // A round of "Stok ve Fiyat Kontrolü" is a STOCK_RECONCILIATION job too; its key tells it from the retry pass.
     public static string JobName(string jobType, string? dedupKey = null)
     {
         var type = jobType.ToUpperInvariant();
         if (type == "STOCK_RECONCILIATION" && dedupKey?.StartsWith(FullStockReconcilePolicy.DedupPrefix, StringComparison.Ordinal) == true) return FullStockRoundName;
         if (Names.TryGetValue(type, out var name)) return name;
-        if (type.EndsWith("_REFERENCE_SYNC", StringComparison.Ordinal)) return "Kategori ve Marka Listesi";
-        if (type.EndsWith("_ORDER_RECOVERY_SYNC", StringComparison.Ordinal)) return "Sipariş Geçmişi";
-        if (type.EndsWith("_ORDER_STATUS_SYNC", StringComparison.Ordinal)) return "Açık Sipariş Durumları";
-        if (type.EndsWith("_ORDER_INVOICE_RECONCILIATION", StringComparison.Ordinal)) return "Paket Fatura Durumları";
-        if (type.EndsWith("_ORDER_RECONCILIATION", StringComparison.Ordinal)) return "Sipariş Uzlaştırması";
-        if (type.EndsWith("_ORDER_SYNC", StringComparison.Ordinal)) return "Yeni Siparişler";
+        if (type.EndsWith("_REFERENCE_SYNC", StringComparison.Ordinal)) return "Kategori ve Marka Listeleri";
+        if (type.EndsWith("_ORDER_RECOVERY_SYNC", StringComparison.Ordinal)) return "Sipariş Geçmişi Taraması";
+        if (type.EndsWith("_ORDER_STATUS_SYNC", StringComparison.Ordinal)) return "Açık Sipariş Takibi";
+        if (type.EndsWith("_ORDER_INVOICE_RECONCILIATION", StringComparison.Ordinal)) return "Fatura Durumu Takibi";
+        if (type.EndsWith("_ORDER_RECONCILIATION", StringComparison.Ordinal)) return "Sipariş Kontrolü";
+        if (type.EndsWith("_ORDER_SYNC", StringComparison.Ordinal)) return "Sipariş Çekimi";
         if (type.EndsWith("_WEBHOOK_INGEST", StringComparison.Ordinal)) return "Anlık Sipariş Bildirimi";
-        if (type.EndsWith("_RETURN_SYNC", StringComparison.Ordinal)) return "Yeni İadeler";
+        if (type.EndsWith("_RETURN_SYNC", StringComparison.Ordinal)) return "İade Çekimi";
         if (type.EndsWith("_PRODUCT_SYNC", StringComparison.Ordinal)) return "Ürünler";
         if (type.EndsWith("_CONNECTION_TEST", StringComparison.Ordinal)) return "Bağlantı Testi";
         if (type.EndsWith("_FINANCE_SYNC", StringComparison.Ordinal) || type.EndsWith("_SETTLEMENT_SYNC", StringComparison.Ordinal)) return "Hakediş Kayıtları";
@@ -112,10 +112,10 @@ public static class JobFailureAlertPolicy
 
     private static readonly IReadOnlyDictionary<string, string> Names = new Dictionary<string, string>(StringComparer.Ordinal)
     {
-        ["ORDER_STATUS_SYNC"] = "Açık Sipariş Durumları",
-        ["ORDER_RECONCILIATION"] = "Sipariş Uzlaştırması",
-        ["ORDER_INVOICE_RECONCILIATION"] = "Paket Fatura Durumları",
-        ["TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION"] = "Kargo Bilgileri",
+        ["ORDER_STATUS_SYNC"] = "Açık Sipariş Takibi",
+        ["ORDER_RECONCILIATION"] = "Sipariş Kontrolü",
+        ["ORDER_INVOICE_RECONCILIATION"] = "Fatura Durumu Takibi",
+        ["TRENDYOL_ORDER_CARGO_INFO_RECONCILIATION"] = "Kargo Bilgisi Takibi",
         ["SHIPMENT_ACTION"] = "Paket Durumu Gönderimi",
         ["TRENDYOL_COMMON_LABEL"] = "Kargo Etiketi",
         ["PRODUCT_SYNC"] = "Ürünler",
@@ -123,14 +123,14 @@ public static class JobFailureAlertPolicy
         ["PRODUCT_UPDATE"] = "Ürün Güncelleme",
         ["PRODUCT_ARCHIVE"] = "Ürünü Satıştan Kaldırma",
         ["PRODUCT_APPROVAL_RECONCILE"] = "Ürün Onay Durumu",
-        ["LISTING_VERIFY"] = "Yayın Doğrulaması",
+        ["LISTING_VERIFY"] = "Yayın Kontrolü",
         ["LISTING_LOOKUP"] = "Varyant Arama",
         ["PRICE_INVENTORY_SYNC"] = "Fiyat ve Stok Gönderimi",
         ["STOCK_PROJECTION_DISPATCH"] = "Stok Gönderim Hazırlığı",
-        ["STOCK_RECONCILIATION"] = "Stok ve Fiyat Yeniden Deneme",
-        ["RETURN_SYNC"] = "Yeni İadeler",
-        ["RETURN_STATUS_SYNC"] = "Açık İade Durumları",
-        ["RETURN_RECONCILIATION"] = "İade Uzlaştırması",
+        ["STOCK_RECONCILIATION"] = "Stok ve Fiyat Gönderimi (Bekleyenler)",
+        ["RETURN_SYNC"] = "İade Çekimi",
+        ["RETURN_STATUS_SYNC"] = "Açık İade Takibi",
+        ["RETURN_RECONCILIATION"] = "İade Kontrolü",
         ["RETURN_ACTION"] = "İade Kararı",
         ["EXTERNAL_EFFECT_RECONCILE"] = "Gönderim Doğrulaması",
         ["MARKETPLACE_QUESTION_SYNC"] = "Müşteri Soruları",

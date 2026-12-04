@@ -1,4 +1,4 @@
-/* Entegrasyonlar › Veri Eşitleme › Tam Stok Uzlaştırma (FullStockReconcilePanel). */
+/* Entegrasyonlar › Veri Eşitleme › Stok ve Fiyat Kontrolü (FullStockReconcilePanel). */
 .fsr-muted { margin: 0; color: var(--rr-muted, var(--muted)); font-size: 12.5px; }
 .fsr-note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rr-muted, var(--muted)); font-size: 12.5px; }
 .fsr-error { margin: 0; color: var(--rr-bad, #c0392b); font-size: 12.5px; }

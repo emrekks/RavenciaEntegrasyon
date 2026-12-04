@@ -1,4 +1,4 @@
-// Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Tam Stok ve Fiyat Uzlaştırma" (owner, 2 Dec 2026: "Stok fiyat bir
+// Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Stok ve Fiyat Kontrolü (Gecelik)" (owner, 2 Dec 2026: "Stok fiyat bir
 // olsun"): the words and numbers the panel shows for a run, its schedule, its flow row on Veri Eşitleme and the confirmation
 // (FullStockReconcileService on the server computes them). Text only.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
@@ -8,11 +8,13 @@ export type FullStockRun = NonNullable<FullStockOverview['run']>
 export type FullStockPreview = ApiAnswer<'postConnectionsFullStockReconcilePreview'>
 export type FullStockSummary = FullStockPreview['connections'][number]
 
-export const fullStockTitle = 'Tam Stok ve Fiyat Uzlaştırma'
+export const fullStockTitle = 'Stok ve Fiyat Kontrolü (Gecelik)'
+// A run started by hand is not nightly: its windows and buttons carry the name without the schedule.
+export const fullStockRunTitle = 'Stok ve Fiyat Kontrolü'
 
 /** The window's info hint (the hint beside its title). */
 export const fullStockHint = (platformCode: string) => `Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.`
-export const fullStockStartLabel = 'Tam Stok ve Fiyat Uzlaştırmayı Başlat'
+export const fullStockStartLabel = 'Stok ve Fiyat Kontrolünü Başlat'
 
 const count = (value: number) => value.toLocaleString('tr-TR')
 
@@ -64,11 +66,11 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (!enabled) return { ...base, label: 'Kapalı', closed: true, detail: 'Zamanlama kapalı; yalnız siz başlatınca çalışır.' }
   if (!item.automaticWritesOpen) return { ...base, label: 'Kapalı', closed: true, detail: 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' }
   const run = item.run
-  if (run?.status === 'RUNNING') return { ...base, label: phaseText(run) || `Sürüyor ${count(run.processed)}/${count(run.planned)}`, glyph: 'done', detail: 'Uzlaştırma sürüyor.' }
+  if (run?.status === 'RUNNING') return { ...base, label: phaseText(run) || `Sürüyor ${count(run.processed)}/${count(run.planned)}`, glyph: 'done', detail: 'Kontrol sürüyor.' }
   if (run?.status === 'INCOMPLETE' || run?.status === 'COMPLETED' && (run.missing ?? 0) > 0) return { ...base, label: 'Eksik Bitti', glyph: 'partial', issue: true, detail: `${count(run.missing ?? 0)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onlar gönderilir.` }
-  if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Uzlaştırma duraklatıldı.' }
+  if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Kontrol duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
-    return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış uzlaştırma iptal edildi.' }
+    return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış kontrol iptal edildi.' }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
   // A scheduled run holds prices: all of them when the guard tripped (the owner decides), first-ever ones every night until
@@ -88,7 +90,7 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
 export function runStatusText(run: Pick<FullStockRun, 'status' | 'trigger'>): string {
   const how = run.trigger === 'SCHEDULED' ? 'Zamanlanmış' : 'Elle başlatılan'
   switch (run.status) {
-    case 'RUNNING': return `${how} uzlaştırma sürüyor`
+    case 'RUNNING': return `${how} kontrol sürüyor`
     case 'PAUSED': return 'Duraklatıldı; Devam Et ile sürer'
     case 'CANCELLED': return 'İptal Edildi'
     case 'COMPLETED': return 'Tamamlandı'
@@ -162,7 +164,7 @@ export function paceText(summary: Pick<FullStockSummary, 'batchSize' | 'platform
 /** What Çalışmayı Bitir leaves: the run is cancelled for good and its unsent offers wait for a new run. */
 export function endText(run: Pick<FullStockRun, 'planned' | 'processed' | 'sent'>): string {
   const left = Math.max(0, run.planned - run.processed)
-  return `Uzlaştırma bitirilir ve sürdürülemez. ${run.sent.toLocaleString('tr-TR')} teklif gönderildi; ${left.toLocaleString('tr-TR')} teklif gönderilmeden kalır. Onları göndermek için yeni bir uzlaştırma başlatın.`
+  return `Kontrol bitirilir ve sürdürülemez. ${run.sent.toLocaleString('tr-TR')} teklif gönderildi; ${left.toLocaleString('tr-TR')} teklif gönderilmeden kalır. Onları göndermek için yeni bir kontrol başlatın.`
 }
 
 /** True while the owner has something to watch or do: a running, a paused or an incompletely finished run. */

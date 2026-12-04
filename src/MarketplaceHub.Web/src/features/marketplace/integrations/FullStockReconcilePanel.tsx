@@ -1,4 +1,4 @@
-// Entegrasyonlar › bağlantı › Veri Eşitleme › Uzlaştırma Akışları, under its flow row › "Tam Stok ve Fiyat Uzlaştırma" (owner, 30 Nov 2026; stock and price
+// Entegrasyonlar › bağlantı › Veri Eşitleme › Kontrol Akışları, under its flow row › "Stok ve Fiyat Kontrolü (Gecelik)" (owner, 30 Nov 2026; stock and price
 // together and daily by default since 2 Dec 2026): the connection's schedule (the same stored schedule as its flow row on
 // Veri Eşitleme), the run's progress with Durdur / Devam Et / Çalışmayı Bitir, and Başlat, which first shows the server's
 // summary of what would be sent, prices included, and its Excel list, and sends nothing until the confirm button that
@@ -12,7 +12,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  allowedMode, frequencyOptions, fullStockHint, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, weekdayOptions,
+  allowedMode, frequencyOptions, fullStockHint, fullStockRunTitle, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -28,10 +28,10 @@ const NightlyBlock = lazy(() => nightlyBlocks().then(module => ({ default: modul
 const GateNote = lazy(() => nightlyBlocks().then(module => ({ default: module.GateNote })))
 const GateWarning = lazy(() => nightlyBlocks().then(module => ({ default: module.GateWarning })))
 
-/** The "Tam Stok ve Fiyat Uzlaştırma" window of a flow row, built like the other flows' settings windows (SyncPolicyEditorModal). */
+/** The "Stok ve Fiyat Kontrolü (Gecelik)" window of a flow row, built like the other flows' settings windows (SyncPolicyEditorModal). */
 export function FullStockReconcilePanel({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
   const lacksRole = useLacksElevatedRole()
-  if (lacksRole) return <FullStockWindow onClose={onClose}><p className="fsr-muted">Tam stok ve fiyat uzlaştırması yalnız hesap sahibi ve yöneticiler içindir.</p></FullStockWindow>
+  if (lacksRole) return <FullStockWindow onClose={onClose}><p className="fsr-muted">Stok ve fiyat kontrolü yalnız hesap sahibi ve yöneticiler içindir.</p></FullStockWindow>
   return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} onClose={onClose} />
 }
 
@@ -84,7 +84,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const chosen = { ...schedule, frequency, hour, minute, dayOfWeek: day }
   const lastRun = item.lastCompletedAt ? ` · son çalışma ${new Date(item.lastCompletedAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}` : ''
   const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string; disabled?: boolean }>) => <label htmlFor={`${formId}-${key}`}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
-  const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir uzlaştırma var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
+  const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir kontrol var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
   return <FullStockWindow onClose={onClose} platformCode={item.platformCode} foot={foot} locked={save.isPending}>
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
       <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitle} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
@@ -98,7 +98,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
       <p className="fsr-muted">{modeHint(mode)}{item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}</p>
       {gate && (mode !== 'FULL' || storedMode !== 'FULL') && <Suspense fallback={null}><GateNote gate={gate} /></Suspense>}
       <p className="sync-policy-modal-cadence"><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong><span>Gece çalışması ilk kez gidecek fiyatı göndermez; onayınız için bekletir.</span></p>
-      {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken uzlaştırma başlamaz.{onOpenWrites && <button type="button" className="rr-btn fsr-linkbtn" onClick={() => { onClose(); onOpenWrites() }}>Pazaryerine Yazma Ayarları</button>}</p>}
+      {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken kontrol başlamaz.{onOpenWrites && <button type="button" className="rr-btn fsr-linkbtn" onClick={() => { onClose(); onOpenWrites() }}>Pazaryerine Yazma Ayarları</button>}</p>}
     </form>
     {run && <RunBlock run={run} busy={act.isPending} onCancel={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/stop` })} onResume={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/resume` })} onEnd={() => act.mutate({ path: `/connections/full-stock-reconcile/runs/${run.id}/end` })} onSent={() => void refresh()} />}
     {item.lastNightly?.nightly && <Suspense fallback={null}><NightlyBlock run={item.lastNightly} nightly={item.lastNightly.nightly} title={`Son ${modeLabel(item.lastNightly.mode)} Çalışması`} /></Suspense>}
@@ -116,22 +116,22 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNu
   const [confirmEnd, setConfirmEnd] = useState(false)
   const [missingOpen, setMissingOpen] = useState(false)
   const percent = runPercent(run)
-  return <section className={`sync-policy-modal-telemetry fsr-run fsr-run-${run.status.toLowerCase()}`} aria-label="Son uzlaştırma">
+  return <section className={`sync-policy-modal-telemetry fsr-run fsr-run-${run.status.toLowerCase()}`} aria-label="Son kontrol">
     <h3>{runStatusText(run)}{run.mode && run.mode !== 'FULL' ? ` · ${modeLabel(run.mode)}` : ''}{phaseText(run) ? ` · ${phaseText(run)}` : ''}</h3>
     <div className="fsr-run-body"><div className="fsr-run-head"><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif {run.status === 'RUNNING' || run.status === 'PAUSED' ? '0 yazılıyor' : 'için 0 planlandı'} · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
       <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="rr-btn" disabled={busy} onClick={() => setConfirmResume(true)}>Devam Et</button>}{run.status === 'PAUSED' && <button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => setConfirmEnd(true)}>Çalışmayı Bitir</button>}{run.status === 'RUNNING' && <button type="button" className="rr-btn rr-danger" disabled={busy} onClick={onCancel}>Durdur</button>}{(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <button type="button" className="rr-btn" disabled={busy} onClick={() => setMissingOpen(true)}>Eksikleri Gönder</button>}</span></div>
-    <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Tam stok ve fiyat uzlaştırması ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
+    <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Stok ve fiyat kontrolü ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
     <dl>{runFigures(run).map(figure => <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
     {run.pauseReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{run.pauseReason}</p>}
     {run.paceHalved && <p className="fsr-note" role="note"><RrIcon name="info" />Pazaryeri istek sınırı yanıtı verdi; bu çalışmanın hızı yarıya indirildi.</p>}
     {run.priceMode === 'STOCK' && (run.status === 'RUNNING' || run.status === 'PAUSED') && <p className="fsr-muted">Bu çalışma yalnız stok gönderir; başlatıldığı biçimde biter.</p>}
     {(run.priceHeld ?? 0) > 0 && <p className="fsr-muted">{run.priceHeldReason === 'PRICE_GUARD' ? 'Fiyat değişikliği beklenenden fazla olduğu için bu çalışma stokları gönderdi, fiyatları bekletti.' : `${run.priceHeld.toLocaleString('tr-TR')} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.`}</p>}
     {(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <p className="fsr-note" role="note"><RrIcon name="alert" />{`${run.missing.toLocaleString('tr-TR')} teklif başarıyla gönderilemedi; Eksikleri Gönder yalnız hâlâ eksik olanları gönderir.`}</p>}
-    {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir uzlaştırma başlatın.</p>}
+    {run.status === 'CANCELLED' && <p className="fsr-muted">{Math.max(0, run.planned - run.processed).toLocaleString('tr-TR')} teklif gönderilmeden kaldı; göndermek için yeni bir kontrol başlatın.</p>}
     {confirmResume && <Suspense fallback={null}><ResumeDialog run={run} busy={busy} onClose={() => setConfirmResume(false)} onResume={onResume} /></Suspense>}
     {missingOpen && <Suspense fallback={null}><MissingDialog runId={run.id} onClose={() => setMissingOpen(false)} onSent={() => { setMissingOpen(false); onSent() }} /></Suspense>}
-    {confirmEnd && <RrModal crumb={fullStockTitle} title="Çalışmayı Bitir" size="sm" onClose={() => setConfirmEnd(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmEnd(false)}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => { setConfirmEnd(false); onEnd() }}>Çalışmayı Bitir</button></>}><p className="fsr-resume">{endText(run)}</p></RrModal>}
+    {confirmEnd && <RrModal crumb={fullStockRunTitle} title="Çalışmayı Bitir" size="sm" onClose={() => setConfirmEnd(false)} foot={<><button type="button" className="rr-btn" onClick={() => setConfirmEnd(false)}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => { setConfirmEnd(false); onEnd() }}>Çalışmayı Bitir</button></>}><p className="fsr-resume">{endText(run)}</p></RrModal>}
     {run.nightly && <Suspense fallback={null}><NightlyFigures run={run} nightly={run.nightly} /></Suspense>}
-    <p className="fsr-muted">Satır satır sonuçlar: <a className="fsr-link" href="/jobs">İşlem Takibi</a> › Loglar › Fiyat-Stok Gönderimleri, tetikleyici “Tam Uzlaştırma”.</p>
+    <p className="fsr-muted">Satır satır sonuçlar: <a className="fsr-link" href="/jobs">İşlem Takibi</a> › Loglar › Fiyat-Stok Gönderimleri, tetikleyici “Stok ve Fiyat Kontrolü”.</p>
   </div></section>
 }

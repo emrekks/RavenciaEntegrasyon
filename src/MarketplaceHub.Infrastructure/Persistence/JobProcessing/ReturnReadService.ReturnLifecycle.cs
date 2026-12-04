@@ -513,7 +513,7 @@ internal sealed partial class ReturnReadService
     internal async Task<bool> ReconcileReturns(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         if (!string.Equals(await ConnectionPlatformCode(tenantId, connectionId, cancellationToken), "TRENDYOL", StringComparison.OrdinalIgnoreCase))
-            throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_RECONCILIATION_NOT_SUPPORTED", "İade uzlaştırması yalnız Trendyol mağazalarında çalışır; bu mağazanın iadeleri iade okumasıyla güncellenir. Pazaryerine istek gönderilmedi."));
+            throw new JobProcessingException(JobExecutionResult.Blocked("RETURN_RECONCILIATION_NOT_SUPPORTED", "İade kontrolü yalnız Trendyol mağazalarında çalışır; bu mağazanın iadeleri iade okumasıyla güncellenir. Pazaryerine istek gönderilmedi."));
         var lookbackDays = ReadBoundedInt(payloadJson, "lookbackDays", 3, 1, 90);
         var end = timeProvider.GetUtcNow();
         foreach (var storefront in TrendyolReadStorefronts.ReturnCodes)
@@ -532,9 +532,9 @@ internal sealed partial class ReturnReadService
                 // ISLEYICI-11: a claim list that names the page just read as the next one, or never ends, stops the
                 // reconciliation with its own code instead of being read until the lease runs out.
                 if (string.Equals(next, page, StringComparison.Ordinal))
-                    throw PagedReadLoop.GuardFailure("TRENDYOL_RETURN_RECONCILE_PAGE_REPEATED", $"Trendyol {storefront} iade listesi okunan sayfayı yeniden sonraki sayfa olarak verdi; iade uzlaştırması durduruldu.");
+                    throw PagedReadLoop.GuardFailure("TRENDYOL_RETURN_RECONCILE_PAGE_REPEATED", $"Trendyol {storefront} iade listesi okunan sayfayı yeniden sonraki sayfa olarak verdi; iade kontrolü durduruldu.");
                 if (step + 1 >= TrendyolReturnPageCap)
-                    throw PagedReadLoop.GuardFailure("TRENDYOL_RETURN_RECONCILE_PAGE_CAP", $"Trendyol {storefront} iade listesi {TrendyolReturnPageCap} sayfayı aştı; iade uzlaştırması durduruldu.");
+                    throw PagedReadLoop.GuardFailure("TRENDYOL_RETURN_RECONCILE_PAGE_CAP", $"Trendyol {storefront} iade listesi {TrendyolReturnPageCap} sayfayı aştı; iade kontrolü durduruldu.");
                 page = next;
                 step++;
             } while (!cancellationToken.IsCancellationRequested);

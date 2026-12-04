@@ -177,7 +177,7 @@ public static class JobReadSentence
         "ORDER" => "Sipariş Okuma",
         "RETURN" => "İade Talebi Okuma",
         "QUESTION" => "Müşteri Sorusu Okuma",
-        "INVOICE" => "Paket Fatura Taraması",
+        "INVOICE" => "Fatura Durumu Takibi",
         "PRODUCT" => "Ürün Okuma",
         "FINANCE" => "Finans Hareketi Okuma",
         _ => "Kayıt Okuma"

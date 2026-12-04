@@ -1,4 +1,4 @@
-// Entegrasyonlar › Veri Eşitleme › "Tam Stok ve Fiyat Uzlaştırma" window, the nightly way (plan of 2 Dec 2026, §6.1, A3):
+// Entegrasyonlar › Veri Eşitleme › "Stok ve Fiyat Kontrolü (Gecelik)" window, the nightly way (plan of 2 Dec 2026, §6.1, A3):
 // a SHADOW or DIFF run's read and proof figures, the last such run, and A3's gate with its warning before DIFF. Loaded on
 // demand by FullStockReconcilePanel (only a connection that uses or considers the nightly way draws these).
 import { RrIcon, RrModal } from '../../../shared/ui/rr-components'

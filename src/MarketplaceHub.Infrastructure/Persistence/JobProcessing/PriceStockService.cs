@@ -829,7 +829,7 @@ internal sealed partial class PriceStockService(
             return await FullStockChainAsync(tenantId, connectionId, fullRunId, jobId, correlationId, cancellationToken);
         var (blocked, decision) = await StockProjectionGateAsync(tenantId, connectionId, cancellationToken);
         if (blocked is not null || decision == StockProjectionDispatchDecision.Skip)
-            return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; stok uzlaştırması gönderim yapmadı.");
+            return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; bekleyen gönderim yapılmadı.");
         if (decision == StockProjectionDispatchDecision.HoldForPricePolicy)
         {
             // Nothing goes out while the price policy is off: one held candidate is enough to show the issue.
@@ -840,11 +840,11 @@ internal sealed partial class PriceStockService(
             return JobExecutionResult.Success();
         }
         if (await AutomaticPushInFlightAsync(tenantId, connectionId, cancellationToken))
-            return JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; uzlaştırma bir sonraki turda devam edecek.");
+            return JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.");
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
         var composer = new PriceInventoryComposer(db);
-        // "Stok ve Fiyat Yeniden Deneme" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
+        // "Stok ve Fiyat Gönderimi (Bekleyenler)" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
         // held (its stock goes alone) and goes with the owner or the next panel event, never from this pass. PTT AVM holds none
         // (owner, 3 Dec 2026: it takes no stock without its price; stock safety first). The catch-up pass sends PTT AVM
         // products whole (no partial variant sends). The job carries the rule, so its SUBMIT rebuilds the same request.

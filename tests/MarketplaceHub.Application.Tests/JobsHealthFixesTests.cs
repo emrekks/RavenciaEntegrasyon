@@ -139,7 +139,7 @@ public sealed class JobsHealthFixesTests
         Assert.True(AttentionNoticePolicy.CoveredByOwnNotice("PRODUCT_APPROVAL", "PRODUCT_APPROVAL_DEADLINE_EXPIRED"));
         Assert.False(AttentionNoticePolicy.CoveredByOwnNotice("PRODUCT_APPROVAL", "PAZARAMA_REQUEST_REJECTED"));
         Assert.Contains("art arda 4 kez", AttentionNoticePolicy.FailingMessage("RETURNS", 4, "REMOTE_CONTRACT_INVALID"));
-        Assert.Contains("İade okuma", AttentionNoticePolicy.FailingMessage("RETURNS", 4, null));
+        Assert.Contains("İade çekimi", AttentionNoticePolicy.FailingMessage("RETURNS", 4, null));
     }
 
     [Fact]

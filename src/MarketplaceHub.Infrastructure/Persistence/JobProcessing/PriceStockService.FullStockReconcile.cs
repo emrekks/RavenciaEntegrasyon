@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// "Tam Stok Uzlaştırma" (FullStockReconcilePolicy): a run walks its plan through its own chain of rounds (STOCK_RECONCILIATION
+// "Stok ve Fiyat Kontrolü" (FullStockReconcilePolicy): a run walks its plan through its own chain of rounds (STOCK_RECONCILIATION
 // jobs whose key names the run). One batch per round; the connection's regular reconciliation rounds never take a batch.
 // Pace (2 Dec 2026): the next batch is queued once the previous one's answer is recorded (counted, the pause rule read), not
 // before the gap after the previous batch (the minimum gap or the platform's hourly cap) and not while an order read or a
@@ -63,7 +63,7 @@ internal sealed partial class PriceStockService
         if (run.Status == FullStockReconcilePolicy.Paused && run.CurrentJobId == job.Id) FullStockReconcileRuns.ReturnBatch(run, job, now);
         else job.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(job.JobDedupKey, job.Id);
         await db.SaveChangesAsync(cancellationToken);
-        return JobExecutionResult.SuccessWithNote(FullStockReconcilePolicy.BatchWithdrawnCode, "Tam stok uzlaştırması çalışmıyor (durduruldu ya da bitti); parti pazaryerine gönderilmedi.");
+        return JobExecutionResult.SuccessWithNote(FullStockReconcilePolicy.BatchWithdrawnCode, "Stok ve fiyat kontrolü çalışmıyor (durduruldu ya da bitti); parti pazaryerine gönderilmedi.");
     }
 
     internal async Task<JobExecutionResult> FullStockChainAsync(Guid tenantId, Guid connectionId, Guid runId, Guid? roundJobId, string correlationId, CancellationToken cancellationToken)
@@ -71,7 +71,7 @@ internal sealed partial class PriceStockService
         var now = timeProvider.GetUtcNow();
         var run = await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == runId && x.ConnectionId == connectionId, cancellationToken);
         if (run is null || run.Status != FullStockReconcilePolicy.Running)
-            return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_NOT_RUNNING", "Tam stok uzlaştırması çalışmıyor; bu tur bir şey göndermedi.");
+            return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_NOT_RUNNING", "Stok ve fiyat kontrolü çalışmıyor; bu tur bir şey göndermedi.");
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         var open = await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken);
         var skip = connection is null ? "Bağlantı bulunamadı." : FullStockReconcileRuns.SkipReason(connection, open, FullStockReconcileRuns.GlobalWritesEnabled(configuration));
@@ -94,7 +94,7 @@ internal sealed partial class PriceStockService
                 var recheck = FullStockReconcileRuns.InFlightRecheck(now - job.CreatedAt, FullStockReconcileRuns.MinGapSeconds(configuration, platformCode));
                 await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now + recheck, now, roundJobId, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_IN_FLIGHT", "Tam stok uzlaştırmasının partisi henüz bitmedi; sonraki tur devam edecek.");
+                return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_IN_FLIGHT", "Stok ve fiyat kontrolünün partisi henüz bitmedi; sonraki tur devam edecek.");
             }
             var logged = await db.PriceStockSendLogs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobId == previous)
                 .Select(x => new { x.Result, x.VariantId, x.ErrorCode }).ToListAsync(cancellationToken);
@@ -164,13 +164,13 @@ internal sealed partial class PriceStockService
             {
                 await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, nextAt, now, roundJobId, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_PACED", "Tam stok uzlaştırmasının sonraki partisi, partiler arası en kısa süre ya da saatlik üst sınır dolunca gidecek.");
+                return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_PACED", "Stok ve fiyat kontrolünün sonraki partisi, partiler arası en kısa süre ya da saatlik üst sınır dolunca gidecek.");
             }
             if (await FullStockReconcileRuns.NormalWorkWaitingAsync(db, run, now, cancellationToken))
             {
                 await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now + YieldRecheck, now, roundJobId, cancellationToken);
                 await db.SaveChangesAsync(cancellationToken);
-                return JobExecutionResult.SuccessWithNote("FULL_STOCK_YIELDS", "Bağlantının sipariş okuması ya da normal fiyat-stok gönderimi önce gidiyor; tam stok uzlaştırması biraz sonra sürecek.");
+                return JobExecutionResult.SuccessWithNote("FULL_STOCK_YIELDS", "Bağlantının sipariş okuması ya da normal fiyat-stok gönderimi önce gidiyor; stok ve fiyat kontrolü biraz sonra sürecek.");
             }
         }
         // A batch the composer leaves empty (every offer of it refused, changed or gone since the plan) moves the cursor on;
@@ -227,13 +227,13 @@ internal sealed partial class PriceStockService
             // The next round comes when the gap is over; the batch's end brings it forward if it ends later.
             await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now + gap, now, roundJobId, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_QUEUED", $"Tam stok uzlaştırması: {draft.Lines.Count} satırlık parti kuyruğa alındı ({run.Cursor}/{units.Count}).");
+            return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_QUEUED", $"Stok ve fiyat kontrolü: {draft.Lines.Count} satırlık parti kuyruğa alındı ({run.Cursor}/{units.Count}).");
         }
         if (run.Cursor < units.Count)
         {
             await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, now + TimeSpan.FromSeconds(FullStockReconcileRuns.MinGapSeconds(configuration, platformCode)), now, roundJobId, cancellationToken);
             await db.SaveChangesAsync(cancellationToken);
-            return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_EMPTY", "Tam stok uzlaştırmasının bu partisinde gönderilecek satır kalmadı; sonraki tur devam edecek.");
+            return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_EMPTY", "Stok ve fiyat kontrolünün bu partisinde gönderilecek satır kalmadı; sonraki tur devam edecek.");
         }
         return await FullStockReconcileNightly.SendEndedAsync(db, configuration, run, connection, now, correlationId, roundJobId, cancellationToken);
     }

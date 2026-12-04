@@ -101,7 +101,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // A connection's Tam Sıfırlama counts and progress are for those who may run it (Ayarlar › Veri lists every
             // connection with them).
             "connections" when last == "full-reset" => ElevatedRoles,
-            // Tam Stok Uzlaştırma: its runs, schedule and the Excel list of what a run would send (owner and administrators).
+            // Stok ve Fiyat Kontrolü: its runs, schedule and the Excel list of what a run would send (owner and administrators).
             "connections" when IsFullStockReconcile(segments) => ElevatedRoles,
             // Who gets the operator alerts, and from which account, is for the owner and administrators.
             "settings" when last == "alert-email" => ElevatedRoles,
@@ -166,7 +166,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return WorkingRoles;
             case "questions" or "question-templates":
                 return OperationalRoles;
-            // Tam Stok Uzlaştırma writes every panel stock of a connection to its marketplace: owner and administrators only.
+            // Stok ve Fiyat Kontrolü writes every panel stock of a connection to its marketplace: owner and administrators only.
             case "connections" when IsFullStockReconcile(segments):
                 return ElevatedRoles;
             case "connections":

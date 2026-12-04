@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §1, phases A2 and A3): the phases of a SHADOW or
-// DIFF run of "Tam Stok ve Fiyat Uzlaştırma", walked by the run's own rounds (PriceStockService.FullStockChainAsync).
+// DIFF run of "Stok ve Fiyat Kontrolü", walked by the run's own rounds (PriceStockService.FullStockChainAsync).
 // READ: a Pazaryeri Karşılaştırması of the stock and the prices (Purpose NIGHTLY_READ, opened by the round, never by the
 //   owner's gate); a read that fails, is cut, runs past its deadline or matches too little makes the run send in full
 //   (FallbackReason) as a FULL run would.
@@ -88,7 +88,7 @@ internal static class FullStockReconcileNightly
                 return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READ_WAITING", "Bu bağlantıda süren bir pazaryeri karşılaştırması var; gece okuması o bitince başlayacak.", cancellationToken);
             }
             run.ReadComparisonRunId = opened; run.UpdatedAt = now; run.Version++;
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READ_STARTED", "Gece uzlaştırması: pazaryeri okuması başladı.", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READ_STARTED", "Gecelik kontrol: pazaryeri okuması başladı.", cancellationToken);
         }
         var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == readId, cancellationToken);
         if (comparison is null) return await FallBackAsync(db, configuration, run, connection, "Okuma kaydı bulunamadı.", now, cancellationToken);
@@ -104,7 +104,7 @@ internal static class FullStockReconcileNightly
                 await Comparisons(db, configuration, now).CancelAsync(run.TenantId, comparison.Id, cancellationToken);
                 return await FallBackAsync(db, configuration, run, connection, $"Okuma {ReadDeadline(configuration).TotalMinutes:0} dakikada bitmedi.", now, cancellationToken);
             }
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gece uzlaştırması: pazaryeri okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
         }
         if (comparison.Status == MarketplaceComparisonStatuses.Completed && comparison.Error is null)
             return await PlanFromReadAsync(db, configuration, run, connection, comparison, now, cancellationToken);
@@ -354,7 +354,7 @@ internal static class FullStockReconcileNightly
         }
         SetPhase(run, FullStockReconcilePhases.VerifyWait, now);
         run.VerifyDueAt = now + VerifyDelay(configuration);
-        return (await WaitAsync(db, run, correlationId, run.VerifyDueAt.Value, now, roundJobId, "FULL_STOCK_NIGHTLY_SENT", "Gece uzlaştırması gönderildi; kanıt okuması bekleniyor.", cancellationToken))!;
+        return (await WaitAsync(db, run, correlationId, run.VerifyDueAt.Value, now, roundJobId, "FULL_STOCK_NIGHTLY_SENT", "Gecelik kontrol gönderildi; kanıt okuması bekleniyor.", cancellationToken))!;
     }
 
     // ---- VERIFY ----
@@ -362,7 +362,7 @@ internal static class FullStockReconcileNightly
     private static async Task<JobExecutionResult?> VerifyWaitAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
     {
         if (run.VerifyDueAt is { } due && due > now)
-            return await WaitAsync(db, run, correlationId, due, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_WAITING", "Gece uzlaştırması: kanıt okuması bekleniyor.", cancellationToken);
+            return await WaitAsync(db, run, correlationId, due, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_WAITING", "Gecelik kontrol: kanıt okuması bekleniyor.", cancellationToken);
         SetPhase(run, FullStockReconcilePhases.Verify, now);
         run.VerifyComparisonRunId = null;
         await db.SaveChangesAsync(cancellationToken);
@@ -381,7 +381,7 @@ internal static class FullStockReconcileNightly
                 return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_WAITING", "Bu bağlantıda süren bir pazaryeri karşılaştırması var; kanıt okuması o bitince başlayacak.", cancellationToken);
             }
             run.VerifyComparisonRunId = opened; run.VerifyAttempts++; run.UpdatedAt = now; run.Version++;
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_STARTED", "Gece uzlaştırması: kanıt okuması başladı.", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_STARTED", "Gecelik kontrol: kanıt okuması başladı.", cancellationToken);
         }
         var comparison = await db.MarketplaceComparisonRuns.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.Id == verifyId, cancellationToken);
         if (comparison is null) return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);
@@ -397,7 +397,7 @@ internal static class FullStockReconcileNightly
                 await Comparisons(db, configuration, now).CancelAsync(run.TenantId, comparison.Id, cancellationToken);
                 return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);
             }
-            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFYING", $"Gece uzlaştırması: kanıt okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
+            return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFYING", $"Gecelik kontrol: kanıt okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
         }
         if (comparison.Status != MarketplaceComparisonStatuses.Completed || comparison.Error is not null)
             return await EndProofAsync(db, run, connection, NightlyReconcileOutcomes.NotProvenReadFailed, now, cancellationToken);
@@ -407,7 +407,7 @@ internal static class FullStockReconcileNightly
         {
             SetPhase(run, FullStockReconcilePhases.VerifyWait, now);
             run.VerifyDueAt = now + VerifyRetry(configuration);
-            return await WaitAsync(db, run, correlationId, run.VerifyDueAt.Value, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_AGAIN", "Gece uzlaştırması: henüz yansımayan satırlar için ikinci kanıt okuması bekleniyor.", cancellationToken);
+            return await WaitAsync(db, run, correlationId, run.VerifyDueAt.Value, now, roundJobId, "FULL_STOCK_NIGHTLY_VERIFY_AGAIN", "Gecelik kontrol: henüz yansımayan satırlar için ikinci kanıt okuması bekleniyor.", cancellationToken);
         }
         await db.SaveChangesAsync(cancellationToken);
         return await FinishAsync(db, run, connection, now, cancellationToken);

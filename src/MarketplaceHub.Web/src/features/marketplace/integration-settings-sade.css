@@ -276,6 +276,8 @@
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name switch" "meta switch"; align-items: center; gap: 4px 12px; padding: 10px 14px; }
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) > .cs-fname { grid-area: name; white-space: normal; overflow-wrap: anywhere; }
+  /* The name takes the whole row width ("Stok ve Fiyat Gönderimi (Bekleyenler)" needs more than the column beside the switch); the switch sits beside the state line. */
+  .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head):has(> .cs-fmeta) { grid-template-areas: "name name" "meta switch"; }
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) > .cs-fmeta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; container-type: inline-size; }
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) .cs-fstate { gap: 6px; font-size: 12.5px; white-space: nowrap; }
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) .cs-ftime { white-space: nowrap; }

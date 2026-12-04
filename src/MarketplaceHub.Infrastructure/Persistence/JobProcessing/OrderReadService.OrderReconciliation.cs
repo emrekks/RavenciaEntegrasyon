@@ -57,7 +57,7 @@ internal sealed partial class OrderReadService
                 // stops for review instead, at the position saved after the previous page. (Each slice is bounded by its
                 // time budget, and a pass older than a day starts over, so no page cap is needed here.)
                 if (page.Value!.HasMore && state.NextCursor is not null && string.Equals(page.Value.NextCursor, state.NextCursor, StringComparison.Ordinal))
-                    throw PagedReadLoop.GuardFailure("TRENDYOL_ORDER_RECONCILE_PAGE_REPEATED", "Trendyol sipariş uzlaştırması okunan sayfayı yeniden sonraki sayfa olarak aldı; uzlaştırma durduruldu.");
+                    throw PagedReadLoop.GuardFailure("TRENDYOL_ORDER_RECONCILE_PAGE_REPEATED", "Trendyol sipariş kontrolü okunan sayfayı yeniden sonraki sayfa olarak aldı; kontrol durduruldu.");
                 state = page.Value!.HasMore && !string.IsNullOrWhiteSpace(page.Value.NextCursor)
                     ? state with { NextCursor = page.Value.NextCursor }
                     : state with { StoreFrontIndex = state.StoreFrontIndex + 1, NextCursor = null };
@@ -77,9 +77,9 @@ internal sealed partial class OrderReadService
             ResumableCursor.Save(cursor, state);
             await db.SaveChangesAsync(cancellationToken);
             if (timeProvider.GetUtcNow() - startedAt >= SliceBudget)
-                return JobExecutionResult.Continue("Sipariş uzlaştırması kaldığı pencereden birkaç saniye içinde devam edecek.");
+                return JobExecutionResult.Continue("Sipariş kontrolü kaldığı pencereden birkaç saniye içinde devam edecek.");
         }
-        return JobExecutionResult.Continue("Sipariş uzlaştırması kaldığı pencereden devam edecek.");
+        return JobExecutionResult.Continue("Sipariş kontrolü kaldığı pencereden devam edecek.");
     }
 
     internal async Task<bool> ReconcileOrders(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
@@ -137,7 +137,7 @@ internal sealed partial class OrderReadService
                 if (result.Error?.Class == AdapterErrorClass.NotFound) continue;
                 TrackResultFailure(result.Error);
                 await RecordIssue(tenantId, $"order-reconcile:{connectionId}:{externalOrderId}", result.Error!.Code,
-                    $"Sipariş uzlaştırılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
+                    $"Sipariş kontrolü yapılamadı; sonraki otomatik taramada tekrar denenecek. {result.Error.SafeMessage}", cancellationToken);
                 continue;
             }
 

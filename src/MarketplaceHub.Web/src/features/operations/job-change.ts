@@ -12,7 +12,7 @@ const changes: Record<string, JobChange> = {
   MARKETPLACE_QUESTION_SYNC: marketplaceQuestionSyncChange,
   CATALOG_STRUCTURE_IMPORT: catalogStructureImportChange,
   STOCK_PROJECTION_DISPATCH: { label: 'İşlem Türü', value: 'Stok gönderim hazırlığı', detail: 'Bu adım dış API’ye yazmaz. Dış yazma açıksa ayrı bir fiyat-stok gönderim işi oluşturur.' },
-  STOCK_RECONCILIATION: { label: 'İşlem Türü', value: 'Stok uzlaştırma taraması', detail: 'Bu kayıt tek başına pazaryerine stok gönderildiği anlamına gelmez.' },
+  STOCK_RECONCILIATION: { label: 'İşlem Türü', value: 'Stok ve fiyat gönderimi (bekleyenler)', detail: 'Bu kayıt tek başına pazaryerine stok gönderildiği anlamına gelmez.' },
   PRICE_INVENTORY_SYNC: { label: 'İşlem Türü', value: 'Fiyat ve stok gönderimi', detail: 'Dış yazma kapalıysa pazaryerine yeni gönderim yapılmaz.' },
   SHIPMENT_ACTION: { label: 'Yapılan Değişiklik', value: 'Paket işlemi', detail: 'Paket işlemi pazaryerine gönderildi.' },
   ORDER_STATUS_SYNC: { label: 'Tarama Türü', value: 'Sipariş durum taraması', detail: 'Açık siparişlerin paket ve taşıma durumları kontrol edilerek yerel durum güncellenir.' },

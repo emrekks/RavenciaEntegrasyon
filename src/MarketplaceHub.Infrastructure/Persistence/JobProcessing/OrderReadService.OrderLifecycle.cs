@@ -423,7 +423,7 @@ internal sealed partial class OrderReadService
                     tenantId,
                     $"trendyol-cargo-info:{connectionId}:{candidate.ExternalPackageId}",
                     result.Error!.Code,
-                    $"Trendyol kargo bilgileri yenilenemedi; sonraki uzlaştırmada tekrar denenecek. {result.Error.SafeMessage}",
+                    $"Trendyol kargo bilgileri yenilenemedi; sonraki takipte tekrar denenecek. {result.Error.SafeMessage}",
                     cancellationToken);
                 continue;
             }

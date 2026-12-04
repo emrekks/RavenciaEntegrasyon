@@ -40,7 +40,7 @@ public static partial class PriceStockSendTriggers
     public const string Automatic = "AUTOMATIC";
     // "Stoğu Pazaryerlerine Yeniden Gönder": the owner sent the panel's stock of chosen models again (StockResendPolicy).
     public const string Resend = "RESEND";
-    // "Tam Stok Uzlaştırma": a full run sent the panel stock of every eligible offer of the connection (FullStockReconcilePolicy).
+    // "Stok ve Fiyat Kontrolü": a full run sent the panel stock of every eligible offer of the connection (FullStockReconcilePolicy).
     public const string FullReconcile = "FULL_RECONCILE";
 
     public static readonly IReadOnlyList<string> All = [Order, ManualStock, PriceEdit, StockImport, StockChange, Reconcile, PanelSend, Automatic, Resend, FullReconcile];

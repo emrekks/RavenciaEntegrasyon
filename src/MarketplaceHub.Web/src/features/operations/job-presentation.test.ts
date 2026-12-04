@@ -4,22 +4,22 @@ import { jobPresentation, jobSubtitle, jobTitle, jobTypeCode } from './job-prese
 
 describe('job presentation', () => {
   it('names the platform first and says which way the data goes', () => {
-    expect(jobTitle('N11_ORDER_SYNC', 'N11')).toBe('N11 Yeni Siparişler')
+    expect(jobTitle('N11_ORDER_SYNC', 'N11')).toBe('N11 Sipariş Çekimi')
     expect(jobSubtitle('N11_ORDER_SYNC')).toBe('Okuma · Yeni Sipariş Çekme')
     expect(jobTitle('INVOICE_SUBMIT', 'E-Faturam')).toBe('E-Faturam Fatura Kesimi')
     expect(jobSubtitle('INVOICE_SUBMIT')).toBe('Yazma · Fatura Oluşturma')
   })
 
-  it('tells the stock retry pass from a round of the full stock and price reconciliation', () => {
-    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol')).toBe('Trendyol Stok ve Fiyat Yeniden Deneme')
-    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol', 'FULL_STOCK_RECONCILE')).toBe('Trendyol Tam Stok ve Fiyat Uzlaştırma Turu')
+  it('tells the stock retry pass from a round of the stock and price check (Stok ve Fiyat Kontrolü)', () => {
+    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol')).toBe('Trendyol Stok ve Fiyat Gönderimi (Bekleyenler)')
+    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol', 'FULL_STOCK_RECONCILE')).toBe('Trendyol Stok ve Fiyat Kontrolü Turu')
     expect(jobPresentation('STOCK_RECONCILIATION', 'FULL_STOCK_RECONCILE').direction).toBe(jobPresentation('STOCK_RECONCILIATION').direction)
   })
 
   it('takes the platform of the connection for shared types and leaves the panel own work without one', () => {
-    expect(jobTitle('ORDER_STATUS_SYNC', 'Shopify')).toBe('Shopify Açık Sipariş Durumları')
+    expect(jobTitle('ORDER_STATUS_SYNC', 'Shopify')).toBe('Shopify Açık Sipariş Takibi')
     expect(jobTitle('IMPORT_APPLY', 'Ravencia')).toBe('Dosya İçe Aktarma')
-    expect(jobTitle('HEPSIBURADA_ORDER_SYNC')).toBe('Hepsiburada Yeni Siparişler')
+    expect(jobTitle('HEPSIBURADA_ORDER_SYNC')).toBe('Hepsiburada Sipariş Çekimi')
     expect(jobTitle('PTTAVM_CONNECTION_TEST')).toBe('PttAVM Bağlantı Testi')
     expect(jobSubtitle('PTTAVM_CONNECTION_TEST')).toBe('Okuma · Bağlantı Testi')
   })
@@ -49,13 +49,13 @@ describe('reference sync names the list it reads', () => {
     expect(jobSubtitle('TRENDYOL_REFERENCE_SYNC', 'BRANDS')).toBe('Okuma · Marka Listesi Çekme')
     expect(jobPresentation('TRENDYOL_REFERENCE_SYNC', 'BRANDS').description).toContain('marka')
     for (const resource of ['ATTRIBUTES', 'CATEGORY_ATTRIBUTES', 'ATTRIBUTE_VALUES']) expect(jobSubtitle('N11_REFERENCE_SYNC', resource)).toBe('Okuma · Kategori Özellikleri Çekme')
-    expect(jobTitle('TRENDYOL_REFERENCE_SYNC', 'Trendyol')).toBe('Trendyol Kategori Listesi')
-    expect(jobTitle('TRENDYOL_ORDER_SYNC', 'Trendyol', 'BRANDS')).toBe('Trendyol Yeni Siparişler')
+    expect(jobTitle('TRENDYOL_REFERENCE_SYNC', 'Trendyol')).toBe('Trendyol Kategori ve Marka Listeleri')
+    expect(jobTitle('TRENDYOL_ORDER_SYNC', 'Trendyol', 'BRANDS')).toBe('Trendyol Sipariş Çekimi')
   })
 
   it('gives every job a plain Turkish title, not the generic area word', () => {
     for (const type of knownJobTypes) expect(jobPresentation(type).title, type).not.toMatch(/İşlemi$|_/)
-    expect(jobTitle('TRENDYOL_ORDER_RECOVERY_SYNC', 'Trendyol')).toBe('Trendyol Sipariş Geçmişi')
+    expect(jobTitle('TRENDYOL_ORDER_RECOVERY_SYNC', 'Trendyol')).toBe('Trendyol Sipariş Geçmişi Taraması')
     expect(jobTitle('MARKETPLACE_QUESTION_SYNC', 'Trendyol')).toBe('Trendyol Müşteri Soruları')
     expect(jobTitle('HEPSIBURADA_FINANCE_SYNC', 'Hepsiburada')).toBe('Hepsiburada Hakediş Kayıtları')
     expect(jobTitle('PRICE_INVENTORY_SYNC')).toBe('Fiyat ve Stok Gönderimi')
