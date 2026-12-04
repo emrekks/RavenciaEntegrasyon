@@ -767,32 +767,26 @@ public sealed record RemotePackageInvoiceObservation(
     DateTimeOffset? SourceUpdatedAt,
     bool ReferencesAreAuthoritative = false);
 
+// How often the order invoice check (Hepsiburada, Shopify) reads a package again. A package not invoiced, unknown or not
+// read yet on the marketplace, or one whose local sale invoice still waits for its confirmation, is read on every run of
+// the check (its schedule). A package the marketplace shows invoiced, with no local invoice still waiting, is read once a
+// day whatever the order's age (scan 4 Dec 2026, B7: hourly re-reads of settled orders found nothing). The check only
+// reads; unknown stays in the frequent group.
 public static class MarketplaceInvoiceReconciliationCadencePolicy
 {
     public static readonly TimeSpan UnresolvedInterval = TimeSpan.FromMinutes(15);
-    public static readonly TimeSpan RecentInterval = TimeSpan.FromHours(1);
-    public static readonly TimeSpan OlderInterval = TimeSpan.FromHours(24);
-    public static readonly TimeSpan RecentOrderWindow = TimeSpan.FromDays(90);
+    public static readonly TimeSpan ConfirmedInterval = TimeSpan.FromHours(24);
 
-    public static TimeSpan IntervalFor(
-        MarketplaceInvoiceStatus platformStatus,
-        bool hasUnresolvedLocalInvoice,
-        DateTimeOffset orderCreatedAt,
-        DateTimeOffset now)
-    {
-        if (platformStatus != MarketplaceInvoiceStatus.Invoiced || hasUnresolvedLocalInvoice)
-            return UnresolvedInterval;
-        return now - orderCreatedAt < RecentOrderWindow ? RecentInterval : OlderInterval;
-    }
+    public static TimeSpan IntervalFor(MarketplaceInvoiceStatus platformStatus, bool hasUnresolvedLocalInvoice) =>
+        platformStatus != MarketplaceInvoiceStatus.Invoiced || hasUnresolvedLocalInvoice ? UnresolvedInterval : ConfirmedInterval;
 
     public static bool IsDue(
         MarketplaceInvoiceStatus platformStatus,
         bool hasUnresolvedLocalInvoice,
-        DateTimeOffset orderCreatedAt,
         DateTimeOffset? lastSuccessfulCheckAt,
         DateTimeOffset now) =>
         lastSuccessfulCheckAt is null
-        || now - lastSuccessfulCheckAt.Value >= IntervalFor(platformStatus, hasUnresolvedLocalInvoice, orderCreatedAt, now);
+        || now - lastSuccessfulCheckAt.Value >= IntervalFor(platformStatus, hasUnresolvedLocalInvoice);
 }
 // Trendyol invoice reconciliation reads only what can still change: packages whose local
 // invoice is not confirmed yet (every run) and the shipped or delivered packages of the last

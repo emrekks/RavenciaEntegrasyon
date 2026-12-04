@@ -66,14 +66,23 @@ internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, J
 
     public IReadOnlyCollection<string> JobTypes => Types;
 
-    public async Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        (await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken)).Succeeded;
+    // A run with orders whose read failed is recorded on the order issues and the connection's summary issue (InvoiceCheckRun).
+    public async Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    {
+        var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+        if (outcome.TotalFailure) throw new JobProcessingException(outcome.TotalFailureResult());
+        return true;
+    }
 
-    // Trendyol's invoice check (the table sends only Trendyol connections here).
-    public async Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken) =>
-        (await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken)).Unfinished
-            ? JobExecutionResult.Continue("Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.")
-            : JobExecutionResult.Success();
+    // Trendyol's invoice check (the table sends only Trendyol connections here). A partial run succeeds with its note; a slice
+    // stopped at its budget continues as before.
+    public async Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
+    {
+        var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+        if (outcome.TotalFailure) return outcome.TotalFailureResult();
+        if (outcome.Unfinished) return JobExecutionResult.Continue("Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.");
+        return outcome.Partial ? outcome.PartialResult() : JobExecutionResult.Success();
+    }
 }
 
 // Trendyol's cargo-info check (OrderReadService.ReconcileTrendyolCargoInfo); another store's job ends in the dispatch

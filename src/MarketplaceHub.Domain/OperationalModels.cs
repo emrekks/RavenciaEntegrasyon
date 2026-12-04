@@ -270,6 +270,12 @@ public static class OperationalIssueKinds
     // the owner's "Sorun Yok" (which keeps its meaning: a marked offer rings and counts again only once its values change).
     public const string OfferUnsendable = "OFFER_UNSENDABLE";
 
+    // The orders of a connection whose marketplace invoice state the order invoice check keeps failing to read (one record per
+    // connection over the per-order read issues, which carry no kind; scan 4 Dec 2026). Written by the check alone, with its
+    // kind, connection and subject from the start; it closes by itself once no order the check still reads is unreadable.
+    // A read failure, not an invoice review: it counts.
+    public const string InvoiceReadFailing = "INVOICE_READ_FAILING";
+
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
     public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing];
 

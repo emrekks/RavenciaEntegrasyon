@@ -198,6 +198,7 @@ internal sealed partial class ReturnReadService
                 TrackSkipped();
                 await RecordIssue(tenantId, $"hepsiburada-return:{connectionId}:{status}:{issue.Identity}", issue.Code, issue.Message, cancellationToken);
             }
+            await QuarantineReturnPageIssuesAsync(tenantId, connectionId, pageResult.Issues, cancellationToken);
             foreach (var claim in pageResult.Items)
             {
                 TrackReceived();
@@ -224,7 +225,7 @@ internal sealed partial class ReturnReadService
                 }
                 await ResolveIssue(tenantId, $"hepsiburada-return:{connectionId}:{status}:{claim.ExternalClaimId}", cancellationToken);
                 if (orderStored) await ResolveIssue(tenantId, $"hepsiburada-return-outside-history:{connectionId}:{Short(claim.ExternalClaimId, 120)}", cancellationToken);
-                await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
+                await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
             }
 
             // ISLEYICI-9 round 10: a claim list that names the offset just read as the next one, or never ends, stops here

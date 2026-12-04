@@ -8,7 +8,7 @@ import { queryKeys } from '../../shared/api/query-keys'
 import { statusExtras } from '../marketplace/integrations/PriceStockMonitorPanel'
 import { attentionSummary } from '../dashboard/IntegrationStatusPanel'
 import { connectionProblems, type ProblemCounts } from './problem-counts'
-import { problemSpan, problemSubject } from './problems'
+import { PROBLEM_KINDS, problemKindName, problemSpan, problemSubject } from './problems'
 import ProblemsView, { ProblemsDialog } from './ProblemsView'
 
 const hubPoll = vi.fn()
@@ -125,5 +125,9 @@ describe('one problem count', () => {
     expect(problemSubject({ kind: 'SYNC_FAILING', subject: 'RETURNS', productTitle: null, variantLabel: null, sku: null })).toBe('İade Okuma')
     expect(problemSpan({ kind: 'SYNC_FAILING', occurrenceCount: 3, firstSeenAt: '2026-11-30T09:00:00Z', reopenedAt: '2026-12-02T09:00:00Z' })).toBe('art arda 3 kez · 02.12.2026 tarihinden beri')
     expect(problemSpan({ kind: 'LISTING_MISSING', occurrenceCount: 1, firstSeenAt: '2026-12-01T09:00:00Z', reopenedAt: null })).toBe('01.12.2026 tarihinden beri')
+    // The invoice check's unreadable orders: one counted record per store, with a Turkish name (no raw code).
+    expect(problemSubject({ kind: 'INVOICE_READ_FAILING', subject: 'ORDER_INVOICE_RECONCILIATION', productTitle: null, variantLabel: null, sku: null })).toBe('Sipariş Fatura Kontrolü')
+    expect(problemKindName('INVOICE_READ_FAILING')).toBe('Okunamayan Fatura Durumu')
+    expect(PROBLEM_KINDS).toContain('INVOICE_READ_FAILING')
   })
 })

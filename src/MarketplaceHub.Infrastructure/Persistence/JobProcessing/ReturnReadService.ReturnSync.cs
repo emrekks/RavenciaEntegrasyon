@@ -80,6 +80,8 @@ internal sealed partial class ReturnReadService
     internal async Task<bool> SyncReturns(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
+        // Quarantined claims are tried again by their number first (ReturnQuarantinePolicy).
+        await RereadQuarantinedClaimsAsync(tenantId, connectionId, correlationId, cancellationToken);
         if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
             return await SyncShopifyReturns(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
         if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))
@@ -150,7 +152,10 @@ internal sealed partial class ReturnReadService
                 throw JobProcessingException.FromAdapter(result.Error!);
             }
             foreach (var _ in result.Value!.Items) TrackReceived();
-            foreach (var claim in result.Value!.Items) await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
+            // A claim of the page Trendyol sent in a shape the mapper could not read is quarantined; the page goes on.
+            foreach (var _ in result.Value!.Issues ?? []) TrackSkipped();
+            await QuarantineReturnPageIssuesAsync(tenantId, connectionId, result.Value!.Issues, cancellationToken);
+            foreach (var claim in result.Value!.Items) await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
             pagesThisSlice++;
             state = state with { PermanentFailures = 0 };
             var nextStorefront = false;
@@ -222,7 +227,7 @@ internal sealed partial class ReturnReadService
             var page = await returns.PollAsync(Context(tenantId, connectionId, correlationId, $"shopify-return-sync:{state.Cursor ?? "first"}"), new(state.ModifiedAfter, state.Anchor), new(state.Cursor, 100), cancellationToken);
             if (!page.IsSuccess) { TrackResultFailure(page.Error); throw JobProcessingException.FromAdapter(page.Error!); }
             foreach (var _ in page.Value!.Items) TrackReceived();
-            foreach (var claim in page.Value.Items) await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
+            foreach (var claim in page.Value.Items) await IngestReadClaimAsync(tenantId, connectionId, claim, cancellationToken);
             if (page.Value.HasMore)
             {
                 if (string.IsNullOrWhiteSpace(page.Value.NextCursor) || string.Equals(page.Value.NextCursor, state.Cursor, StringComparison.Ordinal))
@@ -282,7 +287,7 @@ internal sealed partial class ReturnReadService
                 {
                     TrackReceived();
                     var resolved = await ResolvePazaramaReturnOrderLinesAsync(tenantId, connectionId, correlationId, claim, cancellationToken);
-                    await UpsertReturn(tenantId, connectionId, resolved, cancellationToken);
+                    await IngestReadClaimAsync(tenantId, connectionId, resolved, cancellationToken);
                 }
                 return new PageStep(result.Value.HasMore ? NextReturnPageNumber(page, result.Value.NextCursor) : null, ReturnPageKey(result.Value.Items));
             }, cancellationToken);
@@ -336,6 +341,7 @@ internal sealed partial class ReturnReadService
             TrackSkipped();
             await RecordIssue(tenantId, $"{keyPrefix}:{connectionId:N}:{issue.Identity}", issue.Code, issue.Message, cancellationToken);
         }
+        await QuarantineReturnPageIssuesAsync(tenantId, connectionId, issues, cancellationToken);
     }
 
     private async Task<RemoteReturnClaim> ResolvePazaramaReturnOrderLinesAsync(Guid tenantId, Guid connectionId, string correlationId, RemoteReturnClaim claim, CancellationToken cancellationToken)
@@ -426,7 +432,7 @@ internal sealed partial class ReturnReadService
             {
                 TrackReceived();
                 var resolved = await ResolveN11ReturnOrderLinesAsync(tenantId, connectionId, correlationId, claim, cancellationToken);
-                await UpsertReturn(tenantId, connectionId, resolved, cancellationToken);
+                await IngestReadClaimAsync(tenantId, connectionId, resolved, cancellationToken);
             }
             return new PageStep(result.Value.HasMore ? NextReturnPageNumber(page, result.Value.NextCursor) : null, ReturnPageKey(result.Value.Items));
         }, cancellationToken);

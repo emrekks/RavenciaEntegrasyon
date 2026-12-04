@@ -149,7 +149,7 @@ public static class PazaramaReturnMapper
             foreach (var row in rows.EnumerateArray())
             {
                 var claim = Claim(row, now);
-                if (claim is null) issues.Add(new("RETURN_CLAIM_INVALID", Text(row, "refundId") ?? Text(row, "refundNumber") ?? "unknown", "Pazarama iadesi içeri alınmadı: iade veya sipariş numarası yok."));
+                if (claim is null) issues.Add(new(MarketplaceHub.Application.ReturnQuarantinePolicy.ClaimWithoutOrder, Text(row, "refundId") ?? Text(row, "refundNumber") ?? "unknown", "Pazarama iadesi atlandı: iade veya sipariş numarası yok."));
                 else claims.Add(claim);
             }
         var paging = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("responsePage", out var responsePage) && responsePage.ValueKind == JsonValueKind.Object ? responsePage : default;
