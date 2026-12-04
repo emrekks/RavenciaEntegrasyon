@@ -18,7 +18,16 @@ let root: Root
 beforeEach(() => { hubPoll.mockReset(); hubApi.mockReset(); toastShow.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
 afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
-async function settle() { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+// Waits until the condition holds: the result chunk is lazy and the reads are async, so how long that takes depends on machine load.
+async function until(ready: () => unknown, what: string) {
+  const deadline = Date.now() + 15000
+  while (!ready()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+  }
+}
+// A click only changes local state, which act() has flushed by the time it returns.
+async function settle() { await act(async () => { await Promise.resolve() }) }
 
 const counts = { different: 1, skipped: 0, unmatched: 0, missing: 0, unreadable: 0, same: 0, passiveOffer: 0, secondListing: 0, notApproved: 0 }
 const row = (id: string, size: string) => ({ id, size, sku: id === '2' ? `869${id}` : `SKU-${id}`, externalCode: null, barcode: `869${id}`, outcome: 'DIFFERENT', direction: 'MARKETPLACE_HIGHER', panelValue: '1', marketplaceValue: '2', difference: 1, cells: [], note: null })
@@ -32,9 +41,10 @@ async function openResult(shownRun: object = run, shownGroups: object = groups) 
   root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () => { root.render(<ToastStackContext.Provider value={{ show: toastShow, dismiss: vi.fn(), dismissKey: vi.fn(), dismissWhere: vi.fn() }}><QueryClientProvider client={client}><MemoryRouter><MarketplaceComparison /></MemoryRouter></QueryClientProvider></ToastStackContext.Provider>) })
-  await settle()
+  await until(() => container.querySelector('.mpc-card-open'), 'the run card')
   await act(async () => { container.querySelector<HTMLButtonElement>('.mpc-card-open')!.click() })
-  await settle()
+  await until(() => container.querySelector('tbody.mpc-model, td.mpc-empty, .mpc-result-head'), 'the result view')
+  await until(() => !container.textContent?.includes('yükleniyor'), 'the result reads')
 }
 const click = async (element: Element) => { await act(async () => { (element as HTMLElement).click() }); await settle() }
 const sizes = () => Array.from(container.querySelectorAll('tr.mpc-row .mpc-variant strong')).map(cell => cell.textContent)
@@ -114,7 +124,7 @@ describe('Pazaryeri Karşılaştırması Durdur', () => {
     expect(path).toBe('/marketplace-comparisons/run-1/cancel')
     expect(new Headers(init.headers).get('Idempotency-Key')).toBe('cancel-comparison:run-1')
     await act(async () => { answer({}) })
-    await settle()
+    await until(() => toastShow.mock.calls.length > 0, 'the stop toast')
     expect(toastShow).toHaveBeenCalledWith(expect.objectContaining({ title: 'Durdurma İstendi' }))
   })
 })

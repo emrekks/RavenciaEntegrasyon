@@ -15,7 +15,13 @@ let root: Root
 beforeEach(() => { hubPoll.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
 afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
-async function settle() { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+async function until(ready: () => unknown, what: string) {
+  const deadline = Date.now() + 15000
+  while (!ready()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+  }
+}
 
 // Scan D-8: a list that could not be read is an error with a retry, never "Henüz Karşılaştırma Yok".
 describe('İşlem Takibi › Pazaryeri Karşılaştırması list', () => {
@@ -24,7 +30,7 @@ describe('İşlem Takibi › Pazaryeri Karşılaştırması list', () => {
     root = createRoot(container)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><MarketplaceComparison /></MemoryRouter></QueryClientProvider>) })
-    await settle()
+    await until(() => container.textContent?.includes('Sunucuya ulaşılamadı.'), 'the read error')
     expect(container.textContent).not.toContain('Henüz Karşılaştırma Yok')
     expect(container.textContent).toContain('Sunucuya ulaşılamadı.')
   })
