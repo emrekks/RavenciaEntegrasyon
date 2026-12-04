@@ -111,26 +111,22 @@
    square one, the links framed like the product list's row actions), and the Sorun column takes the width that is left.
    Below 1400 px the five columns do not fit: the Tür moves into the Sorun cell's small line, the two links stack beside the
    eye as plain links, and from 1080 down the store shows its logo only (the head stays). */
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.pb-cell-what { width: 100%; }
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-kind { display: none; }
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-acts { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-acts-links { display: inline-flex; align-items: center; gap: 8px; }
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-acts-links:empty { display: none; }
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act .rr-btn.rr-link { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 36px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid var(--rr-line-strong); border-radius: 7px; }
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 36px; height: 36px; min-height: 0; margin: 0; padding: 0; border-radius: 7px; }
-:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act :is(.jobs-ack-mark, .jobs-ack-chip) > svg { width: 16px; height: 16px; }
+.pb-tbl .pb-cell-what { width: 100%; }
+.pb-tbl .pb-kind { display: none; }
+.pb-tbl :is(.pb-acts, .pb-acts-links) { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+.pb-tbl.pb-tbl .md-act .rr-btn.rr-link { height: 36px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid var(--rr-line-strong); border-radius: 7px; }
+.pb-tbl.pb-tbl .md-act :is(.jobs-ack-mark, .jobs-ack-chip) { width: 36px; height: 36px; margin: 0; }
 @media (min-width: 761px) and (max-width: 1399px) {
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl th, :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td { padding-inline: 8px; }
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl :is(th.pb-th-kind, td.pb-cell-kind) { display: none; }
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-kind { display: inline; }
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-store { white-space: normal; }
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-store-name { max-width: 128px; }
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act { text-align: left; }
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-acts-links { flex-direction: column; align-items: flex-start; gap: 4px; }
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act .rr-btn.rr-link { height: auto; padding: 0; border: 0; border-radius: 0; }
+  .pb-tbl.pb-tbl.md-tbl :is(th, td) { padding-inline: 8px; }
+  .pb-th-kind, .pb-tbl .pb-cell-kind { display: none; }
+  .pb-tbl .pb-kind { display: inline; }
+  .pb-tbl .pb-store-name { max-width: 128px; white-space: normal; }
+  .pb-tbl.pb-tbl .md-act { text-align: left; }
+  .pb-tbl .pb-acts-links { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .pb-tbl.pb-tbl .md-act .rr-btn.rr-link { height: auto; padding: 0; border: 0; }
 }
 @media (min-width: 761px) and (max-width: 1079px) {
-  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-store-name { display: none; }
+  .pb-tbl .pb-store-name { display: none; }
 }
 @media (max-width: 760px) {
   :is(.rr-layer.rr-layer, .pb-page) .pb-links { margin-left: 0; }
