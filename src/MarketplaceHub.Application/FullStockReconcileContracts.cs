@@ -9,7 +9,7 @@ namespace MarketplaceHub.Application;
 // and order-read guard), stock only (PTT AVM with the price it cannot take stock without). Zero-stock offers go first.
 // How a nightly run works (plan of 2 Dec 2026, §1 and §5): FULL sends every offer (as all runs do today); SHADOW reads and
 // compares first but still sends in full; DIFF sends only what the read found different. A schedule row names its
-// connection's mode; a run keeps the mode it started with. Only FULL is used so far.
+// connection's mode; a run keeps the mode it started with (a manual start may pick one; FULL is always offered).
 public static class FullStockReconcileModes
 {
     public const string Full = "FULL";
@@ -17,6 +17,33 @@ public static class FullStockReconcileModes
     public const string Diff = "DIFF";
 
     public static readonly IReadOnlyList<string> All = [Full, Shadow, Diff];
+
+    // A stored or requested mode in its canonical form; null for anything else.
+    public static string? Parse(string? mode) => mode?.Trim().ToUpperInvariant() switch
+    {
+        Full => Full,
+        Shadow => Shadow,
+        Diff => Diff,
+        _ => null
+    };
+
+    // PTT AVM's read gives no stock or price per colour and size combination (its value records carry 0), so a DIFF read
+    // cannot see a combination's difference and the full nightly send is the only safety net of its partial day sends:
+    // a PTT AVM connection runs FULL or SHADOW only (always whole products with their price).
+    public const string PttAvmDiffRefused = "PttAVM renk ve beden başına stok ve fiyatı okutmadığı için Yalnız Farkı Gönder kullanılamaz; PttAVM her zaman bütün ürün ve fiyatıyla gönderilir (Tam Gönderim ya da Gölge).";
+
+    public static bool Allowed(string platformCode, string mode) =>
+        !(mode == Diff && string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase));
+
+    // The mode a run of this connection really takes: a DIFF stored before the rule runs as SHADOW on PTT AVM (full send).
+    public static string Effective(string platformCode, string mode) => Allowed(platformCode, mode) ? mode : Shadow;
+
+    public static string Label(string? mode) => mode switch
+    {
+        Shadow => "Gölge (yalnız ölç)",
+        Diff => "Yalnız Farkı Gönder",
+        _ => "Tam Gönderim"
+    };
 }
 
 // The phase of a SHADOW or DIFF run (FullStockReconcileRun.Phase; null for a FULL run).
@@ -293,9 +320,11 @@ public static class FullStockReconcilePolicy
         $"{store}: tam stok ve fiyat uzlaştırması duraklatıldı; son partideki {lines} satırın {refused} tanesi reddedildi ya da sonucu belirsiz kaldı. Nedenleri İşlem Takibi’nde; uygunsa Devam Et ile sürdürün.";
 }
 
-public sealed record FullStockReconcileRequest(IReadOnlyList<Guid>? ConnectionIds);
+// Mode: how a manual start works (FullStockReconcileModes); null is FULL.
+public sealed record FullStockReconcileRequest(IReadOnlyList<Guid>? ConnectionIds, string? Mode = null);
 
-public sealed record FullStockReconcileScheduleCommand(string Frequency, int Hour, int DayOfWeek, int Minute = 0);
+// Mode: the nightly run's way (FullStockReconcileModes); null keeps the stored one.
+public sealed record FullStockReconcileScheduleCommand(string Frequency, int Hour, int DayOfWeek, int Minute = 0, string? Mode = null);
 
 public sealed record FullStockReconcileExclusion(string Reason, int Count);
 
@@ -363,10 +392,50 @@ public sealed record FullStockReconcileRunView(
     bool PaceHalved = false,
     // Offers never sent (Eksik Bitti) and the run started to send them (Eksikleri Gönder).
     int Missing = 0,
-    Guid? RecoveryRunId = null);
+    Guid? RecoveryRunId = null,
+    // FULL, SHADOW or DIFF, kept from the start; the read, the proof and their counts of a SHADOW or DIFF run (null: FULL).
+    string Mode = FullStockReconcileModes.Full,
+    FullStockReconcileNightlyView? Nightly = null);
+
+// One outcome of a nightly run's lines (NightlyReconcileOutcomes): its code, label, kind (CLOSED, OPEN, HELD, NOT_PROVEN,
+// TRANSIENT, NOT_SENDABLE) and count.
+public sealed record FullStockReconcileOutcomeCount(string Code, string Label, string Kind, int Count);
+
+// The read and the proof of a SHADOW or DIFF run (plan of 2 Dec 2026, §6.1). Phase: READ, SEND, VERIFY_WAIT, VERIFY, DONE.
+// The counts are null until computed (the read's after its plan, the proof's at the end). FallbackReason: why the run sent in
+// full instead (a read that failed, was cut, ran past its deadline or matched too little). ReadPages/ReadListings: the read
+// under way. MissedByDiff (SHADOW): planned offers DIFF would not have sent whose value the full send changed (A3: must be 0).
+public sealed record FullStockReconcileNightlyView(
+    string? Phase,
+    DateTimeOffset? PhaseChangedAt,
+    DateTimeOffset? VerifyDueAt,
+    int VerifyAttempts,
+    string? FallbackReason,
+    int? ListingsRead,
+    int? Same,
+    int? Diff,
+    int? DiffStock,
+    int? DiffPrice,
+    int? UnreadableSent,
+    int? UnreadableNotSendable,
+    int? WouldSend,
+    int? Closed,
+    int? OpenDiff,
+    int? HeldPriceDiff,
+    int? NotProven,
+    int? MissedByDiff,
+    IReadOnlyList<FullStockReconcileOutcomeCount> Outcomes,
+    int? ReadPages = null,
+    int? ReadListings = null,
+    // SHADOW: how many planned offers were outside the difference set (MissedByDiff counts those the full send changed).
+    int? OutsideDiff = null);
+
+// A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.
+public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);
 
 // LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
-public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null);
+// Mode: the nightly run's way (FullStockReconcileModes).
+public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null, string Mode = FullStockReconcileModes.Full);
 
 public sealed record FullStockReconcileConnectionView(
     Guid ConnectionId,
@@ -376,7 +445,11 @@ public sealed record FullStockReconcileConnectionView(
     FullStockReconcileScheduleView Schedule,
     FullStockReconcileRunView? Run,
     // The last run that finished (COMPLETED), for the flow row's "Son Başarılı".
-    DateTimeOffset? LastCompletedAt = null);
+    DateTimeOffset? LastCompletedAt = null,
+    // The connection's last SHADOW or DIFF run that reached its end (its summary, when the latest run is another one) and
+    // A3's gate over its last SHADOW nights.
+    FullStockReconcileRunView? LastNightly = null,
+    FullStockReconcileShadowGate? Gate = null);
 
 public sealed record FullStockReconcileStarted(IReadOnlyList<FullStockReconcileRunView> Runs, IReadOnlyList<FullStockReconcileExclusion> Skipped, bool Replayed);
 

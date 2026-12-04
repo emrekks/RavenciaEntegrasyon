@@ -254,6 +254,7 @@ public static class MarketplaceComparisonNotes
     public const string MarketplaceFulfilled = "Stok pazaryeri deposunda";
     public const string MultiLocation = "Pazaryerinde birden çok stok konumu var";
     public const string ShopifyNoActiveLocation = "Shopify'da bu varyantın etkin stok konumu yok: stok gönderimi reddeder";
+    public const string ShopifyNotTracked = "Shopify bu varyantın stoğunu izlemiyor: stok gönderimi reddeder";
     public const string NoPanelValue = "Panelde gönderilecek değer yok";
     public const string NoMarketplaceValue = "Pazaryeri yanıtında bu değer yok";
     public const string NoMapping = "Panelde bu pazaryeri için doğrulanmış eşleme yok";

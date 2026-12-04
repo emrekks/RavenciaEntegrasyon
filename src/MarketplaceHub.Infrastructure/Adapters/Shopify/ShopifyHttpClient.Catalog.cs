@@ -181,7 +181,7 @@ public sealed partial class ShopifyHttpClient
     private static bool HasNextPageFlag(JsonElement pageInfo) => pageInfo.ValueKind == JsonValueKind.Object && pageInfo.TryGetProperty("hasNextPage", out var next) && next.ValueKind == JsonValueKind.True;
 
     internal const string InventoryItemMissingNote = "Shopify varyantın stok kaydını vermedi";
-    internal const string InventoryNotTrackedNote = "Shopify bu varyantın stoğunu izlemiyor: stok gönderimi reddeder";
+    internal const string InventoryNotTrackedNote = MarketplaceComparisonNotes.ShopifyNotTracked;
     internal const string InventoryLevelsIncompleteNote = "Shopify stok konumu listesi tam okunamadı";
     internal const string InventoryQuantityMissingNote = "Shopify konumun kullanılabilir miktarını vermedi";
 

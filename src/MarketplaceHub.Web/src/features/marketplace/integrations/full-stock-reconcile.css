@@ -29,4 +29,10 @@
 .fsr-linkbtn { min-height: 0; height: 36px; padding: 0 12px; border-radius: 7px; }
 /* The window's blocks sit 16 px apart; the schedule fields stay in one row whatever their number. */
 .rr-layer.rr-layer .fsr-window .fsr-form { display: grid; gap: 16px; }
-.rr-layer.rr-layer .fsr-window .fsr-form .sync-policy-modal-fields { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.rr-layer.rr-layer .fsr-window .fsr-form .sync-policy-modal-fields { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); }
+/* Şimdi Çalıştır's Yöntem: one field, its label beside it. */
+.rr-layer .fsr-modal .fsr-mode { display: flex; }
+.rr-layer .fsr-modal .fsr-mode label { display: flex; align-items: center; gap: 10px; }
+.rr-layer .fsr-modal .fsr-mode label > span { font-size: 13px; font-weight: 600; white-space: nowrap; }
+/* A warning figure (Kapanmadı, Kanıtlanamadı) keeps its colour inside the run block too. */
+.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry .fsr-summary .fsr-warn dd { color: var(--rr-bad, #c0392b); }

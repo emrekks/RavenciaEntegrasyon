@@ -79,6 +79,11 @@ internal sealed partial class PriceStockService
             return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, skip, now, cancellationToken);
         var platformCode = connection!.PlatformCode;
         var gap = FullStockReconcileRuns.BatchGap(configuration, platformCode, run.PaceHalved);
+        // A SHADOW or DIFF run outside its SEND phase (reading, waiting for or reading its proof) walks that phase; null: it
+        // moved to SEND in this round and sends now (FullStockReconcileNightly).
+        if (run.Mode != FullStockReconcileModes.Full && run.Phase is not (null or FullStockReconcilePhases.Send)
+            && await FullStockReconcileNightly.RoundAsync(db, configuration, run, connection, now, correlationId, roundJobId, cancellationToken) is { } nightly)
+            return nightly;
 
         // The previous batch, once it ended. A missing job (removed by the retention) counts as ended.
         if (run.CurrentJobId is { } previous)
@@ -147,7 +152,10 @@ internal sealed partial class PriceStockService
         var holdPrice = !withPrice && StockResendPolicy.HoldsPriceInRequest(platformCode);
         var heldPrices = withPrice ? FullStockReconcileRuns.HeldPrices(run).ToHashSet() : [];
         // A scheduled run with prices keeps checking them at send time; PTT AVM holds whole products.
-        var guarded = withPrice && run.Trigger == FullStockReconcilePolicy.ScheduledTrigger;
+        // A DIFF run started by hand keeps the nightly rule too (FullStockReconcileRuns.NightlyPriceRules); FULL runs as before.
+        var guarded = withPrice && FullStockReconcileRuns.NightlyPriceRules(run);
+        // K-1: a DIFF batch on Hepsiburada sends the price of a listing whose stock Hepsiburada keeps.
+        var fulfilledPrice = FullStockReconcileRuns.SendsFulfilledPrice(run, platformCode);
         var ptt = FullStockReconcileRuns.IsPttAvm(platformCode);
         if (run.Cursor < units.Count)
         {
@@ -177,7 +185,7 @@ internal sealed partial class PriceStockService
             // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
             var held = ptt || heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
             var composer = new PriceInventoryComposer(db);
-            var build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held);
+            var build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
             // A scheduled run checks the batch's prices again now (a price edited while the run goes cannot slip past the bound).
             if (guarded && build is { Succeeded: true } && build.Value!.Lines.Count > 0)
             {
@@ -191,7 +199,7 @@ internal sealed partial class PriceStockService
                     if (ptt) variantIds = variantIds.Where(variant => !heldPrices.Contains(variant)).ToArray();
                     else held = variantIds.Where(heldPrices.Contains).ToArray();
                     composer = new PriceInventoryComposer(db);
-                    build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held);
+                    build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
                 }
             }
             foreach (var invalid in composer.InvalidOffers)
@@ -205,7 +213,7 @@ internal sealed partial class PriceStockService
             var draft = build.Value;
             var id = Guid.CreateVersion7();
             var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, connectionId, "SUBMIT", draft.PayloadHash, draft.PayloadJson, draft.Lines, null, null,
-                Automatic: true, Trigger: PriceStockSendTriggers.FullReconcile, HoldPrice: holdPrice, ResendVariantIds: variantIds, ResendRideAlong: true, ResendPrice: withPrice, PriceHeldVariantIds: held is { Length: > 0 } ? held : null, GuardPrices: guarded));
+                Automatic: true, Trigger: PriceStockSendTriggers.FullReconcile, HoldPrice: holdPrice, ResendVariantIds: variantIds, ResendRideAlong: true, ResendPrice: withPrice, PriceHeldVariantIds: held is { Length: > 0 } ? held : null, GuardPrices: guarded, ResendFulfilledPrice: fulfilledPrice));
             Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, connectionId, MarketplaceJobTypes.PriceInventorySync, payload, FullStockReconcilePolicy.BatchDedupKey(run.Id, cursor), correlationId, now)
             {
                 Id = id,
@@ -227,6 +235,6 @@ internal sealed partial class PriceStockService
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.SuccessWithNote("FULL_STOCK_BATCH_EMPTY", "Tam stok uzlaştırmasının bu partisinde gönderilecek satır kalmadı; sonraki tur devam edecek.");
         }
-        return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
+        return await FullStockReconcileNightly.SendEndedAsync(db, configuration, run, connection, now, correlationId, roundJobId, cancellationToken);
     }
 }

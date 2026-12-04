@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { durationText, fullStockFlow, paceText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
+import { allowedMode, durationText, fullStockFlow, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
 
 // Made-up store and numbers; nothing reaches a marketplace.
 const summary = {
@@ -12,10 +12,10 @@ const summary = {
   priceChanges: 167, priceUp: 12, priceDown: 155, priceUnknown: 3, priceChangeTotal: 4008, priceChangeLargest: 120.5, priceChangeLargestShare: 0.18
 }
 const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.', toSend: 3140, zero: 1949, confirmText: 'Gönder: 3.140 teklif, 1.949 tanesi 0 stok, 167 fiyat değişiyor', connections: [summary] }
-const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null })
-const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null }]
+const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL' })
+const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null, lastNightly: null, gate: state.gate }]
 
-const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown, failResumePreview: false }))
+const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown, failResumePreview: false, gate: null as unknown }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -38,6 +38,11 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { FullStockReconcilePanel } from './FullStockReconcilePanel'
 
+// The window's dialogs load on demand: wait until the opened one is drawn (an RrModal besides the window).
+async function dialogLoaded() {
+  for (let attempt = 0; attempt < 100 && document.querySelectorAll('.rr-modal').length < 2; attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+}
+
 describe('full stock reconcile text', () => {
   it('says the schedule, the duration and the run figures', () => {
     expect(durationText(105)).toBe('1 saat 45 dakika')
@@ -50,15 +55,15 @@ describe('full stock reconcile text', () => {
     expect(priceFigures(summary).map(figure => figure.value)).toEqual(['167', '12 / 155', '4.008 TL', '120,5 TL · %18', '3'])
     expect(priceFigures(summary)[4].label).toBe('Fiyatı İlk Kez Gidecek')
     expect(summaryFigures(summary).map(figure => figure.value)).toEqual(['3.140', '1.949', '1.191', '3.060', '1 saat 45 dakika'])
-    expect(runFigures({ id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 10, zero: 2, neverSent: 3, units: 10, processed: 5, sent: 5, applied: 4, rejected: 1, unknown: 0, skipped: 0, remainingMinutes: 15, pauseReason: null, createdAt: '', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null })[0].value).toBe('5 / 10')
+    expect(runFigures({ id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'MANUAL', planned: 10, zero: 2, neverSent: 3, units: 10, processed: 5, sent: 5, applied: 4, rejected: 1, unknown: 0, skipped: 0, remainingMinutes: 15, pauseReason: null, createdAt: '', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'FULL', nightly: null })[0].value).toBe('5 / 10')
   })
 })
 
 // The flow row on Veri Eşitleme (owner, 2 Dec 2026).
 describe('full stock flow row state', () => {
   const now = Date.parse('2030-01-02T12:00:00Z')
-  const base = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), run: null, lastCompletedAt: '2030-01-02T00:00:00Z' }
-  const run = { id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'SCHEDULED', planned: 3099, zero: 1895, neverSent: 0, units: 3099, processed: 1000, sent: 1000, applied: 1000, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 20, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
+  const base = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), run: null, lastCompletedAt: '2030-01-02T00:00:00Z', lastNightly: null, gate: null }
+  const run = { id: 'r', connectionId: 'c1', status: 'RUNNING', trigger: 'SCHEDULED', planned: 3099, zero: 1895, neverSent: 0, units: 3099, processed: 1000, sent: 1000, applied: 1000, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 20, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'FULL', nightly: null }
   it('says Kapalı, Sürüyor, Duraklatıldı, İptal Edildi, Atlandı, Gecikiyor or Güncel', () => {
     expect(fullStockFlow({ ...base, schedule: schedule('OFF') }, now)).toMatchObject({ label: 'Kapalı', closed: true, enabled: false })
     expect(fullStockFlow({ ...base, automaticWritesOpen: false }, now)).toMatchObject({ label: 'Kapalı', closed: true })
@@ -95,6 +100,7 @@ describe('FullStockReconcilePanel incomplete run', () => {
     expect(document.body.textContent).toContain('Eksik Bitti')
     expect(document.body.textContent).toContain('500 teklif başarıyla gönderilemedi')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Eksikleri Gönder')!.click() })
+    await dialogLoaded()
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     // The summary comes first; nothing is sent until its confirm button.
     expect(state.calls.some(call => call.path.endsWith('/send-missing'))).toBe(false)
@@ -115,6 +121,7 @@ describe('FullStockReconcilePanel', () => {
     state.calls.length = 0
     state.run = null
     state.failResumePreview = false
+    state.gate = null
     container = document.createElement('div')
     document.body.appendChild(container)
   })
@@ -138,6 +145,7 @@ describe('FullStockReconcilePanel', () => {
     expect(document.body.textContent).toContain('Kapalı: yalnız siz başlatınca çalışır.')
     const startButton = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Şimdi Çalıştır')!
     await act(async () => { startButton.click() })
+    await dialogLoaded()
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(state.calls.map(call => call.path)).not.toContain('/connections/full-stock-reconcile/runs')
     const text = document.body.textContent ?? ''
@@ -223,5 +231,96 @@ describe('FullStockReconcilePanel', () => {
     await act(async () => { confirm.click() })
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
     expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/end')).toHaveLength(1)
+  })
+})
+
+// Nightly "read, compare, send the differences, prove" (plan of 2 Dec 2026, §6.1, A3): Yöntem, the run's phase and summary,
+// and the gate's warning before DIFF. Made-up numbers.
+describe('full stock nightly way', () => {
+  const nightly = { phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 1, fallbackReason: null, listingsRead: 3012, same: 2940, diff: 41, diffStock: 30, diffPrice: 14, unreadableSent: 25, unreadableNotSendable: 6,
+    wouldSend: 66, closed: 39, openDiff: 2, heldPriceDiff: 1, notProven: 0, missedByDiff: 0, outsideDiff: 4, outcomes: [{ code: 'NOT_REFLECTED', label: 'Kapanmadı: pazaryeri gönderileni göstermiyor', kind: 'OPEN', count: 2 }], readPages: null, readListings: null }
+  const run = { id: 'r1', connectionId: 'c1', status: 'COMPLETED', trigger: 'SCHEDULED', planned: 3012, zero: 0, neverSent: 0, units: 3012, processed: 3012, sent: 3012, applied: 3012, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 0, pauseReason: null, createdAt: '2030-01-02T01:10:00Z', completedAt: '2030-01-02T02:00:00Z', priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null, mode: 'SHADOW', nightly }
+  const gate = { nights: 1, missedByDiff: 0, unreadableShare: 0.0103, fallbacks: 0, ready: false, reasons: ['En az 3 gölge gecesi gerekir; 1 gece var.'] }
+  let container: HTMLDivElement
+  let root: Root | undefined
+  beforeEach(() => { state.calls.length = 0; state.run = null; state.gate = null; container = document.createElement('div'); document.body.appendChild(container) })
+  afterEach(() => { const current = root; root = undefined; if (current) act(() => current.unmount()); container.remove(); document.body.innerHTML = '' })
+
+  async function render() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(queryKeys.me(), { role: 'OWNER' })
+    const created = createRoot(container)
+    root = created
+    await act(async () => { created.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" onClose={() => undefined} /></QueryClientProvider>) })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  }
+
+  async function pick(label: string, option: string) {
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].filter(button => button.getAttribute('aria-label')?.startsWith(`${label}:`)).at(-1)!.click() })
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('[role=option]')].find(button => button.textContent === option)!.click() })
+  }
+
+  it('says the phase, the figures and the gate in words', () => {
+    expect(phaseText({ status: 'RUNNING', processed: 0, planned: 0, nightly: { ...nightly, phase: 'READ', readPages: 12 } })).toBe('Okunuyor · 12 sayfa')
+    expect(phaseText({ status: 'RUNNING', processed: 2, planned: 3, nightly: { ...nightly, phase: 'SEND' } })).toBe('Gönderiliyor · 2/3')
+    expect(phaseText({ status: 'COMPLETED', processed: 3, planned: 3, nightly })).toBe('')
+    expect(nightlyFigures(run, nightly).map(figure => figure.value)).toEqual(['3.012', '2.940', '41 (30 / 14)', '3.012', '66', '39', '2', '25 / 6', '1', '0'])
+    expect(gateText(gate)).toBe('Gölge geceleri: 1 · yalnız farkta gitmeyip tam gönderimin değiştirdiği: 0 · okunamayan: %1 · tam gönderime dönen: 0')
+    expect(modeLabel('DIFF')).toBe('Yalnız Farkı Gönder')
+    const flowBase = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('DAILY'), lastCompletedAt: null, lastNightly: null, gate: null }
+    expect(fullStockFlow({ ...flowBase, run: { ...run, status: 'RUNNING', nightly: { ...nightly, phase: 'VERIFY_WAIT' } } }).label).toBe('Kanıt Bekleniyor')
+  })
+
+  it('shows the last nightly run, saves Yöntem, and warns before DIFF while the gate is not met', async () => {
+    state.run = run
+    state.gate = gate
+    await render()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Gölge (yalnız ölç)')
+    expect(text).toContain('Yalnız farkı gönder modunun göndermeyeceği 4 satırdan tam gönderimin değiştirdiği: 0 (0 olmalı).')
+    expect(text).toContain('Kapanmadı: pazaryeri gönderileni göstermiyor')
+    await pick('Yöntem', 'Yalnız Farkı Gönder')
+    expect(document.body.textContent).toContain('Geçiş ölçütü karşılanmadı.')
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
+    // Not saved yet: the warning asks first; the owner may still go on.
+    expect(state.calls.some(call => call.path.endsWith('/schedule'))).toBe(false)
+    expect(document.body.textContent).toContain('Geçiş Ölçütü Karşılanmadı')
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Yine de Yalnız Farkı Gönder')!.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(JSON.parse(state.calls.find(call => call.path.endsWith('/schedule'))!.body!)).toMatchObject({ mode: 'DIFF' })
+  })
+
+  it('resumes a run paused while reading without a summary of 0 offers', async () => {
+    state.run = { ...run, status: 'PAUSED', mode: 'DIFF', planned: 0, processed: 0, sent: 0, nightly: { ...nightly, phase: 'READ' } }
+    await render()
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
+    await dialogLoaded()
+    expect(document.body.textContent).toContain('Devam Et pazaryerini yeniden okur; ne gönderileceği okumadan sonra belirlenir (Yalnız Farkı Gönder).')
+    expect(document.body.textContent).not.toContain('Kalan 0 teklif')
+    expect(state.calls.some(call => call.path.endsWith('/resume-preview'))).toBe(false)
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/resume')).toHaveLength(1)
+  })
+
+  it('starts by hand in the chosen way (Tam Gönderim is always offered)', async () => {
+    await render()
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Şimdi Çalıştır')!.click() })
+    await dialogLoaded()
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await pick('Yöntem', 'Gölge (yalnız ölç)')
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent?.startsWith('Gölge Çalıştır'))!
+    await act(async () => { confirm.click() })
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(JSON.parse(state.calls.find(call => call.path === '/connections/full-stock-reconcile/runs')!.body!)).toEqual({ connectionIds: ['c1'], mode: 'SHADOW' })
+  })
+})
+
+describe('full stock way on PttAVM', () => {
+  it('offers Yalnız Farkı Gönder nowhere on PttAVM and reads a stored DIFF as Gölge', () => {
+    expect(modeOptionsFor('PTTAVM').find(option => option.value === 'DIFF')).toMatchObject({ disabled: true })
+    expect(modeOptionsFor('TRENDYOL').find(option => option.value === 'DIFF')?.disabled).toBeUndefined()
+    expect(allowedMode('PTTAVM', 'DIFF')).toBe('SHADOW')
+    expect(allowedMode('TRENDYOL', 'DIFF')).toBe('DIFF')
   })
 })
