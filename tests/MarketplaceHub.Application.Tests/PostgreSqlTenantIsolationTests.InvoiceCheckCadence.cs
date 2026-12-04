@@ -92,17 +92,39 @@ public sealed partial class PostgreSqlTenantIsolationTests
             Assert.Equal(IssueStatus.Open, repeated.Summary!.Status);
             Assert.Equal(3, repeated.Summary.OccurrenceCount);
             Assert.Equal(connection.Id, repeated.Summary.ConnectionId);
-            Assert.Equal(1, repeated.Bells);
             Assert.Equal(0, repeated.Failures);
-            await using (var keys = fixture.CreateContext())
-                Assert.Matches(":invoice-unreadable:[0-9a-f-]{36}:[0-9a-f]{16}$", await keys.PanelNotifications.Where(x => x.TenantId == tenant.Id).Select(x => x.ClientKey).SingleAsync());
+            // One open, so the problem bell (OperationalIssueAlerts) rings once for the set, whatever the runs; the job's own
+            // failure rings through the job alerts.
+            Assert.Equal(1, repeated.Summary.OpenCount);
+            await using (var alerts = fixture.CreateContext())
+            {
+                await OperationalIssueAlerts.RaiseAsync(alerts, fixture.Now, CancellationToken.None);
+                await OperationalIssueAlerts.RaiseAsync(alerts, fixture.Now, CancellationToken.None);
+                Assert.Equal(1, await alerts.PanelNotifications.CountAsync(x => x.TenantId == tenant.Id && x.ClientKey.StartsWith(OperationalIssueAlerts.KeyPrefix) && x.Title.StartsWith("Fatura Durumu Okunamıyor")));
+                // Counted once: the summary is the problem; the order's own record stays under "Diğer" (not counted).
+                Assert.Equal(1, await OperationalProblems.Counted(alerts, tenant.Id).CountAsync());
+                Assert.Equal(1, await OperationalProblems.Others(alerts, tenant.Id).CountAsync(x => x.Status != IssueStatus.Resolved && x.DedupeKey.StartsWith("order-invoice-reconciliation:")));
+            }
+
+            // A second order joins the set: a new open of the same record (the bell rings again, "Görüldü" goes).
+            await using (var seed = fixture.CreateContext())
+            {
+                var orderId = Guid.CreateVersion7();
+                seed.Orders.Add(NewInvoiceTestOrder(tenant.Id, connection.Id, orderId, "b7-repeat-order-1", isReturnClaim: false, fixture.Now));
+                var package = NewInvoiceTestPackage(tenant.Id, connection.Id, orderId, Guid.CreateVersion7(), "b7-repeat-package-1", fixture.Now);
+                package.MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced;
+                seed.ShipmentPackages.Add(package);
+                await seed.SaveChangesAsync();
+            }
+            // Both orders fail, one newly: a total failure (blocked), and the record counts a new open.
+            Assert.Equal(InvoiceCheckRun.TotalFailureCode, (await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, failing, "b7-repeat-grow")).ErrorCode);
+            Assert.Equal(2, (await StateAsync()).Summary!.OpenCount);
 
             var remoteOrder = new RemoteOrder("b7-repeat-order-0", "b7-repeat-order-0", fixture.Now.AddDays(-1), fixture.Now.AddDays(-1), "TRY", 100m, 0m, 100m, "{}", "{}", "{}", [], [CadencePackage()], "{}");
             var reading = new ReadOnlyOrderTestPort(CadencePackage(), directOrderResult: remoteOrder);
             Assert.True((await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, reading, "b7-repeat-read")).Succeeded);
             var settled = await StateAsync();
             Assert.Equal(IssueStatus.Resolved, settled.Summary!.Status);
-            Assert.Equal(1, settled.Bells);
         }
         finally
         {

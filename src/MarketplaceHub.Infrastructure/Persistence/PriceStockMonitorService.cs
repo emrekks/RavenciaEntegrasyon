@@ -254,7 +254,12 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 CreatedAt = now
             });
         }
-        if (issues.Count > 0) await db.SaveChangesAsync(cancellationToken);
+        if (issues.Count > 0)
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            // Their bell entries are read with them (stage 5).
+            await OperationalIssueAlerts.ReadForAsync(db, tenantId, issues.Select(x => x.Id).ToList(), now, cancellationToken);
+        }
         return ServiceResult<PriceStockOfferNoProblemView>.Ok(new(issues.Count, ids.Length - issues.Count));
     }
 
@@ -467,6 +472,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         if (links.Count == 0) return ServiceResult<PriceStockLostLinksUnlinkView>.Ok(new(0, ids.Length));
         var issues = undo ? [] : await ListingIssuesAsync(tenantId, connectionId, links.Select(x => x.VariantId).ToArray(), cancellationToken);
         var now = timeProvider.GetUtcNow();
+        var closed = new List<Guid>();
         foreach (var link in links)
         {
             var before = link.HealthStatus!;
@@ -481,7 +487,10 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
                 link.HealthStatus = unlinked;
                 link.HealthReason = MarketplaceVariantLinkHealth.UnlinkedReasonPrefix + before;
                 if (issues.TryGetValue(link.VariantId, out var issue) && issue.Status != IssueStatus.Resolved)
+                {
                     IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
+                    closed.Add(issue.Id);
+                }
             }
             link.HealthChangedAt = now;
             link.Version++;
@@ -511,6 +520,8 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
             db.ChangeTracker.Clear(); db.ForgetGivenModelFields();
             return ServiceResult<PriceStockLostLinksUnlinkView>.Fail("LOST_LINKS_CHANGED", "Eşleştirmeler bu sırada başka bir işlemde değişti; pencereyi yenileyip yeniden deneyin.", 409);
         }
+        // The closed problems' bell entries are read with them (stage 5).
+        await OperationalIssueAlerts.ReadForAsync(db, tenantId, closed, now, cancellationToken);
         return ServiceResult<PriceStockLostLinksUnlinkView>.Ok(new(links.Count, ids.Length - links.Count));
     }
 

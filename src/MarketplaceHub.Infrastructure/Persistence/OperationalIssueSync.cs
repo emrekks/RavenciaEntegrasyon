@@ -66,6 +66,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
     public sealed record Result(int Opened, int Reopened, int Resolved);
 
     internal const int MaxAttempts = 3;
+    // How long a failing read's "Görüldü" holds while the same error class keeps failing.
+    internal static readonly TimeSpan SeenReadHolds = TimeSpan.FromHours(24);
     private Guid tenant;
 
     public async Task<Result> RunAsync(CancellationToken cancellationToken)
@@ -84,6 +86,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     await SyncJobsAsync(now, counts, cancellationToken);
                     await SyncListingsAsync(now, counts, cancellationToken);
                     await SyncCursorsAsync(now, counts, cancellationToken);
+                    await SyncOffersAsync(cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                     (total.Opened, total.Reopened, total.Resolved) = (total.Opened + counts.Opened, total.Reopened + counts.Reopened, total.Resolved + counts.Resolved);
                     break;
@@ -152,7 +155,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             var key = OperationalIssueKeys.Job(kind, connectionId, jobType);
             live.Add((tenantId, key));
             var latest = group.OrderByDescending(job => job.EndedAt).ThenByDescending(job => job.Id).First();
-            var summary = JobErrorMessages.Display(latest.Code, latest.Summary) ?? latest.Code ?? "İş tamamlanamadı.";
+            // Turkish only (stage 4): the code's text or a Turkish summary, never the marketplace's English sentence.
+            var summary = OperationalProblemText.JobReason(kind, latest.Code, latest.Summary);
             if (!issues.TryGetValue((tenantId, key), out var issue))
             {
                 issue = new OperationalIssue
@@ -199,7 +203,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     (issue.AcknowledgedAt, issue.AcknowledgedByUserId, issue.AcknowledgedByName) = (mark.MarkAt, mark.MarkUserId, mark.MarkName);
                 }
             }
-            else if (issue.AcknowledgedAt is not null) IssueRecorder.ClearAcknowledgement(issue);
+            else if (issue.AcknowledgedAt is not null) IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }
@@ -240,7 +244,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             if (brokeAt > issue.LastSeenAt) issue.LastSeenAt = brokeAt;
             // A mark the link outlived (its health changed after the mark, even healed and broken again between two passes)
             // is stale; the nightly re-check of a code still missing changes nothing and keeps it (PriceStockMonitorService.MarkHolds).
-            if (issue.AcknowledgedAt is not null && !PriceStockMonitorService.MarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt)) IssueRecorder.ClearAcknowledgement(issue);
+            if (issue.AcknowledgedAt is not null && !PriceStockMonitorService.MarkHolds(issue.AcknowledgedAt, issue.AcknowledgedStateAt, link.HealthChangedAt)) IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now);
     }
@@ -267,7 +271,19 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         var state = healthStatus == MarketplaceVariantLinkHealth.NotFound
             ? $"{platform} bu varyantın ilanını bulamıyor."
             : $"{platform} bu varyantın kodunu reddetti; toplu fiyat-stok gönderimine katılmıyor.";
-        return string.IsNullOrWhiteSpace(reason) ? state : $"{state} {reason.Trim()}";
+        return OperationalProblemText.Turkish(reason) is { } turkish ? $"{state} {turkish}" : state;
+    }
+
+    // The offer issues (PriceInventoryOfferIssues) carry no kind from their writer: the record is named here (kind, connection,
+    // variant) so the problem list and the one count read it. Nothing else of the record changes; it opens, reopens and
+    // closes as its writer and "Sorun Yok" decide.
+    private async Task SyncOffersAsync(CancellationToken cancellationToken)
+    {
+        var prefix = PriceInventoryOfferIssues.KeyPrefix;
+        var unnamed = await db.OperationalIssues.Where(issue => issue.TenantId == tenant && issue.Kind == null && issue.DedupeKey.StartsWith(prefix)).ToListAsync(cancellationToken);
+        foreach (var issue in unnamed)
+            if (PriceInventoryOfferIssues.Parse(issue.DedupeKey) is { } parsed)
+                Describe(issue, OperationalIssueKinds.OfferUnsendable, parsed.ConnectionId, parsed.VariantId.ToString("D"));
     }
 
     private async Task SyncCursorsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
@@ -296,7 +312,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         {
             var key = OperationalIssueKeys.Sync(cursor.ConnectionId, cursor.ResourceType);
             live.Add((cursor.TenantId, key));
-            var summary = AttentionNoticePolicy.FailingMessage(cursor.ResourceType, cursor.ConsecutiveFailureCount, cursor.LastError);
+            var summary = OperationalProblemText.SyncFailing(cursor.ResourceType, cursor.ConsecutiveFailureCount, cursor.LastError);
             var at = cursor.LastErrorAt ?? now;
             if (!issues.TryGetValue((cursor.TenantId, key), out var issue))
             {
@@ -328,6 +344,13 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             if (issue.Summary != summary) issue.Summary = summary;
             if (at > issue.LastSeenAt) issue.LastSeenAt = at;
             if (cursor.ConsecutiveFailureCount != issue.OccurrenceCount) issue.OccurrenceCount = cursor.ConsecutiveFailureCount;
+            // A "Görüldü" holds while the same error class keeps failing, for a day from the mark (owner, 4 Dec 2026: "gördüm
+            // ama hep sorun var zannediyorum"). Another class undoes it at once; still failing a day after the mark, it comes
+            // back once (counts again, rings at most once a day). A success ends the record; a new break is a reopen.
+            if (issue.AcknowledgedAt is not null && issue.AcknowledgedStateAt is { } markedAt
+                && (issue.AcknowledgedStateCode is { } markedClass && OperationalProblemText.ErrorClass(cursor.LastError) is { } currentClass && currentClass != markedClass
+                    || now - markedAt >= SeenReadHolds))
+                IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now, recovered);
     }

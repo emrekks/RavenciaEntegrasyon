@@ -234,10 +234,19 @@ public sealed class OperationalIssue
     // The state the mark was made for: a missing listing's link HealthChangedAt at that moment. The mark holds while the link
     // has not changed since (PriceStockMonitorService.MarkHolds); null on a job or sync kind.
     public DateTimeOffset? AcknowledgedStateAt { get; set; }
+    // A failing read's mark (owner, 4 Dec 2026): the error class it was made for (OperationalProblemText.ErrorClass of the
+    // read's last error). With AcknowledgedStateAt as the mark's time, the mark holds while the same class keeps failing,
+    // for a day; another class undoes it at once. Null on every other kind.
+    public string? AcknowledgedStateCode { get; set; }
     // When a resolved issue opened again (a regression).
     public DateTimeOffset? ReopenedAt { get; set; }
     // The newest failed job the issue counts (job kinds only).
     public Guid? LastJobId { get; set; }
+    // Stage 5 (plan 2 Dec 2026): how many times the issue opened (1 at its first open, one more at every reopen) and the
+    // open the bell already announced (OperationalIssueAlerts). The bell rings once per issue and open: while
+    // NotifiedOpenCount < OpenCount. Rows written before stage 5 start at 1 / 1 (announced by the old job alerts).
+    public int OpenCount { get; set; } = 1;
+    public int NotifiedOpenCount { get; set; }
 }
 
 // The problem types an issue record may carry (OperationalIssue.Kind) and how each closes. Null is an older issue whose
@@ -255,6 +264,17 @@ public static class OperationalIssueKinds
     public const string ListingMissing = "LISTING_MISSING";
     // A sync cursor failing three times in a row (the bell's "Senkronizasyon Art Arda Başarısız"): closes on success.
     public const string SyncFailing = "SYNC_FAILING";
+
+    // An offer the automatic price/stock send cannot take (the price-inventory offer issues, "stock-projection-offer-invalid:"
+    // keys, written by their own writer): the issue sync only names the kind on the record; it closes by its own evidence or
+    // the owner's "Sorun Yok" (which keeps its meaning: a marked offer rings and counts again only once its values change).
+    public const string OfferUnsendable = "OFFER_UNSENDABLE";
+
+    // The orders of a connection whose marketplace invoice state the order invoice check keeps failing to read (one record per
+    // connection over the per-order read issues, which carry no kind; scan 4 Dec 2026). Written by the check alone, with its
+    // kind, connection and subject from the start; it closes by itself once no order the check still reads is unreadable.
+    // A read failure, not an invoice review: it counts.
+    public const string InvoiceReadFailing = "INVOICE_READ_FAILING";
 
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
     public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing];

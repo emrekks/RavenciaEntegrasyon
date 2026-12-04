@@ -141,6 +141,15 @@ public static partial class MarketplaceEndpoints
             var request = NumberedPageRequest.From(page, pageSize);
             return Result(await service.ListAsync(tenant.TenantId, connectionId, state, request.Page, request.PageSize, http.RequestAborted), Results.Ok);
         }).Produces<OperationalIssuesView>();
+        // Stage 4: İşlem Takibi › Sorunlar (every connection's problems) and the one count every counter reads.
+        api.MapGet("/operational-issues", async (HttpContext http, IOperationalProblemService service, string? tab, string? platform, string? kind, Guid? connectionId, int? page, int? pageSize) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var request = NumberedPageRequest.From(page, pageSize);
+            return Results.Ok(await service.ListAsync(tenant.TenantId, new OperationalProblemQuery(tab, platform, kind, connectionId, request.Page, request.PageSize), http.RequestAborted));
+        }).Produces<OperationalProblemsView>();
+        api.MapGet("/operational-issues/counts", async (HttpContext http, IOperationalProblemService service) =>
+            Tenant(http) is { } tenant ? Results.Ok(await service.CountsAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<OperationalProblemCountsView>();
         api.MapPost("/operational-issues/{issueId:guid}/acknowledge", async (Guid issueId, HttpContext http, IOperationalIssueService service) =>
         {
             if (Tenant(http) is not { } tenant) return Unauthorized(http);

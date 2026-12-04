@@ -1041,7 +1041,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.ToTable("operational_issues", "ops"); entity.HasKey(x => x.Id);
             entity.Property(x => x.Status).HasConversion<string>().HasMaxLength(24); entity.HasIndex(x => new { x.TenantId, x.DedupeKey }).IsUnique();
             entity.Property(x => x.Kind).HasMaxLength(32); entity.Property(x => x.Subject).HasMaxLength(256); entity.Property(x => x.ResolutionKind).HasMaxLength(16);
-            entity.Property(x => x.AcknowledgedByName).HasMaxLength(256);
+            entity.Property(x => x.AcknowledgedByName).HasMaxLength(256); entity.Property(x => x.AcknowledgedStateCode).HasMaxLength(128);
             // PostgreSQL's xmin as the concurrency token (no column of its own): the issue sync never overwrites an owner's
             // "Görüldü" or close saved after it read the record (OperationalIssueSync), nor the owner one the sync saved.
             entity.Property<uint>("xmin").IsRowVersion();

@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '../../shared/api/query-keys'
+import { statusExtras } from '../marketplace/integrations/PriceStockMonitorPanel'
+import { attentionSummary } from '../dashboard/IntegrationStatusPanel'
+import { connectionProblems, type ProblemCounts } from './problem-counts'
+import { PROBLEM_KINDS, problemKindName, problemSpan, problemSubject } from './problems'
+import ProblemsView, { ProblemsDialog } from './ProblemsView'
+
+const hubPoll = vi.fn()
+const hubApi = vi.fn()
+vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: (...args: unknown[]) => hubApi(...args), backgroundPollHeaders: {} }))
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+let container: HTMLDivElement
+let root: Root
+beforeEach(() => { hubPoll.mockReset(); hubApi.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
+afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
+
+async function mount(node: React.ReactNode, role: string) {
+  root = createRoot(container)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client.setQueryData(queryKeys.me(), { role })
+  await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>) })
+  for (let tick = 0; tick < 5; tick++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+}
+
+const counts: ProblemCounts = { open: 3, seen: 1, history: 4, connections: [{ connectionId: 'hb', open: 3, seen: 1 }] }
+const problem = (patch: Record<string, unknown>) => ({
+  id: 'i1', connectionId: 'hb', platformCode: 'HEPSIBURADA', connectionName: 'Hepsiburada Mağaza', kind: 'JOB_FAILED', subject: 'PRICE_INVENTORY_SYNC',
+  headline: 'İş tamamlanamadı; pazaryerinin ya da panelin yanıtı İşi Aç\'ta.', status: 'Open', firstSeenAt: '2026-12-01T12:00:00Z', lastSeenAt: '2026-12-02T12:00:00Z',
+  occurrenceCount: 4, reopenedAt: null, resolvedAt: null, resolutionKind: null, acknowledgedAt: null, acknowledgedByName: null, lastJobId: 'job-1', errorCode: 'PRICE_INVENTORY_REJECTED',
+  productId: null, productTitle: null, variantLabel: null, sku: null, linkHealth: null, canResolve: false, ...patch
+})
+const page = (items: unknown[]) => ({ items, page: 1, pageSize: 50, totalCount: items.length, counts })
+
+describe('İşlem Takibi › Sorunlar', () => {
+  it('lists every kind with its Turkish name, what it is, how often and since when, and the actions each kind allows', async () => {
+    hubPoll.mockResolvedValue(page([
+      problem({}),
+      problem({ id: 'i2', kind: 'JOB_PARTIAL', canResolve: true, errorCode: null }),
+      problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', productTitle: 'Tepsi', variantLabel: 'Mavi', sku: 'TP-1', linkHealth: 'NOT_FOUND', lastJobId: null, errorCode: null, headline: 'Hepsiburada bu varyantın ilanını bulamıyor.' }),
+      problem({ id: 'i5', kind: 'OFFER_UNSENDABLE', subject: 'v2', productId: 'p2', productTitle: 'Gömlek', lastJobId: null, errorCode: null, headline: 'Pazarama barkodu geçersiz.' }),
+      problem({ id: 'i4', kind: 'SYNC_FAILING', subject: 'ORDERS_HOT', occurrenceCount: 5, lastJobId: null, errorCode: null, headline: 'Sipariş okuma art arda 5 kez başarısız oldu.' })
+    ]))
+    hubApi.mockResolvedValue({})
+    await mount(<ProblemsView />, 'OWNER')
+    const tabs = Array.from(document.body.querySelectorAll('.md-tabs button')).map(tab => tab.textContent)
+    // The Açık tab is the one count (the same as the menu badge, the pill and the Sorun cells).
+    expect(tabs).toEqual(['Açık3', 'Görülenler1', 'Geçmiş4'])
+    const rows = Array.from(document.body.querySelectorAll<HTMLTableRowElement>('.md-tbl tbody tr'))
+    expect(rows.map(row => row.cells[1].textContent)).toEqual(['Tamamlanamayan İş', 'İnceleme Bekleyen İş', 'Bulunamayan İlan', 'Gönderilemeyen Teklif', 'Okuma Hatası'])
+    expect(rows[0].cells[0].textContent).toBe('Hepsiburada Mağaza')
+    expect(rows[0].cells[2].textContent).toContain('4 kez · 01.12.2026 tarihinden beri · PRICE_INVENTORY_REJECTED')
+    const buttons = (row: HTMLTableRowElement) => Array.from(row.querySelectorAll('.md-act button, .md-act a')).map(item => item.textContent || item.getAttribute('aria-label'))
+    expect(buttons(rows[0])).toEqual(['Görüldü Olarak İşaretle', 'İşi Aç'])
+    expect(buttons(rows[1])).toEqual(['Görüldü Olarak İşaretle', 'Çözüldü İşaretle', 'İşi Aç'])
+    expect(buttons(rows[2])).toEqual(['Görüldü Olarak İşaretle', 'Eşleştirmeyi Kaldır', 'Ürünü Aç'])
+    expect(buttons(rows[3])).toEqual(['Görüldü Olarak İşaretle', 'Sorun Yok', 'Ürünü Aç'])
+    expect(buttons(rows[4])).toEqual(['Görüldü Olarak İşaretle', 'Bağlantıya Git'])
+    await act(async () => { Array.from(rows[3].querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Sorun Yok')!.click() })
+    expect(hubApi.mock.calls[0][0]).toBe('/price-stock-monitor/hb/invalid-offers/no-problem')
+    expect(JSON.parse(hubApi.mock.calls[0][1].body)).toEqual({ variantIds: ['v2'] })
+    // "Görüldü" goes to the problem record (its jobs are marked with it on the server).
+    await act(async () => { rows[0].querySelector<HTMLButtonElement>('.jobs-ack-mark')!.click() })
+    expect(hubApi.mock.calls[1][0]).toBe('/operational-issues/i1/acknowledge')
+  })
+
+  it('hides every action button from a role the server refuses and keeps the links', async () => {
+    hubPoll.mockResolvedValue(page([problem({ kind: 'JOB_PARTIAL', canResolve: true }), problem({ id: 'i3', kind: 'LISTING_MISSING', subject: 'v1', productId: 'p1', lastJobId: null })]))
+    await mount(<ProblemsView />, 'OPERATIONS')
+    expect(document.body.querySelector('.jobs-ack-mark')).toBeNull()
+    const labels = Array.from(document.body.querySelectorAll('.md-act button, .md-act a')).map(item => item.textContent)
+    expect(labels).toEqual(['İşi Aç', 'Ürünü Aç'])
+  })
+
+  // "Diğer" (review 3 Dec 2026): the older writers' records, asked for by kind, listed with no action and never counted.
+  it('lists the older records under Diğer without actions', async () => {
+    hubPoll.mockResolvedValue(page([problem({ id: 'o1', kind: 'OTHER', subject: null, lastJobId: null, errorCode: null, headline: 'Trendyol fiyatı reddetti; stok fiyatsız gidiyor.' })]))
+    await mount(<ProblemsView />, 'OWNER')
+    const row = document.body.querySelector<HTMLTableRowElement>('.md-tbl tbody tr')!
+    expect(row.cells[1].textContent).toBe('Diğer')
+    expect(row.querySelectorAll('.md-act button, .md-act a')).toHaveLength(0)
+  })
+
+  it('opens a connection\'s window on its own numbers and reads only that connection', async () => {
+    hubPoll.mockResolvedValue(page([problem({})]))
+    await mount(<ProblemsDialog connectionId="hb" displayName="Hepsiburada Mağaza" onClose={() => undefined} />, 'OWNER')
+    expect(document.body.querySelector('.rr-m-head h2')?.textContent).toBe('Sorunlar · Hepsiburada Mağaza')
+    expect(hubPoll.mock.calls.map(call => String(call[0])).filter(path => path.startsWith('/operational-issues?'))).toEqual([expect.stringContaining('connectionId=hb')])
+    expect(Array.from(document.body.querySelectorAll('.md-tabs button')).map(tab => tab.textContent)).toEqual(['Açık3', 'Görülenler1', 'Geçmiş'])
+    // No marketplace column in a connection's window.
+    expect(document.body.querySelector('.md-tbl thead')?.textContent).toBe('TürSorunDurum')
+  })
+})
+
+// Stage 4: the same count gives every counter the same number: the Sorun cell, Sorunlu Bağlantı, the pill / menu badge.
+describe('one problem count', () => {
+  it('gives the Sorun cell, Sorunlu Bağlantı and the badge the same numbers', () => {
+    const data: ProblemCounts = { open: 6, seen: 2, history: 0, connections: [{ connectionId: 'hb', open: 5, seen: 1 }, { connectionId: 'ty', open: 0, seen: 1 }] }
+    const row = { connectionId: 'hb', invalidOffers: 0, lastSuccessfulPushAt: null, queuedJobs: 0, waitingForOrderRead: 0, masterSwitchOn: false, priceWriteEnabled: false, stockWriteEnabled: false, automaticWritesOpen: false, orderSource: 'POLLING', orderReadIntervalSeconds: null, lastNotificationAt: null } as unknown as Parameters<typeof statusExtras>[0]
+    expect(statusExtras(row, connectionProblems(data, 'hb')).problem?.text).toBe('5')
+    expect(statusExtras({ ...row, connectionId: 'ty' }, connectionProblems(data, 'ty')).problem?.text).toBe('1 görüldü')
+    // The pill and Sorunlu Bağlantı (review 3 Dec 2026): unseen problems plus the stores the matrix marks without a problem
+    // of their own, nothing counted twice; "Her şey yolunda" only when both are zero.
+    const health = (id: string, attention: boolean, signals: { auth?: unknown; webhook?: 'bad' | 'ok' } = {}) => ({ row: { connectionId: id, displayName: id.toUpperCase() }, attention, auth: signals.auth ?? null, webhook: { tone: signals.webhook ?? 'ok' } }) as unknown as Parameters<typeof attentionSummary>[0][number]
+    expect(attentionSummary([health('hb', true), health('ty', false), health('n11', true)], data)).toEqual({ topics: 7, stores: 2, names: ['HB', 'N11'] })
+    expect(attentionSummary([health('ty', false)], { open: 0, seen: 0, history: 0, connections: [] })).toEqual({ topics: 0, stores: 0, names: [] })
+    expect(attentionSummary([health('ty', true)], { open: 0, seen: 0, history: 0, connections: [] })).toMatchObject({ topics: 1, stores: 1 })
+    expect(attentionSummary([], undefined)).toBeNull()
+    // A store whose problems were all seen: a late or failing flow is that seen problem (no topic); its webhook signal still is.
+    const allSeen: ProblemCounts = { open: 0, seen: 2, history: 0, connections: [{ connectionId: 'ty', open: 0, seen: 2 }] }
+    expect(attentionSummary([health('ty', true)], allSeen)).toMatchObject({ topics: 0, stores: 0 })
+    expect(attentionSummary([health('ty', true, { webhook: 'bad' })], allSeen)).toMatchObject({ topics: 1, stores: 1 })
+    expect(connectionProblems(undefined, 'hb')).toBeNull()
+    expect(connectionProblems(data, 'other')).toEqual({ open: 0, seen: 0 })
+  })
+
+  it('names what a problem is about and since when', () => {
+    expect(problemSubject({ kind: 'LISTING_MISSING', subject: 'v', productTitle: 'Tepsi', variantLabel: 'Mavi', sku: 'TP-1' })).toBe('Tepsi · Mavi · TP-1')
+    expect(problemSubject({ kind: 'SYNC_FAILING', subject: 'RETURNS', productTitle: null, variantLabel: null, sku: null })).toBe('İade Okuma')
+    expect(problemSpan({ kind: 'SYNC_FAILING', occurrenceCount: 3, firstSeenAt: '2026-11-30T09:00:00Z', reopenedAt: '2026-12-02T09:00:00Z' })).toBe('art arda 3 kez · 02.12.2026 tarihinden beri')
+    expect(problemSpan({ kind: 'LISTING_MISSING', occurrenceCount: 1, firstSeenAt: '2026-12-01T09:00:00Z', reopenedAt: null })).toBe('01.12.2026 tarihinden beri')
+    // The invoice check's unreadable orders: one counted record per store, with a Turkish name (no raw code).
+    expect(problemSubject({ kind: 'INVOICE_READ_FAILING', subject: 'ORDER_INVOICE_RECONCILIATION', productTitle: null, variantLabel: null, sku: null })).toBe('Sipariş Fatura Kontrolü')
+    expect(problemKindName('INVOICE_READ_FAILING')).toBe('Okunamayan Fatura Durumu')
+    expect(PROBLEM_KINDS).toContain('INVOICE_READ_FAILING')
+  })
+})

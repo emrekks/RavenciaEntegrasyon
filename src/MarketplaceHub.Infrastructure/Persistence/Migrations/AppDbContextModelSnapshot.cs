@@ -5301,6 +5301,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("AcknowledgedStateAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("AcknowledgedStateCode")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("text");
@@ -5325,7 +5329,13 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("NotifiedOpenCount")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OccurrenceCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("OpenCount")
                         .HasColumnType("integer");
 
                     b.Property<DateTimeOffset?>("ReopenedAt")

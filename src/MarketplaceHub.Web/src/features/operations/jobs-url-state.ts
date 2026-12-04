@@ -78,12 +78,12 @@ export function writeJobsViewState(current: URLSearchParams, patch: Partial<Jobs
 const logsTabParam = 'sekme'
 const logsTabSlug = 'loglar'
 
-// The main tabs of İşlem Takibi: the job list (no ?sekme), Loglar (?sekme=loglar), API Sağlık
+// The main tabs of İşlem Takibi: the job list (no ?sekme), Loglar (?sekme=loglar), Sorunlar (?sekme=sorunlar), API Sağlık
 // (?sekme=api-saglik, the price/stock sending health per connection), Kuyruk ve Kota (?sekme=kuyruk-kota), Bildirimler
 // (?sekme=bildirimler, the notification center) and Pazaryeri Karşılaştırması (?sekme=pazaryeri-karsilastirma, the owner's manual comparisons).
 // An unknown value opens the job list.
-export type JobsMainTab = 'jobs' | 'logs' | 'health' | 'queue' | 'notifications' | 'comparison'
-const mainTabSlugs: Record<Exclude<JobsMainTab, 'jobs'>, string> = { logs: logsTabSlug, health: 'api-saglik', queue: 'kuyruk-kota', notifications: 'bildirimler', comparison: 'pazaryeri-karsilastirma' }
+export type JobsMainTab = 'jobs' | 'logs' | 'problems' | 'health' | 'queue' | 'notifications' | 'comparison'
+const mainTabSlugs: Record<Exclude<JobsMainTab, 'jobs'>, string> = { logs: logsTabSlug, problems: 'sorunlar', health: 'api-saglik', queue: 'kuyruk-kota', notifications: 'bildirimler', comparison: 'pazaryeri-karsilastirma' }
 
 export function jobsMainTab(params: URLSearchParams): JobsMainTab {
   const slug = params.get(logsTabParam)

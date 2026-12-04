@@ -106,6 +106,7 @@ export const queryKeys = {
   n11ShipmentTemplates: queryRoot('n11-shipment-templates', []),
   notificationCenter: queryRoot('notification-center', []),
   offsiteBackup: queryRoot('offsite-backup', []),
+  operationalIssues: queryRoot('operational-issues', []),
   orderLabelDetail: queryRoot('order-label-detail', []),
   orderLabelDetails: queryRoot('order-label-details', []),
   panelFactoryReset: queryRoot('panel-factory-reset', []),

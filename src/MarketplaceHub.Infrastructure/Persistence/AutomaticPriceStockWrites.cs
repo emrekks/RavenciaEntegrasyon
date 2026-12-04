@@ -30,6 +30,33 @@ internal static class PriceInventoryOfferIssues
             : null;
     }
 
+    // The one writer of an offer issue (review 3 Dec 2026): every path that leaves an offer out (the automatic send, the full
+    // reconcile, PTT AVM's draft hold) records it here. One the owner marked "Sorun Yok" on the values refused now stays resolved
+    // and is only seen again (OfferIssueNoProblem), so a nightly pass never reopens it or rings for it. The record carries its
+    // problem kind, connection and variant from the start (OFFER_UNSENDABLE), so the issue sync never has to write it.
+    public static async Task RecordAsync(AppDbContext db, IssueRecorder recorder, Guid tenantId, Guid connectionId, Guid variantId, string code, string summary, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var key = Key(connectionId, variantId);
+        var issue = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key)
+            ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
+        if (issue is not null && await OfferIssueNoProblem.StillMarkedAsync(db, issue, connectionId, variantId, code, cancellationToken))
+        {
+            issue.LastSeenAt = now;
+            Name(issue, connectionId, variantId);
+            return;
+        }
+        await recorder.RecordAsync(tenantId, key, code, summary, now, cancellationToken);
+        Name(db.OperationalIssues.Local.First(x => x.TenantId == tenantId && x.DedupeKey == key), connectionId, variantId);
+    }
+
+    // The problem kind, connection and variant where the record has none yet.
+    public static void Name(OperationalIssue issue, Guid connectionId, Guid variantId)
+    {
+        issue.Kind ??= OperationalIssueKinds.OfferUnsendable;
+        issue.ConnectionId ??= connectionId;
+        issue.Subject ??= variantId.ToString("D");
+    }
+
     // The variant of a key written by Key(); null for a key that does not end in one.
     public static Guid? VariantOf(string dedupeKey) =>
         Guid.TryParseExact(dedupeKey[(dedupeKey.LastIndexOf(':') + 1)..], "N", out var variantId) ? variantId : null;

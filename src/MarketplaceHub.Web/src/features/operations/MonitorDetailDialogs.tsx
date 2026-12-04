@@ -1,22 +1,19 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../shared/api'
 import type { ApiAnswer } from '../../shared/api/api-answer'
 import { queryKeys } from '../../shared/api/query-keys'
 import { formatDateTime } from '../../shared/format-date'
 import { PanelSelect } from '../../shared/PanelSelect'
-import { RrLoading, RrModal } from '../../shared/ui/rr-components'
+import { RrModal } from '../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../elevated-role'
 import { jobTitle } from './job-presentation'
 import { Body, ErrorCell, Identity, OpenJob, PAGE_SIZE, PagedFoot, Product, money, openProduct, qs, useClampPage, useDebounced } from './monitor-detail-parts'
 import './monitor-detail.css'
-// The failed-push and lost-link tabs (with "Görüldü", "Eşleştirmeyi Kaldır" and its undo) load when one opens.
-const FailedPushesTab = lazy(() => import('./MonitorProblemTabs').then(module => ({ default: module.FailedPushesTab })))
-const LostLinksTab = lazy(() => import('./MonitorProblemTabs').then(module => ({ default: module.LostLinksTab })))
 
-// Read-only detail lists behind the cells of API Sağlık: the Sorun cell of Entegrasyon Durumu (offers not sent, failed and
-// review-waiting pushes, listings the marketplace lost) and the Hata Oranı / Hız Sınırı cells of API Sağlığı (the attempts
-// behind the numbers). Nothing here sends or retries anything; every figure comes from the stored data the cell counts.
+// Detail lists behind API Sağlık: the offers the automatic send cannot take, with their bulk "Sorun Yok" (opened from the
+// Sorun cell's window; every other problem is listed in ProblemsView), and the Hata Oranı / Hız Sınırı cells of API Sağlığı
+// (the attempts behind the numbers). Nothing here sends or retries anything; every figure comes from the stored data the cell counts.
 
 type InvalidOffers = ApiAnswer<'getPriceStockMonitorByConnectionIdInvalidOffers'>
 type NoProblem = ApiAnswer<'postPriceStockMonitorByConnectionIdInvalidOffersNoProblem'>
@@ -83,38 +80,10 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
 }
 
 
-/** The Sorun cell's counts: the unseen ones (the cell's number) and, apart, the open ones marked "Görüldü". */
-export type ProblemCounts = { invalidOffers: number; failedPushes: number; manualReview: number; notFoundLinks: number; rejectedLinks: number; seenFailedPushes?: number; seenManualReview?: number; seenLinks?: number; unlinkedLinks?: number }
-export const problemTotal = (counts: ProblemCounts) => counts.invalidOffers + counts.failedPushes + counts.manualReview + counts.notFoundLinks + counts.rejectedLinks
-
-// The Sorun cell's window: the title count is the cell's number; a tab per kind of problem, each with its own count.
-export function PriceStockProblemDialog({ connectionId, displayName, counts, onClose, onOpenJob }: { connectionId: string; displayName: string; counts: ProblemCounts; onClose: () => void; onOpenJob?: (jobId: string) => void }) {
-  // A job opened from here opens over this window, which stays as it is underneath (page, search and scroll kept).
-  const openJob = onOpenJob
-  // A tab per kind with open problems, seen ones included (they are listed under Görülenler); its number is the unseen ones.
-  const tabs = [
-    { id: 'invalid', label: 'Gönderilemeyen Teklif', count: counts.invalidOffers, seen: 0 },
-    { id: 'failed', label: 'Başarısız Gönderim', count: counts.failedPushes, seen: counts.seenFailedPushes ?? 0 },
-    { id: 'review', label: 'İnceleme Bekleyen', count: counts.manualReview, seen: counts.seenManualReview ?? 0 },
-    // Removed links are no problem: they keep the tab only while there is something to undo from it.
-    { id: 'lost', label: 'Kayıp Bağlantı', count: counts.notFoundLinks + counts.rejectedLinks, seen: (counts.seenLinks ?? 0) + (counts.unlinkedLinks ?? 0) }
-  ].filter(tab => tab.count + tab.seen > 0)
-  const [active, setActive] = useState(tabs[0]?.id ?? 'invalid')
-  const current = tabs.find(tab => tab.id === active) ?? tabs[0]
-  const total = problemTotal(counts)
-  const seen = (counts.seenFailedPushes ?? 0) + (counts.seenManualReview ?? 0) + (counts.seenLinks ?? 0)
-  const title = `${tabs.length === 1 && current ? current.label.replace('Teklif', 'Teklifler') : 'Sorunlar'} · ${displayName} (${total.toLocaleString('tr-TR')}${seen ? ` · ${seen.toLocaleString('tr-TR')} görüldü` : ''})`
-  return <RrModal crumb="API Sağlık" title={title} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
-    {tabs.length > 1 && <div className="md-tabs" role="tablist" aria-label="Sorun türü">{tabs.map(tab => <button key={tab.id} type="button" role="tab" aria-selected={tab.id === current?.id} className={tab.id === current?.id ? 'md-on' : undefined} title={tab.seen ? `${tab.seen.toLocaleString('tr-TR')} görüldü` : undefined} onClick={() => setActive(tab.id)}>{tab.label}<span className="rr-num">{tab.count.toLocaleString('tr-TR')}</span></button>)}</div>}
-    {/* The Kayıp Bağlantı tab carries no explanation paragraph: its buttons' titles and confirmations say what they do. */}
-    {current?.id !== 'lost' && <p className="rr-lead md-lead">Buradan pazaryerine bir şey gönderilmez veya yeniden denenmez. Göz simgesi (Görüldü) sorunu kapatmaz, yalnız sayaçlardan çıkarır; koşul düzelince sorun kendiliğinden kapanır, yeniden olursa yeniden sayılır.{current?.id === 'invalid' ? ' "Sorun Yok" yalnız satırı gizler; teklifin değerleri değişip yine gönderilemezse satır geri gelir.' : ''}</p>}
-
-    {current?.id === 'invalid' && <InvalidOffersTab key="invalid" connectionId={connectionId} />}
-    <Suspense fallback={<RrLoading />}>
-    {current?.id === 'failed' && <FailedPushesTab key="failed" connectionId={connectionId} kind="failed" onOpenJob={openJob} />}
-    {current?.id === 'review' && <FailedPushesTab key="review" connectionId={connectionId} kind="manual-review" onOpenJob={openJob} />}
-    {current?.id === 'lost' && <LostLinksTab key="lost" connectionId={connectionId} unlinkedCount={counts.unlinkedLinks ?? 0} />}
-    </Suspense>
+// The offers the automatic send cannot take, with their prices and the bulk "Sorun Yok" (the Sorunlar window's link to them).
+export function PriceStockProblemDialog({ connectionId, displayName, invalidOffers, onClose }: { connectionId: string; displayName: string; invalidOffers: number; onClose: () => void }) {
+  return <RrModal crumb="API Sağlık" title={`Gönderilemeyen Teklifler · ${displayName} (${invalidOffers.toLocaleString('tr-TR')})`} size="xl" modalClass="md-modal" onClose={onClose} foot={<button type="button" className="rr-btn" onClick={onClose}>Kapat</button>}>
+    <InvalidOffersTab connectionId={connectionId} />
   </RrModal>
 }
 

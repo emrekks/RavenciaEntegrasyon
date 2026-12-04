@@ -42,18 +42,8 @@ internal sealed partial class PriceStockService(
 
     // An offer the automatic send leaves out (PriceInventoryOfferIssues). One the owner marked "Sorun Yok" on the values the
     // send refuses now stays resolved and is only seen again, so the retention keeps the mark (OfferIssueNoProblem).
-    private async Task RecordOfferIssue(Guid tenantId, Guid connectionId, Guid variantId, string code, string summary, CancellationToken cancellationToken)
-    {
-        var key = PriceInventoryOfferIssues.Key(connectionId, variantId);
-        var issue = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key)
-            ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
-        if (issue is not null && await OfferIssueNoProblem.StillMarkedAsync(db, issue, connectionId, variantId, code, cancellationToken))
-        {
-            issue.LastSeenAt = timeProvider.GetUtcNow();
-            return;
-        }
-        await RecordIssue(tenantId, key, code, summary, cancellationToken);
-    }
+    private Task RecordOfferIssue(Guid tenantId, Guid connectionId, Guid variantId, string code, string summary, CancellationToken cancellationToken) =>
+        PriceInventoryOfferIssues.RecordAsync(db, issues, tenantId, connectionId, variantId, code, summary, timeProvider.GetUtcNow(), cancellationToken);
 
     private AdapterContext Context(Guid tenantId, Guid connectionId, string correlationId, string idempotency) => new(tenantId, connectionId, correlationId, idempotency, timeProvider.GetUtcNow().AddMinutes(2));
 

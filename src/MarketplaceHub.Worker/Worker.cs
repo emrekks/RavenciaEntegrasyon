@@ -1389,6 +1389,10 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             var result = await sync.RunAsync(token);
             if (result.Opened + result.Reopened + result.Resolved > 0)
                 logger.LogInformation("Issue sync: {Opened} opened, {Reopened} reopened, {Resolved} resolved", result.Opened, result.Reopened, result.Resolved);
+            // Stage 5: the bell for the problems no job alert covers (failing reads, lost listings, unsendable offers): once
+            // per problem and open (OperationalIssueAlerts). Failed jobs keep ringing through the job alerts.
+            var raised = await OperationalIssueAlerts.RaiseAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), DateTimeOffset.UtcNow, token);
+            if (raised > 0) logger.LogInformation("Issue alerts: {Raised} bell notification(s) raised", raised);
         }, exception => logger.LogError(exception, "Issue sync pass failed"), stoppingToken, "issue-sync");
 
     // KATALOG-6: half an hour after start and then daily, every card is linked to its model again (a link that failed after

@@ -444,7 +444,7 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         view = await service.GetAsync(tenantId, CancellationToken.None);
         Assert.True(view.AuthorizationInvalid);
         Assert.Null(view.NextRunAt);
-        var notices = await new AttentionNoticeService(db, clock).ListAsync(tenantId, CancellationToken.None);
+        var notices = await new AttentionNoticeService(db).ListAsync(tenantId, CancellationToken.None);
         Assert.Contains(notices, notice => notice.Code == AttentionNoticePolicy.OffsiteBackupFailingCode);
         Assert.Equal("GOOGLE_AUTH_INVALID", (await service.RequestRunAsync(tenantId, owner, "t", CancellationToken.None))?.Code);
 
@@ -455,7 +455,7 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
         Assert.Equal(2, sender.Messages.Count);
         Assert.Contains("yeniden çalışıyor", sender.Messages[1], StringComparison.Ordinal);
-        Assert.DoesNotContain(await new AttentionNoticeService(db, clock).ListAsync(tenantId, CancellationToken.None), notice => notice.Code == AttentionNoticePolicy.OffsiteBackupFailingCode);
+        Assert.DoesNotContain(await new AttentionNoticeService(db).ListAsync(tenantId, CancellationToken.None), notice => notice.Code == AttentionNoticePolicy.OffsiteBackupFailingCode);
         Assert.True(await db.PanelNotifications.AnyAsync(x => x.TenantId == tenantId && x.UserId == null && x.ClientKey.StartsWith("offsite-backup:recovered:")));
     }
 

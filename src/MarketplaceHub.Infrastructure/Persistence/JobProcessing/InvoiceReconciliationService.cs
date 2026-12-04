@@ -394,7 +394,7 @@ internal sealed partial class InvoiceReconciliationService(
         var newlyFailed = false;
         if (!cancellationToken.IsCancellationRequested)
         {
-            newlyFailed = await NoteUnreadableOrdersAsync(tenantId, connectionId, platformCode, isTrendyol, now, unreadableBefore, cancellationToken);
+            newlyFailed = await NoteUnreadableOrdersAsync(tenantId, connectionId, isTrendyol, now, unreadableBefore, cancellationToken);
             await SaveOrderInvoiceCheckpointAsync(isTrendyol, cancellationToken, keptCursors);
         }
 
@@ -420,11 +420,11 @@ internal sealed partial class InvoiceReconciliationService(
     // (UnreadableIssueKey): opened or counted again (OccurrenceCount, LastSeenAt) while any is open, closed by itself once none
     // is. Only the summary is a problem record (UnreadableIssueKind; the per-order issues carry no kind), so a counter counts
     // the set once. An order the check no longer reads (cancelled, out of its window, settled) leaves the set and its issue is
-    // resolved. The bell rings only when an order joins the set, and once per set. A run with single failed orders succeeds
+    // resolved. The bell (OperationalIssueAlerts) rings when it opens and when an order joins it. A run with single failed orders succeeds
     // (the check works); a run in which every order read failed and some newly fails is a failure (TotalFailure).
     internal static string UnreadableIssueKey(Guid connectionId) => $"order-invoice-reconciliation-unreadable:{connectionId:N}";
 
-    internal const string UnreadableIssueKind = "INVOICE_READ_FAILING";
+    internal const string UnreadableIssueKind = OperationalIssueKinds.InvoiceReadFailing;
 
     // The open issues of orders whose invoice state could not be read and that the check still reads: the per-order read
     // issues of this check (HB, Shopify: order-invoice-reconciliation:{connection}:{order}; Trendyol:
@@ -482,7 +482,7 @@ internal sealed partial class InvoiceReconciliationService(
     }
 
     // Says whether orders newly failed (an order joined the set).
-    private async Task<bool> NoteUnreadableOrdersAsync(Guid tenantId, Guid connectionId, string? platformCode, bool isTrendyol, DateTimeOffset now, IReadOnlySet<string> before, CancellationToken cancellationToken)
+    private async Task<bool> NoteUnreadableOrdersAsync(Guid tenantId, Guid connectionId, bool isTrendyol, DateTimeOffset now, IReadOnlySet<string> before, CancellationToken cancellationToken)
     {
         var after = await UnreadableOrderKeysAsync(tenantId, connectionId, isTrendyol, now, retire: true, cancellationToken);
         var key = UnreadableIssueKey(connectionId);
@@ -491,6 +491,9 @@ internal sealed partial class InvoiceReconciliationService(
             await ResolveIssue(tenantId, key, cancellationToken);
             return false;
         }
+        var existing = db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key)
+            ?? await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.DedupeKey == key, cancellationToken);
+        var wasOpen = existing is not null && existing.Status != IssueStatus.Resolved;
         await RecordIssue(tenantId, key, InvoiceCheckRun.PartialFailureCode,
             $"{after.Count:N0} siparişin pazaryeri fatura durumu okunamıyor; panel her kontrolde yeniden dener, okuma düzelince bu kayıt kendiliğinden kapanır. Ayrıntı siparişlerin kendi sorun kayıtlarında.", cancellationToken);
         if (db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key) is { } issue)
@@ -499,41 +502,12 @@ internal sealed partial class InvoiceReconciliationService(
             issue.Kind ??= UnreadableIssueKind;
             issue.Subject ??= MarketplaceJobTypes.OrderInvoiceReconciliation;
         }
-        var joined = after.Except(before).ToList();
-        if (joined.Count > 0) await RingUnreadableOrdersAsync(tenantId, connectionId, platformCode, after, joined.Count, cancellationToken);
-        return joined.Count > 0;
-    }
-
-    // One bell notice for the orders that joined the set (the job alerts' list carries it: a "job-alert:" key). Its key is the
-    // set's content (the marketplace numbers of its orders and packages), so the same set never rings twice.
-    private async Task RingUnreadableOrdersAsync(Guid tenantId, Guid connectionId, string? platformCode, IReadOnlySet<string> set, int joined, CancellationToken cancellationToken)
-    {
-        var orderPrefix = $"order-invoice-reconciliation:{connectionId}:";
-        var packagePrefix = $"trendyol-invoice-package-read:{connectionId}:";
-        var packageIds = set.Where(key => key.StartsWith(packagePrefix, StringComparison.Ordinal)).Select(key => Guid.Parse(key[packagePrefix.Length..])).ToArray();
-        var packageNumbers = packageIds.Length == 0 ? [] : await db.ShipmentPackages.AsNoTracking()
-            .Where(package => package.TenantId == tenantId && packageIds.Contains(package.Id)).Select(package => package.ExternalPackageId).ToListAsync(cancellationToken);
-        var content = set.Where(key => key.StartsWith(orderPrefix, StringComparison.Ordinal)).Select(key => "o:" + key[orderPrefix.Length..])
-            .Concat(packageNumbers.Select(number => "p:" + number)).Order(StringComparer.Ordinal);
-        var digest = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(string.Join('\n', content))))[..16];
-        var now = timeProvider.GetUtcNow();
-        var day = now.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-        var clientKey = $"{JobFailureAlertPolicy.KeyPrefix}{day}:invoice-unreadable:{connectionId:D}:{digest}";
-        // The same set rang before (another day): no second notice while it stays the same.
-        if (await db.PanelNotifications.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ClientKey.EndsWith($":invoice-unreadable:{connectionId:D}:{digest}"), cancellationToken)) return;
-        var platform = (platformCode ?? "").ToUpperInvariant();
-        var storeName = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.DisplayName).FirstOrDefaultAsync(cancellationToken);
-        storeName = string.IsNullOrWhiteSpace(storeName) ? null : storeName.Trim()[..Math.Min(160, storeName.Trim().Length)];
-        var store = storeName ?? (platform.Length == 0 ? "Pazaryeri" : AttentionNoticePolicy.PlatformName(platform));
-        var message = $"{store}: {joined:N0} siparişin fatura durumu pazaryerinden okunamadı (toplam {set.Count:N0}). Panel her kontrolde yeniden dener; okuma düzelince kayıt kendiliğinden kapanır.";
-        var payload = JsonSerializer.Serialize(new { operation = "Fatura kontrolü", code = InvoiceCheckRun.PartialFailureCode, connectionId = connectionId.ToString("D") });
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
-                "Href", "ActionLabel", "PlatformCode", "StoreName", "Count", "Payload", "CreatedAt", "UpdatedAt", "ReadAt", "DismissedAt")
-            VALUES ({Guid.CreateVersion7()}, {tenantId}, NULL, {clientKey}, {PanelNotificationSeverities.Warning}, {JobFailureAlertPolicy.Category}, {"Fatura Durumu Okunamadı"}, {message},
-                {"/invoices"}, {"Faturalara Git"}, {platform}, {storeName}, {joined}, {payload}, {now}, {now}, NULL, NULL)
-            ON CONFLICT ("TenantId", "ClientKey") DO NOTHING
-            """, cancellationToken);
+        // An order joining an open set is a new failure: it counts as an open (the bell rings again, an owner's "Görüldü"
+        // goes), as OperationalIssueAlerts reads it. A first open or a reopen counts by itself (IssueRecorder).
+        var joined = after.Except(before).Any();
+        if (joined && wasOpen && db.OperationalIssues.Local.FirstOrDefault(x => x.TenantId == tenantId && x.DedupeKey == key) is { } open)
+            IssueRecorder.SeenUndoneByNewFailure(open);
+        return joined;
     }
 
     private IQueryable<Order> DueInvoiceReconciliationOrders(Guid tenantId, Guid connectionId, DateTimeOffset now)
