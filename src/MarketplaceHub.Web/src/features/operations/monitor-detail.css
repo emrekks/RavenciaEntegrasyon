@@ -107,6 +107,32 @@
 :is(.rr-layer.rr-layer, .pb-page) .pb-what b { font-weight: 600; }
 :is(.rr-layer.rr-layer, .pb-page) .pb-what small { color: var(--rr-muted); font-size: 12px; }
 .pb-page > .rr-panel { padding: 16px; }
+/* Sorunlar rows (owner, 4 Dec 2026: "sıkışma var"): the actions sit on one centred line 8 px apart as 36 px controls (the eye a
+   square one), like the product list's row actions, and the Sorun column takes the width that is left. The five columns and
+   those actions need about 1400 px: below that (down to the phone cards) each row is a wrapped line of its cells with the
+   actions on a line of their own, at the right. */
+:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.pb-cell-what { width: 100%; }
+:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act > * { margin: 0; vertical-align: middle; }
+:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act > * + * { margin-left: 8px; }
+:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act .rr-btn.rr-link { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 36px; min-height: 0; padding: 0 12px; border: 1px solid var(--rr-line-strong); border-radius: 7px; }
+:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act :is(.jobs-ack-mark, .jobs-ack-chip) { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 7px; }
+:is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act :is(.jobs-ack-mark, .jobs-ack-chip) > svg { width: 16px; height: 16px; }
+@media (min-width: 761px) and (max-width: 1399px) {
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl thead { display: none; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px; border-top: 1px solid var(--rr-line); }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl tbody tr:first-child { border-top: 0; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td { padding: 0; border: 0; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.pb-cell-what { flex: 1 1 260px; width: auto; min-width: 0; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.pb-cell-store { flex: 0 0 150px; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl .pb-store { white-space: normal; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.pb-cell-kind { flex: 0 0 160px; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.pb-cell-state { flex: 0 0 120px; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act { flex: 0 0 100%; }
+}
+@media (min-width: 761px) and (max-width: 1079px) {
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.pb-cell-what { order: 1; flex-basis: 100%; }
+  :is(.rr-layer.rr-layer, .pb-page) .pb-tbl td.md-act { order: 2; }
+}
 @media (max-width: 760px) {
   :is(.rr-layer.rr-layer, .pb-page) .pb-links { margin-left: 0; }
 }

@@ -106,10 +106,10 @@ function ProblemRow({ problem, showStore, canAct, pending, onOpenJob, onAck, onR
   const job = problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL'
   const listing = problem.kind === 'LISTING_MISSING'
   return <tr className={problem.acknowledgedAt && open ? 'md-seen' : undefined}>
-    {showStore && <td><span className="pb-store"><RrLogo code={problem.platformCode} /><span>{problem.connectionName ?? (problem.platformCode ? platformDisplayName(problem.platformCode) : 'Panel')}</span></span></td>}
-    <td className="md-nowrap">{problemKindName(problem.kind)}</td>
-    <td><span className="md-err pb-what"><b>{problemSubject(problem)}</b><span>{problem.headline}</span><small>{problemSpan(problem)}{problem.errorCode ? ` · ${problem.errorCode}` : ''}</small></span></td>
-    <td className="md-nowrap"><StatusBadge tone={state.tone} title={state.label === 'Görüldü' ? seenTitle(problem) : undefined}>{state.label}</StatusBadge></td>
+    {showStore && <td className="pb-cell-store"><span className="pb-store"><RrLogo code={problem.platformCode} /><span>{problem.connectionName ?? (problem.platformCode ? platformDisplayName(problem.platformCode) : 'Panel')}</span></span></td>}
+    <td className="md-nowrap pb-cell-kind">{problemKindName(problem.kind)}</td>
+    <td className="pb-cell-what"><span className="md-err pb-what"><b>{problemSubject(problem)}</b><span>{problem.headline}</span><small>{problemSpan(problem)}{problem.errorCode ? ` · ${problem.errorCode}` : ''}</small></span></td>
+    <td className="md-nowrap pb-cell-state"><StatusBadge tone={state.tone} title={state.label === 'Görüldü' ? seenTitle(problem) : undefined}>{state.label}</StatusBadge></td>
     <td className="md-act">
       {open && <JobAckControl allowed={canAct} pending={pending} unseen={problem.acknowledgedAt ? [] : [problem.id]} seen={problem.acknowledgedAt ? [problem.id] : []} seenTitle={seenTitle(problem)} onMark={() => onAck(false)} onClear={() => onAck(true)} />}
       {open && canAct && problem.canResolve && <button type="button" className="rr-btn rr-link" disabled={pending} onClick={onResolve}>Çözüldü İşaretle</button>}
