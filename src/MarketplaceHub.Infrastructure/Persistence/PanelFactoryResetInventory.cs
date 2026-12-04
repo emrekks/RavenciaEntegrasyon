@@ -106,6 +106,7 @@ public static class PanelFactoryResetInventory
         // sales
         D("sales.order_financial_allocations", Orders), D("sales.order_lines", Orders), D("sales.order_status_history", Orders), D("sales.orders", Orders),
         D("sales.order_quarantine", Orders, "okunamayan sipariş kayıtları (yalnız pazaryeri sipariş numarası)"),
+        D("sales.return_quarantine", Orders, "okunamayan iade kayıtları (yalnız pazaryeri talep numarası)"),
         D("sales.package_line_allocations", Orders), D("sales.shipment_document_attempts", Orders), D("sales.shipment_documents", Orders), D("sales.shipment_packages", Orders),
         D("sales.return_claims", Orders), D("sales.return_decisions", Orders), D("sales.return_evidence", Orders), D("sales.return_lines", Orders), D("sales.return_stock_dispositions", Orders),
         D("sales.marketplace_invoice_reference_history", Orders), D("sales.manual_resends", Orders),

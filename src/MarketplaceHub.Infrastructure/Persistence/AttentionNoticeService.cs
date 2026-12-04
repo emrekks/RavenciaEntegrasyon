@@ -5,16 +5,15 @@ using Microsoft.EntityFrameworkCore;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// The notification center's background notices (AttentionNoticeView), read from the state itself on every call: a read
-// failing run after run (its sync cursor), and product cards whose approval check ran out of time. Nothing is written;
+// The notification center's background notices (AttentionNoticeView), read from the state itself on every call:
+// product cards whose approval check ran out of time and a stopped Google Drive copy. Nothing is written;
 // a notice disappears as soon as its cause does.
-public sealed class AttentionNoticeService(AppDbContext db, TimeProvider timeProvider) : IAttentionNoticeService
+public sealed class AttentionNoticeService(AppDbContext db) : IAttentionNoticeService
 {
     private const int MaxItemsPerNotice = 50;
 
     public async Task<IReadOnlyList<AttentionNoticeView>> ListAsync(Guid tenantId, CancellationToken cancellationToken)
     {
-        var now = timeProvider.GetUtcNow();
         var connections = await db.PlatformConnections.AsNoTracking()
             .Where(x => x.TenantId == tenantId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"))
             .Select(x => new { x.Id, x.PlatformCode, x.DisplayName })
@@ -24,41 +23,8 @@ public sealed class AttentionNoticeService(AppDbContext db, TimeProvider timePro
         var connectionIds = connections.Select(x => x.Id).ToArray();
         var notices = new List<AttentionNoticeView>();
 
-        var threshold = AttentionNoticePolicy.ConsecutiveFailureThreshold;
-        var failing = await db.SyncCursors.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId) && x.ConsecutiveFailureCount >= threshold)
-            .Select(x => new { x.ConnectionId, x.ResourceType, x.ConsecutiveFailureCount, x.LastErrorAt, x.LastError, x.LastAttemptAt, x.LastSuccessAt })
-            .ToListAsync(cancellationToken);
-        foreach (var cursor in failing
-                     .Where(x => AttentionNoticePolicy.IsReadResource(x.ResourceType)
-                         && AttentionNoticePolicy.IsFailing(x.ConsecutiveFailureCount, x.LastErrorAt, now)
-                         && !AttentionNoticePolicy.CoveredByOwnNotice(x.ResourceType, x.LastError)
-                         // A streak counted from a marketplace's refusals of specific variants before 2 Dec 2026 is no
-                         // failing sync (MarketplaceRejectionPolicy); the next run ends it.
-                         && !MarketplaceRejectionPolicy.IsItemRejection(x.LastError))
-                     .OrderBy(x => x.ConnectionId).ThenBy(x => x.ResourceType, StringComparer.Ordinal))
-        {
-            // Every failed job of the streak marked as seen in İşlem Takibi: no notice (a new failure raises it again).
-            if (await JobAcknowledgements.StreakSeenAsync(db, tenantId, cursor.ConnectionId, cursor.LastError, cursor.LastSuccessAt, cancellationToken)) continue;
-            var connection = byId[cursor.ConnectionId];
-            notices.Add(new AttentionNoticeView(
-                $"sync-cursor:{cursor.ConnectionId:N}:{cursor.ResourceType}",
-                // One streak is one notice: it is updated in place while it lasts; a new streak after a success is new.
-                FailingRevision(cursor.LastSuccessAt),
-                AttentionNoticePolicy.SyncCursorFailingCode,
-                AttentionNoticePolicy.FailingTitle,
-                AttentionNoticePolicy.FailingMessage(cursor.ResourceType, cursor.ConsecutiveFailureCount, cursor.LastError),
-                cursor.ConnectionId,
-                connection.PlatformCode,
-                connection.DisplayName,
-                cursor.ResourceType,
-                cursor.ConsecutiveFailureCount,
-                cursor.LastAttemptAt ?? cursor.LastErrorAt,
-                cursor.LastSuccessAt,
-                cursor.LastError,
-                []));
-        }
-
+        // A read failing run after run is a problem record now (SYNC_FAILING, plan 2 Dec 2026 stage 5): it rings once through the
+        // issue alerts (OperationalIssueAlerts) and is listed in İşlem Takibi › Sorunlar, so it is no longer a notice here.
         var expired = await db.ChannelListingProfiles.AsNoTracking()
             .Where(x => x.TenantId == tenantId && connectionIds.Contains(x.ConnectionId)
                 && x.ActualStatus == "MANUAL_REVIEW" && x.LastRejectionCode == AttentionNoticePolicy.ApprovalDeadlineExpiredCode)

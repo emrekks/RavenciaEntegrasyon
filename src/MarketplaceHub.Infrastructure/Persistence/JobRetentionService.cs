@@ -303,6 +303,28 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         finally { db.ChangeTracker.Clear(); }
     }
 
+    // İade karantinası (ReturnQuarantinePolicy): a resolved row is kept for ResolvedRetention after it resolved, then removed;
+    // an open row stays.
+    public async Task<int> PurgeResolvedReturnQuarantineAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
+    {
+        var cutoff = timeProvider.GetUtcNow().ToUniversalTime() - retention;
+        var deleted = 0;
+        for (var batch = 0; batch < maximumBatches; batch++)
+        {
+            var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                WITH doomed AS (
+                    SELECT q."Id" FROM sales.return_quarantine q
+                    WHERE q."Status" = {ReturnQuarantinePolicy.Resolved} AND q."ResolvedAt" < {cutoff}
+                    ORDER BY q."ResolvedAt"
+                    LIMIT {BatchSize})
+                DELETE FROM sales.return_quarantine q USING doomed WHERE q."Id" = doomed."Id"
+                """, cancellationToken);
+            deleted += count;
+            if (count < BatchSize) break;
+        }
+        return deleted;
+    }
+
     // The notification center keeps a notification for a week after it was raised (PanelNotificationPolicy.Retention),
     // dismissed from the bell or not; then it is removed for good.
     public async Task<int> PurgePanelNotificationsAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)

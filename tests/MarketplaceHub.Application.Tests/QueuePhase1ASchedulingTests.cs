@@ -43,6 +43,14 @@ public sealed class QueuePhase1ASchedulingTests
         Assert.False(ReferenceReadSchedulePolicy.IsDue(slot.AddSeconds(1), slot, 86_400, slot.AddMinutes(1)));
         var fetched = new Dictionary<string, DateTimeOffset> { ["CATEGORIES"] = slot.AddDays(-1).AddMinutes(3), ["BRANDS"] = slot.AddHours(-2) };
         Assert.Equal(["CATEGORIES"], ReferenceReadSchedulePolicy.StaleResources(["CATEGORIES", "BRANDS"], fetched, slot, 86_400));
+        // Scan 4 Dec 2026 (B9): the brand list is read at one slot a week, the category tree at every slot.
+        var weekOld = new Dictionary<string, DateTimeOffset> { ["CATEGORIES"] = slot.AddDays(-1).AddMinutes(3), ["BRANDS"] = slot.AddDays(-6).AddMinutes(3) };
+        Assert.Equal(["CATEGORIES"], ReferenceReadSchedulePolicy.StaleResources(["CATEGORIES", "BRANDS"], weekOld, slot, 86_400));
+        weekOld["BRANDS"] = slot.AddDays(-7).AddMinutes(3);
+        Assert.Equal(["CATEGORIES", "BRANDS"], ReferenceReadSchedulePolicy.StaleResources(["CATEGORIES", "BRANDS"], weekOld, slot, 86_400));
+        Assert.Equal(604_800, ReferenceReadSchedulePolicy.ListIntervalSeconds("BRANDS", 86_400));
+        Assert.Equal(86_400, ReferenceReadSchedulePolicy.ListIntervalSeconds("CATEGORIES", 86_400));
+        Assert.Equal(1_209_600, ReferenceReadSchedulePolicy.ListIntervalSeconds("BRANDS", 1_209_600));
         Assert.Equal(ReferenceReadSchedulePolicy.Bucket(slot) + 1, ReferenceReadSchedulePolicy.Bucket(slot.AddDays(1)));
     }
 

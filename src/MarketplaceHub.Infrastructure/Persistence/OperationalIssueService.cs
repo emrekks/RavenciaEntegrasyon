@@ -33,7 +33,24 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
         return ServiceResult<OperationalIssuesView>.Ok(new(items.Select(View).ToList(), page, pageSize, total));
     }
 
-    public async Task<ServiceResult<OperationalIssueView>> AcknowledgeAsync(Guid tenantId, Guid issueId, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    // The issue sync and the bell's pass write the record too (xmin): an owner's action that met one of them is read again and
+    // retried, so "Görüldü" and "Çözüldü" win over the background passes (stage 5 review).
+    private const int ActionAttempts = 3;
+
+    public Task<ServiceResult<OperationalIssueView>> AcknowledgeAsync(Guid tenantId, Guid issueId, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken) =>
+        RetriedAsync(() => AcknowledgeOnceAsync(tenantId, issueId, clear, actorUserId, correlationId, cancellationToken));
+
+    public Task<ServiceResult<OperationalIssueView>> ResolveAsync(Guid tenantId, Guid issueId, Guid actorUserId, string correlationId, CancellationToken cancellationToken) =>
+        RetriedAsync(() => ResolveOnceAsync(tenantId, issueId, actorUserId, correlationId, cancellationToken));
+
+    private static async Task<ServiceResult<OperationalIssueView>> RetriedAsync(Func<Task<ServiceResult<OperationalIssueView>>> action)
+    {
+        var result = await action();
+        for (var attempt = 1; attempt < ActionAttempts && result.Error?.Code == "ISSUE_CHANGED"; attempt++) result = await action();
+        return result;
+    }
+
+    private async Task<ServiceResult<OperationalIssueView>> AcknowledgeOnceAsync(Guid tenantId, Guid issueId, bool clear, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
         var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == issueId, cancellationToken);
         if (issue is null) return NotFound();
@@ -65,14 +82,24 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
                 issue.AcknowledgedStateAt = await db.MarketplaceVariantLinks.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId)
                     .Select(x => x.HealthChangedAt).FirstOrDefaultAsync(cancellationToken);
+            // A failing read's mark is for its error class, for a day (OperationalIssueSync): the time of the mark and the class.
+            if (issue.Kind == OperationalIssueKinds.SyncFailing && issue.ConnectionId is { } readConnectionId)
+            {
+                issue.AcknowledgedStateAt = now;
+                issue.AcknowledgedStateCode = OperationalProblemText.ErrorClass(await db.SyncCursors.AsNoTracking()
+                    .Where(x => x.TenantId == tenantId && x.ConnectionId == readConnectionId && x.ResourceType == issue.Subject)
+                    .Select(x => x.LastError).FirstOrDefaultAsync(cancellationToken));
+            }
         }
         db.AuditLogs.Add(Audit(tenantId, actorUserId, clear ? AcknowledgementClearedAction : AcknowledgedAction, issue,
             clear ? "Sorunun 'Görüldü' işareti kaldırıldı." : "Sorun 'Görüldü' olarak işaretlendi; sorun kapanmadı, yalnız sayaçtan çıktı.", correlationId, now));
         if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;
+        // Its bell entries are read with it (stage 5): a seen problem asks for nothing.
+        if (!clear) await OperationalIssueAlerts.ReadForAsync(db, tenantId, [issue.Id], now, cancellationToken);
         return ServiceResult<OperationalIssueView>.Ok(View(issue));
     }
 
-    public async Task<ServiceResult<OperationalIssueView>> ResolveAsync(Guid tenantId, Guid issueId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
+    private async Task<ServiceResult<OperationalIssueView>> ResolveOnceAsync(Guid tenantId, Guid issueId, Guid actorUserId, string correlationId, CancellationToken cancellationToken)
     {
         var issue = await db.OperationalIssues.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == issueId, cancellationToken);
         if (issue is null) return NotFound();
@@ -92,6 +119,7 @@ public sealed class OperationalIssueService(AppDbContext db, TimeProvider timePr
         IssueRecorder.Close(issue, now, OperationalIssueKinds.ResolvedUser);
         db.AuditLogs.Add(Audit(tenantId, actorUserId, ResolvedAction, issue, "Sorun 'Çözüldü' olarak işaretlendi; pazaryerine bir şey gönderilmedi, iş yeniden denenmedi.", correlationId, now));
         if (await SaveAsync(cancellationToken) is { } changedAnswer) return changedAnswer;
+        await OperationalIssueAlerts.ReadForAsync(db, tenantId, [issue.Id], now, cancellationToken);
         return ServiceResult<OperationalIssueView>.Ok(View(issue));
     }
 

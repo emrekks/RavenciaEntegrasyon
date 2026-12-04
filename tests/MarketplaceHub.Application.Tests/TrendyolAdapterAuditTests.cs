@@ -381,6 +381,44 @@ public sealed class TrendyolAdapterAuditTests
         }
     }
 
+    // Scan 4 Dec 2026 (B8): live Trendyol reads claims bucket by bucket (PRODUCTION); a claim a bucket cannot read reaches the
+    // return read as an issue naming it, once, instead of vanishing; a claim another bucket read whole is no issue.
+    [Fact]
+    public async Task AClaimABucketCannotReadComesBackAsOneIssue()
+    {
+        const string good = """{"claimId":"GOOD-1","orderNumber":"O-1","lastModifiedDate":1764000000000,"items":[]}""";
+        const string bad = """{"claimId":"BAD-1","orderNumber":"O-2","items":[1]}""";
+        const string empty = """{"page":0,"totalPages":0,"totalElements":0,"content":[]}""";
+        var handler = new UrlStream(url => url.Contains("claimItemStatus=Created", StringComparison.Ordinal)
+            ? """{"page":0,"totalPages":1,"content":[""" + good + "," + bad + "]}"
+            : url.Contains("claimItemStatus=Accepted", StringComparison.Ordinal)
+                ? """{"page":0,"totalPages":1,"content":[""" + bad + """,{"claimId":"GOOD-1","orderNumber":"O-1","items":[1]}]}"""
+                : empty);
+
+        var result = await Client(handler).PollClaimsByStatusAsync(Account(), new MarketplaceHub.Application.ReturnPollWindow(null, null), new MarketplaceHub.Application.AdapterPageRequest(null, 50), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(["GOOD-1"], result.Value!.Items.Select(claim => claim.ExternalClaimId));
+        var issue = Assert.Single(result.Value.Issues!);
+        Assert.Equal(("BAD-1", MarketplaceHub.Application.ReturnQuarantinePolicy.ClaimContractInvalid), (issue.Identity, issue.Code));
+    }
+
+    // A claimIds read keeps its old answer: a wanted claim the mapper could not read fails the call.
+    [Fact]
+    public void AClaimsByIdReadFailsOnAWantedUnreadableClaim()
+    {
+        var page = TrendyolJsonMapper.Returns("""{"page":0,"totalPages":1,"content":[{"claimId":"GOOD-1","orderNumber":"O-1","items":[]},{"claimId":"BAD-1","orderNumber":"O-2","items":[1]}]}""");
+
+        Assert.False(TrendyolHttpClient.WantedClaims(page, ["BAD-1", "GOOD-1"], null).IsSuccess);
+        Assert.Equal(["GOOD-1"], TrendyolHttpClient.WantedClaims(page, ["GOOD-1"], null).Value!.Select(claim => claim.ExternalClaimId));
+    }
+
+    private sealed class UrlStream(Func<string, string> body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body(request.RequestUri!.ToString()), Encoding.UTF8, "application/json") });
+    }
+
     private sealed class PagedStream(Func<int, string> body) : HttpMessageHandler
     {
         private int requests;

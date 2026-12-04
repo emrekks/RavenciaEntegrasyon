@@ -45,6 +45,8 @@ vi.mock('../../shared/api', () => {
     if (path.startsWith('/price-stock-send-log/counts')) return apiState.sendLogCounts
     if (path.startsWith('/product-activity?')) return apiState.activity
     if (path.startsWith('/product-activity/counts')) return apiState.activityCounts
+    // The one problem count (stage 4): the Sorun cells, Sorunlu Bağlantı and the Sorunlar tab read it.
+    if (path === '/operational-issues/counts') return { open: 2, seen: 0, history: 0, connections: [{ connectionId: 'ty', open: 2, seen: 0 }] }
     if (path === '/price-stock-monitor') return { generatedAt: hoursAgo(0), connections: [{
       connectionId: 'ty', platformCode: 'TRENDYOL', displayName: 'Ravencia Trendyol', status: 'ACTIVE', masterSwitchOn: true, priceWriteEnabled: true, stockWriteEnabled: true,
       automaticWritesOpen: true, lastSuccessfulPushAt: hoursAgo(1), queuedJobs: 2, waitingForOrderRead: 0, failedPushes7d: 0, manualReviewPushes: 0, invalidOffers: 0,
@@ -445,8 +447,9 @@ describe('JobsPage API Sağlık tab (price/stock sending health)', () => {
     expect(write.textContent).toBe('Açık')
     expect(write.getAttribute('title')).toContain('Kuyruk: 2')
     expect(write.getAttribute('title')).toContain('Son başarılı gönderim: 1 sa önce')
-    // A zero problem count shows nothing; the order source sits in the Webhook tooltip.
-    expect(row.querySelector('[data-l="Sorun"]')!.textContent).toBe('')
+    // The Sorun cell is the one problem count (2 unseen open problems of this connection), the same the Sorunlu Bağlantı card counts.
+    expect(row.querySelector('[data-l="Sorun"]')!.textContent).toBe('2')
+    // The order source sits in the Webhook tooltip.
     expect(row.querySelector('[data-l="Webhook"] .rr-mx')!.getAttribute('title')).toContain('yedek okuma 15 dakikada bir')
     expect(row.querySelectorAll('td small').length).toBe(1)
     // The emergency stop moved to the table's header and keeps its confirmation.
@@ -566,7 +569,7 @@ describe('JobsPage Loglar tab (price/stock send log)', () => {
   it('is a main tab beside İşler, above the category tabs, and İşler brings the category back', async () => {
     await renderPage('/jobs?kategori=siparis')
     const main = container.querySelector('[role="tablist"][aria-label="İşlem Takibi görünümü"]')!
-    expect(Array.from(main.querySelectorAll('[role="tab"]')).map(tab => tab.textContent)).toEqual(['İşler', 'Loglar', 'API Sağlık', 'Kuyruk ve Kota', 'Pazaryeri Karşılaştırması', 'Bildirimler'])
+    expect(Array.from(main.querySelectorAll('[role="tab"]')).map(tab => tab.textContent)).toEqual(['İşler', 'Loglar', 'Sorunlar2', 'API Sağlık', 'Kuyruk ve Kota', 'Pazaryeri Karşılaştırması', 'Bildirimler'])
     const categories = container.querySelector('[role="tablist"][aria-label="İşlem kategorileri"]')!
     expect(categories.textContent).not.toContain('Loglar')
     // The second level is a segment with every category in it: no Diğer menu, no icons.

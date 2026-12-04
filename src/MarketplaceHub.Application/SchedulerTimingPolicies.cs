@@ -19,6 +19,14 @@ public static class ReferenceReadSchedulePolicy
     // A list fetched less than half a day before the slot (by hand, at activation) counts as fresh for that slot. Half a
     // day, not the interval: yesterday's read ended a few minutes after yesterday's slot and must be stale at today's.
     public static readonly TimeSpan FreshBeforeSlot = TimeSpan.FromHours(12);
+    // The brand list (Trendyol ~820k, Pazarama ~103k brands, read whole) is read once a week; the category tree stays on
+    // the policy's own interval (daily). Scan 4 Dec 2026, B9: the daily brand reads found next to nothing new. A read by
+    // hand ("Markaları Yenile", activation) does not go through this rule.
+    public static readonly TimeSpan BrandListInterval = TimeSpan.FromDays(7);
+
+    // The interval a reference list is kept fresh for: the policy's, or a week for the brand list when that is longer.
+    public static int ListIntervalSeconds(string resource, int intervalSeconds) =>
+        resource == "BRANDS" ? Math.Max(intervalSeconds, (int)BrandListInterval.TotalSeconds) : intervalSeconds;
 
     // Where the connection's slot falls inside the window, the same on every day and every process.
     public static TimeSpan Offset(Guid connectionId, TimeSpan windowLength)
@@ -47,8 +55,8 @@ public static class ReferenceReadSchedulePolicy
     // day; a longer interval than a day keeps a list fresh that much longer).
     public static IReadOnlyList<string> StaleResources(IReadOnlyList<string> resources, IReadOnlyDictionary<string, DateTimeOffset> fetchedAt, DateTimeOffset slot, int intervalSeconds)
     {
-        var freshFrom = slot - FreshBeforeSlot - (TimeSpan.FromSeconds(Math.Max(intervalSeconds, 86_400)) - TimeSpan.FromDays(1));
-        return resources.Where(resource => !fetchedAt.TryGetValue(resource, out var at) || at < freshFrom).ToArray();
+        DateTimeOffset FreshFrom(string resource) => slot - FreshBeforeSlot - (TimeSpan.FromSeconds(Math.Max(ListIntervalSeconds(resource, intervalSeconds), 86_400)) - TimeSpan.FromDays(1));
+        return resources.Where(resource => !fetchedAt.TryGetValue(resource, out var at) || at < FreshFrom(resource)).ToArray();
     }
 
     // The dedup bucket of a slot: one job per list and slot (consecutive slots of a connection are a day apart).

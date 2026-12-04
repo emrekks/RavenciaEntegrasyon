@@ -46,18 +46,14 @@ public sealed class InvoiceReconciliationSchedulingTests
     }
 
     [Fact]
-    public void InvoiceReconciliationUsesFastUnresolvedAndSlowerStableCadences()
+    public void InvoiceReconciliationUsesFastUnresolvedAndDailyConfirmedCadences()
     {
-        var now = new DateTimeOffset(2026, 10, 11, 12, 0, 0, TimeSpan.Zero);
-
-        Assert.Equal(TimeSpan.FromMinutes(15), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(
-            MarketplaceInvoiceStatus.NotInvoiced, false, now.AddDays(-200), now));
-        Assert.Equal(TimeSpan.FromMinutes(15), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(
-            MarketplaceInvoiceStatus.Invoiced, true, now.AddDays(-200), now));
-        Assert.Equal(TimeSpan.FromHours(1), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(
-            MarketplaceInvoiceStatus.Invoiced, false, now.AddDays(-89), now));
-        Assert.Equal(TimeSpan.FromHours(24), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(
-            MarketplaceInvoiceStatus.Invoiced, false, now.AddDays(-90), now));
+        // Pending, unknown or a local invoice still waiting: the frequent group. Invoiced and settled: once a day, whatever
+        // the order's age (scan 4 Dec 2026, B7).
+        Assert.Equal(TimeSpan.FromMinutes(15), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(MarketplaceInvoiceStatus.NotInvoiced, false));
+        Assert.Equal(TimeSpan.FromMinutes(15), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(MarketplaceInvoiceStatus.Unknown, false));
+        Assert.Equal(TimeSpan.FromMinutes(15), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(MarketplaceInvoiceStatus.Invoiced, true));
+        Assert.Equal(TimeSpan.FromHours(24), MarketplaceInvoiceReconciliationCadencePolicy.IntervalFor(MarketplaceInvoiceStatus.Invoiced, false));
     }
 
     [Fact]
@@ -65,12 +61,11 @@ public sealed class InvoiceReconciliationSchedulingTests
     {
         var now = new DateTimeOffset(2026, 10, 11, 12, 0, 0, TimeSpan.Zero);
 
-        Assert.True(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(
-            MarketplaceInvoiceStatus.Invoiced, false, now.AddDays(-5), now.AddHours(-1), now));
-        Assert.False(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(
-            MarketplaceInvoiceStatus.Invoiced, false, now.AddDays(-5), now.AddMinutes(-59), now));
-        Assert.True(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(
-            MarketplaceInvoiceStatus.NotInvoiced, false, now.AddDays(-5), now.AddMinutes(-15), now));
+        Assert.True(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(MarketplaceInvoiceStatus.Invoiced, false, now.AddHours(-24), now));
+        Assert.False(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(MarketplaceInvoiceStatus.Invoiced, false, now.AddHours(-1), now));
+        Assert.False(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(MarketplaceInvoiceStatus.Invoiced, false, now.AddHours(-23).AddMinutes(-59), now));
+        Assert.True(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(MarketplaceInvoiceStatus.Invoiced, false, null, now));
+        Assert.True(MarketplaceInvoiceReconciliationCadencePolicy.IsDue(MarketplaceInvoiceStatus.NotInvoiced, false, now.AddMinutes(-15), now));
     }
 
     [Fact]

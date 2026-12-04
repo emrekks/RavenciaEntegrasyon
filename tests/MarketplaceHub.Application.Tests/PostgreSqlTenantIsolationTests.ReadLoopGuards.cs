@@ -313,6 +313,7 @@ public sealed partial class PostgreSqlTenantIsolationTests
         await cleanupDb.OperationalIssues.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanupDb.SyncCursors.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanupDb.OrderQuarantine.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await cleanupDb.ReturnQuarantine.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await cleanupDb.PanelNotifications.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await DeleteQuestionSyncTestTenantAsync(tenantId);
     }

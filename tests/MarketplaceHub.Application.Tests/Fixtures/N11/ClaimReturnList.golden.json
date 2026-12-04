@@ -120,9 +120,9 @@
   "TotalCount": null,
   "Issues": [
     {
-      "Code": "RETURN_CLAIM_INVALID",
+      "Code": "RETURN_CLAIM_WITHOUT_ORDER",
       "Identity": "unknown",
-      "Message": "N11 iadesi içeri alınmadı: iade veya sipariş numarası yok.",
+      "Message": "N11 iadesi atlandı: iade veya sipariş numarası yok.",
       "RereadOrderId": null
     }
   ],

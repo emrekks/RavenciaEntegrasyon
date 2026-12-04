@@ -1170,12 +1170,14 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         ConnectionReferencePlan.SupportsBrands(platformCode) ? ["CATEGORIES", "BRANDS"] : ["CATEGORIES"];
 
     // The lists to read again: those never fetched and those fetched too long ago. The category tree keeps its rule
-    // (fresh for the interval and jitter). A brand list counts as fresh for the interval less the daily window, so a
-    // read that ends a little later every day cannot slide out of the window and skip a day.
+    // (fresh for the interval and jitter). A brand list counts as fresh for its own interval (a week at least,
+    // ReferenceReadSchedulePolicy.BrandListInterval) less the daily window, so a read that ends a little later every time
+    // cannot slide out of the window and skip a turn.
     internal static IReadOnlyList<string> StaleReferenceResources(IReadOnlyList<string> resources, IReadOnlyDictionary<string, DateTimeOffset> fetchedAt, int intervalSeconds, int jitterSeconds, DateTimeOffset now)
     {
         var interval = TimeSpan.FromSeconds(intervalSeconds);
-        var brandFreshFor = DailyScheduleWindowPolicy.Applies(intervalSeconds) ? interval - (DailyScheduleWindowPolicy.WindowEnd - DailyScheduleWindowPolicy.WindowStart) : interval;
+        var brandInterval = TimeSpan.FromSeconds(ReferenceReadSchedulePolicy.ListIntervalSeconds("BRANDS", intervalSeconds));
+        var brandFreshFor = DailyScheduleWindowPolicy.Applies(intervalSeconds) ? brandInterval - (DailyScheduleWindowPolicy.WindowEnd - DailyScheduleWindowPolicy.WindowStart) : brandInterval;
         return resources.Where(resource => !fetchedAt.TryGetValue(resource, out var at)
             || at <= now - (resource == "CATEGORIES" ? interval + TimeSpan.FromSeconds(jitterSeconds) : brandFreshFor)).ToArray();
     }
