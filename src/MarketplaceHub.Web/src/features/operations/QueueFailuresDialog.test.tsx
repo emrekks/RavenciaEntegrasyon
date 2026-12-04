@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueQuotaView } from './QueueQuotaView'
 import { failureOutcome, failureReason, failuresPath, type JobTypeFailures, type JobTypeMetric } from './queue-quota'
+import { until } from '../../test/render'
 
 const hubPoll = vi.fn()
 vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: vi.fn() }))
@@ -38,14 +39,6 @@ function answer(path: string) {
   return Promise.reject(new Error(`unexpected ${path}`))
 }
 
-// Waits until the condition holds; how long the async reads take depends on machine load.
-async function until(ready: () => unknown, what: string) {
-  const deadline = Date.now() + 15000
-  while (!ready()) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
-  }
-}
 const dialogText = () => document.body.querySelector('[role="dialog"]')?.textContent ?? ''
 async function mount(onOpenJob?: (jobId: string) => void) {
   root = createRoot(container)

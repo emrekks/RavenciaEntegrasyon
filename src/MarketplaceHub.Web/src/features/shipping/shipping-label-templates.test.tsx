@@ -39,6 +39,7 @@ vi.mock('../../shared/api', async importOriginal => {
 
 import { deviceShippingLabelTemplatesKey, deviceShippingLabelTemplatesMovedKey, deviceShippingLabelTemplatesOwnerKey, mergeShippingLabelTemplates, useShippingLabelTemplates, type ShippingLabelTemplate } from './shipping-label-templates'
 import { normalizeShippingLabelSettings } from './shipping-label'
+import { settleWhileBusy } from '../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -55,9 +56,7 @@ function Probe() {
   return null
 }
 
-async function settle() {
-  for (let index = 0; index < 8; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
-}
+const settle = () => settleWhileBusy(client, 8, 5)
 
 async function openOnDevice(device: ShippingLabelTemplate[], role = 'OWNER') {
   localStorage.clear()

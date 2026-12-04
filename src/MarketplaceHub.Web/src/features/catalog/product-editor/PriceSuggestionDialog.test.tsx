@@ -13,6 +13,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { PriceSuggestionLink } from './PriceSuggestionDialog'
 import { suggestPrice } from './price-suggestion'
+import { settleWhileBusy } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -46,7 +47,7 @@ function Panel({ cost = '200' }: { cost?: string }) {
 }
 
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent === text)!
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+const settle = () => settleWhileBusy(client, 1, 10)
 const open = async (cost?: string) => {
   act(() => root.render(<QueryClientProvider client={client}><Panel cost={cost} /></QueryClientProvider>))
   act(() => button('Hesapla').click())

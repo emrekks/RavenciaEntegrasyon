@@ -80,3 +80,22 @@ export async function waitFor<T>(check: () => T, timeoutMs = 2000): Promise<NonN
   }
   throw lastError ?? new Error('waitFor timed out')
 }
+
+/** Waits (real timers) until `ready()` is truthy; a time-out names what never showed up. How long reads and lazy chunks take depends on machine load, so tests wait for the content, never a fixed time. */
+export async function until(ready: () => unknown, what: string, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs
+  while (!ready()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+  }
+}
+
+/**
+ * The old fixed settle (`rounds` rounds of `stepMs`) as a minimum, then keeps going while the query client still has a
+ * request or mutation in flight, so a slow machine no longer ends the wait before the answer arrived.
+ */
+export async function settleWhileBusy(client: { isFetching: () => number; isMutating: () => number } | null, rounds = 1, stepMs = 10, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs
+  for (let round = 0; round < rounds; round += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, stepMs)) })
+  while (client && client.isFetching() + client.isMutating() > 0 && Date.now() < deadline) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+}

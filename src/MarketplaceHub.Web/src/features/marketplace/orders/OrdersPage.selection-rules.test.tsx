@@ -29,6 +29,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { OrdersPage } from './OrdersPage'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -51,7 +52,7 @@ afterEach(() => {
   container.remove()
 })
 
-async function settle() { for (let index = 0; index < 8; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+const settle = () => settleWhileBusy(client, 8, 10)
 const box = (orderNumber: string) => container.querySelector<HTMLInputElement>(`input[aria-label="Sipariş ${orderNumber} seç"]`)
 // The bar shows what it showed last while it slides away; a leaving bar counts nothing.
 const barText = () => container.querySelector('.rr-bulk:not(.is-leaving)')?.textContent ?? ''

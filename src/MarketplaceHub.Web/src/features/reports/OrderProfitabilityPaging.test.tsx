@@ -17,14 +17,13 @@ vi.mock('../../shared/api', async importOriginal => {
 })
 
 import { OrderProfitability } from './OrderProfitability'
+import { settleWhileBusy } from '../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
-async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-}
+const settle = () => settleWhileBusy(client, 1, 20)
 
 async function render(from: string, platforms: string[] | null = null) {
   await act(async () => { root.render(<QueryClientProvider client={client}><OrderProfitability from={from} to="2026-10-31" platforms={platforms} /></QueryClientProvider>) })

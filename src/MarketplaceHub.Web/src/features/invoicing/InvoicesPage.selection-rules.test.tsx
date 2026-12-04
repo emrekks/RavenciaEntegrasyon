@@ -28,12 +28,13 @@ vi.mock('../../shared/api', () => ({
 vi.mock('../../shared/notifications', async importOriginal => ({ ...(await importOriginal<typeof import('../../shared/notifications')>()), appendNotification: vi.fn() }))
 
 import { InvoicesPage } from './pages'
+import { settleWhileBusy } from '../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
-async function settle() { for (let index = 0; index < 4; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) }) }
+const settle = () => settleWhileBusy(client, 4, 15)
 
 beforeEach(async () => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true

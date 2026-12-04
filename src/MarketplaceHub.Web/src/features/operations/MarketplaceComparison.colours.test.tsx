@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ToastStackContext } from '../../shared/components/toast-stack-context'
 import { MarketplaceComparison } from './MarketplaceComparison'
+import { until } from '../../test/render'
 
 const hubPoll = vi.fn()
 const hubApi = vi.fn()
@@ -18,14 +19,6 @@ let root: Root
 beforeEach(() => { hubPoll.mockReset(); hubApi.mockReset(); toastShow.mockReset(); container = document.createElement('div'); document.body.appendChild(container) })
 afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
-// Waits until the condition holds: the result chunk is lazy and the reads are async, so how long that takes depends on machine load.
-async function until(ready: () => unknown, what: string) {
-  const deadline = Date.now() + 15000
-  while (!ready()) {
-    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
-  }
-}
 // A click only changes local state, which act() has flushed by the time it returns.
 async function settle() { await act(async () => { await Promise.resolve() }) }
 

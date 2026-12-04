@@ -21,6 +21,7 @@ vi.mock('../../shared/api', async importOriginal => {
 })
 
 import { defaultAppearanceColorTheme, useAppearanceSettings } from './appearance-settings'
+import { settleWhileBusy } from '../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -34,9 +35,7 @@ function Probe() {
   return null
 }
 
-async function settle() {
-  for (let index = 0; index < 5; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
-}
+const settle = () => settleWhileBusy(client, 5, 5)
 
 beforeEach(async () => {
   localStorage.clear()

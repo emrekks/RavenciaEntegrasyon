@@ -29,6 +29,7 @@ vi.mock('./reports-page/OverviewTab', async importOriginal => {
 })
 
 import { ReportsPage } from './ReportsPage'
+import { settleWhileBusy } from '../../test/render'
 
 const fixturePath = '../../../tests/visual/fixtures/reports.mjs'
 
@@ -72,7 +73,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const settle = async () => { for (let step = 0; step < 4; step++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+const settle = () => settleWhileBusy(client, 4, 10)
 
 async function open(search = '') {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true

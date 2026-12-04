@@ -23,6 +23,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ConnectionFullResetPanel, fullResetFinishedFeedback, fullResetStatusText } from './ConnectionFullResetPanel'
 import type { Connection } from '../shared'
+import { settleWhileBusy } from '../../../test/render'
 
 const connection: Connection = { id: 'c1', publicId: 'c1', platformCode: 'TRENDYOL', environment: 'STAGE', displayName: 'Trendyol Test', externalStoreId: '9999', status: 'ACTIVE', apiVersion: 'V2', lastTestedAt: null, lastSuccessAt: null, lastErrorCode: null, hasCredential: true, externalWritesEnabled: false, invoiceCreationEnabled: true, n11ShipmentTemplate: null, n11PreparingDay: null, disabledAt: null, lastErrorAt: null, webhookNotice: null, version: 7 }
 
@@ -31,9 +32,7 @@ let root: Root
 let client: QueryClient
 const feedback = vi.fn()
 
-async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-}
+const settle = () => settleWhileBusy(client, 1, 20)
 
 function setValue(element: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value)
