@@ -1308,6 +1308,8 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             {
                 logger.LogError(exception, "Send log repair failed; the rest of the job retention pass goes on");
             }
+            var quarantine = await retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token);
+            if (quarantine > 0) logger.LogInformation("Job retention removed {Count} return quarantine rows resolved over 90 days ago", quarantine);
             var notifications = await retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token);
             if (notifications > 0) logger.LogInformation("Job retention removed {Count} notification center rows older than a week", notifications);
             // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).

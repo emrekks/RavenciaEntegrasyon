@@ -80,6 +80,8 @@ internal sealed partial class ReturnReadService
     internal async Task<bool> SyncReturns(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var platformCode = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
+        // Quarantined claims are tried again by their number first (ReturnQuarantinePolicy).
+        await RereadQuarantinedClaimsAsync(tenantId, connectionId, correlationId, cancellationToken);
         if (string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase))
             return await SyncShopifyReturns(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
         if (string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase))

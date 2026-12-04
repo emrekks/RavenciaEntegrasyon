@@ -122,7 +122,17 @@ public sealed partial class PostgreSqlTenantIsolationTests
             Task.FromResult(AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Success(new AdapterPageResult<RemoteReturnClaim>(claims, null, false, Issues: issues)));
 
         public Task<AdapterResult<ReturnActionResult>> ExecuteAsync(AdapterContext context, ReturnActionCommand command, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task<AdapterResult<RemoteReturnClaim>> GetAsync(AdapterContext context, string externalReturnId, CancellationToken cancellationToken) => throw new NotSupportedException();
+        // Claims read by their number (the quarantine's re-read); any other number is a read the marketplace does not offer.
+        public Dictionary<string, RemoteReturnClaim> ByNumber { get; } = new(StringComparer.Ordinal);
+        public List<string> ReadByNumber { get; } = [];
+
+        public Task<AdapterResult<RemoteReturnClaim>> GetAsync(AdapterContext context, string externalReturnId, CancellationToken cancellationToken)
+        {
+            ReadByNumber.Add(externalReturnId);
+            return ByNumber.TryGetValue(externalReturnId, out var claim)
+                ? Task.FromResult(AdapterResult<RemoteReturnClaim>.Success(claim))
+                : throw new NotSupportedException();
+        }
         public Task<AdapterResult<IReadOnlyList<ReturnIssueReason>>> IssueReasonsAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

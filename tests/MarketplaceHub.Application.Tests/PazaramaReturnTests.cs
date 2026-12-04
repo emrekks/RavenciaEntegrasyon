@@ -106,7 +106,7 @@ public sealed class PazaramaReturnTests
 
         Assert.Single(page.Items);
         var issue = Assert.Single(page.Issues!);
-        Assert.Equal("RETURN_CLAIM_INVALID", issue.Code);
+        Assert.Equal(ReturnQuarantinePolicy.ClaimWithoutOrder, issue.Code);
         Assert.Equal("5", issue.Identity);
     }
 

@@ -75,7 +75,7 @@
           "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
           "FirstSeenAt": "T+00:00:23",
           "Id": "id2",
-          "Kind": null,
+          "Kind": "INVOICE_READ_FAILING",
           "LastJobId": null,
           "LastSeenAt": "T+00:00:37",
           "OccurrenceCount": 2,
@@ -206,7 +206,7 @@
         {
           "ActionLabel": "Faturalara Git",
           "Category": "JOB",
-          "ClientKey": "job-alert:20300101:invoice-unreadable:connection:1",
+          "ClientKey": "job-alert:20300101:invoice-unreadable:connection:396213b26f422acc",
           "Count": 1,
           "CreatedAt": "T+00:00:24",
           "DismissedAt": null,

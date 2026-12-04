@@ -4,14 +4,14 @@
       "Run": "first",
       "JobType": "SHOPIFY_ORDER_INVOICE_RECONCILIATION",
       "Result": {
-        "Kind": "Succeeded",
-        "ErrorCode": null,
-        "ErrorSummary": null,
+        "Kind": "Blocked",
+        "ErrorCode": "ORDER_INVOICE_RECONCILIATION_FAILED",
+        "ErrorSummary": "Fatura durumu kontrolünde 2 siparişin hiçbiri pazaryerinden okunamadı; sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
         "BackOffConnection": false,
-        "Succeeded": true,
+        "Succeeded": false,
         "Continues": false
       },
       "Calls": [
@@ -53,7 +53,7 @@
           "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
           "FirstSeenAt": "T+00:00:09",
           "Id": "id1",
-          "Kind": null,
+          "Kind": "INVOICE_READ_FAILING",
           "LastJobId": null,
           "LastSeenAt": "T+00:01:21",
           "OccurrenceCount": 2,
@@ -585,7 +585,7 @@
         {
           "ActionLabel": "Faturalara Git",
           "Category": "JOB",
-          "ClientKey": "job-alert:20300101:invoice-unreadable:connection:2",
+          "ClientKey": "job-alert:20300101:invoice-unreadable:connection:2b4fd5f3bd5910cf",
           "Count": 2,
           "CreatedAt": "T+00:00:10",
           "DismissedAt": null,

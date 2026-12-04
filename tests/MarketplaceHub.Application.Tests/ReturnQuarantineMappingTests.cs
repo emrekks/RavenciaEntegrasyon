@@ -44,6 +44,15 @@ public sealed class ReturnQuarantineMappingTests
         Assert.True(ReturnQuarantinePolicy.Quarantines("HEPSIBURADA_CLAIM_CONTRACT_INVALID"));
     }
 
+    [Fact]
+    public void AClaimStoredBeforeItsFailureIsNotQuarantined()
+    {
+        Assert.True(ReturnReadService.QuarantinesAfterFailure(null, null));
+        Assert.True(ReturnReadService.QuarantinesAfterFailure(3, 3));
+        Assert.False(ReturnReadService.QuarantinesAfterFailure(null, 1));
+        Assert.False(ReturnReadService.QuarantinesAfterFailure(3, 4));
+    }
+
     [Theory]
     [InlineData("C-9", true)]
     [InlineData("offset:12", false)]
@@ -57,8 +66,15 @@ public sealed class ReturnQuarantineMappingTests
     public void OnlyAFaultOfTheClaimsOwnRecordIsKeptFromStoppingTheRead()
     {
         Assert.True(ReturnReadService.IsClaimRecordFault(new JsonException()));
-        Assert.True(ReturnReadService.IsClaimRecordFault(new InvalidOperationException()));
         Assert.True(ReturnReadService.IsClaimRecordFault(new FormatException()));
+        // A JsonElement read as the wrong kind: System.Text.Json's own InvalidOperationException.
+        var wrongKind = Assert.ThrowsAny<InvalidOperationException>(() => JsonDocument.Parse("1").RootElement.GetString());
+        Assert.True(ReturnReadService.IsClaimRecordFault(wrongKind));
+        // Infrastructure faults stop the read as before: a plain or an EF tracking / "second operation" error, a timeout.
+        Assert.False(ReturnReadService.IsClaimRecordFault(new InvalidOperationException("A second operation was started on this context instance.")));
+        Assert.False(ReturnReadService.IsClaimRecordFault(new InvalidOperationException("The instance of entity type cannot be tracked.") { Source = "Microsoft.EntityFrameworkCore" }));
+        Assert.False(ReturnReadService.IsClaimRecordFault(new FormatException("x") { Source = "Npgsql" }));
+        Assert.False(ReturnReadService.IsClaimRecordFault(new TimeoutException()));
         Assert.False(ReturnReadService.IsClaimRecordFault(new ObjectDisposedException("db")));
         Assert.False(ReturnReadService.IsClaimRecordFault(new OperationCanceledException()));
         Assert.False(ReturnReadService.IsClaimRecordFault(new Microsoft.EntityFrameworkCore.DbUpdateException()));

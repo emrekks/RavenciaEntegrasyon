@@ -65,11 +65,19 @@ public sealed partial class TrendyolHttpClient
         if (!response.IsSuccess) return AdapterResult<IReadOnlyList<RemoteReturnClaim>>.Failure(response.Error!, response.RateLimit);
         try
         {
-            var page = TrendyolJsonMapper.Returns(response.Value!);
-            var wanted = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
-            return AdapterResult<IReadOnlyList<RemoteReturnClaim>>.Success(page.Items.Where(claim => wanted.Contains(claim.ExternalClaimId)).ToArray(), response.RateLimit);
+            return WantedClaims(TrendyolJsonMapper.Returns(response.Value!), ids, response.RateLimit);
         }
         catch (JsonException) { return AdapterResult<IReadOnlyList<RemoteReturnClaim>>.Failure(TrendyolErrorMapper.Contract()); }
+    }
+
+    // The asked claims of a claimIds answer. A wanted claim the mapper could not read fails the call as it did before the
+    // mapper read claim by claim (unknown, never "not returned").
+    internal static AdapterResult<IReadOnlyList<RemoteReturnClaim>> WantedClaims(AdapterPageResult<RemoteReturnClaim> page, IReadOnlyCollection<string> ids, RateLimitMetadata? rateLimit)
+    {
+        var wanted = ids.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (page.Issues?.Any(issue => issue.Code == ReturnQuarantinePolicy.ClaimContractInvalid && wanted.Contains(issue.Identity)) == true)
+            return AdapterResult<IReadOnlyList<RemoteReturnClaim>>.Failure(TrendyolErrorMapper.Contract(), rateLimit);
+        return AdapterResult<IReadOnlyList<RemoteReturnClaim>>.Success(page.Items.Where(claim => wanted.Contains(claim.ExternalClaimId)).ToArray(), rateLimit);
     }
 
     // claimIds takes one id or several, comma separated; each id is escaped, the commas are not.
@@ -154,11 +162,12 @@ public sealed partial class TrendyolHttpClient
     internal static string? ClaimBucketCursor(IReadOnlyList<(string Status, int Page)> nextPages) =>
         nextPages.Count == 0 ? null : "s:" + string.Join(',', nextPages.Select(next => $"{next.Status}={next.Page.ToString(CultureInfo.InvariantCulture)}"));
 
-    private async Task<AdapterResult<AdapterPageResult<RemoteReturnClaim>>> PollClaimsByStatusAsync(TrendyolRequestContext context, ReturnPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
+    internal async Task<AdapterResult<AdapterPageResult<RemoteReturnClaim>>> PollClaimsByStatusAsync(TrendyolRequestContext context, ReturnPollWindow window, AdapterPageRequest page, CancellationToken cancellationToken)
     {
         logger.LogInformation("Trendyol claims are read with the documented claimItemStatus buckets so all seller return tabs are synchronized.");
         var buckets = ClaimBucketPages(page.Cursor);
         var claims = new List<RemoteReturnClaim>();
+        var issues = new List<AdapterPageIssue>();
         var nextPages = new List<(string Status, int Page)>();
         RateLimitMetadata? rateLimit = null;
         var responses = await Task.WhenAll(buckets.Select(bucket =>
@@ -175,6 +184,7 @@ public sealed partial class TrendyolHttpClient
                 var result = TrendyolJsonMapper.Returns(response.Value!, ClaimPageSize(page.Limit), bucket.Page);
                 logger.LogInformation("Trendyol claims bucket {Status} page {Page} returned {Count} claims.", bucket.Status, bucket.Page, result.Items.Count);
                 claims.AddRange(result.Items);
+                issues.AddRange(result.Issues ?? []);
                 if (result.HasMore) nextPages.Add((bucket.Status, bucket.Page + 1));
             }
             catch (JsonException exception)
@@ -201,7 +211,12 @@ public sealed partial class TrendyolHttpClient
         }).OrderByDescending(x => x.LastModifiedAt).ToArray();
         logger.LogInformation("Trendyol claims status buckets merged to {Count} unique claims: {Statuses}.", uniqueClaims.Length, string.Join(",", uniqueClaims.GroupBy(x => x.RawStatus).Select(x => $"{x.Key}:{x.Count()}")));
         var nextCursor = ClaimBucketCursor(nextPages);
-        return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Success(new(uniqueClaims, nextCursor, nextCursor is not null), rateLimit);
+        // The claims a bucket could not read (scan 4 Dec 2026, B8: the return quarantine takes them), once per claim; a claim
+        // another bucket read whole is not one.
+        var read = uniqueClaims.Select(claim => claim.ExternalClaimId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var uniqueIssues = issues.Where(issue => !read.Contains(issue.Identity))
+            .GroupBy(issue => issue.Identity, StringComparer.OrdinalIgnoreCase).Select(group => group.First()).ToList();
+        return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Success(new(uniqueClaims, nextCursor, nextCursor is not null, Issues: uniqueIssues.Count > 0 ? uniqueIssues : null), rateLimit);
     }
 
     // Trendyol documents 5 MB per evidence file; the decimal megabyte is the safe reading.

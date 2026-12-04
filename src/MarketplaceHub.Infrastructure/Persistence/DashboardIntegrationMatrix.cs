@@ -94,6 +94,12 @@ public static class DashboardIntegrationMatrix
             .GroupBy(x => x.ConnectionId)
             .Select(g => new { ConnectionId = g.Key, Count = g.Count(), Since = g.Min(x => x.FirstSeenAt) })
             .ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
+        // İade karantinası likewise for the return flow (ReturnQuarantinePolicy).
+        var quarantinedReturns = await ReturnQuarantine.Unseen(db, tenantId)
+            .Where(x => plainIds.Contains(x.ConnectionId))
+            .GroupBy(x => x.ConnectionId)
+            .Select(g => new { ConnectionId = g.Key, Count = g.Count(), Since = g.Min(x => x.FirstSeenAt) })
+            .ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
         return connections.Select(connection =>
         {
             string? issue = null;
@@ -125,6 +131,12 @@ public static class DashboardIntegrationMatrix
                     state = Worst(state, "bad");
                     if (cellProblem is null || unread.Since > cellProblem) cellProblem = unread.Since;
                     issue ??= $"{unread.Count} sipariş içeri alınamadı; Siparişler › Okunamayan Siparişler'de görün.";
+                }
+                if (key == "returns" && quarantinedReturns.TryGetValue(connection.Id, out var unreadReturns))
+                {
+                    state = Worst(state, "bad");
+                    if (cellProblem is null || unreadReturns.Since > cellProblem) cellProblem = unreadReturns.Since;
+                    issue ??= $"{unreadReturns.Count} iade talebi içeri alınamadı; İadeler › Okunamayan İadeler'de görün.";
                 }
                 cells[key] = new DashboardIntegrationCellView(state, cellSuccess, cellProblem, cellNextAttempt);
             }

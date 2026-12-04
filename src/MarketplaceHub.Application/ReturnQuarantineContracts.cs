@@ -4,7 +4,8 @@ namespace MarketplaceHub.Application;
 // It gets one row (sales.return_quarantine) with its marketplace, store, claim number, the refusal's code and Turkish
 // reason, when it was first and last seen and how often a read found it unreadable; the read stores the other claims and
 // moves its cursor. Shown in İadeler › Okunamayan İadeler (owner and administrators):
-// - WAITING: refused; every return read meets it again (the claim is still listed) and tries it;
+// - WAITING: refused; a later claim read that lists the claim again tries it, and where the marketplace reads a claim by
+//   its number (Trendyol) the claim read reads it again by that number first, at most hourly (ReturnReadService);
 // - RESOLVED: a later read took the claim (stored it, or found it closed on the marketplace and kept it out as usual).
 // Nothing here writes to a marketplace, repairs the record or makes a state up from a missing field.
 public static class ReturnQuarantinePolicy
@@ -14,12 +15,14 @@ public static class ReturnQuarantinePolicy
     public static readonly IReadOnlyList<string> Statuses = [Waiting, Resolved];
     // The list shows the rows resolved in this window when asked for them.
     public static readonly TimeSpan ResolvedWindow = TimeSpan.FromDays(30);
+    // A resolved row is removed this long after it resolved (JobRetentionService).
+    public static readonly TimeSpan ResolvedRetention = TimeSpan.FromDays(90);
     public const string Href = "/returns/unreadable";
 
     // The mapper's refusal of one claim of a Trendyol claim page (the page itself was readable).
     public const string ClaimContractInvalid = "RETURN_CLAIM_CONTRACT_INVALID";
-    // A Trendyol claim without an order number: skipped as it always was (counted with the run's skipped records), never
-    // quarantined; the documented contract always carries one, so nothing about it is known that a row could show.
+    // A claim without an order (or claim) number (Trendyol, N11, Pazarama): skipped as it always was (counted with the run's
+    // skipped records), never quarantined: nothing ties it to an order, and no row could say more about it.
     public const string ClaimWithoutOrder = "RETURN_CLAIM_WITHOUT_ORDER";
     // A claim whose own record broke its storing (a field of the wrong shape); the other claims were stored.
     public const string ClaimIngestInvalid = "RETURN_CLAIM_INGEST_INVALID";
@@ -36,7 +39,6 @@ public static class ReturnQuarantinePolicy
     {
         ClaimContractInvalid => "Pazaryeri iade kaydında bir alan beklenen biçimde değil (tarih, durum ya da ürün satırı).",
         ClaimIngestInvalid => "İade kaydı okunurken bir alanı işlenemedi; diğer iadeler kaydedildi.",
-        "RETURN_CLAIM_INVALID" => "İade kaydında iade ya da sipariş numarası yok.",
         "HEPSIBURADA_CLAIM_CONTRACT_INVALID" => "Hepsiburada talep kaydında sipariş ve ürün satırı bağlantısı için gerekli alanlar eksik.",
         _ => "Pazaryeri iade kaydı eksik ya da tutarsız olduğu için iade içeri alınamadı."
     };

@@ -4,14 +4,14 @@
       "Run": "first",
       "JobType": "HEPSIBURADA_ORDER_INVOICE_RECONCILIATION",
       "Result": {
-        "Kind": "Succeeded",
-        "ErrorCode": null,
-        "ErrorSummary": null,
+        "Kind": "Blocked",
+        "ErrorCode": "ORDER_INVOICE_RECONCILIATION_FAILED",
+        "ErrorSummary": "Fatura durumu kontrolünde 3 siparişin hiçbiri pazaryerinden okunamadı; sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
         "BackOffConnection": false,
-        "Succeeded": true,
+        "Succeeded": false,
         "Continues": false
       },
       "Calls": [
@@ -57,7 +57,7 @@
           "DedupeKey": "order-invoice-reconciliation-unreadable:connection",
           "FirstSeenAt": "T+00:00:15",
           "Id": "id1",
-          "Kind": null,
+          "Kind": "INVOICE_READ_FAILING",
           "LastJobId": null,
           "LastSeenAt": "T+00:01:33",
           "OccurrenceCount": 2,
@@ -363,7 +363,7 @@
         {
           "ActionLabel": "Faturalara Git",
           "Category": "JOB",
-          "ClientKey": "job-alert:20300101:invoice-unreadable:connection:3",
+          "ClientKey": "job-alert:20300101:invoice-unreadable:connection:c9cf26617fa51cd1",
           "Count": 3,
           "CreatedAt": "T+00:00:16",
           "DismissedAt": null,

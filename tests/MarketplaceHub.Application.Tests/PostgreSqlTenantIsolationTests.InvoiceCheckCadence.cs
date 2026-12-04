@@ -30,12 +30,16 @@ public sealed partial class PostgreSqlTenantIsolationTests
 
             // The invoiced package read two hours ago waits for its daily read; the other three are read.
             Assert.Equal(3, orderPort.OrderReadCalls);
-            // Partial, but the check itself works: the run succeeds and one summary issue names the three orders.
-            Assert.True(result.Succeeded, result.ErrorSummary);
+            // Every order read failed, all of them newly: the run fails (the sync row records it) and the summary names them.
+            Assert.Equal(JobCompletionKind.Blocked, result.Kind);
+            Assert.Equal(InvoiceCheckRun.TotalFailureCode, result.ErrorCode);
             await using var check = fixture.CreateContext();
             var summary = await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == InvoiceReconciliationService.UnreadableIssueKey(connection.Id));
             Assert.Equal(InvoiceCheckRun.PartialFailureCode, summary.Code);
             Assert.StartsWith("3 sipariş", summary.Summary);
+            // Only the summary is a problem record: the per-order issues carry no kind (one count).
+            Assert.Equal(InvoiceReconciliationService.UnreadableIssueKind, summary.Kind);
+            Assert.Equal(1, await check.OperationalIssues.CountAsync(x => x.TenantId == tenant.Id && x.Kind != null && x.Status != IssueStatus.Resolved));
         }
         finally
         {
@@ -80,7 +84,9 @@ public sealed partial class PostgreSqlTenantIsolationTests
         }
         try
         {
-            for (var run = 0; run < 3; run++)
+            // The first failure is new and total: the run fails. The same order failing again is known: the runs succeed.
+            Assert.Equal(InvoiceCheckRun.TotalFailureCode, (await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, failing, "b7-repeat-0")).ErrorCode);
+            for (var run = 1; run < 3; run++)
                 Assert.True((await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, failing, $"b7-repeat-{run}")).Succeeded);
             var repeated = await StateAsync();
             Assert.Equal(IssueStatus.Open, repeated.Summary!.Status);
@@ -88,6 +94,8 @@ public sealed partial class PostgreSqlTenantIsolationTests
             Assert.Equal(connection.Id, repeated.Summary.ConnectionId);
             Assert.Equal(1, repeated.Bells);
             Assert.Equal(0, repeated.Failures);
+            await using (var keys = fixture.CreateContext())
+                Assert.Matches(":invoice-unreadable:[0-9a-f-]{36}:[0-9a-f]{16}$", await keys.PanelNotifications.Where(x => x.TenantId == tenant.Id).Select(x => x.ClientKey).SingleAsync());
 
             var remoteOrder = new RemoteOrder("b7-repeat-order-0", "b7-repeat-order-0", fixture.Now.AddDays(-1), fixture.Now.AddDays(-1), "TRY", 100m, 0m, 100m, "{}", "{}", "{}", [], [CadencePackage()], "{}");
             var reading = new ReadOnlyOrderTestPort(CadencePackage(), directOrderResult: remoteOrder);
@@ -95,6 +103,32 @@ public sealed partial class PostgreSqlTenantIsolationTests
             var settled = await StateAsync();
             Assert.Equal(IssueStatus.Resolved, settled.Summary!.Status);
             Assert.Equal(1, settled.Bells);
+        }
+        finally
+        {
+            await DeleteInvoiceTestTenantAsync(tenant.Id);
+        }
+    }
+
+    // Review of 4 Dec 2026: an order the check no longer reads (cancelled) leaves the set; its issue and the summary resolve.
+    [PostgreSqlFact]
+    public async Task InvoiceCheck_AnOrderThatLeavesTheCheckLeavesTheSet()
+    {
+        var (tenant, connection) = await SeedInvoiceCadenceOrdersAsync("b7-leave", (MarketplaceInvoiceStatus.NotInvoiced, fixture.Now.AddMinutes(-1)));
+        var failing = new ReadOnlyOrderTestPort(CadencePackage(),
+            directOrderError: new AdapterError(AdapterErrorClass.Remote5xx, "SHOPIFY_UNAVAILABLE", "Shopify geçici olarak yanıt vermedi.", 503, null, null));
+        try
+        {
+            await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, failing, "b7-leave-0");
+            await using (var db = fixture.CreateContext())
+                await db.Orders.Where(x => x.TenantId == tenant.Id).ExecuteUpdateAsync(set => set.SetProperty(x => x.DerivedStatus, "CANCELLED"));
+
+            Assert.True((await RunShopifyInvoiceCheckAsync(tenant.Id, connection.Id, failing, "b7-leave-1")).Succeeded);
+
+            await using var check = fixture.CreateContext();
+            Assert.Equal(1, failing.OrderReadCalls);
+            var open = await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Status != IssueStatus.Resolved).Select(x => x.DedupeKey).ToListAsync();
+            Assert.Empty(open);
         }
         finally
         {

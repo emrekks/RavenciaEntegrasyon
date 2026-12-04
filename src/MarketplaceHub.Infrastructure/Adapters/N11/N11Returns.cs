@@ -135,7 +135,7 @@ public static class N11ReturnMapper
         foreach (var element in response.Descendants().Where(x => x.Name.LocalName == "claimReturn"))
         {
             var claim = Claim(element);
-            if (claim is null) issues.Add(new("RETURN_CLAIM_INVALID", N11HttpClient.Child(element, "claimReturnId") ?? "unknown", "N11 iadesi içeri alınmadı: iade veya sipariş numarası yok."));
+            if (claim is null) issues.Add(new(MarketplaceHub.Application.ReturnQuarantinePolicy.ClaimWithoutOrder, N11HttpClient.Child(element, "claimReturnId") ?? "unknown", "N11 iadesi atlandı: iade veya sipariş numarası yok."));
             else claims.Add(claim);
         }
         var paging = response.Elements().FirstOrDefault(x => x.Name.LocalName == "pagingData");

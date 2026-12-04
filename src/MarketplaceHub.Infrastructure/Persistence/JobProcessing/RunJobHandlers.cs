@@ -69,7 +69,8 @@ internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, J
     // A run with orders whose read failed is recorded on the order issues and the connection's summary issue (InvoiceCheckRun).
     public async Task<bool> HandleAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
-        await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+        var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+        if (outcome.TotalFailure) throw new JobProcessingException(outcome.TotalFailureResult());
         return true;
     }
 
@@ -78,6 +79,7 @@ internal sealed class OrderInvoiceReconciliationRunHandler(Func<JobRunContext, J
     public async Task<JobExecutionResult> HandleDirectAsync(JobRequest request, JobRunContext run, CancellationToken cancellationToken)
     {
         var outcome = await services(run).InvoiceReconciliation.ReconcileOrderInvoices(request.TenantId, request.ConnectionId, request.PayloadJson, request.CorrelationId, request.JobId, cancellationToken);
+        if (outcome.TotalFailure) return outcome.TotalFailureResult();
         if (outcome.Unfinished) return JobExecutionResult.Continue("Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.");
         return outcome.Partial ? outcome.PartialResult() : JobExecutionResult.Success();
     }
