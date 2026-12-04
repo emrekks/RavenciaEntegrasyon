@@ -43,14 +43,13 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { ProductTransferDialog, productTransferExportHref } from './ProductTransferDialog'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
-async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
-}
+const settle = () => settleWhileBusy(client, 1, 15)
 
 async function renderDialog(onClose = vi.fn()) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

@@ -2,7 +2,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '../../../test/render'
+import { cleanup, render, waitFor, settleWhileBusy } from '../../../test/render'
 
 // İadeler (26 Nov 2026): a pick, a row menu or a poll that brought the same returns redrew every row. A row now draws
 // again only when its own inputs change. Counted, not timed: each return row render calls useProductLines once.
@@ -51,7 +51,7 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
-async function settle() { for (let index = 0; index < 8; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) }) }
+const settle = () => settleWhileBusy(client, 8, 20)
 const box = (index: number) => host.querySelector<HTMLInputElement>(`input[aria-label="#${index} iadesini toplu onaya dahil et"]`)
 const barText = () => host.querySelector('.rr-bulk:not(.is-leaving)')?.textContent ?? ''
 

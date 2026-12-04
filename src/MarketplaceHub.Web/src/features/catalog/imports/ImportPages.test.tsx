@@ -24,14 +24,13 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ImportDetailPage } from './ImportPages'
 import { resetAnsweredIdempotencyKeys } from '../../../shared/idempotency'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
-async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
-}
+const settle = () => settleWhileBusy(client, 1, 15)
 
 async function renderPage() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

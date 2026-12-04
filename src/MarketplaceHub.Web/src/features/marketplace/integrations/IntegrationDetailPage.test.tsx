@@ -24,14 +24,13 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { IntegrationDetailPage, IntegrationDetailRedirect, IntegrationsPage } from './IntegrationPages'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
-async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
-}
+const settle = () => settleWhileBusy(client, 1, 20)
 
 function setValue(element: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(element, value)

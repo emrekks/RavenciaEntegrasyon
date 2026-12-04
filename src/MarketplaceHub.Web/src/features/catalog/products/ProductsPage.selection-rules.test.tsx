@@ -33,6 +33,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { ProductsPage } from './ProductsPage'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -62,7 +63,7 @@ async function until(test: () => boolean, timeoutMs = 3000) {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
   }
 }
-async function settle() { for (let index = 0; index < 6; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+const settle = () => settleWhileBusy(client, 6, 10)
 const box = (title: string) => container.querySelector<HTMLInputElement>(`input[aria-label="${title} ürün grubunu seç"]`)
 // The bar shows what it showed last while it slides away; a leaving bar counts nothing.
 const barCount = () => container.querySelector('.rr-pbulk:not(.is-leaving) .rr-bulk-count')?.textContent ?? ''

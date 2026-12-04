@@ -36,6 +36,7 @@ vi.mock('../../shared/api', () => ({
 }))
 
 import { ReportsPage } from './ReportsPage'
+import { settleWhileBusy } from '../../test/render'
 
 const fixturePath = '../../../tests/visual/fixtures/reports.mjs'
 let container: HTMLDivElement | null = null
@@ -50,7 +51,7 @@ beforeAll(async () => {
 afterAll(() => { vi.useRealTimers() })
 afterEach(() => { act(() => root?.unmount()); client?.clear(); container?.remove(); state.hold = false; state.held = undefined })
 
-const settle = async () => { for (let step = 0; step < 4; step++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+const settle = () => settleWhileBusy(client, 4, 10)
 const line = (page: HTMLElement) => page.querySelector('.reports-refreshing')!
 
 describe('Raporlar loading line', () => {

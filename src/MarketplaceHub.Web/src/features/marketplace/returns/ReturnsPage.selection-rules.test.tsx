@@ -2,7 +2,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, type, waitFor } from '../../../test/render'
+import { cleanup, render, type, waitFor, settleWhileBusy } from '../../../test/render'
 import { listSelectionRules, selectionEvents, type SelectionEvent } from '../../../test/list-selection-rules'
 
 // WEB-SAYFALAR-11: İadeler's bulk selection (Aksiyon Bekleyen tab) against the shared table (src/test/list-selection-rules.ts).
@@ -50,7 +50,7 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
-async function settle() { for (let index = 0; index < 4; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+const settle = () => settleWhileBusy(client, 4, 10)
 const box = (id: string) => host.querySelector<HTMLInputElement>(`input[aria-label$="${id} iadesini toplu onaya dahil et"]`)
 // The bar shows what it showed last while it slides away; a leaving bar counts nothing.
 const barText = () => host.querySelector('.rr-bulk:not(.is-leaving)')?.textContent ?? ''

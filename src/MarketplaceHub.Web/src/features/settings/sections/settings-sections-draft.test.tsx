@@ -47,6 +47,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 import { AlertEmailSettingsSection } from './AlertEmailSection'
 import { AiSettingsSection } from './AiSettingsSection'
 import { OffsiteBackupSection } from './OffsiteBackupSection'
+import { settleWhileBusy } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -54,9 +55,7 @@ let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
-async function settle() {
-  for (let index = 0; index < 4; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
-}
+const settle = () => settleWhileBusy(client, 4, 5)
 
 async function render(node: React.ReactNode) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })

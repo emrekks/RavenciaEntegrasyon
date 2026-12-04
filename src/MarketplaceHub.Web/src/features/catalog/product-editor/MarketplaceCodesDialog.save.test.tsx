@@ -21,14 +21,13 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { MarketplaceCodesDialog } from './MarketplaceCodesDialog'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
-async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
-}
+const settle = () => settleWhileBusy(client, 1, 15)
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true

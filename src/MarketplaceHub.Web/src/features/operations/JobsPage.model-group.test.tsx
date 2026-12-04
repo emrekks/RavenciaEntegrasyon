@@ -46,20 +46,20 @@ vi.mock('../../shared/api', () => {
 })
 
 import { JobsPage } from './pages'
+import { settleWhileBusy } from '../../test/render'
 
 const me = { id: 'user-1', email: 'ops@example.test', displayName: 'Operasyon', role: 'OWNER', state: 'ACTIVE', tenantId: 'tenant-1' } as unknown as Me
 let container: HTMLDivElement
 let root: Root
 
-async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
-}
+let client: QueryClient
+const settle = () => settleWhileBusy(client, 1, 15)
 
 beforeEach(async () => {
   calls.length = 0
   container = document.createElement('div')
   document.body.append(container)
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } })
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/jobs?kategori=CATALOG&durum=hata']}><JobsPage me={me} /></MemoryRouter></QueryClientProvider>) })
   await settle()

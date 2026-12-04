@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueueQuotaView } from './QueueQuotaView'
 import { failureOutcome, failureReason, failuresPath, type JobTypeFailures, type JobTypeMetric } from './queue-quota'
+import { until } from '../../test/render'
 
 const hubPoll = vi.fn()
 vi.mock('../../shared/api', () => ({ hubPoll: (...args: unknown[]) => hubPoll(...args), hubApi: vi.fn() }))
@@ -38,12 +39,12 @@ function answer(path: string) {
   return Promise.reject(new Error(`unexpected ${path}`))
 }
 
-async function settle() { for (let i = 0; i < 6; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+const dialogText = () => document.body.querySelector('[role="dialog"]')?.textContent ?? ''
 async function mount(onOpenJob?: (jobId: string) => void) {
   root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><QueueQuotaView onOpenJob={onOpenJob} /></MemoryRouter></QueryClientProvider>) })
-  await settle()
+  await until(() => container.querySelector('td[data-label="Hata"] button'), 'the quota table')
 }
 
 describe('Kuyruk ve Kota › Hata window', () => {
@@ -64,7 +65,7 @@ describe('Kuyruk ve Kota › Hata window', () => {
     const onOpenJob = vi.fn()
     await mount(onOpenJob)
     await act(async () => { container.querySelector<HTMLButtonElement>('td[data-label="Hata"] button')!.click() })
-    await settle()
+    await until(() => dialogText().includes('Son 24 Saat: 3 başarısız deneme') && document.body.querySelector('.qf-attempts tbody tr'), 'the failures dialog')
     expect(hubPoll.mock.calls.map(call => call[0])).toContain('/jobs/metrics/failures?jobType=PTTAVM_ORDER_SYNC&hours=24&page=1&pageSize=20')
     const dialog = document.body.querySelector('[role="dialog"]')!
     expect(dialog.querySelector('.rr-crumb')?.textContent).toBe('İşlem Takibi')
@@ -88,13 +89,13 @@ describe('Kuyruk ve Kota › Hata window', () => {
     hubPoll.mockImplementation((path: string) => path.startsWith('/jobs/metrics/failures') ? Promise.resolve({ ...failures, totalCount: 0, groupCount: 0, groups: [], items: [] }) : answer(path))
     await mount()
     await act(async () => { container.querySelector<HTMLButtonElement>('td[data-label="Hata"] button')!.click() })
-    await settle()
+    await until(() => dialogText().includes('Bu aralıkta başarısız deneme yok.'), 'the empty state')
     expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('Bu aralıkta başarısız deneme yok.')
     act(() => root.unmount())
     hubPoll.mockImplementation((path: string) => path.startsWith('/jobs/metrics/failures') ? Promise.reject(new Error('Sunucuya ulaşılamadı.')) : answer(path))
     await mount()
     await act(async () => { container.querySelector<HTMLButtonElement>('td[data-label="Hata"] button')!.click() })
-    await settle()
+    await until(() => document.body.querySelector('[role="dialog"] [role="alert"]'), 'the failed state')
     expect(document.body.querySelector('[role="dialog"] [role="alert"]')).not.toBeNull()
   })
 })
