@@ -5282,6 +5282,284 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("marketplace_variant_links", "catalog");
                 });
 
+            modelBuilder.Entity("MarketplaceHub.Domain.OfferWriteShadowDiff", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("jsonb");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("JobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "CreatedAt");
+
+                    b.HasIndex("TenantId", "OfferId", "Kind", "Fingerprint")
+                        .IsUnique();
+
+                    b.ToTable("offer_write_shadow_diffs", "integration");
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.OfferWriteState", b =>
+                {
+                    b.Property<Guid>("OfferId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("NeedsSend")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ObservedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("ObservedList")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<Guid?>("ObservedRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("ObservedSale")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("ObservedStock")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<string>("PlatformCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("PriceConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PriceConfirmedCode")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<decimal?>("PriceConfirmedList")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("PriceConfirmedSale")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<string>("PriceConfirmedState")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("NONE");
+
+                    b.Property<long?>("PriceConfirmedVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PriceDesiredHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<decimal?>("PriceDesiredList")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<decimal?>("PriceDesiredSale")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<long>("PriceDesiredVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PriceHoldReason")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<DateTimeOffset?>("PriceInFlightAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PriceInFlightJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("PriceInFlightList")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<string>("PriceInFlightPhase")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<decimal?>("PriceInFlightSale")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<long?>("PriceInFlightVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("PriceKnown")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PriceLastErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("PriceLastResult")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<bool>("PriceOverlapPending")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("PriceRefusedHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("PriceSourceStamp")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<long?>("PriceSuppressedThrough")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("StockConfirmed")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<DateTimeOffset?>("StockConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("StockConfirmedCode")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("StockConfirmedState")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("NONE");
+
+                    b.Property<long?>("StockConfirmedVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<decimal?>("StockDesired")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<long>("StockDesiredVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset?>("StockInFlightAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("StockInFlightJobId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("StockInFlightPhase")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<decimal?>("StockInFlightValue")
+                        .HasPrecision(19, 4)
+                        .HasColumnType("numeric(19,4)");
+
+                    b.Property<long?>("StockInFlightVersion")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("StockLastErrorCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("StockLastResult")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("StockMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("SEND");
+
+                    b.Property<bool>("StockOverlapPending")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("StockRefusedHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("StockSourceStamp")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long?>("StockSuppressedThrough")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("VariantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
+
+                    b.HasKey("OfferId");
+
+                    b.HasIndex("TenantId", "OfferId");
+
+                    b.HasIndex("TenantId", "ConnectionId", "VariantId")
+                        .IsUnique();
+
+                    b.HasIndex(new[] { "TenantId", "ConnectionId" }, "IX_offer_write_states_in_flight")
+                        .HasFilter("\"StockInFlightJobId\" IS NOT NULL OR \"PriceInFlightJobId\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "TenantId", "ConnectionId", "VariantId" }, "IX_offer_write_states_needs_send")
+                        .HasFilter("\"NeedsSend\"");
+
+                    b.ToTable("offer_write_states", "inventory");
+                });
+
             modelBuilder.Entity("MarketplaceHub.Domain.OperationalIssue", b =>
                 {
                     b.Property<Guid>("Id")
@@ -6163,6 +6441,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasPrecision(19, 4)
                         .HasColumnType("numeric(19,4)");
 
+                    b.Property<long?>("PriceDesiredVersion")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Result")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -6171,6 +6452,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<string>("StockCode")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<long?>("StockDesiredVersion")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -9794,6 +10078,16 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TenantId", "VariantId")
                         .HasPrincipalKey("TenantId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.OfferWriteState", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.ChannelOffer", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "OfferId")
+                        .HasPrincipalKey("TenantId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

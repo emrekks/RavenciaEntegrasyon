@@ -1308,6 +1308,8 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             {
                 logger.LogError(exception, "Send log repair failed; the rest of the job retention pass goes on");
             }
+            var shadowDiffs = await retention.PurgeOfferWriteShadowDiffsAsync(JobRetentionService.OfferWriteShadowDiffRetention, maximumBatches: 25, token);
+            if (shadowDiffs > 0) logger.LogInformation("Job retention removed {Count} offer write shadow measurement rows older than 14 days", shadowDiffs);
             var catches = await retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token);
             if (catches > 0) logger.LogInformation("Job retention removed {Count} reconciliation catch rows older than 180 days", catches);
             var quarantine = await retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token);

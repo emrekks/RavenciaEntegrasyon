@@ -117,7 +117,7 @@ public static class PanelFactoryResetInventory
         D("sales.marketplace_question_templates", QuestionTemplates),
 
         // inventory
-        D("inventory.channel_inventory_observations", Stock), D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
+        D("inventory.channel_inventory_observations", Stock), D("inventory.offer_write_states", Stock, "tekliflerin gönderim durumu (istenen, yoldaki, onaylanan); teklifle gider"), D("inventory.channel_offers", Stock), D("inventory.channel_price_history", Stock),
         D("inventory.inventory_items", Stock), D("inventory.stock_ledger_entries", Stock), D("inventory.stock_reservations", Stock),
         K("inventory.inventory_locations", "depo tanımları (ayar)"),
         K("inventory.connection_inventory_policies", "bağlantının stok kuralları (bağlantı ayarı)"),
@@ -158,6 +158,7 @@ public static class PanelFactoryResetInventory
         D("integration.failure_acknowledgements", Jobs,"Entegrasyon Durumu'nun \"Görüldü\" işaretleri; işler gidince anlamları kalmaz"),
         D("integration.external_effect_records", Jobs), D("integration.reconciliation_runs", Jobs), D("integration.reconciliation_differences", Jobs), D("integration.reconciliation_catches", Jobs),
         D("integration.full_stock_reconcile_runs", Jobs, "stok ve fiyat kontrolü çalıştırmaları"), D("integration.full_stock_reconcile_lines", Jobs, "gecelik kontrolün fark ve kanıt satırları"),
+        D("integration.offer_write_shadow_diffs", Jobs, "teklif yazma modelinin gölge ölçümü (14 gün)"),
         D("integration.sync_cursors", Jobs, "eşitleme imleçleri: yeniden çekim baştan başlar"),
         D("integration.outbox_events", Jobs, "değişiklik olayları (panellere ve önbelleğe giden iç olaylar)"),
         S("integration.connection_backoffs", Jobs, "bağlantıların bekleme süreleri (TenantId yok; bağlantı kimliğiyle)"),

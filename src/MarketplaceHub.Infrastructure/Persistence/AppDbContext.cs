@@ -35,6 +35,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<InboxMessage> InboxMessages => Set<InboxMessage>();
     public DbSet<ExternalEffectRecord> ExternalEffectRecords => Set<ExternalEffectRecord>();
     public DbSet<PriceStockSendLog> PriceStockSendLogs => Set<PriceStockSendLog>();
+    public DbSet<OfferWriteState> OfferWriteStates => Set<OfferWriteState>();
+    public DbSet<OfferWriteShadowDiff> OfferWriteShadowDiffs => Set<OfferWriteShadowDiff>();
     public DbSet<IntegrationFailureAcknowledgement> IntegrationFailureAcknowledgements => Set<IntegrationFailureAcknowledgement>();
     public DbSet<IntegrationJobAcknowledgement> IntegrationJobAcknowledgements => Set<IntegrationJobAcknowledgement>();
     public DbSet<FullStockReconcileRun> FullStockReconcileRuns => Set<FullStockReconcileRun>();
@@ -991,6 +993,43 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.CreatedAt, x.Id }).IsDescending(false, false, true, true);
             entity.HasIndex(x => x.JobId);
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        // Offer write model, phase F0 (plan of 5 Dec 2026): one row per offer, gone with it (ON DELETE CASCADE, so the raw
+        // offer deletes of a product or connection purge need no statement of their own). Written only by its shadow
+        // (OfferWriteShadow) with raw SQL; the migration sets fillfactor 80 so its frequent updates stay on the page.
+        builder.Entity<OfferWriteState>(entity =>
+        {
+            entity.ToTable("offer_write_states", "inventory"); entity.HasKey(x => x.OfferId);
+            entity.Property(x => x.Code).HasMaxLength(256); entity.Property(x => x.PlatformCode).HasMaxLength(32);
+            entity.Property(x => x.StockMode).HasMaxLength(32).HasDefaultValue("SEND");
+            entity.Property(x => x.StockDesired).HasPrecision(19, 4); entity.Property(x => x.StockInFlightValue).HasPrecision(19, 4); entity.Property(x => x.StockConfirmed).HasPrecision(19, 4);
+            entity.Property(x => x.StockSourceStamp).HasMaxLength(200); entity.Property(x => x.StockInFlightPhase).HasMaxLength(16);
+            entity.Property(x => x.StockConfirmedState).HasMaxLength(16).HasDefaultValue("NONE"); entity.Property(x => x.StockConfirmedCode).HasMaxLength(256);
+            entity.Property(x => x.StockRefusedHash).HasMaxLength(128); entity.Property(x => x.StockLastResult).HasMaxLength(24); entity.Property(x => x.StockLastErrorCode).HasMaxLength(100);
+            entity.Property(x => x.PriceDesiredSale).HasPrecision(19, 4); entity.Property(x => x.PriceDesiredList).HasPrecision(19, 4);
+            entity.Property(x => x.PriceInFlightSale).HasPrecision(19, 4); entity.Property(x => x.PriceInFlightList).HasPrecision(19, 4);
+            entity.Property(x => x.PriceConfirmedSale).HasPrecision(19, 4); entity.Property(x => x.PriceConfirmedList).HasPrecision(19, 4);
+            entity.Property(x => x.PriceDesiredHash).HasMaxLength(128); entity.Property(x => x.PriceSourceStamp).HasMaxLength(300); entity.Property(x => x.PriceHoldReason).HasMaxLength(24);
+            entity.Property(x => x.PriceInFlightPhase).HasMaxLength(16);
+            entity.Property(x => x.PriceConfirmedState).HasMaxLength(16).HasDefaultValue("NONE"); entity.Property(x => x.PriceConfirmedCode).HasMaxLength(256);
+            entity.Property(x => x.PriceRefusedHash).HasMaxLength(128); entity.Property(x => x.PriceLastResult).HasMaxLength(24); entity.Property(x => x.PriceLastErrorCode).HasMaxLength(100);
+            entity.Property(x => x.ObservedStock).HasPrecision(19, 4); entity.Property(x => x.ObservedSale).HasPrecision(19, 4); entity.Property(x => x.ObservedList).HasPrecision(19, 4);
+            entity.Property(x => x.Version).HasDefaultValue(1L);
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId }).IsUnique();
+            // The 15-minute pass and the dispatch (F1) read the due rows; the timeout scan the rows with a send in flight.
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.VariantId }, "IX_offer_write_states_needs_send").HasFilter("\"NeedsSend\"");
+            entity.HasIndex(x => new { x.TenantId, x.ConnectionId }, "IX_offer_write_states_in_flight").HasFilter("\"StockInFlightJobId\" IS NOT NULL OR \"PriceInFlightJobId\" IS NOT NULL");
+            entity.HasOne<ChannelOffer>().WithMany().HasForeignKey(x => new { x.TenantId, x.OfferId }).HasPrincipalKey(x => new { x.TenantId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<OfferWriteShadowDiff>(entity =>
+        {
+            entity.ToTable("offer_write_shadow_diffs", "integration"); entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasMaxLength(40); entity.Property(x => x.Fingerprint).HasMaxLength(200);
+            entity.Property(x => x.Detail).HasColumnType("jsonb");
+            entity.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            entity.HasIndex(x => new { x.TenantId, x.OfferId, x.Kind, x.Fingerprint }).IsUnique();
+            // No foreign key: a measurement row must never stop a tenant's or connection's removal; the retention, the resets and
+            // the connection purge remove it by its columns.
         });
         builder.Entity<ProductChangeEntry>(entity =>
         {

@@ -293,6 +293,30 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         return deleted;
     }
 
+    // The offer write model's shadow measurement (integration.offer_write_shadow_diffs, phase F0–F2) keeps 14 days: enough for
+    // the seven days the switch to F1 is judged on, never a growing log.
+    public static readonly TimeSpan OfferWriteShadowDiffRetention = TimeSpan.FromDays(14);
+
+    public async Task<int> PurgeOfferWriteShadowDiffsAsync(TimeSpan retention, int maximumBatches, CancellationToken cancellationToken)
+    {
+        var cutoff = timeProvider.GetUtcNow().ToUniversalTime() - retention;
+        var deleted = 0;
+        for (var batch = 0; batch < maximumBatches; batch++)
+        {
+            var count = await db.Database.ExecuteSqlInterpolatedAsync($"""
+                WITH doomed AS (
+                    SELECT d."Id" FROM integration.offer_write_shadow_diffs d
+                    WHERE d."CreatedAt" < {cutoff}
+                    ORDER BY d."CreatedAt"
+                    LIMIT {BatchSize})
+                DELETE FROM integration.offer_write_shadow_diffs d USING doomed WHERE d."Id" = doomed."Id"
+                """, cancellationToken);
+            deleted += count;
+            if (count < BatchSize) break;
+        }
+        return deleted;
+    }
+
     // Settles the send log rows still "Gönderildi · Yanıt Bekleniyor" whose job is over (PriceStockSendLogRepair): only what
     // stored data proves, otherwise UNKNOWN. Writes nothing but those rows; at most maximumBatches x 200 open rows per pass.
     // Returns the rows settled per result.

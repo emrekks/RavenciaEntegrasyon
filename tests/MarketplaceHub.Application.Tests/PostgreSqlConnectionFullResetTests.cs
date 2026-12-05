@@ -157,7 +157,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
         "catalog.marketplace_product_links", "catalog.marketplace_variant_links", "catalog.marketplace_listing_states", "catalog.marketplace_known_listing_values", "catalog.external_identifier_aliases",
         "catalog.category_mappings", "catalog.brand_mappings", "catalog.commission_tariffs", "catalog.promotion_offer_files", "catalog.ad_report_files",
         "catalog.import_sessions", "catalog.product_import_sessions", "catalog.product_import_staging_records", "catalog.catalog_structure_runs",
-        "inventory.channel_offers", "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs",
+        "inventory.channel_offers", "inventory.offer_write_states", "integration.offer_write_shadow_diffs", "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs",
         "integration.sync_cursors", "integration.connection_backoffs", "integration.reference_snapshots", "integration.reference_items",
         "integration.marketplace_question_sync_states", "integration.marketplace_finance_sync_states",
         "catalog.attribute_mapping_templates",
@@ -246,6 +246,9 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 100m, SalePrice = 90m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_AWAY_FROM_ZERO", Status = "ACTIVE" };
             db.ChannelOffers.Add(offer);
             db.ChannelPriceHistory.Add(new ChannelPriceHistory { Id = Guid.CreateVersion7(), TenantId = tenantId, OfferId = offer.Id, PriceVersion = 1, ListPrice = 100m, SalePrice = 90m, Currency = "TRY", Reason = "TEST", ActorSource = "TEST", EffectiveAt = fixture.Now });
+            // The offer write model's shadow rows (phase F0): the state goes with its offer, the measurement with its store.
+            db.OfferWriteStates.Add(new OfferWriteState { OfferId = offer.Id, TenantId = tenantId, ConnectionId = connection.Id, VariantId = variant.Id, StockMode = "SEND", StockConfirmedState = "NONE", PriceConfirmedState = "NONE", CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
+            db.OfferWriteShadowDiffs.Add(new OfferWriteShadowDiff { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connection.Id, OfferId = offer.Id, Kind = "SEED_MISMATCH", Fingerprint = "STOCK:seed", CreatedAt = fixture.Now });
         }
 
         // The reset store's order: a line of the panel product holding stock, a package, its returns, its issued invoice, the

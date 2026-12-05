@@ -862,7 +862,11 @@ public sealed record PriceInventoryPushLine(Guid VariantId, Guid OfferId, string
     bool PriceHeld = false, bool StockHeld = false,
     // Why a stock line carries no price (owner rule of 18 Nov 2026: the price goes with every stock send): the price in
     // force is empty, 0 or a list price below the sale price, so the stock went alone. Recorded in the send log.
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? PriceNote = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? PriceNote = null,
+    // The offer write model's desired-value versions the line carries (OfferWriteState): null on every line until the model
+    // decides (phase F1) and on lines queued before it; such a line is judged the old way.
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? StockDesiredVersion = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? PriceDesiredVersion = null);
 // Automatic: the job was built by the system on its own (a stock or price change, the reconcile scan); its values are
 // rebuilt the same way before the send (PriceInventoryComposer automatic mode). Trigger: why it was queued
 // (PriceStockSendTriggers), recorded in the send log; null on jobs queued before it was carried.

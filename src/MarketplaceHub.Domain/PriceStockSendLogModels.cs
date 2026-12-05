@@ -31,4 +31,8 @@ public sealed class PriceStockSendLog
     public string? ErrorMessage { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    // The desired-value versions of the offer write model (OfferWriteState) this line carried; written by its shadow after
+    // the submit, diagnostic only (null: not carried, or sent before the model).
+    public long? StockDesiredVersion { get; set; }
+    public long? PriceDesiredVersion { get; set; }
 }

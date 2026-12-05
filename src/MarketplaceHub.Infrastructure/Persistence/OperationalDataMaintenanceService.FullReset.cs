@@ -91,6 +91,7 @@ public sealed partial class OperationalDataMaintenanceService
                 await ReportFullResetProgressAsync(tenantId, jobId, 2, "Fiyat geçmişi ve kanal kayıtları siliniyor", cancellationToken);
                 await DeleteInBatchesAsync($"""DELETE FROM inventory.channel_price_history WHERE "Id" IN (SELECT h."Id" FROM inventory.channel_price_history h JOIN inventory.channel_offers o ON o."TenantId"=h."TenantId" AND o."Id"=h."OfferId" WHERE o."TenantId"={tenantId} AND o."ConnectionId"={connectionId} LIMIT {FullResetBatchSize})""", cancellationToken);
                 await db.Database.ExecuteSqlInterpolatedAsync($$"""
+                    DELETE FROM inventory.offer_write_states WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
                     DELETE FROM inventory.channel_offers WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
                     DELETE FROM inventory.channel_inventory_observations WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
                     DELETE FROM catalog.marketplace_comparison_rows r USING catalog.marketplace_comparison_runs u WHERE r."TenantId"={{tenantId}} AND r."RunId"=u."Id" AND u."ConnectionId"={{connectionId}};
@@ -193,6 +194,7 @@ public sealed partial class OperationalDataMaintenanceService
             DELETE FROM integration.reconciliation_catches WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.external_effect_records WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.price_stock_send_log WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
+            DELETE FROM integration.offer_write_shadow_diffs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.failure_acknowledgements WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.full_stock_reconcile_lines WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};
             DELETE FROM integration.full_stock_reconcile_runs WHERE "TenantId"={{tenantId}} AND "ConnectionId"={{connectionId}};

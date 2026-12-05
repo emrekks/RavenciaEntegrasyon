@@ -138,7 +138,7 @@ internal static partial class JobGolden
         var tables = new List<object>();
         var entityTypes = db.Model.GetEntityTypes()
             .Where(entity => entity.FindProperty("TenantId") is not null && !entity.IsOwned() && entity.FindPrimaryKey() is not null
-                && !entity.HasSharedClrType && entity.ClrType != typeof(IntegrationOutboxEvent))
+                && !entity.HasSharedClrType && entity.ClrType != typeof(IntegrationOutboxEvent) && !ShadowOnly.Contains(entity.ClrType))
             .OrderBy(entity => entity.ClrType.Name, StringComparer.Ordinal)
             .ToList();
         foreach (var entity in entityTypes)
@@ -174,8 +174,15 @@ internal static partial class JobGolden
     private static readonly HashSet<string> MeasurementOnly = new(StringComparer.Ordinal)
     {
         "JobAttempt.EligibleAt", "JobAttempt.Lane", "JobAttempt.Borrowed", "JobAttempt.NotDueMs", "JobAttempt.WaitLockMs", "JobAttempt.WaitBackoffMs",
-        "JobAttempt.WaitQuotaHoldMs", "JobAttempt.WaitSlotMs", "JobAttempt.QuotaWaitMs", "JobAttempt.QuotaWaits", "InboxMessage.EventAt", "Order.CreatedByJobId"
+        "JobAttempt.WaitQuotaHoldMs", "JobAttempt.WaitSlotMs", "JobAttempt.QuotaWaitMs", "JobAttempt.QuotaWaits", "InboxMessage.EventAt", "Order.CreatedByJobId",
+        // Offer write model, phase F0 (5 Dec 2026): the desired-value versions its shadow writes on the send log.
+        "PriceStockSendLog.StockDesiredVersion", "PriceStockSendLog.PriceDesiredVersion"
     };
+
+    // Offer write model, phase F0 (5 Dec 2026): the shadow's own tables. The shadow writes them after the job's save and no
+    // decision reads them, so they say nothing about what a job sends or stores; the goldens leave them out and stay as they
+    // were (OfferWriteShadowPostgreSqlTests checks them, and that a failing shadow leaves every golden as it is).
+    private static readonly HashSet<Type> ShadowOnly = [typeof(OfferWriteState), typeof(OfferWriteShadowDiff)];
 
     private static string SortKey(string text, IReadOnlyDictionary<Guid, string> known) =>
         GuidPattern().Replace(text, match => known.TryGetValue(Guid.Parse(match.Value), out var name) ? name : "#");
