@@ -1146,7 +1146,7 @@ main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
 /* "Sayfa Başına": its own small list opening right under the box, above the dimmed page on phones */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-psize-anchor { position: relative; display: inline-flex; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-psize .rr-psize-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 86px; height: 36px; padding: 0 10px 0 12px; color: var(--rr-ink); font: inherit; font-size: 13px; cursor: pointer; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-psize-anchor > .rr-pop.rr-psize-pop.rr-static { position: absolute; top: calc(100% + 4px); right: 0; z-index: 951; display: grid; gap: 2px; width: 100%; padding: 4px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / 35%); }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-psize-anchor > .rr-pop.rr-psize-pop.rr-static { position: absolute; top: calc(100% + 4px); right: 0; z-index: 951; display: grid; gap: 2px; box-sizing: border-box; width: 100%; min-width: 0; padding: 4px; background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / 35%); }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-psize-pop .rr-opt { justify-content: center; min-height: 34px; border-radius: 7px; }
 
 /* Trendyol Kararı ve Durum Geçmişi (ReturnMarketplaceHistory): how Trendyol settled the lines and, on request, the

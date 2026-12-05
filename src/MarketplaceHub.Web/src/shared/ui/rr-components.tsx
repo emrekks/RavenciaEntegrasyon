@@ -220,11 +220,18 @@ function useScrollAreaPopover(open: boolean, ref: RefObject<HTMLElement | null>,
     const field = !sheet && !dropdown && !actionMenu && host.querySelector(':scope > .rr-trigger') !== null
     if (field) {
       pin({ width: 'max-content', 'min-width': '0', 'max-width': 'none' })
-      const fieldWidth = `${Math.min(Math.max(anchor.width, pop.offsetWidth), window.innerWidth - 16)}px`
+      // The list's own max-content width, rounded up (offsetWidth rounds 164.4 down to 164 and the longest option wrapped).
+      const ownWidth = Math.ceil(parseFloat(getComputedStyle(pop).width) || pop.offsetWidth)
+      const fieldWidth = `${Math.min(Math.max(anchor.width, ownWidth), window.innerWidth - 16)}px`
       pin({ width: fieldWidth, 'min-width': fieldWidth, 'max-width': fieldWidth, right: 'auto' })
     }
     // Width and height at layout size: the list grows in from .92 as it opens (styles/motion.css).
-    const drawn = pop.getBoundingClientRect()
+    // Its place too: the drawn rect is scaled while it grows (a list held to the right of its trigger, as Sayfa Başına,
+    // sat 7 px off its trigger), so the place is read from the layout offsets when there is an offset parent.
+    const scaled = pop.getBoundingClientRect()
+    const holder = pop.offsetParent instanceof HTMLElement ? pop.offsetParent : null
+    const origin = holder?.getBoundingClientRect()
+    const drawn = holder && origin ? { top: origin.top + holder.clientTop + pop.offsetTop, left: origin.left + holder.clientLeft + pop.offsetLeft } : scaled
     const box = { top: drawn.top, left: drawn.left, width: pop.offsetWidth, height: pop.offsetHeight, bottom: drawn.top + pop.offsetHeight }
     const above = anchor.top - box.height - 6
     const below = anchor.bottom + 6
