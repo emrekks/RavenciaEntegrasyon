@@ -6,9 +6,7 @@ import { useSearchParams } from 'react-router'
 import { hubApi } from '../../../shared/api'
 import { Busy, CardBackgroundIcon, EmptyState, ErrorBox, Pager, UiIcon, type UiIconName } from '../../../shared/components'
 import { DateRangePicker } from '../../../shared/DateRangePicker'
-import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
 import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
-import { phoneShellQuery } from '../../../shared/phone-shell'
 import { formatIstanbul } from '../../../shared/format-date'
 import { TabSlidePanel } from '../../../shared/tab-slide'
 import { formatCount, formatTl, formatTlWhole, platformName } from '../report-format'
@@ -52,10 +50,8 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
   // Trendyol's regions open under its card on a click of its Bölgeler button and close on the next click (or Escape).
   const [regionsOpen, setRegionsOpen] = useState(false)
   const regionsRef = useRef<HTMLLIElement>(null)
-  // On a phone the list opens above its card when the room under it (down to the bottom dock) is too small; wider
-  // screens keep it under the card.
-  const phone = useMediaQuery(phoneShellQuery)
-  useMenuFlip(regionsOpen && phone, regionsRef, '.reports-payout-regionpop', 'root')
+  // The list opens above its card when the room under it (down to the bottom dock on a phone, the window edge elsewhere) is too small;
+  useMenuFlip(regionsOpen, regionsRef, '.reports-payout-regionpop', 'root')
   useEffect(() => {
     if (!regionsOpen) return
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setRegionsOpen(false) }
@@ -103,7 +99,7 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
         <span className="reports-payout-region-name"><PlatformSquareMark code={mark} name={platformName(mark)} />{name}
           {extra?.tag && <em className="reports-payout-chip is-region">{extra.tag}</em>}</span>
         <strong>{formatTl(item.expected)}</strong>
-        <span className="reports-payout-region-next">{nextText(item)}</span>
+        <span className="reports-payout-region-next">{item.nextDay ? <><span>Sıradaki {shortDay(item.nextDay, false)}</span><span className="reports-payout-next-dot"> · </span><span>{formatTl(item.nextAmount)}</span></> : nextText(item)}</span>
         {overdueChip(item)}
       </button>
       {extra?.children}
@@ -215,7 +211,7 @@ ${otherText}` : ''}` },
             platforms.includes(item.platformCode) || (withRegions && region !== 'ALL'), () => pickPlatform(item.platformCode),
             withRegions ? { tag: region !== 'ALL' ? regionLabels[region] : undefined, children: <>
               <button type="button" className="reports-payout-region-more" aria-expanded={regionsOpen} aria-controls="reports-payout-regionpop"
-                onClick={() => setRegionsOpen(!regionsOpen)}>{regions.length} Bölge<UiIcon name="chevronDown" size={13} /></button>
+                onClick={() => setRegionsOpen(!regionsOpen)}><span className="reports-payout-more-text">{regions.length} Bölge</span><UiIcon name="chevronDown" size={13} /></button>
               <div id="reports-payout-regionpop" className="reports-payout-regionpop" role="group" aria-label="Trendyol Bölgeleri">
                 <button type="button" className="reports-payout-regionpop-all" aria-pressed={region === 'ALL'} onClick={() => { pickRegion('ALL'); setRegionsOpen(false) }}>
                   <span>Tüm Bölgeler</span><strong>{formatTl(item.expected)}</strong></button>

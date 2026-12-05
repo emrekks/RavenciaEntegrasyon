@@ -80,7 +80,7 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip td { padding: 2px 0; color: var(--rr-ink); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip td + td { color: var(--rr-ink); text-align: right; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-ctip td:last-child { color: var(--rr-muted); }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-legend { display: flex; gap: 18px; color: var(--rr-muted); font-size: 12.5px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-legend { display: flex; gap: 16px; color: var(--rr-muted); font-size: 12.5px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-legend span { display: inline-flex; align-items: center; gap: 6px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-legend i { width: 18px; height: 0; border-top: 2px solid var(--rr-violet); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-legend .rr-lg-prev { border-top: 2px dashed var(--rr-subtle); }
@@ -213,7 +213,7 @@ main .rr.rr-dashboard > * { min-width: 0; }
 @media (prefers-reduced-motion: reduce) { :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kc-skel { animation: none; } }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx.rr-mx.rr-off { color: var(--rr-muted); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx.rr-mx.rr-off i, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot .rr-legend i.rr-mx-l.rr-mx-l.rr-off, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-l.rr-mx-l.rr-off { width: 12px; height: 12px; border: 0; border-radius: 0; background: var(--rr-muted); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6.2' stroke-dasharray='2.6 2.2'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='8' cy='8' r='6.2' stroke-dasharray='2.6 2.2'/%3E%3C/svg%3E") center / contain no-repeat; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows.rr-crows { gap: 7px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows.rr-crows { gap: 6px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows > .rr-crow { position: relative; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-crows > .rr-crow + .rr-crow::before { content: ""; position: absolute; left: 10px; right: 10px; top: -4px; height: 1px; background: var(--rr-line); pointer-events: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:focus-visible > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm:hover > .rr-bd, :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pcardm:focus-visible > .rr-bd { display: grid; }
@@ -322,7 +322,7 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard > .rr-ico { display: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-t { display: flex; flex-direction: column; gap: 1px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-t small { font-size: 12px; line-height: 1.35; }
-:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-t strong { font-size: 20px; }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-t strong { font-size: 19px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-h { padding: 12px 12px 10px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-pf-h p { display: none; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-kgrid { display: flex; gap: 8px; padding: 0 12px 12px; overflow-x: auto; border: 0; scrollbar-width: none; scroll-padding-inline: 12px; }
@@ -555,3 +555,9 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-total { color: var(--rr-muted); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-total b { font-weight: 600; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-bd-r:not(.rr-bd-total) + .rr-bd-total { padding-top: 6px; border-top: 1px solid var(--rr-line); }
+
+/* Phones: the footer link keeps its look but gets a 36px hit area (design sweep, 6 Dec 2026). */
+@media (max-width: 760px) {
+  :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot-link { position: relative; }
+  :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-mx-foot-link::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: max(100%, 36px); transform: translate(-50%, -50%); }
+}

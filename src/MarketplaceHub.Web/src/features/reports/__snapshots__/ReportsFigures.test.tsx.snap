@@ -981,7 +981,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 <dl class="reports-period-facts">
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">En iyi gün</button>
+<button type="button" class="reports-tip-trigger">En İyi Gün</button>
 </dt>
 <dd>
 <strong style="--chars: 7;">₺43.530</strong>
@@ -994,7 +994,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Günlük ortalama</button>
+<button type="button" class="reports-tip-trigger">Günlük Ortalama</button>
 </dt>
 <dd>
 <strong style="--chars: 7;">₺25.531</strong>
@@ -1009,7 +1009,7 @@ exports[`Raporlar figures > renders every figure of /reports as before 1`] = `
 </div>
 <div class="reports-tip-host">
 <dt>
-<button type="button" class="reports-tip-trigger">Önceki döneme göre</button>
+<button type="button" class="reports-tip-trigger">Önceki Döneme Göre</button>
 </dt>
 <dd>
 <strong style="--chars: 11;">12 gün önde</strong>
@@ -6215,13 +6215,19 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <img alt="" src="/platforms/trendyol.webp">
 </span>Trendyol</span>
 <strong>₺368.120,40</strong>
-<span class="reports-payout-region-next">Sıradaki 12 Kas · ₺187.233,90</span>
+<span class="reports-payout-region-next">
+<span>Sıradaki 12 Kas</span>
+<span class="reports-payout-next-dot"> · </span>
+<span>₺187.233,90</span>
+</span>
 <em class="reports-payout-chip is-overdue">
 <span class="reports-payout-chip-long">Vadesi Geçmiş ₺18.236,40</span>
 <span class="reports-payout-chip-short">Gecikmiş ₺18.236</span>
 </em>
 </button>
-<button type="button" class="reports-payout-region-more" aria-expanded="false">3 Bölge<svg class="ui-icon ui-icon-chevronDown" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
+<button type="button" class="reports-payout-region-more" aria-expanded="false">
+<span class="reports-payout-more-text">3 Bölge</span>
+<svg class="ui-icon ui-icon-chevronDown" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" shape-rendering="geometricPrecision" preserveAspectRatio="xMidYMid meet" focusable="false" aria-hidden="true">
 <path d="m6 9 6 6 6-6">
 </path>
 </svg>
@@ -6271,7 +6277,11 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <img alt="" src="/platforms/hepsiburada.webp">
 </span>Hepsiburada</span>
 <strong>₺32.111,50</strong>
-<span class="reports-payout-region-next">Sıradaki 14 Kas · ₺21.100,00</span>
+<span class="reports-payout-region-next">
+<span>Sıradaki 14 Kas</span>
+<span class="reports-payout-next-dot"> · </span>
+<span>₺21.100,00</span>
+</span>
 </button>
 </li>
 <li>
@@ -6289,7 +6299,11 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <img alt="" src="/platforms/n11.webp">
 </span>N11</span>
 <strong>₺8.120,45</strong>
-<span class="reports-payout-region-next">Sıradaki 13 Kas · ₺8.120,45</span>
+<span class="reports-payout-region-next">
+<span>Sıradaki 13 Kas</span>
+<span class="reports-payout-next-dot"> · </span>
+<span>₺8.120,45</span>
+</span>
 </button>
 </li>
 <li>
@@ -6307,7 +6321,11 @@ exports[`Raporlar figures > renders every figure of /reports?view=payouts as bef
 <img alt="" src="/platforms/pazarama.webp">
 </span>Pazarama</span>
 <strong>₺4.515,00</strong>
-<span class="reports-payout-region-next">Sıradaki 10 Kas · ₺4.515,00</span>
+<span class="reports-payout-region-next">
+<span>Sıradaki 10 Kas</span>
+<span class="reports-payout-next-dot"> · </span>
+<span>₺4.515,00</span>
+</span>
 </button>
 </li>
 </ul>

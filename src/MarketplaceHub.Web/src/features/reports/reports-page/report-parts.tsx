@@ -1,4 +1,4 @@
-import { Fragment, createContext, useContext, useEffect, useId, useState, type ReactNode } from 'react'
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isTouchOnly } from '../../../shared/touch-tips'
 import { CardBackgroundIcon, EmptyState, UiIcon, type CardIconName, type UiIconName } from '../../../shared/components'
 import { ChangePill } from '../../../shared/components/ChangePill'
@@ -263,7 +263,8 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
   const hasSource = useContext(MetricSourceContext)
   const [ref, shown] = useReveal<HTMLDivElement>()
   const tip = useId()
-  const [open, setOpen] = useState<{ key: string; left: number; top: number; width: number } | null>(null)
+  const [open, setOpen] = useState<{ key: string; left: number; top: number; width: number; cellTop: number } | null>(null)
+  const floating = useRef<HTMLDivElement>(null)
   const compares = items.some(item => item.delta !== undefined)
   const [peek, setPeek] = useState<string | null>(null)
   const previousNote = (item: Kpi) => item.delta !== undefined && item.note?.startsWith('Önceki dönem') === true
@@ -271,7 +272,7 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
     const strip = cell.parentElement
     if (!strip) return
     const width = Math.min(300, strip.clientWidth)
-    setOpen({ key, width, top: strip.offsetTop + cell.offsetTop + cell.offsetHeight + 8, left: Math.max(0, Math.min(cell.offsetLeft, strip.clientWidth - width)) })
+    setOpen({ key, width, cellTop: strip.offsetTop + cell.offsetTop, top: strip.offsetTop + cell.offsetTop + cell.offsetHeight + 8, left: Math.max(0, Math.min(cell.offsetLeft, strip.clientWidth - width)) })
   }
   const hide = () => setOpen(null)
   // On a touch screen a tip opens only from the (i) mark itself (a tap on the card, the label or a figure never opens it); a tap on the mark
@@ -283,6 +284,15 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(null) }
     document.addEventListener('pointerdown', away, true); window.addEventListener('scroll', hide, true); document.addEventListener('keydown', key)
     return () => { document.removeEventListener('pointerdown', away, true); window.removeEventListener('scroll', hide, true); document.removeEventListener('keydown', key) }
+  }, [open])
+  // A tip that would run under the bottom of the window opens above its box instead (it never takes the pointer, so it may cover the strip).
+  useLayoutEffect(() => {
+    const node = floating.current
+    if (!node || !open) return
+    const box = node.getBoundingClientRect()
+    if (box.bottom <= window.innerHeight - 12) return
+    const above = open.cellTop - node.offsetHeight - 8
+    node.style.top = `${above - (open.top - box.top) >= 72 ? above : Math.max(0, open.top - (box.bottom - window.innerHeight + 12))}px`
   }, [open])
   const current = open ? items.find(item => item.key === open.key) : undefined
   return <div className="reports-kpis-wrap">
@@ -306,7 +316,7 @@ export function KpiStrip({ label, items, marks = true, aligned = false, long = f
         {item.tip && <span id={id} className="reports-sr">{item.tip.replaceAll('\n', ' ')}</span>}
       </div>
     })}</div>
-    {open && current && <div key={current.key} className="reports-hover-tip is-floating" aria-hidden="true" style={{ top: open.top, left: open.left, width: open.width }}>{current.tip && <TipText title={current.label} text={current.tip} />}{current.split && current.split.length > 0 && <dl className="reports-tip-split">{current.split.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}</div>}
+    {open && current && <div key={current.key} ref={floating} className="reports-hover-tip is-floating" aria-hidden="true" style={{ top: open.top, left: open.left, width: open.width }}>{current.tip && <TipText title={current.label} text={current.tip} />}{current.split && current.split.length > 0 && <dl className="reports-tip-split">{current.split.map(row => <div key={row.key}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}</div>}
   </div>
 }
 
