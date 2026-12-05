@@ -1240,11 +1240,11 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
    invoice, actions). The Bilgiler column is capped at --rr-cap (thumbnail + a 45-50 character title); a wider table shares what is left among the
    other columns in proportion (--rr-f-*, their content weights), so the table still fills its box. col width = max(own content + padding, share). */
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: max(calc(218px + 2 * var(--rr-op)), calc(var(--rr-f-order) * (100cqw - var(--rr-cap)))); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: max(calc(90px + 2 * var(--rr-op)), calc(var(--rr-f-buyer) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: max(calc(88px + 2 * var(--rr-op)), calc(var(--rr-f-buyer) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: max(calc(71px + 2 * var(--rr-op)), calc(var(--rr-f-price) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: max(calc(123px + 2 * var(--rr-op)), calc(var(--rr-f-cargo) * (100cqw - var(--rr-cap)))); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: max(calc(123px + 2 * var(--rr-op)), calc(var(--rr-f-inv) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: max(calc(125px + 2 * var(--rr-op)), calc(var(--rr-f-inv) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-act { width: max(calc(80px + 2 * var(--rr-op)), calc(var(--rr-f-act) * (100cqw - var(--rr-cap)))); }
 /* Below 1052px of table room (a 980px content area: 1262px window with the menu open; about 1000px with it collapsed) the separate Birim Fiyat column
    goes and each product line carries its unit price (and quantity note) instead; the six columns then need 965px at 8px of padding. */
@@ -1261,7 +1261,7 @@ main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline .rr-desk-qty { display: inline; f
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-ordercell small .rr-nv { display: block; overflow-wrap: anywhere; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-cargocell small { max-width: 100%; overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 /* owner, 14 Nov: the order cell lines and the tracking number stay on one line (no break inside a number) */
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl :is(.rr-ordercell small, .rr-cargocell small.rr-num:not(.rr-shipdate)) { white-space: nowrap; overflow-wrap: normal; }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl :is(.rr-ordercell small, .rr-cargocell small.rr-num:not(.rr-shipdate):not(.rr-cargo-note)) { white-space: nowrap; overflow-wrap: normal; }
 /* owner, 14 Nov: a buyer name never breaks inside a word, and each Bilgiler "Label: value" line stays on one line */
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl td[data-l="Alıcı"] .rr-cust b { overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline small:not(.rr-card-only) { white-space: normal; overflow-wrap: anywhere; }

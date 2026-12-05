@@ -23,8 +23,13 @@ describe('Siparişler desktop table width', () => {
   })
 
   it('keeps the order column wide enough for its longest nowrap line (Sipariş Tarihi + checkbox) with 8 px to spare, and gives the buyer what is left', () => {
+    expect(number(/col\.rr-c-inv \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(125)
     expect(number(/col\.rr-c-order \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(218)
-    expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(90)
+    expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(88)
+  })
+
+  it('lets a cargo note (not a tracking number) wrap inside its cell', () => {
+    expect(block).toContain(':not(.rr-cargo-note)')
   })
 
   it('caps the Bilgiler column and shares the rest of a wide table among the other columns in proportion', () => {
