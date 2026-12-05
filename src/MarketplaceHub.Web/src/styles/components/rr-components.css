@@ -755,6 +755,7 @@ main .rr, .rr-layer {
 /* A fact stays whole; a value longer than the column (a merged Hepsiburada barcode) wraps onto the next line instead of running into the price column. */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pline small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-pline .rr-card-only { display: none; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-pline .rr-desk-qty { display: none; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-prices { display: grid; width: 100%; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-prices .rr-pr { display: grid; align-content: center; justify-items: center; gap: 2px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-prices .rr-pr + .rr-pr { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rr-line); box-sizing: content-box; }
@@ -1234,7 +1235,7 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
 /* 5 Dec: the Siparişler table keeps every column visible with nothing cut and at least 8px of cell padding; it needs 1052px, so it fits a window from 1334px with the menu open (1262px with it collapsed).
    --rr-op is the cell padding: 8px at the narrowest, growing with the window to the shared 18px (1440px: 14.9px). Each column is its content
    plus that padding on both sides, the Bilgiler column takes what is left, min-width is their sum (940px of content + 14 paddings). */
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: clamp(8px, calc((100vw - 1231px) / 14), 18px); min-width: calc(940px + 14 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: var(--rr-op-fit, clamp(8px, calc((100vw - 1231px) / 14), 18px)); min-width: calc(var(--rr-cols, 940px) + var(--rr-ncols, 14) * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: calc(218px + 2 * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: calc(72px + 2 * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
@@ -1242,6 +1243,16 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: calc(137px + 2 * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: calc(125px + 2 * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-act { width: calc(82px + 2 * var(--rr-op)); }
+/* Below 1052px of table room (a 980px content area: 1262px window with the menu open; about 1000px with it collapsed) the separate Birim Fiyat column
+   goes and each product line carries its unit price (and quantity note) instead; the six columns then need 965px at 8px of padding. */
+main .rr.rr.rr-orders .rr-tblwrap.rr-tblwrap { container: ordtbl / inline-size; }
+@container ordtbl (max-width: 1051px) {
+main .rr.rr-orders .rr-tbl.rr-tbl { --rr-op-fit: 8px; --rr-cols: 869px; --rr-ncols: 12; }
+main .rr.rr-orders .rr-tbl.rr-tbl :is(col.rr-c-price, td.rr-price-col) { display: none; }
+main .rr.rr-orders .rr-tbl.rr-tbl:not(.rr-no-buyer) thead th:nth-child(4), main .rr.rr-orders .rr-tbl.rr-tbl.rr-no-buyer thead th:nth-child(3) { display: none; }
+main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline .rr-card-only { display: block; }
+main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline .rr-desk-qty { display: inline; font-style: normal; }
+}
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl td { overflow-wrap: break-word; word-break: normal; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-num { overflow-wrap: anywhere; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-ordercell small .rr-nv { display: block; overflow-wrap: anywhere; }
