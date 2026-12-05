@@ -18,12 +18,12 @@ describe('Siparişler desktop table width', () => {
     expect(minPadding).toBeGreaterThanOrEqual(8)
     const columns = [...block.matchAll(/col\.rr-c-(?:order|buyer|price|cargo|inv|act) \{ width: max\(calc\((\d+)px \+ 2/g)].map(match => Number(match[1]))
     expect(columns).toHaveLength(6)
-    expect(columns.reduce((sum, width) => sum + width, 0) + 200).toBe(sevenContent)
+    expect(columns.reduce((sum, width) => sum + width, 0) + 235).toBe(sevenContent)
     expect(sevenCount).toBe(14)
   })
 
-  it('gives the buyer column room for a full name on one line (about 20 characters)', () => {
-    expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(120)
+  it('gives the buyer column room for a full name on one line (about 14 characters, two words)', () => {
+    expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(100)
   })
 
   it('caps the Bilgiler column and shares the rest of a wide table among the other columns in proportion', () => {

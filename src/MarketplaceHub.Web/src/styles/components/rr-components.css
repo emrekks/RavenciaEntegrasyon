@@ -1239,8 +1239,8 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
 /* 5 Dec (2): the buyer column holds a full name (about 20 characters) on one line, so it gets its room from the columns with slack (order, cargo,
    invoice, actions). The Bilgiler column is capped at --rr-cap (thumbnail + a 45-50 character title); a wider table shares what is left among the
    other columns in proportion (--rr-f-*, their content weights), so the table still fills its box. col width = max(own content + padding, share). */
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: max(calc(205px + 2 * var(--rr-op)), calc(var(--rr-f-order) * (100cqw - var(--rr-cap)))); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: max(calc(122px + 2 * var(--rr-op)), calc(var(--rr-f-buyer) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: max(calc(188px + 2 * var(--rr-op)), calc(var(--rr-f-order) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: max(calc(104px + 2 * var(--rr-op)), calc(var(--rr-f-buyer) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: max(calc(71px + 2 * var(--rr-op)), calc(var(--rr-f-price) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: max(calc(137px + 2 * var(--rr-op)), calc(var(--rr-f-cargo) * (100cqw - var(--rr-cap)))); }
