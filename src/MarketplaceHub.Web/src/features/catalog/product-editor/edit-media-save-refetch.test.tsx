@@ -74,6 +74,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -103,7 +106,7 @@ afterEach(() => {
 })
 
 async function settle(rounds = 10) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(busyClient, rounds, 10)
 }
 
 function setValue(input: HTMLInputElement, value: string) {
@@ -147,6 +150,7 @@ function renderAt(path: string, client: QueryClient) {
 describe('new pictures saved on a colour product page while the product is read again', () => {
   it('shows each picture once during and after the save, uploads each once, and keeps them on the page', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await renderAt('/products/p1', client)
     await settle()
     pickFiles(['a.jpg', 'b.jpg', 'c.jpg'])
@@ -173,6 +177,7 @@ describe('a picture assignment saved on its own while Kaydet is pressed', () => 
   it('Kaydet waits for the assignment save, names the version it left and shows no stale banner', async () => {
     fixture.state.productMedia = ['https://cdn.example.com/a1.jpg']
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await renderAt('/products/p1', client)
     await settle()
     // An unsaved edit besides the assignment.
@@ -203,6 +208,7 @@ describe('a picture assignment saved on its own while Kaydet is pressed', () => 
   it('W1: an assignment saved over an unsaved title keeps the title unsaved, and taking the title back leaves nothing unsaved', async () => {
     fixture.state.productMedia = ['https://cdn.example.com/a1.jpg']
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await renderAt('/products/p1', client)
     await settle()
     const title = () => container.querySelector<HTMLInputElement>('.product-title-field input')!
@@ -231,6 +237,7 @@ function unloadBlocked() {
 describe('new pictures on a new product', () => {
   it('uploads each once and ends on the product page with the pictures shown once', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await renderAt('/products/new', client)
     await settle()
     setValue(container.querySelector<HTMLInputElement>('.product-title-field input')!, 'Ürün')

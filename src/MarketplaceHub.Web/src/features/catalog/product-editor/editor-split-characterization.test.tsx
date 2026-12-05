@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { settleUntilQuiet } from '../../../test/render'
+import { settleUntilQuiet, settleWhileBusy } from '../../../test/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Pins what the editor does around its seeding and saving (WEB-SAYFALAR-10, written before the page was split): the
@@ -98,7 +98,7 @@ afterEach(() => {
 
 async function settle(rounds?: number) {
   if (rounds === undefined) return settleUntilQuiet(() => fixture.state.requests)
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(client, rounds, 10)
 }
 
 function setValue(input: HTMLInputElement, value: string) {

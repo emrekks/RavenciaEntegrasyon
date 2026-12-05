@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Product } from '../shared'
 import { LowStockDetailsModal } from './LowStockDetailsModal'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 // Each model card reads its picture once per render: counting the reads counts the cards that rendered.
 const pictureReads = vi.hoisted(() => ({ count: 0 }))
@@ -46,9 +49,10 @@ beforeEach(() => {
 afterEach(() => { act(() => root?.unmount()); container.remove() })
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('.rr-lowgrid > .rr-lowf')]
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+const settle = () => settleWhileBusy(busyClient, 1, 10)
 async function renderModal(products: Product[]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={products} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
   await settle()

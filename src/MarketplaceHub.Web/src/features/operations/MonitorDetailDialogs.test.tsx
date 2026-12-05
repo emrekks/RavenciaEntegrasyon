@@ -6,6 +6,9 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../shared/api/query-keys'
 import { ApiHealthAttemptsDialog, PriceStockProblemDialog, reasonText } from './MonitorDetailDialogs'
+import { settleWhileBusy } from '../../test/render'
+
+let busyClient: QueryClient | null = null
 
 const hubPoll = vi.fn()
 const hubApi = vi.fn()
@@ -20,13 +23,14 @@ afterEach(() => { act(() => root.unmount()); container.remove(); document.body.i
 async function mount(node: React.ReactNode, role?: string) {
   root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   if (role) client.setQueryData(queryKeys.me(), { role })
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>) })
   // The tabs are lazy chunks and read their lists: wait until no loading state (the Suspense fallback or a tab's own) has been on screen for 3 ticks in a row,
   // not for a fixed time (a loaded CI runner imports the chunk later than 60 ms).
   const started = Date.now()
   for (let quiet = 0; quiet < 3 && Date.now() - started < 8000;) {
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await settleWhileBusy(busyClient, 1, 10)
     quiet = document.body.querySelector('.rr-loading') ? 0 : quiet + 1
   }
 }
@@ -111,7 +115,7 @@ describe('a list that shrinks under the person', () => {
     await mount(<PriceStockProblemDialog connectionId="c1" displayName="N11" invalidOffers={120} onClose={() => undefined} />)
     const page2 = Array.from(document.body.querySelectorAll<HTMLButtonElement>('.rr-pages button')).find(button => button.textContent === '2')!
     await act(async () => { page2.click() })
-    for (let i = 0; i < 4; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await settleWhileBusy(busyClient, 4, 10)
     const paths = hubPoll.mock.calls.map(call => String(call[0]))
     expect(paths.some(path => path.includes('page=2'))).toBe(true)
     expect(paths[paths.length - 1]).toContain('page=1')

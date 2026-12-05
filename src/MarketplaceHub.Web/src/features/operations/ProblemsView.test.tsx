@@ -10,6 +10,7 @@ import { attentionSummary } from '../dashboard/IntegrationStatusPanel'
 import { connectionProblems, type ProblemCounts } from './problem-counts'
 import { PROBLEM_KINDS, problemKindName, problemSpan, problemSubject } from './problems'
 import ProblemsView, { ProblemsDialog } from './ProblemsView'
+import { settleWhileBusy } from '../../test/render'
 
 const hubPoll = vi.fn()
 const hubApi = vi.fn()
@@ -26,7 +27,7 @@ async function mount(node: React.ReactNode, role: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(queryKeys.me(), { role })
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>) })
-  for (let tick = 0; tick < 5; tick++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(client, 5, 10)
 }
 
 const counts: ProblemCounts = { open: 3, seen: 1, history: 4, connections: [{ connectionId: 'hb', open: 3, seen: 1 }] }

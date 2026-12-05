@@ -7,6 +7,7 @@ import {
   jobChangeCountItems, jobChangeDifference, jobChangeResult, jobChangeSourceLabel, jobChangesOutcomeText, jobChangesQueryString, jobHasChanges,
   type JobChangeLine, type JobChangesSummary
 } from './job-changes'
+import { settleWhileBusy } from '../../test/render'
 
 const answers = vi.hoisted(() => ({ map: new Map<string, unknown>(), calls: [] as string[] }))
 
@@ -56,7 +57,7 @@ afterEach(() => {
 
 async function show(jobType: string, onOpenJob?: (id: string) => void) {
   await act(async () => { root.render(<QueryClientProvider client={client}><JobChanges jobId="job-1" jobType={jobType} onOpenJob={onOpenJob} /></QueryClientProvider>) })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  await settleWhileBusy(client, 1, 0)
   return container.textContent ?? ''
 }
 
@@ -130,11 +131,11 @@ describe('JobChanges', () => {
     expect(answers.calls).toContain('/jobs/job-1/changes?page=1&pageSize=25')
     const page2 = [...container.querySelectorAll<HTMLButtonElement>('.rr-pages button')].find(button => button.textContent === '2')!
     await act(async () => { page2.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await settleWhileBusy(client, 1, 0)
     expect(answers.calls).toContain('/jobs/job-1/changes?page=2&pageSize=25')
     const chip = [...container.querySelectorAll<HTMLButtonElement>('.jc-chip')].find(button => button.textContent?.includes('Reddedilen'))!
     await act(async () => { chip.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await settleWhileBusy(client, 1, 0)
     expect(answers.calls).toContain('/jobs/job-1/changes?page=1&pageSize=25&groups=rejected')
   })
 
@@ -145,10 +146,10 @@ describe('JobChanges', () => {
     await show('PRICE_INVENTORY_SYNC')
     const chip = [...container.querySelectorAll<HTMLButtonElement>('.jc-chip')].find(button => button.textContent?.includes('Reddedilen'))!
     await act(async () => { chip.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await settleWhileBusy(client, 1, 0)
     const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.includes('Excel’e Aktar'))!
     await act(async () => { button.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await settleWhileBusy(client, 1, 0)
     expect(answers.calls).toContain('/jobs/job-1/changes/export.xlsx?groups=rejected')
   })
 
@@ -161,7 +162,7 @@ describe('JobChanges', () => {
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'ABC'); input.dispatchEvent(new Event('input', { bubbles: true })) })
     const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.includes('Excel’e Aktar'))!
     await act(async () => { button.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await settleWhileBusy(client, 1, 0)
     expect(answers.calls).toContain('/jobs/job-1/changes/export.xlsx?search=ABC')
   })
 })

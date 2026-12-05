@@ -26,16 +26,20 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { UnreadableReturnsLink } from './UnreadableReturnsLink'
 import { UnreadableReturnsPage } from './UnreadableReturnsPage'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
 
 async function render(element: React.ReactNode, role = 'OWNER') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  busyClient = client
   client.setQueryData(['me'], { role })
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter>{element}</MemoryRouter></QueryClientProvider>) })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+  await settleWhileBusy(busyClient, 1, 15)
 }
 
 beforeEach(() => {
@@ -77,7 +81,7 @@ describe('Okunamayan İadeler', () => {
     expect(container.textContent).toContain('Bekliyor')
     const seen = [...container.querySelectorAll('button')].find(button => button.textContent === 'Görüldü')!
     await act(async () => { seen.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(busyClient, 1, 15)
     const post = apiState.calls.find(call => call.path === '/return-quarantine/seen')
     expect(post?.body).toBe(JSON.stringify({ ids: ['row-1'] }))
   })

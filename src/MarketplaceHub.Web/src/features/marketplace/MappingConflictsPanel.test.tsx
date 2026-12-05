@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '../../test/render'
+import { cleanup, render, waitFor, settleWhileBusy } from '../../test/render'
 
 // 3 Nov 2026 (Pazarama, Kalıp Tipi): "Relaxed" was mapped to Relaxed in one category and Rahat in another, and the panel
 // could only say "save it again in the category you want". The row now lets the user pick one and use it everywhere.
@@ -34,6 +34,8 @@ vi.mock('../../shared/api', async importOriginal => {
 
 import { MappingConflictsPanel } from './MappingConflictsPanel'
 
+let busyClient: QueryClient | null = null
+
 const scope = (category: string, name: string, version: number) => ({ scopeExternalId: `${category}/kalip`, categoryName: name, version })
 function crossConflict(extraRahatCategory = false) {
   return {
@@ -61,7 +63,7 @@ beforeEach(() => {
 })
 afterEach(() => cleanup())
 
-const settle = async () => { for (let index = 0; index < 6; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+const settle = async () => { await settleWhileBusy(busyClient, 6, 5) }
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.replace(/\s+/g, ' ').trim().startsWith(text))
 const chip = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.mc-choice [role="radio"]')].find(item => item.textContent?.startsWith(name))!
 const confirmButton = () => [...document.querySelectorAll<HTMLButtonElement>('.rv-confirm-dialog button')].find(item => item.textContent === 'Hepsinde Bunu Kullan')!
@@ -70,6 +72,7 @@ const dialogText = () => document.querySelector('.rv-confirm-dialog')?.textConte
 async function renderPanel() {
   const notices: string[] = []
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   const invalidate = vi.spyOn(client, 'invalidateQueries')
   render(<QueryClientProvider client={client}><MappingConflictsPanel connectionId="pazarama" platformLabel="Pazarama" onNotice={value => notices.push(value)} expanded /></QueryClientProvider>)
   await waitFor(() => document.querySelector('.mc-choice'))

@@ -36,6 +36,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { NewProductPage } from './ProductEditorPages'
 import { checkProductReadiness } from '../products/bulk-publish-readiness'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -54,12 +57,13 @@ afterEach(() => {
 })
 
 async function settle(rounds = 8) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(busyClient, rounds, 10)
 }
 
 describe('publish readiness parity', () => {
   it('lists the same gaps for a record in the editor publish step and in the bulk publish check', async () => {
     const editorClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = editorClient
     await act(async () => { root.render(<QueryClientProvider client={editorClient}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
     await settle()
     // A chip shows the gap's title; its accessible name carries the title and the detail.
@@ -67,6 +71,7 @@ describe('publish readiness parity', () => {
     expect(editorIssues.length).toBeGreaterThan(0)
 
     const bulkClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = bulkClient
     const bulk = await checkProductReadiness(bulkClient, 'p1', null, [fixture.connection])
     const bulkIssues = bulk.get('ty')!.issues.map(issue => `${issue.attribute}. ${issue.detail}`.replace(/\s+/g, ' ').trim())
 

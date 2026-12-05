@@ -33,6 +33,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
 import { initialWizardStep, stepErrorCounts, stepOfElement } from './editor-steps'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -55,7 +58,7 @@ afterEach(() => {
 })
 
 async function settle(rounds = 10) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(busyClient, rounds, 10)
 }
 
 function setValue(input: HTMLInputElement, value: string) {
@@ -65,6 +68,7 @@ function setValue(input: HTMLInputElement, value: string) {
 
 async function renderAt(entry: InitialEntry) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   await act(async () => {
     root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[entry]}><main><Routes>
       <Route path="/products/new" element={<NewProductPage />} />

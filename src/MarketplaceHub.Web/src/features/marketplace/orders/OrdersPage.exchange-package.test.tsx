@@ -31,6 +31,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { OrdersPage } from './OrdersPage'
+import { until } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -51,7 +52,7 @@ describe('OrdersPage exchange package', () => {
   it('shows the exchange package with the first package beside it, and a note when Trendyol named none', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders?status=RESENT']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
-    for (let index = 0; index < 20 && !container.textContent?.includes('1000000002'); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await until(() => container.textContent?.includes('1000000002'), 'the expected content')
     const rows = [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')]
     const exchange = rows.find(row => row.textContent?.includes('1000000001'))!
     const marked = rows.find(row => row.textContent?.includes('1000000002'))!
@@ -78,7 +79,7 @@ describe('OrdersPage exchange package shipped mark', () => {
     const { hubApi } = await import('../../../shared/api')
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders?status=RESENT']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
-    for (let index = 0; index < 20 && !container.textContent?.includes('1000000004'); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await until(() => container.textContent?.includes('1000000004'), 'the expected content')
     const rows = [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')]
     const waiting = rows.find(row => row.textContent?.includes('1000000003'))!
     const handMarked = rows.find(row => row.textContent?.includes('1000000004'))!

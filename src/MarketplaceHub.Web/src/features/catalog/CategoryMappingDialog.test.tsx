@@ -16,6 +16,7 @@ vi.mock('../../shared/api', async importOriginal => {
 })
 
 import { CategoryMappingDialog } from './CategoryMappingDialog'
+import { settleWhileBusy } from '../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -27,7 +28,7 @@ afterEach(() => { act(() => root.unmount()); container.remove() })
 async function open() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () => { root.render(<QueryClientProvider client={client}><CategoryMappingDialog connectionId="ptt" platformName="PTT AVM" categoryId="c1" categoryName="Bluz" onClose={vi.fn()} onSaved={vi.fn()} /></QueryClientProvider>) })
-  for (let index = 0; index < 5; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(client, 5, 10)
 }
 const saveButton = () => [...document.querySelectorAll<HTMLButtonElement>('.category-mapping-dialog footer button')].find(item => item.textContent === 'Eşlemeyi Kaydet')!
 const dialogText = () => document.querySelector('.category-mapping-dialog')?.textContent ?? ''

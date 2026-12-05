@@ -70,6 +70,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { BulkPublishDialog } from './BulkPublishDialog'
 import { runLimited } from './bulk-publish-readiness'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -90,11 +93,12 @@ afterEach(() => {
 })
 
 async function settle(rounds = 8) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+  await settleWhileBusy(busyClient, rounds, 5)
 }
 
 async function render(productIds: string[], connections = [connection]) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   await act(async () => { root.render(<QueryClientProvider client={client}><BulkPublishDialog productIds={productIds} cardCount={productIds.length} connections={connections} products={[]} onClose={vi.fn()} onDone={vi.fn()} /></QueryClientProvider>) })
 }
 

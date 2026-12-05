@@ -23,6 +23,7 @@ vi.mock('../../shared/api', () => ({
 }))
 
 import { ReportsPage } from './ReportsPage'
+import { settleWhileBusy } from '../../test/render'
 
 // The same fixture files the browser checks use (tests/visual/fixtures/reports.mjs); imported by a path TypeScript does
 // not follow, as they are plain JavaScript outside src.
@@ -47,7 +48,7 @@ async function open(search: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   root = createRoot(container)
   await act(async () => { root!.render(<QueryClientProvider client={client!}><MemoryRouter initialEntries={[`/reports${search}`]}><ReportsPage /></MemoryRouter></QueryClientProvider>) })
-  for (let step = 0; step < 4; step++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(client, 4, 10)
   return container
 }
 

@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '../../../test/render'
+import { cleanup, render, waitFor, settleWhileBusy } from '../../../test/render'
 
 // WEB-SAYFALAR-6: a Kaydet the server partly refuses keeps the refused choices, and their rows are marked "Kaydedilemedi"
 // in the error tone until the user changes them; the rows that were saved are not marked.
@@ -44,9 +44,11 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ProductCategoryFieldsDialog } from './MappingPages'
 
+let busyClient: QueryClient | null = null
+
 afterEach(() => { cleanup(); state.writes = [] })
 
-const settle = async () => { for (let index = 0; index < 6; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+const settle = async () => { await settleWhileBusy(busyClient, 6, 5) }
 const row = (value: string) => [...document.querySelectorAll<HTMLElement>('.cm-vscroll .cm-vrow')].find(entry => entry.querySelector('.cm-pv')?.firstChild?.textContent === value)!
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(entry => entry.textContent?.trim() === text)
 async function pick(value: string, option: string) {
@@ -59,6 +61,7 @@ describe('a partly refused Kaydet of value mappings', () => {
     // The picker scrolls its active option into view; jsdom has no layout.
     Element.prototype.scrollIntoView = vi.fn()
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     render(<QueryClientProvider client={client}><ProductCategoryFieldsDialog platformCode="N11" connectionId="n11" localCategoryId="tunik" focus={{ items: [], initialExternalAttributeId: '11' }} onClose={() => undefined} /></QueryClientProvider>)
     await waitFor(() => document.querySelector('.cm-vtable'))
     await settle()

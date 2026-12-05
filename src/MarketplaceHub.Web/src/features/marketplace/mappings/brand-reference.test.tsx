@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '../../../test/render'
+import { cleanup, render, settleWhileBusy } from '../../../test/render'
 
 const apiState = vi.hoisted(() => ({ calls: [] as string[] }))
 
@@ -29,8 +29,10 @@ vi.mock('../../../shared/api', async importOriginal => {
 import { testBrandSlice } from '../../../test/reference'
 import { BrandReferencePicker, brandLookupBatchSize, lookupBrandReferences, type BrandReferenceSlice } from './brand-reference'
 
+
 const snapshot: BrandReferenceSlice = testBrandSlice([])
-const wait = (ms: number) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
+let busyClient: QueryClient | null = null
+const wait = (ms: number) => settleWhileBusy(busyClient, 1, ms)
 const searches = () => apiState.calls.filter(path => path.startsWith('/reference-data/brands/search'))
 
 function input(host: HTMLElement) {
@@ -49,6 +51,7 @@ describe('brand reference picker', () => {
   beforeEach(() => {
     apiState.calls = []
     client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
   })
   afterEach(() => cleanup())
 
