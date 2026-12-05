@@ -56,6 +56,22 @@ node tests/visual/shots.mjs --out <folder> --prefix tablet --widths 769,820,1024
 - Fixtures: `fixtures/monitoring.mjs` (overview and İşlem Takibi logs), `fixtures/reports.mjs` (Raporlar; its data is
   `report-sales.mjs` and `report-more.mjs`, shared with `.claude/skills/reports-design/serve.mjs`).
 
+## Phone layers check
+
+```bash
+npx vite build --logLevel warn && node tests/visual/phone-layers.mjs        # every route of routes.mjs at 402x874 and 375x812
+node tests/visual/phone-layers.mjs --only products,questions --positions low --json <file>
+node tests/visual/phone-layers.mjs --desktop 1280x800 --only products --json <file>   # the same openers with a mouse: rects to compare
+```
+
+- Opens every opener of every route on a phone (touch taps): `[aria-haspopup]` and `[aria-expanded]` controls, the touch
+  tips (variant table, order marks, metric and reason tips, report explanations), row tips and quick edits, up to `--max`
+  (2) of each kind; each one first scrolled to just above the bottom dock and to 60 % and 85 % of the room above it.
+- Fails when an opened layer leaves the visual viewport, runs under the dock, is clipped by an ancestor's overflow, is a
+  sliver that scrolls content which would fit, is narrower than its trigger and under 180 px, widens the page, or a
+  window's (or a scrolling picker's footer) button is off screen or under the dock. Controls that write, print or leave
+  the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. About 6 minutes with 6 workers (`--workers`).
+
 ## Layout check
 
 ```bash
