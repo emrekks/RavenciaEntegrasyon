@@ -174,6 +174,13 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
         services.AddScoped<PttAvmAuthenticationHandler>();
         services.AddScoped<PttAvmHttpClient>();
+        // The owner's REST read probe (PttAvmRestReadProbe): the shared PTT AVM read quota, but not the SOAP client's circuit,
+        // so a refused REST call never opens the circuit the SOAP reads and writes go through.
+        services.AddHttpClient(PttAvmRestReadProbe.ClientName, client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .AddHttpMessageHandler<PttAvmRateLimitHandler>()
+            .AddHttpMessageHandler(() => new MarketplaceHub.Infrastructure.Telemetry.MarketplaceRequestMetricsHandler("PttAvmRest"))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AutomaticDecompression = System.Net.DecompressionMethods.All, PooledConnectionLifetime = TimeSpan.FromMinutes(10) });
+        services.AddScoped<PttAvmRestReadProbe>();
         services.AddScoped<MarketplacePortRouter>();
         services.AddScoped<IConnectionPort>(provider => provider.GetRequiredService<MarketplacePortRouter>());
         services.AddScoped<IReferenceDataPort>(provider => provider.GetRequiredService<MarketplacePortRouter>());

@@ -12,6 +12,14 @@ Code: `Adapters/PttAvm/` — `PttAvmHttpClient.cs`, `PttAvmSoap.cs`, `PttAvmOrde
 - SOAP 1.1 WCF `https://ws.pttavm.com:93/service.svc`, binding `WsSecured_IService`. No sandbox.
 - The REST API `https://integration-api.pttavm.com/api/v1` is not used: the seller panel issues no Api-Key /
   Access-Token.
+  - Offline doc: no token or login endpoint exists. REST takes headers `Api-Key` + `access-token` + `X-Correlation-Id`
+    (`pttavm-api-son.md:98-103`, get-by-barcodes `:356-362`); the values come from "API key documentation.docx"
+    (`:56`, not in the offline copy) and the seller panel's Hesap Yönetimi > Entegrasyon Bilgileri, one token per
+    integrator per store (`:2889-2913`); the same note says user name / password access works during the transition
+    (`:2891`). The doc's curl attachments use host `integrator-core-api.prod.pttavm.com` (get-by-barcodes `:2972`).
+  - Unproven with the stored SOAP pair until the owner runs "REST Okumasını Dene" (connection window, owner/admin;
+    `PttAvmRestReadProbe`, 6 Dec 2026): ≤3 POST get-by-barcodes (A1 documented headers = user/password, A2 Basic,
+    A3 the attachment host), reads bucket, 20 s each. Result: audit log `PTTAVM_REST_PROBE`, API log `PTTAVM_REST_PROBE`.
 - WS-Security Timestamp (5 min) + UsernameToken (PasswordText) with the panel's API username and password; Mağaza ID
   = `ExternalStoreId`. `SOAPAction: http://tempuri.org/IService/<Operation>`.
 - Nulls must be `i:nil="true"`. A malformed element returns the same security fault as a wrong password.
