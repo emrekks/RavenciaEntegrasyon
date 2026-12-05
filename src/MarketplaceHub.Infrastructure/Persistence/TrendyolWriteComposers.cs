@@ -235,7 +235,9 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }
 
-internal sealed class PriceInventoryComposer(AppDbContext db)
+// observations: the offer write model's shadow (phase F0) is handed what each build computed and decided; it writes nothing
+// here, queries nothing and changes no line (null: not observed).
+internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservations? observations = null)
 {
     private const int MaximumBatchSize = 1000;
 
@@ -274,6 +276,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         listingPending.Clear();
         var resend = resendVariantIds?.Distinct().ToArray();
         heldPrices = priceHeldVariantIds is { Count: > 0 } ? priceHeldVariantIds.ToHashSet() : [];
+        observations?.Begin(tenantId, connectionId, connection.PlatformCode, decision: automatic && resend is null && !holdPrice && !holdStock);
         var result = await BuildForPlatformAsync(connection.PlatformCode, connection.ExternalStoreId, tenantId, connectionId, cancellationToken, variantId, productId, automatic, invalid, holdPrice, holdStock, resend, resendRideAlong, resendPrice, pttAvmPartialAllowed);
         InvalidOffers = invalid;
         return WithInvalidOffers(result, invalid);
@@ -442,8 +445,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             var listPrice = OutboundListPrice(row.Offer);
             // Trendyol's 0 TL rule (owner, 18 Nov 2026: "0 TL'liler fiyatsız kalsın") is judged on the price in force: an offer
             // stored at 0 with a saved panel price goes at the panel price; without a price in force it stays out as before.
-            // Hepsiburada and Shopify take the stock alone (below).
-            var (sendList, sendSale, priceKnown) = OutboundInForce(connection.PlatformCode, row.Offer, row.Variant, cards, listPrice, salePrice);
+            // Hepsiburada and Shopify take the stock alone (below). The values come from the one source (OfferDesiredValues).
+            var desired = OfferDesiredValues.Standard(connection.PlatformCode, row.Offer, row.Variant, cards, inventory, row.FulfilledByMarketplace);
+            var (sendList, sendSale, priceKnown) = (desired.ListPrice, desired.SalePrice, desired.PriceKnown);
             if (StandardOfferRefused(connection.PlatformCode, row.Offer, row.Variant, cards))
             {
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", $"'{row.Variant.Sku}' için TRY ve listPrice >= salePrice > 0 kuralı gerekir.") is { } refused) return refused;
@@ -455,12 +459,11 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "HEPSIBURADA_LISTING_LINK_REQUIRED", $"'{row.Variant.Sku}' için doğrulanmış merchantSku ve hbSku eşleştirmesi gerekir.", 409) is { } refused) return refused;
                 continue;
             }
-            var publishable = Math.Max(0, inventory.Available - row.Offer.SafetyStock);
-            // C10: Trendyol stock is capped at 20,000; the capped quantity is what the payload (and its hash) carries.
-            var quantity = isTrendyol ? TrendyolStockRules.Quantity(publishable) : decimal.Floor(publishable);
+            var quantity = desired.Quantity;
             // The marks stay the stored offer's (decision B, the baseline, the reconcile scan): a panel price change alone
             // queues nothing; it goes with the variant's next stock or price send.
             var priceHash = StandardPriceHash(listPrice, salePrice, row.Offer.PriceVersion);
+            observations?.Desired(row.Offer, row.Barcode.Trim(), desired, inventory.ProjectionVersion, priceHash);
             if (!force && row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == inventory.ProjectionVersion) continue;
             var barcode = row.Barcode.Trim();
             var firstPriceHeld = FirstPriceHeld(row.Offer, barcode);
@@ -523,6 +526,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             lines.Add(new(row.Variant.Id, row.Offer.Id, barcode, quantity, sendList, sendSale, "TRY", inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, row.MerchantSku?.Trim(), row.HepsiburadaSku?.Trim(), row.ExternalVariantId?.Trim(), quantityOmitted, priceOmitted, row.Offer.SafetyStock, priceHeld, stockHeld,
                 quantityOmitted ? null : priceRefused ? TrendyolPriceRefusal.StockOnlyNote : !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
         }
+        observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
         if (lines.Count == 0) return NoChanges(missingInventory);
         // Dirty filtering must happen before the provider batch limit. A large
@@ -699,14 +703,15 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             }
             // Owner rule of 18 Nov 2026: the price in force goes with every stock line; n11 takes a SKU with its quantity
             // alone, so without a price in force the stock goes alone and the line says why.
-            var inForce = PricedInForce("N11", row.Offer, row.Variant, cards);
-            var (listPrice, salePrice) = inForce is null ? (0m, 0m) : N11Prices(inForce);
-            var priceKnown = salePrice > 0;
+            var desired = OfferDesiredValues.N11(row.Offer, row.Variant, cards, row.Inventory!, row.Depot == true);
+            var (listPrice, salePrice) = (desired.ListPrice, desired.SalePrice);
+            var priceKnown = desired.PriceKnown;
             // An n11 product read without a stock code is linked as "n11:{productId}"; n11 takes price and stock by
             // stock code only, so it cannot be addressed and stays out.
             if (row.StockCode.StartsWith("n11:", StringComparison.Ordinal)) continue;
-            var quantity = N11PriceInventoryRules.Quantity(row.Inventory!.Available - row.Offer.SafetyStock);
+            var quantity = desired.Quantity;
             var priceHash = N11PriceHash(row.Offer);
+            observations?.Desired(row.Offer, row.StockCode.Trim(), desired, row.Inventory!.ProjectionVersion, priceHash);
             if (!force && row.Offer.LastPriceHash == priceHash && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion) continue;
             // n11depom keeps and ships the stock of a SKU it stores: n11 takes the price only, so a stock change alone has
             // nothing to send.
@@ -739,6 +744,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             lines.Add(new(row.Variant.Id, row.Offer.Id, row.StockCode.Trim(), quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: depot, PriceOmitted: !priceKnown, SafetyStock: row.Offer.SafetyStock,
                 PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null));
         }
+        observations?.Decided(lines, settled.Select(x => x.OfferId), firstPricesHeld);
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
         if (lines.Count == 0) return NoChanges(missingInventory);
         lines = lines.Take(N11PriceInventoryRules.MaxSkusPerRequest).ToList();
@@ -780,7 +786,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
         foreach (var row in rows.Where(row => row.Inventory is not null))
         {
             var (storedList, storedSale) = PazaramaPrices(row.Offer);
-            var (listPrice, salePrice, priceKnown) = PazaramaInForce(row.Offer, row.Variant, cards);
+            var desired = OfferDesiredValues.Pazarama(row.Offer, row.Variant, cards, row.Inventory!);
+            var (listPrice, salePrice, priceKnown) = (desired.ListPrice, desired.SalePrice, desired.PriceKnown);
             if (!IsTry(row.Offer))
             {
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "CHANNEL_OFFER_INVALID", PazaramaOfferRefusal(row.Variant.Sku)) is { } refused) return refused;
@@ -792,8 +799,9 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                 if (Refuse(automatic, invalid, row.Variant.Id, row.Variant.Sku, "PAZARAMA_BARCODE_INVALID", PazaramaBarcodeRefusal(row.Variant.Sku)) is { } refused) return refused;
                 continue;
             }
-            var quantity = PazaramaPriceInventoryRules.Quantity(row.Inventory!.Available - row.Offer.SafetyStock);
+            var quantity = desired.Quantity;
             var priceHash = PazaramaPriceInventoryRules.PriceHash(storedList, storedSale, row.Offer.PriceVersion);
+            observations?.Desired(row.Offer, barcode, desired, row.Inventory!.ProjectionVersion, priceHash);
             var priceChanged = row.Offer.LastPriceHash != priceHash;
             // A full reconciliation (resendPrice) sends the stock whatever its mark says and the price by the rule below.
             var stockChanged = force || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
@@ -831,6 +839,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             lines.Add((new(row.Variant.Id, row.Offer.Id, barcode, quantity, listPrice, salePrice, "TRY", row.Inventory.ProjectionVersion, row.Offer.PriceVersion, priceHash, QuantityOmitted: !stockChanged, PriceOmitted: !sendsPrice, SafetyStock: row.Offer.SafetyStock, PriceHeld: firstPriceHeld,
                 PriceNote: !priceKnown ? PanelPriceOfferPolicy.PriceNotSentNote : null), sendsPrice, stockChanged));
         }
+        observations?.Decided(lines.Select(x => x.Line), settled.Select(x => x.OfferId), firstPricesHeld);
         if (!force) await SettleAsync(tenantId, settled, cancellationToken);
         if (lines.Count == 0) return NoChanges(missingInventory);
         // A barcode may be linked to two variants only by mistake; one request must not carry it twice.
@@ -973,7 +982,8 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             {
                 // Owner rule of 18 Nov 2026: the price in force (Özel Fiyat: the offer's; else the saved panel price; else
                 // the offer's stored price). PTT AVM takes no stock without a price, so a line without one is refused.
-                var salePrice = PttAvmPriceInForce(row.Offer, row.Variant, cards);
+                var desired = OfferDesiredValues.PttAvm(row.Offer, row.Variant, cards, row.Inventory!);
+                var salePrice = desired.SalePrice;
                 // PTT AVM refuses a price of 1 or less.
                 if (PttAvmPriceRefused(row.Offer, salePrice))
                 {
@@ -990,9 +1000,10 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
                     refusedSkus.Add(row.Variant.Sku);
                     continue;
                 }
-                var vatRate = PttAvmPriceInventoryRules.VatRate(row.Offer.VatRate);
-                var quantity = PttAvmPriceInventoryRules.Quantity(row.Inventory!.Available - row.Offer.SafetyStock);
+                var vatRate = desired.VatRate;
+                var quantity = desired.Quantity;
                 var priceHash = PttAvmPriceHash(row.Offer);
+                observations?.Desired(row.Offer, code, desired, row.Inventory!.ProjectionVersion, priceHash);
                 var priceChanged = row.Offer.LastPriceHash != priceHash;
                 var changed = resend is not null || priceChanged || row.Offer.LastStockProjectionVersion != row.Inventory.ProjectionVersion;
                 // UpdateProductsStockPrice takes no stock without a price (PriceWithVAT is required). Owner rule of 18 Nov
@@ -1093,6 +1104,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
             }
             if (items.Count >= PttAvmPriceInventoryRules.MaxItemsPerRequest) break;
         }
+        observations?.Decided(lines, [], firstPricesHeld);
         if (items.Count == 0) return NoChanges(missingInventory);
         var payload = PttAvmPriceInventoryRules.Payload(items);
         return ServiceResult<PriceInventoryDraft>.Ok(new(Hash(payload), payload, lines) { MissingInventorySkus = missingInventory, PttAvmPartial = partialProducts.Count > 0 ? partialProducts : null, PttAvmMixedPrices = mixedPrices.Count > 0 ? mixedPrices : null });
@@ -1173,7 +1185,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db)
 
     // The outbound prices in force of a Trendyol, Hepsiburada or Shopify line, with whether they can be sent; without a
     // price in force, the stored outbound prices (left out of the request).
-    private static (decimal ListPrice, decimal SalePrice, bool Known) OutboundInForce(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, decimal storedList, decimal storedSale)
+    internal static (decimal ListPrice, decimal SalePrice, bool Known) OutboundInForce(string platformCode, ChannelOffer offer, ProductVariant variant, IReadOnlyDictionary<Guid, (decimal? Sale, decimal? List)> cards, decimal storedList, decimal storedSale)
     {
         if (PricedInForce(platformCode, offer, variant, cards) is not { } inForce) return (storedList, storedSale, false);
         var sale = OutboundSalePrice(inForce);
