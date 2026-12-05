@@ -71,3 +71,23 @@ describe('RrModal', () => {
     document.querySelector('main')?.remove()
   })
 })
+
+// A window title with an info mark must not carry a native `title` (on the heading or any ancestor up to the dialog):
+// the browser's tooltip would cover the mark's own card. Without a mark the title tooltip stays for long titles.
+describe('RrModal title tooltip', () => {
+  it('keeps the info trigger free of native title attributes up to the dialog', async () => {
+    render(<RrModal title="Sipariş Geçmişi Taraması" hint="Normal taramada kaçırılan siparişleri arar." onClose={() => undefined}><p>İçerik</p></RrModal>)
+    await frame()
+    const dialog = document.querySelector<HTMLElement>('.rr-modal')!
+    const trigger = dialog.querySelector<HTMLElement>('.title-hint')!
+    expect(trigger).not.toBeNull()
+    for (let node: HTMLElement | null = trigger; node && node !== dialog.parentElement; node = node.parentElement) expect(node.hasAttribute('title')).toBe(false)
+    expect(trigger.getAttribute('aria-label')).toBe('Sipariş Geçmişi Taraması hakkında')
+  })
+
+  it('still names a hintless title for truncation', async () => {
+    render(<RrModal title="Uzun Pencere Başlığı" onClose={() => undefined}><p>İçerik</p></RrModal>)
+    await frame()
+    expect(document.querySelector('.rr-modal h2')?.getAttribute('title')).toBe('Uzun Pencere Başlığı')
+  })
+})
