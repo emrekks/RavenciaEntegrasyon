@@ -16,10 +16,25 @@ describe('Siparişler desktop table width', () => {
 
   it('keeps at least 8 px of cell padding and sizes min-width from the columns', () => {
     expect(minPadding).toBeGreaterThanOrEqual(8)
-    const columns = [...block.matchAll(/col\.rr-c-(?:order|buyer|price|cargo|inv|act) \{ width: calc\((\d+)px \+ 2/g)].map(match => Number(match[1]))
+    const columns = [...block.matchAll(/col\.rr-c-(?:order|buyer|price|cargo|inv|act) \{ width: max\(calc\((\d+)px \+ 2/g)].map(match => Number(match[1]))
     expect(columns).toHaveLength(6)
-    expect(columns.reduce((sum, width) => sum + width, 0) + 235).toBe(sevenContent)
+    expect(columns.reduce((sum, width) => sum + width, 0) + 200).toBe(sevenContent)
     expect(sevenCount).toBe(14)
+  })
+
+  it('gives the buyer column room for a full name on one line (about 20 characters)', () => {
+    expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(120)
+  })
+
+  it('caps the Bilgiler column and shares the rest of a wide table among the other columns in proportion', () => {
+    const cap = number(/--rr-cap: (\d+)px/)
+    expect(cap).toBeGreaterThanOrEqual(420)
+    expect(cap).toBeLessThanOrEqual(480)
+    const shares = [...block.matchAll(/--rr-f-(?:order|buyer|price|cargo|inv|act): ([\d.]+)/g)].map(match => Number(match[1]))
+    expect(shares).toHaveLength(6)
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1, 3)
+    expect(block).toContain('col.rr-c-prod { width: auto; }')
+    expect(block.match(/\(100cqw - var\(--rr-cap\)\)/g)).toHaveLength(6)
   })
 
   it('switches to six columns with the price in the product line when the table room is below the seven-column minimum', () => {

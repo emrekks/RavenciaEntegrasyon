@@ -1235,14 +1235,17 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
 /* 5 Dec: the Siparişler table keeps every column visible with nothing cut and at least 8px of cell padding; it needs 1052px, so it fits a window from 1334px with the menu open (1262px with it collapsed).
    --rr-op is the cell padding: 8px at the narrowest, growing with the window to the shared 18px (1440px: 14.9px). Each column is its content
    plus that padding on both sides, the Bilgiler column takes what is left, min-width is their sum (940px of content + 14 paddings). */
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: var(--rr-op-fit, clamp(8px, calc((100vw - 1231px) / 14), 18px)); min-width: calc(var(--rr-cols, 940px) + var(--rr-ncols, 14) * var(--rr-op)); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: calc(218px + 2 * var(--rr-op)); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: calc(72px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: var(--rr-op-fit, clamp(8px, calc((100vw - 1231px) / 14), 18px)); min-width: calc(var(--rr-cols, 940px) + var(--rr-ncols, 14) * var(--rr-op)); --rr-cap: 460px; --rr-f-order: .289; --rr-f-buyer: .169; --rr-f-price: .097; --rr-f-cargo: .175; --rr-f-inv: .161; --rr-f-act: .109; }
+/* 5 Dec (2): the buyer column holds a full name (about 20 characters) on one line, so it gets its room from the columns with slack (order, cargo,
+   invoice, actions). The Bilgiler column is capped at --rr-cap (thumbnail + a 45-50 character title); a wider table shares what is left among the
+   other columns in proportion (--rr-f-*, their content weights), so the table still fills its box. col width = max(own content + padding, share). */
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: max(calc(205px + 2 * var(--rr-op)), calc(var(--rr-f-order) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: max(calc(122px + 2 * var(--rr-op)), calc(var(--rr-f-buyer) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: calc(71px + 2 * var(--rr-op)); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: calc(137px + 2 * var(--rr-op)); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: calc(125px + 2 * var(--rr-op)); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-act { width: calc(82px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: max(calc(71px + 2 * var(--rr-op)), calc(var(--rr-f-price) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: max(calc(137px + 2 * var(--rr-op)), calc(var(--rr-f-cargo) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: max(calc(125px + 2 * var(--rr-op)), calc(var(--rr-f-inv) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-act { width: max(calc(80px + 2 * var(--rr-op)), calc(var(--rr-f-act) * (100cqw - var(--rr-cap)))); }
 /* Below 1052px of table room (a 980px content area: 1262px window with the menu open; about 1000px with it collapsed) the separate Birim Fiyat column
    goes and each product line carries its unit price (and quantity note) instead; the six columns then need 965px at 8px of padding. */
 main .rr.rr.rr-orders .rr-tblwrap.rr-tblwrap { container: ordtbl / inline-size; }
