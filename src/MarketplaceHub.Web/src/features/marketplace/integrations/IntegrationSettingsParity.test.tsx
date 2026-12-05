@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The settings window of every marketplace has the same common sections (Genel Bakış, Pazaryerine Yazma with Automatic
 // and Manual, Faturalama); only Veri Eşitleme and Mağaza ve Kimlik differ per platform.
@@ -36,13 +36,21 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { IntegrationDetailPage } from './IntegrationPages'
-import { settleWhileBusy } from '../../../test/render'
+import { settleWhileBusy, until } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
 const settle = () => settleWhileBusy(client, 1, 20)
+
+// The full stock row and window are lazy chunks. Under a loaded full-suite run their first import outlasted the settle
+// (which waits for requests, not for imports), and the first test that opened them found nothing. Loading both before
+// the tests makes every test see them at once, so a "stays closed" check is not passing only because the chunk is late.
+beforeAll(async () => {
+  await Promise.all([import('./FullStockFlowRow'), import('./FullStockReconcilePanel')])
+})
+const fullStockWindow = () => document.querySelector('.rr-modal.fsr-window')
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -120,12 +128,17 @@ describe('integration settings parity', () => {
   })
 
   const marketplacesWithFull = marketplaces.filter(code => code !== 'SHOPIFY')
-  const openVeriEsitleme = async () => { openSection('Veri Eşitleme'); await settle(); await settle() }
+  const openVeriEsitleme = async (withFullStockRow = false) => {
+    openSection('Veri Eşitleme')
+    await until(() => container.textContent?.includes('Stok ve Fiyat Gönderimi (Bekleyenler)'), 'the Veri Eşitleme flows')
+    if (withFullStockRow) await until(() => container.querySelector('[data-flow="full-stock-reconcile"]'), 'the full stock flow row')
+    await settle()
+  }
 
   it.each(marketplacesWithFull)('%s keeps the full stock panel closed under its flow row, opens it on a click and not on the switch', async platformCode => {
     await renderFor(platformCode)
-    await openVeriEsitleme()
-    const row = container.querySelector<HTMLElement>('[data-flow="full-stock-reconcile"]')!
+    await openVeriEsitleme(true)
+    const row =container.querySelector<HTMLElement>('[data-flow="full-stock-reconcile"]')!
     const name = row.querySelector<HTMLButtonElement>('.cs-fname')!
     expect(name.getAttribute('aria-expanded')).toBe('false')
     expect(row.textContent).toContain('Her gün 02:10')
@@ -134,8 +147,9 @@ describe('integration settings parity', () => {
     await settle()
     expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
     await act(async () => { name.click() })
+    await until(fullStockWindow, 'the full stock window')
     await settle()
-    const panel = document.querySelector('.rr-modal.fsr-window')!
+    const panel = fullStockWindow()!
     expect(panel).not.toBeNull()
     expect(name.getAttribute('aria-expanded')).toBe('true')
     expect(panel.closest('.rr-modal')).not.toBeNull()
@@ -149,20 +163,21 @@ describe('integration settings parity', () => {
   it.each(['RUNNING', 'PAUSED', 'INCOMPLETE'])('keeps the full stock window closed for a %s run (the row shows the state) and opens it on a click', async status => {
     apiState.fullRun = { id: 'r1', connectionId: 'c1', status, trigger: 'MANUAL', planned: 100, zero: 10, neverSent: 0, units: 100, processed: 40, sent: 40, applied: 40, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 5, missing: 7, recoveryRunId: null, pauseReason: null, priceMode: 'FULL', priceHeld: 0, createdAt: '2026-12-02T01:00:00Z' }
     await renderFor('TRENDYOL')
-    await openVeriEsitleme()
+    await openVeriEsitleme(true)
     expect(document.querySelector('.rr-modal.fsr-window')).toBeNull()
     const name = container.querySelector<HTMLElement>('[data-flow="full-stock-reconcile"]')!.querySelector<HTMLButtonElement>('.cs-fname')!
     if (status === 'RUNNING') expect(container.textContent).toContain('Sürüyor %40')
     if (status === 'INCOMPLETE') expect(container.textContent).toContain('Eksik Bitti · 7 eksik')
     await act(async () => { name.click() })
-    await settle()
-    expect(document.querySelector('.rr-modal.fsr-window')).not.toBeNull()
+    await until(fullStockWindow, 'the full stock window')
+    expect(fullStockWindow()).not.toBeNull()
   })
 
   it('opens the full stock panel from a deep link (?ac=tam-uzlastirma)', async () => {
     await renderFor('TRENDYOL', '?ac=tam-uzlastirma')
     await openVeriEsitleme()
-    expect(document.querySelector('.rr-modal.fsr-window')).not.toBeNull()
+    await until(fullStockWindow, 'the full stock window')
+    expect(fullStockWindow()).not.toBeNull()
   })
 
   // Plan of 2 Dec 2026 (§9): one stock retry row, "Stok ve Fiyat Gönderimi (Bekleyenler)"; the retired medium and daily rows the

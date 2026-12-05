@@ -96,6 +96,8 @@ vi.mock('./offsite-backup-crypto', async importOriginal => ({
 
 import { generateBackupKeyPair } from './offsite-backup-crypto'
 import { SystemSettingsPage } from './SystemSettingsPage'
+import { shippingLabelTemplatesQueryKey } from '../shipping'
+import { busyExcept, settleWhileBusy } from '../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -117,12 +119,15 @@ function input(element: HTMLInputElement, value: string) {
   })
 }
 
+let client: QueryClient
+// The fixture leaves the account's label templates unanswered, so that read retries on its own back-off (seconds):
+// the settle waits for every other request instead.
 async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+  await settleWhileBusy(busyExcept(client, { queries: [{ queryKey: shippingLabelTemplatesQueryKey }] }), 1, 15)
 }
 
 async function renderPage(path = '/settings', role?: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   if (role) client.setQueryData(['me'], { id: 'u1', email: 'a@example.test', displayName: 'A', role, state: 'ACTIVE', tenantId: 't1' })
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><SystemSettingsPage /></MemoryRouter></QueryClientProvider>) })

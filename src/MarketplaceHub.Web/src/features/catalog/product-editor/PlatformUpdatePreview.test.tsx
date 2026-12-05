@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProductUpdatePreviewConnection } from '../../../shared/api/generated/api-types'
 import { PlatformUpdatePreview } from './PlatformUpdatePreview'
 import { previewStores, type PreviewTarget } from './platform-update-preview'
+import { settleWhileBusy, until } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -54,7 +55,13 @@ async function render(targets: PreviewTarget[], fields = ['TITLE', 'DESI'] as co
   document.body.append(host)
   root = createRoot(host)
   await act(async () => root?.render(<QueryClientProvider client={client}><PlatformUpdatePreview targets={targets} fields={[...fields, 'PRICE']} unsaved={unsaved} /></QueryClientProvider>))
-  for (let tick = 0; tick < 5; tick++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+}
+
+// Waits until the summary was asked for and its answer (or failure) is drawn; a test whose answer never comes waits for
+// the request only.
+async function answered() {
+  await until(() => hubApi.mock.calls.length > 0, 'the summary request')
+  await settleWhileBusy(client, 0)
 }
 
 const text = () => host?.textContent ?? ''
@@ -95,6 +102,7 @@ describe('platform update preview', () => {
     // Review finding (a): each store is asked for the cards Gönder reaches there (Gri is not on Hepsiburada); a store the
     // send reaches with no card is left out.
     await render([{ connectionId: 'ty', productIds: ['p1', 'p2', 'p3'] }, { connectionId: 'hb', productIds: ['p1', 'p2'] }, { connectionId: 'n11', productIds: [] }])
+    await answered()
     const [path, init] = hubApi.mock.calls[0]
     expect(path).toBe('/products/update-preview')
     expect(JSON.parse(init.body)).toEqual({ targets: [{ connectionId: 'ty', productIds: ['p1', 'p2', 'p3'] }, { connectionId: 'hb', productIds: ['p1', 'p2'] }], fields: ['TITLE', 'DESI'] })
@@ -110,18 +118,24 @@ describe('platform update preview', () => {
   it('says when the summary failed, without holding anything back', async () => {
     hubApi.mockRejectedValue(new Error('Sunucuya ulaşılamadı.'))
     await render(everywhere(['p1']))
+    await answered()
     expect(host?.querySelector('[role="alert"]')?.textContent).toContain('Değişiklik özeti alınamadı: Sunucuya ulaşılamadı.')
   })
 
   it('shows a loading line while it is prepared', async () => {
     hubApi.mockReturnValue(new Promise(() => {}))
     await render(everywhere(['p1']))
+    // The request is out and never answers: the line shows while it hangs.
+    await until(() => hubApi.mock.calls.length > 0, 'the summary request')
     expect(text()).toContain('Değişiklik özeti hazırlanıyor…')
   })
 
   it('does not ask above the cap and says so', async () => {
     // The cap counts distinct cards across the stores.
     await render(everywhere(Array.from({ length: 51 }, (_, index) => `p${index}`)))
+    // The cap is decided while rendering: once its note is drawn nothing more is asked.
+    await until(() => text().includes('en çok 50 ürün'), 'the cap note')
+    await settleWhileBusy(client, 0)
     expect(hubApi).not.toHaveBeenCalled()
     expect(text()).toContain('Değişiklik özeti en çok 50 ürün için gösterilir; Gönder bundan etkilenmez.')
   })
@@ -139,6 +153,7 @@ describe('platform update preview', () => {
   it('says that edits not saved yet are not in the summary', async () => {
     hubApi.mockResolvedValue({ maxProducts: 50, connections: [sameStore] })
     await render(everywhere(['p1']), ['TITLE', 'DESI'], true)
+    await answered()
     const note = host?.querySelector('.platform-update-preview-note.is-unsaved')
     expect(note?.textContent).toBe('Kaydedilmemiş değişiklikler bu özette yok; Gönder önce kaydeder, sonra gönderir.')
     expect(host?.querySelector('.platform-update-preview > header')?.nextElementSibling).toBe(note)

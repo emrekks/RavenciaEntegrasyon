@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../shared/api'
+import { busyExcept, settleWhileBusy, until } from '../../test/render'
 
 const apiState = vi.hoisted(() => ({ calls: [] as string[], retryGate: Promise.resolve() as Promise<void>, failNextPage: false, extraCountRows: [] as Array<{ status: string; jobType: string; count: number }>, sendLog: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, sendLogCounts: [] as Array<{ result: string; count: number }>, activity: { items: [] as unknown[], nextCursor: null as string | null, hasMore: false }, activityCounts: [] as Array<{ kind: string; count: number }> }))
 
@@ -101,8 +102,11 @@ let container: HTMLDivElement
 let root: Root
 let client: QueryClient
 
+// Requests a test leaves unanswered on purpose (the held retry): the settle waits for everything else.
+let held: Parameters<typeof busyExcept>[1] = {}
+
 async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+  await settleWhileBusy(busyExcept(client, held), 1, 15)
 }
 
 function button(label: string) {
@@ -154,6 +158,7 @@ async function renderPage(url = '/jobs') {
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   apiState.calls = []
+  held = {}
   apiState.failNextPage = false
   apiState.extraCountRows = []
   apiState.sendLog = { items: [], nextCursor: null, hasMore: false }
@@ -203,7 +208,10 @@ describe('JobsPage detail actions', () => {
     expect(correlation()).toContain('corr-job-1')
     await act(async () => { button('Manuel Yeniden Dene')!.click() })
     await settle()
+    // The retry stays unanswered until release(): wait for it to be sent, then for everything else.
+    held = { mutations: [{ status: 'pending' }] }
     await act(async () => { confirmButton('Yeniden Dene')!.click() })
+    await until(() => apiState.calls.includes('/jobs/job-1/retry'), 'the held retry request')
     await settle()
     expect(button('Manuel Yeniden Dene')!.disabled).toBe(true)
 
@@ -212,6 +220,7 @@ describe('JobsPage detail actions', () => {
     expect(correlation()).toContain('corr-job-2')
     expect(button('Manuel Yeniden Dene')!.disabled).toBe(false)
 
+    held = {}
     await act(async () => { release() })
     await settle()
     expect(correlation()).toContain('corr-job-2')
@@ -435,7 +444,7 @@ describe('JobsPage API Sağlık tab (price/stock sending health)', () => {
     const jobReads = pageRequests().length
     const tab = Array.from(container.querySelectorAll<HTMLButtonElement>('[aria-label="İşlem Takibi görünümü"] [role="tab"]')).find(item => item.textContent === 'API Sağlık')!
     await act(async () => { tab.click() })
-    for (let tick = 0; tick < 200 && !container.querySelector('.rr-mxt tbody tr td[data-l="Otomatik Yazma"] .psm-chip'); tick++) await settle()
+    await until(() => container.querySelector('.rr-mxt tbody tr td[data-l="Otomatik Yazma"] .psm-chip'), 'the Otomatik Yazma cell')
 
     expect(currentSearch).toBe('?kategori=siparis&sekme=api-saglik')
     // The lower panel is gone: one table.
@@ -458,7 +467,7 @@ describe('JobsPage API Sağlık tab (price/stock sending health)', () => {
     expect(stop.disabled).toBe(false)
     expect(container.querySelector('.rr-mx-notice')).toBeNull()
     // Under it, API Sağlığı: one value per cell from stored data.
-    for (let tick = 0; tick < 200 && !container.querySelector('.rr-sigt tbody td[data-l="Geride Kalma"]'); tick++) await settle()
+    await until(() => container.querySelector('.rr-sigt tbody td[data-l="Geride Kalma"]'), 'the API Sağlığı table')
     const signalRow = container.querySelector('.rr-sigt tbody tr')!
     expect(Array.from(container.querySelectorAll('.rr-sigt thead th')).map(item => item.textContent)).toEqual(['Pazar Yeri', 'Anahtar / Yetki', 'Geride Kalma', 'Hata Oranı (24 sa)', 'Hız Sınırı (429)', 'Kuyruk Yaşı', 'Webhook'])
     expect(Array.from(signalRow.querySelectorAll('td[data-l]')).map(item => item.textContent)).toEqual(['Geçerli', 'Sipariş 40 dk geride', '%4', '0', 'Yok', '1 sa önce'])
@@ -469,7 +478,7 @@ describe('JobsPage API Sağlık tab (price/stock sending health)', () => {
 
   it('draws the Genel Bakış figure cards as the summary and its Entegrasyon Durumu panel', async () => {
     await renderPage('/jobs?sekme=api-saglik')
-    for (let tick = 0; tick < 200 && !container.querySelector('.rr-mxt tbody tr td[data-l]'); tick++) await settle()
+    await until(() => container.querySelector('.rr-mxt tbody tr td[data-l]'), 'the Entegrasyon Durumu table')
     await settle()
 
     const panel = container.querySelector('.api-health .rr.rr-dashboard .rr-panel')!
@@ -494,12 +503,12 @@ describe('JobsPage Loglar tab (price/stock send log)', () => {
   // The log view is a lazy chunk: under a full parallel run its import takes longer than a few ticks, so the test waits
   // for its first read and its rendered state instead.
   async function logViewLoaded() {
-    for (let tick = 0; tick < 200 && (logRequests().length === 0 || !container.querySelector('.psl-empty, .psl-row')); tick++) await settle()
+    await until(() => logRequests().length > 0 && container.querySelector('.psl-empty, .psl-row'), 'the send log view')
     await settle()
   }
 
   async function activityViewLoaded() {
-    for (let tick = 0; tick < 200 && !container.querySelector('.pal .psl-empty, .pal-row'); tick++) await settle()
+    await until(() => container.querySelector('.pal .psl-empty, .pal-row'), 'the product activity view')
     await settle()
   }
 
@@ -668,7 +677,7 @@ describe('JobsPage Loglar › Ürün Hareketleri', () => {
   const countRequests = () => apiState.calls.filter(path => path.startsWith('/product-activity/counts'))
 
   async function loaded() {
-    for (let tick = 0; tick < 200 && !container.querySelector('.pal .psl-empty, .pal-row'); tick++) await settle()
+    await until(() => container.querySelector('.pal .psl-empty, .pal-row'), 'the product activity view')
     await settle()
   }
 
