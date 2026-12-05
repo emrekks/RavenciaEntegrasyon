@@ -1,5 +1,6 @@
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { matchMutation, matchQuery, type MutationFilters, type QueryClient, type QueryFilters } from '@tanstack/react-query'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -94,8 +95,25 @@ export async function until(ready: () => unknown, what: string, timeoutMs = 1500
  * The old fixed settle (`rounds` rounds of `stepMs`) as a minimum, then keeps going while the query client still has a
  * request or mutation in flight, so a slow machine no longer ends the wait before the answer arrived.
  */
-export async function settleWhileBusy(client: { isFetching: () => number; isMutating: () => number } | null, rounds = 1, stepMs = 10, timeoutMs = 15000) {
+export async function settleWhileBusy(client: BusySource | null, rounds = 1, stepMs = 10, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs
   for (let round = 0; round < rounds; round += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, stepMs)) })
   while (client && client.isFetching() + client.isMutating() > 0 && Date.now() < deadline) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+  // The client is quiet the moment the last answer is stored, but TanStack hands it to React on its next timer tick:
+  // one more turn lets the page draw that answer before the test reads it.
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+}
+
+export type BusySource = { isFetching: () => number; isMutating: () => number }
+
+/**
+ * The client as `settleWhileBusy` sees it, without the queries and mutations a test holds on purpose: a request it
+ * leaves unanswered, or a read that keeps retrying on its own clock. The wait then ends once everything else is in,
+ * instead of running into the time-out. Each list entry is a TanStack filter (`queryKey`, `predicate`, …).
+ */
+export function busyExcept(client: QueryClient, held: { queries?: QueryFilters[]; mutations?: MutationFilters[] }): BusySource {
+  return {
+    isFetching: () => client.getQueryCache().findAll({ fetchStatus: 'fetching' }).filter(query => !(held.queries ?? []).some(filter => matchQuery(filter, query))).length,
+    isMutating: () => client.getMutationCache().findAll({ status: 'pending' }).filter(mutation => !(held.mutations ?? []).some(filter => matchMutation(filter, mutation))).length
+  }
 }

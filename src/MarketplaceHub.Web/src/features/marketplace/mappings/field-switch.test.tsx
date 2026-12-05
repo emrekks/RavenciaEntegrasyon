@@ -1,7 +1,8 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '../../../test/render'
+import { busyExcept, cleanup, render, settleWhileBusy, until } from '../../../test/render'
+import { valueListQuery } from './value-field-queries'
 
 // 7 Nov 2026 (owner): switching fields in Kategori Alanları ve Değerleri made the right side jump: the open field gave way
 // to a loading splash, then to the new table. The window now reads the whole category's value progress once, prefetches
@@ -47,7 +48,9 @@ import { ProductCategoryFieldsDialog } from './MappingPages'
 
 afterEach(() => { cleanup(); state.calls = []; state.releaseKalip = null })
 
-const settle = async () => { for (let index = 0; index < 6; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+// Kalıp's value list hangs until the test releases it; until then the settle waits for every other read.
+const kalipValues = valueListQuery('n11', '900', '12').queryKey
+const settle = (client: QueryClient) => settleWhileBusy(state.releaseKalip ? busyExcept(client, { queries: [{ queryKey: kalipValues }] }) : client, 1, 5)
 const item = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.cm-item')].find(entry => entry.querySelector('.cm-name')?.textContent === name)!
 const detailTitle = () => document.querySelector('.cm-detail .cm-detail-head h4')?.textContent
 
@@ -56,8 +59,8 @@ describe('switching fields in the category window', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(<QueryClientProvider client={client}><ProductCategoryFieldsDialog platformCode="N11" connectionId="n11" localCategoryId="tunik" focus={{ items: [], initialExternalAttributeId: '11' }} onClose={() => undefined} /></QueryClientProvider>)
 
-    await waitFor(() => document.querySelector('.cm-vtable'))
-    await settle()
+    await until(() => document.querySelector('.cm-vtable'), 'the value table')
+    await settle(client)
 
     // one progress read for the category; no value list of the field that is not open
     expect(state.calls.filter(path => path.startsWith('/mappings/attribute-value-progress'))).toHaveLength(1)
@@ -66,15 +69,18 @@ describe('switching fields in the category window', () => {
     expect(detailTitle()).toBe('Beden')
 
     await act(async () => { item('Kalıp').click() })
-    await settle()
+    await until(() => state.releaseKalip, 'the held Kalıp value list read')
+    await settle(client)
     // Kalıp's list is still on its way: Beden stays, dimmed, and the chosen item is already marked
     expect(detailTitle()).toBe('Beden')
     expect(document.querySelector('.cm-detail')?.classList.contains('is-pending')).toBe(true)
     expect(item('Kalıp').classList.contains('is-selected')).toBe(true)
     expect(document.querySelector('.cm-detail .rv-loading-feedback')).toBeNull()
 
-    await act(async () => { state.releaseKalip?.() })
-    await settle()
+    const release = state.releaseKalip!
+    state.releaseKalip = null
+    await act(async () => { release() })
+    await settle(client)
     expect(detailTitle()).toBe('Kalıp')
     expect(document.querySelector('.cm-detail')?.classList.contains('is-pending')).toBe(false)
     expect(document.querySelectorAll('.cm-vscroll .cm-vrow')).toHaveLength(3)

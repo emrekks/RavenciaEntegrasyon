@@ -35,20 +35,13 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { CommissionTariffsPanel } from './CommissionTariffsPanel'
+import { until } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
 
-async function settle(ms = 30) {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
-}
-
-// Waits for what the page must come to show instead of a fixed time: the 7-day view reads the second period's rows only
-// after the first period's page and both selections, a chain a slow CI runner does not finish in 30 ms. Gives up after
-// 5 s and leaves the failing assertion to say what is missing.
-async function until(ready: () => boolean) {
-  for (let waited = 0; !ready() && waited < 5000; waited += 10) await settle(10)
-}
+// Each step waits for what the page must come to show (the shared `until`, which names what never showed up), never a
+// fixed time: the 7-day view reads the second period's rows only after the first period's page and both selections.
 
 const weekLines = (card: Element) => [...card.querySelectorAll('.commission-week-line > em')].map(line => line.textContent)
 const variantCard = () => container.querySelectorAll<HTMLElement>('tbody .commission-choice')[1]
@@ -57,7 +50,7 @@ const saved = (id: string) => apiState.calls.filter(call => call.method === 'PUT
 async function openWeek() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   act(() => root.render(<QueryClientProvider client={client}><CommissionTariffsPanel connectionId="c1" platformName="Trendyol" /></QueryClientProvider>))
-  await until(() => container.querySelectorAll('.commission-period-tabs button').length === 3)
+  await until(() => container.querySelectorAll('.commission-period-tabs button').length === 3, 'the three period tabs')
   const tabs = [...container.querySelectorAll<HTMLButtonElement>('.commission-period-tabs button')]
   expect(tabs.map(tab => tab.textContent)).toEqual(['3 Gün (29 Eki – 1 Kas 2026)Şu An', '4 Gün (1 Kas – 5 Kas 2026)', '7 Gün (29 Eki – 5 Kas 2026)'])
   act(() => tabs[2].click())
@@ -75,7 +68,7 @@ describe('commission tariff 7-day view', () => {
 
   it('shows both periods beside each band with the week\'s average, and a pick there is saved for both', async () => {
     await openWeek()
-    await until(() => variantCard() !== undefined && weekLines(variantCard()).length === 2 && !variantCard().textContent!.includes('Yükleniyor'))
+    await until(() => variantCard() !== undefined && weekLines(variantCard()).length === 2 && !variantCard().textContent!.includes('Yükleniyor'), 'both periods on the variant card')
 
     // The second period's rows are read by the page's barcodes.
     expect(apiState.calls.some(call => call.path.includes('/t4/rows?') && call.path.includes('barcodes=RYP00101'))).toBe(true)
@@ -85,7 +78,7 @@ describe('commission tariff 7-day view', () => {
     expect(card.querySelector('.commission-week-average')?.textContent).toBe('7 Gün ortalaması: 120,00 ₺ Kâr')
 
     act(() => card.querySelector<HTMLButtonElement>('.commission-switch')!.click())
-    await until(() => saved('t3').length > 0 && saved('t4').length > 0)
+    await until(() => saved('t3').length > 0 && saved('t4').length > 0, 'the pick saved for both periods')
     expect(saved('t3').at(-1)).toEqual([{ rowId: 'r3', tier: 2, price: null }])
     expect(saved('t4').at(-1)).toEqual([{ rowId: 'r4', tier: 2, price: null }])
   })
@@ -94,7 +87,8 @@ describe('commission tariff 7-day view', () => {
     let release = () => {}
     apiState.hold = new Promise<void>(resolve => { release = resolve })
     await openWeek()
-    await until(() => variantCard()?.textContent?.includes('Yükleniyor') ?? false)
+    // The second period's rows were asked for and hang on the hold.
+    await until(() => apiState.calls.some(call => call.path.includes('/t4/rows')) && (variantCard()?.textContent?.includes('Yükleniyor') ?? false), 'the held second-period read')
     const card = variantCard()
     // The second period's rate is not known yet: the card says so and shows no week average.
     expect(weekLines(card)).toEqual(['3 Gün · %20,6', '4 Gün'])
@@ -104,11 +98,11 @@ describe('commission tariff 7-day view', () => {
     act(() => pick.click())
 
     act(() => release())
-    await until(() => !variantCard().textContent!.includes('Yükleniyor'))
+    await until(() => !variantCard().textContent!.includes('Yükleniyor'), 'the second period on the card')
     expect(weekLines(variantCard())).toEqual(['3 Gün · %20,6', '4 Gün · %15,8'])
     expect(variantCard().classList.contains('is-picked')).toBe(false)
     act(() => variantCard().querySelector<HTMLButtonElement>('.commission-switch')!.click())
-    await until(() => saved('t4').length > 0)
+    await until(() => saved('t4').length > 0, 'the pick saved for the second period')
     expect(saved('t3').at(-1)).toEqual([{ rowId: 'r3', tier: 2, price: null }])
     expect(saved('t4').at(-1)).toEqual([{ rowId: 'r4', tier: 2, price: null }])
   })

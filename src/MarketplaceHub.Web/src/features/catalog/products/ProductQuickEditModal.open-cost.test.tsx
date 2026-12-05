@@ -4,6 +4,8 @@ import { MemoryRouter } from 'react-router'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { testProduct, testVariant, testVariantPlatformStatus } from '../../../test/product'
+import { busyExcept, settleWhileBusy, until } from '../../../test/render'
+import { queryKeys } from '../../../shared/api/query-keys'
 
 // The owner's family of 30 Nov 2026: 11 colours × 4 sizes, one card per colour. The list shows the slim cards; each card
 // read by id (GET /products/{id}) lists the whole family with its offers and the stock as stored now.
@@ -55,7 +57,9 @@ afterEach(() => {
   act(() => root?.unmount())
   container.remove()
 })
-const settle = async (rounds = 5) => { for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+let client: QueryClient
+// The window's card reads hang until the test answers them; until then the settle waits for every other request.
+const settle = (holdingCardReads = false) => settleWhileBusy(holdingCardReads ? busyExcept(client, { queries: [{ queryKey: queryKeys.products('by-ids') }] }) : client, 1, 5)
 const cardReads = () => requested.filter(path => path.startsWith('/products/p-')).length
 
 // The window is drawn from the list's cards and its matrix laid out once; the 11 reads land together and lay it out once
@@ -63,15 +67,18 @@ const cardReads = () => requested.filter(path => path.startsWith('/products/p-')
 // the whole page and the 44-cell matrix drawn again while the person is already clicking.
 it('opens a family from its row with one layout before the reads and one after, keeping what was typed meanwhile', async () => {
   root = createRoot(container)
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () => {
-    root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/products']}><ProductsPage /></MemoryRouter></QueryClientProvider>)
+    root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/products']}><ProductsPage /></MemoryRouter></QueryClientProvider>)
   })
-  for (let index = 0; index < 40 && !container.querySelector('[aria-label="Gömlek: stoğu düzenle"]'); index++) await settle(1)
-  await settle(10)
+  await until(() => container.querySelector('[aria-label="Gömlek: stoğu düzenle"]'), 'the family row')
+  await settle()
   vi.mocked(quickEditVariantItems).mockClear()
 
   await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Gömlek: stoğu düzenle"]')!.click() })
-  await settle()
+  // The window is drawn from the list's cards while its reads are sent and held.
+  await until(() => heldAnswers.length > 0, 'the held card reads')
+  await settle(true)
   expect(document.body.querySelectorAll('input[data-mr]')).toHaveLength(44)
   expect(quickEditVariantItems).toHaveBeenCalledTimes(1)
 
@@ -83,8 +90,11 @@ it('opens a family from its row with one layout before the reads and one after, 
   })
   vi.mocked(quickEditVariantItems).mockClear()
 
-  while (cardReads() < 11 || heldAnswers.length) { heldAnswers.splice(0).forEach(release => release()); await settle(1) }
-  await settle(10)
+  while (cardReads() < 11 || heldAnswers.length) {
+    heldAnswers.splice(0).forEach(release => release())
+    await until(() => heldAnswers.length > 0 || !client.isFetching(), 'the next card read or the end of the reads')
+  }
+  await settle()
   expect(cardReads()).toBe(11)
   expect(quickEditVariantItems).toHaveBeenCalledTimes(1)
   expect(document.body.querySelector<HTMLInputElement>('input[aria-label="SKU-Gri-M stok"]')!.value).toBe('7')

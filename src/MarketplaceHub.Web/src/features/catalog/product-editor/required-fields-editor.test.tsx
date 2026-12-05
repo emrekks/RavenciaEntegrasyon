@@ -33,6 +33,8 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
+import { queryKeys } from '../../../shared/api/query-keys'
+import { busyExcept, settleWhileBusy, until } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -55,8 +57,12 @@ afterEach(() => {
   container.remove()
 })
 
+let client: QueryClient
+// The card read a test holds on its gate does not count as busy: the settle waits for every other request.
+const held = () => fixture.state.gate ? { queries: [{ queryKey: queryKeys.product('p1') }] } : {}
+
 async function settle(rounds = 10) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(busyExcept(client, held()), rounds, 10)
 }
 
 function setValue(input: HTMLInputElement, value: string) {
@@ -65,7 +71,7 @@ function setValue(input: HTMLInputElement, value: string) {
 }
 
 async function renderAt(path: string) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   await act(async () => {
     root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={[path]}><main><Routes>
       <Route path="/products/new" element={<NewProductPage />} />
@@ -87,8 +93,11 @@ describe('the editor while the card loads', () => {
     let release = () => undefined as void
     fixture.state.gate = new Promise<void>(resolve => { release = resolve })
     await renderAt('/products/p1')
+    // The card's read was sent and still hangs on the gate: the form is drawn without its data.
+    await until(() => fixture.state.calls.some(call => call.method === 'GET' && call.path === '/products/p1'), 'the held card read')
     expect(container.querySelector('input')).not.toBeNull()
     expect(container.querySelectorAll('[aria-invalid="true"], .is-invalid')).toHaveLength(0)
+    fixture.state.gate = null
     release()
     await settle()
     expect(container.querySelector('#product-editor-brand')!.closest('.pm-select')!.classList.contains('is-invalid')).toBe(true)

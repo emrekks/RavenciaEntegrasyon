@@ -80,7 +80,7 @@ npm run test:layout -- --only orders,returns --widths 1085 --themes dark --no-bu
 npm run check:layout-allow                                       # the exceptions file: owned, no wildcards, count only goes down
 ```
 
-- `layout-rules.mjs` holds the rules (K1 sideways scroll, K2 overflow and cut text, K3 36 px controls (36 or 44 px at
+- `layout-rules.mjs` holds the rules (K1 sideways scroll: the document, `main` and, from 1262 px up, every scroll box such as a table wrapper; the Siparişler, İadeler and Faturalar screens are also measured at 1262 px, `tableWidths` in `layout-scenarios.mjs`; K2 overflow and cut text, K3 36 px controls (36 or 44 px at
   ≤ 768 px), K4 radii 7/12/14, K5 round 16 px checkboxes, K6 one line when it fits, K9 six cards or 3+3,
   K11 column alignment, K13 health), their selectors and tolerances (±1 px); `layout-scenarios.mjs` the screens.
 - Each finding is one line with its measurement; `.out/layout/` gets a cut-out picture with the element framed in
