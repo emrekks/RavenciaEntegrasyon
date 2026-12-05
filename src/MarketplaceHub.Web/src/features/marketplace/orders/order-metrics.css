@@ -91,7 +91,7 @@
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip { height: auto; min-height: 0; padding: 0 0 4px 8px; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--rr-bad); font-size: 13px; font-weight: 500; line-height: 1.3; animation: none; cursor: pointer; white-space: nowrap; }
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip::before { content: "|"; margin-right: 8px; color: var(--rr-line-strong); }
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip b { color: var(--rr-bad); font-weight: 700; }
-:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip .rr-metric-sep { margin: 0 6px; color: var(--rr-line-strong); }
+:root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip .rr-metric-sep { margin: 0 5px; color: var(--rr-line-strong); }
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip:hover { background: none; text-decoration: underline dotted; text-underline-offset: 3px; }
 :root:root:root body .app-shell.stitch-shell main .rr.rr-orders .rr-metrics .rr-metric-chip.rr-metric-chip.rr-metric-on { background: none; text-decoration: underline; text-decoration-color: var(--rr-primary); text-underline-offset: 3px; }
 
