@@ -1,0 +1,236 @@
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// Hourly checking (plan of 5 Dec 2026, phase S1): the pure rules of a sub-daily schedule and of an hourly cycle (K2, K3, K5,
+// K6, K7, PTT AVM's refusal). Made-up values.
+public sealed class HourlyReconcilePolicyTests
+{
+    private static readonly TimeSpan Istanbul = TimeSpan.FromHours(3);
+    private static DateTimeOffset Local(int day, int hour, int minute) => new(2030, 1, day, hour, minute, 0, Istanbul);
+
+    private static NightlyDiffChoice Different(string fields = ",STOCK,") => new(Guid.NewGuid(), NightlyReadKinds.Different, fields, null);
+    private static readonly HourlyFacts Confirmed = new(InFlight: false, NotReflectedStreak: 0, OrderSyncFresh: true, OrderActivity: false, SeenBefore: true);
+
+    // ---- Frequency and slots ----
+
+    [Fact]
+    public void Frequencies_KeepTheOldOnes_AndAddTheSubDailyOnes()
+    {
+        Assert.Equal(["OFF", "DAILY", "WEEKLY", "HOURLY", "EVERY_2_HOURS", "EVERY_4_HOURS"], FullStockReconcilePolicy.Frequencies);
+        Assert.Equal((1, 2, 4), (FullStockReconcilePolicy.IntervalHours("HOURLY"), FullStockReconcilePolicy.IntervalHours("EVERY_2_HOURS"), FullStockReconcilePolicy.IntervalHours("EVERY_4_HOURS")));
+        Assert.Null(FullStockReconcilePolicy.IntervalHours(FullStockReconcilePolicy.Daily));
+        Assert.False(FullStockReconcilePolicy.SubDaily(FullStockReconcilePolicy.Weekly));
+    }
+
+    // Hourly at :05: the slot is this hour's :05 once it has come, else the previous hour's (within half an hour).
+    [Fact]
+    public void Hourly_SlotIsEveryHourAtTheMinute_OnceEach()
+    {
+        var slot = FullStockReconcilePolicy.DueSlot("HOURLY", 0, 1, null, Local(5, 14, 7), 5);
+        Assert.Equal(Local(5, 14, 5).ToUniversalTime(), slot);
+        Assert.Null(FullStockReconcilePolicy.DueSlot("HOURLY", 0, 1, slot, Local(5, 14, 30), 5));
+        Assert.Equal(Local(5, 15, 5).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("HOURLY", 0, 1, slot, Local(5, 15, 6), 5));
+        // Missed by more than half the interval: not started late.
+        Assert.Null(FullStockReconcilePolicy.DueSlot("HOURLY", 0, 1, null, Local(5, 15, 4), 5));
+        Assert.Null(FullStockReconcilePolicy.DueSlot("HOURLY", 0, 1, null, Local(5, 14, 36), 5));
+    }
+
+    // Every 4 hours anchored on the schedule's hour 1: 01, 05, 09, 13, 17, 21 (Istanbul); the one at 01 is the deep run.
+    [Fact]
+    public void EveryFourHours_AnchorsOnTheSchedulesHour_AndTheSlotAtThatHourIsTheDeepRun()
+    {
+        Assert.Equal(Local(5, 13, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 14, 0), 45));
+        Assert.Null(FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 16, 0), 45));
+        Assert.Equal(Local(5, 1, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 2, 30), 45));
+        // Past midnight: 21:45 of the day before.
+        Assert.Equal(Local(4, 21, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(4, 23, 0), 45));
+        Assert.Null(FullStockReconcileCycles.ForSlot("EVERY_4_HOURS", 1, Local(5, 1, 45)));
+        Assert.Equal(FullStockReconcileCycles.Hourly, FullStockReconcileCycles.ForSlot("EVERY_4_HOURS", 1, Local(5, 13, 45)));
+        Assert.Equal(Local(5, 12, 15).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_2_HOURS", 0, 1, null, Local(5, 13, 0), 15));
+    }
+
+    // A DAILY or WEEKLY slot is always the deep run (its behaviour is unchanged).
+    [Fact]
+    public void DailyAndWeekly_AreAlwaysTheDeepRun()
+    {
+        Assert.Null(FullStockReconcileCycles.ForSlot(FullStockReconcilePolicy.Daily, 1, Local(5, 13, 10)));
+        Assert.Null(FullStockReconcileCycles.ForSlot(FullStockReconcilePolicy.Weekly, 1, Local(5, 13, 10)));
+        Assert.Equal(Local(5, 1, 10).ToUniversalTime(), FullStockReconcilePolicy.DueSlot(FullStockReconcilePolicy.Daily, 1, 1, null, Local(5, 2, 0), 10));
+    }
+
+    // PTT AVM cannot be read: no sub-daily frequency there; FULL cannot run hourly; DAILY stays free everywhere.
+    [Fact]
+    public void SubDaily_RefusedOnPttAvmAndWithFull_InPlainTurkish()
+    {
+        Assert.Equal(FullStockReconcilePolicy.SubDailyPttAvmRefused, FullStockReconcilePolicy.SubDailyRefusal("PTTAVM", "HOURLY", FullStockReconcileModes.Shadow));
+        Assert.Equal(FullStockReconcilePolicy.SubDailyPttAvmRefused, FullStockReconcilePolicy.SubDailyRefusal("pttavm", "EVERY_4_HOURS", FullStockReconcileModes.Full));
+        Assert.Contains("PttAVM stoğu okutmadığı", FullStockReconcilePolicy.SubDailyPttAvmRefused, StringComparison.Ordinal);
+        Assert.Equal(FullStockReconcilePolicy.SubDailyFullRefused, FullStockReconcilePolicy.SubDailyRefusal("TRENDYOL", "HOURLY", FullStockReconcileModes.Full));
+        Assert.Null(FullStockReconcilePolicy.SubDailyRefusal("TRENDYOL", "HOURLY", FullStockReconcileModes.Diff));
+        Assert.Null(FullStockReconcilePolicy.SubDailyRefusal("HEPSIBURADA", "EVERY_4_HOURS", FullStockReconcileModes.Shadow));
+        Assert.Null(FullStockReconcilePolicy.SubDailyRefusal("PTTAVM", FullStockReconcilePolicy.Daily, FullStockReconcileModes.Full));
+    }
+
+    // ---- K2: stock direction ----
+
+    [Fact]
+    public void K2_MarketAbovePanel_GoesNow_WhateverTheOrders()
+    {
+        var unsure = new HourlyFacts(false, 0, OrderSyncFresh: false, OrderActivity: true, SeenBefore: false);
+        Assert.Equal(HourlyDecisions.Send, HourlyReconcilePolicy.Decide(Different(), panelStock: 3, marketStock: 5, unsure));
+    }
+
+    [Fact]
+    public void K2_MarketBelowPanel_GoesOnlyWhenFresh_Quiet_AndSeenBefore()
+    {
+        Assert.Equal(HourlyDecisions.Send, HourlyReconcilePolicy.Decide(Different(), 5, 3, Confirmed));
+        // Stale order sync.
+        Assert.Equal(HourlyDecisions.WaitConfirmation, HourlyReconcilePolicy.Decide(Different(), 5, 3, Confirmed with { OrderSyncFresh = false }));
+        // An order, cancellation or return inside the margin.
+        Assert.Equal(HourlyDecisions.WaitConfirmation, HourlyReconcilePolicy.Decide(Different(), 5, 3, Confirmed with { OrderActivity = true }));
+        // First sighting.
+        Assert.Equal(HourlyDecisions.WaitConfirmation, HourlyReconcilePolicy.Decide(Different(), 5, 3, Confirmed with { SeenBefore = false }));
+        // With a price difference too, the line still waits: never its price alone.
+        Assert.Equal(HourlyDecisions.WaitConfirmation, HourlyReconcilePolicy.Decide(Different(",STOCK,SALE_PRICE,"), 5, 3, Confirmed with { SeenBefore = false }));
+        // A stock difference whose marketplace side is unknown waits.
+        Assert.Equal(HourlyDecisions.WaitConfirmation, HourlyReconcilePolicy.Decide(Different(), 5, null, Confirmed));
+    }
+
+    [Fact]
+    public void K2_SeenBefore_NeedsTheSamePanelAndMarketStockInThePreviousCycle()
+    {
+        var previous = new HourlyHistoryLine(HourlyDecisions.WaitConfirmation, 5, 3, 500, 600);
+        Assert.True(HourlyReconcilePolicy.SeenBefore(previous, 5, 3));
+        Assert.False(HourlyReconcilePolicy.SeenBefore(previous, 5, 2));
+        Assert.False(HourlyReconcilePolicy.SeenBefore(previous, 6, 3));
+        Assert.False(HourlyReconcilePolicy.SeenBefore(null, 5, 3));
+        Assert.False(HourlyReconcilePolicy.SeenBefore(previous with { MarketStock = null }, 5, 3));
+    }
+
+    [Fact]
+    public void K2_OrderSyncFresh_ReadAfterTheReadBegan_OrHealthyNotifications()
+    {
+        var read = Local(5, 14, 5);
+        var now = read.AddMinutes(4);
+        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, read, read.AddMinutes(1), read.AddMinutes(2), now, false, false));
+        // The last order read began before this read: stale.
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, read.AddMinutes(-1), read.AddMinutes(1), now, false, false));
+        // Begun after but not finished.
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, read.AddMinutes(2), read.AddMinutes(-5), now, false, false));
+        // Healthy notifications cover it once their grace has passed and none waits.
+        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, read, null, null, now, true, false));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, null, null, now, true, true));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, null, null, read.AddMinutes(1), true, false));
+        // A connection that reads no orders is never fresh.
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(false, read, read.AddMinutes(1), read.AddMinutes(2), now, true, false));
+    }
+
+    // ---- K3 ----
+
+    [Fact]
+    public void K3_ASendInTheLast15Minutes_OrAnUnresolvedResult_IsNotADifference()
+    {
+        var now = Local(5, 14, 10);
+        var start = HourlyReconcilePolicy.InFlightWindowStart(now, now.AddMinutes(-3));
+        Assert.Equal(now.AddMinutes(-15), start);
+        // A read that began earlier than 15 minutes ago widens the window to its start.
+        Assert.Equal(now.AddMinutes(-20), HourlyReconcilePolicy.InFlightWindowStart(now, now.AddMinutes(-20)));
+        Assert.True(HourlyReconcilePolicy.InFlight(now.AddMinutes(-14), PriceStockSendResults.Applied, null, start));
+        Assert.False(HourlyReconcilePolicy.InFlight(now.AddMinutes(-16), PriceStockSendResults.Applied, null, start));
+        Assert.True(HourlyReconcilePolicy.InFlight(now.AddHours(-3), PriceStockSendResults.Submitted, null, start));
+        Assert.True(HourlyReconcilePolicy.InFlight(now.AddHours(-3), PriceStockSendResults.Unknown, null, start));
+        Assert.False(HourlyReconcilePolicy.InFlight(now.AddHours(-3), PriceStockSendResults.Rejected, null, start));
+        Assert.True(HourlyReconcilePolicy.InFlight(null, null, now.AddMinutes(-5), start));
+        Assert.False(HourlyReconcilePolicy.InFlight(null, null, null, start));
+        Assert.Equal(HourlyDecisions.InFlight, HourlyReconcilePolicy.Decide(Different(), 3, 5, Confirmed with { InFlight = true }));
+        Assert.Equal(HourlyDecisions.InFlight, HourlyReconcilePolicy.Decide(Different(",SALE_PRICE,"), 3, 3, Confirmed with { InFlight = true }));
+    }
+
+    // ---- K5 ----
+
+    [Fact]
+    public void K5_ThreeProofsNotReflected_ForTheSamePanelValue_DampTheLine()
+    {
+        HourlyHistoryLine NotReflected(decimal panel = 5) => new(NightlyReconcileOutcomes.NotReflected, panel, 3, 500, 600);
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([], 5, 500, 600));
+        Assert.Equal(2, HourlyReconcilePolicy.NotReflectedStreak([NotReflected(), NotReflected()], 5, 500, 600));
+        Assert.Equal(4, HourlyReconcilePolicy.NotReflectedStreak([NotReflected(), NotReflected(), NotReflected(), NotReflected()], 5, 500, 600));
+        // A cycle that read the variant the same (no line) ends the streak.
+        Assert.Equal(1, HourlyReconcilePolicy.NotReflectedStreak([NotReflected(), null, NotReflected(), NotReflected()], 5, 500, 600));
+        // Another panel value is another value: a new streak.
+        Assert.Equal(1, HourlyReconcilePolicy.NotReflectedStreak([NotReflected(), NotReflected(6), NotReflected(6)], 5, 500, 600));
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([NotReflected(), NotReflected(), NotReflected()], 5, 450, 600));
+        // A closed proof ends it; damped and stopped cycles in between continue it.
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([new(NightlyReconcileOutcomes.Closed, 5, 5, 500, 600), NotReflected(), NotReflected()], 5, 500, 600));
+        Assert.Equal(3, HourlyReconcilePolicy.NotReflectedStreak([new(HourlyDecisions.Damped, 5, 3, 500, 600), new(HourlyDecisions.BreakerHeld, 5, 3, 500, 600), NotReflected(), NotReflected(), NotReflected()], 5, 500, 600));
+
+        Assert.Equal(HourlyDecisions.Send, HourlyReconcilePolicy.Decide(Different(), 3, 5, Confirmed with { NotReflectedStreak = 2 }));
+        Assert.Equal(HourlyDecisions.Damped, HourlyReconcilePolicy.Decide(Different(), 3, 5, Confirmed with { NotReflectedStreak = 3 }));
+        Assert.Equal(HourlyDecisions.Damped, HourlyReconcilePolicy.Decide(Different(",SALE_PRICE,"), 3, 3, Confirmed with { NotReflectedStreak = 3 }));
+    }
+
+    // ---- K6 and what no cycle sends ----
+
+    [Fact]
+    public void K6_UnknownsAreNeverSentHourly_AndNothingElseOutsideTheDifferencesGoes()
+    {
+        foreach (var kind in new[] { NightlyReadKinds.UnreadableSent, NightlyReadKinds.NoRow, NightlyReadKinds.Missing })
+            Assert.Equal(HourlyDecisions.UnreadableHeld, HourlyReconcilePolicy.Decide(new(Guid.NewGuid(), kind, null, null), null, null, Confirmed));
+        foreach (var kind in new[] { NightlyReadKinds.Same, NightlyReadKinds.Skipped, NightlyReadKinds.UnreadableNotSendable, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.NotApproved })
+            Assert.Equal(HourlyDecisions.NotSent, HourlyReconcilePolicy.Decide(new(Guid.NewGuid(), kind, ",STOCK,", null), 3, 5, Confirmed));
+        // A price difference alone goes (the price rules of the send apply unchanged).
+        Assert.Equal(HourlyDecisions.Send, HourlyReconcilePolicy.Decide(Different(",SALE_PRICE,"), 3, 3, Confirmed with { OrderSyncFresh = false, SeenBefore = false }));
+    }
+
+    // ---- K7 ----
+
+    [Fact]
+    public void K7_ReadDeadline_TenMinutes_Hepsiburada20()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(10), HourlyReconcilePolicy.ReadDeadline("TRENDYOL", 10, 20));
+        Assert.Equal(TimeSpan.FromMinutes(20), HourlyReconcilePolicy.ReadDeadline("hepsiburada", 10, 20));
+    }
+
+    [Fact]
+    public void K7_ListingsBelowNinetyPercentOfTheLastRead_Trip()
+    {
+        Assert.False(HourlyReconcilePolicy.ListingsDropped(900, 1000));
+        Assert.True(HourlyReconcilePolicy.ListingsDropped(899, 1000));
+        Assert.False(HourlyReconcilePolicy.ListingsDropped(10, null));
+        Assert.False(HourlyReconcilePolicy.ListingsDropped(0, 0));
+    }
+
+    [Fact]
+    public void K7_DifferencesAboveTheCap_Trip_AndAwaitApproval()
+    {
+        // 3,000 offers: 2 % is 60, under 100.
+        Assert.Equal(60, HourlyReconcilePolicy.DiffCap(3000, 100, 0.02, 10));
+        Assert.False(HourlyReconcilePolicy.OverCap(60, 3000, 100, 0.02, 10));
+        Assert.True(HourlyReconcilePolicy.OverCap(61, 3000, 100, 0.02, 10));
+        // 20,000 offers: 100 is the smaller.
+        Assert.Equal(100, HourlyReconcilePolicy.DiffCap(20000, 100, 0.02, 10));
+        // A small catalog never trips below the floor.
+        Assert.Equal(10, HourlyReconcilePolicy.DiffCap(50, 100, 0.02, 10));
+        Assert.True(HourlyBreakers.AwaitingApproval(HourlyBreakers.DiffCap));
+        Assert.False(HourlyBreakers.AwaitingApproval(HourlyBreakers.ReadFailed));
+        Assert.True(HourlyBreakers.ReadTrusted(HourlyBreakers.DiffCap));
+        Assert.True(HourlyBreakers.ReadTrusted(null));
+        foreach (var code in new[] { HourlyBreakers.ReadFailed, HourlyBreakers.ReadDeadline, HourlyBreakers.ListingsDrop, HourlyBreakers.LowMatch })
+        {
+            Assert.False(HourlyBreakers.ReadTrusted(code));
+            Assert.Contains("hiçbir şey göndermedi", HourlyBreakers.Label(code), StringComparison.Ordinal);
+        }
+        Assert.StartsWith("Onay Bekliyor", HourlyBreakers.Label(HourlyBreakers.DiffCap), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Summary_SaysWhatTheCycleDid_AndShadowSaysWhatItWouldSend()
+    {
+        var view = new FullStockReconcileNightlyView(FullStockReconcilePhases.Done, null, null, 0, null, 3930, 3900, 2, 2, 0, null, 1, 2, null, null, null, null, null, [],
+            Cycle: FullStockReconcileCycles.Hourly, WaitingConfirmation: 1, InFlight: 0, Damped: 0, UnreadableHeld: 3);
+        Assert.Equal("3.930 okundu · 3.900 aynı · 2 fark (2 stok / 0 fiyat) · 1 gönderildi · 1 doğrulama bekliyor · 3 okunamadı", HourlySummaryText.Line(FullStockReconcileModes.Diff, 1, view));
+        Assert.Contains("gönderilirdi 2 (gölge, gönderilmedi)", HourlySummaryText.Line(FullStockReconcileModes.Shadow, 0, view), StringComparison.Ordinal);
+        Assert.EndsWith(HourlyBreakers.Label(HourlyBreakers.DiffCap), HourlySummaryText.Line(FullStockReconcileModes.Diff, 0, view with { Breaker = HourlyBreakers.DiffCap }), StringComparison.Ordinal);
+    }
+}

@@ -182,6 +182,12 @@ internal sealed partial class PriceStockService
             var allVariants = batch.SelectMany(unit => unit).Distinct().ToArray();
             // PTT AVM: a held product stays out of a scheduled run entirely (no stock without its price there).
             var variantIds = ptt && heldPrices.Count > 0 ? batch.Where(unit => !unit.Any(heldPrices.Contains)).SelectMany(unit => unit).Distinct().ToArray() : allVariants;
+            // An hourly cycle never raises a stock that had an order, a cancellation or a return since its read (K2's race).
+            if (run.Cycle == FullStockReconcileCycles.Hourly && await FullStockReconcileHourly.WithholdAtSendAsync(db, run, variantIds, now, cancellationToken) is { Count: > 0 } withheld)
+            {
+                variantIds = variantIds.Where(variant => !withheld.Contains(variant)).ToArray();
+                FullStockReconcileRuns.AddExcluded(run, withheld);
+            }
             // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
             var held = ptt || heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
             var composer = new PriceInventoryComposer(db, ShadowObservations);

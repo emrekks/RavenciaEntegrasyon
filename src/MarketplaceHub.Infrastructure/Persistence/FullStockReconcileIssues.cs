@@ -99,7 +99,7 @@ internal static class FullStockReconcileIssues
     {
         var earlier = await db.FullStockReconcileRuns.AsNoTracking()
             .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Id != run.Id && x.CompletedAt != null && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger
-                && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.FallbackReason == null)
+                && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.FallbackReason == null && x.Cycle == null)
             .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Select(x => x.OutcomeJson).Take(10).ToListAsync(cancellationToken);
         foreach (var json in earlier)
         {

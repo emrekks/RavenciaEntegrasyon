@@ -32549,7 +32549,8 @@
         "required": [
           "verifyAttempts",
           "outcomes",
-          "proven"
+          "proven",
+          "awaitingApproval"
         ],
         "type": "object",
         "properties": {
@@ -32717,6 +32718,56 @@
           "proven": {
             "type": "boolean",
             "default": true
+          },
+          "cycle": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "breaker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "breakerLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "awaitingApproval": {
+            "type": "boolean",
+            "default": false
+          },
+          "waitingConfirmation": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "inFlight": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "damped": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "unreadableHeld": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

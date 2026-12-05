@@ -35,7 +35,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, cancellationToken);
         var runs = (await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken))
             .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.First());
-        var completed = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Status == FullStockReconcilePolicy.Completed)
+        var completed = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Status == FullStockReconcilePolicy.Completed && x.Breaker == null)
             .GroupBy(x => x.ConnectionId).Select(group => new { ConnectionId = group.Key, At = group.Max(x => x.CompletedAt) }).ToDictionaryAsync(x => x.ConnectionId, x => x.At, cancellationToken);
         var now = timeProvider.GetUtcNow();
         var problems = await OpenDiffProblemsAsync(tenantId, cancellationToken);
@@ -47,7 +47,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // SHADOW and DIFF (plan of 2 Dec 2026, §6.1): the read or proof under way (its pages), the last such run that reached its
         // end, and A3's gate over the last SHADOW nights.
         var nightlyRuns = (await db.FullStockReconcileRuns.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger)
+                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.Cycle == null)
                 .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Take(60).ToListAsync(cancellationToken))
             .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
         var readingIds = runs.Values.Where(x => x.Status == FullStockReconcilePolicy.Running && x.Phase is FullStockReconcilePhases.Read or FullStockReconcilePhases.Verify)
@@ -105,7 +105,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         var ids = targets.Select(x => x.Connection.Id).ToArray();
         var modes = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId)).ToDictionaryAsync(x => x.ConnectionId, x => x.Mode, cancellationToken);
         var nightly = (await db.FullStockReconcileRuns.AsNoTracking()
-                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger)
+                .Where(x => x.TenantId == tenantId && ids.Contains(x.ConnectionId) && x.Mode != FullStockReconcileModes.Full && x.Phase == FullStockReconcilePhases.Done && x.Trigger == FullStockReconcilePolicy.ScheduledTrigger && x.Cycle == null)
                 .OrderByDescending(x => x.CompletedAt).ThenByDescending(x => x.Id).Take(30 * Math.Max(1, ids.Length)).ToListAsync(cancellationToken))
             .GroupBy(x => x.ConnectionId).ToDictionary(group => group.Key, group => group.ToList());
         var now = timeProvider.GetUtcNow();
@@ -432,7 +432,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     public async Task<ServiceResult<FullStockReconcileScheduleView>> SetScheduleAsync(Guid tenantId, Guid? actorUserId, Guid connectionId, FullStockReconcileScheduleCommand command, CancellationToken cancellationToken)
     {
         var frequency = command.Frequency?.Trim().ToUpperInvariant() ?? "";
-        if (!FullStockReconcilePolicy.Frequencies.Contains(frequency)) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Sıklık Kapalı, Günde Bir ya da Haftada Bir olmalıdır.", 422);
+        if (!FullStockReconcilePolicy.Frequencies.Contains(frequency)) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", FullStockReconcilePolicy.FrequencyRefused, 422);
         if (command.Hour is < 0 or > 23 || command.Minute is < 0 or > 59 || command.DayOfWeek is < 0 or > 6) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Saat 0-23, dakika 0-59, gün 0-6 olmalıdır.", 422);
         var mode = command.Mode is null ? null : FullStockReconcileModes.Parse(command.Mode);
         if (command.Mode is not null && mode is null) return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", "Yöntem Tam Gönderim, Gölge ya da Yalnız Farkı Gönder olmalıdır.", 422);
@@ -443,6 +443,10 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", FullStockReconcileModes.PttAvmDiffRefused, 422);
         var now = timeProvider.GetUtcNow();
         var row = await db.FullStockReconcileSchedules.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
+        // Sub-daily (plan of 5 Dec 2026, S1): never on PTT AVM, never with FULL (the mode saved with it, or the stored one).
+        var effectiveMode = mode ?? FullStockReconcileModes.Parse(row?.Mode) ?? FullStockReconcileModes.Full;
+        if (FullStockReconcilePolicy.SubDailyRefusal(platformCode, frequency, effectiveMode) is { } refused)
+            return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", refused, 422);
         if (row is null)
         {
             row = new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, Frequency = frequency, Hour = command.Hour, Minute = command.Minute, DayOfWeek = command.DayOfWeek, UpdatedAt = now };

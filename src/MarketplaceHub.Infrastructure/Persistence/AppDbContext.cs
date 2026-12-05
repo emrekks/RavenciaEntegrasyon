@@ -938,6 +938,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.Phase).HasMaxLength(16); entity.Property(x => x.FallbackReason).HasMaxLength(500);
             entity.Property(x => x.VerifyAttempts).HasDefaultValue(0);
             entity.Property(x => x.OutcomeJson).HasColumnType("text");
+            entity.Property(x => x.Cycle).HasMaxLength(8); entity.Property(x => x.Breaker).HasMaxLength(32);
             entity.Property(x => x.Version).IsConcurrencyToken();
             // One running or paused run per connection; the same request key names one start.
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId }).IsUnique().HasFilter("\"Status\" IN ('RUNNING', 'PAUSED')").HasDatabaseName("ux_full_stock_reconcile_runs_open");
@@ -949,11 +950,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             entity.ToTable("full_stock_reconcile_schedules", "integration", table =>
             {
-                table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
+                table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY', 'HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS')");
                 table.HasCheckConstraint("ck_full_stock_reconcile_schedule_mode", "\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')");
             });
             entity.HasKey(x => x.Id);
-            entity.Property(x => x.Frequency).HasMaxLength(8);
+            entity.Property(x => x.Frequency).HasMaxLength(16);
             entity.Property(x => x.Mode).HasMaxLength(8).HasDefaultValue(MarketplaceHub.Application.FullStockReconcileModes.Full);
             entity.Property(x => x.LastSkipReason).HasMaxLength(300);
             entity.Property(x => x.Version).IsConcurrencyToken();

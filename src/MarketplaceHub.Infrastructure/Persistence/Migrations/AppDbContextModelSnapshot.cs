@@ -2100,6 +2100,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<int>("BatchSize")
                         .HasColumnType("integer");
 
+                    b.Property<string>("Breaker")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<int?>("ClosedCount")
                         .HasColumnType("integer");
 
@@ -2120,6 +2124,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Cursor")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Cycle")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
 
                     b.Property<int?>("DiffCount")
                         .HasColumnType("integer");
@@ -2318,8 +2326,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Frequency")
                         .IsRequired()
-                        .HasMaxLength(8)
-                        .HasColumnType("character varying(8)");
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
 
                     b.Property<int>("Hour")
                         .HasColumnType("integer");
@@ -2361,7 +2369,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.ToTable("full_stock_reconcile_schedules", "integration", t =>
                         {
-                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY')");
+                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY', 'HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS')");
 
                             t.HasCheckConstraint("ck_full_stock_reconcile_schedule_mode", "\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')");
                         });

@@ -78,7 +78,8 @@ internal static class FullStockReconcileNightly
 
     private static async Task<JobExecutionResult?> ReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
     {
-        var deadline = (run.PhaseChangedAt ?? run.CreatedAt) + ReadDeadline(configuration);
+        var readDeadline = run.Cycle == FullStockReconcileCycles.Hourly ? FullStockReconcileHourly.ReadDeadline(configuration, connection.PlatformCode) : ReadDeadline(configuration);
+        var deadline = (run.PhaseChangedAt ?? run.CreatedAt) + readDeadline;
         if (run.ReadComparisonRunId is not { } readId)
         {
             var opened = await OpenComparisonAsync(db, configuration, run, connection, MarketplaceComparisonPurposes.NightlyRead, correlationId, now, cancellationToken);
@@ -102,7 +103,7 @@ internal static class FullStockReconcileNightly
             if (now >= deadline)
             {
                 await Comparisons(db, configuration, now).CancelAsync(run.TenantId, comparison.Id, cancellationToken);
-                return await FallBackAsync(db, configuration, run, connection, $"Okuma {ReadDeadline(configuration).TotalMinutes:0} dakikada bitmedi.", now, cancellationToken);
+                return await FallBackAsync(db, configuration, run, connection, $"Okuma {readDeadline.TotalMinutes:0} dakikada bitmedi.", now, cancellationToken, HourlyBreakers.ReadDeadline);
             }
             return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
         }
@@ -114,7 +115,8 @@ internal static class FullStockReconcileNightly
             MarketplaceComparisonStatuses.Failed => $"Okuma başarısız: {comparison.Error ?? "neden kaydedilmedi"}",
             _ => "Okuma yarıda kesildi."
         };
-        return await FallBackAsync(db, configuration, run, connection, reason, now, cancellationToken);
+        return await FallBackAsync(db, configuration, run, connection, reason, now, cancellationToken,
+            comparison.Status == MarketplaceComparisonStatuses.Completed ? HourlyBreakers.LowMatch : HourlyBreakers.ReadFailed);
     }
 
     private static async Task<bool> JobEndedAsync(AppDbContext db, MarketplaceComparisonRun comparison, CancellationToken cancellationToken) =>
@@ -191,8 +193,10 @@ internal static class FullStockReconcileNightly
     }
 
     // The read failed, was cut or cannot be trusted (KARAR, plan §2.3): this run sends the full plan, as a FULL run would.
-    private static async Task<JobExecutionResult?> FallBackAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, string reason, DateTimeOffset now, CancellationToken cancellationToken)
+    // An hourly cycle never falls back (plan of 5 Dec 2026, K7): it sends nothing and ends with the breaker's code.
+    private static async Task<JobExecutionResult?> FallBackAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string breaker = HourlyBreakers.ReadFailed)
     {
+        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.StopAsync(db, run, connection, breaker, reason, now, cancellationToken);
         run.FallbackReason = reason.Length > 500 ? reason[..500] : reason;
         var plan = await FullStockReconcileRuns.PlanAsync(db, run.TenantId, connection, cancellationToken);
         await FullStockReconcileRuns.RecordDraftHeldAsync(db, run.TenantId, connection.Id, plan, now, cancellationToken);
@@ -221,6 +225,8 @@ internal static class FullStockReconcileNightly
 
     private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // An hourly cycle decides by its own rules (plan of 5 Dec 2026, K2-K7); the deep run goes on below, unchanged.
+        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, cancellationToken);
         var tenantId = run.TenantId;
         // The plan, its lines and SEND are one save; lines left by a run cut before DONE (an empty DIFF set) are written again.
         if (await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == tenantId && x.RunId == run.Id, cancellationToken))
@@ -350,7 +356,8 @@ internal static class FullStockReconcileNightly
     internal static async Task<JobExecutionResult> SendEndedAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
     {
         if (run.Mode == FullStockReconcileModes.Full || run.Phase is null) return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
-        if (run.FallbackReason is not null)
+        // An hourly cycle reads no proof of its own: the next cycle's read judges what it sent (K9).
+        if (run.Cycle == FullStockReconcileCycles.Hourly || run.FallbackReason is not null)
         {
             SetPhase(run, FullStockReconcilePhases.Done, now);
             return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
@@ -474,7 +481,7 @@ internal static class FullStockReconcileNightly
     // Every line not yet judged (or judged "may still be on its way" by an earlier read) against the proof read. Returns
     // whether a line asks for another read. SHADOW also counts its gate (NightlyGatePolicy.ChangedByFullSend): planned offers
     // DIFF would not have sent whose value the full send changed (MISSED_BY_DIFF) and how many there were (OUTSIDE_DIFF).
-    private static async Task<bool> ClassifyAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun proof, bool final, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<bool> ClassifyAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun proof, bool final, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var lines = await db.FullStockReconcileLines.Where(x => x.TenantId == tenantId && x.RunId == run.Id && (x.Outcome == null || Pending.Contains(x.Outcome))).ToListAsync(cancellationToken);
@@ -580,11 +587,27 @@ internal static class FullStockReconcileNightly
         int? outsideDiff = tally.TryGetValue(NightlyReconcileOutcomes.OutsideDiffKey, out var outside) ? outside : null;
         int? problems = tally.TryGetValue(NightlyReconcileOutcomes.ProblemCountKey, out var counted) ? counted : null;
         var proven = Proven(tally);
-        var outcomes = tally.Where(x => x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey or NightlyReconcileOutcomes.ProblemCountKey or NightlyReconcileOutcomes.ProvenKey) && x.Value > 0)
+        var outcomes = tally.Where(x => x.Key is not (NightlyReconcileOutcomes.MissedByDiffKey or NightlyReconcileOutcomes.OutsideDiffKey or NightlyReconcileOutcomes.ProblemCountKey or NightlyReconcileOutcomes.ProvenKey) && !HourlyDecisions.Held.Contains(x.Key) && x.Value > 0)
             .Select(x => new FullStockReconcileOutcomeCount(x.Key, NightlyReconcileOutcomes.Label(x.Key), NightlyReconcileOutcomes.Kind(x.Key), x.Value))
             .OrderBy(x => x.Kind switch { "OPEN" => 0, "NOT_PROVEN" => 1, "HELD" => 2, "TRANSIENT" => 3, "NOT_SENDABLE" => 4, _ => 5 }).ThenByDescending(x => x.Count).ToList();
         var view = new FullStockReconcileNightlyView(run.Phase, run.PhaseChangedAt, run.VerifyDueAt, run.VerifyAttempts, run.FallbackReason, run.ListingsRead, run.SameCount, run.DiffCount, run.DiffStockCount, run.DiffPriceCount,
             run.UnreadableSentCount, run.UnreadableNotSendableCount, run.WouldSendCount, run.ClosedCount, run.OpenDiffCount, run.HeldPriceDiffCount, run.NotProvenCount, missed, outcomes, OutsideDiff: outsideDiff, ProblemCount: problems, Proven: proven);
+        if (run.Cycle == FullStockReconcileCycles.Hourly)
+        {
+            int? Held(string code) => tally.TryGetValue(code, out var count) ? count : null;
+            view = view with
+            {
+                Cycle = run.Cycle,
+                Breaker = run.Breaker,
+                BreakerLabel = run.Breaker is { } breaker ? HourlyBreakers.Label(breaker) : null,
+                AwaitingApproval = HourlyBreakers.AwaitingApproval(run.Breaker),
+                WaitingConfirmation = Held(HourlyDecisions.WaitConfirmation),
+                InFlight = Held(HourlyDecisions.InFlight),
+                Damped = Held(HourlyDecisions.Damped),
+                UnreadableHeld = Held(HourlyDecisions.UnreadableHeld)
+            };
+            return run.Phase == FullStockReconcilePhases.Done ? view with { Line = HourlySummaryText.Line(run.Mode, run.SentCount, view) } : view;
+        }
         // The morning summary line (phase A4), once the run reached its end.
         return run.Phase == FullStockReconcilePhases.Done ? view with { Line = NightlySummaryText.Line(run.Mode, run.SentCount, view) } : view;
     }

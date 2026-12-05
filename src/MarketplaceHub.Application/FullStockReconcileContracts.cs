@@ -76,7 +76,40 @@ public static class FullStockReconcilePolicy
     public const string Off = "OFF";
     public const string Daily = "DAILY";
     public const string Weekly = "WEEKLY";
-    public static readonly IReadOnlyList<string> Frequencies = [Off, Daily, Weekly];
+    // Sub-daily cycles (plan of 5 Dec 2026, S1): every 1, 2 or 4 hours at the schedule's minute, anchored on its hour. The
+    // slot at the schedule's hour is the day's deep run (as DAILY today); every other slot is an hourly cycle
+    // (FullStockReconcileCycles.Hourly: read, compare, decide, send the differences only, no proof read of its own).
+    public const string Hourly = "HOURLY";
+    public const string Every2Hours = "EVERY_2_HOURS";
+    public const string Every4Hours = "EVERY_4_HOURS";
+    public static readonly IReadOnlyList<string> Frequencies = [Off, Daily, Weekly, Hourly, Every2Hours, Every4Hours];
+
+    public static int? IntervalHours(string? frequency) => frequency switch
+    {
+        Hourly => 1,
+        Every2Hours => 2,
+        Every4Hours => 4,
+        _ => null
+    };
+
+    public static bool SubDaily(string? frequency) => IntervalHours(frequency) is not null;
+
+    public const string FrequencyRefused = "Sıklık Kapalı, Saatlik, 2 Saatte Bir, 4 Saatte Bir, Günde Bir ya da Haftada Bir olmalıdır.";
+    // Server-side rules of a sub-daily schedule: PTT AVM's read gives no stock, and an hourly cycle reads and sends only the
+    // differences, so a FULL schedule cannot run more than once a day.
+    public const string SubDailyPttAvmRefused = "PttAVM stoğu okutmadığı için saatlik kontrol kullanılamaz; PttAVM günde bir kez, bütün ürün ve fiyatıyla gönderilir.";
+    public const string SubDailyFullRefused = "Saatlik, 2 Saatte Bir ve 4 Saatte Bir kontrol pazaryerini okuyup yalnız farka bakar; Tam Gönderim ile kullanılamaz. Yöntem olarak Gölge ya da Yalnız Farkı Gönder seçin.";
+
+    // Whether a sub-daily frequency may be stored for this connection and mode (null: yes), checked by the server.
+    public static string? SubDailyRefusal(string platformCode, string frequency, string mode) =>
+        !SubDaily(frequency) ? null
+        : string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? SubDailyPttAvmRefused
+        : mode == FullStockReconcileModes.Full ? SubDailyFullRefused
+        : null;
+
+    // The day's deep run of a sub-daily schedule: the slot at the schedule's hour (a DAILY or WEEKLY slot always is one).
+    public static bool IsDeepSlot(string frequency, int hour, DateTimeOffset slot) =>
+        !SubDaily(frequency) || slot.ToOffset(TurkeyClock.Offset).Hour == Math.Clamp(hour, 0, 23);
 
     // The jobs of a run: its batches (PRICE_INVENTORY_SYNC) and the rounds it schedules itself (STOCK_RECONCILIATION).
     public const string DedupPrefix = "full-stock-reconcile:";
@@ -265,6 +298,7 @@ public static class FullStockReconcilePolicy
     // hour and minute, once. Null: nothing due.
     public static DateTimeOffset? DueSlot(string frequency, int hour, int dayOfWeek, DateTimeOffset? lastStartedAt, DateTimeOffset now, int minute = 0)
     {
+        if (IntervalHours(frequency) is { } every) return DueSubDailySlot(every, hour, lastStartedAt, now, minute);
         if (frequency is not (Daily or Weekly)) return null;
         var local = now.ToOffset(TurkeyClock.Offset);
         var slot = new DateTimeOffset(local.Year, local.Month, local.Day, Math.Clamp(hour, 0, 23), Math.Clamp(minute, 0, 59), 0, TurkeyClock.Offset);
@@ -276,6 +310,20 @@ public static class FullStockReconcilePolicy
         if (slot > local) slot = slot.AddDays(frequency == Weekly ? -7 : -1);
         // A slot missed by more than the grace (the worker was down, a deploy) is not started late: it waits for the next one.
         if (local - slot > SlotGrace) return null;
+        return lastStartedAt is { } last && last >= slot ? null : slot.ToUniversalTime();
+    }
+
+    // A sub-daily slot: every `every` hours at the minute, the hours counted from the schedule's hour (Istanbul). A slot missed
+    // by more than half its interval (at most SlotGrace) is not started late; the next one comes instead.
+    private static DateTimeOffset? DueSubDailySlot(int every, int hour, DateTimeOffset? lastStartedAt, DateTimeOffset now, int minute)
+    {
+        var local = now.ToOffset(TurkeyClock.Offset);
+        var anchor = Math.Clamp(hour, 0, 23) % every;
+        var slot = new DateTimeOffset(local.Year, local.Month, local.Day, local.Hour, Math.Clamp(minute, 0, 59), 0, TurkeyClock.Offset);
+        slot = slot.AddHours(-(((local.Hour - anchor) % every + every) % every));
+        if (slot > local) slot = slot.AddHours(-every);
+        var grace = TimeSpan.FromMinutes(Math.Min(SlotGrace.TotalMinutes, every * 30));
+        if (local - slot > grace) return null;
         return lastStartedAt is { } last && last >= slot ? null : slot.ToUniversalTime();
     }
 
@@ -434,7 +482,18 @@ public sealed record FullStockReconcileNightlyView(
     // The lines that really did not close (NightlyReconcileOutcomes.CountsAsProblem; the problem record's count), and whether
     // the proof read judged the night (false: it failed or the run was ended in its proof).
     int? ProblemCount = null,
-    bool Proven = true);
+    bool Proven = true,
+    // An hourly cycle (FullStockReconcileCycles.Hourly; null: the day's deep run, as before) and its figures: why it sent
+    // nothing (Breaker, HourlyBreakers; AwaitingApproval when the differences were above the cap), the differences it held
+    // back (K2 waiting for confirmation, K3 a send on its way, K5 damped, K6 unreadable: never sent hourly).
+    string? Cycle = null,
+    string? Breaker = null,
+    string? BreakerLabel = null,
+    bool AwaitingApproval = false,
+    int? WaitingConfirmation = null,
+    int? InFlight = null,
+    int? Damped = null,
+    int? UnreadableHeld = null);
 
 // A3's gate for one connection from its last SHADOW nights (NightlyGatePolicy): the panel warns before DIFF while not Ready.
 public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, double UnreadableShare, int Fallbacks, bool Ready, IReadOnlyList<string> Reasons);

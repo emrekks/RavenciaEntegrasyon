@@ -228,6 +228,11 @@ public sealed class FullStockReconcileRun
     public int? NotProvenCount { get; set; }
     public string? OutcomeJson { get; set; }
     public int? WouldSendCount { get; set; }
+    // Hourly checking (plan of 5 Dec 2026, S1): Cycle is HOURLY for a run a sub-daily schedule started outside its deep slot
+    // (null: the day's deep run, or any run before); Breaker the K7 code of an hourly cycle that sent nothing (its reason in
+    // words in PauseReason).
+    public string? Cycle { get; set; }
+    public string? Breaker { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
@@ -277,7 +282,8 @@ public sealed class FullStockReconcileLine
 }
 
 // The connection's "Stok ve Fiyat Kontrolü" schedule: OFF (no row is OFF too), DAILY or WEEKLY at Hour (Istanbul), on
-// DayOfWeek (0 Sunday) for WEEKLY. Configuration: a reset keeps it.
+// DayOfWeek (0 Sunday) for WEEKLY, or every 1, 2 or 4 hours (HOURLY, EVERY_2_HOURS, EVERY_4_HOURS) at Minute, the slot at
+// Hour being the day's deep run. Configuration: a reset keeps it.
 public sealed class FullStockReconcileSchedule
 {
     public Guid Id { get; set; }
