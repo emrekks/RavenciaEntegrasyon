@@ -4,6 +4,7 @@ using MarketplaceHub.Infrastructure.Adapters.PttAvm;
 using MarketplaceHub.Infrastructure.Adapters.Trendyol;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests.Contracts;
@@ -182,5 +183,68 @@ public sealed class PriceStockJobGoldenPostgreSqlTests(PostgreSqlTenantIsolation
         run.Clock.Advance(TimeSpan.FromMinutes(1));
         await run.RunAsync("automatic-again", jobType, port, payload, run.NewId());
         await run.MatchesAsync($"PriceStockJobs/trendyol-{jobType.ToLowerInvariant()}-{scenario}.golden.json");
+    }
+
+    // Offer write model, phase F0 (5 Dec 2026): the shadow cannot change what a job sends or stores, nor hold it up. The same
+    // scenarios match the same goldens while every shadow call throws, while the shadow's tables are locked so each of its
+    // statements runs into its lock timeout, and with its switch off (then it must not even open a connection).
+    public static TheoryData<string, string, string> ShadowFaultScenarios => new()
+    {
+        { "throws", "TRENDYOL", "accepted" }, { "throws", "TRENDYOL", "uncertain-then-accepted" }, { "throws", "SHOPIFY", "not-sent-and-price-only" }, { "throws", "PAZARAMA", "accepted" },
+        { "throws", MarketplaceJobTypes.StockProjectionDispatch, "owner-turned-on" }, { "throws", MarketplaceJobTypes.StockReconciliation, "owner-turned-on" },
+        { "locked", "TRENDYOL", "accepted" }, { "locked", "HEPSIBURADA", "accepted" }, { "locked", "PTTAVM", "repeat-request" },
+        { "locked", MarketplaceJobTypes.StockProjectionDispatch, "owner-turned-on" }, { "locked", MarketplaceJobTypes.StockReconciliation, "owner-turned-on" },
+        { "off", "TRENDYOL", "accepted" }, { "off", "N11", "accepted" }, { "off", MarketplaceJobTypes.StockProjectionDispatch, "owner-turned-on" }
+    };
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(ShadowFaultScenarios))]
+    public async Task ThePriceStockGoldensHoldWhileTheShadowFailsOrIsOff(string fault, string platform, string scenario)
+    {
+        var opened = 0;
+        NpgsqlConnection Refuse(AppDbContext _)
+        {
+            Interlocked.Increment(ref opened);
+            throw new InvalidOperationException("offer write shadow test: down");
+        }
+        var shadow = fault switch
+        {
+            "throws" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)) { ConnectionFactory = Refuse },
+            "locked" => new OfferWriteShadow(true, null, TimeSpan.FromMilliseconds(500)),
+            _ => new OfferWriteShadow(false, null) { ConnectionFactory = Refuse }
+        };
+        await using var holder = new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
+        NpgsqlTransaction? lockTransaction = null;
+        if (fault == "locked")
+        {
+            await holder.OpenAsync();
+            lockTransaction = await holder.BeginTransactionAsync();
+            await using var lockTables = new NpgsqlCommand("LOCK TABLE inventory.offer_write_states, integration.offer_write_shadow_diffs IN ACCESS EXCLUSIVE MODE", holder, lockTransaction);
+            await lockTables.ExecuteNonQueryAsync();
+        }
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            using (OfferWriteShadow.Use(shadow))
+            {
+                if (platform.StartsWith("STOCK_", StringComparison.Ordinal)) await AnAutomaticStockPathSendsNothingWhileItsSwitchesAreOff(platform, scenario);
+                else await APriceStockSendSendsAndStoresTheSameThings(platform, scenario);
+            }
+        }
+        finally
+        {
+            if (lockTransaction is not null) await lockTransaction.RollbackAsync();
+        }
+        if (fault == "off")
+        {
+            Assert.Equal(0, opened);
+            Assert.Equal(0, shadow.Failures);
+        }
+        else
+        {
+            Assert.True(shadow.Failures > 0, "the shadow was asked to write and failed");
+            // A shadow that fails costs at most its own short timeout per run (5 runs at most here), never the job.
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30), $"{watch.Elapsed}");
+        }
     }
 }

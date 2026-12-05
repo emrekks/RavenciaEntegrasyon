@@ -220,6 +220,8 @@ internal static class AutomaticPriceStockWrites
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
+                // Offer write model, phase F0: the same baseline on the shadow's rows (event 12), after the save.
+                if (markBaseline) await OfferWriteShadow.Current.RecordBaselineAsync(db, tenantId, connectionId, cancellationToken);
                 return opened;
             }
             catch (DbUpdateConcurrencyException conflict) when (markBaseline && attempt < 3 && conflict.Entries.Count > 0 && conflict.Entries.All(entry => entry.Entity is ChannelOffer))

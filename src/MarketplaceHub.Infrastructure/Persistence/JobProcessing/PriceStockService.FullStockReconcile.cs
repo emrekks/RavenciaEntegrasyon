@@ -184,7 +184,7 @@ internal sealed partial class PriceStockService
             var variantIds = ptt && heldPrices.Count > 0 ? batch.Where(unit => !unit.Any(heldPrices.Contains)).SelectMany(unit => unit).Distinct().ToArray() : allVariants;
             // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
             var held = ptt || heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
-            var composer = new PriceInventoryComposer(db);
+            var composer = new PriceInventoryComposer(db, ShadowObservations);
             var build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
             // A scheduled run checks the batch's prices again now (a price edited while the run goes cannot slip past the bound).
             if (guarded && build is { Succeeded: true } && build.Value!.Lines.Count > 0)
@@ -198,7 +198,7 @@ internal sealed partial class PriceStockService
                     heldPrices.UnionWith(newlyHeld);
                     if (ptt) variantIds = variantIds.Where(variant => !heldPrices.Contains(variant)).ToArray();
                     else held = variantIds.Where(heldPrices.Contains).ToArray();
-                    composer = new PriceInventoryComposer(db);
+                    composer = new PriceInventoryComposer(db, ShadowObservations);
                     build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
                 }
             }

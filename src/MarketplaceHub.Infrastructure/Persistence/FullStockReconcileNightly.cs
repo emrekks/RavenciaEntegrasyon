@@ -253,10 +253,13 @@ internal static class FullStockReconcileNightly
         if (run.Mode == FullStockReconcileModes.Diff && sending == diff && sending.Units.Count == 0)
         {
             await db.SaveChangesAsync(cancellationToken);
+            await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken);
             return await FinishAsync(db, run, connection, now, cancellationToken, proven: true);
         }
         SetPhase(run, FullStockReconcilePhases.Send, now);
         await db.SaveChangesAsync(cancellationToken);
+        // Offer write model, phase F0: what the read saw, as an observation on the shadow's rows (event 10), after the save.
+        await OfferWriteShadow.Current.RecordObservedAsync(db, tenantId, connection.Id, run.Id, rows, now, cancellationToken);
         return null;
     }
 

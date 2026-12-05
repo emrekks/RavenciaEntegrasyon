@@ -81,9 +81,31 @@ internal sealed partial class PriceStockService(
     private Task<int> ExternalWriteDelaySecondsAsync(Guid tenantId, Guid connectionId, string resourceType, CancellationToken cancellationToken) =>
         writeSwitches.ExternalWriteDelaySecondsAsync(tenantId, connectionId, resourceType, cancellationToken);
 
+    // Offer write model, phase F0: the shadow (OfferWriteShadow) is handed what this run's builds computed and decided and
+    // the send log rows its job wrote, after the run's own saves. Off (MarketplaceSync:OfferWriteModel:Shadow=false), nothing
+    // is observed and no query runs.
+    private readonly OfferWriteShadow shadow = OfferWriteShadow.Current;
+    private OfferWriteObservations? shadowObservations;
+    private OfferWriteObservations? ShadowObservations => shadow.Enabled ? shadowObservations ??= new() : null;
+    private OfferWriteObservations? ShadowRebuild => ShadowObservations?.ForRebuild();
+    private Guid shadowJobId;
+
+    // After the run: never fails it and never holds it up longer than the shadow's own short timeout. It reads no clock of the
+    // job (the shadow's own stamps are its own), so the job's times stay as they were.
+    private async Task RecordShadowAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        if (!shadow.Enabled) return;
+        await shadow.RecordDesiredAsync(db, shadowObservations, cancellationToken);
+        shadowObservations = null;
+        if (shadowJobId != Guid.Empty) await shadow.RecordJobAsync(db, tenantId, connectionId, shadowJobId, cancellationToken);
+        shadowJobId = Guid.Empty;
+    }
+
     internal async Task<JobExecutionResult> SyncPriceInventory(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
-        var result = await SyncPriceInventoryOnce(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
+        JobExecutionResult result;
+        try { result = await SyncPriceInventoryOnce(tenantId, connectionId, payloadJson, correlationId, cancellationToken); }
+        finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
         // A full reconciliation batch that ended brings its run's next round forward.
         if (result.Kind != JobCompletionKind.Retry) await NudgeFullStockRoundAsync(tenantId, payloadJson, cancellationToken);
         return result;
@@ -95,6 +117,7 @@ internal sealed partial class PriceStockService(
         try { payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson, JsonOptions); }
         catch (JsonException) { return JobExecutionResult.Blocked("PRICE_INVENTORY_PAYLOAD_INVALID", "Fiyat-stok işi payload sözleşmesini sağlamıyor."); }
         if (payload is null || payload.JobId == Guid.Empty || payload.ConnectionId != connectionId || string.IsNullOrWhiteSpace(payload.PayloadHash) || string.IsNullOrWhiteSpace(payload.PayloadJson)) return JobExecutionResult.Blocked("PRICE_INVENTORY_PAYLOAD_INVALID", "Fiyat-stok işi zorunlu alanları eksik.");
+        shadowJobId = payload.JobId;
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == payload.JobId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.PriceInventorySync, cancellationToken);
         if (job is null) return JobExecutionResult.Blocked("PRICE_INVENTORY_STATE_MISSING", "Fiyat-stok işi bulunamadı.");
         var phase = payload.Phase.Trim().ToUpperInvariant();
@@ -130,7 +153,7 @@ internal sealed partial class PriceStockService(
             // order placed before it is taken off the panel stock before the absolute number goes out.
             var resend = payload.ResendVariantIds is { Count: > 0 } resendIds ? resendIds : null;
             if (resend is not null && await OrderFreshnessWaitAsync(tenantId, connectionId, job.Id, cancellationToken) is { } orderWait) return orderWait;
-            var jobComposer = new PriceInventoryComposer(db);
+            var jobComposer = new PriceInventoryComposer(db, ShadowRebuild);
             var current = hepsiburadaStageManual
                 ? await jobComposer.BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
                 : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
@@ -154,7 +177,7 @@ internal sealed partial class PriceStockService(
                     payload = payload with { ResendVariantIds = resend, GuardHeldVariantIds = [.. (payload.GuardHeldVariantIds ?? []).Union(guardHeld)] };
                     job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
                     await db.SaveChangesAsync(cancellationToken);
-                    jobComposer = new PriceInventoryComposer(db);
+                    jobComposer = new PriceInventoryComposer(db, ShadowRebuild);
                     current = resend.Count == 0
                         ? ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Fiyatı onay bekleyen ürünler gönderilmedi.", 422)
                         : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
@@ -189,7 +212,7 @@ internal sealed partial class PriceStockService(
                     payload = payload with { PttAvmPartialAllowed = [], PttAvmChecks = null };
                     // A lease an earlier attempt of this job took is given back: nothing of this request is checked now.
                     await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
-                    var whole = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+                    var whole = await new PriceInventoryComposer(db, ShadowRebuild).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
                     if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                     draft = whole.Value!;
                 }
@@ -209,7 +232,7 @@ internal sealed partial class PriceStockService(
                 if (partialOnly is not null)
                 {
                     payload = payload with { PttAvmPartialAllowed = partialOnly };
-                    var rebuilt = await new PriceInventoryComposer(db).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+                    var rebuilt = await new PriceInventoryComposer(db, ShadowRebuild).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
                     if (!rebuilt.Succeeded)
                     {
                         await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
@@ -690,7 +713,8 @@ internal sealed partial class PriceStockService(
         if (decision == StockProjectionDispatchDecision.Skip) return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.");
         if (!await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId && x.Status == "ACTIVE", cancellationToken)) return JobExecutionResult.Success();
         if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
-        return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken);
+        try { return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken); }
+        finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
     }
 
     // Owner decision C: an automatic send waits (bounded) for an order read of the connection that started after the
@@ -748,7 +772,7 @@ internal sealed partial class PriceStockService(
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Success();
         }
-        var composer = new PriceInventoryComposer(db);
+        var composer = new PriceInventoryComposer(db, ShadowObservations);
         var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, variantId, automatic: true);
         if (!build.Succeeded)
         {
@@ -824,6 +848,12 @@ internal sealed partial class PriceStockService(
     // started after the pass was queued has finished. Offers it cannot send are reported, not a reason to stop.
     internal async Task<JobExecutionResult> ReconcileStock(Guid tenantId, Guid connectionId, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
+        try { return await ReconcileStockOnce(tenantId, connectionId, correlationId, jobId, cancellationToken); }
+        finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
+    }
+
+    private async Task<JobExecutionResult> ReconcileStockOnce(Guid tenantId, Guid connectionId, string correlationId, Guid? jobId, CancellationToken cancellationToken)
+    {
         // A round of a full stock run (its own chain, FullStockReconcilePolicy) does only the run's work, never the incremental one.
         if (await FullStockRunOfJobAsync(tenantId, jobId, cancellationToken) is { } fullRunId)
             return await FullStockChainAsync(tenantId, connectionId, fullRunId, jobId, correlationId, cancellationToken);
@@ -843,7 +873,7 @@ internal sealed partial class PriceStockService(
             return JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.");
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
-        var composer = new PriceInventoryComposer(db);
+        var composer = new PriceInventoryComposer(db, ShadowObservations);
         // "Stok ve Fiyat Gönderimi (Bekleyenler)" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
         // held (its stock goes alone) and goes with the owner or the next panel event, never from this pass. PTT AVM holds none
         // (owner, 3 Dec 2026: it takes no stock without its price; stock safety first). The catch-up pass sends PTT AVM

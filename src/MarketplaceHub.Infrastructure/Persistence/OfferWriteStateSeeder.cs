@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.Text.Json;
+using MarketplaceHub.Application;
+using MarketplaceHub.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// Gives the offer write model's shadow its log once the host has one (the switch is read when the services are added).
+internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILogger<OfferWriteShadowStartup> logger) : IHostedService
+{
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        OfferWriteShadow.Configure(configuration, logger);
+        return Task.CompletedTask;
+    }
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+// Seeds inventory.offer_write_states for the ACTIVE offers that have no row yet (offer write model, plan of 5 Dec 2026,
+// phase F0), once per worker start, as ProductMediaRenditionBackfill gives old photos their thumbnails: it starts after the
+// worker is up, walks each connection's offers by id in small batches with a pause between them, and skips every offer
+// that already has a row, so a stopped pass simply resumes at the next start and a second pass writes nothing.
+// - Desired values: OfferDesiredValues (the composer's own source), version 1.
+// - Confirmed values: the offer's LastSent* as LEGACY; marks current with nothing confirmed is decision B's baseline
+//   (SuppressedThrough = the desired version: it goes only after the next change).
+// - A send in flight (a PRICE_INVENTORY_SYNC job in its POLL phase) is the lane's in-flight value.
+// - A lane whose marks say sent while the value last confirmed is not the desired one is written as SEED_MISMATCH.
+// Each batch is its own short transaction of INSERT … ON CONFLICT DO NOTHING (a row the live shadow made meanwhile stays):
+// no lock on channel_offers beyond the foreign key's share lock of the batch's rows. Off with the shadow's switch.
+public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvider timeProvider, ILogger<OfferWriteStateSeeder> logger) : BackgroundService
+{
+    private static readonly TimeSpan StartDelay = TimeSpan.FromMinutes(2);
+    // A short breath between batches keeps the pass a background load on the shared host.
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(200);
+    public const int BatchSize = 200;
+
+    public sealed record Outcome(int Connections, int Seeded, int Mismatches, int InFlight);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!OfferWriteShadow.Current.Enabled) return;
+        try
+        {
+            await Task.Delay(StartDelay, timeProvider, stoppingToken);
+            var watch = Stopwatch.StartNew();
+            await using var scope = scopes.CreateAsyncScope();
+            var outcome = await RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Pause, timeProvider, stoppingToken);
+            logger.LogInformation("Offer write state seeding finished: {Connections} connections, {Seeded} offers seeded, {Mismatches} seed mismatches, {InFlight} sends in flight, in {ElapsedSeconds:0.0} s",
+                outcome.Connections, outcome.Seeded, outcome.Mismatches, outcome.InFlight, watch.Elapsed.TotalSeconds);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+        catch (Exception exception) { logger.LogWarning(exception, "Offer write state seeding stopped; the next worker start resumes it"); }
+    }
+
+    // onlyTenantId: one tenant's connections (a test); null: every tenant.
+    internal static async Task<Outcome> RunAsync(AppDbContext db, TimeSpan pause, TimeProvider timeProvider, CancellationToken cancellationToken, int batchSize = BatchSize, Guid? onlyTenantId = null)
+    {
+        var shadow = OfferWriteShadow.Current;
+        if (!shadow.Enabled) return new(0, 0, 0, 0);
+        var connections = await db.PlatformConnections.AsNoTracking()
+            .Where(x => x.Status != ConnectionLeftovers.DeletedStatus && (onlyTenantId == null || x.TenantId == onlyTenantId))
+            .OrderBy(x => x.Id)
+            .Select(x => new { x.Id, x.TenantId, x.PlatformCode })
+            .ToListAsync(cancellationToken);
+        int seeded = 0, mismatches = 0, inFlight = 0;
+        foreach (var connection in connections)
+        {
+            var platformCode = connection.PlatformCode.Trim().ToUpperInvariant();
+            var sending = await InFlightLinesAsync(db, connection.TenantId, connection.Id, cancellationToken);
+            var cursor = Guid.Empty;
+            while (true)
+            {
+                // The next offers without a row, by id (PostgreSQL's uuid order, kept by the cursor).
+                var ids = await db.Database.SqlQuery<Guid>($"""
+                    SELECT o."Id" AS "Value" FROM inventory.channel_offers o
+                    WHERE o."TenantId" = {connection.TenantId} AND o."ConnectionId" = {connection.Id} AND o."Status" = 'ACTIVE' AND o."Id" > {cursor}
+                      AND NOT EXISTS (SELECT 1 FROM inventory.offer_write_states s WHERE s."OfferId" = o."Id")
+                    ORDER BY o."Id" LIMIT {batchSize}
+                    """).ToListAsync(cancellationToken);
+                if (ids.Count == 0) break;
+                cursor = ids[^1];
+                var batch = await (from offer in db.ChannelOffers.AsNoTracking()
+                                   join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
+                                   join inventory in db.InventoryItems.AsNoTracking().Where(x => x.LocationCode == "MAIN") on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId } into inventories
+                                   from inventory in inventories.DefaultIfEmpty()
+                                   join link in db.MarketplaceVariantLinks.AsNoTracking() on new { offer.TenantId, offer.ConnectionId, offer.VariantId } equals new { link.TenantId, link.ConnectionId, link.VariantId } into links
+                                   from link in links.DefaultIfEmpty()
+                                   where offer.TenantId == connection.TenantId && ids.Contains(offer.Id)
+                                   select new { Offer = offer, Variant = variant, Inventory = inventory, Depot = link == null ? null : link.FulfilledByMarketplace })
+                    .ToListAsync(cancellationToken);
+                var cards = await PriceInventoryComposer.CardPanelPricesAsync(db, connection.TenantId, batch.Select(row => row.Variant.ProductId), cancellationToken);
+                var now = timeProvider.GetUtcNow();
+                var rows = new List<OfferWriteState>();
+                var diffs = new List<OfferWriteShadowDiff>();
+                foreach (var row in batch)
+                {
+                    var inventory = row.Inventory ?? new InventoryItem { TenantId = row.Offer.TenantId, VariantId = row.Offer.VariantId, LocationCode = "MAIN" };
+                    var desired = OfferDesiredValues.For(platformCode, row.Offer, row.Variant, cards, inventory, row.Depot);
+                    if (row.Inventory is null && desired.StockMode == OfferLaneModes.Send) desired = desired with { StockMode = OfferLaneModes.NoInventory };
+                    var state = OfferWriteShadow.NewRow(connection.TenantId, connection.Id, platformCode, row.Offer.Id, row.Offer.VariantId, now);
+                    state.StockSourceStamp = desired.StockStamp.Length > 200 ? desired.StockStamp[..200] : desired.StockStamp;
+                    state.PriceSourceStamp = desired.PriceStamp.Length > 300 ? desired.PriceStamp[..300] : desired.PriceStamp;
+                    var stockMarkCurrent = row.Inventory is not null && row.Offer.LastStockProjectionVersion == row.Inventory.ProjectionVersion;
+                    var priceMarkCurrent = row.Offer.LastPriceHash == PriceInventoryComposer.CurrentPriceHash(platformCode, row.Offer);
+                    diffs.AddRange(OfferWriteShadow.SeedLegacy(state, desired, stockMarkCurrent, priceMarkCurrent, row.Offer.LastSentCode, row.Offer.LastSentQuantity, row.Offer.LastSentSalePrice, row.Offer.LastSentListPrice, row.Offer.LastSentAt, now));
+                    if (sending.TryGetValue(row.Offer.Id, out var flight))
+                    {
+                        OfferWriteShadow.SeedInFlight(state, flight.JobId, flight.Line, flight.SubmittedAt);
+                        inFlight++;
+                    }
+                    rows.Add(state);
+                }
+                var written = await shadow.SeedAsync(db, rows, diffs, cancellationToken);
+                seeded += written.Rows;
+                mismatches += written.Diffs;
+                if (ids.Count < batchSize) break;
+                if (pause > TimeSpan.Zero) await Task.Delay(pause, timeProvider, cancellationToken);
+            }
+        }
+        return new(connections.Count, seeded, mismatches, inFlight);
+    }
+
+    // The lines of the connection's price/stock jobs that went and wait for their result (POLL phase).
+    private static async Task<Dictionary<Guid, (Guid JobId, PriceInventoryPushLine Line, DateTimeOffset SubmittedAt)>> InFlightLinesAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
+    {
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.JobType == MarketplaceJobTypes.PriceInventorySync
+                && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled))
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new { x.Id, x.PayloadJson })
+            .ToListAsync(cancellationToken);
+        var lines = new Dictionary<Guid, (Guid, PriceInventoryPushLine, DateTimeOffset)>();
+        foreach (var job in jobs)
+        {
+            PriceInventoryJobPayload? payload;
+            try { payload = JsonSerializer.Deserialize<PriceInventoryJobPayload>(job.PayloadJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+            catch (JsonException) { continue; }
+            if (payload is null || !string.Equals(payload.Phase, "POLL", StringComparison.OrdinalIgnoreCase) || payload.SubmittedAt is not { } submittedAt) continue;
+            foreach (var line in payload.Lines) lines[line.OfferId] = (job.Id, line, submittedAt);
+        }
+        return lines;
+    }
+}

@@ -33,6 +33,9 @@ public static class DependencyInjection
 
         services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connection, npgsql => npgsql.CommandTimeout(120)));
         services.AddMemoryCache(options => options.SizeLimit = 10_000);
+        // Offer write model, phase F0: the shadow's switch now, its log once the host has one (OfferWriteShadowStartup).
+        OfferWriteShadow.Configure(configuration, null);
+        services.AddHostedService<OfferWriteShadowStartup>();
         services.AddIdentityCore<ApplicationUser>(options =>
         {
             options.Password.RequiredLength = 15; options.Password.RequiredUniqueChars = 4;
