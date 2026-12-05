@@ -1,7 +1,7 @@
 /*
  * Segment controls: one framed group of two or more options where one is picked. One shared geometry for all of them:
  * frame 36 px (border box) with a 1 px border, radius 12, 3 px padding and a 2 px gap; options 28 px high with radius
- * 9 (12 - 3, concentric), 12.5 px / 500. The picked option sits 4 px (3 px padding + 1 px border) inside the frame and
+ * 7 (the panel radii are 7 / 12 / 14 only; it was 9, 12 - 3 concentric, until 6 Dec 2026), 12.5 px / 500. The picked option sits 4 px (3 px padding + 1 px border) inside the frame and
  * never touches it. Colours and the picked look stay with each control's own rules.
  * NOT segments (leave them): underline page tabs (.rv-view-tabs, 46 px) and .ss-seg (Sistem Ayarları page tabs). The
  * Veri Eşitleme flow filter (.cs-chips) is a segment since 12 Nov 2026.
@@ -10,7 +10,7 @@
   box-sizing: border-box; height: 36px; min-height: 0; max-height: 36px; gap: 2px; padding: 3px; align-items: stretch; border-width: 1px; border-radius: 12px;
 }
 :root:root:root:root:root body :is(.rr-seg, .reports-segmented, .jobs-category-segment, .cs-chips, .ss-seg3, .rich-text-mode-switch, .variant-bulk-modes, .variant-code-menu-tabs) > :is(button, a) {
-  box-sizing: border-box; height: 28px; min-height: 0; max-height: 28px; padding-block: 0; border-radius: 9px; font-size: 12.5px; font-weight: 500; line-height: 1;
+  box-sizing: border-box; height: 28px; min-height: 0; max-height: 28px; padding-block: 0; border-radius: 7px; font-size: 12.5px; font-weight: 500; line-height: 1;
 }
 :root:root:root:root:root body :is(.reports-segmented, .jobs-category-segment) { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 :root:root:root:root:root body :is(.reports-segmented, .jobs-category-segment)::-webkit-scrollbar { display: none; }
@@ -20,7 +20,7 @@ html body .app-shell.stitch-shell main .ss-page .rv-tabs.rv-tabs.rv-tabs.rv-tabs
   align-items: stretch !important; border-width: 1px !important; border-radius: 12px !important; overflow: hidden !important;
 }
 html body .app-shell.stitch-shell main .ss-page .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg2.ss-seg2 > :is(button, a) {
-  box-sizing: border-box !important; height: 28px !important; min-height: 0 !important; max-height: 28px !important; padding-block: 0 !important; border-radius: 9px !important;
+  box-sizing: border-box !important; height: 28px !important; min-height: 0 !important; max-height: 28px !important; padding-block: 0 !important; border-radius: 7px !important;
   font-size: 12.5px !important; font-weight: 500 !important; line-height: 1 !important;
 }
 html body .app-shell.stitch-shell main .ss-page .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-itabs.ss-itabs {
@@ -28,7 +28,7 @@ html body .app-shell.stitch-shell main .ss-page .rv-tabs.rv-tabs.rv-tabs.rv-tabs
   border-width: 1px !important; border-radius: 12px !important;
 }
 html body .app-shell.stitch-shell main .ss-page .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-itabs.ss-itabs > :is(button, a) {
-  box-sizing: border-box !important; height: 28px !important; min-height: 0 !important; max-height: 28px !important; padding-block: 0 !important; border-radius: 9px !important;
+  box-sizing: border-box !important; height: 28px !important; min-height: 0 !important; max-height: 28px !important; padding-block: 0 !important; border-radius: 7px !important;
   font-size: 12.5px !important; font-weight: 500 !important; line-height: 1 !important;
 }
 /* Options that hold a label and a count: centre both on the option's own centre line (the old rule baseline-aligned them
