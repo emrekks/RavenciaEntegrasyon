@@ -6,6 +6,9 @@ import { useSearchParams } from 'react-router'
 import { hubApi } from '../../../shared/api'
 import { Busy, CardBackgroundIcon, EmptyState, ErrorBox, Pager, UiIcon, type UiIconName } from '../../../shared/components'
 import { DateRangePicker } from '../../../shared/DateRangePicker'
+import { useMediaQuery } from '../../../shared/hooks/useMediaQuery'
+import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
+import { phoneShellQuery } from '../../../shared/phone-shell'
 import { formatIstanbul } from '../../../shared/format-date'
 import { TabSlidePanel } from '../../../shared/tab-slide'
 import { formatCount, formatTl, formatTlWhole, platformName } from '../report-format'
@@ -49,6 +52,10 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
   // Trendyol's regions open under its card on a click of its Bölgeler button and close on the next click (or Escape).
   const [regionsOpen, setRegionsOpen] = useState(false)
   const regionsRef = useRef<HTMLLIElement>(null)
+  // On a phone the list opens above its card when the room under it (down to the bottom dock) is too small; wider
+  // screens keep it under the card.
+  const phone = useMediaQuery(phoneShellQuery)
+  useMenuFlip(regionsOpen && phone, regionsRef, '.reports-payout-regionpop', 'root')
   useEffect(() => {
     if (!regionsOpen) return
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setRegionsOpen(false) }
