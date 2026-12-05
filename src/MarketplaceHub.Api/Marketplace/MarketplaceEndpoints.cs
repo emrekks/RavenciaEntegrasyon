@@ -65,6 +65,18 @@ public static partial class MarketplaceEndpoints
             var result = await n11.ShipmentTemplatesAsync(tenant.TenantId, id, http.RequestAborted);
             return result.IsSuccess ? Results.Ok(result.Value) : Problem(http, MarketplaceErrorStatus.ToServiceError(result.Error));
         }).LiveMarketplaceRead().Produces<IReadOnlyList<string>>();
+        // "PttAVM REST Okuma Denemesi" (owner, 6 Dec 2026): at most three REST get-by-barcodes reads with the stored credential
+        // (PttAvmRestReadProbe). The connection, its status and errors, the catalogue and offers stay untouched; the result is
+        // answered and kept as one audit line (PTTAVM_REST_PROBE) and one API log line.
+        api.MapPost("/connections/{id:guid}/pttavm-rest-probe", async (Guid id, HttpContext http, AppDbContext db, MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmRestReadProbe probe) =>
+        {
+            if (Tenant(http) is not { } tenant) return Unauthorized(http);
+            var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenant.TenantId && x.Id == id).Select(x => x.PlatformCode).SingleOrDefaultAsync(http.RequestAborted);
+            if (platform != "PTTAVM") return Problem(http, new("RESOURCE_NOT_FOUND", "PttAVM bağlantısı bulunamadı.", 404));
+            var result = await probe.RunAsync(tenant.TenantId, id, http.RequestAborted);
+            await AuditAsync(http, tenant, "PTTAVM_REST_PROBE", id, result.AuditReason());
+            return Results.Ok(result);
+        }).WithServerBudget().RequireGate(ApiGate.Elevated).NotIdempotent("each call makes up to three live PttAVM REST reads and records one audit line").Produces<MarketplaceHub.Infrastructure.Adapters.PttAvm.PttAvmRestProbeResult>();
         api.MapPut("/connections/{id:guid}/active", async (Guid id, ActiveCommand command, HttpContext http, IMarketplaceConnectionService service) => Tenant(http) is { } tenant && RequireIdempotency(http) is null ? TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.SetActiveAsync(tenant.TenantId, id, version, command.Active, http.RequestAborted), x => x.Version) : failure! : MissingContext(http)).WithServerBudget().RequireIdempotencyKey().Produces<ConnectionView>().IfMatch();
         api.MapPost("/connections/{id:guid}/initial-data-sync-jobs", async (Guid id, HttpContext http, IMarketplaceConnectionService service) =>
         {

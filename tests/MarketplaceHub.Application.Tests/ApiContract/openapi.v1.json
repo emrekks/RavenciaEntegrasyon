@@ -7452,6 +7452,78 @@
         }
       }
     },
+    "/api/v1/connections/{id}/pttavm-rest-probe": {
+      "post": {
+        "tags": [
+          "connections"
+        ],
+        "operationId": "postConnectionsByIdPttavmRestProbe",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PttAvmRestProbeResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/connections/{id}/sync-policies": {
       "get": {
         "tags": [
@@ -46962,6 +47034,200 @@
                 "$ref": "#/components/schemas/UnitProfitCostsView"
               }
             ]
+          }
+        }
+      },
+      "PttAvmRestProbeAttempt": {
+        "required": [
+          "label",
+          "description",
+          "method",
+          "host",
+          "path",
+          "outcome",
+          "responseBytes",
+          "elapsedMs",
+          "fields"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "httpStatus": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "responseBytes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "elapsedMs": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "PttAvmRestProbeResult": {
+        "required": [
+          "verdict",
+          "summary",
+          "attempts",
+          "samples",
+          "startedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "modelBarcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "variantBarcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "attempts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PttAvmRestProbeAttempt"
+            }
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PttAvmRestProbeSample"
+            }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PttAvmRestProbeSample": {
+        "required": [
+          "kind",
+          "barcode",
+          "found",
+          "variantCount",
+          "variantsWithCodeAndStock",
+          "variantsWithPrice"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "found": {
+            "type": "boolean"
+          },
+          "matchedAs": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "rowBarcode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "priceWithVat": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "priceWithoutVat": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "active": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "variantCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "variantsWithCodeAndStock": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "variantsWithPrice": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "variantQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "variantPrice": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
