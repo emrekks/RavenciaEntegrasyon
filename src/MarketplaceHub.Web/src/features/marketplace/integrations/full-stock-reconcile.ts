@@ -28,15 +28,27 @@ export const frequencyOptions: Array<{ value: string; label: string }> = [
 ]
 
 // Hourly checking (plan of 5 Dec 2026, S1): every 1, 2 or 4 hours at the chosen minute; the slot at the chosen hour is the
-// day's deep run. The server refuses it on PttAVM (its stock cannot be read) and with Tam Gönderim.
+// day's deep run (its Yöntem as before); the hourly cycles have their own method (Saatlik Tur Yöntemi: Gölge, the default,
+// or Yalnız Farkı Gönder; never Tam Gönderim). The server refuses sub-daily on PttAVM (its stock cannot be read).
 const intervalHours: Record<string, number> = { HOURLY: 1, EVERY_2_HOURS: 2, EVERY_4_HOURS: 4 }
 export const subDaily = (frequency?: string | null) => frequency != null && frequency in intervalHours
 
-/** The Zamanlama options of a connection: no sub-daily one on PttAVM; with Tam Gönderim they are shown but shut. */
-export function frequencyOptionsFor(platformCode?: string | null, mode?: string | null): Array<{ value: string; label: string; disabled?: boolean }> {
-  if (platformCode === 'PTTAVM') return frequencyOptions.filter(option => !subDaily(option.value))
-  return mode === 'FULL' ? frequencyOptions.map(option => subDaily(option.value) ? { ...option, label: `${option.label} (Tam Gönderimde Yok)`, disabled: true } : option) : frequencyOptions
+/** The Zamanlama options of a connection: no sub-daily one on PttAVM. */
+export function frequencyOptionsFor(platformCode?: string | null): Array<{ value: string; label: string; disabled?: boolean }> {
+  return platformCode === 'PTTAVM' ? frequencyOptions.filter(option => !subDaily(option.value)) : frequencyOptions
 }
+
+export const cycleModeOptions: Array<{ value: string; label: string }> = [
+  { value: 'SHADOW', label: 'Gölge (Yalnız Ölç)' },
+  { value: 'DIFF', label: 'Yalnız Farkı Gönder' }
+]
+
+export const defaultCycleMode = 'SHADOW'
+
+/** What an hourly cycle does with its method, in one sentence. */
+export const cycleModeHint = (mode?: string | null) => mode === 'DIFF'
+  ? 'Saatlik tur pazaryerini okur ve yalnız güvenle gönderebileceği farkları gönderir; ayrı kanıt okuması yapmaz.'
+  : 'Saatlik tur pazaryerini okur, karşılaştırır ve ne göndereceğini kaydeder; hiçbir şey göndermez.'
 
 export const weekdayOptions: Array<{ value: number; label: string }> = [
   { value: 1, label: 'Pazartesi' }, { value: 2, label: 'Salı' }, { value: 3, label: 'Çarşamba' }, { value: 4, label: 'Perşembe' },

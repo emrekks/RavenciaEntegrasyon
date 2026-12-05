@@ -12,7 +12,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  allowedMode, cycleLabel, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
+  allowedMode, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -63,10 +63,12 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const [day, setDay] = useState(schedule?.dayOfWeek ?? 1)
   // Yöntem (plan of 2 Dec 2026, §6.1): how the nightly run works; owner and administrators only (this window's role rule).
   const [mode, setMode] = useState(allowedMode(overview.data?.[0]?.platformCode, schedule?.mode ?? 'FULL'))
+  // Saatlik Tur Yöntemi (plan of 5 Dec 2026, S1): the hourly cycles' own method; the deep run keeps Yöntem.
+  const [cycleMode, setCycleMode] = useState(schedule?.cycleMode ?? defaultCycleMode)
   const [gateWarning, setGateWarning] = useState(false)
-  useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')); setCycleMode(schedule.cycleMode ?? defaultCycleMode) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
-    mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, mode }) }),
+    mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, mode, ...(subDaily(frequency) ? { cycleMode } : {}) }) }),
     onSuccess: () => { void refresh(); onClose() }
   })
   const formId = useId()
@@ -76,7 +78,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const open = run?.status === 'RUNNING' || run?.status === 'PAUSED'
   const minutes = [...new Set([...Array.from({ length: 12 }, (_, value) => value * 5), schedule.minute ?? 0])].sort((x, y) => x - y)
   const storedMode = allowedMode(item.platformCode, schedule.mode ?? 'FULL')
-  const changed = frequency !== schedule.frequency || hour !== schedule.hour || minute !== (schedule.minute ?? 0) || day !== schedule.dayOfWeek || mode !== storedMode
+  const changed = frequency !== schedule.frequency || hour !== schedule.hour || minute !== (schedule.minute ?? 0) || day !== schedule.dayOfWeek || mode !== storedMode || subDaily(frequency) && cycleMode !== (schedule.cycleMode ?? defaultCycleMode)
   // A3: going to DIFF before the shadow nights meet the gate asks once more (never blocks; the owner decides).
   const gate = item.gate
   const submit = () => { if (mode === 'DIFF' && storedMode !== 'DIFF' && gate && !gate.ready) setGateWarning(true); else save.mutate() }
@@ -89,11 +91,12 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
       <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitle} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
       <div className="sync-policy-modal-fields">
-        {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode, mode))}
+        {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode))}
         {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
         {frequency !== 'OFF' && field('hour', 'Saat', String(hour), next => setHour(Number(next)), Array.from({ length: 24 }, (_, value) => ({ value: String(value), label: String(value).padStart(2, '0') })), subDaily(frequency) ? 'Günün derin kontrolü bu saatte; diğer turlar seçilen dakikada saatlik çalışır.' : undefined)}
         {frequency !== 'OFF' && field('minute', 'Dakika', String(minute), next => setMinute(Number(next)), minutes.map(value => ({ value: String(value), label: String(value).padStart(2, '0') })))}
-        {field('mode', 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
+        {field('mode', subDaily(frequency) ? 'Günlük Tur Yöntemi' : 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
+        {subDaily(frequency) && field('cycle-mode', 'Saatlik Tur Yöntemi', cycleMode, setCycleMode, cycleModeOptions, cycleModeHint(cycleMode))}
       </div>
       {gate && (mode !== 'FULL' || storedMode !== 'FULL') && <Suspense fallback={null}><GateNote gate={gate} platformCode={item.platformCode} /></Suspense>}
       <p className="sync-policy-modal-cadence" title="Gece çalışması ilk kez gidecek fiyatı göndermez; onayınız için bekletir."><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong></p>

@@ -1166,6 +1166,7 @@ export type FullStockReconcileScheduleCommand = {
   dayOfWeek: number | string
   minute?: number | string
   mode?: null | string
+  cycleMode?: null | string
 }
 
 export type FullStockReconcileScheduleView = {
@@ -1178,6 +1179,7 @@ export type FullStockReconcileScheduleView = {
   lastSkippedAt?: null | string
   lastSkipReason?: null | string
   mode: string
+  cycleMode?: null | string
 }
 
 export type FullStockReconcileShadowGate = {

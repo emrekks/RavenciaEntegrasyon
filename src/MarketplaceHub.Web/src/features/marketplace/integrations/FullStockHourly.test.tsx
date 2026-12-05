@@ -3,10 +3,10 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { frequencyOptionsFor, fullStockFlow, hourlyFigures, runStatusText, scheduleText, subDaily } from './full-stock-reconcile'
+import { cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockFlow, hourlyFigures, runStatusText, scheduleText, subDaily } from './full-stock-reconcile'
 
 // Hourly checking (plan of 5 Dec 2026, S1): the Zamanlama choices and an hourly cycle's summary. Made-up store and numbers.
-const schedule = (frequency: string, hour = 0, minute = 5, mode = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode })
+const schedule = (frequency: string, hour = 0, minute = 5, mode = 'DIFF', cycleMode: string | null = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode, cycleMode })
 const nightly = (extra: Record<string, unknown> = {}) => ({
   phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 0, fallbackReason: null, listingsRead: 3930, same: 3900, diff: 4, diffStock: 3, diffPrice: 1,
   unreadableSent: null, unreadableNotSendable: 0, wouldSend: 2, closed: null, openDiff: null, heldPriceDiff: null, notProven: null, missedByDiff: null, outcomes: [], readPages: null, readListings: null, outsideDiff: null, problemCount: null,
@@ -19,11 +19,12 @@ const run = (mode = 'SHADOW', extra: Record<string, unknown> = {}) => ({
   missing: 0, recoveryRunId: null, mode, nightly: nightly(), ...extra
 })
 
-const state = vi.hoisted(() => ({ run: null as unknown, platformCode: 'TRENDYOL', schedule: null as unknown }))
+const state = vi.hoisted(() => ({ run: null as unknown, platformCode: 'TRENDYOL', schedule: null as unknown, puts: [] as string[] }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
-  const answer = async (path: string) => {
+  const answer = async (path: string, init?: RequestInit) => {
+    if (path.endsWith('/schedule')) { state.puts.push(String(init?.body)); return {} }
     if (path.startsWith('/connections/full-stock-reconcile?'))
       return [{ connectionId: 'c1', platformCode: state.platformCode, displayName: 'Mağazam', automaticWritesOpen: true, schedule: state.schedule, run: state.run, lastCompletedAt: '2030-01-02T11:06:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }]
     throw new Error(`Test API fixture does not handle ${path}`)
@@ -35,12 +36,11 @@ import { FullStockReconcilePanel } from './FullStockReconcilePanel'
 import { settleWhileBusy } from '../../../test/render'
 
 describe('hourly schedule text', () => {
-  it('offers Saatlik, 2 Saatte Bir and 4 Saatte Bir beside Günde Bir, never on PttAVM, shut with Tam Gönderim', () => {
-    expect(frequencyOptionsFor('TRENDYOL', 'DIFF').map(option => option.label)).toEqual(['Kapalı', 'Saatlik', '2 Saatte Bir', '4 Saatte Bir', 'Günde Bir', 'Haftada Bir'])
-    expect(frequencyOptionsFor('PTTAVM', 'SHADOW').map(option => option.value)).toEqual(['OFF', 'DAILY', 'WEEKLY'])
-    const full = frequencyOptionsFor('HEPSIBURADA', 'FULL')
-    expect(full.filter(option => option.disabled).map(option => option.value)).toEqual(['HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS'])
-    expect(full.find(option => option.value === 'DAILY')?.disabled).toBeUndefined()
+  it('offers Saatlik, 2 Saatte Bir and 4 Saatte Bir beside Günde Bir, never on PttAVM; the cycles Gölge or Yalnız Farkı Gönder', () => {
+    expect(frequencyOptionsFor('TRENDYOL').map(option => option.label)).toEqual(['Kapalı', 'Saatlik', '2 Saatte Bir', '4 Saatte Bir', 'Günde Bir', 'Haftada Bir'])
+    expect(frequencyOptionsFor('PTTAVM').map(option => option.value)).toEqual(['OFF', 'DAILY', 'WEEKLY'])
+    expect(cycleModeOptions.map(option => option.label)).toEqual(['Gölge (Yalnız Ölç)', 'Yalnız Farkı Gönder'])
+    expect(defaultCycleMode).toBe('SHADOW')
     expect(subDaily('EVERY_4_HOURS')).toBe(true)
     expect(subDaily('DAILY')).toBe(false)
   })
@@ -103,5 +103,27 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     expect(text).toContain('Tur Durduruldu · Saatlik Tur')
     expect(text).toContain('Okuma süresinde bitmedi; tur hiçbir şey göndermedi')
     expect(text).toContain('Okuma 10 dakikada bitmedi.')
+  })
+
+  // Trendyol's S2 shape: the night stays DIFF (Günlük Tur Yöntemi), the hourly cycles have their own method beside it.
+  it('shows the deep run method and the hourly cycle method side by side and saves the cycle method', async () => {
+    await render()
+    const selects = [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].map(button => button.getAttribute('aria-label') ?? '')
+    expect(selects.some(label => label.startsWith('Günlük Tur Yöntemi:'))).toBe(true)
+    expect(selects.some(label => label.startsWith('Saatlik Tur Yöntemi:'))).toBe(true)
+    expect(selects.some(label => label.startsWith('Yöntem:'))).toBe(false)
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].find(button => button.getAttribute('aria-label')?.startsWith('Saatlik Tur Yöntemi:'))!.click() })
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('[role=option]')].find(option => option.textContent === 'Yalnız Farkı Gönder')!.click() })
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
+    await settleWhileBusy(null, 1, 20)
+    expect(JSON.parse(state.puts.at(-1)!)).toMatchObject({ frequency: 'HOURLY', mode: 'DIFF', cycleMode: 'DIFF' })
+  })
+
+  it('has no hourly cycle method for a daily schedule', async () => {
+    state.schedule = schedule('DAILY', 1, 10, 'DIFF', null)
+    await render()
+    const selects = [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].map(button => button.getAttribute('aria-label') ?? '')
+    expect(selects.some(label => label.startsWith('Yöntem:'))).toBe(true)
+    expect(selects.some(label => label.startsWith('Saatlik Tur Yöntemi:'))).toBe(false)
   })
 })

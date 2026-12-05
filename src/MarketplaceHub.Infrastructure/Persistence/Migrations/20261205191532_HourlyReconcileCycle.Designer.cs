@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261205185408_HourlyReconcileCycle")]
+    [Migration("20261205191532_HourlyReconcileCycle")]
     partial class HourlyReconcileCycle
     {
         /// <inheritdoc />
@@ -2324,6 +2324,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ConnectionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CycleMode")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
                     b.Property<int>("DayOfWeek")
                         .HasColumnType("integer");
 
@@ -2373,6 +2377,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("full_stock_reconcile_schedules", "integration", t =>
                         {
                             t.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY', 'HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS')");
+
+                            t.HasCheckConstraint("ck_full_stock_reconcile_schedule_cycle_mode", "\"CycleMode\" IS NULL OR \"CycleMode\" IN ('SHADOW', 'DIFF')");
 
                             t.HasCheckConstraint("ck_full_stock_reconcile_schedule_mode", "\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')");
                         });

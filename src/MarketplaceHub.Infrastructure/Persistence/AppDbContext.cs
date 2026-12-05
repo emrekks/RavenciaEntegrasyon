@@ -952,7 +952,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             {
                 table.HasCheckConstraint("ck_full_stock_reconcile_schedule", "\"Hour\" BETWEEN 0 AND 23 AND \"Minute\" BETWEEN 0 AND 59 AND \"DayOfWeek\" BETWEEN 0 AND 6 AND \"Frequency\" IN ('OFF', 'DAILY', 'WEEKLY', 'HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS')");
                 table.HasCheckConstraint("ck_full_stock_reconcile_schedule_mode", "\"Mode\" IN ('FULL', 'SHADOW', 'DIFF')");
+                table.HasCheckConstraint("ck_full_stock_reconcile_schedule_cycle_mode", "\"CycleMode\" IS NULL OR \"CycleMode\" IN ('SHADOW', 'DIFF')");
             });
+            entity.Property(x => x.CycleMode).HasMaxLength(8);
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Frequency).HasMaxLength(16);
             entity.Property(x => x.Mode).HasMaxLength(8).HasDefaultValue(MarketplaceHub.Application.FullStockReconcileModes.Full);

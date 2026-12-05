@@ -8,7 +8,7 @@ import { fullStockFlow, fullStockNeedsOwner } from './full-stock-reconcile'
 // Made-up store; nothing reaches a marketplace. The row's switch saves the same schedule the panel under the row saves.
 const item = {
   connectionId: 'c1', platformCode: 'PTTAVM', displayName: 'PttAVM Mağazam', automaticWritesOpen: true, run: null, lastCompletedAt: null, lastNightly: null, gate: null, openDiffProblem: 0,
-  schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL' }
+  schedule: { frequency: 'DAILY', hour: 2, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL', cycleMode: null }
 }
 
 describe('FullStockFlowRow', () => {

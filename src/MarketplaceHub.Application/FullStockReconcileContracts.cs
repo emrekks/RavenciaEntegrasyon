@@ -38,6 +38,14 @@ public static class FullStockReconcileModes
     // The mode a run of this connection really takes: a DIFF stored before the rule runs as SHADOW on PTT AVM (full send).
     public static string Effective(string platformCode, string mode) => Allowed(platformCode, mode) ? mode : Shadow;
 
+    // The method of a sub-daily schedule's hourly cycles (schedule CycleMode, plan of 5 Dec 2026, S1): SHADOW (sends nothing,
+    // the default) or DIFF; null for anything else. The deep run of the day keeps Mode.
+    public const string DefaultCycle = Shadow;
+
+    public static string? ParseCycle(string? mode) => Parse(mode) is Shadow or Diff ? Parse(mode) : null;
+
+    public static string CycleLabel(string? mode) => mode == Diff ? "Yalnız Farkı Gönder" : "Gölge (yalnız ölç)";
+
     public static string Label(string? mode) => mode switch
     {
         Shadow => "Gölge (yalnız ölç)",
@@ -96,15 +104,15 @@ public static class FullStockReconcilePolicy
 
     public const string FrequencyRefused = "Sıklık Kapalı, Saatlik, 2 Saatte Bir, 4 Saatte Bir, Günde Bir ya da Haftada Bir olmalıdır.";
     // Server-side rules of a sub-daily schedule: PTT AVM's read gives no stock, and an hourly cycle reads and sends only the
-    // differences, so a FULL schedule cannot run more than once a day.
+    // differences, so its own method (CycleMode) is SHADOW or DIFF, never FULL. The deep run keeps Mode as before.
     public const string SubDailyPttAvmRefused = "PttAVM stoğu okutmadığı için saatlik kontrol kullanılamaz; PttAVM günde bir kez, bütün ürün ve fiyatıyla gönderilir.";
-    public const string SubDailyFullRefused = "Saatlik, 2 Saatte Bir ve 4 Saatte Bir kontrol pazaryerini okuyup yalnız farka bakar; Tam Gönderim ile kullanılamaz. Yöntem olarak Gölge ya da Yalnız Farkı Gönder seçin.";
+    public const string SubDailyFullRefused = "Saatlik Tur Yöntemi Gölge ya da Yalnız Farkı Gönder olmalıdır; saatlik tur tam gönderim yapmaz.";
 
-    // Whether a sub-daily frequency may be stored for this connection and mode (null: yes), checked by the server.
-    public static string? SubDailyRefusal(string platformCode, string frequency, string mode) =>
+    // Whether a sub-daily frequency may be stored for this connection with this hourly method (null: yes), checked by the server.
+    public static string? SubDailyRefusal(string platformCode, string frequency, string? cycleMode) =>
         !SubDaily(frequency) ? null
         : string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? SubDailyPttAvmRefused
-        : mode == FullStockReconcileModes.Full ? SubDailyFullRefused
+        : FullStockReconcileModes.ParseCycle(cycleMode) is null ? SubDailyFullRefused
         : null;
 
     // The day's deep run of a sub-daily schedule: the slot at the schedule's hour (a DAILY or WEEKLY slot always is one).
@@ -372,7 +380,8 @@ public static class FullStockReconcilePolicy
 public sealed record FullStockReconcileRequest(IReadOnlyList<Guid>? ConnectionIds, string? Mode = null);
 
 // Mode: the nightly run's way (FullStockReconcileModes); null keeps the stored one.
-public sealed record FullStockReconcileScheduleCommand(string Frequency, int Hour, int DayOfWeek, int Minute = 0, string? Mode = null);
+// CycleMode: the hourly cycles' method of a sub-daily frequency (SHADOW or DIFF; null keeps the stored one, SHADOW when none).
+public sealed record FullStockReconcileScheduleCommand(string Frequency, int Hour, int DayOfWeek, int Minute = 0, string? Mode = null, string? CycleMode = null);
 
 public sealed record FullStockReconcileExclusion(string Reason, int Count);
 
@@ -500,7 +509,7 @@ public sealed record FullStockReconcileShadowGate(int Nights, int MissedByDiff, 
 
 // LastSkipReason: why the last due slot started nothing (a run still open, nothing to send, the connection not eligible).
 // Mode: the nightly run's way (FullStockReconcileModes).
-public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null, string Mode = FullStockReconcileModes.Full);
+public sealed record FullStockReconcileScheduleView(string Frequency, int Hour, int DayOfWeek, DateTimeOffset? LastStartedAt, long Version, int Minute = 0, DateTimeOffset? LastSkippedAt = null, string? LastSkipReason = null, string Mode = FullStockReconcileModes.Full, string? CycleMode = null);
 
 public sealed record FullStockReconcileConnectionView(
     Guid ConnectionId,

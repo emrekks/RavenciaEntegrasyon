@@ -12,7 +12,7 @@ const summary = {
   priceChanges: 167, priceUp: 12, priceDown: 155, priceUnknown: 3, priceChangeTotal: 4008, priceChangeLargest: 120.5, priceChangeLargestShare: 0.18
 }
 const preview = { warning: 'Paneldeki stok pazaryerine yazılır; panelde 0 olan varyant pazaryerinde de 0 olur ve satıştan düşer.', toSend: 3140, zero: 1949, confirmText: 'Gönder: 3.140 teklif, 1.949 tanesi 0 stok, 167 fiyat değişiyor', connections: [summary] }
-const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL' })
+const schedule = (frequency: string, hour = 1, minute = 10) => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 0, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL', cycleMode: null })
 const overview = (run: unknown) => [{ connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Trendyol Mağazam', automaticWritesOpen: true, schedule: schedule('OFF', 3, 0), run, lastCompletedAt: null, lastNightly: null, gate: state.gate, openDiffProblem: 0 }]
 
 const state = vi.hoisted(() => ({ calls: [] as Array<{ path: string; key: string | null; body?: string }>, run: null as unknown, failResumePreview: false, gate: null as unknown }))

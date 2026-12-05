@@ -59,7 +59,19 @@ public sealed class HourlyReconcilePolicyTests
         Assert.Equal(Local(5, 1, 10).ToUniversalTime(), FullStockReconcilePolicy.DueSlot(FullStockReconcilePolicy.Daily, 1, 1, null, Local(5, 2, 0), 10));
     }
 
-    // PTT AVM cannot be read: no sub-daily frequency there; FULL cannot run hourly; DAILY stays free everywhere.
+    // The hourly cycles' own method: SHADOW or DIFF only (the deep run's FULL is not one of them).
+    [Fact]
+    public void CycleMode_IsShadowOrDiff_ShadowByDefault()
+    {
+        Assert.Equal(FullStockReconcileModes.Shadow, FullStockReconcileModes.DefaultCycle);
+        Assert.Equal(FullStockReconcileModes.Diff, FullStockReconcileModes.ParseCycle(" diff "));
+        Assert.Equal(FullStockReconcileModes.Shadow, FullStockReconcileModes.ParseCycle("SHADOW"));
+        Assert.Null(FullStockReconcileModes.ParseCycle(FullStockReconcileModes.Full));
+        Assert.Null(FullStockReconcileModes.ParseCycle(null));
+        Assert.Null(FullStockReconcilePolicy.SubDailyRefusal("TRENDYOL", FullStockReconcilePolicy.Daily, null));
+    }
+
+    // PTT AVM cannot be read: no sub-daily frequency there; cycles cannot run FULL; DAILY stays free everywhere.
     [Fact]
     public void SubDaily_RefusedOnPttAvmAndWithFull_InPlainTurkish()
     {

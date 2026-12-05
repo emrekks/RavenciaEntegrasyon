@@ -660,11 +660,15 @@ internal static class FullStockReconcileRuns
         var mode = FullStockReconcileModes.Parse(schedule.Mode) ?? FullStockReconcileModes.Full;
         if (connection is not null) mode = FullStockReconcileModes.Effective(connection.PlatformCode, mode);
         // A sub-daily schedule (plan of 5 Dec 2026, S1): its slot at the schedule's hour is the day's deep run, exactly as a
-        // DAILY slot; every other slot is an hourly cycle. A row the server would refuse (PTT AVM, FULL; stored by hand) still
-        // runs its deep slot as today and starts no hourly cycle.
+        // DAILY slot with its Mode; every other slot is an hourly cycle with the schedule's own CycleMode (SHADOW when none is
+        // stored: never more than measuring by default). A PTT AVM row (stored by hand) still runs its deep slot as today and
+        // starts no hourly cycle.
         var cycle = FullStockReconcileCycles.ForSlot(schedule.Frequency, schedule.Hour, slot);
-        if (skipped is null && cycle is not null)
-            skipped = FullStockReconcilePolicy.SubDailyRefusal(connection!.PlatformCode, schedule.Frequency, mode);
+        if (cycle is not null)
+        {
+            mode = FullStockReconcileModes.ParseCycle(schedule.CycleMode) ?? FullStockReconcileModes.DefaultCycle;
+            if (skipped is null) skipped = FullStockReconcilePolicy.SubDailyRefusal(connection!.PlatformCode, schedule.Frequency, mode);
+        }
         if (skipped is null && mode != FullStockReconcileModes.Full)
         {
             // SHADOW and DIFF (plan of 2 Dec 2026, §1.1): the run opens in READ with no plan; its first round opens the read,

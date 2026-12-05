@@ -14,10 +14,12 @@ namespace MarketplaceHub.Application.Tests;
 // HOURLY schedule at hour 0 makes 12:00 an hourly cycle and 00:00 the deep run. All codes and quantities are made up.
 public sealed partial class FullStockReconcilePostgreSqlTests
 {
-    private async Task AddScheduleAsync(Seed seed, string frequency, string mode, int hour = 0, int minute = 0)
+    // mode: the deep run's; cycleMode: the hourly cycles' (a sub-daily schedule without one takes mode, for brevity).
+    private async Task AddScheduleAsync(Seed seed, string frequency, string mode, int hour = 0, int minute = 0, string? cycleMode = null)
     {
         await using var db = fixture.CreateContext();
-        db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = frequency, Hour = hour, Minute = minute, DayOfWeek = 1, Mode = mode, UpdatedAt = Start });
+        var cycles = FullStockReconcilePolicy.SubDaily(frequency) ? cycleMode ?? FullStockReconcileModes.ParseCycle(mode) : null;
+        db.FullStockReconcileSchedules.Add(new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, Frequency = frequency, Hour = hour, Minute = minute, DayOfWeek = 1, Mode = mode, CycleMode = cycles, UpdatedAt = Start });
         await db.SaveChangesAsync();
     }
 
@@ -314,16 +316,31 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var deep = await SeedAsync();
         await PriceKnownAsync(deep, "A-S", "A-M", "B-S");
         var port = new Scripted().Port("TRENDYOL");
-        await AddScheduleAsync(deep, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff, hour: 12);
+        // Trendyol's live shape for S2: the night DIFF, the hourly cycles SHADOW. The deep slot (12:00 here) runs DIFF as the
+        // night does today: only the differences go, then a proof read; never a full send.
+        ReadLine[] read = [new("A-S", 0, 0), new("A-M", 5, 7), new("B-S", 3, 1)];
+        await AddScheduleAsync(deep, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff, hour: 12, cycleMode: FullStockReconcileModes.Shadow);
         var deepRun = await CycleAsync(deep);
-        Assert.Null(deepRun!.Cycle);
-        await ReadCycleAsync(deep, port, deepRun.Id, [new("A-S", 0, 0), new("A-M", 5, 7), new("B-S", 3, 1)]);
+        Assert.Equal(((string?)null, FullStockReconcileModes.Diff), (deepRun!.Cycle, deepRun.Mode));
+        await ReadCycleAsync(deep, port, deepRun.Id, read);
         Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(deep, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
-        // The nightly rules: both differences go (no K2 wait), and a proof read follows.
+        // The nightly rules: both differences go (no K2 wait), A-S (the same) does not, and a proof read follows.
         Assert.Equal(new HashSet<Guid> { deep.Variants["A-M"], deep.Variants["B-S"] }, PayloadVariants(Assert.Single(await BatchJobsAsync(deep))));
+        Assert.Equal(2, (await RunRowAsync(deepRun.Id)).PlannedCount);
         await RunNextAsync(deep, port, MarketplaceJobTypes.PriceInventorySync, "batch");
         Assert.Equal("FULL_STOCK_NIGHTLY_SENT", (await RunNextAsync(deep, port, MarketplaceJobTypes.StockReconciliation, "sent"))!.ErrorCode);
         Assert.Equal(FullStockReconcilePhases.VerifyWait, (await RunRowAsync(deepRun.Id)).Phase);
+
+        // The same schedule's hourly slot (12:00 with the deep run at 00:00): the cycle takes CycleMode SHADOW and sends nothing.
+        var hourly = await SeedAsync();
+        await PriceKnownAsync(hourly, "A-S", "A-M", "B-S");
+        await AddScheduleAsync(hourly, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff, cycleMode: FullStockReconcileModes.Shadow);
+        var cycle = await CycleAsync(hourly);
+        Assert.Equal((FullStockReconcileCycles.Hourly, FullStockReconcileModes.Shadow), (cycle!.Cycle, cycle.Mode));
+        await ReadCycleAsync(hourly, port, cycle.Id, read);
+        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(hourly, port, MarketplaceJobTypes.StockReconciliation, "cycle"))!.ErrorCode);
+        Assert.Empty(await BatchJobsAsync(hourly));
+        Assert.Equal(1, (await RunRowAsync(cycle.Id)).WouldSendCount);
     }
 
     // PTT AVM cannot be read: the server refuses a sub-daily schedule there (and FULL hourly anywhere) in plain Turkish; a row
@@ -342,13 +359,31 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         var trendyol = await SeedAsync();
         await using (var db = fixture.CreateContext())
         {
-            var full = await Service(db).SetScheduleAsync(trendyol.Run.Tenant.Id, null, trendyol.Run.Connection.Id, new(FullStockReconcilePolicy.Hourly, 0, 1, 5), CancellationToken.None);
-            Assert.Equal(FullStockReconcilePolicy.SubDailyFullRefused, full.Error!.Message);
+            // The hourly cycles never run FULL; the deep run may (its Mode is kept as it is).
+            var full = await Service(db).SetScheduleAsync(trendyol.Run.Tenant.Id, null, trendyol.Run.Connection.Id, new(FullStockReconcilePolicy.Hourly, 0, 1, 5, null, FullStockReconcileModes.Full), CancellationToken.None);
+            Assert.Equal((422, FullStockReconcilePolicy.SubDailyFullRefused), (full.Error!.Status, full.Error.Message));
             var unknown = await Service(db).SetScheduleAsync(trendyol.Run.Tenant.Id, null, trendyol.Run.Connection.Id, new("EVERY_3_HOURS", 0, 1, 5, FullStockReconcileModes.Diff), CancellationToken.None);
             Assert.Equal(FullStockReconcilePolicy.FrequencyRefused, unknown.Error!.Message);
-            var saved = await Service(db).SetScheduleAsync(trendyol.Run.Tenant.Id, null, trendyol.Run.Connection.Id, new(FullStockReconcilePolicy.Every2Hours, 0, 1, 5, FullStockReconcileModes.Shadow), CancellationToken.None);
+            // First set sub-daily without a cycle method: SHADOW (never DIFF by default); the deep run's FULL stays.
+            var first = await Service(db).SetScheduleAsync(trendyol.Run.Tenant.Id, null, trendyol.Run.Connection.Id, new(FullStockReconcilePolicy.Hourly, 0, 1, 5), CancellationToken.None);
+            Assert.True(first.Succeeded, first.Error?.Message);
+            Assert.Equal((FullStockReconcileModes.Full, FullStockReconcileModes.Shadow), (first.Value!.Mode, first.Value.CycleMode));
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            var saved = await Service(db).SetScheduleAsync(trendyol.Run.Tenant.Id, null, trendyol.Run.Connection.Id, new(FullStockReconcilePolicy.Every2Hours, 0, 1, 5, FullStockReconcileModes.Diff, FullStockReconcileModes.Diff), CancellationToken.None);
             Assert.True(saved.Succeeded, saved.Error?.Message);
-            Assert.Equal((FullStockReconcilePolicy.Every2Hours, FullStockReconcileModes.Shadow), (saved.Value!.Frequency, saved.Value.Mode));
+            Assert.Equal((FullStockReconcilePolicy.Every2Hours, FullStockReconcileModes.Diff, FullStockReconcileModes.Diff), (saved.Value!.Frequency, saved.Value.Mode, saved.Value.CycleMode));
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            // Back to DAILY: no cycle method; both changes are audited like the method change.
+            var daily = await Service(db).SetScheduleAsync(trendyol.Run.Tenant.Id, null, trendyol.Run.Connection.Id, new(FullStockReconcilePolicy.Daily, 1, 1, 10), CancellationToken.None);
+            Assert.Equal((FullStockReconcileModes.Diff, (string?)null), (daily.Value!.Mode, daily.Value.CycleMode));
+            var audits = await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == trendyol.Run.Tenant.Id && x.TargetId == trendyol.Run.Connection.Id.ToString("D")).Select(x => x.Reason).ToListAsync();
+            Assert.Contains(audits, reason => reason!.Contains("Saatlik Tur Yöntemi: yok → Gölge (yalnız ölç).", StringComparison.Ordinal));
+            Assert.Contains(audits, reason => reason!.Contains("Saatlik Tur Yöntemi: Gölge (yalnız ölç) → Yalnız Farkı Gönder.", StringComparison.Ordinal));
+            Assert.Contains(audits, reason => reason!.Contains("Saatlik Tur Yöntemi: Yalnız Farkı Gönder → yok.", StringComparison.Ordinal));
         }
 
         var stored = await SeedAsync("PTTAVM");

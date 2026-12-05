@@ -33037,6 +33037,12 @@
               "null",
               "string"
             ]
+          },
+          "cycleMode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -33094,6 +33100,12 @@
           "mode": {
             "type": "string",
             "default": "FULL"
+          },
+          "cycleMode": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

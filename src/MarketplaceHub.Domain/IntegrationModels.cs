@@ -300,6 +300,9 @@ public sealed class FullStockReconcileSchedule
     // How the nightly run of this connection works (FullStockReconcileModes: FULL, SHADOW, DIFF; plan of 2 Dec 2026, §5.2).
     // Configuration, kept by a reset. Every row is FULL until the nightly diff phases switch a connection.
     public string Mode { get; set; } = "FULL";
+    // The hourly cycles' own method of a sub-daily schedule (SHADOW or DIFF, plan of 5 Dec 2026, S1); the deep run keeps Mode.
+    // Null while the frequency is not sub-daily. Configuration, kept by a reset.
+    public string? CycleMode { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public long Version { get; set; } = 1;
 }

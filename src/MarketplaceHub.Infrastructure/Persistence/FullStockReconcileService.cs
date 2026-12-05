@@ -142,7 +142,7 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
     }
 
     private static FullStockReconcileScheduleView ScheduleView(FullStockReconcileSchedule row) =>
-        new(row.Frequency, row.Hour, row.DayOfWeek, row.LastStartedAt, row.Version, row.Minute, row.LastSkippedAt, row.LastSkipReason, FullStockReconcileModes.Parse(row.Mode) ?? FullStockReconcileModes.Full);
+        new(row.Frequency, row.Hour, row.DayOfWeek, row.LastStartedAt, row.Version, row.Minute, row.LastSkippedAt, row.LastSkipReason, FullStockReconcileModes.Parse(row.Mode) ?? FullStockReconcileModes.Full, row.CycleMode);
 
     private FullStockReconcileConnectionSummary Summary(PlatformConnection connection, FullStockReconcileRuns.Plan plan, int batch, Guid? activeRunId) =>
         new(connection.Id, connection.PlatformCode, connection.DisplayName, true, null, plan.Lines.Count, plan.Zero, plan.Lines.Count - plan.Zero, plan.NeverSent, plan.Units.Count,
@@ -443,10 +443,15 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
             return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", FullStockReconcileModes.PttAvmDiffRefused, 422);
         var now = timeProvider.GetUtcNow();
         var row = await db.FullStockReconcileSchedules.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId, cancellationToken);
-        // Sub-daily (plan of 5 Dec 2026, S1): never on PTT AVM, never with FULL (the mode saved with it, or the stored one).
-        var effectiveMode = mode ?? FullStockReconcileModes.Parse(row?.Mode) ?? FullStockReconcileModes.Full;
-        if (FullStockReconcilePolicy.SubDailyRefusal(platformCode, frequency, effectiveMode) is { } refused)
-            return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", refused, 422);
+        // Sub-daily (plan of 5 Dec 2026, S1): never on PTT AVM; its hourly cycles have their own method (CycleMode: SHADOW or
+        // DIFF, never FULL), the one sent, else the stored one, else SHADOW. The deep run keeps Mode. Not sub-daily: none.
+        string? cycleMode = null;
+        if (FullStockReconcilePolicy.SubDaily(frequency))
+        {
+            cycleMode = command.CycleMode is null ? FullStockReconcileModes.ParseCycle(row?.CycleMode) ?? FullStockReconcileModes.DefaultCycle : FullStockReconcileModes.ParseCycle(command.CycleMode);
+            if (FullStockReconcilePolicy.SubDailyRefusal(platformCode, frequency, cycleMode) is { } refused)
+                return ServiceResult<FullStockReconcileScheduleView>.Fail("VALIDATION_FAILED", refused, 422);
+        }
         if (row is null)
         {
             row = new FullStockReconcileSchedule { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, Frequency = frequency, Hour = command.Hour, Minute = command.Minute, DayOfWeek = command.DayOfWeek, UpdatedAt = now };
@@ -459,6 +464,9 @@ public sealed class FullStockReconcileService(AppDbContext db, TimeProvider time
         // The nightly way (plan §6.1): owner and administrators only (the route's role rule), written to the audit log.
         var modeChange = mode is not null && mode != (FullStockReconcileModes.Parse(row.Mode) ?? FullStockReconcileModes.Full) ? $" Yöntem: {FullStockReconcileModes.Label(row.Mode)} → {FullStockReconcileModes.Label(mode)}." : "";
         if (mode is not null) row.Mode = mode;
+        if (cycleMode != row.CycleMode)
+            modeChange += $" Saatlik Tur Yöntemi: {(row.CycleMode is null ? "yok" : FullStockReconcileModes.CycleLabel(row.CycleMode))} → {(cycleMode is null ? "yok" : FullStockReconcileModes.CycleLabel(cycleMode))}.";
+        row.CycleMode = cycleMode;
         // Back to FULL: no nightly proof any more, so the open-lines problem record of the connection closes.
         if (mode == FullStockReconcileModes.Full) await FullStockReconcileIssues.CloseAsync(db, tenantId, connectionId, now, cancellationToken);
         // A schedule switched on (or moved) does not start for a slot that has already passed today.
