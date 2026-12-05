@@ -1231,12 +1231,12 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
    column visible (text wraps instead of the table scrolling). Narrower screens scroll inside the card; the first column
    stays pinned so the order is always in view. */
 @media (min-width: 1025px) {
-/* 5 Dec: the Siparişler table fits the 980px content area of a 1262px window (sidebar open) with every column visible and nothing cut.
-   --rr-op is the cell padding: 4px at 1262px, growing with the window to the shared 18px (1440px: 16.7px). Each column is its content
-   plus that padding on both sides, the Bilgiler column takes what is left, min-width is their sum (915px of content + 14 paddings). */
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: clamp(4px, calc((100vw - 1206px) / 14), 18px); min-width: calc(915px + 14 * var(--rr-op)); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: calc(222px + 2 * var(--rr-op)); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: calc(56px + 2 * var(--rr-op)); }
+/* 5 Dec: the Siparişler table keeps every column visible with nothing cut and at least 8px of cell padding; it needs 1052px, so it fits a window from 1334px with the menu open (1262px with it collapsed).
+   --rr-op is the cell padding: 8px at the narrowest, growing with the window to the shared 18px (1440px: 14.9px). Each column is its content
+   plus that padding on both sides, the Bilgiler column takes what is left, min-width is their sum (940px of content + 14 paddings). */
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: clamp(8px, calc((100vw - 1231px) / 14), 18px); min-width: calc(940px + 14 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: calc(218px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: calc(72px + 2 * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: calc(71px + 2 * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: calc(137px + 2 * var(--rr-op)); }
