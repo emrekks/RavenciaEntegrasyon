@@ -7,22 +7,22 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-metric-btn strong { font-size: 24px; font-weight: 600; line-height: 1.3; color: var(--rr-warn); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-metric-btn span { display: inline-flex; align-items: center; gap: 4px; color: var(--rr-violet); font-size: 12px; font-weight: 500; }
 @media (min-width: 1025px) {
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pd { width: 31%; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-var { width: 12%; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pr { width: 9%; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-st { width: max(11%, 126px); }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pd { width: 27.5%; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-var { width: 10.5%; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pr { width: 9.5%; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-st { width: 12.5%; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-pl { width: 16%; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-status { width: 12%; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-act { width: 11%; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-status { width: 13.5%; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl col.rr-c-act { width: 10.5%; }
 }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); gap: 12px; align-items: center; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); gap: 6px; align-items: center; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell > div { min-width: 0; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; font-size: 13px; line-height: 1.35; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell small { display: block; color: var(--rr-muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell small span { color: var(--rr-subtle); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell small b { display: inline; font-weight: 500; color: var(--rr-ink); }
 /* The model code's copy button: always shown but quiet, and pulled into the text line so the row keeps its height. */
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell small .rr-code-copy { display: inline-grid; width: 20px; height: 20px; margin: -3px 0 -3px 2px; vertical-align: middle; color: var(--rr-subtle); border-radius: 7px; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell small .rr-code-copy { display: inline-grid; width: 20px; height: 20px; margin: -3px 0 -3px -3px; vertical-align: middle; color: var(--rr-subtle); border-radius: 7px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-prodcell small .rr-code-copy:focus-visible { outline: 2px solid color-mix(in srgb, var(--rr-primary) 70%, transparent); outline-offset: 0; color: var(--rr-ink); }
 /* A long model code with no spaces ("TYBCamKırıgı115170414299") wraps inside the cell instead of running into the
    next column; another rule had turned the line's clipping off. */
@@ -291,7 +291,7 @@
 @media (min-width: 1025px) {
 main .rr.rr-products > .rr-panel { min-width: 0; }
 main .rr.rr-products .rr-tblwrap.rr-tblwrap { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
-main .rr.rr-products .rr-ptbl.rr-ptbl { min-width: 1040px; } /* 1054 px panel at 1336 px: 1060 ran 6 px past it */
+main .rr.rr-products .rr-ptbl.rr-ptbl { min-width: 960px; } /* content-based: the widest cell texts plus 14 px side padding add up to 957 px */
 main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; white-space: nowrap; }
 }
 /* Phones: the variant list opens inside the product card at full card width (it opened from the variant cell and ran
@@ -446,11 +446,11 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 /* Durum: the sale state ("Satışa Açık", "Satışa Kapalı") stays on one line (owner, 14 Nov 2026). */
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-ring b { white-space: nowrap; }
 
-/* Wide screens: every head and body cell of the table has one symmetric 18px side padding (left == right, first and last
+/* Wide screens: every head and body cell of the table has one symmetric 14px side padding (left == right, first and last
    column included); the head's filter funnel sits in the flow next to the title instead of in a reserved right gutter. */
 @media (min-width: 1025px) {
 :root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > thead > tr > th,
-:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > tbody > tr > td { padding-left: 18px !important; padding-right: 18px !important; }
+:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > tbody > tr > td { padding-left: 14px !important; padding-right: 14px !important; }
 :root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl > thead > tr > th .rr-hf > .rr-anchor { position: static; transform: none; }
 }
 

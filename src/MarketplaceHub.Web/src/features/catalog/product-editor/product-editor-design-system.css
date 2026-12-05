@@ -167,7 +167,7 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
 }
 
 @layer features {
-  .app-shell.stitch-shell main :is(.product-media-upload, .product-media-file-slot) input[type="file"] { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  .app-shell.stitch-shell main :is(.product-media-upload, .product-media-file-slot) input[type="file"] { position: absolute; width: 28px; height: 28px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
   .product-media-file-slot { position: relative; display: block; width: 0; height: 0; overflow: hidden; }
 }
 
@@ -1298,12 +1298,12 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
   html body .category-attribute-mapping-list > .category-attribute-field > .category-attribute-field-head { align-self: start; }
 }
 
-/* Phones: the two move arrows are small 26 px buttons laid over the picture's bottom corners, in the zoom button's dark
+/* Phones: the two move arrows are small 28 px buttons laid over the picture's bottom corners, in the zoom button's dark
    style, instead of a 28 px row under it (owner, 10 Nov: "küçült, görsel üzerine al"); their ground is see-through
    frosted glass so the picture shows under them (owner, 10 Nov: "bg saydamlaştır"), the arrow white with a soft shadow. */
 @media (max-width: 760px) {
   html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons { position: absolute; right: 6px; bottom: 6px; left: 6px; z-index: 2; display: flex; justify-content: space-between; gap: 0; margin: 0; pointer-events: none; }
-  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons > .media-move-btn { width: 26px; height: 26px; color: #fff; background: rgb(9 20 39 / 38%); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border: 0; border-radius: 7px; box-shadow: none; pointer-events: auto; }
+  html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons > .media-move-btn { width: 28px; height: 28px; color: #fff; background: rgb(9 20 39 / 38%); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); border: 0; border-radius: 7px; box-shadow: none; pointer-events: auto; }
   html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons > .media-move-btn .ui-icon { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 55%)); }
   html body .app-shell.stitch-shell main .product-add-page .media-preview-strip .image-preview-card > .media-move-buttons.media-move-buttons > .media-move-btn:disabled { opacity: .35; }
 }
