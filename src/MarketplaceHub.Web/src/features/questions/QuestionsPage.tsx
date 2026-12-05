@@ -411,13 +411,13 @@ export function QuestionsPage() {
           {questions.isLoading ? <LoadingState>Sorular yükleniyor…</LoadingState> : questions.isError ? <EmptyState title="Sorular Alınamadı">Biraz sonra yeniden deneyin.</EmptyState> : rows.length === 0 ? <ListEmptyState icon="questions" noun="Soru" hasActiveFilters={canClearFilters} onClear={clearFilters} filteredHint="Bu filtrelerle eşleşen soru yok." emptyHint="Geçmiş aktarımı tamamlandıkça erişilebilen sorular listelenir." /> : rows.map(row => {
             const state = questionStatus(row.status)
             const deadline = isAnswerable(row.status, row) ? questionDeadline(row.expiresAt, now) : null
-            return <button type="button" className={`qi-item rv-question-card${selected?.id === row.id ? ' is-on' : ''}`} key={row.id} aria-current={selected?.id === row.id ? 'true' : undefined} onClick={() => openQuestion(row.id)}>
+            return <div role="button" tabIndex={0} className={`qi-item rv-question-card${selected?.id === row.id ? ' is-on' : ''}`} key={row.id} aria-current={selected?.id === row.id ? 'true' : undefined} onClick={() => openQuestion(row.id)} onKeyDown={event => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); openQuestion(row.id) } }}>
               <span className="qi-item-logo"><img className={platformLogoClass(row.platformCode)} src={platformLogoSource(row.platformCode) ?? undefined} alt={displayPlatform(row.platformCode)} /></span>
               <span className="qi-item-top"><b>{row.customerName || 'Müşteri'}</b><span>{row.productName || (row.kind === 'ORDER' ? 'Sipariş Sorusu' : 'Ürün')}</span></span>
               <time dateTime={row.createdAt ?? undefined}>{formatShortDate(row.createdAt, new Date(now))}</time>
               <span className="qi-item-text">{row.questionText}</span>
               <span className="qi-item-meta">{deadline ? <span className={`qi-deadline${deadline.urgent ? ' is-urgent' : ''}`}><UiIcon name="clock" size={13} />{questionDeadlineLabel(deadline)}</span> : <span className="qi-item-state"><StateGlyph state={state.glyph} />{state.label}</span>}{row.kind === 'ORDER' && row.externalOrderNumber && <span>Sipariş #{row.externalOrderNumber}</span>}{(answerDrafts[row.id] ?? '').trim() && <span className="qi-draft">Taslak</span>}</span>
-            </button>
+            </div>
           })}
         </div>
         <footer className="qi-foot"><span>{questions.isLoading ? 'Yükleniyor…' : `${totalCount.toLocaleString('tr-TR')} soru`}</span>{totalCount > 50 && <nav className="rv-questions-pagination" aria-label="Soru sayfaları"><Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Önceki</Button><span>Sayfa {page} / {pageCount}</span><Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage(value => value + 1)}>Sonraki</Button></nav>}</footer>
