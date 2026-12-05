@@ -93,7 +93,7 @@ npm run check:layout-allow                                       # the exception
 ```bash
 npm run test:design                                                  # build, every route x 402x874 / 1262x800 / 1920x1080 + every layer its openers open
 node tests/visual/design-sweep.mjs --no-build --only orders,returns --sizes 1262x800
-node tests/visual/design-sweep.mjs --no-build --no-layers            # pages only (about 4 minutes instead of 25)
+node tests/visual/design-sweep.mjs --no-build --no-layers            # pages only (the full sweep takes about 8 minutes with 7 workers)
 node tests/visual/design-sweep.mjs --no-build --report <folder>      # + bulgular.json, page / window pictures, crops of the worst findings
 npm run check:design-allow                                           # the backlog only shrinks
 ```
