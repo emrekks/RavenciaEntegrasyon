@@ -340,9 +340,11 @@ html body .app-shell .rv-drawer.rv-mobile-drawer { width: min(264px, 82vw); }
 @media (max-width: 760px) {
   html body .rv-drawer-overlay { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
-/* The date picker on a phone scrolls inside itself, with a visible bar, and the page behind it does not scroll along. */
+/* The date picker on a phone scrolls inside itself, with a visible bar, and the page behind it does not scroll along;
+   its footer (Temizle) stays on the picker's bottom edge while the calendars scroll under it. */
 @media (max-width: 760px) {
   html body .date-range-picker-popover { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--rv-color-border-strong) transparent; }
+  html body .date-range-picker-popover .date-range-picker-calendars > footer { position: sticky; bottom: -10px; z-index: 1; margin: 10px -10px -10px; padding: 8px 10px 10px; background: var(--rv-color-surface); border-top: 1px solid var(--rv-color-border); }
 }
 /* The other filter panels on phones (Sorular's Filtre, İş Takibi's Filtrele, Entegrasyonlar' Filtrele) open the same way
    as Siparişler's Filtre: a sheet sliding up from the bottom over a darkened page, with a grab handle (owner, 5 Nov
