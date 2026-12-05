@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { settleWhileBusy } from '../../test/render'
+
+let busyClient: QueryClient | null = null
 
 vi.mock('../../shared/api', async importOriginal => ({ ...await importOriginal<object>(), loadAllPages: async () => ({ items: [{ id: 's1', platformCode: 'TRENDYOL', displayName: 'Ravencia', status: 'ACTIVE', environment: 'PRODUCTION' }] }) }))
 vi.mock('../marketplace/integrations/CommissionTariffsPanel', () => ({ commissionTariffPlatforms: new Set(['TRENDYOL']), tariffRowsQuery: () => ({}), CommissionTariffsPanel: () => <p>tarife</p> }))
@@ -18,8 +21,8 @@ describe('promotions page tabs', () => {
   it('shows the platform as the page tab and the promotion pages as a segmented tablist', async () => {
     host = document.createElement('div'); document.body.append(host)
     const root = createRoot(host)
-    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/promotions?tab=plus']}><PromotionsPage /></MemoryRouter></QueryClientProvider>) })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await act(async () => { root.render(<QueryClientProvider client={(busyClient = new QueryClient())}><MemoryRouter initialEntries={['/promotions?tab=plus']}><PromotionsPage /></MemoryRouter></QueryClientProvider>) })
+    await settleWhileBusy(busyClient, 1, 0)
     const platforms = host.querySelector('.promotion-platform-tabs [role="tablist"]')!
     expect(platforms.getAttribute('aria-label')).toBe('Pazaryeri')
     expect(platforms.classList.contains('rv-view-tabs')).toBe(true)

@@ -38,6 +38,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { ProductDetailPage } from './ProductEditorPages'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -56,7 +59,7 @@ afterEach(() => {
 })
 
 async function settle(rounds = 10) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(busyClient, rounds, 10)
 }
 
 const button = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('.product-media-header-actions button')).find(item => item.getAttribute('aria-label') === label)
@@ -67,6 +70,7 @@ const click = async (element: Element | null | undefined) => { await act(async (
 
 async function renderEditor() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   await act(async () => {
     root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/products/p1']}><main><Routes>
       <Route path="/products/:id" element={<ProductDetailPage />} />

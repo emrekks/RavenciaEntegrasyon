@@ -75,6 +75,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { NewProductPage } from './ProductEditorPages'
+import { settleWhileBusy, until } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -96,7 +99,7 @@ afterEach(() => {
 })
 
 async function settle(rounds = 10) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(busyClient, rounds, 10)
 }
 
 const chips = (section: 'required' | 'optional') => [...document.querySelectorAll<HTMLElement>(`.publish-issue-${section} .publish-issue-chip`)]
@@ -110,7 +113,7 @@ const button = (label: string) => [...document.querySelectorAll<HTMLButtonElemen
 let generation = 0
 async function waitFor(check: () => boolean) {
   const own = generation
-  for (let index = 0; index < 250 && !check(); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  await until(() => check(), 'the expected content')
   if (own !== generation) throw new Error('This test ended (timed out) while it was still running.')
 }
 
@@ -125,6 +128,7 @@ async function openFromChip(section: 'required' | 'optional', title: string) {
 describe('publish gap chips open the category fields window', () => {
   it('opens the window on the pressed field, marks the product gaps and walks them with Sonraki Eksik', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
     await waitFor(() => chips('optional').length === 2)
     expect(chips('required').map(item => item.textContent)).toEqual(expect.arrayContaining(['Kumaş Tipi', 'Kesim Kalıbı']))
@@ -170,6 +174,7 @@ describe('publish gap chips open the category fields window', () => {
 
   it('reads the publish check again after a save and when the window closes', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
     await waitFor(() => chips('required').some(item => item.textContent === 'Kumaş Tipi'))
     await openFromChip('required', 'Kumaş Tipi')
@@ -192,6 +197,7 @@ describe('publish gap chips open the category fields window', () => {
 
   it('gives every chip a fix; Web Color, a Trendyol field, is not a gap on Hepsiburada', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
     await waitFor(() => chips('optional').length === 2)
     // No chip is a dead end: each is a button or a link.
@@ -206,6 +212,7 @@ describe('publish gap chips open the category fields window', () => {
   it('opens Web Color on Trendyol for the Web Color gap', async () => {
     fixture.connection.platformCode = 'TRENDYOL'
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
     await waitFor(() => chips('required').some(item => item.textContent === 'Web Color'))
     expect(chip('required', 'Web Color').matches('button')).toBe(true)
@@ -220,6 +227,7 @@ describe('publish gap chips open the category fields window', () => {
     fixture.connection.platformCode = 'TRENDYOL'
     fixture.state.hideWebColor = true
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><main><NewProductPage editProductId="p1" publishOnly /></main></MemoryRouter></QueryClientProvider>) })
     await waitFor(() => chips('required').some(item => item.textContent === 'Web Color'))
     await openFromChip('required', 'Web Color')

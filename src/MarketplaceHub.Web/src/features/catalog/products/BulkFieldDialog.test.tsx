@@ -24,16 +24,20 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { BulkFieldDialog } from './BulkFieldDialog'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
 
 async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+  await settleWhileBusy(busyClient, 1, 15)
 }
 
 async function renderDialog(onDone = vi.fn()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><BulkFieldDialog groups={[['p1', 'p2'], ['p3']]} cardCount={2} variantCount={6} onClose={vi.fn()} onDone={onDone} /></QueryClientProvider>) })
   await settle()

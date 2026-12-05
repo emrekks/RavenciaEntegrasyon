@@ -19,6 +19,7 @@ vi.mock('../../shared/notifications', async importOriginal => ({ ...(await impor
 
 import { InvoiceDetailPage } from './pages'
 import { invoiceCancellationWarning } from './invoice-copy'
+import { settleWhileBusy } from '../../test/render'
 
 const invoice = (overrides: Record<string, unknown>) => ({
   id: 'inv-1', orderNumber: 'TY-1001', invoiceType: 'EARSIVFATURA', status: 'MANUAL_REVIEW', currency: 'TRY', payableTotal: 120, invoiceNumber: 'GIB2026000000001',
@@ -35,7 +36,7 @@ async function open(value: Record<string, unknown>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(['me'], { id: 'user-1', email: 'owner@example.invalid', displayName: 'Sahip', role: 'OWNER', state: 'ACTIVE', tenantId: 'tenant-1' })
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/invoices/inv-1']}><Routes><Route path="/invoices/:id" element={<InvoiceDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>) })
-  for (let index = 0; index < 4; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(client, 4, 10)
 }
 
 beforeEach(() => {

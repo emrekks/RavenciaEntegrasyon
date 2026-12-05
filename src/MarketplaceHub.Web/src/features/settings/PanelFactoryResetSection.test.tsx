@@ -24,6 +24,9 @@ vi.mock('../../shared/api', async importOriginal => {
 })
 
 import { PanelFactoryResetSection } from './PanelFactoryResetSection'
+import { settleWhileBusy } from '../../test/render'
+
+let busyClient: QueryClient | null = null
 
 const baseView: PanelFactoryResetView = {
   groups: [{ key: 'ORDERS', label: 'Siparişler, Paketler ve İadeler', description: 'x', section: 'Satış ve Faturalar', requires: ['INVOICES'], count: 1200 }, { key: 'LOGS', label: 'Loglar', description: 'y', section: 'Sistem Kayıtları', requires: [], count: 34000 }],
@@ -41,8 +44,9 @@ let root: Root
 
 async function render() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   await act(async () => { root.render(<QueryClientProvider client={client}><div className="ss-page"><PanelFactoryResetSection /></div></QueryClientProvider>) })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  await settleWhileBusy(busyClient, 1, 0)
 }
 
 function type(input: HTMLInputElement, value: string) {
@@ -114,7 +118,7 @@ describe('panel factory reset confirmation', () => {
     expect(container.querySelector('label[for="panel-factory-reset-confirm"]')!.textContent).toBe('Onaylamak için PANELİ SIFIRLA yazın ve parolanızı girin')
     expect(container.querySelector('.ss-fr-ok')).not.toBeNull()
     await act(async () => { goButton()!.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    await settleWhileBusy(busyClient, 1, 0)
     const post = state.calls.find(call => call.method === 'POST')!
     expect(post.path).toBe('/settings/factory-reset')
     expect(JSON.parse(post.body!)).toEqual({ confirmation: 'PANELİ SIFIRLA', password: 'Owner-Password#1' })

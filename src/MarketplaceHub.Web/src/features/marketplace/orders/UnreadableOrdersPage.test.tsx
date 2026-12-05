@@ -28,12 +28,15 @@ vi.mock('../../../shared/api', () => {
 })
 
 import { UnreadableOrdersPage } from './UnreadableOrdersPage'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
 
 async function settle() {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+  await settleWhileBusy(busyClient, 1, 15)
 }
 
 async function mount(role: string) {
@@ -43,6 +46,7 @@ async function mount(role: string) {
   document.body.append(container)
   root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   client.setQueryData(queryKeys.me(), { role })
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><UnreadableOrdersPage /></MemoryRouter></QueryClientProvider>) })
   await settle()

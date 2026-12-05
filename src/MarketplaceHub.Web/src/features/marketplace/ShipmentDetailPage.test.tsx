@@ -2,7 +2,7 @@ import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { byText, cleanup, render, waitFor } from '../../test/render'
+import { byText, cleanup, render, waitFor, settleWhileBusy } from '../../test/render'
 
 const api = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; headers: Record<string, string>; body?: string }>, release: null as null | (() => void), platformCode: 'TRENDYOL', allowedActions: [] as string[], refuse: null as null | { status: number; message: string } }))
 
@@ -23,10 +23,13 @@ vi.mock('../../shared/api', async importOriginal => { const original = await imp
 
 import { ShipmentDetailPage } from './orders/ShipmentPages'
 
+let busyClient: QueryClient | null = null
+
 beforeEach(() => { api.calls = []; api.release = null; api.platformCode = 'TRENDYOL'; api.allowedActions = []; api.refuse = null })
 afterEach(cleanup)
 
 function mount(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
+  busyClient = client
   return render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/shipments/p1']}><Routes><Route path="/shipments/:id" element={<ShipmentDetailPage />} /></Routes></MemoryRouter></QueryClientProvider>)
 }
 
@@ -57,11 +60,11 @@ describe('shipment package requests', () => {
     const set = (name: string, value: string) => { const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!; expect(input.type).toBe('text'); input.value = value }
     set('volumetricHeight', '1.25')
     submit(form)
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(posts()).toEqual([])
     set('boxQuantity', '1e3'); set('volumetricHeight', '1.250')
     submit(form)
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(posts()).toEqual([])
     set('boxQuantity', '2'); set('volumetricHeight', '1.250,5')
     submit(form)
@@ -71,6 +74,7 @@ describe('shipment package requests', () => {
 
   it('refreshes the order and package lists after a package request went through', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     const invalidate = vi.spyOn(client, 'invalidateQueries')
     const { host } = mount(client)
     const button = await waitFor(() => byText<HTMLButtonElement>(host, 'button', 'Etiket Oluştur'))

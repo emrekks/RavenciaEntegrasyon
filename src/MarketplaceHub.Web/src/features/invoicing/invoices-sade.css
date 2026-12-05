@@ -384,7 +384,7 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
    "Genişlet biraz") is the widest after the order cell: its explanation and chip take 3-4 lines, not nine, and the Sipariş Durumu and
    Fatura Durumu labels read whole; Kargo keeps room for a tracking number. */
 @media (min-width: 1025px) {
-:root:root:root body .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(190px, 200px) minmax(120px, 1fr) minmax(144px, .8fr) minmax(164px, 1.05fr) minmax(190px, 1.6fr) minmax(104px, .6fr) minmax(124px, .6fr); }
+:root:root:root body .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) { grid-template-columns: minmax(190px, 200px) minmax(112px, 1.2fr) minmax(136px, 1.4fr) minmax(128px, 1.28fr) minmax(162px, 1.62fr) minmax(104px, 1.04fr) minmax(124px, 1.24fr); }
 :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > * { padding-inline: var(--ir-pl, 10px) var(--ir-pr, 10px); }
 .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) > :first-child { --ir-pl: 12px; --ir-ji: start; --ir-jc: start; --ir-ta: left; }
 .app-shell.stitch-shell main .reference-invoices-page :is(.invoice-reference-head, .invoice-reference-row) > :last-child { --ir-pr: 10px; }
