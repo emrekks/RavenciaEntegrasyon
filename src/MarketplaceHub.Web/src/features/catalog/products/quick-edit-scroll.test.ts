@@ -25,16 +25,16 @@ describe('quick edit colour list styles', () => {
 
 describe('quick edit on a phone', () => {
   const phone = css.slice(css.lastIndexOf('@media (max-width: 760px) {'))
-  it('makes a cell one field: the size label is a 44 px prefix (40 px) inside the 44 px box with the value on the right in 16 px', () => {
+  it('makes a cell one field: the size label is a 38 px prefix inside the 36 px box with the value on the right in 16 px', () => {
     expect(phone).toContain('.rr-cr-pair > :not(.rr-cr-bc) { grid-area: 1 / 1; }')
-    expect(phone).toMatch(/\.rr-cr-size \{[^}]*width: 40px/)
-    expect(phone).toContain('height: 44px; padding: 0 8px 0 44px; font-size: 16px; text-align: right')
+    expect(phone).toMatch(/\.rr-cr-size \{[^}]*width: 38px/)
+    expect(phone).toContain('height: 36px; padding: 0 8px 0 44px; font-size: 16px; font-weight: 600; text-align: right')
   })
   it('draws no circles: the colour has a Tümü / Bir Kısmı word and the head is a line of pills', () => {
     expect(phone).toContain('.rr-cr-color::after { content: "Tümü"')
     expect(phone).toContain('input[data-mixed])::after { content: "Bir Kısmı"')
     expect(phone).toMatch(/\.rr-cr-hrow \{[^}]*display: flex[^}]*overflow-x: auto/)
-    expect(phone).toContain('border-radius: 18px')
+    expect(phone).toContain('border-radius: 7px')
   })
   it('lays the sizes out in equal columns (3, 4 from 414 px)', () => {
     expect(phone).toContain('.rr-cr-sizes { grid-template-columns: repeat(3, minmax(0, 1fr))')
