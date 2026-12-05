@@ -20,9 +20,23 @@ const count = (value: number) => value.toLocaleString('tr-TR')
 
 export const frequencyOptions: Array<{ value: string; label: string }> = [
   { value: 'OFF', label: 'Kapalı' },
+  { value: 'HOURLY', label: 'Saatlik' },
+  { value: 'EVERY_2_HOURS', label: '2 Saatte Bir' },
+  { value: 'EVERY_4_HOURS', label: '4 Saatte Bir' },
   { value: 'DAILY', label: 'Günde Bir' },
   { value: 'WEEKLY', label: 'Haftada Bir' }
 ]
+
+// Hourly checking (plan of 5 Dec 2026, S1): every 1, 2 or 4 hours at the chosen minute; the slot at the chosen hour is the
+// day's deep run. The server refuses it on PttAVM (its stock cannot be read) and with Tam Gönderim.
+const intervalHours: Record<string, number> = { HOURLY: 1, EVERY_2_HOURS: 2, EVERY_4_HOURS: 4 }
+export const subDaily = (frequency?: string | null) => frequency != null && frequency in intervalHours
+
+/** The Zamanlama options of a connection: no sub-daily one on PttAVM; with Tam Gönderim they are shown but shut. */
+export function frequencyOptionsFor(platformCode?: string | null, mode?: string | null): Array<{ value: string; label: string; disabled?: boolean }> {
+  if (platformCode === 'PTTAVM') return frequencyOptions.filter(option => !subDaily(option.value))
+  return mode === 'FULL' ? frequencyOptions.map(option => subDaily(option.value) ? { ...option, label: `${option.label} (Tam Gönderimde Yok)`, disabled: true } : option) : frequencyOptions
+}
 
 export const weekdayOptions: Array<{ value: number; label: string }> = [
   { value: 1, label: 'Pazartesi' }, { value: 2, label: 'Salı' }, { value: 3, label: 'Çarşamba' }, { value: 4, label: 'Perşembe' },
@@ -46,6 +60,12 @@ export function clockText(hour: number, minute = 0): string {
 export function scheduleText(schedule: FullStockOverview['schedule'], automaticWritesOpen = true): string {
   const time = clockText(schedule.hour, schedule.minute ?? 0)
   if (schedule.frequency === 'OFF') return 'Kapalı: yalnız siz başlatınca çalışır.'
+  const every = intervalHours[schedule.frequency]
+  if (every) {
+    const turns = every === 1 ? `Her saat :${String(schedule.minute ?? 0).padStart(2, '0')}` : `${every} saatte bir`
+    const sub = `${turns}, derin kontrol ${time}`
+    return automaticWritesOpen ? sub : `${sub}; otomatik fiyat-stok yazması açılınca çalışır.`
+  }
   const when = schedule.frequency === 'WEEKLY' ? `Her ${weekdayOptions.find(day => day.value === schedule.dayOfWeek)?.label ?? ''} ${time}` : `Her gün ${time}`
   return automaticWritesOpen ? when : `${when}; otomatik fiyat-stok yazması açılınca çalışır.`
 }
@@ -71,6 +91,9 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Kontrol duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış kontrol iptal edildi.' }
+  // An hourly cycle a breaker stopped (K7) sent nothing: the cap waits for the owner, any other stop says why.
+  if (run?.nightly?.breaker)
+    return { ...base, label: run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu', glyph: 'partial', issue: true, detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(': ') }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
   // A scheduled run holds prices: all of them when the guard tripped (the owner decides), first-ever ones every night until
@@ -85,16 +108,18 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   // its own count (the one Sorunlar shows). A late run still says so first.
   const nightlyLine = run?.nightly?.phase === 'DONE' ? run.nightly.line ?? null : null
   const openLines = item.openDiffProblem ?? 0
-  const detail = nightlyLine ? `Son gece: ${nightlyLine}` : 'Son çalışma tamamlandı.'
+  const hourly = run?.nightly?.cycle === 'HOURLY'
+  const detail = nightlyLine ? `${hourly ? 'Son tur' : 'Son gece'}: ${nightlyLine}` : 'Son çalışma tamamlandı.'
   if (!lastSuccessAt && !openLines) return { ...base, label: 'İlk Çalışma Bekleniyor', waiting: true, detail: 'İlk çalışma zamanlamadaki saatte.' }
-  const period = (schedule.frequency === 'WEEKLY' ? 7 * 24 : 24) * 3_600_000
+  const period = (schedule.frequency === 'WEEKLY' ? 7 * 24 : intervalHours[schedule.frequency] ?? 24) * 3_600_000
   if (lastSuccessAt && now - Date.parse(lastSuccessAt) > period + 3 * 3_600_000) return { ...base, label: 'Gecikiyor', glyph: 'partial', issue: true, detail: 'Son başarılı çalışma beklenenden eski.' }
   if (openLines > 0) return { ...base, label: `${count(openLines)} Kapanmadı`, glyph: 'partial', issue: true, detail }
   return { ...base, label: 'Güncel', glyph: 'done', detail }
 }
 
-export function runStatusText(run: Pick<FullStockRun, 'status' | 'trigger'>): string {
+export function runStatusText(run: Pick<FullStockRun, 'status' | 'trigger'> & { nightly?: FullStockNightly | null }): string {
   const how = run.trigger === 'SCHEDULED' ? 'Zamanlanmış' : 'Elle başlatılan'
+  if (run.status === 'COMPLETED' && run.nightly?.breaker) return run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'
   switch (run.status) {
     case 'RUNNING': return `${how} kontrol sürüyor`
     case 'PAUSED': return 'Duraklatıldı; Devam Et ile sürer'
@@ -233,6 +258,27 @@ export function nightlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly
     ...(run.mode === 'SHADOW' && nightly.missedByDiff != null ? [{ label: 'Fark Dışı / Kaçak', value: `${maybe(nightly.outsideDiff)} / ${count(nightly.missedByDiff)}`, tone: nightly.missedByDiff > 0 ? 'warn' as const : undefined }] : [])
   ]
 }
+
+/**
+ * The summary of an hourly cycle (plan of 5 Dec 2026, S1): read, same, different (stock / price), sent (Saatlik Gölge: what
+ * it would have sent), and the differences it held back: waiting for confirmation (K2), on their way (K3), shown otherwise
+ * by the marketplace three times (K5), unreadable (K6, never sent hourly).
+ */
+export function hourlyFigures(run: Pick<FullStockRun, 'sent' | 'mode'>, nightly: FullStockNightly): Array<{ label: string; value: string; tone?: 'warn' }> {
+  const shadow = run.mode === 'SHADOW'
+  return [
+    { label: 'Okunan', value: maybe(nightly.listingsRead) },
+    { label: 'Aynı', value: maybe(nightly.same) },
+    { label: 'Fark (Stok / Fiyat)', value: nightly.diff == null ? '—' : `${count(nightly.diff)} (${maybe(nightly.diffStock)} / ${maybe(nightly.diffPrice)})` },
+    shadow ? { label: 'Gönderilirdi (Gölge)', value: maybe(nightly.wouldSend) } : { label: 'Gönderilen', value: count(run.sent) },
+    { label: 'Doğrulama Bekliyor', value: maybe(nightly.waitingConfirmation) },
+    { label: 'Yolda', value: maybe(nightly.inFlight) },
+    { label: 'Pazaryeri Farklı Gösteriyor', value: maybe(nightly.damped), tone: (nightly.damped ?? 0) > 0 ? 'warn' : undefined },
+    { label: 'Okunamadı', value: maybe(nightly.unreadableHeld) }
+  ]
+}
+
+export const cycleLabel = (nightly?: FullStockNightly | null) => nightly?.cycle === 'HOURLY' ? 'Saatlik Tur' : ''
 
 /** A3's gate in one line. */
 export function gateText(gate: FullStockGate): string {

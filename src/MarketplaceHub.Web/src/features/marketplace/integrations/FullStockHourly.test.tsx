@@ -1,0 +1,107 @@
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { queryKeys } from '../../../shared/api/query-keys'
+import { frequencyOptionsFor, fullStockFlow, hourlyFigures, runStatusText, scheduleText, subDaily } from './full-stock-reconcile'
+
+// Hourly checking (plan of 5 Dec 2026, S1): the Zamanlama choices and an hourly cycle's summary. Made-up store and numbers.
+const schedule = (frequency: string, hour = 0, minute = 5, mode = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode })
+const nightly = (extra: Record<string, unknown> = {}) => ({
+  phase: 'DONE', phaseChangedAt: null, verifyDueAt: null, verifyAttempts: 0, fallbackReason: null, listingsRead: 3930, same: 3900, diff: 4, diffStock: 3, diffPrice: 1,
+  unreadableSent: null, unreadableNotSendable: 0, wouldSend: 2, closed: null, openDiff: null, heldPriceDiff: null, notProven: null, missedByDiff: null, outcomes: [], readPages: null, readListings: null, outsideDiff: null, problemCount: null,
+  line: '3.930 okundu · 3.900 aynı · 4 fark (3 stok / 1 fiyat) · gönderilirdi 2 (gölge, gönderilmedi) · 1 doğrulama bekliyor', proven: true,
+  cycle: 'HOURLY', breaker: null, breakerLabel: null, awaitingApproval: false, waitingConfirmation: 1, inFlight: 1, damped: 0, unreadableHeld: 2, ...extra
+})
+const run = (mode = 'SHADOW', extra: Record<string, unknown> = {}) => ({
+  id: 'r1', connectionId: 'c1', status: 'COMPLETED', trigger: 'SCHEDULED', planned: 0, zero: 0, neverSent: 0, units: 0, processed: 0, sent: 0, applied: 0, rejected: 0, unknown: 0, skipped: 0,
+  remainingMinutes: 0, pauseReason: null, createdAt: '2030-01-02T11:05:00Z', completedAt: '2030-01-02T11:06:00Z', priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false,
+  missing: 0, recoveryRunId: null, mode, nightly: nightly(), ...extra
+})
+
+const state = vi.hoisted(() => ({ run: null as unknown, platformCode: 'TRENDYOL', schedule: null as unknown }))
+
+vi.mock('../../../shared/api', async importOriginal => {
+  const original = await importOriginal<typeof import('../../../shared/api')>()
+  const answer = async (path: string) => {
+    if (path.startsWith('/connections/full-stock-reconcile?'))
+      return [{ connectionId: 'c1', platformCode: state.platformCode, displayName: 'Mağazam', automaticWritesOpen: true, schedule: state.schedule, run: state.run, lastCompletedAt: '2030-01-02T11:06:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }]
+    throw new Error(`Test API fixture does not handle ${path}`)
+  }
+  return { ...original, hubApi: vi.fn(answer), hubPoll: vi.fn(answer) }
+})
+
+import { FullStockReconcilePanel } from './FullStockReconcilePanel'
+import { settleWhileBusy } from '../../../test/render'
+
+describe('hourly schedule text', () => {
+  it('offers Saatlik, 2 Saatte Bir and 4 Saatte Bir beside Günde Bir, never on PttAVM, shut with Tam Gönderim', () => {
+    expect(frequencyOptionsFor('TRENDYOL', 'DIFF').map(option => option.label)).toEqual(['Kapalı', 'Saatlik', '2 Saatte Bir', '4 Saatte Bir', 'Günde Bir', 'Haftada Bir'])
+    expect(frequencyOptionsFor('PTTAVM', 'SHADOW').map(option => option.value)).toEqual(['OFF', 'DAILY', 'WEEKLY'])
+    const full = frequencyOptionsFor('HEPSIBURADA', 'FULL')
+    expect(full.filter(option => option.disabled).map(option => option.value)).toEqual(['HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS'])
+    expect(full.find(option => option.value === 'DAILY')?.disabled).toBeUndefined()
+    expect(subDaily('EVERY_4_HOURS')).toBe(true)
+    expect(subDaily('DAILY')).toBe(false)
+  })
+
+  it('says the turns and the deep run', () => {
+    expect(scheduleText(schedule('HOURLY'))).toBe('Her saat :05, derin kontrol 00:05')
+    expect(scheduleText(schedule('EVERY_4_HOURS', 1, 45))).toBe('4 saatte bir, derin kontrol 01:45')
+    expect(scheduleText(schedule('EVERY_2_HOURS', 0, 15), false)).toBe('2 saatte bir, derin kontrol 00:15; otomatik fiyat-stok yazması açılınca çalışır.')
+    expect(scheduleText(schedule('DAILY', 1, 10))).toBe('Her gün 01:10')
+  })
+
+  it('sums up an hourly cycle: sent or what the shadow would send, and what it held back', () => {
+    expect(hourlyFigures(run(), nightly()).map(figure => `${figure.label}=${figure.value}`)).toEqual(['Okunan=3.930', 'Aynı=3.900', 'Fark (Stok / Fiyat)=4 (3 / 1)', 'Gönderilirdi (Gölge)=2', 'Doğrulama Bekliyor=1', 'Yolda=1', 'Pazaryeri Farklı Gösteriyor=0', 'Okunamadı=2'])
+    expect(hourlyFigures({ ...run('DIFF'), sent: 2 }, nightly())[3]).toEqual({ label: 'Gönderilen', value: '2' })
+    expect(runStatusText(run('DIFF', { nightly: nightly({ breaker: 'DIFF_CAP', awaitingApproval: true }) }))).toBe('Onay Bekliyor')
+    expect(runStatusText(run('DIFF', { nightly: nightly({ breaker: 'READ_FAILED' }) }))).toBe('Tur Durduruldu')
+    expect(runStatusText(run('DIFF'))).toBe('Tamamlandı')
+  })
+
+  it('shows a stopped cycle on the flow row, and the last cycle in words', () => {
+    const now = Date.parse('2030-01-02T11:30:00Z')
+    const item = { connectionId: 'c1', platformCode: 'TRENDYOL', displayName: 'Mağazam', automaticWritesOpen: true, schedule: schedule('HOURLY'), lastCompletedAt: '2030-01-02T11:06:00Z', lastNightly: null, gate: null, openDiffProblem: 0 }
+    const capped = run('DIFF', { pauseReason: '150 teklifte fark bulundu; tavan 60.', nightly: nightly({ breaker: 'DIFF_CAP', breakerLabel: 'Onay Bekliyor: fark sayısı tavanın üstünde; tur hiçbir şey göndermedi', awaitingApproval: true }) })
+    expect(fullStockFlow({ ...item, run: capped } as never, now)).toMatchObject({ label: 'Onay Bekliyor', issue: true, detail: 'Onay Bekliyor: fark sayısı tavanın üstünde; tur hiçbir şey göndermedi: 150 teklifte fark bulundu; tavan 60.' })
+    expect(fullStockFlow({ ...item, run: run() } as never, now)).toMatchObject({ label: 'Güncel', detail: `Son tur: ${nightly().line}` })
+    // Hourly: four hours without a successful cycle is late.
+    expect(fullStockFlow({ ...item, run: run(), lastCompletedAt: '2030-01-02T07:00:00Z' } as never, now)).toMatchObject({ label: 'Gecikiyor' })
+  })
+})
+
+describe('FullStockReconcilePanel hourly cycle', () => {
+  let container: HTMLDivElement
+  let root: Root
+  beforeEach(() => { state.run = run(); state.platformCode = 'TRENDYOL'; state.schedule = schedule('HOURLY'); container = document.createElement('div'); document.body.appendChild(container) })
+  afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
+
+  async function render() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(queryKeys.me(), { role: 'OWNER' })
+    root = createRoot(container)
+    await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" onClose={() => undefined} /></QueryClientProvider>) })
+    await settleWhileBusy(client, 1, 20)
+  }
+
+  it('shows the stored Saatlik choice and the cycle summary of a Saatlik Gölge', async () => {
+    await render()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Saatlik')
+    expect(text).toContain('Her saat :05, derin kontrol 00:05')
+    expect(text).toContain('Tamamlandı · Saatlik Tur · Gölge (yalnız ölç)')
+    expect(text).toContain('Gönderilirdi (Gölge)')
+    expect(text).toContain('Doğrulama Bekliyor')
+    expect(text).not.toContain('Kanıt Sonuçları')
+  })
+
+  it('says why a stopped cycle sent nothing', async () => {
+    state.run = run('DIFF', { pauseReason: 'Okuma 10 dakikada bitmedi.', nightly: nightly({ breaker: 'READ_DEADLINE', breakerLabel: 'Okuma süresinde bitmedi; tur hiçbir şey göndermedi' }) })
+    await render()
+    const text = document.body.textContent ?? ''
+    expect(text).toContain('Tur Durduruldu · Saatlik Tur')
+    expect(text).toContain('Okuma süresinde bitmedi; tur hiçbir şey göndermedi')
+    expect(text).toContain('Okuma 10 dakikada bitmedi.')
+  })
+})

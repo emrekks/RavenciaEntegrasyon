@@ -1101,6 +1101,14 @@ export type FullStockReconcileNightlyView = {
   line?: null | string
   problemCount?: null | number
   proven: boolean
+  cycle?: null | string
+  breaker?: null | string
+  breakerLabel?: null | string
+  awaitingApproval: boolean
+  waitingConfirmation?: null | number
+  inFlight?: null | number
+  damped?: null | number
+  unreadableHeld?: null | number
 }
 
 export type FullStockReconcileOutcomeCount = {

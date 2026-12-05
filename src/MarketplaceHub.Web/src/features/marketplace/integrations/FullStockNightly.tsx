@@ -7,13 +7,18 @@ import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
-import { fullStockTitle, gateStatus, nightlyFigures, type FullStockGate, type FullStockRun } from './full-stock-reconcile'
+import { fullStockTitle, gateStatus, hourlyFigures, nightlyFigures, type FullStockGate, type FullStockRun } from './full-stock-reconcile'
 
 // A SHADOW or DIFF run's read and proof: the figures, why it fell back to the full send, the proof's outcomes by reason and
 // the offers it left open.
 export function NightlyFigures({ run, nightly }: { run: FullStockRun; nightly: NonNullable<FullStockRun['nightly']> }) {
   const open = nightly.problemCount ?? 0
   const notProven = nightly.notProven ?? 0
+  // An hourly cycle (plan of 5 Dec 2026, S1): no proof read of its own, its figures and, when a breaker stopped it, why.
+  if (nightly.cycle === 'HOURLY') return <>
+    {nightly.breakerLabel && <p className="fsr-note" role="note"><RrIcon name="alert" />{nightly.breakerLabel}</p>}
+    <dl className="fsr-summary" aria-label="Saatlik tur">{hourlyFigures(run, nightly).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>
+  </>
   return <>
     {nightly.fallbackReason && <p className="fsr-note" role="note"><RrIcon name="alert" />{`Okuma kullanılamadı, tam gönderildi: ${nightly.fallbackReason}`}</p>}
     <dl className="fsr-summary" aria-label="Okuma ve kanıt">{nightlyFigures(run, nightly).map(figure => <div key={figure.label} className={figure.tone === 'warn' ? 'fsr-warn' : undefined}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>)}</dl>

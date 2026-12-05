@@ -12,7 +12,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  allowedMode, frequencyOptions, fullStockHint, fullStockRunTitle, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, weekdayOptions,
+  allowedMode, cycleLabel, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -89,9 +89,9 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
       <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitle} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
       <div className="sync-policy-modal-fields">
-        {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptions)}
+        {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode, mode))}
         {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
-        {frequency !== 'OFF' && field('hour', 'Saat', String(hour), next => setHour(Number(next)), Array.from({ length: 24 }, (_, value) => ({ value: String(value), label: String(value).padStart(2, '0') })))}
+        {frequency !== 'OFF' && field('hour', 'Saat', String(hour), next => setHour(Number(next)), Array.from({ length: 24 }, (_, value) => ({ value: String(value), label: String(value).padStart(2, '0') })), subDaily(frequency) ? 'Günün derin kontrolü bu saatte; diğer turlar seçilen dakikada saatlik çalışır.' : undefined)}
         {frequency !== 'OFF' && field('minute', 'Dakika', String(minute), next => setMinute(Number(next)), minutes.map(value => ({ value: String(value), label: String(value).padStart(2, '0') })))}
         {field('mode', 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
       </div>
@@ -116,7 +116,7 @@ function RunBlock({ run, busy, onCancel, onResume, onEnd, onSent }: { run: NonNu
   const [missingOpen, setMissingOpen] = useState(false)
   const percent = runPercent(run)
   return <section className={`sync-policy-modal-telemetry fsr-run fsr-run-${run.status.toLowerCase()}`} aria-label="Son kontrol">
-    <h3>{runStatusText(run)}{run.mode && run.mode !== 'FULL' ? ` · ${modeLabel(run.mode)}` : ''}{phaseText(run) ? ` · ${phaseText(run)}` : ''}</h3>
+    <h3>{runStatusText(run)}{cycleLabel(run.nightly) ? ` · ${cycleLabel(run.nightly)}` : ''}{run.mode && run.mode !== 'FULL' ? ` · ${modeLabel(run.mode)}` : ''}{phaseText(run) ? ` · ${phaseText(run)}` : ''}</h3>
     <div className="fsr-run-body"><div className="fsr-run-head"><span className="fsr-muted">{run.zero.toLocaleString('tr-TR')} teklif {run.status === 'RUNNING' || run.status === 'PAUSED' ? '0 yazılıyor' : 'için 0 planlandı'} · {run.neverSent.toLocaleString('tr-TR')} teklif daha önce hiç gönderilmemişti</span>
       <span className="fsr-run-actions">{run.status === 'PAUSED' && <button type="button" className="rr-btn" disabled={busy} onClick={() => setConfirmResume(true)}>Devam Et</button>}{run.status === 'PAUSED' && <button type="button" className="rr-btn rr-danger" disabled={busy} onClick={() => setConfirmEnd(true)}>Çalışmayı Bitir</button>}{run.status === 'RUNNING' && <button type="button" className="rr-btn rr-danger" disabled={busy} onClick={onCancel}>Durdur</button>}{(run.status === 'INCOMPLETE' || run.status === 'COMPLETED' && run.missing > 0) && <button type="button" className="rr-btn" disabled={busy} onClick={() => setMissingOpen(true)}>Eksikleri Gönder</button>}</span></div>
     <span className="fsr-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-label="Stok ve fiyat kontrolü ilerlemesi"><i style={{ width: `${percent}%` }} /></span>
