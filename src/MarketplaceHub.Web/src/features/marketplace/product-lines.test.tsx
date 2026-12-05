@@ -10,7 +10,7 @@ let originalMatchMedia: typeof window.matchMedia
 function Harness({ total }: { total: number }) {
   const view = useProductLines(total)
   return <div>
-    <div className={`rr-plines${view.scrolls ? ' rr-plines-scroll' : ''}`} ref={view.linesRef} data-more={view.moreHint}>{Array.from({ length: view.limit }, (_, index) => <p key={index} className="line" />)}</div>
+    <div className="rr-plines">{Array.from({ length: view.limit }, (_, index) => <p key={index} className="line" />)}</div>
     {view.phone && view.hiddenOnPhone > 0 && <button type="button" id="more" onClick={view.toggleExpanded}>{view.expanded ? 'Daha Az Göster' : `${view.hiddenOnPhone} Ürün Daha`}</button>}
   </div>
 }
@@ -35,18 +35,11 @@ afterEach(() => {
 })
 
 describe('useProductLines', () => {
-  it('lets a desktop row with up to four products grow with them', async () => {
-    await show(4, false)
-    expect(container.querySelector('.rr-plines-scroll')).toBeNull()
-    expect(container.querySelectorAll('.line')).toHaveLength(4)
-  })
-
-  it('scrolls a desktop row from the fifth product on, with every product still drawn and a +N hint', async () => {
+  it('draws every product of a desktop row, with no scroll box and no hint', async () => {
     await show(7, false)
-    const list = container.querySelector('.rr-plines-scroll')!
-    expect(list).not.toBeNull()
     expect(container.querySelectorAll('.line')).toHaveLength(7)
-    expect(list.getAttribute('data-more')).toBe('+3 ürün')
+    expect(container.querySelector('.rr-plines-scroll')).toBeNull()
+    expect(container.querySelector('[data-more]')).toBeNull()
   })
 
   it('shows three products on a phone card and opens the rest with a button, without a scroll box', async () => {
