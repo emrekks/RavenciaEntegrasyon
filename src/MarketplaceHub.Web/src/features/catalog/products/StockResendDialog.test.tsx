@@ -40,6 +40,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { StockResendDialog } from './StockResendDialog'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 describe('stock resend window text', () => {
   it('filters to the zero-stock lines and says when a variant was never sent', () => {
@@ -81,13 +84,13 @@ describe('StockResendDialog', () => {
   })
 
   async function settle(ms = 20) {
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
+    await settleWhileBusy(busyClient, 1, ms)
   }
 
   it('shows the per-marketplace preview before anything is sent, then sends once with one key and reports the result', async () => {
     const onDone = vi.fn()
     root = createRoot(container)
-    await act(async () => { root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><StockResendDialog productIds={['p1', 'p2']} onClose={vi.fn()} onDone={onDone} /></QueryClientProvider>) })
+    await act(async () => { root.render(<QueryClientProvider client={(busyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}><StockResendDialog productIds={['p1', 'p2']} onClose={vi.fn()} onDone={onDone} /></QueryClientProvider>) })
     await settle()
 
     expect(apiState.calls.map(call => call.path)).toEqual(['/products/stock-resend/preview'])

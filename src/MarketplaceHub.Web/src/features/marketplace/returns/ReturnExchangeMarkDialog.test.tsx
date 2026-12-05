@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { describe, expect, it, vi } from 'vitest'
 import { ReturnExchangeMarkDialog } from './ReturnExchangeMarkDialog'
+import { settleWhileBusy } from '../../../test/render'
 
 const api = vi.hoisted(() => ({ fail: false }))
 vi.mock('../../../shared/api', () => ({ hubApi: async () => { if (api.fail) throw new Error('412'); return {} } }))
@@ -19,7 +20,7 @@ describe('ReturnExchangeMarkDialog', () => {
     await act(async () => { createRoot(host).render(<QueryClientProvider client={client}><ReturnExchangeMarkDialog item={{ id: 'r1', version: 3, orderNumber: '100' }} marked onClose={() => undefined} onDone={() => undefined} /></QueryClientProvider>) })
     const save = Array.from(document.body.querySelectorAll<HTMLButtonElement>('footer button')).find(button => button.classList.contains('rr-primary'))!
     await act(async () => { save.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await settleWhileBusy(client, 1, 10)
     return invalidated.mock.calls.map(call => JSON.stringify((call[0] as { queryKey: unknown[] }).queryKey[0]))
   }
   it('reads the orders list again after a success', async () => { expect(await run(false)).toContain('"orders"') })

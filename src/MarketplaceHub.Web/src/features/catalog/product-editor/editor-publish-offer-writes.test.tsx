@@ -56,6 +56,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { NewProductPage } from './ProductEditorPages'
+import { settleWhileBusy, until } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -75,7 +76,7 @@ afterEach(() => {
 })
 
 async function waitFor(check: () => boolean) {
-  for (let index = 0; index < 250 && !check(); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  await until(() => check(), 'the expected content')
 }
 
 const cardHead = () => document.querySelector<HTMLButtonElement>('button.publish-platform-card-head')
@@ -90,12 +91,12 @@ describe('Yayınla from the editor on an existing card', () => {
     await waitFor(() => cardHead()?.getAttribute('aria-pressed') === 'true')
     expect(cardHead()?.getAttribute('aria-pressed')).toBe('true')
     // Let the card's checks settle (a gap would drop it from the targets).
-    for (let index = 0; index < 20; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(client, 20, 20)
     const publish = [...document.querySelectorAll<HTMLButtonElement>('.publish-selection-footer button[type="submit"]')][0]
     expect(publish, 'Yayınla button').toBeTruthy()
     await act(async () => { publish.click() })
     await waitFor(() => fixture.calls.some(call => call.path.includes('/publication-jobs')))
-    for (let index = 0; index < 30; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(client, 30, 20)
 
     const writes = fixture.calls.filter(call => call.method !== 'GET')
     expect(writes.some(call => call.path.includes('/publication-jobs')), 'publication job').toBe(true)

@@ -11,6 +11,9 @@ vi.mock('../../shared/api', async importOriginal => {
 
 import { GoogleDriveCallbackPage } from './GoogleDriveCallbackPage'
 import { firstRunPending, markFirstRun } from './offsite-backup'
+import { settleWhileBusy } from '../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -23,9 +26,9 @@ describe('Google Drive callback', () => {
     const container = document.createElement('div')
     root = createRoot(container)
     await act(async () => {
-      root!.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/settings/google-drive/callback?error=access_denied&state=s1']}><GoogleDriveCallbackPage /></MemoryRouter></QueryClientProvider>)
+      root!.render(<QueryClientProvider client={(busyClient = new QueryClient())}><MemoryRouter initialEntries={['/settings/google-drive/callback?error=access_denied&state=s1']}><GoogleDriveCallbackPage /></MemoryRouter></QueryClientProvider>)
     })
-    for (let index = 0; index < 3; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+    await settleWhileBusy(busyClient, 3, 5)
     expect(firstRunPending()).toBe(false)
   })
 })

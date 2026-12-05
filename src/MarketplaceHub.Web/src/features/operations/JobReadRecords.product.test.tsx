@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { JobReadRecords } from './JobReadRecords'
 import type { JobReadSummary } from './job-read-summary'
+import { settleWhileBusy } from '../../test/render'
+
+let busyClient: QueryClient | null = null
 
 const calls = vi.hoisted(() => [] as string[])
 vi.mock('../../shared/api', () => ({
@@ -18,11 +21,11 @@ let container: HTMLDivElement
 let root: Root
 beforeEach(() => { ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; calls.length = 0; container = document.createElement('div'); document.body.append(container); root = createRoot(container) })
 afterEach(() => { act(() => root.unmount()); container.remove() })
-const settle = async () => { for (let i = 0; i < 4; i++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) }) }
+const settle = async () => { await settleWhileBusy(busyClient, 4, 0) }
 
 describe('Çekilen Kayıtlar of a product read job', () => {
   it('reads 25 a page from the server with the real total and tells about the records an old job did not store', async () => {
-    await act(async () => { root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><JobReadRecords jobId="job-9" read={read} recordsKept /></QueryClientProvider>) })
+    await act(async () => { root.render(<QueryClientProvider client={(busyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}><JobReadRecords jobId="job-9" read={read} recordsKept /></QueryClientProvider>) })
     await settle()
     expect(calls[0]).toBe('/jobs/job-9/read-records?page=1&pageSize=25')
     const text = container.textContent ?? ''

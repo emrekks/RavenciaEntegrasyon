@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Product } from '../shared'
 import { LowStockDetailsModal } from './LowStockDetailsModal'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 const card = (id: string, model: string) => ({
   id, title: `Örnek Ürün ${model}`, description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T00:00:00Z', version: 1,
@@ -24,11 +27,12 @@ afterEach(() => { act(() => root?.unmount()); container.remove() })
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('.rr-lowgrid > .rr-lowf')]
 const head = (index: number) => cards()[index].querySelector<HTMLButtonElement>('.rr-lowf-t')!
-const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+const settle = () => settleWhileBusy(busyClient, 1, 10)
 
 describe('Düşük Stok model cards are an accordion', () => {
   it('one click opens only that model (full row), another click swaps it, the same click closes it', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     root = createRoot(container)
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002'), card('c', 'CCC003')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
     expect(cards()).toHaveLength(3)
@@ -52,6 +56,7 @@ describe('Düşük Stok model cards are an accordion', () => {
 
   it('an open model closes when the search changes', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     root = createRoot(container)
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[card('a', 'AAA001'), card('b', 'BBB002')]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
     act(() => head(0).click())

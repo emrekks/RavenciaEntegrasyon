@@ -48,6 +48,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 import { ToastStackProvider } from '../../../shared/components/ToastStack'
 import { NewProductPage } from './ProductEditorPages'
 import { restoreRemovedVariantRows, variantRemovalConfirmText, variantRemovalTies } from '../variant-row-removal'
+import { settleWhileBusy, until } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -68,7 +71,7 @@ afterEach(() => {
 })
 
 async function waitFor(check: () => boolean) {
-  for (let index = 0; index < 250 && !check(); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  await until(() => check(), 'the expected content')
 }
 
 const rowKeys = () => [...container.querySelectorAll<HTMLElement>('[data-variant-row-key]')].map(row => row.dataset.variantRowKey!)
@@ -76,6 +79,7 @@ const dialog = () => document.querySelector<HTMLElement>('.variant-delete-confir
 
 async function openEditorAndTrashPlaceholder() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   await act(async () => { root.render(<QueryClientProvider client={client}><ToastStackProvider><MemoryRouter><main><NewProductPage editProductId="p1" /></main></MemoryRouter></ToastStackProvider></QueryClientProvider>) })
   await waitFor(() => rowKeys().includes('v1') && rowKeys().includes('v2'))
   const trash = container.querySelector<HTMLButtonElement>('[data-variant-row-key="v1"] .variant-row-action-delete')!
@@ -94,7 +98,7 @@ async function saveDraft() {
   expect(draft, 'Taslak Olarak Kaydet').toBeTruthy()
   await act(async () => { draft!.click() })
   await waitFor(() => fixture.calls.some(call => call.method === 'PATCH' && call.path === '/products/p1'))
-  for (let index = 0; index < 20; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  await settleWhileBusy(busyClient, 20, 20)
   return fixture.calls.find(call => call.method === 'PATCH' && call.path === '/products/p1')!.body as { variantIdsToDelete: string[]; variantUpdates: Array<{ id: string }> }
 }
 

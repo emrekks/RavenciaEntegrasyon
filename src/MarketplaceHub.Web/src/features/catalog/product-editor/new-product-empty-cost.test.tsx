@@ -26,6 +26,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { NewProductPage, ProductDetailPage } from './ProductEditorPages'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -45,7 +48,7 @@ afterEach(() => {
 })
 
 async function settle(rounds = 10) {
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(busyClient, rounds, 10)
 }
 
 function setValue(input: HTMLInputElement, value: string) {
@@ -56,6 +59,7 @@ function setValue(input: HTMLInputElement, value: string) {
 describe('new product cost', () => {
   it('starts with an empty Maliyet and creates the variant without a cost when none was typed', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     await act(async () => {
       root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/products/new']}><main><Routes>
         <Route path="/products/new" element={<NewProductPage />} />

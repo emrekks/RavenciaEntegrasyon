@@ -46,6 +46,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { CommissionTariffsPanel, ownChoice, type CommissionTariffRow } from './CommissionTariffsPanel'
 import { compactProfitText, profitText } from './unit-profit'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 const rows = apiState.rows as CommissionTariffRow[]
 
@@ -62,11 +65,12 @@ function viewport(phone: boolean) {
 }
 
 async function settle(ms = 30) {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
+  await settleWhileBusy(busyClient, 1, ms)
 }
 
 async function show(connectionId: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   act(() => root.render(<QueryClientProvider client={client}><CommissionTariffsPanel connectionId={connectionId} platformName="Trendyol" /></QueryClientProvider>))
   await settle()
   await settle()

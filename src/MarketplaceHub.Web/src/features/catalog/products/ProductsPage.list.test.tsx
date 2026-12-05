@@ -36,6 +36,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { ProductsPage } from './ProductsPage'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
@@ -59,12 +62,13 @@ async function until(test: () => boolean, timeoutMs = 3000) {
   const started = Date.now()
   while (!test()) {
     if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for the products list.')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+    await settleWhileBusy(busyClient, 1, 5)
   }
 }
 
 async function render(role?: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   if (role) client.setQueryData(['me'], { id: 'u1', email: 'a@example.test', displayName: 'A', role, state: 'ACTIVE', tenantId: 't1' })
   root = createRoot(container)
   await act(async () => {

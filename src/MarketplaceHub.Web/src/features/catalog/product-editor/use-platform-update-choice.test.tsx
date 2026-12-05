@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { legacyPlatformUpdatePreferencesKey, legacyPlatformUpdateStoresKey, platformUpdateChoiceRecord, type PlatformUpdateChoiceRecord } from './platform-update-fields'
+import { settleWhileBusy, until as sharedUntil } from '../../../test/render'
 
 const hubApi = vi.fn<(path: string, init?: RequestInit) => Promise<unknown>>()
 vi.mock('../../../shared/api', () => ({
@@ -23,19 +24,22 @@ function Probe() {
   return null
 }
 
+let busyClient: QueryClient | null = null
+
 async function mount() {
   host = document.createElement('div')
   document.body.append(host)
   root = createRoot(host)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   await act(async () => { root?.render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>) })
   await until(() => current?.loaded === true)
 }
 
 // Waits, a little at a time, until the hook's reads and writes have settled.
 async function until(check: () => boolean) {
-  for (let index = 0; index < 100 && !check(); index += 1) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+  await sharedUntil(check, 'the hook state')
+  await settleWhileBusy(busyClient, 1, 5)
 }
 
 const legacyPreferences = '{"fields":["TITLE","PRICE"],"openGroups":["sales"],"knownFields":["TITLE","DESCRIPTION","IMAGES","ATTRIBUTES","WARRANTY","DESI","DELIVERY","PRICE","STOCK","VAT_RATE"],"knownGroups":["product","shipping","sales"]}'

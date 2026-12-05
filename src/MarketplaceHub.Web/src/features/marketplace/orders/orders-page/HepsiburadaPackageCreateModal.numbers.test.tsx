@@ -7,7 +7,7 @@ vi.mock('../../../../shared/api', async importOriginal => {
   return { ...original, hubApi: vi.fn(async (path: string, init?: RequestInit) => { api.calls.push({ path, body: JSON.parse(String(init?.body ?? '{}')) }); return { packageNumber: 'PKG-1' } }) }
 })
 
-import { cleanup, render, waitFor } from '../../../../test/render'
+import { cleanup, render, waitFor, settleWhileBusy } from '../../../../test/render'
 import { HepsiburadaPackageCreateModal } from './OrderPlatformModals'
 import type { Order } from '../../shared'
 
@@ -23,7 +23,7 @@ async function sendWith(values: Record<string, string>) {
   const form = await waitFor(() => document.body.querySelector<HTMLFormElement>('.rr-modal form, form'))
   for (const [name, value] of Object.entries(values)) { const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`)!; expect(input.type).toBe('text'); input.value = value }
   await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  await settleWhileBusy(null, 1, 20)
   return host
 }
 

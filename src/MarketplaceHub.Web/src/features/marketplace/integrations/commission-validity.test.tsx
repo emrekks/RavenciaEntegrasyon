@@ -25,12 +25,15 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { CommissionTariffsPanel, validityDays, validityProblem, type CommissionTariff } from './CommissionTariffsPanel'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
 
 async function settle(ms = 30) {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
+  await settleWhileBusy(busyClient, 1, ms)
 }
 
 // Days picked on the range calendar as a person would: open it from its field, then click each day.
@@ -66,6 +69,7 @@ describe('commission tariff validity days', () => {
 
   it('keeps the file button disabled until both validity days are picked', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     act(() => root.render(<QueryClientProvider client={client}><CommissionTariffsPanel connectionId="c1" platformName="Trendyol" /></QueryClientProvider>))
     await settle()
     const zone = container.querySelector<HTMLElement>('.commission-dropzone')!
@@ -84,6 +88,7 @@ describe('commission tariff validity days', () => {
 
   it('changes a file\'s days from its card and refreshes the tariffs (reports no longer read them)', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     client.setQueryData(['report-order-profit', 'q'], { items: [] })
     act(() => root.render(<QueryClientProvider client={client}><CommissionTariffsPanel connectionId="c1" platformName="Trendyol" /></QueryClientProvider>))
     await settle()

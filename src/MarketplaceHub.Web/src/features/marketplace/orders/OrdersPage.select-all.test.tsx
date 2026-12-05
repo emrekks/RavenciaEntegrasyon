@@ -24,6 +24,9 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { OrdersPage } from './OrdersPage'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
@@ -35,11 +38,12 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); container.remove() })
 
-async function settle() { for (let index = 0; index < 8; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) }) }
+async function settle() { await settleWhileBusy(busyClient, 8, 10) }
 const checkbox = (orderNumber: string) => container.querySelector<HTMLInputElement>(`input[aria-label="Sipariş ${orderNumber} seç"]`)!
 const checked = () => Array.from(container.querySelectorAll<HTMLInputElement>('input[aria-label^="Sipariş "][aria-label$=" seç"]')).filter(input => input.checked).length
 async function mount(phone: boolean) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  busyClient = client
   const page = <MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter>
   await act(async () => { root.render(<QueryClientProvider client={client}>{phone ? <PhoneDock>{page}</PhoneDock> : page}</QueryClientProvider>) })
   await settle()

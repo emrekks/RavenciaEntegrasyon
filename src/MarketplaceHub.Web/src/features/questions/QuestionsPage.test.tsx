@@ -69,6 +69,7 @@ vi.mock('../../shared/api', () => ({
 }))
 
 import { formatShortDate, QuestionsPage, questionSyncIsStale, syncSummary } from './QuestionsPage'
+import { settleWhileBusy } from '../../test/render'
 
 const createQuestion = () => ({
   id: 'q-product', connectionId: 'ty-store', platformCode: 'TRENDYOL', storeName: 'Trendyol Mağazası', externalQuestionId: 'ext-1', kind: 'PRODUCT', status: 'WAITING_FOR_ANSWER',
@@ -104,7 +105,7 @@ function input(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
 }
 
 async function settle(ms = 15) {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, ms)) })
+  await settleWhileBusy(client, 1, ms)
 }
 
 // The 1-based page a request names: by its offset cursor (after = base64url "o" + offset) or by page.

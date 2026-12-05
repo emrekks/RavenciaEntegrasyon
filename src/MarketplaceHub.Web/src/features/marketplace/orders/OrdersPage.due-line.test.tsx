@@ -35,6 +35,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { OrdersPage } from './OrdersPage'
+import { until } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -55,7 +56,7 @@ describe('OrdersPage deadline line', () => {
   it('writes the remaining time with the desktop colour rule and keeps a returned order free of it', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
-    for (let index = 0; index < 20 && !container.textContent?.includes('10000000004'); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await until(() => container.textContent?.includes('10000000004'), 'the expected content')
     const rows = [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')]
     const due = (number: string) => rows.find(row => row.textContent?.includes(number))!.querySelector('.rr-ordercell small.rr-due')
     expect(due('10000000001')!.textContent).toMatch(/^Termin: 1 gün/u)

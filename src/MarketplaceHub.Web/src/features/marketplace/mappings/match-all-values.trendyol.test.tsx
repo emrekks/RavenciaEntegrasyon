@@ -1,7 +1,7 @@
 import { act } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, waitFor } from '../../../test/render'
+import { cleanup, render, waitFor, settleWhileBusy } from '../../../test/render'
 
 // 2 Nov 2026 (live, Trendyol Tunik): Beden stayed at 4/21 although panel "L" sits next to Trendyol "L".
 type ValueMapping = { id: string; localId: string; externalId: string; version: number; snapshotId: string; status: string; scopeExternalId: string; connectionId: string }
@@ -46,9 +46,11 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ProductCategoryFieldsDialog } from './MappingPages'
 
+let busyClient: QueryClient | null = null
+
 afterEach(() => { cleanup(); state.writes = [] })
 
-const settle = async () => { for (let index = 0; index < 6; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+const settle = async () => { await settleWhileBusy(busyClient, 6, 5) }
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.trim() === text)
 const rowTarget = (value: string) => [...document.querySelectorAll('.cm-vrow')].find(row => row.querySelector('.cm-pv')?.textContent === value)?.querySelector('.vp-trigger')?.textContent?.trim()
 
@@ -56,6 +58,7 @@ describe('Tüm Değerleri Eşle on Trendyol', () => {
   it('matches Beden by name: L to L, 36-38 to 36 - 38, Turkish case', async () => {
     state.valueMappings = [{ id: 'm-v-XL', localId: 'v-XL', externalId: 't-XL', version: 1, snapshotId: 'beden-values', status: 'VERIFIED', scopeExternalId: '605/338', connectionId: 'ty' }]
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     render(<QueryClientProvider client={client}><ProductCategoryFieldsDialog platformCode="TRENDYOL" connectionId="ty" localCategoryId="tunik" focus={{ items: [], initialExternalAttributeId: '338' }} onClose={() => undefined} /></QueryClientProvider>)
     await waitFor(() => document.querySelector('.cm-vtable'))
     await settle()

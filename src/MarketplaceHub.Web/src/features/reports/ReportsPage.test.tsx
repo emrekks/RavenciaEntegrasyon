@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { type as typeInto } from '../../test/render'
+import { type as typeInto, settleWhileBusy } from '../../test/render'
 import { formatHours, formatPercent, type ReportGroup, type ReportInventory, type ReportSales, type ReportSummary } from './report-format'
 
 const group = (key: string, label: string, values: Partial<ReportGroup> = {}): ReportGroup => ({
@@ -145,7 +145,7 @@ async function open(search = '', data: ReportSales = report) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   root = createRoot(container)
   await act(async () => { root!.render(<QueryClientProvider client={client!}><MemoryRouter initialEntries={[`/reports${search}`]}><ReportsPage /></MemoryRouter></QueryClientProvider>) })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+  await settleWhileBusy(client, 1, 15)
   return container
 }
 
@@ -307,7 +307,7 @@ describe('ReportsPage', () => {
       totals }],
       stores: [{ connectionId: 'c1', storeName: 'Ravencia Trendyol' }], totals }
       const page = await open()
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+      await settleWhileBusy(client, 1, 30)
       expect(heroTiles(page, 'ads')).toEqual(['Sipariş Başına Reklam —', 'ROAS (kampanya) 4,92', 'Reklam Cirosu (Kampanya) ₺16.001'])
       // Older than 7 days: in the warning colour.
       expect(heroCard(page, 'ads').querySelectorAll('.reports-hero-row strong.is-warn')).toHaveLength(2)
@@ -512,7 +512,8 @@ describe('ReportsPage', () => {
       }
       opened.set(label, modal.cloneNode(true) as Element)
       // RrModal plays its closing motion (180 ms) before it goes.
-      await act(async () => { modal.querySelector<HTMLButtonElement>('header button[aria-label="Pencereyi Kapat"]')!.click(); await new Promise(resolve => setTimeout(resolve, 200)) })
+      await act(async () => { modal.querySelector<HTMLButtonElement>('header button[aria-label="Pencereyi Kapat"]')!.click() })
+      await settleWhileBusy(client, 1, 200)
       expect(document.querySelector('.reports-bridge-modal')).toBeNull()
     }
     const lines = (label: string) => [...opened.get(label)!.querySelectorAll('.reports-bridge-detail li')].map(line => `${line.querySelector('.reports-bridge-detail-name')?.firstChild?.textContent} ${line.querySelector('b')?.textContent}`)
@@ -530,7 +531,8 @@ describe('ReportsPage', () => {
     // The result opens the whole account.
     await act(async () => { page.querySelector<HTMLButtonElement>('.reports-bridge > li.is-end .reports-tip-trigger')!.click() })
     expect(document.querySelector('.reports-bridge-modal .reports-ledger')).not.toBeNull()
-    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise(resolve => setTimeout(resolve, 200)) })
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+    await settleWhileBusy(client, 1, 200)
     expect(document.querySelector('.reports-bridge-modal')).toBeNull()
   })
 
@@ -592,7 +594,7 @@ describe('ReportsPage', () => {
     const paths = () => map.querySelectorAll('.reports-map-regions path').length
     const loaded = async (done: (count: number) => boolean) => {
       for (let tries = 0; tries < 150 && !done(paths()); tries++)
-        await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+        await settleWhileBusy(client, 1, 20)
       expect(done(paths())).toBe(true)
     }
     await loaded(count => count === 82)
@@ -813,7 +815,7 @@ describe('ReportsPage', () => {
   ])('opens the %s breakdown on its tab', async (key, tab, heading) => {
     const page = await open(`?detail=${key}`)
     // The Stok tab asks for its own report first.
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(selectedTab(page)).toContain(tab)
     expect(body(page)).toContain(heading)
   })
@@ -900,7 +902,7 @@ describe('ReportsPage', () => {
     const preset = (label: string) => [...page.querySelectorAll<HTMLButtonElement>('[aria-label="Hazır dönemler"] button')].find(button => button.textContent === label)!
     expect(preset('Son 30 Gün').getAttribute('aria-pressed')).toBe('true')
     await act(async () => { preset('Bu Ay').click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     // 20 November in Istanbul: Son 30 Gün is 22 October – 20 November, Bu Ay 1–20 November.
     expect(requests.filter(path => path.startsWith('/reports/sales?'))).toEqual(['/reports/sales?dateFrom=2026-10-22&dateTo=2026-11-20', '/reports/sales?dateFrom=2026-11-01&dateTo=2026-11-20'])
     expect(preset('Bu Ay').getAttribute('aria-pressed')).toBe('true')
@@ -928,7 +930,7 @@ describe('ReportsPage', () => {
     const preset = (name: string) => [...page.querySelectorAll<HTMLButtonElement>('[aria-label="Hazır dönemler"] button')].find(button => button.textContent === name)!
     expect(requests.filter(path => path.startsWith('/reports/sales?'))).toEqual([`/reports/sales?dateFrom=${initial}`])
     await act(async () => { preset(label).click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(requests.filter(path => path.startsWith('/reports/sales?')).at(-1)).toBe(`/reports/sales?dateFrom=${range}`)
     expect([...page.querySelectorAll('[aria-label="Hazır dönemler"] button[aria-pressed="true"]')].map(button => button.textContent)).toEqual([label])
   })
@@ -943,7 +945,7 @@ describe('ReportsPage', () => {
     expect(requests.length).toBe(before)
     expect(day('1').getAttribute('aria-selected')).toBe('true')
     await act(async () => { day('2').click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     // The first and second day of the month the picker opened on.
     const [, from, to] = /dateFrom=([\d-]+)&dateTo=([\d-]+)/.exec(requests.at(-1) ?? '') ?? []
     expect(from?.slice(8)).toBe('01')
@@ -953,7 +955,7 @@ describe('ReportsPage', () => {
   it('opens the Stok tab from the stock risk row, the best sellers\' stock moved there from Operasyon', async () => {
     const page = await open()
     await act(async () => { [...page.querySelectorAll<HTMLButtonElement>('.reports-hero-card.is-todo .reports-hero-row')].find(button => button.textContent?.includes('Stok Riski'))!.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(selectedTab(page)).toContain('Stok')
     expect(selectedTab(page)).not.toContain('Operasyon')
     expect(body(page)).toContain('En Çok Satanların Stoğu')
@@ -963,7 +965,7 @@ describe('ReportsPage', () => {
 
   it('opens an old Operasyon Stok link on the Stok tab, and Operasyon has no Stok sub-tab', async () => {
     const page = await open('?view=ops&sub=stock')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(selectedTab(page)).toContain('Stok')
     expect(body(page)).toContain('En Çok Satanların Stoğu')
     const ops = await open('?view=ops')
@@ -973,7 +975,7 @@ describe('ReportsPage', () => {
 
   it('keeps the payouts Temizle grey until the card holds a typed or applied filter, and greys it again after a click', async () => {
     const page = await open('?view=payouts')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     const clear = () => Array.from(page.querySelectorAll<HTMLButtonElement>('.reports-payout-filters .rr-fbtns button')).find(button => button.textContent === 'Temizle')!
     expect(clear().disabled).toBe(true)
     await act(async () => { typeInto(page.querySelector<HTMLInputElement>('input[aria-label="Sipariş veya fatura numarasıyla ara"]')!, 'ABC') })
@@ -984,7 +986,7 @@ describe('ReportsPage', () => {
 
   it('opens the payouts tab: estimated figures, the regions, the upcoming and past payments and a payment\'s records', async () => {
     const page = await open('?view=payouts')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(selectedTab(page)).toContain('Hakediş')
     expect(requests).toContain('/reports/payouts?')
     const figures = texts(page, '.reports-kpis > div')
@@ -1024,15 +1026,15 @@ describe('ReportsPage', () => {
     expect(texts(page, '.reports-payout-row')).toHaveLength(4)
     // A marketplace card sets the platform filter: the server is asked for it, the other cards stay in view.
     await act(async () => { (page.querySelectorAll('.is-platforms .reports-payout-region')[1] as HTMLButtonElement).click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(requests).toContain('/reports/payouts?platforms=PAZARAMA')
     expect(page.querySelectorAll('.is-platforms .reports-payout-region')).toHaveLength(2)
     // The picked card again clears the platform filter (there is no Tümü button).
     await act(async () => { (page.querySelectorAll('.is-platforms .reports-payout-region')[1] as HTMLButtonElement).click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     // A payment opens its records.
     await act(async () => { (page.querySelector('.reports-payout-row') as HTMLButtonElement).click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(requests).toContain('/reports/payouts/lines?connectionId=store-1&day=2026-11-05&region=TR_GULF&kind=PAYOUT_DAY&limit=100')
     expect(page.querySelector('.reports-payout-lines')?.textContent).toContain('10234')
     // A record names its product: an order of two products has a sale for each.
@@ -1047,20 +1049,20 @@ describe('ReportsPage', () => {
 
   it('adds the marketplaces\' cards up: each click toggles one, the Pazaryeri filter follows and Temizle clears them', async () => {
     const page = await open('?view=payouts')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     const card = (name: string) => [...page.querySelectorAll<HTMLButtonElement>('.reports-payout-regions.is-platforms .reports-payout-region')].find(button => button.textContent?.includes(name))!
     const field = () => [...page.querySelectorAll('.reports-payout-filters .rr-fld')].find(item => item.querySelector('small')?.textContent === 'Pazaryeri')?.querySelector('.rr-trigger')?.textContent
     await act(async () => { card('Trendyol').click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     await act(async () => { card('Pazarama').click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(card('Trendyol').getAttribute('aria-pressed')).toBe('true')
     expect(card('Pazarama').getAttribute('aria-pressed')).toBe('true')
     expect(requests.at(-1)).toMatch(/^\/reports\/payouts\?.*TRENDYOL.*PAZARAMA/u)
     expect(field()).toBe('Trendyol, Pazarama')
     // A second click takes one out; the other stays.
     await act(async () => { card('Trendyol').click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(card('Trendyol').getAttribute('aria-pressed')).toBe('false')
     expect(card('Pazarama').getAttribute('aria-pressed')).toBe('true')
     expect(field()).toBe('Pazarama')
@@ -1073,14 +1075,14 @@ describe('ReportsPage', () => {
     }
     const clear = [...page.querySelectorAll<HTMLButtonElement>('.reports-payout-filters .rr-fbtns button')].find(button => button.textContent === 'Temizle')!
     await act(async () => { clear.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(card('Pazarama').getAttribute('aria-pressed')).toBe('false')
     expect(field()).toBe('Tümü')
   })
 
   it('follows the page\'s Platform filter on the payouts tab while it is open', async () => {
     const page = await open('?view=payouts')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(requests).toContain('/reports/payouts?')
     await act(async () => { page.querySelector<HTMLButtonElement>('.reports-period-platforms .pf-trigger')!.click() })
     // Every platform starts ticked: Tümünü Kaldır clears the ticks, then Trendyol alone is picked.
@@ -1088,27 +1090,27 @@ describe('ReportsPage', () => {
     await act(async () => { clearAll.click() })
     const trendyol = [...document.querySelectorAll<HTMLLabelElement>('.pf-pop .rr-opt')].find(option => option.textContent?.startsWith('Trendyol'))!
     await act(async () => { trendyol.querySelector('input')!.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(requests).toContain('/reports/payouts?platforms=TRENDYOL')
   })
 
   it('narrows the payments by the filters kept in the address and says so when none is left', async () => {
     const page = await open('?view=payouts&hs=OVERDUE')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(texts(page, '.reports-payout-row')).toHaveLength(1)
     expect(texts(page, '.reports-payout-day > header')[0]).toContain('Vadesi Geçmiş, Ödeme Bekleyen')
     // The figures follow the platforms and the region only.
     expect(texts(page, '.reports-kpis > div')[0]).toContain('Toplam Güncel Bakiye₺1.180')
     act(() => root?.unmount())
     const empty = await open('?view=payouts&hmin=100000')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(empty.querySelector('.rv-empty-state')?.textContent).toContain('Bu filtrelerle ödeme yok.')
     await act(async () => { (empty.querySelector('.rv-empty-state button') as HTMLButtonElement).click() })
     expect(texts(empty, '.reports-payout-row')).toHaveLength(4)
     act(() => root?.unmount())
     // The explanations follow the picked marketplace: Hepsiburada's payout day, no Trendyol balance claim.
     const hepsiburada = await open('?view=payouts&hp=HEPSIBURADA')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     const tips = texts(hepsiburada, '.reports-kpis > div')
     expect(tips[2]).toContain('Hepsiburada her salı öder')
     expect(tips[2]).not.toContain('Trendyol Türkiye-Körfez')
@@ -1119,7 +1121,7 @@ describe('ReportsPage', () => {
   it('opens the stock tab with its capital, value, breakdowns and dead stock, asking for the picked platforms', async () => {
     const page = await open('?view=stock')
     // The stock report is asked for once the tabs are shown.
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+    await settleWhileBusy(client, 1, 15)
     expect(selectedTab(page)).toContain('Stok')
     expect(requests.some(path => /^\/reports\/stock\?dateFrom=\d{4}-\d{2}-\d{2}&dateTo=\d{4}-\d{2}-\d{2}$/.test(path))).toBe(true)
     const figures = texts(page, '.reports-kpis > div')
@@ -1156,7 +1158,7 @@ describe('ReportsPage', () => {
     inventory.summary = { ...saved, units: 0 }
     try {
       const page = await open('?view=stock')
-      await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) })
+      await settleWhileBusy(client, 1, 15)
       expect(body(page)).toContain('Ana depoda stoğu olan ürün yok.')
     } finally { inventory.summary = saved }
   })

@@ -32,6 +32,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { OrdersPage } from './OrdersPage'
 import { invoiceInfoUploadHint } from './orders-page/OrderInvoiceModals'
+import { until } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -63,7 +64,7 @@ describe('OrdersPage cancelled order invoice menu', () => {
   it('shows the menu and offers no invoice write on a cancelled order', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
-    for (let index = 0; index < 20 && !container.textContent?.includes('10000000003'); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await until(() => container.textContent?.includes('10000000003'), 'the expected content')
 
     const pending = await openInvoiceMenu('10000000001')
     expect(pending['Fatura Oluştur'].disabled).toBe(true)
@@ -85,7 +86,7 @@ describe('OrdersPage cancelled order invoice menu', () => {
   it('gives the phone detail sheet the reading items and no upload hint', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
-    for (let index = 0; index < 20 && !container.textContent?.includes('10000000003'); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await until(() => container.textContent?.includes('10000000003'), 'the expected content')
     const row = [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')].find(candidate => candidate.textContent?.includes('10000000002'))!
     await act(async () => { row.querySelector<HTMLButtonElement>('.rr-detail-open')!.click() })
     const sheet = document.querySelector<HTMLElement>('.rr-sheet')!

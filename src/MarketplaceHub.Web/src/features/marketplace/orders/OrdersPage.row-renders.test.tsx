@@ -35,6 +35,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { OrdersPage } from './OrdersPage'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -49,7 +50,7 @@ beforeEach(() => {
 })
 afterEach(() => { act(() => root.unmount()); container.remove(); document.body.innerHTML = '' })
 
-async function settle(rounds = 12) { for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) }) }
+async function settle(rounds = 12) { await settleWhileBusy(client, rounds, 20) }
 async function openPage() {
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
   await settle()

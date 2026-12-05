@@ -44,6 +44,7 @@ function payoutAnswer(next: { day: string; amount: number; platformCode: string 
 
 import { DashboardPage, knownCount, matrixJobsLink } from './DashboardPage'
 import { pendingOrdersQuery } from '../../shared/order-navigation-count'
+import { settleWhileBusy } from '../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -53,7 +54,7 @@ async function render() {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>) })
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+  await settleWhileBusy(client, 1, 30)
 }
 
 const card = (label: string) => Array.from(container.querySelectorAll('.rr-opcard')).find(item => item.querySelector('small')?.textContent === label)?.querySelector('strong')?.textContent
@@ -193,7 +194,8 @@ describe('DashboardPage', () => {
   it('shows the menu badge\'s Bekleyen answer, not the dashboard snapshot, and follows it when it changes', async () => {
     await render()
     expect(pendingCard().querySelector('strong')?.textContent).toBe('4Paket | 35 Adet Ürün')
-    await act(async () => { client.setQueryData(pendingOrdersQuery.queryKey, { new: 13, processing: 0, pending: 13, pendingByConnection: { ty: 13 }, pendingUnitsByConnection: { ty: 17 } }); await new Promise(resolve => setTimeout(resolve, 30)) })
+    await act(async () => { client.setQueryData(pendingOrdersQuery.queryKey, { new: 13, processing: 0, pending: 13, pendingByConnection: { ty: 13 }, pendingUnitsByConnection: { ty: 17 } }) })
+    await settleWhileBusy(client, 1, 30)
     expect(pendingCard().querySelector('strong')?.textContent).toBe('13Paket | 17 Adet Ürün')
     expect(Array.from(pendingCard().querySelectorAll('.rr-bd-r')).map(row => row.textContent)).toEqual(['Trendyol13 paket · 17 adet'])
   })

@@ -31,6 +31,9 @@ vi.mock('./product-group-image', async importOriginal => {
 
 import { productGroupImage } from './product-group-image'
 import { ProductsPage } from './ProductsPage'
+import { settleWhileBusy } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
@@ -44,7 +47,7 @@ afterEach(() => {
   act(() => root?.unmount())
   container.remove()
 })
-const settle = async (rounds = 5) => { for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) }) }
+const settle = async (rounds = 5) => { await settleWhileBusy(busyClient, rounds, 5) }
 const rowsDrawn = () => vi.mocked(productGroupImage).mock.calls.length
 function type(input: HTMLInputElement, value: string) {
   act(() => {
@@ -56,7 +59,7 @@ function type(input: HTMLInputElement, value: string) {
 async function renderPage() {
   root = createRoot(container)
   await act(async () => {
-    root.render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/products']}><ProductsPage /></MemoryRouter></QueryClientProvider>)
+    root.render(<QueryClientProvider client={(busyClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }))}><MemoryRouter initialEntries={['/products']}><ProductsPage /></MemoryRouter></QueryClientProvider>)
   })
   for (let index = 0; index < 60 && container.querySelectorAll('[aria-label$=": stoğu düzenle"]').length < 20; index++) await settle(1)
   await settle(10)

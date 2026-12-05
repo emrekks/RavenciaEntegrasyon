@@ -37,14 +37,18 @@ vi.mock('../../shared/api', () => ({
 }))
 
 import { InvoiceWorkspacePreviewModal } from './InvoiceWorkspacePreviewModal'
+import { settleWhileBusy } from '../../test/render'
+
+let busyClient: QueryClient | null = null
 
 let container: HTMLDivElement
 let root: Root
 let closed = 0
 
-async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) }) }
+async function settle() { await settleWhileBusy(busyClient, 1, 20) }
 async function open(orderIds: string[]) {
   const client = new QueryClient()
+  busyClient = client
   client.setQueryData(['me'], { id: 'user-1', email: 'u@example.invalid', displayName: 'U', role: 'OWNER', state: 'ACTIVE', tenantId: 'tenant-1' })
   const targets = orderIds.map(orderId => ({ orderId, packageId: `pkg-${orderId}`, providerConnectionId: 'provider-1' }))
   await act(async () => { root.render(<QueryClientProvider client={client}><InvoiceWorkspacePreviewModal targets={targets} onClose={() => { closed++ }} onComplete={() => {}} onNotice={() => {}} /></QueryClientProvider>) })

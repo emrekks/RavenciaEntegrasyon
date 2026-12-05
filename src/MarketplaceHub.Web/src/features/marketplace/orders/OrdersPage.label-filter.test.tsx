@@ -24,6 +24,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { OrdersPage } from './OrdersPage'
+import { settleWhileBusy } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -45,7 +46,7 @@ describe('OrdersPage label filter', () => {
   it('asks the server for one filtered page when opened with the filter', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders?label=NOT_PRINTED']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
-    for (let index = 0; index < 10; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await settleWhileBusy(client, 10, 10)
     const lists = requested.filter(path => path.startsWith('/orders?'))
     expect(lists).toHaveLength(1)
     const params = new URLSearchParams(lists[0].split('?')[1])
