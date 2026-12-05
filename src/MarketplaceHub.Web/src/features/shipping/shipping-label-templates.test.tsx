@@ -207,7 +207,8 @@ describe('useShippingLabelTemplates', () => {
     let lateRead: Promise<unknown> = Promise.resolve()
     act(() => { lateRead = client.refetchQueries({ queryKey: ['shipping-label-templates'] }) })
     await act(async () => { await hook.saveTemplate(template('t2', 'Mağaza', 'Ravencia')) })
-    await act(async () => { await lateRead; await new Promise(resolve => setTimeout(resolve, 60)) })
+    await act(async () => { await lateRead })
+    await settleWhileBusy(client, 1, 60)
     await settle()
 
     expect(server.version).toBe(2)

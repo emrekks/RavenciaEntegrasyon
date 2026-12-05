@@ -60,7 +60,7 @@ async function until(test: () => boolean, timeoutMs = 3000) {
   const started = Date.now()
   while (!test()) {
     if (Date.now() - started > timeoutMs) throw new Error('Timed out waiting for the products list.')
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 5)) })
+    await settleWhileBusy(client, 1, 5)
   }
 }
 const settle = () => settleWhileBusy(client, 6, 10)

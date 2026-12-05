@@ -38,10 +38,13 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { FullStockReconcilePanel } from './FullStockReconcilePanel'
+import { settleWhileBusy, until } from '../../../test/render'
+
+let busyClient: QueryClient | null = null
 
 // The window's dialogs load on demand: wait until the opened one is drawn (an RrModal besides the window).
 async function dialogLoaded() {
-  for (let attempt = 0; attempt < 100 && document.querySelectorAll('.rr-modal').length < 2; attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+  await until(() => !(document.querySelectorAll('.rr-modal').length < 2), 'the expected content')
 }
 
 describe('full stock reconcile text', () => {
@@ -94,22 +97,23 @@ describe('FullStockReconcilePanel incomplete run', () => {
   it('shows Eksik Bitti and sends the missing offers', async () => {
     state.run = { id: 'r1', connectionId: 'c1', status: 'INCOMPLETE', trigger: 'MANUAL', planned: 3169, zero: 0, neverSent: 0, units: 3169, processed: 3169, sent: 2669, applied: 2669, rejected: 0, unknown: 0, skipped: 0, remainingMinutes: 0, pauseReason: null, createdAt: '2030-01-01T00:00:00Z', completedAt: '2030-01-01T01:00:00Z', priceMode: 'STOCK', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 500, recoveryRunId: null }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     client.setQueryData(queryKeys.me(), { role: 'OWNER' })
     root = createRoot(container)
     await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" onClose={() => undefined} /></QueryClientProvider>) })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(document.body.textContent).toContain('Eksik Bitti')
     expect(document.body.textContent).toContain('500 teklif başarıyla gönderilemedi')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Eksikleri Gönder')!.click() })
     await dialogLoaded()
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     // The summary comes first; nothing is sent until its confirm button.
     expect(state.calls.some(call => call.path.endsWith('/send-missing'))).toBe(false)
     expect(document.body.textContent).toContain('Bu çalışma yalnız stok gönderir.')
     expect(document.body.textContent).toContain('500 teklif daha önce reddedildi, yeniden gönderilecek')
     expect(document.body.textContent).toContain('HEPSIBURADA_INVENTORY_UPLOAD_REFUSED')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Gönder: 500 teklif, 120 tanesi 0 stok')!.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/send-missing')).toHaveLength(1)
   })
 })
@@ -135,10 +139,11 @@ describe('FullStockReconcilePanel', () => {
 
   async function render() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     client.setQueryData(queryKeys.me(), { role: 'OWNER' })
     root = createRoot(container)
     await act(async () => { root.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" onClose={() => undefined} /></QueryClientProvider>) })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
   }
 
   it('shows the server summary before anything is sent and starts once with one key', async () => {
@@ -147,7 +152,7 @@ describe('FullStockReconcilePanel', () => {
     const startButton = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Şimdi Çalıştır')!
     await act(async () => { startButton.click() })
     await dialogLoaded()
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(state.calls.map(call => call.path)).not.toContain('/connections/full-stock-reconcile/runs')
     const text = document.body.textContent ?? ''
     expect(text).toContain(preview.warning)
@@ -159,7 +164,7 @@ describe('FullStockReconcilePanel', () => {
     expect(text).toContain('12 teklifin fiyatı panel fiyatına çıkacak, 155 teklifin fiyatı panel fiyatına inecek, 3 teklifin fiyatı ilk kez gönderilecek.')
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Gönder: 3.140 teklif, 1.949 tanesi 0 stok, 167 fiyat değişiyor')!
     await act(async () => { confirm.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     const starts = state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs')
     expect(starts).toHaveLength(1)
     expect(starts[0].key).toMatch(/\S/)
@@ -198,13 +203,13 @@ describe('FullStockReconcilePanel', () => {
     expect(document.body.textContent).toContain('Kalan 2.140 teklifin panel stoğu ve geçerli fiyatı gönderilecek')
     // Until the server's summary is in, the window's Devam Et cannot be pressed.
     expect([...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!.disabled).toBe(true)
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     // Devam Et shows the server's summary of what is left, prices included.
     expect(document.body.textContent).toContain('Gönder: 2.140 teklif, 900 tanesi 0 stok, 40 fiyat değişiyor')
     expect(state.calls.some(call => call.path === '/connections/full-stock-reconcile/runs/r1/resume-preview')).toBe(true)
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!
     await act(async () => { confirm.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(state.calls.filter(call => call.path.endsWith('/resume'))).toHaveLength(1)
   })
 
@@ -214,7 +219,7 @@ describe('FullStockReconcilePanel', () => {
     state.run = { id: 'r1', connectionId: 'c1', status: 'PAUSED', trigger: 'MANUAL', planned: 3140, zero: 1949, neverSent: 3060, units: 3140, processed: 1000, sent: 1000, applied: 990, rejected: 4, unknown: 6, skipped: 0, remainingMinutes: 75, pauseReason: null, createdAt: '2026-11-30T12:00:00Z', completedAt: null, priceMode: 'STOCK_PRICE', priceHeld: 0, priceHeldReason: null, paceHalved: false, missing: 0, recoveryRunId: null }
     await render()
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Devam Et')!.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!
     expect(confirm.disabled).toBe(true)
     await act(async () => { confirm.click() })
@@ -230,7 +235,7 @@ describe('FullStockReconcilePanel', () => {
     expect(document.body.textContent).toContain('1.000 teklif gönderildi; 2.140 teklif gönderilmeden kalır')
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Çalışmayı Bitir')!
     await act(async () => { confirm.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/end')).toHaveLength(1)
   })
 })
@@ -249,11 +254,12 @@ describe('full stock nightly way', () => {
 
   async function render() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
     client.setQueryData(queryKeys.me(), { role: 'OWNER' })
     const created = createRoot(container)
     root = created
     await act(async () => { created.render(<QueryClientProvider client={client}><FullStockReconcilePanel connectionId="c1" onClose={() => undefined} /></QueryClientProvider>) })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
   }
 
   async function pick(label: string, option: string) {
@@ -295,7 +301,7 @@ describe('full stock nightly way', () => {
     expect(text).not.toContain('Önce pazaryeri okunur')
     expect(text).toContain('Kapanmadı: pazaryeri gönderileni göstermiyor')
     // The offers the night left open, listed for the problem record (phase A4).
-    for (let attempt = 0; attempt < 50 && !document.body.textContent?.includes('KZK-01-M'); attempt++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await until(() => document.body.textContent?.includes('KZK-01-M'), 'the expected content')
     expect(document.body.textContent).toContain('Kapanmayan Teklifler (1)')
     // The lines the proof could not judge are apart, closed by default.
     expect(document.querySelector('details.fsr-excluded summary')?.textContent).toBe('Kanıtlanamayan Teklifler (1)')
@@ -307,7 +313,7 @@ describe('full stock nightly way', () => {
     expect(state.calls.some(call => call.path.endsWith('/schedule'))).toBe(false)
     expect(document.body.textContent).toContain('Geçiş Ölçütü Karşılanmadı')
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Yine de Yalnız Farkı Gönder')!.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(JSON.parse(state.calls.find(call => call.path.endsWith('/schedule'))!.body!)).toMatchObject({ mode: 'DIFF' })
   })
 
@@ -320,7 +326,7 @@ describe('full stock nightly way', () => {
     expect(document.body.textContent).not.toContain('Kalan 0 teklif')
     expect(state.calls.some(call => call.path.endsWith('/resume-preview'))).toBe(false)
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent === 'Devam Et')!.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(state.calls.filter(call => call.path === '/connections/full-stock-reconcile/runs/r1/resume')).toHaveLength(1)
   })
 
@@ -328,11 +334,11 @@ describe('full stock nightly way', () => {
     await render()
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Şimdi Çalıştır')!.click() })
     await dialogLoaded()
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     await pick('Yöntem', 'Gölge (yalnız ölç)')
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent?.startsWith('Gölge Çalıştır'))!
     await act(async () => { confirm.click() })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    await settleWhileBusy(busyClient, 1, 20)
     expect(JSON.parse(state.calls.find(call => call.path === '/connections/full-stock-reconcile/runs')!.body!)).toEqual({ connectionIds: ['c1'], mode: 'SHADOW' })
   })
 })

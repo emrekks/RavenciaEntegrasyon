@@ -2,7 +2,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
-import { settleUntilQuiet } from '../../../test/render'
+import { settleUntilQuiet, settleWhileBusy } from '../../../test/render'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // A store-specific price changed in "Pazaryerlerine Özel Fiyat" is an unsaved change of the editor.
@@ -75,7 +75,7 @@ afterEach(() => {
 // W3: a short fixed wait for an intermediate state; otherwise until the editor and its requests are quiet.
 async function settle(rounds?: number) {
   if (rounds === undefined) return settleUntilQuiet(() => fixture.state.requests)
-  for (let index = 0; index < rounds; index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+  await settleWhileBusy(client, rounds, 10)
 }
 
 function setValue(input: HTMLInputElement, value: string) {

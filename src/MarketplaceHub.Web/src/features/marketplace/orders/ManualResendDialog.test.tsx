@@ -27,6 +27,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { MANUAL_RESEND_NOTE, ManualResendDialog } from './ManualResendDialog'
 import { normalizeManualResendNumber } from './manual-resends'
+import { until as untilShared } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -44,8 +45,8 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-async function settle(until: () => boolean) {
-  for (let index = 0; index < 30 && !until(); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+async function settle(ready: () => boolean) {
+  await untilShared(ready, 'the dialog state')
 }
 
 async function open(role: string, legacy = 0, onClearLegacy = vi.fn(async () => undefined)) {

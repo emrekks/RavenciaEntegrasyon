@@ -29,6 +29,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { OrdersPage } from './OrdersPage'
+import { until } from '../../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -51,7 +52,7 @@ describe('OrdersPage hand-added re-shipment', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     client.setQueryData(queryKeys.me(), { role: 'OWNER' })
     await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/orders?status=RESENT']}><OrdersPage /></MemoryRouter></QueryClientProvider>) })
-    for (let index = 0; index < 20 && !container.textContent?.includes('1000000202'); index++) await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)) })
+    await until(() => container.textContent?.includes('1000000202'), 'the expected content')
     const rows = [...container.querySelectorAll<HTMLTableRowElement>('tbody tr')]
     const waiting = rows.find(row => row.textContent?.includes('1000000201'))!
     const shipped = rows.find(row => row.textContent?.includes('1000000202'))!

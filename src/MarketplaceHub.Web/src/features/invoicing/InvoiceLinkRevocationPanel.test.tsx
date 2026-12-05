@@ -13,6 +13,9 @@ vi.mock('../../shared/api', () => ({
 }))
 
 import { InvoiceLinkRevocationPanel } from './InvoiceLinkRevocationPanel'
+import { settleWhileBusy } from '../../test/render'
+
+let busyClient: QueryClient | null = null
 
 const trendyol: InvoiceLinkRevocation = { deliveryStateId: 'state-ty', packageId: 'pkg-1', platformCode: 'TRENDYOL', platformName: 'Trendyol', packageNumber: '4050000001', status: 'REVOCATION_REQUIRED', errorCode: null, mode: 'AUTOMATIC', instructions: 'Trendyol fatura linkini silme servisi sunuyor.', canAct: true, blockedReason: null, updatedAt: '2026-10-20T10:00:00Z' }
 const hepsiburada: InvoiceLinkRevocation = { ...trendyol, deliveryStateId: 'state-hb', platformCode: 'HEPSIBURADA', platformName: 'Hepsiburada', packageNumber: 'HB-1', mode: 'VERIFY_ONLY', instructions: 'Hepsiburada Satıcı Paneli’nde faturayı kaldırın.' }
@@ -29,10 +32,11 @@ function button(label: string) {
   if (!found) throw new Error(`Could not find button “${label}”`)
   return found
 }
-async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) }) }
+async function settle() { await settleWhileBusy(busyClient, 1, 15) }
 
 async function render(items: InvoiceLinkRevocation[], role = 'ADMINISTRATOR') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  busyClient = client
   lastClient = client
   client.setQueryData(['me'], { id: 'user-1', email: 'u@example.invalid', displayName: 'U', role, state: 'ACTIVE', tenantId: 'tenant-1' })
   await act(async () => {
