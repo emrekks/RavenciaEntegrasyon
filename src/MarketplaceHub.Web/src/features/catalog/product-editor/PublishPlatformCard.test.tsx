@@ -1,7 +1,7 @@
 import { testConnection } from '../../../test/connection'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, type Query } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -22,6 +22,8 @@ vi.mock('../../../shared/api', async importOriginal => {
 })
 
 import { PublishPlatformCard } from './ProductEditorPages'
+import { queryKeys } from '../../../shared/api/query-keys'
+import { busyExcept, settleWhileBusy, until } from '../../../test/render'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -39,10 +41,23 @@ async function render(props: { onSelect?: () => void; variantLinks?: { linked: n
   })
 }
 
+// The reads the fixture holds until the test answers them (a card's status, the mapping check that the readiness reads
+// wait on) do not count as busy: the settle waits for everything else.
+function held(query: Query) {
+  const paths = [...apiState.pending.keys()]
+  const [root, productId] = query.queryKey
+  if (root === queryKeys.publicationStatus.root) return paths.some(path => path.startsWith(`/products/${String(productId)}/publication-status/`))
+  return root === queryKeys.publicationAttributeReadiness.root && paths.some(path => path.startsWith('/mappings/categories/'))
+}
+// A refresh (a mutation) is itself held when its POST hangs, and otherwise waits for the status read it starts.
+const settle = () => settleWhileBusy(busyExcept(client, { queries: [{ predicate: held }], mutations: [{ predicate: () => apiState.pending.size > 0 }] }), 0)
+
 async function answer(productId: string, status: Record<string, unknown>) {
-  const key = [...apiState.pending.keys()].find(path => path.startsWith(`/products/${productId}/publication-status/`))
-  expect(key, `no pending status request for ${productId}`).toBeDefined()
-  await act(async () => { apiState.pending.get(key!)!(status); apiState.pending.delete(key!); await new Promise(resolve => setTimeout(resolve, 10)) })
+  const pendingKey = () => [...apiState.pending.keys()].find(path => path.startsWith(`/products/${productId}/publication-status/`))
+  await until(pendingKey, `a pending status request for ${productId}`)
+  const key = pendingKey()!
+  await act(async () => { apiState.pending.get(key)!(status); apiState.pending.delete(key) })
+  await settle()
 }
 
 const article = () => container.querySelector('article.publish-platform-card')!
@@ -106,7 +121,8 @@ describe('PublishPlatformCard first frames', () => {
     expect(article().classList.contains('is-settling')).toBe(true)
     expect(subtitle()).toBe('Yayın durumu yükleniyor')
     const mappingKey = [...apiState.pending.keys()].find(path => path.startsWith('/mappings/categories/c1'))!
-    await act(async () => { apiState.pending.get(mappingKey)!(null); apiState.pending.delete(mappingKey); await new Promise(resolve => setTimeout(resolve, 10)) })
+    await act(async () => { apiState.pending.get(mappingKey)!(null); apiState.pending.delete(mappingKey) })
+    await settle()
     expect(article().classList.contains('is-settling')).toBe(false)
     expect(subtitle()).toBe('Zorunlu eksikler giderilmeden seçilemez')
     expect(steps()).toEqual(['fail', 'idle', 'idle', 'idle'])
@@ -220,7 +236,8 @@ describe('PublishPlatformCard status steps', () => {
     expect(head.querySelector('button')).toBeNull()
     expect(refresh.getAttribute('aria-label')).toBe('Trendyol yayın durumunu yenile')
     expect(refresh.title).toBe('Platformdaki mevcut durumu yeniden sorgula')
-    await act(async () => { refresh.click(); await new Promise(resolve => setTimeout(resolve, 10)) })
+    await act(async () => { refresh.click() })
+    await settle()
     expect(apiState.calls).toContain('/products/p1/publication-status/c1/refresh')
     expect(onSelect).not.toHaveBeenCalled()
   })
@@ -232,7 +249,8 @@ describe('PublishPlatformCard status steps', () => {
     await render({ productChecks: ok, onFeedback })
     await answer('p1', { actualStatus: 'APPROVAL_PENDING', profileId: 'pr1', lastJobId: 'j1', lastJobStatus: 'SUCCEEDED' })
     const refresh = container.querySelector<HTMLButtonElement>('button.publish-platform-card-refresh')!
-    await act(async () => { refresh.click(); await new Promise(resolve => setTimeout(resolve, 10)) })
+    await act(async () => { refresh.click() })
+    await settle()
     // The start and the end each read the card's status again before they speak.
     for (let round = 0; round < 4 && [...apiState.pending.keys()].some(path => path.startsWith('/products/p1/publication-status/')); round++)
       await answer('p1', { actualStatus: 'APPROVAL_PENDING', profileId: 'pr1', lastJobId: 'j1', lastJobStatus: 'SUCCEEDED' })
@@ -243,7 +261,9 @@ describe('PublishPlatformCard status steps', () => {
     apiState.jobs.set('/jobs/j1', { job: { id: 'j1', jobType: 'PRODUCT_CREATE', status: 'DEAD', progressCurrent: 0, progressTotal: null, progressPercent: null, progressLabel: null, lastErrorCode: 'X', lastErrorSummary: 'Web Color değeri eşlenmemiş.' } })
     await render({ productChecks: ok })
     await answer('p1', { actualStatus: 'UNKNOWN', lastJobId: 'j1', lastJobStatus: 'DEAD' })
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    // The failed job's detail is read after the status.
+    await until(() => apiState.calls.includes('/jobs/j1'), 'the failed job read')
+    await settle()
     expect(steps()).toEqual(['done', 'fail', 'idle', 'idle'])
     expect(popover().querySelector('.publish-issue-lead span.is-danger')?.textContent).toContain('Web Color değeri eşlenmemiş.')
     expect(fact().querySelector('small')).toBeNull()

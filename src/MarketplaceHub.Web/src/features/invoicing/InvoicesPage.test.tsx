@@ -78,6 +78,7 @@ vi.mock('../../shared/notifications', async importOriginal => ({ ...(await impor
 
 import { InvoicesPage } from './pages'
 import { PhoneDock, taskBarButtons } from '../../test/phone-dock'
+import { busyExcept, settleWhileBusy, until } from '../../test/render'
 
 let container: HTMLDivElement
 let root: Root
@@ -88,7 +89,9 @@ function button(label: string) {
   if (!found) throw new Error(`Could not find button containing “${label}”`)
   return found
 }
-async function settle() { await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)) }) }
+// Requests a test leaves unanswered on purpose (a held delivery): the settle waits for everything else.
+let held: Parameters<typeof busyExcept>[1] = {}
+async function settle() { await settleWhileBusy(busyExcept(client, held), 1, 15) }
 
 beforeEach(async () => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -105,6 +108,7 @@ beforeEach(async () => {
   apiState.totalPages = 1
   apiState.pageDelayMs = 0
   apiState.holdDelivery = null
+  held = {}
   apiState.retryRequests = []
   container = document.createElement('div')
   document.body.append(container)
@@ -343,7 +347,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     const dialog = document.querySelector<HTMLElement>('.rr-modal.rr-img[role="dialog"]')
     expect(dialog?.getAttribute('aria-label')).toBe('Ravencia test ürün')
     expect(dialog?.querySelector('img')?.getAttribute('alt')).toBe('Ravencia test ürün')
-    await act(async () => { dialog?.querySelector<HTMLButtonElement>('button[aria-label="Pencereyi Kapat"]')?.click(); await new Promise(resolve => setTimeout(resolve, 200)) })
+    await act(async () => { dialog?.querySelector<HTMLButtonElement>('button[aria-label="Pencereyi Kapat"]')?.click() })
+    await until(() => !document.querySelector('.rr-modal.rr-img'), 'the image preview to close')
     expect(document.querySelector('.rr-modal.rr-img')).toBeNull()
   })
 
@@ -544,12 +549,16 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
     }
     const first = await openMenu('SH-1002')
+    // The delivery stays unanswered until release(): wait for it to be sent, then for everything else.
+    held = { mutations: [{ status: 'pending' }] }
     act(() => first.find(item => item.textContent?.includes('Manuel Faturayı Pazaryerine Gönder'))!.click())
+    await until(() => apiState.deliveryKeys.length > 0, 'the held delivery request')
     await settle()
     expect(apiState.deliveryKeys).toHaveLength(1)
     const send = (await openMenu('SH-1001')).filter(item => /Pazaryerine Gönder|Kuyruğa Alınıyor/u.test(item.textContent ?? ''))
     expect(send.map(item => item.textContent)).toEqual(['Manuel Faturayı Pazaryerine Gönder'])
     expect(send[0].title).not.toBe('Fatura iletimi zaten sırada.')
+    held = {}
     await act(async () => { release() })
     await settle()
   })
@@ -568,13 +577,19 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
         await settle()
         return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Tekrar Gönder'))!
       }
-      act(() => { void resendItem().then(item => item.click()) })
-      await settle()
-      await settle()
+      // One wait at a time: the menu opened inside a running act() overlapped the next settle (React warns of overlapping
+      // act calls) and left the later tests' pages empty under load.
+      const first = await resendItem()
+      act(() => first.click())
+      await until(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).some(item => item.textContent?.trim() === 'Tekrar Gönder'), 'the resend confirmation')
+      // The resend stays unanswered until release(): wait for it to be sent, then for everything else.
+      held = { mutations: [{ status: 'pending' }] }
       act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(item => item.textContent?.trim() === 'Tekrar Gönder')!.click())
+      await until(() => apiState.retryRequests.length > 0, 'the held resend request')
       await settle()
       expect(apiState.retryRequests).toHaveLength(1)
       expect((await resendItem()).disabled).toBe(true)
+      held = {}
       await act(async () => { release() })
       await settle()
     } finally {
@@ -663,7 +678,9 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     await settle()
     apiState.pageDelayMs = 60
     act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Sonraki"]')!.click())
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)) })
+    // The pager turns to 2 once that page's rows are in (a render after the read ends), then nothing else is read.
+    await until(() => container.querySelector('.rr-pager [aria-current="page"]')?.textContent?.includes('2'), 'the pager on page 2')
+    await settle()
 
     expect(pageOf(apiState.pageRequests.at(-1)!)).toBe(2)
     expect(apiState.pageRequests.filter(path => pageOf(path) === 1).length).toBe(2)
@@ -679,7 +696,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     expect(pageOf(apiState.pageRequests.at(-1)!)).toBe(2)
     apiState.pageDelayMs = 60
     act(() => button('Tümü').click())
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 150)) })
+    await until(() => apiState.pageRequests.some(path => path.includes('tab=ALL')), 'the Tümü tab request')
+    await settle()
 
     expect(apiState.pageRequests.at(-1)).toContain('tab=ALL')
     expect(pageOf(apiState.pageRequests.at(-1)!)).toBe(1)
@@ -701,6 +719,8 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
     }
+    // The one fixed wait left: it proves a search typed-ahead read does NOT come, so there is nothing to wait for; it
+    // gives a debounced read (if one came back) longer than any debounce the list uses.
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)) })
     await settle()
     expect(apiState.pageRequests.slice(before).some(path => path.includes('search='))).toBe(false)
