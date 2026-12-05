@@ -1,4 +1,4 @@
-// Entegrasyonlar › Veri Eşitleme › "Stok ve Fiyat Kontrolü (Gecelik)" window, the nightly way (plan of 2 Dec 2026, §6.1, A3):
+// Entegrasyonlar › Veri Eşitleme › "Stok ve Fiyat Kontrolü" window, the nightly way (plan of 2 Dec 2026, §6.1, A3):
 // a SHADOW or DIFF run's read and proof figures, the last such run, and A3's gate with its warning before DIFF. Loaded on
 // demand by FullStockReconcilePanel (only a connection that uses or considers the nightly way draws these). Figures, not
 // paragraphs (owner, 5 Dec 2026): what a figure means is in its label or title.
@@ -7,7 +7,7 @@ import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
-import { fullStockTitle, gateStatus, hourlyFigures, nightlyFigures, type FullStockGate, type FullStockRun } from './full-stock-reconcile'
+import { fullStockRunTitle, gateStatus, hourlyFigures, nightlyFigures, type FullStockGate, type FullStockRun } from './full-stock-reconcile'
 
 // A SHADOW or DIFF run's read and proof: the figures, why it fell back to the full send, the proof's outcomes by reason and
 // the offers it left open.
@@ -43,7 +43,7 @@ export function GateNote({ gate, platformCode }: { gate: FullStockGate; platform
 
 // A3: going to DIFF before the shadow nights meet the gate asks once more; the owner may still go on.
 export function GateWarning({ gate, busy, onCancel, onConfirm }: { gate: FullStockGate; busy: boolean; onCancel: () => void; onConfirm: () => void }) {
-  return <RrModal crumb={fullStockTitle} title="Geçiş Ölçütü Karşılanmadı" size="sm" onClose={onCancel} foot={<><button type="button" className="rr-btn" onClick={onCancel}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={onConfirm}>Yine de Yalnız Farkı Gönder</button></>}><GateNote gate={gate} />{gate.reasons.length > 0 && <ul className="fsr-reasons">{gate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}</RrModal>
+  return <RrModal crumb={fullStockRunTitle} title="Geçiş Ölçütü Karşılanmadı" size="sm" onClose={onCancel} foot={<><button type="button" className="rr-btn" onClick={onCancel}>Vazgeç</button><button type="button" className="rr-btn rr-danger" disabled={busy} onClick={onConfirm}>Yine de Yalnız Farkı Gönder</button></>}><GateNote gate={gate} />{gate.reasons.length > 0 && <ul className="fsr-reasons">{gate.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}</RrModal>
 }
 
 // The offers the night left open: those that really did not close (the problem record "Gece Kontrolünde Kapanmayan Fark"

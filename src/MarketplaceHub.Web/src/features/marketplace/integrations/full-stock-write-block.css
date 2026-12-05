@@ -1,0 +1,15 @@
+/* Entegrasyonlar › bağlantı › Pazaryerine Yazma › Stok ve Fiyat Kontrolü block (FullStockWriteBlock). */
+.fsw-block { display: grid; gap: 12px; }
+.fsw-head { display: flex; align-items: center; gap: 12px; }
+.fsw-head h2 { margin: 0; font-size: 16px; }
+.fsw-head .fsw-open { margin-left: auto; min-height: 0; height: 36px; padding: 0 14px; border-radius: 7px; white-space: nowrap; }
+.fsw-facts { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 8px 28px; margin: 0; }
+.fsw-facts div { min-width: 0; }
+.fsw-facts dt { color: var(--rr-muted, var(--muted)); font-size: 12px; white-space: nowrap; }
+.fsw-facts dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fsw-note { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--rr-muted, var(--muted)); font-size: 12.5px; }
+.fsw-note svg { flex: none; }
+@media (max-width: 760px) {
+  .fsw-facts { grid-template-columns: minmax(0, 1fr); }
+  .fsw-facts dd { white-space: normal; }
+}
