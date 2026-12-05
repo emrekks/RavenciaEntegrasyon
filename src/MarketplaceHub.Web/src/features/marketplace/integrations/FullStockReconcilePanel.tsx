@@ -1,4 +1,4 @@
-// Entegrasyonlar › bağlantı › Veri Eşitleme › Kontrol Akışları, under its flow row › "Stok ve Fiyat Kontrolü (Gecelik)" (owner, 30 Nov 2026; stock and price
+// Entegrasyonlar › bağlantı › Veri Eşitleme › Kontrol Akışları, under its flow row › "Stok ve Fiyat Kontrolü" (owner, 30 Nov 2026; stock and price
 // together and daily by default since 2 Dec 2026): the connection's schedule (the same stored schedule as its flow row on
 // Veri Eşitleme), the run's progress with Durdur / Devam Et / Çalışmayı Bitir, and Başlat, which first shows the server's
 // summary of what would be sent, prices included, and its Excel list, and sends nothing until the confirm button that
@@ -12,7 +12,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  allowedMode, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitle, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
+  allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -28,15 +28,16 @@ const NightlyBlock = lazy(() => nightlyBlocks().then(module => ({ default: modul
 const GateNote = lazy(() => nightlyBlocks().then(module => ({ default: module.GateNote })))
 const GateWarning = lazy(() => nightlyBlocks().then(module => ({ default: module.GateWarning })))
 
-/** The "Stok ve Fiyat Kontrolü (Gecelik)" window of a flow row, built like the other flows' settings windows (SyncPolicyEditorModal). */
+/** The "Stok ve Fiyat Kontrolü" window of a flow row, built like the other flows' settings windows (SyncPolicyEditorModal). */
 export function FullStockReconcilePanel({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
   const lacksRole = useLacksElevatedRole()
   if (lacksRole) return <FullStockWindow onClose={onClose}><p className="fsr-muted">Stok ve fiyat kontrolü yalnız hesap sahibi ve yöneticiler içindir.</p></FullStockWindow>
   return <FullStockReconcileBody connectionId={connectionId} onOpenWrites={onOpenWrites} onClose={onClose} />
 }
 
-function FullStockWindow({ onClose, platformCode, foot, locked, children }: { onClose: () => void; platformCode?: string; foot?: ReactNode; locked?: boolean; children: ReactNode }) {
-  return <RrModal title={fullStockTitle} hint={platformCode ? fullStockHint(platformCode) : undefined} label={`${fullStockTitle} ayarları`} size="md" flush locked={locked} modalClass="sync-policy-modal sp-sade fsr-window" onClose={onClose} foot={foot}><div className="sync-policy-modal-body">{children}</div></RrModal>
+function FullStockWindow({ onClose, platformCode, frequency, foot, locked, children }: { onClose: () => void; platformCode?: string; frequency?: string; foot?: ReactNode; locked?: boolean; children: ReactNode }) {
+  const title = fullStockTitleFor(frequency)
+  return <RrModal title={title} hint={platformCode ? fullStockHint(platformCode) : undefined} label={`${title} ayarları`} size="lg" flush locked={locked} modalClass="sync-policy-modal sp-sade fsr-window" onClose={onClose} foot={foot}><div className="sync-policy-modal-body">{children}</div></RrModal>
 }
 
 function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { connectionId: string; onOpenWrites?: () => void; onClose: () => void }) {
@@ -66,6 +67,9 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   // Saatlik Tur Yöntemi (plan of 5 Dec 2026, S1): the hourly cycles' own method; the deep run keeps Yöntem.
   const [cycleMode, setCycleMode] = useState(schedule?.cycleMode ?? defaultCycleMode)
   const [gateWarning, setGateWarning] = useState(false)
+  // One Yöntem sets both while the day's deep run and the hourly cycles work alike; two selects only while they differ (owner, 6 Dec 2026).
+  const [split, setSplit] = useState(methodsDiffer(schedule?.frequency ?? 'OFF', allowedMode(overview.data?.[0]?.platformCode, schedule?.mode ?? 'FULL'), schedule?.cycleMode ?? defaultCycleMode))
+  useEffect(() => { if (schedule) { setSplit(methodsDiffer(schedule.frequency, allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL'), schedule.cycleMode ?? defaultCycleMode)) } }, [schedule?.frequency, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (schedule) { setFrequency(schedule.frequency); setHour(schedule.hour); setMinute(schedule.minute ?? 0); setDay(schedule.dayOfWeek); setMode(allowedMode(overview.data?.[0]?.platformCode, schedule.mode ?? 'FULL')); setCycleMode(schedule.cycleMode ?? defaultCycleMode) } }, [schedule?.frequency, schedule?.hour, schedule?.minute, schedule?.dayOfWeek, schedule?.mode, schedule?.cycleMode]) // eslint-disable-line react-hooks/exhaustive-deps
   const save = useMutation({
     mutationFn: () => hubApi<ApiAnswer<'putConnectionsByConnectionIdFullStockReconcileSchedule'>>(`/connections/${connectionId}/full-stock-reconcile/schedule`, { method: 'PUT', body: JSON.stringify({ frequency, hour, minute, dayOfWeek: day, mode, ...(subDaily(frequency) ? { cycleMode } : {}) }) }),
@@ -83,22 +87,26 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const gate = item.gate
   const submit = () => { if (mode === 'DIFF' && storedMode !== 'DIFF' && gate && !gate.ready) setGateWarning(true); else save.mutate() }
   const enabled = frequency !== 'OFF'
+  const showSplit = split || methodsDiffer(frequency, mode, cycleMode)
   const chosen = { ...schedule, frequency, hour, minute, dayOfWeek: day }
   const lastRun = item.lastCompletedAt ? ` · son çalışma ${new Date(item.lastCompletedAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}` : ''
   const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string; disabled?: boolean }>, title?: string) => <label htmlFor={`${formId}-${key}`} title={title}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
   const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir kontrol var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
-  return <FullStockWindow onClose={onClose} platformCode={item.platformCode} foot={foot} locked={save.isPending}>
+  return <FullStockWindow onClose={onClose} platformCode={item.platformCode} frequency={schedule.frequency} foot={foot} locked={save.isPending}>
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
-      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitle} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
+      <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
       <div className="sync-policy-modal-fields">
         {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode))}
         {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
         {frequency !== 'OFF' && field('hour', 'Saat', String(hour), next => setHour(Number(next)), Array.from({ length: 24 }, (_, value) => ({ value: String(value), label: String(value).padStart(2, '0') })), subDaily(frequency) ? 'Günün derin kontrolü bu saatte; diğer turlar seçilen dakikada saatlik çalışır.' : undefined)}
         {frequency !== 'OFF' && field('minute', 'Dakika', String(minute), next => setMinute(Number(next)), minutes.map(value => ({ value: String(value), label: String(value).padStart(2, '0') })))}
-        {field('mode', subDaily(frequency) ? 'Günlük Tur Yöntemi' : 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
-        {subDaily(frequency) && field('cycle-mode', 'Saatlik Tur Yöntemi', cycleMode, setCycleMode, cycleModeOptions, cycleModeHint(cycleMode))}
+        {!subDaily(frequency) && field('mode', 'Yöntem', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
+        {subDaily(frequency) && !showSplit && field('both-mode', 'Yöntem', cycleMode, next => { setMode(next); setCycleMode(next) }, cycleModeOptions, cycleModeHint(cycleMode))}
+        {subDaily(frequency) && showSplit && field('mode', 'Günlük Tur Yöntemi', mode, setMode, modeOptionsFor(item.platformCode), `${modeHint(mode)}${item.platformCode === 'PTTAVM' ? ` ${pttDiffNote}` : ''}`)}
+        {subDaily(frequency) && showSplit && field('cycle-mode', 'Saatlik Tur Yöntemi', cycleMode, setCycleMode, cycleModeOptions, cycleModeHint(cycleMode))}
       </div>
-      {gate && (mode !== 'FULL' || storedMode !== 'FULL') && <Suspense fallback={null}><GateNote gate={gate} platformCode={item.platformCode} /></Suspense>}
+      {subDaily(frequency) && <p className="fsr-muted">{`${clockText(hour)} turu ayrıca okunamayan teklifleri gönderir ve günlük özeti çıkarır.`}</p>}
+      {gate && (mode !== 'FULL' || storedMode !== 'FULL') && !(mode === 'DIFF' && storedMode === 'DIFF') &&<Suspense fallback={null}><GateNote gate={gate} platformCode={item.platformCode} /></Suspense>}
       <p className="sync-policy-modal-cadence" title="Gece çalışması ilk kez gidecek fiyatı göndermez; onayınız için bekletir."><strong>{enabled && item.automaticWritesOpen ? `${scheduleText(chosen, true)} çalışır${lastRun}` : scheduleText(chosen, item.automaticWritesOpen)}</strong></p>
       {!item.automaticWritesOpen && <p className="fsr-note" role="note"><RrIcon name="info" />Otomatik fiyat-stok yazması kapalıyken kontrol başlamaz.{onOpenWrites && <button type="button" className="rr-btn fsr-linkbtn" onClick={() => { onClose(); onOpenWrites() }}>Pazaryerine Yazma Ayarları</button>}</p>}
     </form>

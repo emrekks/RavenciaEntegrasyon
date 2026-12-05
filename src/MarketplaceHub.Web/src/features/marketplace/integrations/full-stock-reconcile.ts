@@ -1,4 +1,4 @@
-// Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Stok ve Fiyat Kontrolü (Gecelik)" (owner, 2 Dec 2026: "Stok fiyat bir
+// Entegrasyonlar › bağlantı › Pazaryerine Yazma › "Stok ve Fiyat Kontrolü" (owner, 2 Dec 2026: "Stok fiyat bir
 // olsun"): the words and numbers the panel shows for a run, its schedule, its flow row on Veri Eşitleme and the confirmation
 // (FullStockReconcileService on the server computes them). Text only.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
@@ -8,9 +8,13 @@ export type FullStockRun = NonNullable<FullStockOverview['run']>
 export type FullStockPreview = ApiAnswer<'postConnectionsFullStockReconcilePreview'>
 export type FullStockSummary = FullStockPreview['connections'][number]
 
-export const fullStockTitle = 'Stok ve Fiyat Kontrolü (Gecelik)'
-// A run started by hand is not nightly: its windows and buttons carry the name without the schedule.
+// A run started by hand or a window with no schedule at hand carries the name without the schedule.
 export const fullStockRunTitle = 'Stok ve Fiyat Kontrolü'
+
+const titleSuffix: Record<string, string> = { HOURLY: 'Saatlik', EVERY_2_HOURS: '2 Saatte Bir', EVERY_4_HOURS: '4 Saatte Bir', DAILY: 'Günlük', WEEKLY: 'Haftalık' }
+
+/** The flow's name follows its schedule (owner, 6 Dec 2026): "Stok ve Fiyat Kontrolü (Saatlik)", "(2 Saatte Bir)", "(Günlük)"; no suffix while it is off. */
+export const fullStockTitleFor = (frequency?: string | null) => frequency && titleSuffix[frequency] ? `${fullStockRunTitle} (${titleSuffix[frequency]})` : fullStockRunTitle
 
 /** The window's info hint (the hint beside its title). */
 export const fullStockHint = (platformCode: string) => `Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.`
@@ -314,4 +318,56 @@ export function gateStatus(gate: FullStockGate, platformCode?: string | null): {
   if (platformCode === 'PTTAVM') return { text: 'Fark Moduna Geçiş: PttAVM’de Yok', title: pttDiffNote, warn: false }
   const nights = `${count(Math.min(gate.nights, 3))} / 3 Gece`
   return { text: gate.ready ? `Fark Moduna Geçiş: Hazır (${nights})` : `Fark Moduna Geçiş: ${nights}`, title, warn: gate.missedByDiff > 0 || gate.fallbacks > 0 }
+}
+
+/** The schedule in a few words for the Pazaryerine Yazma block: "Saatte Bir · :00", "Günde Bir · 00:00". */
+export function scheduleWords(schedule: FullStockOverview['schedule']): string {
+  const minute = `:${String(schedule.minute ?? 0).padStart(2, '0')}`
+  const time = clockText(schedule.hour, schedule.minute ?? 0)
+  switch (schedule.frequency) {
+    case 'HOURLY': return `Saatte Bir · ${minute}`
+    case 'EVERY_2_HOURS': return `2 Saatte Bir · ${minute}`
+    case 'EVERY_4_HOURS': return `4 Saatte Bir · ${minute}`
+    case 'DAILY': return `Günde Bir · ${time}`
+    case 'WEEKLY': return `Haftada Bir · ${weekdayOptions.find(day => day.value === schedule.dayOfWeek)?.label ?? ''} ${time}`
+    default: return 'Kapalı'
+  }
+}
+
+/** PttAVM cannot read its stock back, so it is checked once a night: all its offers are sent again. */
+export const pttScheduleSentence = 'PttAVM stok değerini okutmadığı için saatlik kontrol yapılamıyor; her gece bütün teklifler yeniden gönderilir.'
+
+/** The method in words: one name while the day's deep run and the hourly cycles work alike, both named while they differ. */
+export function methodWords(item: Pick<FullStockOverview, 'platformCode' | 'schedule'>): string {
+  const schedule = item.schedule
+  if (item.platformCode === 'PTTAVM') return 'Tam Gönderim'
+  const mode = allowedMode(item.platformCode, schedule.mode ?? 'FULL')
+  if (!subDaily(schedule.frequency)) return modeLabel(mode)
+  const cycle = schedule.cycleMode ?? defaultCycleMode
+  return mode === cycle ? modeLabel(mode) : `Günlük Tur: ${modeLabel(mode)} · Saatlik Tur: ${modeLabel(cycle)}`
+}
+
+/** True while the day's deep run and the hourly cycles use different methods (the window then shows two selects). */
+export const methodsDiffer = (frequency: string, mode: string, cycleMode: string) => subDaily(frequency) && mode !== cycleMode
+
+const stamp = (value: string) => new Date(value).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+
+/** The last turn in one line: time · read · different · sent, or why it stopped or was skipped. */
+export function lastCycleLine(item: FullStockOverview): string {
+  const run = item.run ?? item.lastNightly ?? null
+  const skippedAt = item.schedule.lastSkippedAt
+  if (item.schedule.lastSkipReason && skippedAt && (!run || Date.parse(skippedAt) > Date.parse(run.completedAt ?? run.createdAt)))
+    return `${stamp(skippedAt)} · Atlandı: ${item.schedule.lastSkipReason}`
+  if (!run) return 'Henüz çalışmadı'
+  const at = stamp(run.completedAt ?? run.createdAt)
+  if (run.status === 'RUNNING') return `${at} · ${phaseText(run) || 'Sürüyor'}`
+  const nightly = run.nightly
+  if (nightly?.breaker) return `${at} · ${nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu'}${nightly.breakerLabel ? `: ${nightly.breakerLabel}` : ''}`
+  if (run.status === 'PAUSED' || run.status === 'CANCELLED' || run.status === 'INCOMPLETE') return `${at} · ${runStatusText(run)}${run.pauseReason ? `: ${run.pauseReason}` : ''}`
+  if (nightly && nightly.listingsRead != null) {
+    const sent = run.mode === 'SHADOW' && nightly.cycle === 'HOURLY' ? `${maybe(nightly.wouldSend)} gönderilirdi` : `${count(run.sent)} gönderildi`
+    return `${at} · ${count(nightly.listingsRead)} okundu · ${maybe(nightly.diff)} fark · ${sent}`
+  }
+  // No read (a full send, PttAVM): what went out and what the marketplace confirmed.
+  return `${at} · ${count(run.sent)} gönderildi · ${count(run.applied)} uygulandı${nightly?.notProven != null ? ` · ${count(nightly.notProven)} kanıtlanamadı` : ''}`
 }

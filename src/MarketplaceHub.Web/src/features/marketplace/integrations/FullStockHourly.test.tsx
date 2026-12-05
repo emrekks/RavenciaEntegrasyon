@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockFlow, hourlyFigures, runStatusText, scheduleText, subDaily } from './full-stock-reconcile'
+import { cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockFlow, fullStockTitleFor, hourlyFigures, lastCycleLine, methodWords, runStatusText, scheduleText, scheduleWords, subDaily } from './full-stock-reconcile'
 
 // Hourly checking (plan of 5 Dec 2026, S1): the Zamanlama choices and an hourly cycle's summary. Made-up store and numbers.
 const schedule = (frequency: string, hour = 0, minute = 5, mode = 'DIFF', cycleMode: string | null = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode, cycleMode })
@@ -117,6 +117,38 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
     await settleWhileBusy(null, 1, 20)
     expect(JSON.parse(state.puts.at(-1)!)).toMatchObject({ frequency: 'HOURLY', mode: 'DIFF', cycleMode: 'DIFF' })
+  })
+
+  // Owner, 6 Dec 2026: one flow; one Yöntem sets both methods while they are alike, two selects only while they differ.
+  it('shows one Yöntem that sets both methods while they are alike, and the 00:00 note', async () => {
+    state.schedule = schedule('HOURLY', 0, 0, 'DIFF', 'DIFF')
+    await render()
+    const labels = () => [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].map(button => button.getAttribute('aria-label') ?? '')
+    expect(labels().filter(label => label.startsWith('Yöntem:'))).toHaveLength(1)
+    expect(labels().some(label => label.startsWith('Günlük Tur Yöntemi:') || label.startsWith('Saatlik Tur Yöntemi:'))).toBe(false)
+    expect(document.body.textContent).toContain('00:00 turu ayrıca okunamayan teklifleri gönderir ve günlük özeti çıkarır.')
+    expect(document.body.textContent).not.toContain('Fark Moduna Geçiş')
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup=listbox]')].find(button => button.getAttribute('aria-label')?.startsWith('Yöntem:'))!.click() })
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('[role=option]')].find(option => option.textContent === 'Gölge (Yalnız Ölç)')!.click() })
+    await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Ayarı Kaydet')!.click() })
+    await settleWhileBusy(null, 1, 20)
+    expect(JSON.parse(state.puts.at(-1)!)).toMatchObject({ frequency: 'HOURLY', mode: 'SHADOW', cycleMode: 'SHADOW' })
+  })
+
+  it('names the flow after its schedule and words the block lines', () => {
+    expect(['HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS', 'DAILY', 'OFF'].map(fullStockTitleFor)).toEqual(['Stok ve Fiyat Kontrolü (Saatlik)', 'Stok ve Fiyat Kontrolü (2 Saatte Bir)', 'Stok ve Fiyat Kontrolü (4 Saatte Bir)', 'Stok ve Fiyat Kontrolü (Günlük)', 'Stok ve Fiyat Kontrolü'])
+    expect(scheduleWords(schedule('HOURLY', 0, 0))).toBe('Saatte Bir · :00')
+    expect(scheduleWords(schedule('DAILY', 0, 0))).toBe('Günde Bir · 00:00')
+    const item = (platformCode: string, frequency: string, mode: string, cycleMode: string | null) => ({ platformCode, schedule: schedule(frequency, 0, 0, mode, cycleMode) }) as never
+    expect(methodWords(item('TRENDYOL', 'HOURLY', 'DIFF', 'DIFF'))).toBe('Yalnız Farkı Gönder')
+    expect(methodWords(item('HEPSIBURADA', 'EVERY_4_HOURS', 'DIFF', 'SHADOW'))).toBe('Günlük Tur: Yalnız Farkı Gönder · Saatlik Tur: Gölge (yalnız ölç)')
+    expect(methodWords(item('PTTAVM', 'DAILY', 'SHADOW', null))).toBe('Tam Gönderim')
+    const done = { ...run('DIFF', { sent: 3 }), createdAt: '2030-01-02T11:05:00Z' }
+    expect(lastCycleLine({ schedule: schedule('HOURLY'), run: done, lastNightly: null } as never)).toMatch(/3\.930 okundu · 4 fark · 3 gönderildi$/)
+    const ptt = run('SHADOW', { sent: 4800, applied: 4788, nightly: nightly({ cycle: null, listingsRead: null, notProven: 12 }) })
+    expect(lastCycleLine({ schedule: schedule('DAILY'), run: ptt, lastNightly: null } as never)).toMatch(/4\.800 gönderildi · 4\.788 uygulandı · 12 kanıtlanamadı$/)
+    const stopped = run('DIFF', { nightly: nightly({ breaker: 'READ_FAILED', breakerLabel: 'Okuma başarısız' }) })
+    expect(lastCycleLine({ schedule: schedule('HOURLY'), run: stopped, lastNightly: null } as never)).toMatch(/Tur Durduruldu: Okuma başarısız$/)
   })
 
   it('has no hourly cycle method for a daily schedule', async () => {

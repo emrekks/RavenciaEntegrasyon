@@ -1,4 +1,4 @@
-/* Entegrasyonlar › Veri Eşitleme › the "Stok ve Fiyat Kontrolü (Gecelik)" flow row (FullStockFlowRow) and the slot its panel opens in. Loaded with the row, not with the panel. */
+/* Entegrasyonlar › Veri Eşitleme › the "Stok ve Fiyat Kontrolü " flow row (FullStockFlowRow) and the slot its panel opens in. Loaded with the row, not with the panel. */
 .cs-workspace .cs-frow-expand { position: relative; }
 .cs-workspace .cs-frow-expand .cs-fname::after { content: ""; position: absolute; inset: 0; }
 .cs-workspace .cs-frow-expand .cs-switch-field { position: relative; z-index: 1; }

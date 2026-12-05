@@ -106,7 +106,7 @@ const referenceResources: Record<string, Pick<JobPresentation, 'title' | 'action
 referenceResources.ATTRIBUTES = referenceResources.CATEGORY_ATTRIBUTES
 referenceResources.ATTRIBUTE_VALUES = referenceResources.CATEGORY_ATTRIBUTES
 
-// A round of "Stok ve Fiyat Kontrolü (Gecelik)" is a STOCK_RECONCILIATION job too; the server names it by its key
+// A round of "Stok ve Fiyat Kontrolü" is a STOCK_RECONCILIATION job too; the server names it by its key
 // (JobOperationsService.FullStockRoundResource), so it is not read as the retry pass.
 const fullStockRound: Pick<JobPresentation, 'title' | 'action' | 'description'> = { title: 'Stok ve Fiyat Kontrolü Turu', action: 'Stok ve Fiyat Kontrolü Turu', description: 'Stok ve Fiyat Kontrolü çalışmasının bir turu: sıradaki teklif grubunun stok ve fiyatı bir gönderim partisi olarak hazırlanır.' }
 
