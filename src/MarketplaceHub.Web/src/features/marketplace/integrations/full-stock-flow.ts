@@ -1,4 +1,4 @@
-// The connection's "Stok ve Fiyat Kontrolü (Gecelik)" as a flow of Veri Eşitleme (owner, 2 Dec 2026): read with the Pazaryerine
+// The connection's "Stok ve Fiyat Kontrolü" as a flow of Veri Eşitleme (owner, 2 Dec 2026): read with the Pazaryerine
 // Yazma panel's own query, its switch saves the same stored schedule. The row itself (FullStockFlowRow) loads on demand.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
