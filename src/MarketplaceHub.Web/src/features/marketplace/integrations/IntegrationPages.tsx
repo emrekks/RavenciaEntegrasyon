@@ -5,7 +5,7 @@ import { platformDisplayName, platformDisplayNames, platformDisplayOrder, knownP
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
-import { automaticWritesBaselineMessage, cadenceChoices, connectionActiveFeedback, disconnectDialogDescription, cadenceNote, cadenceShortText, idleRuleText, type SyncCadence, connectionEnvironmentLabel, connectionStatusLabel, connectionTestFeedback, credentialRequestBody, integrationPlatformFilters, invoiceCreationFeedback, priceStockMonitorQueryKey, readIntegrationListState, stageTestOrderAvailable, trendyolUserAgentNotice, writeIntegrationListState, type IntegrationListState } from './integration-helpers'
+import { automaticWritesBaselineMessage, cadenceChoices, connectionActiveFeedback, disconnectDialogDescription, cadenceNote, cadenceShortText, idleRuleText, type SyncCadence, connectionEnvironmentLabel, connectionStatusLabel, connectionTestFeedback, credentialRequestBody, credentialSaveFailureTitle, credentialSaveFeedback, credentialSavedUnverifiedCode, integrationPlatformFilters, invoiceCreationFeedback, priceStockMonitorQueryKey, readIntegrationListState, stageTestOrderAvailable, trendyolUserAgentNotice, writeIntegrationListState, type IntegrationListState } from './integration-helpers'
 import { Busy, ErrorBox, Tabs, TitleHint, UiIcon, useConfirmDialog, DialogSurface, FieldLabel, useBackTarget, useDockHost } from '../../../shared/components'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { ReauthInputs, reauthBody, reauthReady, useSecondFactorEnabled } from '../../../shared/reauth'
@@ -664,14 +664,24 @@ function IntegrationDetailWorkspace({ id, inline = false, initialSection, initia
   // Saving credentials has its own pending state (the test and other actions keep theirs). The save bumps the
   // connection's version, so both the card list and this connection are re-read; otherwise the next change on the card
   // would send the old version and get 412 (W10). The secret fields are cleared once the server took them.
+  // The server checks the new keys with the connection test in the same request and keeps the connection's state (an
+  // active store stays active): no Aktifleştir step after it. Keys the marketplace refused or could not check are not
+  // saved over working ones; the marketplace's answer is shown. When nothing worked before they are kept, not active.
+  const reloadConnection = () => Promise.all([client.invalidateQueries({ queryKey: queryKeys.connection(id) }), client.invalidateQueries({ queryKey: queryKeys.connections() }), client.invalidateQueries({ queryKey: queryKeys.capabilities(id) })])
   const saveCredential = useMutation({
-    mutationFn: (request: { form: HTMLFormElement; platformCode: string; version: number }) => hubApi(`/connections/${id}/credential`, { method: 'PUT', headers: { 'Idempotency-Key': newIdempotencyKey(), 'If-Match': `"v${request.version}"` }, body: JSON.stringify(credentialRequestBody(request.platformCode, new FormData(request.form))) }),
-    onSuccess: async (_, request) => {
+    mutationFn: (request: { form: HTMLFormElement; platformCode: string; version: number }) => hubApi<ApiAnswer<'putConnectionsByIdCredential'>>(`/connections/${id}/credential`, { method: 'PUT', headers: { 'Idempotency-Key': newIdempotencyKey(), 'If-Match': `"v${request.version}"` }, body: JSON.stringify(credentialRequestBody(request.platformCode, new FormData(request.form))) }),
+    onSuccess: async (saved, request) => {
       request.form.reset()
-      setFeedback({ kind: 'success', message: 'Kimlik bilgisi şifreli olarak yenilendi; değerler tekrar gösterilmeyecek.' })
-      await Promise.all([client.invalidateQueries({ queryKey: queryKeys.connection(id) }), client.invalidateQueries({ queryKey: queryKeys.connections() })])
+      setFeedback(credentialSaveFeedback(notificationPlatformName(request.platformCode) ?? 'Pazaryeri', saved?.status))
+      await reloadConnection()
     },
-    onError: reason => setFeedback(failureNotice(reason, 'Kimlik bilgisi kaydedilemedi.'))
+    onError: async (reason, request) => {
+      const failure = notificationError(reason, 'Kimlik bilgisi kaydedilemedi.')
+      if (failure.code === credentialSavedUnverifiedCode) request.form.reset()
+      const notice = failureNotice(reason, 'Kimlik bilgisi kaydedilemedi.')
+      setFeedback({ ...notice, title: credentialSaveFailureTitle(failure.code) ?? notice.title })
+      if (failure.code === credentialSavedUnverifiedCode) await reloadConnection()
+    }
   })
   function credential(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

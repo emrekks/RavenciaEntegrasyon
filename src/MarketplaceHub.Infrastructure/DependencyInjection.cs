@@ -195,6 +195,7 @@ public static class DependencyInjection
         services.AddScoped<HepsiburadaWebhookVerifier>();
         services.AddScoped<IWebhookVerifier, MarketplaceWebhookVerifier>();
         services.AddScoped<IMarketplaceConnectionService, MarketplaceConnectionService>();
+        services.AddScoped<ConnectionCredentialSave>();
         services.AddScoped<IOperationalDataMaintenanceService, OperationalDataMaintenanceService>();
         services.AddScoped<IPanelFactoryResetService, PanelFactoryResetService>();
         services.AddScoped<IMarketplaceSalesService, MarketplaceSalesService>();

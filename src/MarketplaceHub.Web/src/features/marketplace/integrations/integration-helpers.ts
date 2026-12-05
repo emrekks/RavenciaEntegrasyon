@@ -217,6 +217,34 @@ export function connectionTestFeedback(platformName: string, result: { succeeded
   return { kind: 'error' as const, title: 'Bağlantı Testi Başarısız', message: reason ? `${platformName} mağazasına erişilemedi: ${reason}` : `${platformName} mağazasına erişilemedi. Kimlik bilgilerini ve mağaza kimliğini kontrol edin.`, context }
 }
 
+/**
+ * Kaydet in Mağaza ve Kimlik is one step (owner, 5 Dec 2026): the server checks the new keys with the connection test
+ * and keeps the connection's state, so the notice follows the state it returns. An active store says it is active; no
+ * "Aktifleştir" step is left on that path.
+ */
+export function credentialSaveFeedback(platformName: string, status: string | null | undefined) {
+  const state = status?.trim().toUpperCase()
+  const message = state === 'ACTIVE'
+    ? `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi ve bağlantı aktif.`
+    : state === 'DISABLED'
+      ? `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi. Bağlantı siz açana kadar pasif kalır.`
+      : state === 'HIDDEN'
+        ? `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi. Bağlantının verileri gizli kalır.`
+        : `${platformName} yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi. Veri çekimini başlatmak için Bağlantıyı Aktifleştir’e basın.`
+  return { kind: 'success' as const, title: state === 'ACTIVE' ? 'Kaydedildi, Bağlantı Aktif' : 'Kimlik Bilgisi Kaydedildi', message: `${message} Değerler tekrar gösterilmez.` }
+}
+
+/** The codes the credential save answers with when the check did not pass; the message carries the marketplace's reason. */
+export const credentialSavedUnverifiedCode = 'CREDENTIAL_SAVED_UNVERIFIED'
+const credentialCheckTitles: Record<string, string> = {
+  CREDENTIAL_CHECK_REFUSED: 'Kimlik Bilgisi Kabul Edilmedi',
+  CREDENTIAL_CHECK_UNKNOWN: 'Kimlik Bilgisi Doğrulanamadı',
+  [credentialSavedUnverifiedCode]: 'Kaydedildi, Bağlantı Aktif Değil'
+}
+export function credentialSaveFailureTitle(code: string | undefined) {
+  return code ? credentialCheckTitles[code] : undefined
+}
+
 /** The cadence the scheduler keeps for a sync flow (SyncCadenceView): this pass's interval, the bounds and the idle rule. */
 // CONTRACT: the API declares idleKind as a string; SynchronizationPolicies writes IdleWebhook, IdleQuiet or IdleReturns.
 export type SyncCadence = Omit<NonNullable<ApiAnswer<'getConnectionsByIdSyncPolicies'>[number]['cadence']>, 'idleKind'> & { idleKind: 'WEBHOOK' | 'QUIET' | 'RETURNS' | null }

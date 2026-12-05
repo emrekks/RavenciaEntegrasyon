@@ -1,0 +1,129 @@
+using MarketplaceHub.Application;
+using Microsoft.EntityFrameworkCore;
+
+namespace MarketplaceHub.Infrastructure.Persistence;
+
+// Saving a connection's keys is one step (owner, 5 Dec 2026: "Kaydet her şeyi yapmalı"). The new keys are stored and
+// checked with the same connection test Bağlantıyı Test Et runs, in one transaction:
+// - the check passes: the keys stay and the connection keeps its state. One that was active is active again in the
+//   same request (no Aktifleştir click); one the owner switched off or hid stays so; a new one is verified as before.
+// - the check fails on a connection whose current keys work: nothing is saved (the transaction is rolled back), the
+//   store keeps running on its working keys and the marketplace's own answer is returned. A check that could not tell
+//   (timeout, marketplace fault, quota) is not a pass either: unknown stays unknown, so nothing is saved then as well.
+// - the check fails on a connection without working keys (none yet, or refused already): there is nothing to protect,
+//   so the new keys are kept, the connection is not active (DRAFT, or its switched-off/hidden state) and the answer
+//   says why.
+// Settings (external writes, invoice creation, flows) are never touched here; RotateCredentialAsync keeps them.
+public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnectionService connections, IMarketplaceJobProcessor marketplaceProcessor, IInvoicingJobProcessor invoicingProcessor)
+{
+    public const string CheckRefusedCode = "CREDENTIAL_CHECK_REFUSED";
+    public const string CheckUnknownCode = "CREDENTIAL_CHECK_UNKNOWN";
+    public const string SavedUnverifiedCode = "CREDENTIAL_SAVED_UNVERIFIED";
+
+    public async Task<ServiceResult<ConnectionView>> SaveAsync(Guid tenantId, Guid id, long expectedVersion, CredentialCommand command, string correlationId, CancellationToken cancellationToken)
+    {
+        var before = await db.PlatformConnections.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Id == id && x.Status != "DELETED")
+            .Select(x => new { x.PlatformCode, x.Status, x.LastSuccessAt, x.LastErrorClass })
+            .SingleOrDefaultAsync(cancellationToken);
+        // Not found, out of scope and the like: the rotation gives its own answer and changes nothing.
+        if (before is null || !ActiveIntegrationScope.Contains(before.PlatformCode))
+            return await connections.RotateCredentialAsync(tenantId, id, expectedVersion, command, cancellationToken);
+        // Working keys: ones a test has accepted and nothing has refused since (a gateway block or a timeout says
+        // nothing against the keys).
+        var hadCredential = await db.PlatformCredentials.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == id && x.RevokedAt == null, cancellationToken);
+        var working = hadCredential && before.LastSuccessAt is not null && before.LastErrorClass != nameof(AdapterErrorClass.Authentication);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var saved = await connections.RotateCredentialAsync(tenantId, id, expectedVersion, command, cancellationToken);
+        if (!saved.Succeeded)
+        {
+            await RollbackAsync(transaction);
+            return saved;
+        }
+
+        JobExecutionResult check;
+        try
+        {
+            check = ActiveIntegrationScope.IsMarketplace(before.PlatformCode)
+                ? await marketplaceProcessor.ProcessAsync(tenantId, id, MarketplaceJobTypes.ForPlatform(before.PlatformCode, MarketplaceJobTypes.ConnectionTest), "{}", correlationId, cancellationToken)
+                : await invoicingProcessor.ProcessAsync(tenantId, id, InvoicingJobTypes.ConnectionTest, "{}", correlationId, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The check broke off midway: its writes may be half done, so nothing of this save is kept.
+            await RollbackAsync(transaction);
+            return ServiceResult<ConnectionView>.Fail(CheckUnknownCode, Message(before.PlatformCode, refused: false, saved: false, null), 422);
+        }
+
+        // The processor may have dropped what it tracked; the connection is read again inside the transaction.
+        db.ChangeTracker.Clear();
+        var connection = await db.PlatformConnections.SingleAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
+        if (check.Succeeded)
+        {
+            var status = before.Status switch
+            {
+                "ACTIVE" => "ACTIVE",
+                "DISABLED" or "HIDDEN" => before.Status,
+                _ => connection.Status
+            };
+            if (connection.Status != status)
+            {
+                connection.Status = status;
+                connection.Version++;
+            }
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return await connections.GetAsync(tenantId, id, cancellationToken);
+        }
+
+        var refused = check.Kind is JobCompletionKind.Blocked or JobCompletionKind.Dead;
+        if (working)
+        {
+            await RollbackAsync(transaction);
+            return ServiceResult<ConnectionView>.Fail(refused ? CheckRefusedCode : CheckUnknownCode, Message(before.PlatformCode, refused, saved: false, check.ErrorSummary), 422);
+        }
+
+        // Nothing worked before: the new keys are kept, the connection is not active.
+        var keptStatus = before.Status is "DISABLED" or "HIDDEN" ? before.Status : "DRAFT";
+        if (connection.Status != keptStatus)
+        {
+            connection.Status = keptStatus;
+            connection.Version++;
+        }
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return ServiceResult<ConnectionView>.Fail(SavedUnverifiedCode, Message(before.PlatformCode, refused, saved: true, check.ErrorSummary), 422);
+    }
+
+    private async Task RollbackAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction)
+    {
+        await transaction.RollbackAsync(CancellationToken.None);
+        db.ChangeTracker.Clear();
+    }
+
+    internal static string Message(string platformCode, bool refused, bool saved, string? reason)
+    {
+        var platform = PlatformName(platformCode);
+        var answer = string.IsNullOrWhiteSpace(reason) ? "" : $" Pazaryerinin yanıtı: {reason.Trim().TrimEnd('.')}.";
+        if (saved)
+            return refused
+                ? $"Kimlik bilgileri kaydedildi ama {platform} kabul etmedi; bağlantı aktif değil.{answer} Bilgileri kontrol edip yeniden kaydedin."
+                : $"Kimlik bilgileri kaydedildi ama {platform} şu an doğrulanamadı; bağlantı doğrulanana kadar aktif değil.{answer}";
+        return refused
+            ? $"{platform} yeni kimlik bilgilerini kabul etmedi; bilgiler kaydedilmedi, bağlantı mevcut bilgilerle çalışmaya devam ediyor.{answer}"
+            : $"{platform} yeni kimlik bilgilerini şu an doğrulayamadı; bilgiler kaydedilmedi, bağlantı mevcut bilgilerle çalışmaya devam ediyor. Biraz sonra yeniden kaydedin.{answer}";
+    }
+
+    private static string PlatformName(string platformCode) => platformCode switch
+    {
+        "TRENDYOL" => "Trendyol",
+        "HEPSIBURADA" => "Hepsiburada",
+        "N11" => "N11",
+        "PAZARAMA" => "Pazarama",
+        "PTTAVM" => "PttAVM",
+        "SHOPIFY" => "Shopify",
+        "TRENDYOL_EFATURAM" => "Trendyol E-Faturam",
+        _ => "Pazaryeri"
+    };
+}

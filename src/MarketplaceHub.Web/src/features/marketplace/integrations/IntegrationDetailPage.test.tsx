@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, version: 4, writes: false }))
+const apiState = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: string; body?: string }>, version: 4, writes: false, credentialFailure: null as null | { code: string; message: string } }))
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -12,7 +12,11 @@ vi.mock('../../../shared/api', async importOriginal => {
   const respond = async (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     apiState.calls.push({ path, method, body: typeof init?.body === 'string' ? init.body : undefined })
-    if (path === '/connections/c1/credential' && method === 'PUT') { apiState.version += 1; return undefined }
+    if (path === '/connections/c1/credential' && method === 'PUT') {
+      if (apiState.credentialFailure) throw new original.ApiRequestError(apiState.credentialFailure.message, 422, apiState.credentialFailure.code)
+      apiState.version += 1
+      return connection()
+    }
     if (path === '/connections/c1') return connection()
     if (path.endsWith('/sync-policies') || path.endsWith('/capabilities')) return []
     if (path.endsWith('/instant-notifications')) return { supported: false }
@@ -42,6 +46,7 @@ beforeEach(() => {
   apiState.calls = []
   apiState.version = 4
   apiState.writes = false
+  apiState.credentialFailure = null
   Element.prototype.scrollIntoView = vi.fn()
   container = document.createElement('div')
   document.body.append(container)
@@ -90,7 +95,26 @@ describe('IntegrationDetailPage credentials (W10)', () => {
     expect(keys).toContain(JSON.stringify(['connection', 'c1']))
     expect(keys).toContain(JSON.stringify(['connections']))
     expect(form.querySelector<HTMLInputElement>('input[name="apiSecret"]')!.value).toBe('')
-    expect(container.textContent).toContain('Kimlik bilgisi şifreli olarak yenilendi')
+    // One step (owner, 5 Dec 2026): the server checked the keys and the store stayed active; no Aktifleştir is asked.
+    expect(container.textContent).toContain('Kaydedildi, Bağlantı Aktif')
+    expect(container.textContent).toContain('Trendyol yeni kimlik bilgilerini doğruladı; bilgiler şifreli kaydedildi ve bağlantı aktif.')
+    expect(container.textContent).not.toMatch(/Aktifleştir/)
+  })
+
+  it('shows the marketplace refusal and keeps the typed values when the new keys were not saved', async () => {
+    apiState.credentialFailure = { code: 'CREDENTIAL_CHECK_REFUSED', message: 'Trendyol yeni kimlik bilgilerini kabul etmedi; bilgiler kaydedilmedi, bağlantı mevcut bilgilerle çalışmaya devam ediyor. Pazaryerinin yanıtı: 401 Unauthorized.' }
+    await renderPage()
+    const form = credentialForm()
+    act(() => {
+      setValue(form.querySelector<HTMLInputElement>('input[name="apiKey"]')!, 'wrong-key')
+      setValue(form.querySelector<HTMLInputElement>('input[name="apiSecret"]')!, 'wrong-secret')
+    })
+    await act(async () => { form.requestSubmit() })
+    await settle()
+
+    expect(container.textContent).toContain('Kimlik Bilgisi Kabul Edilmedi')
+    expect(container.textContent).toContain('Pazaryerinin yanıtı: 401 Unauthorized')
+    expect(form.querySelector<HTMLInputElement>('input[name="apiKey"]')!.value).toBe('wrong-key')
   })
 
   // P-5 (30 Oct 2026): the store and environment cannot change; the form saves the name and points to a new connection.
