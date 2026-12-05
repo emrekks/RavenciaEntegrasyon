@@ -22,8 +22,9 @@ describe('Siparişler desktop table width', () => {
     expect(sevenCount).toBe(14)
   })
 
-  it('gives the buyer column room for a full name on one line (about 14 characters, two words)', () => {
-    expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(100)
+  it('keeps the order column wide enough for its longest nowrap line (Sipariş Tarihi + checkbox) with 8 px to spare, and gives the buyer what is left', () => {
+    expect(number(/col\.rr-c-order \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(218)
+    expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(90)
   })
 
   it('caps the Bilgiler column and shares the rest of a wide table among the other columns in proportion', () => {
