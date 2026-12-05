@@ -40,8 +40,39 @@ internal static class FullStockReconcileHourly
         run.Breaker = breaker;
         run.PauseReason = reason.Length > 500 ? reason[..500] : reason;
         FullStockReconcileNightly.SetPhase(run, FullStockReconcilePhases.Done, now);
+        // A cycle whose read failed or could not be trusted is one more failed cycle in a row; a cap stop read well.
+        if (!HourlyBreakers.ReadTrusted(breaker)) await RecordHealthAsync(db, run, breaker, run.PauseReason, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
+    }
+
+    // K7's "three failed cycles in a row" through the existing failing-read record: the hourly cycles keep their own sync
+    // cursor (HealthCursor); its consecutive failures make the issue sync open the "art arda başarısız" problem record at three
+    // (OperationalIssueSync, with its Görüldü rules and bell), and the next trusted read resets it, which closes the record.
+    // breaker null: the read was trusted.
+    internal const string HealthCursor = "STOCK_CHECK_HOURLY";
+
+    private static async Task RecordHealthAsync(AppDbContext db, FullStockReconcileRun run, string? breaker, string? reason, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var at = now.ToUniversalTime();
+        var cursor = await db.SyncCursors.SingleOrDefaultAsync(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.ResourceType == HealthCursor, cancellationToken);
+        if (cursor is null)
+        {
+            if (breaker is null) return;
+            cursor = new SyncCursor { Id = Guid.CreateVersion7(), TenantId = run.TenantId, ConnectionId = run.ConnectionId, ResourceType = HealthCursor, Version = 1 };
+            db.SyncCursors.Add(cursor);
+        }
+        cursor.LastAttemptAt = at;
+        if (breaker is null)
+        {
+            cursor.LastSuccessAt = at;
+            cursor.ConsecutiveFailureCount = 0;
+            return;
+        }
+        cursor.ConsecutiveFailureCount++;
+        var error = $"{breaker}: {reason}";
+        cursor.LastError = error.Length > 1024 ? error[..1024] : error;
+        cursor.LastErrorAt = at;
     }
 
     private static readonly string[] NotLines = [NightlyReadKinds.Same, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched];
@@ -55,24 +86,41 @@ internal static class FullStockReconcileHourly
         if (await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == tenantId && x.RunId == run.Id, cancellationToken))
             await db.FullStockReconcileLines.Where(x => x.TenantId == tenantId && x.RunId == run.Id).ExecuteDeleteAsync(cancellationToken);
         var readStart = comparison.StartedAt ?? comparison.CreatedAt;
-        // K9: this read is the proof of what the previous cycle sent.
-        await JudgePreviousAsync(db, run, connection, comparison, now, cancellationToken);
 
         var rows = await FullStockReconcileNightly.ReadRowsAsync(db, tenantId, comparison.Id, cancellationToken);
         var candidates = await CandidatesAsync(db, tenantId, connectionId, cancellationToken);
         var selection = NightlyDiffPolicy.Select(rows, candidates);
         var byVariant = rows.Where(row => row.Outcome != MarketplaceComparisonOutcomes.SecondListing).GroupBy(row => row.VariantId).ToDictionary(group => group.Key, group => group.First());
         NightlyReadCell? Cell(Guid variantId, string field) => byVariant.TryGetValue(variantId, out var row) ? row.Cells.FirstOrDefault(cell => cell.Field == field) : null;
-
-        // The connection's earlier reads, newest first: the last one's listings (K7), and the trusted ones' lines (K2, K5).
-        var earlier = await db.FullStockReconcileRuns.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Id != run.Id && x.ListingsRead != null && x.CreatedAt <= run.CreatedAt)
-            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
-            .Select(x => new { x.Id, x.ListingsRead, x.Breaker, x.Status }).Take(HistoryDepth * 2).ToListAsync(cancellationToken);
-        var trusted = earlier.Where(x => HourlyBreakers.ReadTrusted(x.Breaker) && x.Status is FullStockReconcilePolicy.Completed or FullStockReconcilePolicy.Incomplete)
-            .Take(HistoryDepth).Select(x => x.Id).ToList();
         var different = selection.Choices.Where(choice => choice.Kind == NightlyReadKinds.Different).ToList();
         var diffIds = different.Select(choice => choice.VariantId).ToArray();
+
+        // K7, before anything is judged by this read: far fewer listings than the last read that tripped no breaker (a low read
+        // is never its own baseline), or more differences than the cap (the owner decides).
+        string? breaker = null;
+        string? breakerNote = null;
+        var lastListings = await db.FullStockReconcileRuns.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Id != run.Id && x.ListingsRead != null && x.Breaker == null && x.CreatedAt <= run.CreatedAt)
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(x => x.ListingsRead).FirstOrDefaultAsync(cancellationToken);
+        if (HourlyReconcilePolicy.ListingsDropped(comparison.ListingsRead, lastListings))
+        {
+            breaker = HourlyBreakers.ListingsDrop;
+            breakerNote = $"Okunan ilan {comparison.ListingsRead:N0}, son güvenilir okumada {lastListings:N0}.";
+        }
+        else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
+        {
+            breaker = HourlyBreakers.DiffCap;
+            breakerNote = $"{different.Count:N0} teklifte fark bulundu; tavan {HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)):N0}. Bu tur hiçbir şey göndermedi; farklar onayınızı bekliyor.";
+        }
+        // K9: only a read that tripped no breaker is the proof of what the previous cycle sent; otherwise the proof waits for
+        // the next one.
+        if (breaker is null) await JudgePreviousAsync(db, run, connection, comparison, now, cancellationToken);
+
+        // The connection's earlier trusted reads, newest first: their lines (K2's previous cycle, K5's proofs).
+        var trusted = await db.FullStockReconcileRuns.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Id != run.Id && x.ListingsRead != null && x.CreatedAt <= run.CreatedAt
+                && (x.Breaker == null || x.Breaker == HourlyBreakers.DiffCap) && (x.Status == FullStockReconcilePolicy.Completed || x.Status == FullStockReconcilePolicy.Incomplete))
+            .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).Select(x => x.Id).Take(HistoryDepth).ToListAsync(cancellationToken);
 
         var history = trusted.Count == 0 || diffIds.Length == 0 ? [] : await db.FullStockReconcileLines.AsNoTracking()
             .Where(x => x.TenantId == tenantId && trusted.Contains(x.RunId) && diffIds.Contains(x.VariantId))
@@ -115,21 +163,6 @@ internal static class FullStockReconcileHourly
             decisions[variantId] = HourlyReconcilePolicy.Decide(choice, panel, market, facts);
         }
 
-        // K7: a read with far fewer listings than the last one is not trusted; more differences than the cap wait for the owner.
-        string? breaker = null;
-        string? breakerNote = null;
-        var lastListings = earlier.FirstOrDefault()?.ListingsRead;
-        if (HourlyReconcilePolicy.ListingsDropped(comparison.ListingsRead, lastListings))
-        {
-            breaker = HourlyBreakers.ListingsDrop;
-            breakerNote = $"Okunan ilan {comparison.ListingsRead:N0}, bir önceki okumada {lastListings:N0}.";
-        }
-        else if (HourlyReconcilePolicy.OverCap(different.Count, candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)))
-        {
-            breaker = HourlyBreakers.DiffCap;
-            breakerNote = $"{different.Count:N0} teklifte fark bulundu; tavan {HourlyReconcilePolicy.DiffCap(candidates.Count, MaxDiffOffers(configuration), MaxDiffShare(configuration), MinDiffCap(configuration)):N0}. Bu tur hiçbir şey göndermedi; farklar onayınızı bekliyor.";
-        }
-
         var shadow = run.Mode == FullStockReconcileModes.Shadow;
         var sendIds = decisions.Where(x => x.Value == HourlyDecisions.Send).Select(x => x.Key).ToList();
         var isHepsiburada = string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
@@ -154,6 +187,8 @@ internal static class FullStockReconcileHourly
             tally[code] = decisions.Values.Count(decision => decision == code);
         run.OutcomeJson = JsonSerializer.Serialize(tally);
         if (breaker is not null) return await StopAsync(db, run, connection, breaker, breakerNote!, now, cancellationToken);
+        // A trusted read ends the connection's run of failed cycles (K7's problem record closes on its own).
+        await RecordHealthAsync(db, run, null, null, now, cancellationToken);
         if (sends)
         {
             FullStockReconcileNightly.SetPlan(run, plan, held, heldReason);
@@ -221,28 +256,31 @@ internal static class FullStockReconcileHourly
         }
     }
 
-    // K9: the previous run, when it is an hourly DIFF cycle that sent, has its sent lines judged by this read (the nightly
-    // proof's rules, as its final read). Its streak of "not reflected" feeds K5.
+    // K9: the previous run whose read tripped no breaker (a stopped cycle sent nothing), when it is an hourly DIFF cycle that
+    // sent, has its sent lines judged by this read (the nightly proof's rules, as its final read). Its streak of "not
+    // reflected" feeds K5. Called only for a trusted read.
     private static async Task JudgePreviousAsync(AppDbContext db, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun proof, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var previous = await db.FullStockReconcileRuns
-            .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Id != run.Id && x.CreatedAt <= run.CreatedAt)
+            .Where(x => x.TenantId == run.TenantId && x.ConnectionId == run.ConnectionId && x.Id != run.Id && x.CreatedAt <= run.CreatedAt && x.Breaker == null && x.Status != FullStockReconcilePolicy.Cancelled)
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken);
         if (previous is not { Cycle: FullStockReconcileCycles.Hourly, Mode: FullStockReconcileModes.Diff, Status: FullStockReconcilePolicy.Completed or FullStockReconcilePolicy.Incomplete }) return;
         if (!await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == run.TenantId && x.RunId == previous.Id && x.Outcome == null, cancellationToken)) return;
         await FullStockReconcileNightly.ClassifyAsync(db, previous, connection, proof, final: true, now, cancellationToken);
     }
 
-    // The race between the read and the send (K2): a variant the cycle raises (the marketplace showed less stock than the
-    // panel) that has had an order, a cancellation or a return since the read began is withheld from the batch now; its line
-    // waits for confirmation again. Returns the variants withheld.
-    internal static async Task<HashSet<Guid>> WithholdAtSendAsync(AppDbContext db, FullStockReconcileRun run, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken)
+    // The race between the read and the send (K2), on the batch as built now, for every line whatever its difference: a line
+    // whose stock would go out above the marketplace stock the read saw (or unknown there) on a variant that had an order, a
+    // cancellation or a return since the read began (within the margin) is withheld from the batch; its line waits for
+    // confirmation again (the price of such a line waits with it: the composer has no stock-only hold per line). Returns the
+    // variants withheld.
+    internal static async Task<HashSet<Guid>> WithholdAtSendAsync(AppDbContext db, FullStockReconcileRun run, IReadOnlyList<PriceInventoryPushLine> built, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (run.Cycle != FullStockReconcileCycles.Hourly || variantIds.Count == 0) return [];
-        var ids = variantIds.ToArray();
+        if (run.Cycle != FullStockReconcileCycles.Hourly || built.Count == 0) return [];
+        var outgoing = built.Where(line => !line.QuantityOmitted).GroupBy(line => line.VariantId).ToDictionary(group => group.Key, group => group.Max(line => line.Quantity));
+        var ids = outgoing.Keys.ToArray();
         var lines = await db.FullStockReconcileLines.Where(x => x.TenantId == run.TenantId && x.RunId == run.Id && ids.Contains(x.VariantId) && x.Outcome == null).ToListAsync(cancellationToken);
-        var raising = lines.Where(line => (line.DiffFields ?? "").Contains("," + MarketplaceComparisonFields.Stock + ",", StringComparison.Ordinal)
-            && HourlyReconcilePolicy.Direction(line.PanelStockAtRead, line.MarketStockAtRead) == HourlyStockDirection.MarketBelow).ToList();
+        var raising = lines.Where(line => line.MarketStockAtRead is not { } market || outgoing[line.VariantId] > market).ToList();
         if (raising.Count == 0) return [];
         var readStart = run.ReadComparisonRunId is { } readId
             ? await db.MarketplaceComparisonRuns.AsNoTracking().Where(x => x.TenantId == run.TenantId && x.Id == readId).Select(x => x.StartedAt ?? x.CreatedAt).SingleOrDefaultAsync(cancellationToken)

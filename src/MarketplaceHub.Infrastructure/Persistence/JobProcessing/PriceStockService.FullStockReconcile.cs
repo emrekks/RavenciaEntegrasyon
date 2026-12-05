@@ -182,12 +182,6 @@ internal sealed partial class PriceStockService
             var allVariants = batch.SelectMany(unit => unit).Distinct().ToArray();
             // PTT AVM: a held product stays out of a scheduled run entirely (no stock without its price there).
             var variantIds = ptt && heldPrices.Count > 0 ? batch.Where(unit => !unit.Any(heldPrices.Contains)).SelectMany(unit => unit).Distinct().ToArray() : allVariants;
-            // An hourly cycle never raises a stock that had an order, a cancellation or a return since its read (K2's race).
-            if (run.Cycle == FullStockReconcileCycles.Hourly && await FullStockReconcileHourly.WithholdAtSendAsync(db, run, variantIds, now, cancellationToken) is { Count: > 0 } withheld)
-            {
-                variantIds = variantIds.Where(variant => !withheld.Contains(variant)).ToArray();
-                FullStockReconcileRuns.AddExcluded(run, withheld);
-            }
             // Stock and price together (owner, 2 Dec 2026): each line as a due automatic stock send composes it.
             var held = ptt || heldPrices.Count == 0 ? null : variantIds.Where(heldPrices.Contains).ToArray();
             var composer = new PriceInventoryComposer(db, ShadowObservations);
@@ -207,6 +201,17 @@ internal sealed partial class PriceStockService
                     composer = new PriceInventoryComposer(db, ShadowObservations);
                     build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
                 }
+            }
+            // An hourly cycle never sends a stock above what the read saw for a variant that had an order, a cancellation or a
+            // return since its read (K2's race), whatever the line's difference: the batch as built is checked and built again.
+            if (run.Cycle == FullStockReconcileCycles.Hourly && build is { Succeeded: true }
+                && await FullStockReconcileHourly.WithholdAtSendAsync(db, run, build.Value!.Lines, now, cancellationToken) is { Count: > 0 } withheld)
+            {
+                variantIds = variantIds.Where(variant => !withheld.Contains(variant)).ToArray();
+                held = held?.Where(variant => !withheld.Contains(variant)).ToArray();
+                FullStockReconcileRuns.AddExcluded(run, withheld);
+                composer = new PriceInventoryComposer(db, ShadowObservations);
+                build = variantIds.Length == 0 ? null : await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, holdPrice: holdPrice, resendVariantIds: variantIds, resendRideAlong: true, resendPrice: withPrice, priceHeldVariantIds: held, resendFulfilledPrice: fulfilledPrice);
             }
             foreach (var invalid in composer.InvalidOffers)
                 await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);

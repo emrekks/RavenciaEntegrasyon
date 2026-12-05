@@ -133,16 +133,19 @@ public static class HourlyReconcilePolicy
         previous is { PanelStock: { } p0, MarketStock: { } m0 } && panel is { } p && market is { } m
         && NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.Stock, p0, p) && NightlyVerifyPolicy.Equal(MarketplaceComparisonFields.Stock, m0, m);
 
-    // K5: how many proofs in a row (newest first) found the value sent for the same panel value not reflected. A line the
-    // cycles held as damped or a stopped cycle held continues the streak; any other judgement, another panel value or a
-    // trusted read without a line of the variant (it read the same) ends it.
+    // K5: how many proofs in a row (newest first) found the value sent for the same panel value not reflected. Once damped, a
+    // value stays damped (DampAfter at once): a damped line of the same panel value found before any other judgement keeps it
+    // so, however long ago the three proofs were; the deep run's own proofs of it (not reflected) do not end it either. It ends
+    // only when a trusted read has no difference for the variant (reflected: no line), a proof finds it closed, or the panel's
+    // value changes. A line a stopped cycle held or that waited for a send on its way is passed over.
     public static int NotReflectedStreak(IEnumerable<HourlyHistoryLine?> newestFirst, decimal? panelStock, decimal? panelSale, decimal? panelList)
     {
         var streak = 0;
         foreach (var line in newestFirst)
         {
             if (line is null || !SamePanel(line, panelStock, panelSale, panelList)) break;
-            if (line.Outcome is HourlyDecisions.Damped or HourlyDecisions.BreakerHeld) continue;
+            if (line.Outcome == HourlyDecisions.Damped) return Math.Max(streak, DampAfter);
+            if (line.Outcome is HourlyDecisions.BreakerHeld or HourlyDecisions.InFlight) continue;
             if (line.Outcome != NightlyReconcileOutcomes.NotReflected) break;
             streak++;
         }

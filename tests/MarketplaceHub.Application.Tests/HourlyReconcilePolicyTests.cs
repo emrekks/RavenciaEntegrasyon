@@ -45,6 +45,9 @@ public sealed class HourlyReconcilePolicyTests
         Assert.Equal(Local(5, 1, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 2, 30), 45));
         // Past midnight: 21:45 of the day before.
         Assert.Equal(Local(4, 21, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(4, 23, 0), 45));
+        // The deep slot keeps the daily grace (it may wait for an open cycle); an hourly slot only half its interval.
+        Assert.Equal(Local(5, 1, 45).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 3, 30), 45));
+        Assert.Null(FullStockReconcilePolicy.DueSlot("EVERY_4_HOURS", 1, 1, null, Local(5, 16, 0), 45));
         Assert.Null(FullStockReconcileCycles.ForSlot("EVERY_4_HOURS", 1, Local(5, 1, 45)));
         Assert.Equal(FullStockReconcileCycles.Hourly, FullStockReconcileCycles.ForSlot("EVERY_4_HOURS", 1, Local(5, 13, 45)));
         Assert.Equal(Local(5, 12, 15).ToUniversalTime(), FullStockReconcilePolicy.DueSlot("EVERY_2_HOURS", 0, 1, null, Local(5, 13, 0), 15));
@@ -180,6 +183,28 @@ public sealed class HourlyReconcilePolicyTests
         Assert.Equal(HourlyDecisions.Send, HourlyReconcilePolicy.Decide(Different(), 3, 5, Confirmed with { NotReflectedStreak = 2 }));
         Assert.Equal(HourlyDecisions.Damped, HourlyReconcilePolicy.Decide(Different(), 3, 5, Confirmed with { NotReflectedStreak = 3 }));
         Assert.Equal(HourlyDecisions.Damped, HourlyReconcilePolicy.Decide(Different(",SALE_PRICE,"), 3, 3, Confirmed with { NotReflectedStreak = 3 }));
+    }
+
+    // Review finding 1: once damped, an offer stays damped for hourly cycles however many damped cycles followed the three
+    // proofs (no sliding window), and the deep run's retry does not undo it; it ends when the value reflects (a trusted read
+    // without a line), a proof closes it, or the panel's value changes.
+    [Fact]
+    public void K5_OnceDamped_StaysDamped_UntilReflectedClosedOrThePanelMoves()
+    {
+        HourlyHistoryLine Line(string outcome, decimal panel = 5) => new(outcome, panel, 3, 500, 600);
+        var damped = Line(HourlyDecisions.Damped);
+        var notReflected = Line(NightlyReconcileOutcomes.NotReflected);
+        // c8 of the review's scenario: the last six trusted cycles are four damped ones and two of the three proofs.
+        Assert.True(HourlyReconcilePolicy.NotReflectedStreak([damped, damped, damped, damped, notReflected, notReflected], 5, 500, 600) >= HourlyReconcilePolicy.DampAfter);
+        Assert.True(HourlyReconcilePolicy.NotReflectedStreak([damped], 5, 500, 600) >= HourlyReconcilePolicy.DampAfter);
+        // The deep run retried it and its proof found it not reflected again: still damped hourly.
+        Assert.True(HourlyReconcilePolicy.NotReflectedStreak([notReflected, damped, damped], 5, 500, 600) >= HourlyReconcilePolicy.DampAfter);
+        // A send on its way in between does not end it.
+        Assert.True(HourlyReconcilePolicy.NotReflectedStreak([Line(HourlyDecisions.InFlight), damped], 5, 500, 600) >= HourlyReconcilePolicy.DampAfter);
+        // Reflected (a trusted read without a difference), closed by a proof, or another panel value: not damped any more.
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([null, damped, damped], 5, 500, 600));
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([Line(NightlyReconcileOutcomes.Closed), damped], 5, 500, 600));
+        Assert.Equal(0, HourlyReconcilePolicy.NotReflectedStreak([damped, damped], 6, 500, 600));
     }
 
     // ---- K6 and what no cycle sends ----

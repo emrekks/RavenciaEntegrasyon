@@ -91,6 +91,7 @@ public static class AttentionNoticePolicy
     public static string ResourceLabel(string resourceType) => resourceType switch
     {
         "ORDERS_HOT" => "Sipariş çekimi",
+        "STOCK_CHECK_HOURLY" => "Saatlik stok ve fiyat kontrolü",
         "ORDERS_RECOVERY" => "Sipariş geçmişi taraması",
         "ORDER_LIFECYCLE" => "Açık sipariş takibi",
         "ORDER_RECONCILIATION" => "Sipariş kontrolü",

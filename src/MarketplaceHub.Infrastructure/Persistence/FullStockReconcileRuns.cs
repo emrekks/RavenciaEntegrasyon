@@ -598,6 +598,28 @@ internal static class FullStockReconcileRuns
         var changed = 0;
         var global = GlobalWritesEnabled(configuration);
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? failure = null;
+        // An hourly cycle paused or still running past HourlyStuck is cancelled with its reason (the flow row and the bell show
+        // it), so the next cycles and the deep run are never blocked by it.
+        var stuckBefore = (now - HourlyStuck(configuration)).ToUniversalTime();
+        foreach (var stuckId in await db.FullStockReconcileRuns.AsNoTracking()
+                     .Where(x => x.Cycle == FullStockReconcileCycles.Hourly && (x.Status == FullStockReconcilePolicy.Paused && (x.PausedAt ?? x.UpdatedAt) < stuckBefore || x.Status == FullStockReconcilePolicy.Running && x.CreatedAt < stuckBefore))
+                     .Select(x => x.Id).ToListAsync(cancellationToken))
+        {
+            try
+            {
+                if (await db.FullStockReconcileRuns.SingleOrDefaultAsync(x => x.Id == stuckId, cancellationToken) is { } stuck)
+                {
+                    var stuckConnection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == stuck.TenantId && x.Id == stuck.ConnectionId, cancellationToken);
+                    await CancelRunAsync(db, stuck, stuckConnection, FullStockReconcilePolicy.HourlyStuckReason(stuck.Status == FullStockReconcilePolicy.Paused, (int)HourlyStuck(configuration).TotalMinutes), now, cancellationToken);
+                    changed++;
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                failure ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exception);
+            }
+            db.ChangeTracker.Clear();
+        }
         var schedules = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.Frequency != FullStockReconcilePolicy.Off).ToListAsync(cancellationToken);
         foreach (var due in schedules)
         {
@@ -642,6 +664,17 @@ internal static class FullStockReconcileRuns
         return changed;
     }
 
+    // How long the deep run waits for an hourly cycle that is sending its batches before it closes it.
+    internal static readonly TimeSpan DeepRunWait = TimeSpan.FromMinutes(30);
+
+    // An hourly cycle paused or running this long is stuck (MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes).
+    internal static TimeSpan HourlyStuck(IConfiguration configuration) =>
+        TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("MarketplaceSync:FullStockReconcile:Hourly:StuckMinutes", 120), 30, 24 * 60));
+
+    // K8: whether the connection's catalogue read (the comparison job) waits on a full quota bucket right now.
+    internal static bool ReadQuotaFull(Guid connectionId, DateTimeOffset now) =>
+        Jobs.QuotaPressure.Shared.LearnedKeys(connectionId, MarketplaceJobTypes.MarketplaceComparison).Any(key => Jobs.QuotaPressure.Shared.IsFull(key, now));
+
     // A due schedule's slot: a run starts, or the slot is used up with the reason it started nothing. One transaction.
     // False when another pass took the slot first.
     private static async Task<bool> StartScheduleAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileSchedule due, DateTimeOffset slot, bool global, DateTimeOffset now, CancellationToken cancellationToken)
@@ -655,19 +688,32 @@ internal static class FullStockReconcileRuns
         var open = connection is not null && await AutomaticPriceStockWrites.IsOpenAsync(db, schedule.TenantId, schedule.ConnectionId, cancellationToken);
         // Every slot that starts nothing says why (the flow row shows it); a slot is used once either way.
         var skipped = connection is null || !Platforms.Contains(connection.PlatformCode) ? "Bağlantı bulunamadı." : SkipReason(connection, open, global);
-        if (skipped is null && await db.FullStockReconcileRuns.AnyAsync(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused), cancellationToken))
-            skipped = FullStockReconcilePolicy.SkippedOpenRunReason;
-        var mode = FullStockReconcileModes.Parse(schedule.Mode) ?? FullStockReconcileModes.Full;
-        if (connection is not null) mode = FullStockReconcileModes.Effective(connection.PlatformCode, mode);
         // A sub-daily schedule (plan of 5 Dec 2026, S1): its slot at the schedule's hour is the day's deep run, exactly as a
         // DAILY slot with its Mode; every other slot is an hourly cycle with the schedule's own CycleMode (SHADOW when none is
         // stored: never more than measuring by default). A PTT AVM row (stored by hand) still runs its deep slot as today and
         // starts no hourly cycle.
         var cycle = FullStockReconcileCycles.ForSlot(schedule.Frequency, schedule.Hour, slot);
+        var openRun = skipped is null ? await db.FullStockReconcileRuns.Where(x => x.TenantId == schedule.TenantId && x.ConnectionId == schedule.ConnectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused)).FirstOrDefaultAsync(cancellationToken) : null;
+        // The deep run is never dropped for an hourly cycle still open: a cycle that has sent nothing yet (or is paused) is closed
+        // at once; one sending its batches is waited for (the slot stays due) at most DeepRunWait, then closed too.
+        if (openRun is { Cycle: FullStockReconcileCycles.Hourly } && cycle is null && FullStockReconcilePolicy.SubDaily(schedule.Frequency))
+        {
+            var sending = openRun.Status == FullStockReconcilePolicy.Running && openRun.Phase == FullStockReconcilePhases.Send && openRun.Cursor > 0;
+            if (sending && now - slot < DeepRunWait) { await transaction.RollbackAsync(cancellationToken); db.ChangeTracker.Clear(); return false; }
+            await CancelRunAsync(db, openRun, connection, FullStockReconcilePolicy.HourlyClosedForDeepRun, now, cancellationToken);
+            openRun = null;
+        }
+        if (openRun is not null) skipped = FullStockReconcilePolicy.SkippedOpenRunReason;
+        var mode = FullStockReconcileModes.Parse(schedule.Mode) ?? FullStockReconcileModes.Full;
+        if (connection is not null) mode = FullStockReconcileModes.Effective(connection.PlatformCode, mode);
         if (cycle is not null)
         {
             mode = FullStockReconcileModes.ParseCycle(schedule.CycleMode) ?? FullStockReconcileModes.DefaultCycle;
             if (skipped is null) skipped = FullStockReconcilePolicy.SubDailyRefusal(connection!.PlatformCode, schedule.Frequency, mode);
+            // K8: a cycle never starts while the connection's catalogue read quota is full right now (the worker's own record
+            // of its buckets, QuotaPressure: a read waiting for a token past the saturation time). No percentage of the quota
+            // is known anywhere (bucket capacities live in the adapters), so "below 50 % headroom" cannot be measured.
+            if (skipped is null && ReadQuotaFull(connection!.Id, now)) skipped = FullStockReconcilePolicy.SkippedQuotaReason;
         }
         if (skipped is null && mode != FullStockReconcileModes.Full)
         {

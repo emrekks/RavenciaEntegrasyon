@@ -86,8 +86,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 schema: "integration",
                 table: "full_stock_reconcile_schedules");
 
-            // Going back: a sub-daily schedule keeps its day's deep run (its slot at the schedule's hour, with its Mode), which
-            // is DAILY.
+            // Going back loses the hourly settings: every sub-daily schedule becomes DAILY at its hour (its deep run, with its
+            // Mode) and CycleMode is dropped below, so the hourly cycles and their method are gone after a rollback.
             migrationBuilder.Sql("""
                 UPDATE integration.full_stock_reconcile_schedules SET "Frequency" = 'DAILY'
                 WHERE "Frequency" IN ('HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS');

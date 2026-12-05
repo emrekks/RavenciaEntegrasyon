@@ -330,7 +330,8 @@ public static class FullStockReconcilePolicy
         var slot = new DateTimeOffset(local.Year, local.Month, local.Day, local.Hour, Math.Clamp(minute, 0, 59), 0, TurkeyClock.Offset);
         slot = slot.AddHours(-(((local.Hour - anchor) % every + every) % every));
         if (slot > local) slot = slot.AddHours(-every);
-        var grace = TimeSpan.FromMinutes(Math.Min(SlotGrace.TotalMinutes, every * 30));
+        // The day's deep run (the slot at the schedule's hour) keeps the daily grace, so it can wait for an open cycle to end.
+        var grace = slot.Hour == Math.Clamp(hour, 0, 23) ? SlotGrace : TimeSpan.FromMinutes(Math.Min(SlotGrace.TotalMinutes, every * 30));
         if (local - slot > grace) return null;
         return lastStartedAt is { } last && last >= slot ? null : slot.ToUniversalTime();
     }
@@ -352,6 +353,12 @@ public static class FullStockReconcilePolicy
     public const string DefaultedAuditAction = "FULL_STOCK_SCHEDULE_DEFAULTED";
     public const string SkippedOpenRunReason = "Bu bağlantıda süren ya da duraklatılmış bir stok ve fiyat kontrolü vardı; zamanlanmış çalışma atlandı.";
     public const string SkippedNothingReason = "Gönderilecek bağlı teklif yoktu.";
+    // Hourly checking (plan of 5 Dec 2026, S1): the deep run never waits behind an hourly cycle for long; a stuck cycle ends;
+    // a cycle does not start on a full read quota (K8).
+    public const string HourlyClosedForDeepRun = "Günün derin kontrolü başladığı için bu saatlik tur kapatıldı.";
+    public static string HourlyStuckReason(bool paused, int minutes) =>
+        $"Saatlik tur {minutes} dakikadır {(paused ? "duraklatılmış bekliyordu" : "bitmedi")}; sonraki turlar sürsün diye kapatıldı.";
+    public const string SkippedQuotaReason = "Pazaryerinin okuma kotası şu an dolu; saatlik tur atlandı, sonraki turda yeniden denenir.";
 
     public const string NoticeKeyPrefix = JobFailureAlertPolicy.KeyPrefix + "fullstock:";
     public static string DoneKey(Guid runId) => $"{NoticeKeyPrefix}{runId:N}:done";
