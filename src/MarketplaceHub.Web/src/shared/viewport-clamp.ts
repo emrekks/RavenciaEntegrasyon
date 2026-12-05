@@ -16,6 +16,32 @@ function layoutLeft(element: HTMLElement) {
   return parent.getBoundingClientRect().left + parent.clientLeft - parent.scrollLeft + element.offsetLeft
 }
 
+// What stays on top of a phone's page at the bottom of the screen: the dock's capsule, its task panel and the warning pill
+// above it, and any bar a page marks [data-sticky-bottom]. A layer that opens beside its trigger never runs under them.
+const STICKY_BOTTOM = '.rv-dock-layer .rv-dock, .rv-dock-layer .rv-dock-panel, .rv-dock-layer .rv-dock-top, [data-sticky-bottom]'
+
+/**
+ * The lowest point a layer that opens beside its trigger may reach: the bottom of the visible window (the visual viewport,
+ * so the on-screen keyboard counts) or the top edge of the phone's dock and bottom bars when they are shown. A wider
+ * screen has no dock (display: none), so this is the window's height there.
+ */
+export function viewportBottomEdge() {
+  const viewport = typeof window !== 'undefined' ? window.visualViewport : null
+  let edge = window.innerHeight
+  if (viewport && viewport.height > 0) edge = Math.min(edge, viewport.offsetTop + viewport.height)
+  for (const element of document.querySelectorAll<HTMLElement>(STICKY_BOTTOM)) {
+    const rect = element.getBoundingClientRect()
+    if (rect.height === 0 || rect.width === 0 || rect.top < window.innerHeight / 2 || rect.top >= edge) continue
+    const style = getComputedStyle(element)
+    if (style.visibility === 'hidden' || style.display === 'none' || Number(style.opacity) === 0) continue
+    // A hidden dock layer (a window or sheet is open) hides its parts through the layer.
+    const layer = element.closest<HTMLElement>('.rv-dock-layer')
+    if (layer && (layer.hasAttribute('inert') || getComputedStyle(layer).visibility === 'hidden')) continue
+    edge = rect.top
+  }
+  return edge
+}
+
 /** Takes back what clampIntoViewport set. */
 export function unclampViewport(element: HTMLElement) {
   for (const property of element.dataset[MOVED]?.split(' ') ?? []) element.style.removeProperty(property)

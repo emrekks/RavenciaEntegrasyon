@@ -1,9 +1,12 @@
+import { viewportBottomEdge } from '../../shared/viewport-clamp'
+
 // Where a publish card's popover may open: the visible part of the screen above the step's sticky bar (Yayınla) and
-// inside the popup's scrolling body. A popover measured against the whole window opened under the bar and was cut off.
+// the phone's bottom dock, and inside the popup's scrolling body. A popover measured against the whole window opened
+// under the bar and was cut off.
 export function publishPopoverBounds(anchor: HTMLElement) {
   const anchorRect = anchor.getBoundingClientRect()
   let top = 0
-  let bottom = window.innerHeight
+  let bottom = viewportBottomEdge()
   const scroller = anchor.closest('.product-publish-popup-body')
   if (scroller) {
     const box = scroller.getBoundingClientRect()

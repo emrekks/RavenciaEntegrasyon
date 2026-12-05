@@ -149,12 +149,25 @@ describe('placeBeside', () => {
     expect(placeBeside(anchor, 200, 100, 'above', view)).toMatchObject({ top: 294, below: false })
     expect(placeBeside(anchor, 200, 320, 'below', view)).toMatchObject({ top: 400 - 6 - 320, below: false })
   })
-  it('never opens under the sticky top bar: cut to the roomier side', () => {
+  it('never opens under the sticky top bar: taller than the whole room, it takes all of it and scrolls', () => {
     const near = box({ left: 100, top: 120, width: 40, height: 20 })
     const place = placeBeside(near, 200, 600, 'above', { ...view, top: 100 })
-    expect(place.below).toBe(true)
-    expect(place.top).toBe(146)
-    expect(place.maxHeight).toBe(700 - 12 - 140 - 6)
+    expect(place.top).toBe(106)
+    expect(place.maxHeight).toBe(700 - 12 - 106)
+  })
+  it('slides a tip that fits on neither side over its anchor, whole, instead of squeezing it', () => {
+    // 300 px of table, 262 px free under the anchor (700 - 12 - 420 - 6) and 288 px above it (400 - 6 - 106): neither side holds it.
+    const place = placeBeside(anchor, 200, 300, 'below', { ...view, top: 100 })
+    expect(place.maxHeight).toBeNull()
+    expect(place.top).toBe(700 - 12 - 300)
+    expect(place.top).toBeGreaterThanOrEqual(106)
+  })
+  it('stops above the bottom dock: its top edge is the bottom of the room', () => {
+    // A phone: 874 px window, the dock's capsule from 800 px. A 120 px table under an anchor ending at 700 would reach 826.
+    const low = box({ left: 20, top: 660, width: 160, height: 40 })
+    const place = placeBeside(low, 350, 120, 'below', { width: 402, height: 800, top: 0 })
+    expect(place.below).toBe(false)
+    expect(place.top).toBe(660 - 6 - 120)
   })
   it('keeps a wide tip 12 px from both sides', () => {
     const place = placeBeside(anchor, 500, 50, 'below', view)

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type FocusEvent as
 import { createPortal } from 'react-dom'
 import { UiIcon } from './UiIcon'
 import { isTouchOnly } from '../touch-tips'
+import { viewportBottomEdge } from '../viewport-clamp'
 import './field-help.css'
 
 // A field's explanation behind a small question mark next to its label: shown while the pointer is on the mark or it
@@ -60,7 +61,8 @@ export function HelpMark({ id, idPrefix, ariaLabel, className, tipClassName, ico
     const width = Math.min(tipWidth, window.innerWidth - edge * 2)
     const start = prefer === 'above' ? mark.left + mark.width / 2 - width / 2 : mark.left - inset
     const left = Math.max(edge, Math.min(start, window.innerWidth - width - edge))
-    const above = prefer === 'above' ? mark.top > 140 : mark.bottom > window.innerHeight - 160 && mark.top > 160
+    // The room under the mark ends at the phone's bottom dock, not at the window's edge.
+    const above = prefer === 'above' ? mark.top > 140 : mark.bottom > viewportBottomEdge() - 160 && mark.top > 160
     setPlace({ left, top: above ? mark.top - 8 : mark.bottom + 8, above })
   }, [open, tipWidth, edge, prefer, inset])
 

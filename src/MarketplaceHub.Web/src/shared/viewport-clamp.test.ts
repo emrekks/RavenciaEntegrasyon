@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { clampIntoViewport, unclampViewport } from './viewport-clamp'
+import { clampIntoViewport, unclampViewport, viewportBottomEdge } from './viewport-clamp'
 
 function menu({ left, width, cssLeft = '6px', cssRight = 'auto' }: { left: number; width: number; cssLeft?: string; cssRight?: string }) {
   // The menu's own offsets come from a stylesheet, as in the app; the clamp writes inline ones over them.
@@ -42,5 +42,22 @@ describe('clampIntoViewport', () => {
     clampIntoViewport(element)
     expect(element.style.left).toBe('32px')
     expect(element.style.right).toBe('-42px')
+  })
+})
+
+describe('viewportBottomEdge', () => {
+  const rect = (top: number, height: number) => () => ({ top, bottom: top + height, left: 35, right: 367, width: 332, height, x: 35, y: top, toJSON: () => ({}) }) as DOMRect
+  afterEach(() => { document.body.innerHTML = '' })
+  it('is the window height without a dock (tablets and desktops)', () => {
+    expect(viewportBottomEdge()).toBe(window.innerHeight)
+  })
+  it('is the top of a shown dock, and the window height while the dock steps aside for a layer', () => {
+    document.body.innerHTML = '<div class="rv-dock-layer"><nav class="rv-dock"></nav></div>'
+    const layer = document.querySelector<HTMLElement>('.rv-dock-layer')!
+    document.querySelector<HTMLElement>('.rv-dock')!.getBoundingClientRect = rect(window.innerHeight - 74, 62)
+    expect(viewportBottomEdge()).toBe(window.innerHeight - 74)
+    layer.setAttribute('inert', '')
+    layer.style.visibility = 'hidden'
+    expect(viewportBottomEdge()).toBe(window.innerHeight)
   })
 })

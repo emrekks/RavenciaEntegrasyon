@@ -39,6 +39,7 @@ import { formatDateTime, formatIstanbul } from '../../../shared/format-date'
 import { Badge, Connection, DateText, Empty, FieldState, IntegrationFeedback, MappingStateGlyph } from '../shared'
 import { activationErrorMessage, ConnectionAuthAlert, ConnectionAuthBadge, connectionAuthSummary } from './connection-auth-alert'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
+import { viewportBottomEdge } from '../../../shared/viewport-clamp'
 // Styles of this route only (their rules are scoped to its own containers).
 import '../n11-price-stock-send.css'
 import '../integrations-sade.css'
@@ -180,7 +181,8 @@ function ReferenceConnectionCard({ item, onSaved, onFeedback: emitFeedback }: { 
     const estimatedHeight = Math.min(420, menuActions.length * 40 + 12)
     const gap = 8
     const viewportPadding = 12
-    const below = Math.max(0, window.innerHeight - triggerRect.bottom - gap - viewportPadding)
+    // The room under it ends at the phone's bottom dock, not at the window's edge.
+    const below = Math.max(0, viewportBottomEdge() - triggerRect.bottom - gap - viewportPadding)
     const above = Math.max(0, triggerRect.top - gap - viewportPadding)
     const next = below >= estimatedHeight ? 'down' : above >= estimatedHeight ? 'up' : below >= above ? 'down' : 'up'
     const available = next === 'up' ? above : below

@@ -7,7 +7,8 @@ import { fitTip, isTouchOnly, unfitTip } from '../../../shared/touch-tips'
 // (popover="manual") so no sticky card, tab bar or sidebar covers it.
 // Phones and tablets (up to 1024 px) show the list as cards: there the table opens inside its card at the card's width
 // (products-responsive.css, tablet-catalog.css), under its trigger, and fitTip only moves it above the trigger when the
-// window has no room below. A fixed position written here on a wider screen is taken off there.
+// window has no room below (down to a phone's bottom dock, which it never runs under), or over the trigger when neither
+// side holds it. A fixed position written here on a wider screen is taken off there.
 //
 // Open and close, one table at a time:
 // - it opens when the pointer enters "N seçenek" or Tab brings the keyboard focus to the cell (a focus given back by a

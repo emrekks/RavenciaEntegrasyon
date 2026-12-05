@@ -60,6 +60,7 @@ import { adjustmentRequiredStatus, invoiceCancellationWarning, handSetInvoiceSta
 import { cancelledLineText, cancelledTab, invoiceStatusFilterOptionLabel, returnChipLabel, returnsTab, reviewTab } from './invoice-review-copy'
 import { isLinkRevocationStatus, linkRevocationStatusLabel } from './invoice-link-revocation'
 import { useDismissable } from '../../shared/hooks/useDismissable'
+import { viewportBottomEdge } from '../../shared/viewport-clamp'
 import { unknownCount } from '../../shared/tab-counts'
 import { personName } from '../../shared/person-name'
 import { ListEmptyState } from '../../shared/components/EmptyState'
@@ -138,7 +139,8 @@ function InvoiceProductSummary({ item }: { item: InvoiceWorkspace }) {
       const width = tooltip?.offsetWidth || Math.min(340, window.innerWidth - 32)
       const height = tooltip?.offsetHeight || 120
       const below = trigger.bottom + 8
-      const top = window.innerHeight - below >= height + 12 || trigger.top <= height + 20
+      // The room under it ends at the phone's bottom dock, not at the window's edge.
+      const top = viewportBottomEdge() - below >= height + 12 || trigger.top <= height + 20
         ? below
         : Math.max(12, trigger.top - height - 8)
       const left = Math.min(Math.max(16, trigger.left), Math.max(16, window.innerWidth - width - 16))

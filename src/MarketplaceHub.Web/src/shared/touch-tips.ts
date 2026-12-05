@@ -1,4 +1,5 @@
 import './touch-tips.css'
+import { viewportBottomEdge } from './viewport-clamp'
 
 // Touch screens have no hover: a tip that opens under the pointer either never shows or sticks after the finger
 // lifts, and its desktop placement runs off a phone's edge. On a touch screen ((hover: none)) every hover-only tip
@@ -91,22 +92,33 @@ export function stickyTopEdge() {
 
 type Box = { top: number; bottom: number; left: number; right: number; width: number; height: number }
 
-// Where a tip of this size goes beside its anchor: the side it prefers when it fits there, else the other side, else
-// the roomier side with its height cut to fit (then it scrolls). Left is kept EDGE px inside the window.
-export function placeBeside(anchor: Box, width: number, height: number, prefer: 'above' | 'below', view = { width: window.innerWidth, height: window.innerHeight, top: stickyTopEdge() }) {
+// Where a tip of this size goes beside its anchor: the side it prefers when it fits there, else the other side. A tip that
+// fits on neither side is slid over its anchor to stay whole inside the room (cut, and then scrolling, only when it is
+// taller than the whole room): a cut to the roomier side used to squeeze a phone's variant table into a low box.
+// view.height is the lowest point the tip may reach: on a phone the top of the bottom dock (viewportBottomEdge), so a tip
+// never opens under it. Left is kept EDGE px inside the window.
+export function placeBeside(anchor: Box, width: number, height: number, prefer: 'above' | 'below', view = { width: window.innerWidth, height: viewportBottomEdge(), top: stickyTopEdge() }) {
   const top = view.top ? view.top + GAP : EDGE
-  const roomBelow = view.height - EDGE - anchor.bottom - GAP
+  const bottom = view.height - EDGE
+  const roomBelow = bottom - anchor.bottom - GAP
   const roomAbove = anchor.top - GAP - top
   const fitsBelow = height <= roomBelow, fitsAbove = height <= roomAbove
-  const below = prefer === 'below' ? fitsBelow || (!fitsAbove && roomBelow >= roomAbove) : !fitsAbove && (fitsBelow || roomBelow > roomAbove)
-  const maxHeight = (below ? fitsBelow : fitsAbove) ? null : Math.max(96, below ? roomBelow : roomAbove)
-  const shown = maxHeight ?? height
   const maxWidth = view.width - 2 * EDGE
   const shownWidth = Math.min(width, maxWidth)
+  const left = Math.max(EDGE, Math.min(anchor.left + anchor.width / 2 - shownWidth / 2, view.width - EDGE - shownWidth))
+  if (!fitsBelow && !fitsAbove) {
+    const room = bottom - top
+    const maxHeight = height > room ? Math.max(96, room) : null
+    const shown = maxHeight ?? height
+    const wanted = prefer === 'below' ? anchor.bottom + GAP : anchor.top - GAP - shown
+    const placed = Math.max(top, Math.min(wanted, bottom - shown))
+    return { top: placed, left, maxHeight, maxWidth: width > maxWidth ? maxWidth : null, below: placed + shown / 2 >= anchor.top + anchor.height / 2 }
+  }
+  const below = prefer === 'below' ? fitsBelow : !fitsAbove
   return {
-    top: below ? anchor.bottom + GAP : anchor.top - GAP - shown,
-    left: Math.max(EDGE, Math.min(anchor.left + anchor.width / 2 - shownWidth / 2, view.width - EDGE - shownWidth)),
-    maxHeight,
+    top: below ? anchor.bottom + GAP : anchor.top - GAP - height,
+    left,
+    maxHeight: null as number | null,
     maxWidth: width > maxWidth ? maxWidth : null,
     below
   }
@@ -120,7 +132,7 @@ export function fitTip(anchor: HTMLElement, tip: HTMLElement) {
   if (rect.width === 0 && rect.height === 0) return
   const styled: string[] = []
   const set = (property: string, value: string) => { tip.style.setProperty(property, value); styled.push(property) }
-  const width = window.innerWidth, height = window.innerHeight
+  const width = window.innerWidth, height = viewportBottomEdge()
   if (rect.width > width - 2 * EDGE) { set('max-width', `${width - 2 * EDGE}px`); rect = tip.getBoundingClientRect() }
   const dx = rect.left < EDGE ? EDGE - rect.left : rect.right > width - EDGE ? Math.max(EDGE - rect.left, width - EDGE - rect.right) : 0
   const sticky = stickyTopEdge()
