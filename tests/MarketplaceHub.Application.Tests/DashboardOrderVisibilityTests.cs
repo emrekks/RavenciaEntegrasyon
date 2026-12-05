@@ -1,3 +1,4 @@
+using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -51,5 +52,22 @@ public sealed class DashboardOrderVisibilityTests
         Assert.Contains("OrderedAt", sql, StringComparison.Ordinal);
         // 30 days of Hepsiburada return history before now.
         Assert.Contains("2026-09-20T12:00:00", sql, StringComparison.Ordinal);
+    }
+
+    // The İadeler menu badge and the İadeler page share one rule (connection statuses, Hepsiburada history): the badge's
+    // query is the page's listed set narrowed to the claims waiting for a decision, SQL for SQL.
+    [Fact]
+    public void Pending_returns_badge_query_is_the_returns_page_query_narrowed_to_waiting_claims()
+    {
+        using var db = MetadataOnlyContext();
+        var tenantId = Guid.NewGuid();
+        var now = new DateTimeOffset(2026, 10, 20, 12, 0, 0, TimeSpan.Zero);
+
+        var badge = DashboardReadService.PendingReturnMetricsQuery(db, tenantId, now).ToQueryString();
+        var page = OrderQueueQueries.ListedReturns(db, tenantId, now)
+            .Where(claim => DashboardMetricPolicy.PendingReturnStatuses.Contains(claim.Status)).ToQueryString();
+
+        Assert.Equal(page, badge);
+        Assert.DoesNotContain("CONNECTED", badge, StringComparison.Ordinal);
     }
 }

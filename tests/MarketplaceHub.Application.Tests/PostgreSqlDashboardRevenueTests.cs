@@ -234,6 +234,43 @@ public sealed class PostgreSqlDashboardRevenueTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    // The İadeler badge counts the stores the İadeler page lists, by one connection-status rule: a store in CONNECTED or
+    // PAUSED status counts in neither, an ACTIVE or VERIFIED one in both.
+    [PostgreSqlFact]
+    public async Task The_returns_badge_counts_exactly_the_stores_the_returns_page_lists()
+    {
+        var tenant = NewTenant("dash-ret-rule");
+        var active = NewConnection(tenant.Id, "TRENDYOL", "ACTIVE");
+        var verified = NewConnection(tenant.Id, "N11", "VERIFIED");
+        var connected = NewConnection(tenant.Id, "PAZARAMA", "CONNECTED");
+        var paused = NewConnection(tenant.Id, "PTTAVM", "PAUSED");
+        PlatformConnection[] stores = [active, verified, connected, paused];
+        var orders = stores.Select(store => NewOrder(tenant.Id, store.Id, $"rule-{store.PlatformCode}", Noon, 100m, "DELIVERED")).ToList();
+        try
+        {
+            await SeedAsync(tenant, stores, db =>
+            {
+                db.Orders.AddRange(orders);
+                db.ReturnClaims.AddRange(orders.Select(order => new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = order.ConnectionId, OrderId = order.Id, ExternalClaimId = $"claim-{order.Id:N}", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Now, CreatedAt = Now, UpdatedAt = Now }));
+            });
+
+            await using var read = fixture.CreateContext();
+            var badge = (await new DashboardReadService(read, new FixedClock(Now)).BootstrapAsync(tenant.Id, CancellationToken.None)).Metrics;
+            var page = await OrderQueueQueries.ListedReturns(read, tenant.Id, Now)
+                .Where(claim => claim.Status == ReturnClaimStatus.ActionRequired)
+                .GroupBy(claim => claim.ConnectionId)
+                .ToDictionaryAsync(group => group.Key.ToString("D"), group => group.Count());
+
+            Assert.Equal(page.OrderBy(x => x.Key), badge.PendingReturnsByConnection.OrderBy(x => x.Key));
+            Assert.Equal(page.Values.Sum(), badge.PendingReturns);
+            Assert.Equal(new[] { active.Id, verified.Id }.Select(id => id.ToString("D")).Order(), badge.PendingReturnsByConnection.Keys.Order());
+        }
+        finally
+        {
+            await DeleteTenantAsync(tenant.Id);
+        }
+    }
+
     // Hepsiburada's list is the price paid (its totalPrice), so its own campaign discount (hbDiscount, which it pays the
     // seller) is counted up to the lines' value; a Trendyol order with no net known keeps its list price, discount inside.
     [PostgreSqlFact]

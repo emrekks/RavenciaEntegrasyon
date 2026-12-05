@@ -86,17 +86,10 @@ public sealed class DashboardReadService(AppDbContext db, TimeProvider timeProvi
             && x.ShipmentDueAt != null
             && x.ShipmentDueAt < now);
 
-    // Returns waiting for the seller's decision, with the same Hepsiburada history rule as the return list: a
-    // Hepsiburada claim whose order is older than the return history the marketplace still serves is not listed.
-    internal static IQueryable<ReturnClaim> PendingReturnMetricsQuery(AppDbContext db, Guid tenantId, DateTimeOffset now)
-    {
-        var lookbackStart = HepsiburadaReturnHistoryPolicy.InitialStatusChangeStart(now);
-        return db.ReturnClaims.AsNoTracking().Where(claim => claim.TenantId == tenantId
-            && DashboardMetricPolicy.PendingReturnStatuses.Contains(claim.Status)
-            && db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && DashboardMetricPolicy.OperationalConnectionStatuses.Contains(connection.Status))
-            && (!db.PlatformConnections.Any(connection => connection.TenantId == tenantId && connection.Id == claim.ConnectionId && connection.PlatformCode == "HEPSIBURADA")
-                || db.Orders.Any(order => order.TenantId == tenantId && order.Id == claim.OrderId && order.OrderedAt >= lookbackStart && order.OrderedAt <= now)));
-    }
+    // Returns waiting for the seller's decision: exactly the İadeler page's own set (OrderQueueQueries.ListedReturns, its
+    // connection statuses and Hepsiburada history rule), so the menu badge and the page can never count different stores.
+    internal static IQueryable<ReturnClaim> PendingReturnMetricsQuery(AppDbContext db, Guid tenantId, DateTimeOffset now) =>
+        OrderQueueQueries.PendingReturns(db, tenantId, now);
 
     public async Task<ServiceResult<DashboardPerformanceView>> PerformanceAsync(Guid tenantId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken)
     {
