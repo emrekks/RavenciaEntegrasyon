@@ -164,6 +164,8 @@ const problemsPage = ({ url }) => {
 export const monitoring = [
   ['GET /dashboard/performance', performance],
   ['GET /dashboard/cancellations', cancellations],
+  // Genel Bakış › Entegrasyon Durumu foot: the nightly stock check per connection (an array; no run yet in the fixtures).
+  ['GET /connections/full-stock-reconcile/nightly', []],
   ['GET /jobs/attention', []],
   ['GET /auth/invitations', []],
   ['GET /settings/resend-reminder', { count: 0, version: 1 }],

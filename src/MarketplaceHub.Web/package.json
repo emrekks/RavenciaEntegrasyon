@@ -25,7 +25,9 @@
     "check:layout-allow": "node scripts/check-layout-allow.mjs",
     "test:visual": "node tests/visual/run.mjs",
     "test:label-print": "vite build --logLevel warn && node tests/visual/label-print.mjs",
-    "check:cascade": "node tests/visual/cascade-check.mjs"
+    "check:cascade": "node tests/visual/cascade-check.mjs",
+    "test:design": "node tests/visual/design-sweep.mjs",
+    "check:design-allow": "node tests/visual/design-sweep.mjs --check-allow"
   },
   "dependencies": {
     "@microsoft/signalr": "10.0.11",

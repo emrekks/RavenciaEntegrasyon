@@ -377,6 +377,7 @@ export const sales = [
   ['GET /dashboard/integration-matrix', integrationMatrix],
   // Okunamayan Siparişler (order quarantine): one invented refused order.
   ['GET /order-quarantine/count', { openCount: 1, unseenCount: 1 }],
+  ['GET /return-quarantine/count', { openCount: 0, unseenCount: 0 }],
   ['GET /order-quarantine', { openCount: 1, unseenCount: 1, items: [{ id: 'q-1', connectionId: 'c-ptt', platformCode: 'PTTAVM', storeName: 'PTT Mağaza', externalOrderId: 'PTT-TEST0001-021226', reasonCode: 'ORDER_PACKAGE_INVALID', reason: 'Pazaryeri kaydında zorunlu bir alan eksik ya da okunamıyor (sipariş tarihi, para birimi, paket ya da ürün satırı).', status: 'WAITING', statusLabel: 'Bekliyor', attemptCount: 2, firstSeenAt: '2026-12-02T08:00:00Z', lastSeenAt: '2026-12-02T09:30:00Z', lastAttemptAt: '2026-12-02T09:30:00Z', seenAt: null, resolvedAt: null, orderId: null }] }],
   // Orders
   ['GET /orders', orderPage],

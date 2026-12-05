@@ -88,6 +88,32 @@ npm run check:layout-allow                                       # the exception
 - `layout-selftest.mjs` rebuilds four bugs found on the live panel inside a real page; every run fails when a rule
   stops catching one. Fix the CSS rather than loosening a rule; `layout-allow.mjs` takes only the owner's dated words.
 
+## Design-rule sweep
+
+```bash
+npm run test:design                                                  # build, every route x 402x874 / 1262x800 / 1920x1080 + every layer its openers open
+node tests/visual/design-sweep.mjs --no-build --only orders,returns --sizes 1262x800
+node tests/visual/design-sweep.mjs --no-build --no-layers            # pages only (about 4 minutes instead of 25)
+node tests/visual/design-sweep.mjs --no-build --report <folder>      # + bulgular.json, page / window pictures, crops of the worst findings
+npm run check:design-allow                                           # the backlog only shrinks
+```
+
+- `design-sweep.mjs` opens every route of `routes.mjs` at a phone, a laptop and a wide desktop, measures the page, then
+  presses every opener (`[aria-haspopup]`, `[aria-expanded]`, quick edits, tips, and every other button outside table
+  rows, one of each kind, up to `--openers` (14); controls that write, print or leave are never pressed) and measures each
+  window, sheet, menu and dropdown that opens, reloading the page between two openers.
+- Rules: the layout check's K rules (K3 replaced by D1) and the D rules of `design-sweep-rules.mjs`: D1 control height
+  (36 px, 44 px on a phone; a compact control grown by a 44 px min-height), D2 radii of every other box, D3 font size off
+  the scale or off its twins, D4 card padding, D5 gap scale, D6 overlap, D7 wrapping with room, D8 dropdown as wide as
+  its field and left-aligned, D9 dead gap in a card, D10 window narrower than its content, D11 phone tap targets
+  (28 px), D12 Title Case (Turkish casing), D13 a layer off screen or under the dock. The scales at the top of
+  `design-sweep-rules.mjs` are the panel's own (6 Dec 2026); change them only with the design.
+- Every finding of a size, radius, font, padding or gap names the declaration that sets it (`file:line selector { … }`),
+  found with the static cascade of `cascade.mjs` matched against the element inside the page.
+- `design-sweep-allow.mjs` is the page packages' backlog: one key per rule, route, width, page or layer and element,
+  written by `--write-allow` (full sweep only). A finding outside it fails the run; the list and its baseline
+  (`scripts/design-sweep-allow-baseline.json`) may only shrink. Fix the CSS, then write the list again.
+
 ## Cascade check
 
 ```bash
