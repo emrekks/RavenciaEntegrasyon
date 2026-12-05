@@ -28,8 +28,8 @@ describe('Siparişler desktop table width', () => {
     expect(number(/col\.rr-c-buyer \{ width: max\(calc\((\d+)px/)).toBeGreaterThanOrEqual(88)
   })
 
-  it('lets a cargo note (not a tracking number) wrap inside its cell', () => {
-    expect(block).toContain(':not(.rr-cargo-note)')
+  it('keeps a tracking number of up to 16 characters on one line and lets a longer value break inside its cell', () => {
+    expect(block).toContain(':not(.rr-cargo-long)')
   })
 
   it('caps the Bilgiler column and shares the rest of a wide table among the other columns in proportion', () => {
