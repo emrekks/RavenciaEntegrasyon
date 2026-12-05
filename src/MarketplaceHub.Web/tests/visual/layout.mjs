@@ -138,7 +138,7 @@ async function selfTestPage(width, inject) {
 const runs = []
 const queue = layoutScenarios
   .filter(scenario => !only || only.includes(scenario.name))
-  .flatMap(scenario => (scenario.widths ?? widths).filter(width => widths.includes(width)).flatMap(width => themes.map(theme => ({ scenario, width, theme }))))
+  .flatMap(scenario => (scenario.widths ?? widths).filter(width => !option('widths') && scenario.widths ? true : widths.includes(width)).flatMap(width => themes.map(theme => ({ scenario, width, theme }))))
 
 async function measure({ scenario, width, theme }) {
   const run = { screen: scenario.name, path: scenario.path, width, theme, findings: [] }

@@ -4,6 +4,8 @@
 // filter buttons live in the filter sheet, the invoice list is cards); `equalRows` holds card rows of one height whose
 // parts line up.
 export const layoutWidths = [1440, 1085, 375]
+/** The list pages with a table: also measured at 1262 px (a laptop with the menu open), where their tables must fit without scrolling sideways (K1). */
+export const tableWidths = [1440, 1262, 1085, 375]
 export const layoutThemes = ['dark', 'light']
 
 const listPage = ({ name, path, table, strip = '.rr-metrics', widths }) => ({
@@ -74,9 +76,9 @@ export function payoutRowsCheck() {
 }
 
 export const layoutScenarios = [
-  listPage({ name: 'orders', path: '/orders', table: 'table.rr-tbl' }),
-  listPage({ name: 'returns', path: '/returns', table: 'table.rr-tbl' }),
-  ...[['invoices', '/invoices', undefined], ['invoices-cancelled', '/invoices?tab=CANCELLED', [1440]]].map(([name, path, widths]) => ({
+  listPage({ name: 'orders', path: '/orders', table: 'table.rr-tbl', widths: tableWidths }),
+  listPage({ name: 'returns', path: '/returns', table: 'table.rr-tbl', widths: tableWidths }),
+  ...[['invoices', '/invoices', tableWidths], ['invoices-cancelled', '/invoices?tab=CANCELLED', [1440, 1262]]].map(([name, path, widths]) => ({
     name, path, widths,
     ready: ['.invoice-reference-metrics > *', '.invoice-reference-row'],
     expect: [

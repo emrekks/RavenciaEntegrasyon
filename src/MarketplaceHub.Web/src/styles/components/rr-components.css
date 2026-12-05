@@ -1231,16 +1231,17 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
    column visible (text wraps instead of the table scrolling). Narrower screens scroll inside the card; the first column
    stays pinned so the order is always in view. */
 @media (min-width: 1025px) {
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { min-width: 1304px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: 249px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: 132px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: 312px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: 102px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: 160px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: 160px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-act { width: 124px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl td { padding-inline: 18px; }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl :is(th:first-child, td:first-child) { padding-left: 12px; }
+/* 5 Dec: the Siparişler table fits the 980px content area of a 1262px window (sidebar open) with every column visible and nothing cut.
+   --rr-op is the cell padding: 4px at 1262px, growing with the window to the shared 18px (1440px: 16.7px). Each column is its content
+   plus that padding on both sides, the Bilgiler column takes what is left, min-width is their sum (915px of content + 14 paddings). */
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl { --rr-op: clamp(4px, calc((100vw - 1206px) / 14), 18px); min-width: calc(915px + 14 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-order { width: calc(222px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: calc(56px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: calc(71px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: calc(137px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: calc(125px + 2 * var(--rr-op)); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-act { width: calc(82px + 2 * var(--rr-op)); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl td { overflow-wrap: break-word; word-break: normal; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-num { overflow-wrap: anywhere; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-ordercell small .rr-nv { display: block; overflow-wrap: anywhere; }
@@ -1294,7 +1295,9 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl .rr-pline small:not(.rr-card-only) { white
 :root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl thead th:first-child { z-index: 3; }
 /* owner, 14 Nov evening: every head and body cell has the same 18px gap on its left and right (owner, 18 Nov: "hepsini 18 px yap"); a head's filter button
    follows its label instead of holding 26-38px free on the right. */
-:root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl :is(th, td, th:first-child, td:first-child, th:last-child, td:last-child) { padding-inline: 18px; }
+:root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl :is(th, td, th:first-child, td:first-child, th:last-child, td:last-child) { padding-inline: var(--rr-op, 18px); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl :is(th:first-child, td:first-child) { padding-left: calc(var(--rr-op) + 4px); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl :is(td[data-l="Bilgiler"], td.rr-price-col) { --rr-cp: var(--rr-op); }
 :root:root:root:root main .rr.rr:is(.rr-orders, .rr-returns) .rr-tbl.rr-tbl th .rr-hf > .rr-anchor { position: relative; top: auto; right: auto; transform: none; }
 /* the pinned first column is never drawn over or seen through: the shared row hover (design-system.css) sets a
    see-through background-color with !important on every cell, so the pinned cell keeps its solid surface under the hover

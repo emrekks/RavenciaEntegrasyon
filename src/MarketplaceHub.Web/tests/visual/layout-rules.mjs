@@ -13,6 +13,8 @@ export const CONTROL_HEIGHT = 36
 /** At or below this viewport width the panel is a phone: a control is CONTROL_HEIGHT or TOUCH_TARGET px high (manager's decision of 3 Dec 2026, replacing "44 px enforced" of 2 Dec). */
 export const PHONE_MAX_WIDTH = 768
 export const TOUCH_TARGET = 44
+/** From this viewport width up a scroller (overflow-x auto or scroll: a table wrapper) must not scroll sideways: the owner's rule is that tables are wide enough for their content while there is room (1262 px = a laptop with the menu open; narrower desktops may still scroll inside their card). */
+export const WRAP_CHECK_MIN_WIDTH = 1262
 export const RADII = [7, 12, 14]
 export const CHECKBOX_SIZE = 16
 
@@ -68,7 +70,7 @@ export const selectors = {
 /** Everything auditLayout() needs, as plain data (it runs inside the page). */
 export function auditConfig({ scope = null, expect = [], equalRows = [], allow = [] } = {}) {
   return {
-    tol: TOLERANCE, controlHeight: CONTROL_HEIGHT, phoneMax: PHONE_MAX_WIDTH, touch: TOUCH_TARGET, radii: RADII,
+    tol: TOLERANCE, wrapMin: WRAP_CHECK_MIN_WIDTH, controlHeight: CONTROL_HEIGHT, phoneMax: PHONE_MAX_WIDTH, touch: TOUCH_TARGET, radii: RADII,
     checkbox: CHECKBOX_SIZE, ...selectors, scope, expect, equalRows, allow,
   }
 }
@@ -160,6 +162,14 @@ export function auditLayout(cfg) {
       if (root.scrollWidth <= root.clientWidth + tol) continue
       const edge = root.getBoundingClientRect().left + root.clientLeft + root.clientWidth
       add('K1', culprit(root, edge) ?? root, `${describe(root).split(' ')[0]} yana kayıyor: scrollWidth ${root.scrollWidth} > ${root.clientWidth} px`)
+    }
+    // A scroller inside the page (a table wrapper with overflow-x auto) hides its overflow from the document and main, so the
+    // checks above never see it: at a desktop width it must not scroll sideways either.
+    if (innerWidth >= cfg.wrapMin) {
+      for (const el of all) {
+        if (roots.includes(el) || !/(auto|scroll)/.test(css(el).overflowX) || el.scrollWidth <= el.clientWidth + tol) continue
+        add('K1', el, `${describe(el).split(' ')[0]} (kaydırma kutusu) yana kayıyor: scrollWidth ${el.scrollWidth} > ${el.clientWidth} px, ${innerWidth} px genişlikte`)
+      }
     }
   })
 
