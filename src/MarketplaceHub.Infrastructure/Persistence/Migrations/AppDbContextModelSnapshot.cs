@@ -6449,6 +6449,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 
+                    b.Property<string>("ShadowResult")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
                     b.Property<string>("StockCode")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");

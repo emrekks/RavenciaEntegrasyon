@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Diagnostics;
 using System.Globalization;
@@ -14,31 +15,40 @@ using NpgsqlTypes;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
+
 // The offer write model's shadow (plan of 5 Dec 2026, phase F0). After the price/stock pipeline has saved its own work it
 // folds what happened into inventory.offer_write_states (OfferWriteStateMachine) and, where the pipeline decided whether
 // to send, compares that decision with the model's (integration.offer_write_shadow_diffs). The invariant of F0: the
 // marketplace writes stay byte for byte the same, nothing decides from these rows.
-// - It never touches the caller's unit of work: its own connection and transaction, opened after the caller's save, raw
-//   INSERT … ON CONFLICT DO UPDATE … WHERE "Version" = expected (a row another writer moved meanwhile is left, counted and
-//   judged again next time), SET LOCAL lock_timeout/statement_timeout and a short overall timeout.
-// - Every exception is caught, logged and counted (Failures): the shadow can neither fail nor hold up a job; it never
-//   writes channel_offers (so never its Version, the 18 Nov CONCURRENCY_CONFLICT lesson).
-// - MarketplaceSync:OfferWriteModel:Shadow (default on) turns it off at once: off, it runs no query at all.
+// - It never touches the caller's unit of work: its own connection and transaction, raw INSERT … ON CONFLICT DO UPDATE …
+//   WHERE "Version" = expected (a row another writer moved meanwhile is folded again once, then left and counted), SET LOCAL
+//   lock_timeout (500 ms: in a deadlock with a connection reset the shadow is the victim) and statement_timeout.
+// - In the process (Configure) it runs in the background after the caller returns, at most two at a time and 32 waiting
+//   (more are dropped and counted), so it adds nothing to a job's time or lease nor to the request that switches writes on.
+// - Every exception is caught and counted (Failures, Cancelled; a failure is logged at most once a minute, the counters
+//   in one line every five minutes by OfferWriteShadowStartup); it never writes channel_offers (never its Version).
+// - MarketplaceSync:OfferWriteModel:Shadow (default on) is read again every ten seconds: off, it runs no query at all.
 internal sealed class OfferWriteShadow
 {
     public const string SwitchKey = "MarketplaceSync:OfferWriteModel:Shadow";
     public const string TimeoutKey = "MarketplaceSync:OfferWriteModel:ShadowTimeoutMs";
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan SwitchRefresh = TimeSpan.FromSeconds(10);
     private const int Chunk = 500;
+    private const int MaxWaiting = 32;
 
     private static OfferWriteShadow configured = new(enabled: true, logger: null);
     private static readonly AsyncLocal<OfferWriteShadow?> Scoped = new();
+    // Where each connection's next whole-connection fold starts (a cut pass leaves another slice out each time).
+    private static readonly ConcurrentDictionary<Guid, int> Rotation = new();
 
     // The process's shadow (Configure at start-up); a test can put its own in place for one flow (Use).
     public static OfferWriteShadow Current => Scoped.Value ?? configured;
 
-    public static void Configure(IConfiguration configuration, ILogger? logger) =>
-        configured = new(configuration.GetValue(SwitchKey, true), logger, TimeSpan.FromMilliseconds(Math.Clamp(configuration.GetValue(TimeoutKey, (int)DefaultTimeout.TotalMilliseconds), 200, 60_000)));
+    public static void Configure(IConfiguration configuration, ILogger? logger) => configured = ForConfiguration(configuration, logger);
+
+    // A shadow that reads its switch from the configuration every `refresh` (the process: ten seconds).
+    internal static OfferWriteShadow ForConfiguration(IConfiguration configuration, ILogger? logger, TimeSpan? refresh = null) => new(configuration, logger) { switchRefresh = refresh ?? SwitchRefresh };
 
     internal static IDisposable Use(OfferWriteShadow shadow)
     {
@@ -53,23 +63,65 @@ internal sealed class OfferWriteShadow
     }
 
     private readonly ILogger? logger;
-    private long failures;
-    private long conflicts;
+    private readonly IConfiguration? configuration;
+    private readonly bool fixedEnabled;
+    private TimeSpan switchRefresh = SwitchRefresh;
+    private bool enabledNow;
+    // "Never": far enough back that now minus it cannot overflow.
+    private long enabledReadAt = long.MinValue / 2;
+    private long failures, conflicts, retried, cancelled, dropped, waiting, lastFailureLog = long.MinValue / 2;
+    private readonly SemaphoreSlim gate = new(2);
+    private readonly ConcurrentDictionary<Task, byte> running = new();
 
-    public OfferWriteShadow(bool enabled, ILogger? logger, TimeSpan? timeout = null)
+    // A fixed shadow (tests): runs inline unless background is asked for.
+    public OfferWriteShadow(bool enabled, ILogger? logger, TimeSpan? timeout = null, bool background = false)
     {
-        Enabled = enabled;
+        fixedEnabled = enabled;
         this.logger = logger;
         Timeout = timeout ?? DefaultTimeout;
+        Background = background;
     }
 
-    public bool Enabled { get; }
+    // The process's shadow: its switch read from the configuration as it is now, in the background.
+    private OfferWriteShadow(IConfiguration configuration, ILogger? logger)
+    {
+        this.configuration = configuration;
+        this.logger = logger;
+        Timeout = TimeSpan.FromMilliseconds(Math.Clamp(configuration.GetValue(TimeoutKey, (int)DefaultTimeout.TotalMilliseconds), 200, 60_000));
+        Background = true;
+    }
+
+    public bool Enabled
+    {
+        get
+        {
+            if (configuration is null) return fixedEnabled;
+            var now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref enabledReadAt) >= (long)switchRefresh.TotalMilliseconds)
+            {
+                enabledNow = configuration.GetValue(SwitchKey, true);
+                Interlocked.Exchange(ref enabledReadAt, now);
+            }
+            return enabledNow;
+        }
+    }
+
     public TimeSpan Timeout { get; }
-    // Failures caught (any exception, the timeout included) and rows left because another writer moved them meanwhile.
+    public bool Background { get; }
+    // Failures caught (the timeout included), rows left after their one retry because another writer moved them, rows folded
+    // again after such a move, folds cut by a cancellation, folds dropped because too many were waiting.
     public long Failures => Interlocked.Read(ref failures);
     public long Conflicts => Interlocked.Read(ref conflicts);
+    public long Retried => Interlocked.Read(ref retried);
+    public long Cancelled => Interlocked.Read(ref cancelled);
+    public long Dropped => Interlocked.Read(ref dropped);
     // A test's hook: the connection the shadow writes with (null: a fresh one to the caller's database).
     internal Func<AppDbContext, NpgsqlConnection>? ConnectionFactory { get; init; }
+    // A test's hook: runs after a fold read its rows and before it writes them (another writer moving a row meanwhile).
+    internal Func<Task>? BeforeWrite { get; init; }
+
+    // Waits for the background folds started so far (tests, shutdown).
+    internal Task DrainAsync() => Task.WhenAll(running.Keys.ToArray());
 
     // ---- entry points (called after the caller's own save) ----
 
@@ -79,31 +131,44 @@ internal sealed class OfferWriteShadow
     {
         if (!Enabled || observations is null || observations.IsEmpty) return Task.CompletedTask;
         // A whole-connection build (the catch-up pass) is read in chunks of 500: each chunk gets the timeout, at most ten of them
-        // in all; each chunk commits by itself, so a cut leaves what was written consistent.
+        // in all; each chunk commits by itself, and the next pass of the connection starts one chunk further on, so a pass cut
+        // by the budget never leaves the same slice out twice running.
         var chunks = observations.Batches.Sum(batch => (batch.Items.Count + Chunk - 1) / Chunk);
-        return GuardAsync(db, "desired values", async (connection, token) =>
+        return RunAsync(db, "desired values", async (connection, token) =>
         {
             var now = DateTimeOffset.UtcNow;
             foreach (var batch in observations.Batches.Where(batch => batch.Items.Count > 0))
-                foreach (var chunk in batch.Items.Values.Chunk(Chunk))
-                    await RecordDesiredChunkAsync(connection, batch, chunk, now, token);
+            {
+                var slices = batch.Items.Values.Chunk(Chunk).ToList();
+                var start = slices.Count > 1 ? Rotation.AddOrUpdate(batch.ConnectionId, 1, (_, at) => at + 1) % slices.Count : 0;
+                for (var index = 0; index < slices.Count; index++)
+                {
+                    var slice = slices[(start + index) % slices.Count];
+                    var moved = await RecordDesiredChunkAsync(connection, batch, slice, now, token);
+                    // A row another writer moved meanwhile is folded once more on what it holds now.
+                    if (moved.Count == 0) continue;
+                    Interlocked.Add(ref retried, moved.Count);
+                    var left = await RecordDesiredChunkAsync(connection, batch, slice.Where(item => moved.Contains(item.OfferId)).ToArray(), now, token);
+                    Interlocked.Add(ref conflicts, left.Count);
+                }
+            }
         }, cancellationToken, overall: Timeout * Math.Clamp(chunks, 1, 10));
     }
 
-    // The send log rows of a price/stock job, read again after each of its runs: submitted (event 3), applied (4), refused (5),
-    // uncertain (6), refused as a repeat (7), partial or not sent (8). Diagnostic: the versions a submitted line carried go on
-    // its send log row (StockDesiredVersion, PriceDesiredVersion).
+    // The send log rows of a price/stock job whose result the shadow has not folded yet (ShadowResult differs from Result):
+    // submitted (event 3), applied (4), refused (5), uncertain (6), refused as a repeat (7), partial or not sent (8). Each
+    // result is folded once; the versions a submitted line carried go on its row (StockDesiredVersion, PriceDesiredVersion).
     public Task RecordJobAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid jobId, CancellationToken cancellationToken)
     {
         if (!Enabled || jobId == Guid.Empty) return Task.CompletedTask;
-        return GuardAsync(db, "job results", (connection, token) => RecordJobCoreAsync(connection, tenantId, connectionId, jobId, DateTimeOffset.UtcNow, token), cancellationToken);
+        return RunAsync(db, "job results", (connection, token) => RecordJobCoreAsync(connection, tenantId, connectionId, jobId, DateTimeOffset.UtcNow, token), cancellationToken);
     }
 
     // Decision B when the automatic writes are switched on (event 12): every lane's current desired value never goes by itself.
     public Task RecordBaselineAsync(AppDbContext db, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         if (!Enabled) return Task.CompletedTask;
-        return GuardAsync(db, "baseline", async (connection, token) =>
+        return RunAsync(db, "baseline", async (connection, token) =>
         {
             var ids = new List<Guid>();
             await using (var select = new NpgsqlCommand("""SELECT "OfferId" FROM inventory.offer_write_states WHERE "TenantId" = @t AND "ConnectionId" = @c""", connection))
@@ -139,7 +204,7 @@ internal sealed class OfferWriteShadow
     public Task RecordObservedAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid runId, IReadOnlyList<NightlyReadRow> rows, DateTimeOffset at, CancellationToken cancellationToken)
     {
         if (!Enabled || rows.Count == 0) return Task.CompletedTask;
-        return GuardAsync(db, "nightly observation", async (connection, token) =>
+        return RunAsync(db, "nightly observation", async (connection, token) =>
         {
             static decimal? Seen(NightlyReadRow row, string field) => row.Cells.FirstOrDefault(cell => cell.Field == field)?.Marketplace;
             var seen = rows.GroupBy(row => row.VariantId).Select(group => group.First())
@@ -165,17 +230,52 @@ internal sealed class OfferWriteShadow
                     update.Parameters.Add(new NpgsqlParameter("sales", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = chunk.Select(x => x.Sale).ToArray() });
                     update.Parameters.Add(new NpgsqlParameter("lists", NpgsqlDbType.Array | NpgsqlDbType.Numeric) { Value = chunk.Select(x => x.List).ToArray() });
                     await update.ExecuteNonQueryAsync(token);
+                    // F1's question: how often is a LEGACY confirmation (LastSent*) not what the marketplace holds? A lane with
+                    // nothing in flight whose LEGACY value the read saw otherwise is one row per run and lane (LEGACY_VS_OBSERVED);
+                    // the agreeing ones are the rows of the run whose LEGACY value equals what was seen.
+                    await using var legacy = new NpgsqlCommand("""
+                        INSERT INTO integration.offer_write_shadow_diffs ("Id", "TenantId", "ConnectionId", "OfferId", "JobId", "Kind", "Fingerprint", "Detail", "CreatedAt")
+                        SELECT gen_random_uuid(), s."TenantId", s."ConnectionId", s."OfferId", NULL::uuid, 'LEGACY_VS_OBSERVED', 'STOCK:run:' || @run::text,
+                               jsonb_build_object('lane', 'STOCK', 'legacy', s."StockConfirmed", 'observed', s."ObservedStock", 'desired', s."StockDesired", 'code', s."Code", 'platform', s."PlatformCode", 'runId', @run), now()
+                        FROM inventory.offer_write_states s
+                        WHERE s."TenantId" = @t AND s."ConnectionId" = @c AND s."VariantId" = ANY(@variants) AND s."ObservedRunId" = @run
+                          AND s."StockConfirmedState" = 'LEGACY' AND s."StockInFlightJobId" IS NULL
+                          AND s."ObservedStock" IS NOT NULL AND s."StockConfirmed" IS NOT NULL AND s."ObservedStock" <> s."StockConfirmed"
+                        UNION ALL
+                        SELECT gen_random_uuid(), s."TenantId", s."ConnectionId", s."OfferId", NULL::uuid, 'LEGACY_VS_OBSERVED', 'PRICE:run:' || @run::text,
+                               jsonb_build_object('lane', 'PRICE', 'legacy', s."PriceConfirmedSale", 'observed', s."ObservedSale", 'desired', s."PriceDesiredSale", 'code', s."Code", 'platform', s."PlatformCode", 'runId', @run), now()
+                        FROM inventory.offer_write_states s
+                        WHERE s."TenantId" = @t AND s."ConnectionId" = @c AND s."VariantId" = ANY(@variants) AND s."ObservedRunId" = @run
+                          AND s."PriceConfirmedState" = 'LEGACY' AND s."PriceInFlightJobId" IS NULL
+                          AND s."ObservedSale" IS NOT NULL AND s."PriceConfirmedSale" IS NOT NULL AND s."ObservedSale" <> s."PriceConfirmedSale"
+                        ON CONFLICT ("TenantId", "OfferId", "Kind", "Fingerprint") DO NOTHING
+                        """, connection, transaction);
+                    legacy.Parameters.AddWithValue("t", tenantId);
+                    legacy.Parameters.AddWithValue("c", connectionId);
+                    legacy.Parameters.AddWithValue("run", runId);
+                    legacy.Parameters.AddWithValue("variants", chunk.Select(x => x.VariantId).ToArray());
+                    await legacy.ExecuteNonQueryAsync(token);
                 }, token);
         }, cancellationToken, overall: Timeout * 10);
     }
 
     // ---- desired values and the decision comparison ----
 
-    private async Task RecordDesiredChunkAsync(NpgsqlConnection connection, OfferWriteObservations.Batch batch, OfferWriteObservations.Item[] items, DateTimeOffset now, CancellationToken token)
+    // One slice of a build's observations in one transaction. Returns the offers whose row another writer moved meanwhile
+    // (nothing of them was written; the caller folds them once more).
+    private async Task<HashSet<Guid>> RecordDesiredChunkAsync(NpgsqlConnection connection, OfferWriteObservations.Batch batch, OfferWriteObservations.Item[] items, DateTimeOffset now, CancellationToken token)
     {
+        var moved = new HashSet<Guid>();
+        if (items.Length == 0) return moved;
         await InTransactionAsync(connection, async transaction =>
         {
             var rows = await ReadStatesAsync(connection, transaction, batch.TenantId, items.Select(item => item.OfferId).ToArray(), token);
+            var deadline = PriceInventorySendPolicy.PollDeadline(batch.PlatformCode);
+            // 9 is for a send whose job is over: a job still queued, running or retrying keeps its send in flight.
+            var overdue = rows.Values.SelectMany(row => new[] { (Job: row.StockInFlightJobId, At: row.StockInFlightAt), (Job: row.PriceInFlightJobId, At: row.PriceInFlightAt) })
+                .Where(x => x.Job is not null && (x.At ?? DateTimeOffset.MinValue) + deadline + OfferWriteStateMachine.InFlightGrace <= now)
+                .Select(x => x.Job!.Value).Distinct().ToArray();
+            var active = await ActiveJobsAsync(connection, transaction, overdue, token);
             var writes = new List<(OfferWriteState Row, long Expected)>();
             var diffs = new List<OfferWriteShadowDiff>();
             foreach (var item in items)
@@ -193,10 +293,9 @@ internal sealed class OfferWriteShadow
                     stock = OfferWriteStateMachine.Readdressed(stock);
                     price = OfferWriteStateMachine.Readdressed(price);
                 }
-                // 9: a send whose window and grace passed without a result is given up.
-                var deadline = PriceInventorySendPolicy.PollDeadline(batch.PlatformCode);
-                stock = OfferWriteStateMachine.TimedOut(stock, now, deadline);
-                price = OfferWriteStateMachine.TimedOut(price, now, deadline);
+                // 9: a send whose window and grace passed without a result, and whose job is over, is given up.
+                if (stock.InFlight is not { } stockFlight || !active.Contains(stockFlight.JobId)) stock = OfferWriteStateMachine.TimedOut(stock, now, deadline);
+                if (price.InFlight is not { } priceFlight || !active.Contains(priceFlight.JobId)) price = OfferWriteStateMachine.TimedOut(price, now, deadline);
                 // 1: the desired values as the build computed them.
                 stock = OfferWriteStateMachine.Desire(stock, item.Desired.StockMode, OfferLaneValue.Stock(item.Desired.Quantity), item.Desired.StockHash);
                 price = OfferWriteStateMachine.Desire(price, item.Desired.StockMode == OfferLaneModes.Blocked ? OfferLaneModes.Blocked : OfferLaneModes.Send, item.Desired.PriceValue, item.Desired.PriceHash, item.PriceHoldReason);
@@ -211,9 +310,24 @@ internal sealed class OfferWriteShadow
                 if (batch.Decision) diffs.AddRange(CompareDecision(batch, item, row, stock, price, stockDue, priceDue, now));
                 if (existing is null || !SameState(existing, row)) writes.Add((row, existing?.Version ?? 0));
             }
-            await UpsertAsync(connection, transaction, writes, now, token);
-            await InsertDiffsAsync(connection, transaction, diffs, token);
+            if (BeforeWrite is { } beforeWrite) await beforeWrite();
+            moved = await UpsertAsync(connection, transaction, writes, now, token);
+            await InsertDiffsAsync(connection, transaction, diffs.Where(diff => !moved.Contains(diff.OfferId)).ToList(), token);
         }, token);
+        return moved;
+    }
+
+    // Of the given jobs, those still queued, running or retrying.
+    private static async Task<HashSet<Guid>> ActiveJobsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid[] jobIds, CancellationToken token)
+    {
+        var active = new HashSet<Guid>();
+        if (jobIds.Length == 0) return active;
+        await using var select = new NpgsqlCommand("""SELECT "Id" FROM integration.jobs WHERE "Id" = ANY(@ids) AND "Status" = ANY(@active)""", connection, transaction);
+        select.Parameters.AddWithValue("ids", jobIds);
+        select.Parameters.AddWithValue("active", new[] { "PENDING", "LEASED", "RETRY_SCHEDULED" });
+        await using var reader = await select.ExecuteReaderAsync(token);
+        while (await reader.ReadAsync(token)) active.Add(reader.GetGuid(0));
+        return active;
     }
 
     // The pipeline's decision of one build against the model's, lane by lane.
@@ -237,7 +351,17 @@ internal sealed class OfferWriteShadow
             yield return Diff(batch, item, OfferWriteShadowDiffKinds.LegacySentShadowIdle, "PRICE", IdleReason(price, item.Code), price, row, now);
         if (!legacyPrice && priceDue && item.PriceHoldReason is null)
             yield return Diff(batch, item, OfferWriteShadowDiffKinds.LegacySettledShadowDue, "PRICE", legacyHow, price, row, now);
+        // Both agree not to send, but only because LEGACY (the pipeline's LastSent*) is trusted: counted apart for F1.
+        if (!legacyStock && !stockDue && IdleOnLegacy(stock, item.Code))
+            yield return Diff(batch, item, OfferWriteShadowDiffKinds.IdleOnLegacy, "STOCK", "LEGACY_EQUALS_DESIRED", stock, row, now);
+        if (!legacyPrice && !priceDue && IdleOnLegacy(price, item.Code))
+            yield return Diff(batch, item, OfferWriteShadowDiffKinds.IdleOnLegacy, "PRICE", "LEGACY_EQUALS_DESIRED", price, row, now);
     }
+
+    // A lane that could send and is quiet only because its LEGACY value equals the desired one.
+    private static bool IdleOnLegacy(OfferLane lane, string code) =>
+        lane.InFlight is null && lane.Confirmed.State == OfferConfirmedStates.Legacy && OfferWriteStateMachine.MaySend(lane)
+        && lane.Confirmed.Value == lane.Desired && string.Equals(lane.Confirmed.Code, code, StringComparison.Ordinal);
 
     // Why the model holds a lane the pipeline sent not due: the marketplace already confirmed the value (a new version of the
     // same value, which the model does not send by design), the value is already on its way, or another reason.
@@ -291,7 +415,7 @@ internal sealed class OfferWriteShadow
         await using (var select = new NpgsqlCommand("""
             SELECT "Id", "OfferId", "Barcode", "NewQuantity", "NewSalePrice", "NewListPrice", "Result", "ErrorCode", "StockDesiredVersion", "PriceDesiredVersion", "CreatedAt", "CompletedAt"
             FROM integration.price_stock_send_log
-            WHERE "TenantId" = @t AND "JobId" = @j
+            WHERE "TenantId" = @t AND "JobId" = @j AND "ShadowResult" IS DISTINCT FROM "Result"
             ORDER BY "CreatedAt", "Id"
             """, connection))
         {
@@ -303,10 +427,42 @@ internal sealed class OfferWriteShadow
                     reader.IsDBNull(7) ? null : reader.GetString(7), reader.IsDBNull(8) ? null : reader.GetInt64(8), reader.IsDBNull(9) ? null : reader.GetInt64(9),
                     reader.GetFieldValue<DateTimeOffset>(10), reader.IsDBNull(11) ? null : reader.GetFieldValue<DateTimeOffset>(11)));
         }
-        if (sendRows.Count == 0) return;
-        foreach (var chunk in sendRows.Chunk(Chunk))
-            await InTransactionAsync(connection, async transaction =>
+        // A row whose offer another writer moved meanwhile is folded once more; still moved, it stays unmarked for the job's next run.
+        for (var attempt = 0; attempt < 2 && sendRows.Count > 0; attempt++)
+        {
+            var left = new List<SendRow>();
+            foreach (var chunk in sendRows.Chunk(Chunk))
+                left.AddRange(await RecordJobChunkAsync(connection, tenantId, connectionId, jobId, chunk, now, token));
+            var offers = left.Select(row => row.OfferId).Distinct().Count();
+            if (attempt == 0) Interlocked.Add(ref retried, offers);
+            else Interlocked.Add(ref conflicts, offers);
+            sendRows = left;
+        }
+    }
+
+    // One slice of a job's unfolded send log rows in one transaction; each row folded is marked with the result it carried
+    // (ShadowResult), so the same result is never folded twice. Returns the rows of offers another writer moved meanwhile.
+    private async Task<List<SendRow>> RecordJobChunkAsync(NpgsqlConnection connection, Guid tenantId, Guid connectionId, Guid jobId, SendRow[] chunk, DateTimeOffset now, CancellationToken token)
+    {
+        var left = new List<SendRow>();
+        await InTransactionAsync(connection, async transaction =>
             {
+                // Two folds of the same job (its submit's and its poll's) never fold a row twice: one at a time per job, and only
+                // the rows still unfolded with the result read.
+                await using (var serialize = new NpgsqlCommand("SELECT pg_advisory_xact_lock(hashtextextended(@key, 0))", connection, transaction))
+                {
+                    serialize.Parameters.AddWithValue("key", $"offer-write-shadow:{jobId:N}");
+                    await serialize.ExecuteNonQueryAsync(token);
+                }
+                var pending = new HashSet<(Guid, string)>();
+                await using (var still = new NpgsqlCommand("""SELECT "Id", "Result" FROM integration.price_stock_send_log WHERE "Id" = ANY(@ids) AND "ShadowResult" IS DISTINCT FROM "Result" """, connection, transaction))
+                {
+                    still.Parameters.AddWithValue("ids", chunk.Select(row => row.Id).ToArray());
+                    await using var reader = await still.ExecuteReaderAsync(token);
+                    while (await reader.ReadAsync(token)) pending.Add((reader.GetGuid(0), reader.GetString(1)));
+                }
+                chunk = chunk.Where(row => pending.Contains((row.Id, row.Result))).ToArray();
+                if (chunk.Length == 0) return;
                 var offerIds = chunk.Select(row => row.OfferId).Distinct().ToArray();
                 var states = await ReadStatesAsync(connection, transaction, tenantId, offerIds, token);
                 var marks = await ReadStockMarksAsync(connection, transaction, tenantId, offerIds, token);
@@ -407,17 +563,30 @@ internal sealed class OfferWriteShadow
                         return OfferWriteStateMachine.Applied(lane, jobId, version, value, send.Barcode, at);
                     }
                 }
-                await UpsertAsync(connection, transaction, working.Values.Where(pair => !SameState(pair.Original, pair.Row)).Select(pair => (pair.Row, pair.Original.Version)).ToList(), now, token);
-                await InsertDiffsAsync(connection, transaction, diffs, token);
-                foreach (var version in versions)
+                var moved = await UpsertAsync(connection, transaction, working.Values.Where(pair => !SameState(pair.Original, pair.Row)).Select(pair => (pair.Row, pair.Original.Version)).ToList(), now, token);
+                await InsertDiffsAsync(connection, transaction, diffs.Where(diff => !moved.Contains(diff.OfferId)).ToList(), token);
+                left.AddRange(chunk.Where(send => moved.Contains(send.OfferId)));
+                // A row of an offer without a state row is marked too: the seeding pass starts that offer from its LastSent*.
+                var versionOf = versions.ToDictionary(version => version.Id);
+                await using var batch = new NpgsqlBatch(connection, transaction);
+                foreach (var send in chunk.Where(send => !moved.Contains(send.OfferId)))
                 {
-                    await using var update = new NpgsqlCommand("""UPDATE integration.price_stock_send_log SET "StockDesiredVersion" = @s, "PriceDesiredVersion" = @p WHERE "Id" = @id""", connection, transaction);
-                    update.Parameters.AddWithValue("id", version.Id);
-                    update.Parameters.Add(new NpgsqlParameter("s", NpgsqlDbType.Bigint) { Value = (object?)version.Stock ?? DBNull.Value });
-                    update.Parameters.Add(new NpgsqlParameter("p", NpgsqlDbType.Bigint) { Value = (object?)version.Price ?? DBNull.Value });
-                    await update.ExecuteNonQueryAsync(token);
+                    var version = versionOf.GetValueOrDefault(send.Id);
+                    var command = new NpgsqlBatchCommand(version.Id == Guid.Empty
+                        ? """UPDATE integration.price_stock_send_log SET "ShadowResult" = @r WHERE "Id" = @id AND "Result" = @r"""
+                        : """UPDATE integration.price_stock_send_log SET "ShadowResult" = @r, "StockDesiredVersion" = @s, "PriceDesiredVersion" = @p WHERE "Id" = @id AND "Result" = @r""");
+                    command.Parameters.Add(new NpgsqlParameter("id", NpgsqlDbType.Uuid) { Value = send.Id });
+                    command.Parameters.Add(new NpgsqlParameter("r", NpgsqlDbType.Text) { Value = send.Result });
+                    if (version.Id != Guid.Empty)
+                    {
+                        command.Parameters.Add(new NpgsqlParameter("s", NpgsqlDbType.Bigint) { Value = (object?)version.Stock ?? DBNull.Value });
+                        command.Parameters.Add(new NpgsqlParameter("p", NpgsqlDbType.Bigint) { Value = (object?)version.Price ?? DBNull.Value });
+                    }
+                    batch.BatchCommands.Add(command);
                 }
+                if (batch.BatchCommands.Count > 0) await batch.ExecuteNonQueryAsync(token);
             }, token);
+        return left;
     }
 
     private static OfferWriteShadowDiff JobDiff(Guid tenantId, Guid connectionId, SendRow send, Guid jobId, string kind, string laneName, string reason, OfferLane lane, DateTimeOffset now) => new()
@@ -684,9 +853,10 @@ internal sealed class OfferWriteShadow
         return rows;
     }
 
-    private async Task UpsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<(OfferWriteState Row, long Expected)> writes, DateTimeOffset now, CancellationToken token)
+    // Returns the offers whose row another writer moved since it was read (the WHERE "Version" = expected left it as it is).
+    private static async Task<HashSet<Guid>> UpsertAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<(OfferWriteState Row, long Expected)> writes, DateTimeOffset now, CancellationToken token)
     {
-        if (writes.Count == 0) return;
+        if (writes.Count == 0) return [];
         var columns = Columns.Value;
         await using var batch = new NpgsqlBatch(connection, transaction);
         foreach (var (row, expected) in writes)
@@ -706,8 +876,7 @@ internal sealed class OfferWriteShadow
         }
         await using var reader = await batch.ExecuteReaderAsync(token);
         await reader.CloseAsync();
-        var left = batch.BatchCommands.Cast<NpgsqlBatchCommand>().Count(command => command.RecordsAffected == 0);
-        if (left > 0) Interlocked.Add(ref conflicts, left);
+        return writes.Where((_, index) => batch.BatchCommands[index].RecordsAffected == 0).Select(write => write.Row.OfferId).ToHashSet();
     }
 
     private static async Task InsertDiffsAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, IReadOnlyList<OfferWriteShadowDiff> diffs, CancellationToken token)
@@ -794,25 +963,74 @@ internal sealed class OfferWriteShadow
 
     // ---- isolation ----
 
-    private async Task GuardAsync(AppDbContext db, string what, Func<NpgsqlConnection, CancellationToken, Task> work, CancellationToken cancellationToken, TimeSpan? overall = null)
+    // Inline (a test's shadow) or, in the process, in the background after the caller returns: the connection is taken from
+    // the caller's settings now, the fold runs on its own with its own timeout, never on the caller's token or time.
+    private Task RunAsync(AppDbContext db, string what, Func<NpgsqlConnection, CancellationToken, Task> work, CancellationToken cancellationToken, TimeSpan? overall = null)
+    {
+        var source = Source(db);
+        if (!Background) return GuardAsync(source, what, work, cancellationToken, overall);
+        if (Interlocked.Increment(ref waiting) > MaxWaiting)
+        {
+            Interlocked.Decrement(ref waiting);
+            Interlocked.Increment(ref dropped);
+            return Task.CompletedTask;
+        }
+        var task = Task.Run(async () =>
+        {
+            try
+            {
+                await gate.WaitAsync();
+                try { await GuardAsync(source, what, work, CancellationToken.None, overall); }
+                finally { gate.Release(); }
+            }
+            finally { Interlocked.Decrement(ref waiting); }
+        });
+        running.TryAdd(task, 0);
+        _ = task.ContinueWith(done => running.TryRemove(done, out _), TaskScheduler.Default);
+        return Task.CompletedTask;
+    }
+
+    private async Task GuardAsync(Func<NpgsqlConnection> source, string what, Func<NpgsqlConnection, CancellationToken, Task> work, CancellationToken cancellationToken, TimeSpan? overall)
     {
         var watch = Stopwatch.StartNew();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(overall ?? Timeout);
-            await using var connection = ConnectionFactory?.Invoke(db) ?? Open(db);
+            await using var connection = source();
             if (connection.State != System.Data.ConnectionState.Open) await connection.OpenAsync(timeout.Token);
             await work(connection, timeout.Token);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The caller was cancelled (a job stopped): counted, not logged each time.
+            Interlocked.Increment(ref cancelled);
         }
         catch (Exception exception)
         {
             Interlocked.Increment(ref failures);
-            logger?.LogWarning(exception, "Offer write shadow ({What}) failed after {ElapsedMs} ms; the price/stock work is not affected", what, watch.ElapsedMilliseconds);
+            // At most one warning a minute; the five-minute summary counts the rest (OfferWriteShadowStartup).
+            var now = Environment.TickCount64;
+            var last = Interlocked.Read(ref lastFailureLog);
+            if (now - last >= 60_000 && Interlocked.CompareExchange(ref lastFailureLog, now, last) == last)
+                logger?.LogWarning(exception, "Offer write shadow ({What}) failed after {ElapsedMs} ms; the price/stock work is not affected", what, watch.ElapsedMilliseconds);
         }
     }
 
-    // A new connection to the caller's database, outside the caller's connection and transaction.
+    // The way to a new connection to the caller's database, outside the caller's connection and transaction, taken while the
+    // caller's context is still alive.
+    private Func<NpgsqlConnection> Source(AppDbContext db)
+    {
+        if (ConnectionFactory is { } factory) return () => factory(db);
+        if (db.Database.GetConnectionString() is { Length: > 0 } connectionString) return () => new NpgsqlConnection(connectionString);
+        if (db.Database.GetDbConnection() is ICloneable cloneable)
+        {
+            var clone = (NpgsqlConnection)cloneable.Clone();
+            return () => clone;
+        }
+        throw new InvalidOperationException("The caller's connection cannot be opened again.");
+    }
+
     private static NpgsqlConnection Open(AppDbContext db)
     {
         if (db.Database.GetConnectionString() is { Length: > 0 } connectionString) return new NpgsqlConnection(connectionString);
@@ -823,9 +1041,10 @@ internal sealed class OfferWriteShadow
     private async Task InTransactionAsync(NpgsqlConnection connection, Func<NpgsqlTransaction, Task> work, CancellationToken token)
     {
         await using var transaction = await connection.BeginTransactionAsync(token);
-        // A row lock held by another writer is not waited for long: the shadow gives up instead of holding the job up.
+        // A row lock held by another writer is waited for half a second at most: the shadow gives up (in a deadlock with a
+        // connection reset it is the victim) instead of holding anyone up.
         var statement = (int)Math.Max(200, Timeout.TotalMilliseconds);
-        var settings = string.Create(CultureInfo.InvariantCulture, $"SET LOCAL lock_timeout = '{Math.Min(1000, statement)}ms'; SET LOCAL statement_timeout = '{statement}ms'");
+        var settings = string.Create(CultureInfo.InvariantCulture, $"SET LOCAL lock_timeout = '{Math.Min(500, statement)}ms'; SET LOCAL statement_timeout = '{statement}ms'");
         await using (var command = new NpgsqlCommand(settings, connection, transaction))
             await command.ExecuteNonQueryAsync(token);
         await work(transaction);

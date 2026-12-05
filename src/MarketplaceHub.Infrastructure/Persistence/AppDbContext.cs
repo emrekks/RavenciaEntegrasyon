@@ -985,7 +985,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.Property(x => x.PreviousSalePrice).HasPrecision(19, 4); entity.Property(x => x.NewSalePrice).HasPrecision(19, 4);
             entity.Property(x => x.PreviousListPrice).HasPrecision(19, 4); entity.Property(x => x.NewListPrice).HasPrecision(19, 4);
             entity.Property(x => x.Currency).HasMaxLength(3); entity.Property(x => x.Trigger).HasMaxLength(32); entity.Property(x => x.Result).HasMaxLength(24);
-            entity.Property(x => x.ExternalRequestId).HasMaxLength(256); entity.Property(x => x.ErrorCode).HasMaxLength(100); entity.Property(x => x.ErrorMessage).HasMaxLength(500);
+            entity.Property(x => x.ExternalRequestId).HasMaxLength(256); entity.Property(x => x.ErrorCode).HasMaxLength(100); entity.Property(x => x.ErrorMessage).HasMaxLength(500); entity.Property(x => x.ShadowResult).HasMaxLength(24);
             // The log page reads a tenant's rows newest first (also the retention's per-tenant walk); a product's history
             // and a store's rows the same way; the poll finds its job's rows.
             entity.HasIndex(x => new { x.TenantId, x.CreatedAt, x.Id }).IsDescending(false, true, true);

@@ -7,7 +7,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     // Offer write model, phase F0 (plan of 5 Dec 2026): additive only. Two new tables (the per-offer write state, removed with
     // its offer by ON DELETE CASCADE, and the shadow's measurement of where it parts from the running decision, without a
-    // foreign key so it never stops a removal) and two nullable diagnostic columns on the send log. No existing row is touched.
+    // foreign key so it never stops a removal) and three nullable diagnostic columns on the send log (the desired versions a
+    // line carried, the result the shadow folded). No existing row is touched.
     /// <inheritdoc />
     public partial class OfferWriteModelShadow : Migration
     {
@@ -19,6 +20,14 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 schema: "integration",
                 table: "price_stock_send_log",
                 type: "bigint",
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "ShadowResult",
+                schema: "integration",
+                table: "price_stock_send_log",
+                type: "character varying(24)",
+                maxLength: 24,
                 nullable: true);
 
             migrationBuilder.AddColumn<long>(
@@ -182,6 +191,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             migrationBuilder.DropColumn(
                 name: "PriceDesiredVersion",
+                schema: "integration",
+                table: "price_stock_send_log");
+
+            migrationBuilder.DropColumn(
+                name: "ShadowResult",
                 schema: "integration",
                 table: "price_stock_send_log");
 

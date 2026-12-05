@@ -10,16 +10,36 @@ using Microsoft.Extensions.Logging;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-// Gives the offer write model's shadow its log once the host has one (the switch is read when the services are added).
-internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILogger<OfferWriteShadowStartup> logger) : IHostedService
+// Gives the offer write model's shadow its log once the host has one, and writes its counters in one line every five
+// minutes when any moved (nothing when all stayed at zero growth).
+internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILogger<OfferWriteShadowStartup> logger, TimeProvider timeProvider) : BackgroundService
 {
-    public Task StartAsync(CancellationToken cancellationToken)
+    private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
+
+    public override Task StartAsync(CancellationToken cancellationToken)
     {
         OfferWriteShadow.Configure(configuration, logger);
-        return Task.CompletedTask;
+        return base.StartAsync(cancellationToken);
     }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var last = (0L, 0L, 0L, 0L, 0L);
+        try
+        {
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await Task.Delay(Every, timeProvider, stoppingToken);
+                var shadow = OfferWriteShadow.Current;
+                var now = (shadow.Failures, shadow.Conflicts, shadow.Retried, shadow.Cancelled, shadow.Dropped);
+                if (now != last)
+                    logger.LogInformation("Offer write shadow, last 5 minutes: {Failures} failed, {Conflicts} rows left after a retry, {Retried} rows retried, {Cancelled} cancelled, {Dropped} dropped (enabled: {Enabled})",
+                        now.Item1 - last.Item1, now.Item2 - last.Item2, now.Item3 - last.Item3, now.Item4 - last.Item4, now.Item5 - last.Item5, shadow.Enabled);
+                last = now;
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
 }
 
 // Seeds inventory.offer_write_states for the ACTIVE offers that have no row yet (offer write model, plan of 5 Dec 2026,
@@ -40,7 +60,7 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
     private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(200);
     public const int BatchSize = 200;
 
-    public sealed record Outcome(int Connections, int Seeded, int Mismatches, int InFlight);
+    public sealed record Outcome(int Connections, int Seeded, int Mismatches, int InFlight, int FailedBatches = 0);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -50,16 +70,16 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
             await Task.Delay(StartDelay, timeProvider, stoppingToken);
             var watch = Stopwatch.StartNew();
             await using var scope = scopes.CreateAsyncScope();
-            var outcome = await RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Pause, timeProvider, stoppingToken);
-            logger.LogInformation("Offer write state seeding finished: {Connections} connections, {Seeded} offers seeded, {Mismatches} seed mismatches, {InFlight} sends in flight, in {ElapsedSeconds:0.0} s",
-                outcome.Connections, outcome.Seeded, outcome.Mismatches, outcome.InFlight, watch.Elapsed.TotalSeconds);
+            var outcome = await RunAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Pause, timeProvider, stoppingToken, logger: logger);
+            logger.LogInformation("Offer write state seeding finished: {Connections} connections, {Seeded} offers seeded, {Mismatches} seed mismatches, {InFlight} sends in flight, {Failed} batches failed, in {ElapsedSeconds:0.0} s",
+                outcome.Connections, outcome.Seeded, outcome.Mismatches, outcome.InFlight, outcome.FailedBatches, watch.Elapsed.TotalSeconds);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         catch (Exception exception) { logger.LogWarning(exception, "Offer write state seeding stopped; the next worker start resumes it"); }
     }
 
     // onlyTenantId: one tenant's connections (a test); null: every tenant.
-    internal static async Task<Outcome> RunAsync(AppDbContext db, TimeSpan pause, TimeProvider timeProvider, CancellationToken cancellationToken, int batchSize = BatchSize, Guid? onlyTenantId = null)
+    internal static async Task<Outcome> RunAsync(AppDbContext db, TimeSpan pause, TimeProvider timeProvider, CancellationToken cancellationToken, int batchSize = BatchSize, Guid? onlyTenantId = null, ILogger? logger = null)
     {
         var shadow = OfferWriteShadow.Current;
         if (!shadow.Enabled) return new(0, 0, 0, 0);
@@ -68,23 +88,49 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
             .OrderBy(x => x.Id)
             .Select(x => new { x.Id, x.TenantId, x.PlatformCode })
             .ToListAsync(cancellationToken);
-        int seeded = 0, mismatches = 0, inFlight = 0;
+        int seeded = 0, mismatches = 0, inFlight = 0, failed = 0;
+        // A batch (or a connection) that fails (a foreign key, a timeout) is counted and logged; the pass goes on with the next.
+        bool Failed(Exception exception, Guid connectionId)
+        {
+            if (exception is OperationCanceledException && cancellationToken.IsCancellationRequested) return false;
+            failed++;
+            logger?.LogWarning(exception, "Offer write state seeding: a batch of connection {ConnectionId} failed; the pass goes on", connectionId);
+            return true;
+        }
         foreach (var connection in connections)
         {
             var platformCode = connection.PlatformCode.Trim().ToUpperInvariant();
-            var sending = await InFlightLinesAsync(db, connection.TenantId, connection.Id, cancellationToken);
+            Dictionary<Guid, (Guid JobId, PriceInventoryPushLine Line, DateTimeOffset SubmittedAt)> sending;
+            try { sending = await InFlightLinesAsync(db, connection.TenantId, connection.Id, cancellationToken); }
+            catch (Exception exception) when (Failed(exception, connection.Id)) { continue; }
             var cursor = Guid.Empty;
             while (true)
             {
                 // The next offers without a row, by id (PostgreSQL's uuid order, kept by the cursor).
-                var ids = await db.Database.SqlQuery<Guid>($"""
-                    SELECT o."Id" AS "Value" FROM inventory.channel_offers o
-                    WHERE o."TenantId" = {connection.TenantId} AND o."ConnectionId" = {connection.Id} AND o."Status" = 'ACTIVE' AND o."Id" > {cursor}
-                      AND NOT EXISTS (SELECT 1 FROM inventory.offer_write_states s WHERE s."OfferId" = o."Id")
-                    ORDER BY o."Id" LIMIT {batchSize}
-                    """).ToListAsync(cancellationToken);
+                List<Guid> ids;
+                try
+                {
+                    ids = await db.Database.SqlQuery<Guid>($"""
+                        SELECT o."Id" AS "Value" FROM inventory.channel_offers o
+                        WHERE o."TenantId" = {connection.TenantId} AND o."ConnectionId" = {connection.Id} AND o."Status" = 'ACTIVE' AND o."Id" > {cursor}
+                          AND NOT EXISTS (SELECT 1 FROM inventory.offer_write_states s WHERE s."OfferId" = o."Id")
+                        ORDER BY o."Id" LIMIT {batchSize}
+                        """).ToListAsync(cancellationToken);
+                }
+                catch (Exception exception) when (Failed(exception, connection.Id)) { break; }
                 if (ids.Count == 0) break;
                 cursor = ids[^1];
+                try
+                {
+                    await SeedBatchAsync(ids);
+                }
+                catch (Exception exception) when (Failed(exception, connection.Id)) { }
+                if (ids.Count < batchSize) break;
+                if (pause > TimeSpan.Zero) await Task.Delay(pause, timeProvider, cancellationToken);
+            }
+
+            async Task SeedBatchAsync(List<Guid> ids)
+            {
                 var batch = await (from offer in db.ChannelOffers.AsNoTracking()
                                    join variant in db.ProductVariants.AsNoTracking() on new { offer.TenantId, offer.VariantId } equals new { variant.TenantId, VariantId = variant.Id }
                                    join inventory in db.InventoryItems.AsNoTracking().Where(x => x.LocationCode == "MAIN") on new { offer.TenantId, offer.VariantId } equals new { inventory.TenantId, inventory.VariantId } into inventories
@@ -119,11 +165,9 @@ public sealed class OfferWriteStateSeeder(IServiceScopeFactory scopes, TimeProvi
                 var written = await shadow.SeedAsync(db, rows, diffs, cancellationToken);
                 seeded += written.Rows;
                 mismatches += written.Diffs;
-                if (ids.Count < batchSize) break;
-                if (pause > TimeSpan.Zero) await Task.Delay(pause, timeProvider, cancellationToken);
             }
         }
-        return new(connections.Count, seeded, mismatches, inFlight);
+        return new(connections.Count, seeded, mismatches, inFlight, failed);
     }
 
     // The lines of the connection's price/stock jobs that went and wait for their result (POLL phase).

@@ -176,7 +176,7 @@ internal static partial class JobGolden
         "JobAttempt.EligibleAt", "JobAttempt.Lane", "JobAttempt.Borrowed", "JobAttempt.NotDueMs", "JobAttempt.WaitLockMs", "JobAttempt.WaitBackoffMs",
         "JobAttempt.WaitQuotaHoldMs", "JobAttempt.WaitSlotMs", "JobAttempt.QuotaWaitMs", "JobAttempt.QuotaWaits", "InboxMessage.EventAt", "Order.CreatedByJobId",
         // Offer write model, phase F0 (5 Dec 2026): the desired-value versions its shadow writes on the send log.
-        "PriceStockSendLog.StockDesiredVersion", "PriceStockSendLog.PriceDesiredVersion"
+        "PriceStockSendLog.StockDesiredVersion", "PriceStockSendLog.PriceDesiredVersion", "PriceStockSendLog.ShadowResult"
     };
 
     // Offer write model, phase F0 (5 Dec 2026): the shadow's own tables. The shadow writes them after the job's save and no

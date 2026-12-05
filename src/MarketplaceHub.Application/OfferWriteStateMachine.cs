@@ -64,6 +64,11 @@ public static class OfferWriteShadowDiffKinds
     public const string UnknownAfterSettle = "UNKNOWN_AFTER_SETTLE";
     // Seeding: the pipeline's marks say sent, but the value it last confirmed is not the desired one.
     public const string SeedMismatch = "SEED_MISMATCH";
+    // Both the pipeline and the model leave a lane that could send quiet, the model only because it trusts a LEGACY value
+    // (LastSent*) equal to the desired one: what F1 would rest on unproven.
+    public const string IdleOnLegacy = "IDLE_ON_LEGACY";
+    // The nightly read saw another value than the LEGACY one of a lane with nothing in flight: how often LastSent* is wrong.
+    public const string LegacyVsObserved = "LEGACY_VS_OBSERVED";
 }
 
 // One lane's value: the stock (A) or the sale (A) and list (B) price.
@@ -118,7 +123,7 @@ public static class OfferWriteStateMachine
     }
 
     // The lane may carry its desired value at all (mode, hold, baseline, refusal); the ride-along of the price uses it too.
-    private static bool MaySend(OfferLane lane) =>
+    public static bool MaySend(OfferLane lane) =>
         lane.Mode == OfferLaneModes.Send && lane.Desired is not null && lane.HoldReason is null
         && !(lane.SuppressedThrough is { } through && lane.DesiredVersion <= through)
         && !(lane.RefusedHash is not null && string.Equals(lane.RefusedHash, lane.DesiredHash, StringComparison.Ordinal));

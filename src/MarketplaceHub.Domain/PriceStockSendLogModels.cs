@@ -35,4 +35,6 @@ public sealed class PriceStockSendLog
     // the submit, diagnostic only (null: not carried, or sent before the model).
     public long? StockDesiredVersion { get; set; }
     public long? PriceDesiredVersion { get; set; }
+    // The result the shadow already folded into the offer's write state (null: none yet), so each result is applied once.
+    public string? ShadowResult { get; set; }
 }

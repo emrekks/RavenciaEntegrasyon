@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261205105016_OfferWriteModelShadow")]
+    [Migration("20261205113344_OfferWriteModelShadow")]
     partial class OfferWriteModelShadow
     {
         /// <inheritdoc />
@@ -6449,6 +6449,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Result")
                         .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("ShadowResult")
                         .HasMaxLength(24)
                         .HasColumnType("character varying(24)");
 

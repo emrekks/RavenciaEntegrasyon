@@ -2,6 +2,7 @@ using System.Text.Json;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Npgsql;
 using Xunit;
 
@@ -228,7 +229,7 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
         await RecordDesiredAsync(await ObserveAsync(seed, decision: true, (observations, offer) => Settled(observations, offer)));
         await RecordDesiredAsync(await ObserveAsync(seed, decision: true, (observations, offer) => Settled(observations, offer)));
-        var diff = Assert.Single(await DiffsAsync(seed));
+        var diff = Assert.Single(await DiffsAsync(seed), x => x.Kind != OfferWriteShadowDiffKinds.IdleOnLegacy);
         Assert.Equal(OfferWriteShadowDiffKinds.LegacySettledShadowDue, diff.Kind);
         using (var detail = JsonDocument.Parse(diff.Detail!))
         {
@@ -254,7 +255,7 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
         await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
         await RecordDesiredAsync(await ObserveAsync(seed, decision: true, (observations, offer) =>
             observations.Decided([new PriceInventoryPushLine(offer.VariantId, offer.Id, Barcode, 5m, 150m, 120m, "TRY", 3, 1, "h", PriceOmitted: true)], [], [])));
-        var diff = Assert.Single(await DiffsAsync(seed));
+        var diff = Assert.Single(await DiffsAsync(seed), x => x.Kind != OfferWriteShadowDiffKinds.IdleOnLegacy);
         Assert.Equal(OfferWriteShadowDiffKinds.LegacySentShadowIdle, diff.Kind);
         using var detail = JsonDocument.Parse(diff.Detail!);
         Assert.Equal("VALUE_ALREADY_CONFIRMED", detail.RootElement.GetProperty("reason").GetString());
@@ -317,7 +318,9 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
         // A cancelled caller is caught as well: the shadow never throws into the job.
         using var cancelled = new CancellationTokenSource();
         await cancelled.CancelAsync();
-        await Shadow.RecordDesiredAsync(db, await ObserveAsync(seed, decision: true), cancelled.Token);
+        var counting = new OfferWriteShadow(true, null);
+        await counting.RecordDesiredAsync(db, await ObserveAsync(seed, decision: true), cancelled.Token);
+        Assert.Equal((1L, 0L), (counting.Cancelled, counting.Failures));
         Assert.Equal(3, failing.Failures);
     }
 
@@ -353,6 +356,7 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
             await db.SaveChangesAsync();
         }
         OfferWriteStateSeeder.Outcome first, second;
+        using var inline = OfferWriteShadow.Use(Shadow);
         await using (var db = fixture.CreateContext())
             first = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
         await using (var db = fixture.CreateContext())
@@ -369,5 +373,202 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
             Assert.Equal((2m, OfferConfirmedStates.None, true), (fresh.StockDesired!.Value, fresh.StockConfirmedState, fresh.NeedsSend));
         }
         Assert.Contains(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.SeedMismatch && x.OfferId == seed.OfferId);
+    }
+
+    // Review of 5 Dec 2026: a job's rows are read again after each of its runs; a result already folded is never folded twice.
+    [PostgreSqlFact]
+    public async Task EachSendLogResultIsFoldedOnceWhileAnotherJobSendsTheSameOffer()
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        await SetAvailableAsync(seed, 6m, 4);
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        // J1 carries 6 and is polled for a while; its runs fold its rows again and again.
+        var j1 = Guid.CreateVersion7();
+        var j1Row = await SendLogAsync(seed, j1, 6m, null, PriceStockSendResults.Submitted);
+        await RecordJobAsync(seed, j1);
+        await RecordJobAsync(seed, j1);
+        Assert.Equal(PriceStockSendResults.Submitted, await ShadowResultAsync(j1Row));
+        await SettleSendLogAsync(j1Row, PriceStockSendResults.Applied);
+        await RecordJobAsync(seed, j1);
+        var confirmed = await StateAsync(seed);
+        Assert.Equal((6m, OfferConfirmedStates.Confirmed, 2L), (confirmed.StockConfirmed!.Value, confirmed.StockConfirmedState, confirmed.StockConfirmedVersion!.Value));
+        // An order makes it 5; J2 goes. J1 runs once more (a late run): nothing of it is folded again.
+        await SetAvailableAsync(seed, 5m, 5);
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        var j2 = Guid.CreateVersion7();
+        await SendLogAsync(seed, j2, 5m, null, PriceStockSendResults.Submitted);
+        await RecordJobAsync(seed, j2);
+        var before = await StateAsync(seed);
+        await RecordJobAsync(seed, j1);
+        var after = await StateAsync(seed);
+        Assert.Equal(before.Version, after.Version);
+        Assert.Equal((OfferConfirmedStates.Confirmed, j2, OfferInFlightPhases.Submitted), (after.StockConfirmedState, after.StockInFlightJobId!.Value, after.StockInFlightPhase));
+        Assert.DoesNotContain(await DiffsAsync(seed), x => x.Kind is OfferWriteShadowDiffKinds.OutOfOrderResult or OfferWriteShadowDiffKinds.ShadowInflightOverlap);
+    }
+
+    [PostgreSqlFact]
+    public async Task AnUncertainResultIsNotFoldedAgainOverANewerConfirmation()
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        await SetAvailableAsync(seed, 6m, 4);
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        var j1 = Guid.CreateVersion7();
+        await SendLogAsync(seed, j1, 6m, null, PriceStockSendResults.Unknown, "PRICE_INVENTORY_LINE_UNCONFIRMED");
+        await RecordJobAsync(seed, j1);
+        Assert.Equal(OfferConfirmedStates.Unknown, (await StateAsync(seed)).StockConfirmedState);
+        var j2 = Guid.CreateVersion7();
+        var j2Row = await SendLogAsync(seed, j2, 6m, null, PriceStockSendResults.Submitted);
+        await RecordJobAsync(seed, j2);
+        await SettleSendLogAsync(j2Row, PriceStockSendResults.Applied);
+        await RecordJobAsync(seed, j2);
+        await RecordJobAsync(seed, j1);
+        var state = await StateAsync(seed);
+        Assert.Equal((6m, OfferConfirmedStates.Confirmed, false), (state.StockConfirmed!.Value, state.StockConfirmedState, state.NeedsSend));
+    }
+
+    // Plan event 9: a send in flight past its window is given up only once its job is over.
+    [PostgreSqlFact]
+    public async Task ASendWhoseJobIsStillActiveIsNotGivenUp()
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        await SetAvailableAsync(seed, 6m, 4);
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        var job = Guid.CreateVersion7();
+        await SendLogAsync(seed, job, 6m, null, PriceStockSendResults.Submitted);
+        await RecordJobAsync(seed, job);
+        await using (var db = fixture.CreateContext())
+        {
+            db.IntegrationJobs.Add(new IntegrationJob { Id = job, TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"ows:{job:N}", EffectIdempotencyKey = $"ows:{job:N}", Status = JobStatus.RetryScheduled, AvailableAt = fixture.Now, CorrelationId = "ows", CreatedAt = fixture.Now, Version = 1 });
+            await db.SaveChangesAsync();
+            await db.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.StockInFlightAt, DateTimeOffset.UtcNow.AddHours(-10)));
+        }
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        Assert.Equal(job, (await StateAsync(seed)).StockInFlightJobId);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == job).ExecuteUpdateAsync(set => set.SetProperty(x => x.Status, JobStatus.Dead));
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        var state = await StateAsync(seed);
+        Assert.Null(state.StockInFlightJobId);
+        Assert.Equal((OfferConfirmedStates.Unknown, true), (state.StockConfirmedState, state.NeedsSend));
+    }
+
+    // F1 rests on LEGACY: quiet lanes that trust it are counted apart, and the nightly read says how often it is wrong.
+    [PostgreSqlFact]
+    public async Task QuietLanesOnLegacyAndLegacyAgainstTheNightlyReadAreMeasured()
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: true));
+        var idle = (await DiffsAsync(seed)).Where(x => x.Kind == OfferWriteShadowDiffKinds.IdleOnLegacy).Select(x => x.Fingerprint).Order().ToList();
+        Assert.Equal(["PRICE:LEGACY_EQUALS_DESIRED:v1:LEGACY", "STOCK:LEGACY_EQUALS_DESIRED:v1:LEGACY"], idle);
+        var run = Guid.CreateVersion7();
+        await using (var db = fixture.CreateContext())
+            await Shadow.RecordObservedAsync(db, seed.TenantId, seed.ConnectionId, run,
+                [new NightlyReadRow(seed.VariantId, "DIFFERENT", [new NightlyReadCell(MarketplaceComparisonFields.Stock, "DIFFERENT", 5m, 4m, null), new NightlyReadCell(MarketplaceComparisonFields.SalePrice, "SAME", 120m, 120m, null)], null)],
+                fixture.Now, CancellationToken.None);
+        var legacy = Assert.Single(await DiffsAsync(seed), x => x.Kind == OfferWriteShadowDiffKinds.LegacyVsObserved);
+        Assert.Equal($"STOCK:run:{run}", legacy.Fingerprint);
+        using var detail = JsonDocument.Parse(legacy.Detail!);
+        Assert.Equal((5m, 4m), (detail.RootElement.GetProperty("legacy").GetDecimal(), detail.RootElement.GetProperty("observed").GetDecimal()));
+    }
+
+    [PostgreSqlFact]
+    public async Task ARowAnotherWriterMovedIsFoldedOnceMore()
+    {
+        var seed = await SeedAsync();
+        await RecordDesiredAsync(await ObserveAsync(seed, decision: false));
+        await SetAvailableAsync(seed, 6m, 4);
+        var bumped = 0;
+        var racing = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10))
+        {
+            BeforeWrite = async () =>
+            {
+                if (bumped++ > 0) return;
+                await using var other = fixture.CreateContext();
+                await other.OfferWriteStates.Where(x => x.OfferId == seed.OfferId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Version, x => x.Version + 1));
+            }
+        };
+        await using (var db = fixture.CreateContext())
+            await racing.RecordDesiredAsync(db, await ObserveAsync(seed, decision: false), CancellationToken.None);
+        Assert.Equal((1L, 0L, 0L), (racing.Retried, racing.Conflicts, racing.Failures));
+        Assert.Equal((6m, 2L), ((await StateAsync(seed)).StockDesired!.Value, (await StateAsync(seed)).StockDesiredVersion));
+    }
+
+    [PostgreSqlFact]
+    public async Task InTheBackgroundTheCallerDoesNotWaitForTheShadow()
+    {
+        var seed = await SeedAsync();
+        using var hold = new ManualResetEventSlim(false);
+        var background = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10), background: true)
+        {
+            ConnectionFactory = _ =>
+            {
+                hold.Wait(TimeSpan.FromSeconds(20));
+                return new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
+            }
+        };
+        Task call;
+        await using (var db = fixture.CreateContext())
+            call = background.RecordDesiredAsync(db, await ObserveAsync(seed, decision: false), CancellationToken.None);
+        Assert.True(call.IsCompletedSuccessfully);
+        await using (var db = fixture.CreateContext())
+            Assert.False(await db.OfferWriteStates.AnyAsync(x => x.OfferId == seed.OfferId));
+        hold.Set();
+        await background.DrainAsync();
+        Assert.Equal(0L, background.Failures);
+        Assert.Equal(5m, (await StateAsync(seed)).StockDesired);
+    }
+
+    [PostgreSqlFact]
+    public async Task SeedingGoesOnPastAFailingBatch()
+    {
+        var seed = await SeedAsync();
+        await using (var db = fixture.CreateContext())
+        {
+            var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ProductId = seed.ProductId, Sku = "OWS-3", SkuNormalized = "OWS-3", Barcode = "8690000000773", BarcodeNormalized = "8690000000773", OptionSignature = "Beden=XL", CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+            db.ProductVariants.Add(variant);
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = 1m, Available = 1m, ProjectionVersion = 1 });
+            db.ChannelOffers.Add(new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, VariantId = variant.Id, ListPrice = 150m, SalePrice = 120m, Currency = "TRY", VatRate = 20m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" });
+            await db.SaveChangesAsync();
+        }
+        var calls = 0;
+        var flaky = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10))
+        {
+            ConnectionFactory = _ => calls++ == 0 ? throw new TimeoutException("first batch times out") : new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"))
+        };
+        OfferWriteStateSeeder.Outcome first, second;
+        using var inline = OfferWriteShadow.Use(Shadow);
+        using (OfferWriteShadow.Use(flaky))
+        {
+            await using (var db = fixture.CreateContext())
+                first = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
+            await using (var db = fixture.CreateContext())
+                second = await OfferWriteStateSeeder.RunAsync(db, TimeSpan.Zero, TimeProvider.System, CancellationToken.None, batchSize: 1, onlyTenantId: seed.TenantId);
+        }
+        Assert.Equal((1, 1), (first.Seeded, first.FailedBatches));
+        Assert.Equal((1, 0), (second.Seeded, second.FailedBatches));
+    }
+
+    private async Task<string?> ShadowResultAsync(Guid rowId)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.PriceStockSendLogs.Where(x => x.Id == rowId).Select(x => x.ShadowResult).SingleAsync();
+    }
+
+    // The switch is read again while the process runs: turning it off stops the shadow without a restart.
+    [PostgreSqlFact]
+    public void TheSwitchIsReadAgainWhileTheProcessRuns()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [OfferWriteShadow.SwitchKey] = "true" }).Build();
+        var shadow = OfferWriteShadow.ForConfiguration(configuration, null, TimeSpan.Zero);
+        Assert.True(shadow.Enabled);
+        Assert.True(shadow.Background);
+        configuration[OfferWriteShadow.SwitchKey] = "false";
+        Assert.False(shadow.Enabled);
+        configuration[OfferWriteShadow.SwitchKey] = "true";
+        Assert.True(shadow.Enabled);
+        Assert.True(OfferWriteShadow.ForConfiguration(new ConfigurationBuilder().Build(), null).Enabled);
     }
 }
