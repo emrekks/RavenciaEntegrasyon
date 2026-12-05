@@ -22,7 +22,7 @@ type PanelSelectProps<T extends string> = {
   disabled?: boolean
   className?: string
   placeholder?: string
-  /** The list's smallest width; the trigger's width when larger. */
+  /** The list's smallest width while the trigger is not measured yet. The open list is exactly as wide as its trigger, wider only when its longest option needs it (owner, 8 and 10 Nov 2026). */
   width?: number
   /** A heading over the rows (as on the filter cards' menus). */
   title?: string
@@ -49,7 +49,7 @@ export function PanelSelect<T extends string>({ value, options, onChange, ariaLa
         onKeyDown={event => { if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) { event.preventDefault(); openList() } }}>
         <span>{triggerLabel ?? (current ? current.label : <span className="rr-muted">{placeholder}</span>)}</span><RrIcon name="chev" />
       </button>
-    }}>{close => <PanelSelectList title={title} ariaLabel={ariaLabel ?? title} options={options} value={value} width={Math.max(width, triggerWidth)} onPick={next => { close(); trigger.current?.focus(); if (next !== value) onChange(next) }} />}</RrAnchor>
+    }}>{close => <PanelSelectList title={title} ariaLabel={ariaLabel ?? title} options={options} value={value} width={triggerWidth || width} onPick={next => { close(); trigger.current?.focus(); if (next !== value) onChange(next) }} />}</RrAnchor>
     {name !== undefined && <input type="hidden" name={name} value={value} />}
   </div>
 }
