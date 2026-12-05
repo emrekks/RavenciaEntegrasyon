@@ -5,6 +5,7 @@ import { UiIcon } from './components'
 import { useDismissable } from './hooks/useDismissable'
 import { dateRangePresets, formatDateRange, selectDateRangeDay, type DateRange } from './date-range'
 import { istanbulDateKey } from './format-date'
+import { stickyTopEdge } from './touch-tips'
 
 function dateKey(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 function monthStart(value: string) { const date = value ? new Date(`${value}T12:00:00`) : new Date(); return new Date(date.getFullYear(), date.getMonth(), 1) }
@@ -40,10 +41,12 @@ export function DateRangePicker({ from, to, onChange, label = 'Tarih Aralığı'
       const barTop = sheetBar?.getBoundingClientRect().top
       const bottomEdge = barTop && barTop > bounds.bottom ? Math.min(viewportHeight - 16, barTop - 8) : viewportHeight - 16
       const spaceBelow = bottomEdge - bounds.bottom
-      const spaceAbove = bounds.top - 16
+      // A phone's sticky top bar stays over the page: opened above its field, the picker stops under the bar instead of under it.
+      const topEdge = phone ? Math.max(16, stickyTopEdge() + 8) : 16
+      const spaceAbove = bounds.top - topEdge
       const openAbove = spaceBelow < desiredHeight && spaceAbove > spaceBelow
       const top = openAbove
-        ? Math.max(16, bounds.top - desiredHeight - 7)
+        ? Math.max(topEdge, bounds.top - desiredHeight - 7)
         : bounds.bottom + 7
       const availableHeight = openAbove ? spaceAbove - 7 : bottomEdge - top
       return { left, top, maxHeight: Math.max(220, Math.min(desiredHeight, availableHeight)), ...(phone ? { width } : {}) }

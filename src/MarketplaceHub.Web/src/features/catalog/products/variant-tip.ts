@@ -97,7 +97,8 @@ export function closeVariantTip() {
   listen(false)
   if (!anchor) return
   const tip = tipOf(anchor)
-  if (tip) hidePopover(tip)
+  // unfitTip also takes a phone's table out of the top layer (fitTip lifts it there); a wider screen's is only hidden.
+  if (tip) { hidePopover(tip); unfitTip(tip) }
   anchor.ariaExpanded = 'false'
   anchor.setAttribute(SHUT_ATTR, '')
 }

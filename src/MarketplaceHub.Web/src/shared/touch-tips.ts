@@ -146,7 +146,36 @@ export function fitTip(anchor: HTMLElement, tip: HTMLElement) {
     dy = place.top - rect.top
   }
   if (dx || dy) set('translate', `${Math.round(dx)}px ${Math.round(dy)}px`)
+  liftTip(tip, set)
   if (styled.length) tip.dataset.touchTipStyled = styled.join(' ')
+}
+
+// What the browser's popover styles (Canvas background, a medium border, padding, centred in the window) would change
+// on a lifted tip; their values as the page's stylesheets drew the tip in place are written back inline.
+const SIDES = ['top', 'right', 'bottom', 'left']
+const KEPT = [...SIDES.flatMap(side => [`border-${side}-width`, `border-${side}-style`, `border-${side}-color`, `padding-${side}`]), 'color', 'background-color', 'overflow-x', 'overflow-y']
+
+// The tip, placed in its card, is moved to the browser's top layer (popover="manual") at the same place, fixed to the
+// window: a tip that opens upward out of its card was painted under the list's tab bar and filter row (later in the page
+// or in a higher stacking context), cut through by them. It stays in its host's DOM, so the CSS for an open host, a tap
+// inside it and a tap outside it work as before. Placement keeps it under the sticky top bars (fitTip).
+function liftTip(tip: HTMLElement, set: (property: string, value: string) => void) {
+  if (typeof tip.showPopover !== 'function') return
+  const rect = tip.getBoundingClientRect()
+  if (rect.width === 0 && rect.height === 0) return
+  const style = getComputedStyle(tip)
+  const kept = KEPT.map(property => [property, style.getPropertyValue(property)] as const)
+  const width = tip.offsetWidth || rect.width
+  for (const [property, value] of kept) if (value) set(property, value)
+  // Longhands only: taking a shorthand off again does not clear every longhand in every engine.
+  set('position', 'fixed'); set('right', 'auto'); set('bottom', 'auto')
+  for (const side of SIDES) set(`margin-${side}`, '0')
+  set('transform', 'none'); set('translate', 'none')
+  set('left', `${Math.round(rect.left)}px`); set('top', `${Math.round(rect.top)}px`); set('width', `${width}px`); set('box-sizing', 'border-box')
+  set('max-height', style.maxHeight)
+  tip.setAttribute('popover', 'manual')
+  if (!tip.matches(':popover-open')) tip.showPopover()
+  tip.dataset.touchTipLifted = ''
 }
 
 function showBubble(host: HTMLElement, text: string) {
@@ -176,6 +205,11 @@ export function closeTouchTip() {
 
 // Takes back what fitTip set on a tip.
 export function unfitTip(tip: HTMLElement) {
+  if (tip.dataset.touchTipLifted !== undefined) {
+    try { tip.hidePopover() } catch { /* already hidden */ }
+    tip.removeAttribute('popover')
+    delete tip.dataset.touchTipLifted
+  }
   for (const property of tip.dataset.touchTipStyled?.split(' ') ?? []) tip.style.removeProperty(property)
   delete tip.dataset.touchTipStyled
 }

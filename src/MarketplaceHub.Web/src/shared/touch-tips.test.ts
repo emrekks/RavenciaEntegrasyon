@@ -120,6 +120,33 @@ describe('touch tips', () => {
     expect(tip.style.translate).toBe('')
   })
 
+  it('lifts an opened element tip into the top layer at the place it was fitted to, and takes it back on close', () => {
+    const shown: Element[] = []
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', { configurable: true, writable: true, value: function (this: HTMLElement) { shown.push(this); this.dataset.testOpen = '' } })
+    Object.defineProperty(HTMLElement.prototype, 'hidePopover', { configurable: true, writable: true, value: function (this: HTMLElement) { delete this.dataset.testOpen } })
+    try {
+      document.body.innerHTML = '<span class="rr-vhover" tabindex="0"><span class="rr-varcell">3 seçenek</span><div class="rr-tip rr-vtip"><table><tbody><tr><td class="cell">S</td></tr></tbody></table></div></span>'
+      const host = document.querySelector<HTMLElement>('.rr-vhover')!
+      const tip = document.querySelector<HTMLElement>('.rr-vtip')!
+      setRect(host, { left: 16, top: 520, width: 160, height: 40 })
+      setRect(tip, () => { const dy = parseFloat(tip.style.translate.split(' ')[1] ?? '0') || 0; return { left: 12, top: 566 + dy, width: 351, height: 200 } })
+      tap(host.querySelector('.rr-varcell')!)
+      expect(shown).toEqual([tip])
+      expect(tip.getAttribute('popover')).toBe('manual')
+      // Fixed at the fitted place (above the trigger: 520 - 6 - 200 = 314), no translate left over.
+      expect(tip.style.position).toBe('fixed')
+      expect(tip.style.top).toBe('314px')
+      expect(tip.style.left).toBe('12px')
+      tap(host.querySelector('.rr-varcell')!)
+      expect(tip.hasAttribute('popover')).toBe(false)
+      expect(tip.dataset.testOpen).toBeUndefined()
+      expect([tip.style.position, tip.style.top, tip.style.left, tip.style.width, tip.style.translate]).toEqual(['', '', '', '', ''])
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).showPopover
+      delete (HTMLElement.prototype as Partial<HTMLElement>).hidePopover
+    }
+  })
+
   it('opens one tip at a time and leaves a trigger inside a link to the link', () => {
     document.body.innerHTML = '<span class="rr-reason-tip a" tabindex="0"><span class="rr-reason-pop">A</span></span><span class="rr-reason-tip b" tabindex="0"><span class="rr-reason-pop">B</span></span><a href="/x"><span class="rr-reason-tip c"><span class="rr-reason-pop">C</span></span></a>'
     for (const element of document.querySelectorAll('.rr-reason-tip, .rr-reason-pop')) setRect(element, { left: 20, top: 200, width: 100, height: 30 })

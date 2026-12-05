@@ -71,6 +71,10 @@ function markVisible() {
 function placeLow({ selector, index, at }) {
   const element = document.querySelectorAll(selector)[index]
   if (!element) return false
+  // A variant table as tall as a real product's (the fixtures have one or two colours): 12 rows, so it opens upward over
+  // the list's filter row and tabs when its card is low on the screen.
+  const body = element.matches('.rr-vhover') ? element.querySelector('.rr-vtab tbody') : null
+  if (body && body.rows.length) while (body.rows.length < 12) body.append(body.rows[0].cloneNode(true))
   const dock = document.querySelector('.rv-dock')
   const dockTop = dock && getComputedStyle(dock).visibility !== 'hidden' ? dock.getBoundingClientRect().top : innerHeight
   let scroller = element.parentElement
@@ -146,6 +150,27 @@ function measureLayers({ phone, openerWidth = Infinity }) {
         if (s.position === 'fixed') break
         ancestor = ancestor.parentElement
       }
+    }
+    // Covered: a grid of points inside the visible part of the layer must hit the layer itself, not a sticky bar, a
+    // filter row or a card painted over it. Hit testing sees pointer-events: none elements too (a sheet set in the page).
+    // A backdrop that fills the window is not checked (the window on it is its own layer); nor is a hit on another layer
+    // that opened with this one (a window's own sheet).
+    if (!(fills && box === layer)) {
+      const hitStyle = document.createElement('style')
+      hitStyle.textContent = '*, *::before, *::after { pointer-events: auto !important; }'
+      document.head.append(hitStyle)
+      const covers = new Map()
+      const x0 = Math.max(r.left, 0) + 4, x1 = Math.min(r.right, innerWidth) - 4
+      const y0 = Math.max(r.top, 0) + 4, y1 = Math.min(r.bottom, dockShown ? dockTop : innerHeight, innerHeight) - 4
+      if (x1 > x0 && y1 > y0) for (let i = 0; i < 6; i += 1) for (let j = 0; j < 6; j += 1) {
+        const x = x0 + (x1 - x0) * i / 5, y = y0 + (y1 - y0) * j / 5
+        const hit = document.elementFromPoint(x, y)
+        if (!hit || box.contains(hit) || layer.contains(hit) || isNew(hit)) continue
+        const name = describe(hit)
+        if (!covers.has(name)) covers.set(name, Math.round(y))
+      }
+      hitStyle.remove()
+      if (covers.size) problems.push(`covered by ${[...covers].slice(0, 4).map(([name, y]) => `${name} at y ${y}`).join(', ')}`)
     }
     // Squeezed: a low box that scrolls its content inside.
     const scrollers = [box, ...box.querySelectorAll('*')].filter(el => { const s = getComputedStyle(el); return /(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 4 && el.clientHeight > 0 })
