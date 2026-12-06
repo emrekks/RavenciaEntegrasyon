@@ -25,6 +25,28 @@ require_secret_files() {
   for name in "${lib_required_secret_files[@]}" "$@"; do
     [[ -s "$repository_root/deploy/secrets/$name" ]] || { echo "Required deployment file is missing or empty: deploy/secrets/$name" >&2; exit 1; }
   done
+  resolve_migrate_connection || exit 1
+}
+
+# The connection the migrate service logs in with (SEC-001 / VERITABANI-DAGITIM-1, docs/RUNBOOK-GERI-ALMA.md section 7).
+# Compose's secret migrate_db_connection is app_db_connection.txt unless MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE names
+# another file. deploy/secrets/migrate_db_connection.txt (role marketplacehub_owner) exists only after the owner ran
+# install-app-db-roles.sh --apply; until then nothing changes: migrate, API and Worker share the superuser's file as
+# before. Callers put "${migrate_connection_env[@]}" after `env` in their Compose command.
+# API and Worker on the app role without the owner's file would run migrations as a role that may not change the
+# schema: refused here, before anything is built or stopped.
+migrate_connection_env=()
+resolve_migrate_connection() {
+  local file="$repository_root/deploy/secrets/migrate_db_connection.txt" app="$repository_root/deploy/secrets/app_db_connection.txt"
+  migrate_connection_env=()
+  if [[ -s "$file" ]] || "${sudo_cmd[@]}" test -s "$file" 2>/dev/null; then
+    migrate_connection_env=("MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE=$file")
+    return 0
+  fi
+  if "${sudo_cmd[@]}" grep -qE '(^|;)Username=marketplacehub_app(;|$)' "$app" 2>/dev/null; then
+    echo "deploy/secrets/app_db_connection.txt logs in as marketplacehub_app but deploy/secrets/migrate_db_connection.txt is missing; run deploy/scripts/install-app-db-roles.sh --apply (docs/RUNBOOK-GERI-ALMA.md section 7)." >&2
+    return 1
+  fi
 }
 
 # The host token of the panel's alert settings sync (alert-settings-sync.sh, API Alerts:HostSyncToken through the

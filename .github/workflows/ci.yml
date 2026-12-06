@@ -147,7 +147,7 @@ jobs:
             rmdir deploy/secrets 2>/dev/null || true
           }
           trap cleanup_compose_placeholders EXIT
-          for name in postgres_password.txt app_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt alert_sync_token.txt; do
+          for name in postgres_password.txt app_db_connection.txt migrate_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt alert_sync_token.txt; do
             path="deploy/secrets/$name"
             [[ ! -e "$path" ]] || { echo "Refusing to replace an existing secret file in CI validation." >&2; exit 1; }
             : > "$path"
@@ -172,6 +172,17 @@ jobs:
             and (["migrate", "api", "worker", "caddy"] | all(. as $n | $s[$n].read_only == true))
             and ($s.caddy.user // "0" | test("^0(:|$)") | not)
           ' >/dev/null || { echo "Container hardening (no-new-privileges, cap_drop ALL, pids_limit, read_only, non-root edge) is missing." >&2; exit 1; }
+          # SEC-001: migrate reads its own secret at the app's path; it is app_db_connection.txt unless the deploy scripts
+          # name the owner role's file (lib.sh resolve_migrate_connection). API and Worker never get it.
+          "${compose[@]}" config --format json | jq -e '
+            (.secrets.migrate_db_connection.file | endswith("/deploy/secrets/app_db_connection.txt"))
+            and ([.services.migrate.secrets[] | select(.source == "migrate_db_connection" and .target == "app_db_connection")] | length == 1)
+            and ([.services.migrate.secrets[] | select(.source == "app_db_connection")] | length == 0)
+            and ([.services.api.secrets[], .services.worker.secrets[] | select(.source == "migrate_db_connection")] | length == 0)
+          ' >/dev/null || { echo "migrate must read secret migrate_db_connection (default app_db_connection.txt) at the app's path; API and Worker must not." >&2; exit 1; }
+          MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE="$PWD/deploy/secrets/migrate_db_connection.txt" "${compose[@]}" config --format json \
+            | jq -e '.secrets.migrate_db_connection.file | endswith("/deploy/secrets/migrate_db_connection.txt")' >/dev/null \
+            || { echo "MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE does not reach the migrate secret." >&2; exit 1; }
           # API and worker finish running requests and hand jobs back before SIGKILL (VERITABANI-DAGITIM-4, API-GUVENLIK-1).
           "${compose[@]}" config --format json | jq -e '.services.api.stop_grace_period and .services.worker.stop_grace_period' >/dev/null \
             || { echo "api and worker need a stop_grace_period (Docker's 10 s default cuts running requests and jobs)." >&2; exit 1; }

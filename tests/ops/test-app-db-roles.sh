@@ -102,15 +102,47 @@ else
   fail "the drill creates the roles before pg_restore (roles line ${roles_at:-none}, pg_restore line ${restore_at:-none})"
 fi
 
-# Runbook section 7 step 4 is a prepared, not applied, patch: it must still apply to the tree (regenerate it from the
-# runbook's description when a change to those files makes it stale), and the tree must not carry it yet.
-patch="$repository_root/docs/patches/VERITABANI-DAGITIM-1-app-db-roles-switch.patch"
-status=0
-apply_output="$(git -C "$repository_root" apply --check "$patch" 2>&1)" || status=$?
-assert_eq "0" "$status" "the section 7 step 4 patch still applies ($apply_output)"
-assert_not_contains "$(cat "$repository_root/deploy/compose/compose.yaml")" "migrate_db_connection" "compose does not use the owner connection yet (owner's step)"
+# Runbook section 7 (SEC-001): Compose already gives migrate a connection of its own, at the app's path. Without the
+# owner's file it is app_db_connection.txt, so shipping this changes nothing on live; the switch is files on the host.
+compose_text="$(cat "$repository_root/deploy/compose/compose.yaml")"
+# shellcheck disable=SC2016
+assert_contains "$compose_text" 'migrate_db_connection: { file: "${MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE:-../secrets/app_db_connection.txt}" }' "without the owner's file migrate's secret is the app connection"
+assert_contains "$compose_text" "{ source: migrate_db_connection, target: app_db_connection }" "migrate reads it at the app's path"
+production_text="$(cat "$repository_root/deploy/compose/compose.production.yaml")"
+assert_contains "$production_text" "{ source: migrate_db_connection, target: app_db_connection }" "production migrate keeps it"
+assert_not_contains "$production_text" "*production_secrets" "worker does not inherit migrate's secret list"
+assert_eq "0" "$(find "$repository_root/docs/patches" -name 'VERITABANI-DAGITIM-1-*' 2>/dev/null | wc -l | tr -d ' ')" "the old switch patch is gone (it is applied)"
 
-callers="$(grep -rl 'install-app-db-roles' "$repository_root/deploy/scripts" "$repository_root/deploy/systemd" "$repository_root/deploy/compose" "$repository_root/deploy/backup" "$repository_root/.github" 2>/dev/null | grep -v 'deploy/scripts/install-app-db-roles.sh' || true)"
+# lib.sh resolve_migrate_connection: which file the deploy scripts hand to Compose.
+resolve() {
+  (
+    # shellcheck disable=SC2034
+    repository_root="$work/repo"
+    # shellcheck disable=SC2034
+    sudo_cmd=()
+    # shellcheck source=deploy/scripts/lib.sh
+    source "$tests_dir/../../deploy/scripts/lib.sh"
+    resolve_migrate_connection || exit $?
+    printf '%s' "${migrate_connection_env[*]}"
+  ) 2>&1
+}
+mkdir -p "$work/repo/deploy/secrets"
+printf 'Host=postgres;Database=marketplacehub;Username=marketplacehub;Password=superpass1' > "$work/repo/deploy/secrets/app_db_connection.txt"
+status=0; output="$(resolve)" || status=$?
+assert_eq "0:" "$status:$output" "before the owner's step nothing is passed (migrate keeps the app connection)"
+printf 'Host=postgres;Database=marketplacehub;Username=marketplacehub_owner;Password=ownerpass1' > "$work/repo/deploy/secrets/migrate_db_connection.txt"
+status=0; output="$(resolve)" || status=$?
+assert_eq "0:MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE=$work/repo/deploy/secrets/migrate_db_connection.txt" "$status:$output" "the owner's file is handed to Compose once it exists"
+rm -f "$work/repo/deploy/secrets/migrate_db_connection.txt"
+printf 'Host=postgres;Database=marketplacehub;Username=marketplacehub_app;Password=apppass1' > "$work/repo/deploy/secrets/app_db_connection.txt"
+status=0; output="$(resolve)" || status=$?
+assert_eq "1" "$status" "the app role without the owner's file is refused before anything runs"
+assert_contains "$output" "install-app-db-roles.sh --apply" "and says what to run"
+
+# The migration rehearsal's isolated database knows only the superuser: the drill logs in as it, whatever the app uses.
+assert_contains "$drill" 'Username=*) part="Username=marketplacehub" ;;' "the drill logs in as the superuser of its own database"
+
+callers="$(grep -rlE '(bash|sh|exec|source|\.)[[:space:]]+[^[:space:]]*install-app-db-roles' "$repository_root/deploy/scripts" "$repository_root/deploy/systemd" "$repository_root/deploy/compose" "$repository_root/deploy/backup" "$repository_root/.github" 2>/dev/null | grep -v 'deploy/scripts/install-app-db-roles.sh' || true)"
 assert_eq "" "$callers" "no deploy script, unit, compose file or workflow runs it"
 
 finish "app database roles"
