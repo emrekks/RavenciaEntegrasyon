@@ -330,32 +330,8 @@ export function gateStatus(gate: FullStockGate, platformCode?: string | null): {
   return { text: gate.ready ? `Fark Moduna Geçiş: Hazır (${nights})` : `Fark Moduna Geçiş: ${nights}`, title, warn: gate.missedByDiff > 0 || gate.fallbacks > 0 }
 }
 
-/** The schedule in a few words for the Pazaryerine Yazma block: "Saatte Bir · :00", "Günde Bir · 00:00". */
-export function scheduleWords(schedule: FullStockOverview['schedule']): string {
-  const minute = `:${String(schedule.minute ?? 0).padStart(2, '0')}`
-  const time = clockText(schedule.hour, schedule.minute ?? 0)
-  switch (schedule.frequency) {
-    case 'HOURLY': return `Saatte Bir · ${minute}`
-    case 'EVERY_2_HOURS': return `2 Saatte Bir · ${minute}`
-    case 'EVERY_4_HOURS': return `4 Saatte Bir · ${minute}`
-    case 'DAILY': return `Günde Bir · ${time}`
-    case 'WEEKLY': return `Haftada Bir · ${weekdayOptions.find(day => day.value === schedule.dayOfWeek)?.label ?? ''} ${time}`
-    default: return 'Kapalı'
-  }
-}
-
 /** PttAVM cannot read its stock back, so it is checked once a night: all its offers are sent again. */
 export const pttScheduleSentence = 'PttAVM stok değerini okutmadığı için saatlik kontrol yapılamıyor; her gece bütün teklifler yeniden gönderilir.'
-
-/** The method in words: one name while the day's deep run and the hourly cycles work alike, both named while they differ. */
-export function methodWords(item: Pick<FullStockOverview, 'platformCode' | 'schedule'>): string {
-  const schedule = item.schedule
-  if (item.platformCode === 'PTTAVM') return 'Tam Gönderim'
-  const mode = allowedMode(item.platformCode, schedule.mode ?? 'FULL')
-  if (!subDaily(schedule.frequency)) return modeLabel(mode)
-  const cycle = schedule.cycleMode ?? defaultCycleMode
-  return mode === cycle ? modeLabel(mode) : `Günlük Tur: ${modeLabel(mode)} · Saatlik Tur: ${modeLabel(cycle)}`
-}
 
 /** True while the day's deep run and the hourly cycles use different methods (the window then shows two selects). */
 export const methodsDiffer = (frequency: string, mode: string, cycleMode: string) => subDaily(frequency) && mode !== cycleMode
