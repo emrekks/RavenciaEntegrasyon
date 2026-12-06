@@ -1,4 +1,5 @@
 import { blurNumberInputOnWheel } from '../shared/number-wheel'
+import { holdRootMark } from '../shared/root-mark'
 import type { ApiAnswer } from '../shared/api/api-answer'
 import { memo, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { BrandSymbol } from '../shared/components/BrandSymbol'
@@ -91,6 +92,8 @@ function Shell({ me }: { me: Me }) {
   const [invitationsClosed, setInvitationsClosed] = useState(() => readSessionItem(invitationsLaterKey) === '1')
   const closeInvitations = () => { writeSessionItem(invitationsLaterKey, '1'); setInvitationsClosed(true) }
   const [topbarHidden, setTopbarHidden] = useState(false)
+  // html[data-rv-topbar="hidden"] while the bar is slid away: the phone sheets leave a hole in their blur over a shown bar (styles/phone-sheets.css), read from a mark on <html>, not a :has().
+  useLayoutEffect(() => topbarHidden ? holdRootMark('data-rv-topbar', 'hidden') : undefined, [topbarHidden])
   // Hide on a scroll down, show on a scroll up - decided once per frame, and only after 12 px in one direction have added up
   // (a direction change starts the count again), so a momentum scroll or the address bar's resize that reports a step back
   // does not flip the bar. At the very top and bottom of the page (rubber band: a scroll position outside the page, or

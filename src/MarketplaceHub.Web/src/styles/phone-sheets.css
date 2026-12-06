@@ -60,8 +60,8 @@
   /* The top bar stays sharp under a window, a sheet or a filter (owner, 6 Dec 2026: "blur lies over the top bar"): while the bar is shown, the backdrop's
      blur and dim leave a hole over its 62px button row and keep the strip above it (the safe-area part, behind the clock); the bar takes the dim
      itself (without blur), fading with the backdrop. A bar that has slid away (scrolled) leaves the backdrop whole. */
-  html:has(.rv-topbar:not(.is-hidden)) :is(.rr-fscrim, .qf-scrim, .commission-sheet-scrim, .rr-sheet-layer):not(#sheet),
-  html:has(.rv-topbar:not(.is-hidden)) body :has(> [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet)) { -webkit-mask-image: linear-gradient(#000 0, #000 var(--m-safe-top), transparent var(--m-safe-top), transparent calc(var(--m-safe-top) + 62px), #000 calc(var(--m-safe-top) + 62px)); mask-image: linear-gradient(#000 0, #000 var(--m-safe-top), transparent var(--m-safe-top), transparent calc(var(--m-safe-top) + 62px), #000 calc(var(--m-safe-top) + 62px)); }
+  html:not([data-rv-topbar="hidden"]) :is(.rr-fscrim, .qf-scrim, .commission-sheet-scrim, .rr-sheet-layer):not(#sheet),
+  html:not([data-rv-topbar="hidden"]) body :has(> [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet)) { -webkit-mask-image: linear-gradient(#000 0, #000 var(--m-safe-top), transparent var(--m-safe-top), transparent calc(var(--m-safe-top) + 62px), #000 calc(var(--m-safe-top) + 62px)); mask-image: linear-gradient(#000 0, #000 var(--m-safe-top), transparent var(--m-safe-top), transparent calc(var(--m-safe-top) + 62px), #000 calc(var(--m-safe-top) + 62px)); }
   html body .app-shell.stitch-shell .rv-topbar::after { content: ""; position: absolute; inset: var(--m-safe-top) 0 0; background: var(--rv-color-backdrop); opacity: 0; pointer-events: none; transition: opacity 260ms ease-out; }
   html[data-rv-layer] body .app-shell.stitch-shell .rv-topbar::after { opacity: 1; }
   /* A footer with only a quiet close (Kapat, Vazgeç, Tamam) is not stretched: the header's cross closes the window, so the footer goes and the

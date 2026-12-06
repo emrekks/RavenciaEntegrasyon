@@ -257,8 +257,11 @@ describe('phone shell (no top bar)', () => {
     const scrollTo = (y: number) => { Object.defineProperty(window, 'scrollY', { value: y, configurable: true }); act(() => { window.dispatchEvent(new Event('scroll')) }) }
     scrollTo(300)
     await waitFor(() => host.querySelector('.rv-topbar.is-hidden'))
+    // the phone sheets read the bar's state from a mark on <html> (no :has() on the root)
+    expect(document.documentElement.getAttribute('data-rv-topbar')).toBe('hidden')
     scrollTo(240)
     await waitFor(() => host.querySelector('.rv-topbar:not(.is-hidden)'))
+    expect(document.documentElement.hasAttribute('data-rv-topbar')).toBe(false)
   })
 })
 
