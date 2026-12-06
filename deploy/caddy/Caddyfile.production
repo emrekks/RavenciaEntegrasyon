@@ -35,6 +35,12 @@ http://127.0.0.1:8081 {
 	#       marketplace CDN addresses (CatalogMediaDisplay), no invoice or public-document link;
 	#     - /jobs/page and /jobs/counts: job ids, types, states, counts and the panel's own error summaries;
 	#     - /dashboard/performance: figures only;
+	#     - GET /orders (the list, 6 Dec 2026 PRF-006): order rows without the invoice link (only HasInvoiceDocumentLink;
+	#       the bearer link is only in GET /orders/{id}, which stays uncompressed); its other links are session-only
+	#       /files/ pictures, marketplace CDN pictures and the carrier's public tracking page (n11), no token of ours;
+	#     - GET /returns (the list): the same row shape, its carrier tracking link a public carrier page;
+	#     - GET /notifications/new-orders (the bell, PRF-001): titles, messages, panel paths (/orders?..., /jobs?...,
+	#       /invoices?...) and the card payloads built from them; no invoice link, token or provider address;
 	#     - /connections/{id}/commission-tariffs/{id}/rows: products, commission bands and session-only pictures;
 	#     paging cursors are DataProtection-encrypted and search terms are not echoed; no CSRF token, session value or
 	#     bearer link;
@@ -42,12 +48,12 @@ http://127.0.0.1:8081 {
 	#     carries the SameSite=Lax cookie) says cross-site or same-site and stays uncompressed, so no attacker can
 	#     drive the requests BREACH needs;
 	#   - GET only, exact paths: /products/summary, /products/{id}/..., every other /api/* route, /hubs/*, /auth/* and
-	#     anything that returns tokens or links (orders, invoices and the invoice workspace carry bearer invoice links,
-	#     /public/* carries access tokens) stay uncompressed.
+	#     anything that returns tokens or links (an order's detail /orders/{id}, invoices and the invoice workspace carry
+	#     bearer invoice links, /public/* carries access tokens) stay uncompressed.
 	@compressible_catalog {
 		method GET
 		header Sec-Fetch-Site same-origin
-		path_regexp ^/api/v1/(products(/[0-9a-fA-F-]{36})?|catalog/(attributes|categories/[0-9a-fA-F-]{36}/attribute-requirements)|mappings/attribute-values/batch|reference-data/categories(/[A-Za-z0-9._-]{1,128}/(attribute-values|attributes(/[A-Za-z0-9._-]{1,256}/values)?))?|reports/(sales|order-profitability|stock|payouts(/lines)?|ad-report|price-assumptions)|jobs/(page|counts)|dashboard/performance|connections/[0-9a-fA-F-]{36}/commission-tariffs/[0-9a-fA-F-]{36}/rows)$
+		path_regexp ^/api/v1/(products(/[0-9a-fA-F-]{36})?|catalog/(attributes|categories/[0-9a-fA-F-]{36}/attribute-requirements)|mappings/attribute-values/batch|reference-data/categories(/[A-Za-z0-9._-]{1,128}/(attribute-values|attributes(/[A-Za-z0-9._-]{1,256}/values)?))?|reports/(sales|order-profitability|stock|payouts(/lines)?|ad-report|price-assumptions)|orders|returns|notifications/new-orders|jobs/(page|counts)|dashboard/performance|connections/[0-9a-fA-F-]{36}/commission-tariffs/[0-9a-fA-F-]{36}/rows)$
 	}
 	encode @compressible_catalog zstd gzip
 	header {
