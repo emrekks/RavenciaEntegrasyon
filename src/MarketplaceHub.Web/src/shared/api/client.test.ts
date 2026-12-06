@@ -33,6 +33,16 @@ describe('hubApi and an ended session', () => {
   })
 })
 
+// UX-012: a reply without a Turkish title never shows its raw code on its own.
+describe('an error reply without a title', () => {
+  it('says the operation was not completed and names the code (or the status) in brackets', async () => {
+    vi.stubGlobal('fetch', respond(404, { code: 'PRODUCT_NOT_FOUND' }))
+    await expect(hubApi('/products/x')).rejects.toMatchObject({ status: 404, code: 'PRODUCT_NOT_FOUND', message: 'İşlem tamamlanamadı (PRODUCT_NOT_FOUND).' })
+    vi.stubGlobal('fetch', respond(502))
+    await expect(hubApi('/orders')).rejects.toMatchObject({ status: 502, message: 'İşlem tamamlanamadı (502).' })
+  })
+})
+
 describe('a wrong password in a confirmation', () => {
   it('does not sign the person out (G5)', async () => {
     vi.stubGlobal('fetch', respond(401, { code: 'REAUTHENTICATION_FAILED', title: 'Parola doğrulanamadı.' }))
