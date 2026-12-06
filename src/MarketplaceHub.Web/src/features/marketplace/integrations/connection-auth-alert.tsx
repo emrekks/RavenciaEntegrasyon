@@ -71,7 +71,7 @@ export function connectionAuthSummary(item: AuthAlertConnection, flows?: Connect
   const problem = connectionProblem(item.lastErrorCode)
   const needsTest = reactivationNeedsTest(item)
   if (!problem && !needsTest) return flows && flows.count > 0
-    ? { title: 'Akışlar dikkat istiyor', action: `${flows.count} akış beklenen sürede güncellenmedi ya da kısmen hata veriyor. Ayrıntı için Yönet → Akış Sağlığı’na bakın.`, tone: 'warning' as const, meta: null }
+    ? { title: 'Akışlar dikkat istiyor', action: `${flows.count} akış gecikti, hata veriyor ya da kararınızı bekliyor. Ayrıntı için Yönet → Genel Bakış → Dikkat İsteyenler’e bakın.`, tone: 'warning' as const, meta: null }
     : null
   const seenAt = item.lastErrorAt ?? item.lastTestedAt
   if (!problem) return { title: 'Yeniden açmak için yeni test gerekli', action: 'Bağlantı pasife alındıktan sonra test edilmedi. Bağlantıyı Test Et’e basın; test başarılı olunca bağlantıyı etkinleştirebilirsiniz.', tone: 'info' as const, meta: null }

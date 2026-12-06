@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { allowedMode, durationText, fullStockFlow, gateStatus, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
+import { allowedMode, durationText, fullStockFlow, fullStockFlowGlyph, gateStatus, gateText, modeOptionsFor, modeLabel, nightlyFigures, paceText, phaseText, priceFigures, runFigures, scheduleText, summaryFigures } from './full-stock-reconcile'
 
 // Made-up store and numbers; nothing reaches a marketplace.
 const summary = {
@@ -76,15 +76,44 @@ describe('full stock flow row state', () => {
     expect(fullStockFlow({ ...base, run: { ...run, status: 'CANCELLED', pauseReason: 'Otomatik fiyat-stok yazması kapalı.' } }, now)).toMatchObject({ label: 'İptal Edildi', issue: true })
     expect(fullStockFlow({ ...base, schedule: { ...schedule('DAILY'), lastSkippedAt: '2030-01-02T01:10:00Z', lastSkipReason: 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor.' } }, now)).toMatchObject({ label: 'Atlandı', issue: true })
     expect(fullStockFlow({ ...base, lastCompletedAt: '2029-12-30T00:00:00Z' }, now)).toMatchObject({ label: 'Gecikiyor', issue: true })
-    expect(fullStockFlow({ ...base, lastCompletedAt: null }, now)).toMatchObject({ label: 'İlk Çalışma Bekleniyor', waiting: true })
+    expect(fullStockFlow({ ...base, lastCompletedAt: null }, now)).toMatchObject({ label: 'İlk Çalışma Bekleniyor', waiting: true, issue: false })
     expect(fullStockFlow(base, now)).toMatchObject({ label: 'Güncel', glyph: 'done', issue: false })
     // A recovery that completed while the first run still misses offers (live, 2 Dec 2026) still asks for attention.
     expect(fullStockFlow({ ...base, run: { ...run, status: 'COMPLETED', missing: 494, recoveryRunId: null, priceMode: 'STOCK', priceHeld: 0, priceHeldReason: null, paceHalved: false } }, now)).toMatchObject({ label: 'Eksik Bitti', issue: true })
     const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
-    expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', waiting: true, issue: false, detail: '209 teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.' })
-    expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyatlar Bekletildi', issue: true })
+    expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', waiting: false, issue: true, ownerWaits: true, detail: '209 teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.' })
+    expect(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', issue: true, ownerWaits: true })
     // PttAVM takes no stock without its price: a held product was not sent at all.
     expect(fullStockFlow({ ...base, platformCode: 'PTTAVM', run: { ...done, priceHeld: 12, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)).toMatchObject({ label: 'Fiyat Onayı Bekliyor', detail: '12 teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.' })
+  })
+
+  // Coordinator, 6 Dec 2026: a run that cannot go on until the owner approves or decides asks for attention (Dikkat
+  // İsteyenler, tab badges, Dikkat chip) and says what he must do; one with nothing to do yet only waits.
+  const owner = (flow: ReturnType<typeof fullStockFlow>) => ({ issue: flow.issue, waiting: flow.waiting, ownerWaits: flow.ownerWaits === true, glyph: fullStockFlowGlyph(flow) })
+  it('lists held first prices as waiting for the owner, with how to send them', () => {
+    const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
+    const flow = fullStockFlow({ ...base, run: { ...done, priceHeld: 209, priceHeldReason: 'FIRST_PRICE', priceMode: 'STOCK_PRICE' } }, now)
+    expect(owner(flow)).toEqual({ issue: true, waiting: false, ownerWaits: true, glyph: { state: 'partial', label: 'Kararınızı bekliyor' } })
+    expect(flow.ownerAction).toBe('Başlat ile elle çalıştırırsanız fiyatlar da gider.')
+  })
+  it('lists prices held by the price guard as waiting for the owner', () => {
+    const done = { ...run, status: 'COMPLETED', processed: 3099, completedAt: '2030-01-02T01:40:00Z' }
+    expect(owner(fullStockFlow({ ...base, run: { ...done, priceHeld: 3099, priceHeldReason: 'PRICE_GUARD', priceMode: 'STOCK_PRICE' } }, now))).toMatchObject({ issue: true, waiting: false, ownerWaits: true })
+  })
+  it('lists an hourly round stopped by the difference cap (K7) as waiting for approval, another stop as an issue only', () => {
+    const nightly = (awaitingApproval: boolean) => ({ breaker: 'DIFF_CAP', breakerLabel: 'Fark sayısı tavanın üstünde', awaitingApproval })
+    const capped = fullStockFlow({ ...base, run: { ...run, status: 'COMPLETED', nightly: nightly(true) } } as never, now)
+    expect(capped.label).toBe('Onay Bekliyor')
+    expect(owner(capped)).toMatchObject({ issue: true, waiting: false, ownerWaits: true })
+    expect(owner(fullStockFlow({ ...base, run: { ...run, status: 'COMPLETED', nightly: nightly(false) } } as never, now))).toMatchObject({ issue: true, ownerWaits: false, glyph: { state: 'partial', label: 'Dikkat gerekiyor' } })
+  })
+  it('lists a paused run as waiting for Devam Et or Çalışmayı Bitir', () => {
+    const flow = fullStockFlow({ ...base, run: { ...run, status: 'PAUSED', pauseReason: 'Son partide reddedilen çok.' } }, now)
+    expect(owner(flow)).toMatchObject({ issue: true, waiting: false, ownerWaits: true })
+    expect(flow.ownerAction).toBe('Devam Et ya da Çalışmayı Bitir ile karar verin.')
+  })
+  it('only waits, never asks for attention, while its first run is not due', () => {
+    expect(owner(fullStockFlow({ ...base, lastCompletedAt: null }, now))).toEqual({ issue: false, waiting: true, ownerWaits: false, glyph: { state: 'waiting', label: 'Beklemede' } })
   })
 })
 
