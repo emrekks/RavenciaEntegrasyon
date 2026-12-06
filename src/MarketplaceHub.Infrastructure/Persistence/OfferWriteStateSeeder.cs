@@ -11,10 +11,15 @@ using Microsoft.Extensions.Logging;
 namespace MarketplaceHub.Infrastructure.Persistence;
 
 // Gives the offer write model's shadow its log once the host has one, and writes its counters in one line every five
-// minutes when any moved (nothing when all stayed at zero growth).
+// minutes when any moved (nothing when all stayed at zero growth). COD-011 (audit of 6 Dec 2026): F1's switch criteria
+// count these lines too (failed, cancelled, dropped and cut at shutdown must be 0 over the window, or explained), so a
+// worker stopping (every deploy) first gives its background folds a few seconds, then writes the last partial window with
+// how many folds it had to cut, instead of losing both without a trace.
 internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILogger<OfferWriteShadowStartup> logger, TimeProvider timeProvider) : BackgroundService
 {
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan ShutdownDrain = TimeSpan.FromSeconds(5);
+    private (long Failures, long Conflicts, long Retried, long Cancelled, long Dropped, long Cut) last;
 
     public override Task StartAsync(CancellationToken cancellationToken)
     {
@@ -22,23 +27,34 @@ internal sealed class OfferWriteShadowStartup(IConfiguration configuration, ILog
         return base.StartAsync(cancellationToken);
     }
 
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        var shadow = OfferWriteShadow.Current;
+        await shadow.DrainAtShutdownAsync(ShutdownDrain);
+        Summarize(shadow, "at shutdown", always: true);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var last = (0L, 0L, 0L, 0L, 0L);
         try
         {
             while (!stoppingToken.IsCancellationRequested)
             {
                 await Task.Delay(Every, timeProvider, stoppingToken);
-                var shadow = OfferWriteShadow.Current;
-                var now = (shadow.Failures, shadow.Conflicts, shadow.Retried, shadow.Cancelled, shadow.Dropped);
-                if (now != last)
-                    logger.LogInformation("Offer write shadow, last 5 minutes: {Failures} failed, {Conflicts} rows left after a retry, {Retried} rows retried, {Cancelled} cancelled, {Dropped} dropped (enabled: {Enabled})",
-                        now.Item1 - last.Item1, now.Item2 - last.Item2, now.Item3 - last.Item3, now.Item4 - last.Item4, now.Item5 - last.Item5, shadow.Enabled);
-                last = now;
+                Summarize(OfferWriteShadow.Current, "last 5 minutes", always: false);
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
+    }
+
+    private void Summarize(OfferWriteShadow shadow, string window, bool always)
+    {
+        var now = (shadow.Failures, shadow.Conflicts, shadow.Retried, shadow.Cancelled, shadow.Dropped, shadow.CutAtShutdown);
+        if (always || now != last)
+            logger.LogInformation("Offer write shadow, {Window}: {Failures} failed, {Conflicts} rows left after a retry, {Retried} rows retried, {Cancelled} cancelled, {Dropped} dropped, {Cut} cut at shutdown (enabled: {Enabled})",
+                window, now.Failures - last.Failures, now.Conflicts - last.Conflicts, now.Retried - last.Retried, now.Cancelled - last.Cancelled, now.Dropped - last.Dropped, now.CutAtShutdown - last.Cut, shadow.Enabled);
+        last = now;
     }
 }
 
