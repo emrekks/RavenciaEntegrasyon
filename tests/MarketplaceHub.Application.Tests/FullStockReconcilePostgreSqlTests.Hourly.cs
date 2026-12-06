@@ -235,94 +235,149 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(HourlyDecisions.WaitConfirmation, Assert.Single(await LinesAsync(second.Id)).Outcome);
     }
 
-    // Live on 6 Dec 2026 (Trendyol QU5101010101, panel 2, marketplace 1): the previous cycle saw the same difference, but no
-    // order read began after this read before the decision two minutes later, and the notification grace had not passed:
-    // the raise waited every hour. The cycle now waits for the order sync (nothing written, the reason said), and once an
-    // order read that began after the read has finished it raises the stock; without one it decides at the end of the wait
-    // and the line says why it waits.
-    [PostgreSqlFact]
-    public async Task HourlyDiff_SeenBefore_WaitsForTheOrderSyncAfterTheRead_ThenRaises()
+    // ---- K2, parked raises (live on 6 Dec 2026: Trendyol QU5101010101, panel 2, marketplace 1, waited hour after hour) ----
+
+    private static readonly ReadLine[] FirstSighting = [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 1)];
+    // A-M: the marketplace shows more than the panel (lowered at once); B-S: less, the same as the hour before.
+    private static readonly ReadLine[] AboveAndBelow = [new("A-S", 0, 0), new("A-M", 5, 7), new("B-S", 3, 1)];
+
+    // Two hourly cycles of a DIFF schedule; the first sees B-S below the panel for the first time, the second reads `second`
+    // with the connection's last order read begun before that read (alive, not caught up). Returns the second run after its
+    // plan round. The batch's own order guard does not wait here (its maximum wait is 0), so only K2's parking is tested.
+    private async Task<(Seed Seed, GoldenMarketplace Port, FullStockReconcileRun Second)> ParkedCycleAsync(ReadLine[] second)
     {
-        ReadLine[] below = [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 1)];
+        var seed = await SeedAsync();
+        seed.Run.Settings["MarketplaceSync:StockPush:OrderFreshnessMaxWaitSeconds"] = "0";
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
+        var first = await CycleAsync(seed);
+        var read = await ReadCycleAsync(seed, port, first!.Id, FirstSighting);
+        await OrdersReadAsync(seed, read.AddSeconds(30));
+        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "first"))!.ErrorCode);
+        var firstLine = Assert.Single(await LinesAsync(first.Id));
+        Assert.Equal(HourlyDecisions.WaitConfirmation, firstLine.Outcome);
+        Assert.Contains("ilk kez", firstLine.OutcomeNote, StringComparison.Ordinal);
+
+        seed.Run.Clock.Advance(TimeSpan.FromHours(1));
+        var cycle = await CycleAsync(seed);
+        var read2 = await ReadCycleAsync(seed, port, cycle!.Id, second);
+        await OrdersReadAsync(seed, read2.AddMinutes(-4));
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan");
+        return (seed, port, cycle);
+    }
+
+    // Rounds and batches until the run ends, each step a minute later; with ordersRead an order read finishes at each step.
+    private async Task StepToEndAsync(Seed seed, GoldenMarketplace port, Guid runId, bool ordersRead)
+    {
+        for (var step = 0; step < 20 && (await RunRowAsync(runId)).Status == FullStockReconcilePolicy.Running; step++)
+        {
+            seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
+            if (ordersRead) await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
+            if (await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, $"batch-{step}") is null)
+                await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"round-{step}");
+        }
+    }
+
+    private async Task<FullStockReconcileLine> LineAsync(Guid runId, Seed seed, string key) =>
+        Assert.Single(await LinesAsync(runId), x => x.VariantId == seed.Variants[key]);
+
+    // The reviewer's case: A-M (marketplace above the panel) goes in the first pass at once, as before; B-S (below, seen the
+    // hour before, order read not caught up) is parked, and the round only probes while it waits. Once an order read that
+    // began after the read has finished, B-S is judged again and goes as the run's second batch. Without any order read,
+    // the wait ends at read end + 10 minutes and B-S is never sent; its line says why.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_AboveGoesAtOnce_ParkedRaiseGoesAfterTheOrderSync_NeverWithoutIt()
+    {
         foreach (var orderReadComes in new[] { true, false })
         {
-            var seed = await SeedAsync();
-            await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
-            var port = new Scripted().Port("TRENDYOL");
-            await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
-            var first = await CycleAsync(seed);
-            var read = await ReadCycleAsync(seed, port, first!.Id, below);
-            await OrdersReadAsync(seed, read.AddSeconds(30));
-            Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "first"))!.ErrorCode);
-            var firstLine = Assert.Single(await LinesAsync(first.Id));
-            Assert.Equal(HourlyDecisions.WaitConfirmation, firstLine.Outcome);
-            Assert.Contains("ilk kez", firstLine.OutcomeNote, StringComparison.Ordinal);
+            var (seed, port, second) = await ParkedCycleAsync(AboveAndBelow);
+            Assert.Equal(FullStockReconcilePhases.Send, (await RunRowAsync(second.Id)).Phase);
+            Assert.Equal([seed.Variants["A-M"]], PayloadVariants(Assert.Single(await BatchJobsAsync(seed))));
+            Assert.Null((await LineAsync(second.Id, seed, "A-M")).Outcome);
+            var parked = await LineAsync(second.Id, seed, "B-S");
+            Assert.Equal(HourlyDecisions.WaitOrderSync, parked.Outcome);
+            Assert.Equal(HourlyReconcilePolicy.ParkedNote, parked.OutcomeNote);
+            Assert.Equal(1, FullStockReconcileNightly.Tally((await RunRowAsync(second.Id)).OutcomeJson)[HourlyDecisions.WaitConfirmation]);
 
-            seed.Run.Clock.Advance(TimeSpan.FromHours(1));
-            var second = await CycleAsync(seed);
-            var read2 = await ReadCycleAsync(seed, port, second!.Id, below);
-            // The connection's last order read began before this read (as at 17:00 on live).
-            await OrdersReadAsync(seed, read2.AddMinutes(-4));
-            Assert.Equal("FULL_STOCK_HOURLY_ORDER_SYNC_WAIT", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
-            Assert.Empty(await LinesAsync(second.Id));
-            Assert.Empty(await BatchJobsAsync(seed));
-            Assert.Equal(FullStockReconcilePhases.Read, (await RunRowAsync(second.Id)).Phase);
+            // A-M's batch goes; the round after it only probes the order sync (the same job, re-armed).
+            await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch-am");
+            Assert.True((await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "probe"))!.Continues);
+            Assert.Equal(HourlyDecisions.WaitOrderSync, (await LineAsync(second.Id, seed, "B-S")).Outcome);
+            Assert.Single(await BatchJobsAsync(seed));
 
             if (orderReadComes)
             {
                 seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
                 await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
-                Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan-again"))!.ErrorCode);
-                var raised = Assert.Single(await LinesAsync(second.Id));
-                Assert.Equal((seed.Variants["B-S"], (string?)null), (raised.VariantId, raised.Outcome));
-                Assert.Equal([seed.Variants["B-S"]], PayloadVariants(Assert.Single(await BatchJobsAsync(seed))));
+                Assert.Equal("FULL_STOCK_HOURLY_RAISES_PLANNED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "judge"))!.ErrorCode);
+                Assert.Null((await LineAsync(second.Id, seed, "B-S")).Outcome);
+                await StepToEndAsync(seed, port, second.Id, ordersRead: true);
+                var batches = await BatchJobsAsync(seed);
+                Assert.Equal(2, batches.Count);
+                Assert.Equal([seed.Variants["B-S"]], PayloadVariants(batches.Last()));
+                var done = await RunRowAsync(second.Id);
+                Assert.Equal((FullStockReconcilePolicy.Completed, 2, 2), (done.Status, done.SentCount, done.PlannedCount));
+                Assert.Equal(0, FullStockReconcileNightly.Tally(done.OutcomeJson)[HourlyDecisions.WaitConfirmation]);
             }
             else
             {
-                // No order read in the whole wait: it decides at the end and holds the raise, saying why.
-                for (var step = 0; step < 30 && (await RunRowAsync(second.Id)).Phase == FullStockReconcilePhases.Read; step++)
-                {
-                    seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
-                    await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"wait-{step}");
-                }
+                await StepToEndAsync(seed, port, second.Id, ordersRead: false);
                 var done = await RunRowAsync(second.Id);
-                Assert.Equal((FullStockReconcilePolicy.Completed, 0), (done.Status, done.SentCount));
-                var held = Assert.Single(await LinesAsync(second.Id));
+                Assert.Equal((FullStockReconcilePolicy.Completed, 1), (done.Status, done.SentCount));
+                Assert.Equal([seed.Variants["A-M"]], PayloadVariants(Assert.Single(await BatchJobsAsync(seed))));
+                var held = await LineAsync(second.Id, seed, "B-S");
                 Assert.Equal(HourlyDecisions.WaitConfirmation, held.Outcome);
                 Assert.Contains("sipariş okuması tamamlanmadı", held.OutcomeNote, StringComparison.Ordinal);
-                Assert.Empty(await BatchJobsAsync(seed));
+                Assert.Equal(1, FullStockReconcileNightly.Tally(done.OutcomeJson)[HourlyDecisions.WaitConfirmation]);
             }
         }
     }
 
-    // An order of the variant lands while the cycle waits for the order sync: the order read that ends the wait brings it,
-    // and the raise is held (K2's activity), not sent.
+    // An order of B-S lands while its raise is parked: the order read that ends the wait brings it, and the judgement holds
+    // the raise (K2's activity); A-M had gone in the first pass.
     [PostgreSqlFact]
-    public async Task HourlyDiff_AnOrderArrivesWhileWaitingForTheOrderSync_StillWaits()
+    public async Task HourlyDiff_AnOrderArrivesWhileTheRaiseIsParked_StillWaits_TheOtherWentAlready()
     {
-        ReadLine[] below = [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 1)];
-        var seed = await SeedAsync();
-        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
-        var port = new Scripted().Port("TRENDYOL");
-        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
-        var first = await CycleAsync(seed);
-        var read = await ReadCycleAsync(seed, port, first!.Id, below);
-        await OrdersReadAsync(seed, read.AddSeconds(30));
-        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "first");
-
-        seed.Run.Clock.Advance(TimeSpan.FromHours(1));
-        var second = await CycleAsync(seed);
-        var read2 = await ReadCycleAsync(seed, port, second!.Id, below);
-        await OrdersReadAsync(seed, read2.AddMinutes(-4));
-        Assert.Equal("FULL_STOCK_HOURLY_ORDER_SYNC_WAIT", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
+        var (seed, port, second) = await ParkedCycleAsync(AboveAndBelow);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.PriceInventorySync, "batch-am");
+        Assert.True((await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "probe"))!.Continues);
         seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
-        await AddOrderAsync(seed, "B-S", read2.AddSeconds(5));
+        await AddOrderAsync(seed, "B-S", seed.Run.Clock.GetUtcNow());
         await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
-        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan-again"))!.ErrorCode);
-        Assert.Empty(await BatchJobsAsync(seed));
-        var held = Assert.Single(await LinesAsync(second.Id));
+        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "judge"))!.ErrorCode);
+        Assert.Equal([seed.Variants["A-M"]], PayloadVariants(Assert.Single(await BatchJobsAsync(seed))));
+        var held = await LineAsync(second.Id, seed, "B-S");
         Assert.Equal(HourlyDecisions.WaitConfirmation, held.Outcome);
         Assert.Contains("sipariş, iptal ya da iade", held.OutcomeNote, StringComparison.Ordinal);
+    }
+
+    // The panel changes while B-S is parked: its line keeps the versions of its read (written in the first pass), so the
+    // next cycle's read sees the panel moved and closes the sent value as "panel moved", never "not reflected".
+    [PostgreSqlFact]
+    public async Task HourlyDiff_PanelChangesWhileParked_TheLineKeepsItsReadVersions_AndTheProofSaysPanelMoved()
+    {
+        var (seed, port, second) = await ParkedCycleAsync([new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 1)]);
+        Assert.True((await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "probe"))!.Continues);
+        Assert.Equal(4, (await LineAsync(second.Id, seed, "B-S")).ProjectionVersionAtRead);
+        await using (var db = fixture.CreateContext())
+            await db.InventoryItems.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 4m).SetProperty(x => x.Available, 4m).SetProperty(x => x.ProjectionVersion, 5));
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
+        await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
+        Assert.Equal("FULL_STOCK_HOURLY_RAISES_PLANNED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "judge"))!.ErrorCode);
+        await StepToEndAsync(seed, port, second.Id, ordersRead: true);
+        var sent = await LineAsync(second.Id, seed, "B-S");
+        Assert.Equal((4L, 3m, (string?)null), (sent.ProjectionVersionAtRead!.Value, sent.PanelStockAtRead!.Value, sent.Outcome));
+
+        // The panel moves on again before the next cycle; the marketplace shows the 4 that was sent.
+        await using (var db = fixture.CreateContext())
+            await db.InventoryItems.Where(x => x.TenantId == seed.Run.Tenant.Id && x.VariantId == seed.Variants["B-S"]).ExecuteUpdateAsync(set => set.SetProperty(x => x.OnHand, 6m).SetProperty(x => x.Available, 6m).SetProperty(x => x.ProjectionVersion, 6));
+        seed.Run.Clock.Advance(TimeSpan.FromHours(1));
+        var third = await CycleAsync(seed);
+        var read3 = await ReadCycleAsync(seed, port, third!.Id, [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 6, 4)]);
+        await OrdersReadAsync(seed, read3.AddSeconds(30));
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "third");
+        Assert.Equal(NightlyReconcileOutcomes.ClosedPanelMoved, (await LineAsync(second.Id, seed, "B-S")).Outcome);
     }
 
     // K7: a failed read, a read past its deadline, far fewer listings than the last read, or differences above the cap: the

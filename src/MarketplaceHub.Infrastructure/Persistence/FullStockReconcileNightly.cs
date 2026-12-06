@@ -67,7 +67,7 @@ internal static class FullStockReconcileNightly
         run.Phase = phase; run.PhaseChangedAt = now; run.UpdatedAt = now; run.Version++;
     }
 
-    internal static async Task<JobExecutionResult?> WaitAsync(AppDbContext db, FullStockReconcileRun run, string correlationId, DateTimeOffset at, DateTimeOffset now, Guid? roundJobId, string code, string note, CancellationToken cancellationToken)
+    private static async Task<JobExecutionResult?> WaitAsync(AppDbContext db, FullStockReconcileRun run, string correlationId, DateTimeOffset at, DateTimeOffset now, Guid? roundJobId, string code, string note, CancellationToken cancellationToken)
     {
         await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, at, now, roundJobId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -108,7 +108,7 @@ internal static class FullStockReconcileNightly
             return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
         }
         if (comparison.Status == MarketplaceComparisonStatuses.Completed && comparison.Error is null)
-            return await PlanFromReadAsync(db, configuration, run, connection, comparison, now, correlationId, roundJobId, cancellationToken);
+            return await PlanFromReadAsync(db, configuration, run, connection, comparison, now, cancellationToken);
         var reason = comparison.Status switch
         {
             MarketplaceComparisonStatuses.Completed => $"Okuma güvenilir değil: {comparison.Error}",
@@ -221,12 +221,26 @@ internal static class FullStockReconcileNightly
         run.PriceHeldReason = held.Count > 0 ? heldReason : null;
     }
 
+    // A further plan of the same run (an hourly cycle's parked raises, K2): its units go after the ones already planned, so
+    // the cursor walks on and every batch keeps its own key; the counts add up and its held prices join the run's.
+    internal static void AppendPlan(FullStockReconcileRun run, FullStockReconcileRuns.Plan plan, IReadOnlyCollection<Guid> held, string? heldReason)
+    {
+        var units = FullStockReconcileRuns.Units(run).Select(unit => unit.ToList()).ToList();
+        units.AddRange(plan.Units.Select(unit => unit.ToList()));
+        run.PlannedJson = JsonSerializer.Serialize(units);
+        run.PlannedCount += plan.Lines.Count;
+        run.UnitCount = units.Count;
+        run.ZeroCount += plan.Zero;
+        run.NeverSentCount += plan.NeverSent;
+        if (held.Count > 0) FullStockReconcileRuns.AddHeld(run, held, heldReason ?? FullStockReconcilePolicy.FirstPriceHeld);
+    }
+
     // ---- PLAN ----
 
-    private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
+    private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // An hourly cycle decides by its own rules (plan of 5 Dec 2026, K2-K7); the deep run goes on below, unchanged.
-        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, correlationId, roundJobId, cancellationToken);
+        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, cancellationToken);
         var tenantId = run.TenantId;
         // The plan, its lines and SEND are one save; lines left by a run cut before DONE (an empty DIFF set) are written again.
         if (await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == tenantId && x.RunId == run.Id, cancellationToken))
@@ -359,6 +373,11 @@ internal static class FullStockReconcileNightly
         // An hourly cycle reads no proof of its own: the next cycle's read judges what it sent (K9).
         if (run.Cycle == FullStockReconcileCycles.Hourly || run.FallbackReason is not null)
         {
+            // K2: an hourly cycle's parked raises are judged once its order sync caught up; those decided "send" go as a
+            // further batch of the run (FullStockReconcileHourly.ParkedAsync).
+            if (run.Cycle == FullStockReconcileCycles.Hourly
+                && await FullStockReconcileHourly.ParkedAsync(db, configuration, run, connection, now, correlationId, roundJobId, cancellationToken) is { } parked)
+                return parked;
             SetPhase(run, FullStockReconcilePhases.Done, now);
             return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
         }

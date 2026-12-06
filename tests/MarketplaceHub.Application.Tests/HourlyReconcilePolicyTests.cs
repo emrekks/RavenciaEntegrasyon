@@ -124,25 +124,50 @@ public sealed class HourlyReconcilePolicyTests
     }
 
     [Fact]
-    public void K2_OrderSyncFresh_ReadAfterTheReadBegan_OrHealthyNotifications()
+    public void K2_OrderSyncFresh_ReadAfterTheReadEnded_OrHealthyNotifications()
     {
         var read = Local(5, 14, 5);
         var end = read.AddSeconds(10);
         var now = read.AddMinutes(4);
-        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, read.AddMinutes(1), read.AddMinutes(2), now, false, false));
+        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, end, read.AddMinutes(1), read.AddMinutes(2), now, false, false));
         // The last order read began before this read: stale.
-        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, read.AddMinutes(-1), read.AddMinutes(1), now, false, false));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, end, read.AddMinutes(-1), read.AddMinutes(1), now, false, false));
         // Begun after but not finished.
-        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, read.AddMinutes(2), read.AddMinutes(-5), now, false, false));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, end, read.AddMinutes(2), read.AddMinutes(-5), now, false, false));
         // Healthy notifications cover it once their grace has passed and none waits.
-        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, null, null, now, true, false));
-        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, null, null, now, true, true));
-        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, null, null, read.AddMinutes(1), true, false));
+        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, end, null, null, now, true, false));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, end, null, null, now, true, true));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, end, null, null, read.AddMinutes(1), true, false));
         // The grace runs from the read's end, not its start: two minutes after the start of a read that took 10 s is not enough.
-        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, null, null, read.AddMinutes(2), true, false));
-        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, read, end, null, null, end.AddMinutes(2), true, false));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, end, null, null, read.AddMinutes(2), true, false));
+        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, end, null, null, end.AddMinutes(2), true, false));
         // A connection that reads no orders is never fresh.
-        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(false, read, end, read.AddMinutes(1), read.AddMinutes(2), now, true, false));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(false, end, read.AddMinutes(1), read.AddMinutes(2), now, true, false));
+    }
+
+    // A long read (Hepsiburada, minutes): an order read that began and ended inside it may have missed an order placed later
+    // in the read, so it does not count; one begun after the read ended and finished does.
+    [Fact]
+    public void K2_OrderSyncFresh_AnOrderReadInsideALongRead_DoesNotCount()
+    {
+        var start = Local(6, 17, 45);
+        var end = start.AddMinutes(6);
+        var now = end.AddMinutes(1);
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, end, start.AddMinutes(2), start.AddMinutes(2).AddSeconds(20), now, false, false));
+        Assert.False(HourlyReconcilePolicy.OrderSyncFresh(true, end, start.AddMinutes(5), end.AddSeconds(20), now, false, false));
+        Assert.True(HourlyReconcilePolicy.OrderSyncFresh(true, end, end.AddSeconds(5), end.AddSeconds(30), now, false, false));
+    }
+
+    // Only a connection whose order flow works waits for it: reads orders, succeeded recently, no failures since.
+    [Fact]
+    public void K2_OrderFlowAlive_RecentSuccessWithoutFailures()
+    {
+        var now = Local(6, 17, 0);
+        Assert.True(HourlyReconcilePolicy.OrderFlowAlive(true, now.AddMinutes(-8), 0, now));
+        Assert.False(HourlyReconcilePolicy.OrderFlowAlive(false, now.AddMinutes(-8), 0, now));
+        Assert.False(HourlyReconcilePolicy.OrderFlowAlive(true, null, 0, now));
+        Assert.False(HourlyReconcilePolicy.OrderFlowAlive(true, now.AddMinutes(-8), 1, now));
+        Assert.False(HourlyReconcilePolicy.OrderFlowAlive(true, now - HourlyReconcilePolicy.OrderFlowAliveWindow - TimeSpan.FromSeconds(1), 0, now));
     }
 
     // 6 Dec 2026 (Trendyol QU5101010101): the decision ran two minutes after the read was opened, 0.06 s short of the
