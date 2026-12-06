@@ -113,7 +113,6 @@
 
 /* Compact icon buttons: copy buttons 28 x 28; Eşleştirmeler row icons 32 x 32. */
 :root:root:root:root:root :is(.rr-code-copy, .order-number-copy, .reports-order-copy) { width: 28px; min-width: 28px; height: 28px; min-height: 28px; }
-:root:root:root:root:root .rr-prodcell small .rr-code-copy { margin: -6px 0 -6px 2px; }
 @media (min-width: 761px) {
   :root:root:root:root:root .mapping-saved-card .mapping-row-actions > .mapping-delete-button,
   :root:root:root:root:root .brand-mapping-saved-card .mapping-row-actions > .mapping-feature-button { box-sizing: border-box; min-height: 0; height: 32px; }

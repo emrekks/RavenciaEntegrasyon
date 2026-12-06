@@ -77,4 +77,20 @@ describe('the products list model row picture', () => {
     expect(productGroupImage({ primary: product('a', null), products: [product('a', null), product('b', haki)] })).toBe(haki)
     expect(productGroupImage({ primary: product('a', null), products: [product('a', null)] })).toBeNull()
   })
+  it('names the row by its model code on the first line and keeps the title on one line below it', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
+    root = createRoot(container)
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/products']}><ProductsPage /></MemoryRouter></QueryClientProvider>)
+    })
+    await until(() => Boolean(container.querySelector('.rr-pcode')))
+    const identity = container.querySelector('.rr-prodcell .rr-pid')!
+    const code = identity.querySelector('.rr-pcode')!
+    expect(code.textContent).toContain('Model Kodu: MZ051BYC')
+    expect(code.querySelector('.rr-code-copy')).not.toBeNull()
+    expect(identity.querySelector('.rr-ptitle')?.getAttribute('title')).toContain('Kışlık Triko Bluz')
+    expect(identity.children).toHaveLength(2)
+    expect(identity.querySelector('small')).toBeNull()
+  })
 })
