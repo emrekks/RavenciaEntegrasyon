@@ -89,7 +89,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
                 .ExecuteUpdateAsync(set => set.SetProperty(x => x.LastSuccessAt, DateTimeOffset.UtcNow));
         await RunAsync(tenant.Id, connection.Id, bootstrap: false, "{}", [Remote("PSV-N-3", "PSV-NOTICE", now.AddMinutes(-5), "Created", (1m, 0m, 0m, 0m, 0m))]);
         await using var check = fixture.CreateContext();
-        Assert.Equal("Pazarama: 1 yeni paket, sipariş PSV-N-3", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Message);
+        Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Message);
     }
 
     // A successful activation read is the catch-up's end: the next read announces again.
@@ -108,7 +108,7 @@ public sealed class PassiveReactivationPostgreSqlTests(PostgreSqlTenantIsolation
         }
         await RunAsync(tenant.Id, connection.Id, bootstrap: false, "{}", [Remote("PSV-S-2", "PSV-NOTICE", now.AddMinutes(-2), "Created", (1m, 0m, 0m, 0m, 0m))]);
         await using var check = fixture.CreateContext();
-        Assert.Equal("Pazarama: 1 yeni paket, sipariş PSV-S-2", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Message);
+        Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Message);
     }
 
     // Gaps 4 and 5, (a): the note waits for every read of the activation (the order and return reads, the question read

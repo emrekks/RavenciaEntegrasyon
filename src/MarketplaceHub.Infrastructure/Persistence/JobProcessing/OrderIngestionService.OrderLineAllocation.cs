@@ -473,8 +473,11 @@ internal sealed partial class OrderIngestionService
             {
                 var committedAfterStockDelta = Math.Max(0m, committedBeforeMovement - movement.OnHandDelta);
                 var stockEventId = $"{eventId}:committed:{committedBeforeMovement.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}:{committedAfterStockDelta.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)}";
+                var stockKey = $"order-stock-received:{item.Id:N}:{stockEventId}";
                 outbox.Add(StockMovementWriter.Move(db, item, movement.OnHandDelta, StockMovementRounding.OnHand,
-                    OrderLineSource("ORDER_RECEIVED", sourceId, stockEventId, $"order-stock-received:{item.Id:N}:{stockEventId}", line.OrderId, modifiedAtByLine[line.Id], now)));
+                    OrderLineSource("ORDER_RECEIVED", sourceId, stockEventId, stockKey, line.OrderId, modifiedAtByLine[line.Id], now)));
+                // Units given back (a cancellation): the bell's "Sipariş İptal Edildi" says so from the stored row.
+                if (movement.OnHandDelta > 0 && run.NewOrderNotices) run.RestoredStockMovementKeys.Add(stockKey);
                 receivedLedgerDeltas[sourceId] = receivedLedgerDelta + movement.OnHandDelta;
             }
             if (movement.ShortfallDelta != 0)

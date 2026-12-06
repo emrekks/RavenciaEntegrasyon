@@ -142,7 +142,7 @@ internal sealed partial class PriceStockService
                 return await FullStockReconcileRuns.CancelRunAsync(db, run, connection, FullStockReconcilePolicy.CancelledBatchReason(job.LastErrorCode, job.LastErrorSummary), now, cancellationToken);
             if (FullStockReconcilePolicy.Paces(sent == 0 ? 0 : (rejected + unknown) / (double)sent, sent, FullStockReconcileRuns.PauseShare(configuration)))
                 return await FullStockReconcileRuns.PauseAsync(db, run, connection, $"Son partide gönderilen {sent} satırın {rejected + unknown} tanesi reddedildi ya da sonucu belirsiz kaldı.", now, cancellationToken,
-                    FullStockReconcilePolicy.PausedMessage(connection.DisplayName, sent, rejected + unknown));
+                    FullStockReconcilePolicy.PausedMessage(sent, rejected + unknown));
         }
 
         var units = FullStockReconcileRuns.Units(run);

@@ -58,20 +58,17 @@ public static class JobFailureAlertPolicy
         _ => "İş Bir Gündür Engelli"
     };
 
-    // "Pazarama Mağazam: Yeni Siparişler işi denemeleri bittiği için durdu. Neden: …". No " · " in it: the bell shows a
-    // message up to its first " · ".
-    public static string Message(Kind kind, string? storeName, string platformName, string jobType, string reason, string? dedupKey = null)
+    // "Sipariş Çekimi işi denemeleri bittiği için durdu. Neden: …". The store and marketplace are not repeated: the card
+    // shows them on its own line (StoreName, PlatformCode). No " · " in it: the bell shows a message up to its first " · ".
+    public static string Message(Kind kind, string jobType, string reason, string? dedupKey = null)
     {
-        var store = string.IsNullOrWhiteSpace(storeName) ? platformName : storeName.Trim();
         var what = kind switch
         {
             Kind.Dead => "denemeleri bittiği için durdu",
             Kind.ManualReview => "incelemenizi bekliyor",
             _ => "bir günden uzun süredir engelli"
         };
-        var name = JobName(jobType, dedupKey);
-        var subject = string.IsNullOrWhiteSpace(store) ? name : $"{store}: {name}";
-        var text = $"{subject} işi {what}. Neden: {reason.Replace(" · ", ", ", StringComparison.Ordinal).Trim()}";
+        var text = $"{JobName(jobType, dedupKey)} işi {what}. Neden: {reason.Replace(" · ", ", ", StringComparison.Ordinal).Trim()}";
         return text.Length > 600 ? text[..600] : text;
     }
 

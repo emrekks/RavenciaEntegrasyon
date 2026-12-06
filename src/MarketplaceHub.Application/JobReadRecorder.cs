@@ -194,13 +194,7 @@ public static class JobReadSentence
         _ => "kayıt"
     };
 
-    // Turkish ablative after a marketplace name: Trendyol'dan, N11'den, PTT AVM'den.
-    public static string From(string marketplace) => marketplace switch
-    {
-        "N11" => "N11'den",
-        "PttAVM" => "PttAVM'den",
-        "E-Faturam" => "E-Faturam'dan",
-        "Ravencia" => "Panelden",
-        _ => $"{marketplace}'dan"
-    };
+    // Turkish ablative after a marketplace name (NoticeTurkish): Trendyol'dan, N11'den, PttAVM'den; the panel's own reads
+    // "Panelden".
+    public static string From(string marketplace) => marketplace == "Ravencia" ? "Panelden" : NoticeTurkish.Ablative(marketplace);
 }

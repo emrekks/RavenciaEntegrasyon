@@ -194,11 +194,11 @@ internal sealed partial class PriceStockService
     }
 
     internal static string UnknownNoticeMessage(IReadOnlyList<string> productCodes) =>
-        $"PTT AVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant gönderildi, ancak gönderimden sonra ürün PTT AVM'den okunamadı; sonuç bilinmiyor. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
+        $"PttAVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant gönderildi, ancak gönderimden sonra ürün PttAVM'den okunamadı; sonuç bilinmiyor. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
 
     // The bell's notice that a check's result stayed unknown: once per connection, it does not repeat.
     private Task RaisePttAvmPartialUnknownNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unknown:{connectionId:N}", PanelNotificationSeverities.Warning, "PTT AVM Gönderim Sonucu Okunamadı", UnknownNoticeMessage(productCodes), cancellationToken);
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unknown:{connectionId:N}", PanelNotificationSeverities.Warning, "PttAVM Gönderim Sonucu Okunamadı", UnknownNoticeMessage(productCodes), cancellationToken);
 
     private const string UnsafeTail = "PttAVM'de yalnız değişen varyantı göndermek bu bağlantıda kalıcı olarak kapatıldı; ürünler tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor.";
 
@@ -222,24 +222,24 @@ internal sealed partial class PriceStockService
         return $" Bütün gönderim hazırlanamadı: {build.Error!.Message}";
     }
 
-    internal const string InconclusivePausedNoticeMessage = "PTT AVM kısmi gönderim duraklatıldı: sonuçlar doğrulanamıyor. 24 saat boyunca ürün aileleri tüm varyantları ve fiyatlarıyla gönderilecek.";
+    internal const string InconclusivePausedNoticeMessage = "PttAVM kısmi gönderim duraklatıldı: sonuçlar doğrulanamıyor. 24 saat boyunca ürün aileleri tüm varyantları ve fiyatlarıyla gönderilecek.";
 
     // The bell's notice for a pause after inconclusive results, once per pause (its key names the connection and its end).
     private Task RaisePttAvmPartialInconclusivePausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedUntil, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-inconclusive:{connectionId:N}:{pausedUntil.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PTT AVM Kısmi Gönderim Duraklatıldı", InconclusivePausedNoticeMessage, cancellationToken);
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-inconclusive:{connectionId:N}:{pausedUntil.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PttAVM Kısmi Gönderim Duraklatıldı", InconclusivePausedNoticeMessage, cancellationToken);
 
-    internal const string PausedNoticeMessage = "PTT AVM'de yalnız değişen varyantı gönderme doğrulanamadı; 7 gün boyunca tüm aile gönderilecek.";
+    internal const string PausedNoticeMessage = "PttAVM'de yalnız değişen varyantı gönderme doğrulanamadı; 7 gün boyunca tüm aile gönderilecek.";
 
     internal static string UnsafeNoticeMessage(IReadOnlyList<string> productCodes) =>
-        $"PTT AVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant fiyatsız gönderildi ve kontrol, PTT AVM'nin gönderilmeyen varyantları veya fiyatları değiştirdiğini gösterdi. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor. Bu bağlantıda PTT AVM gönderimleri artık hep tüm varyant listesiyle gidiyor.";
+        $"PttAVM'de {string.Join(", ", productCodes.Take(5))} ürününe yalnız stoğu değişen varyant fiyatsız gönderildi ve kontrol, PttAVM'nin gönderilmeyen varyantları veya fiyatları değiştirdiğini gösterdi. Ürün tüm varyantları, güncel stok ve fiyatlarıyla yeniden gönderiliyor. Bu bağlantıda PttAVM gönderimleri artık hep tüm varyant listesiyle gidiyor.";
 
     // The bell's notice for a pause, once per pause (its key names the connection and the pause's start).
     private Task RaisePttAvmPartialPausedNoticeAsync(Guid tenantId, Guid connectionId, DateTimeOffset pausedAt, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PTT AVM Kısmi Gönderim Beklemede", PausedNoticeMessage, cancellationToken);
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-paused:{connectionId:N}:{pausedAt.ToUniversalTime():yyyyMMddHHmmss}", PanelNotificationSeverities.Warning, "PttAVM Kısmi Gönderim Beklemede", PausedNoticeMessage, cancellationToken);
 
     // The bell's notice that partial sends were found unsafe: once per connection, as the mark itself is for good.
     private Task RaisePttAvmPartialUnsafeNoticeAsync(Guid tenantId, Guid connectionId, IReadOnlyList<string> productCodes, CancellationToken cancellationToken) =>
-        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unsafe:{connectionId:N}", PanelNotificationSeverities.Error, "PTT AVM Kısmi Gönderim Kapatıldı", UnsafeNoticeMessage(productCodes), cancellationToken);
+        RaisePttAvmNoticeAsync(tenantId, connectionId, $"pttavm-partial-unsafe:{connectionId:N}", PanelNotificationSeverities.Error, "PttAVM Kısmi Gönderim Kapatıldı", UnsafeNoticeMessage(productCodes), cancellationToken);
 
     private async Task RaisePttAvmNoticeAsync(Guid tenantId, Guid connectionId, string key, string severity, string title, string message, CancellationToken cancellationToken)
     {

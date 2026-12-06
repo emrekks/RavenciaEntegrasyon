@@ -42,7 +42,7 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             Assert.Null(row.ReadAt);
         });
         var many = rows.Single(x => x.ClientKey.Contains(first.Id.ToString("N"), StringComparison.Ordinal));
-        Assert.Equal(("Pazarama: 3 yeni paket", NewOrderNoticePolicy.NewTabHref, "PAZARAMA", "PAZARAMA"), (many.Message, many.Href, many.PlatformCode, many.StoreName));
+        Assert.Equal(("Pazarama'dan 3 yeni sipariş geldi.", NewOrderNoticePolicy.NewTabHref, "PAZARAMA", "PAZARAMA"), (many.Message, many.Href, many.PlatformCode, many.StoreName));
         using (var card = JsonDocument.Parse(many.Payload!))
         {
             Assert.Equal(many.ClientKey, card.RootElement.GetProperty("id").GetString());
@@ -50,7 +50,7 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
             Assert.False(card.RootElement.TryGetProperty("subject", out _));
         }
         var single = rows.Single(x => x.ClientKey.Contains(second.Id.ToString("N"), StringComparison.Ordinal));
-        Assert.Equal(("Pazarama: 1 yeni paket, sipariş NTC-B-0001", "/orders?search=NTC-B-0001", "İkinci Mağaza"), (single.Message, single.Href, single.StoreName));
+        Assert.Equal(("Pazarama'dan 1 yeni sipariş geldi.", "/orders?search=NTC-B-0001", "İkinci Mağaza"), (single.Message, single.Href, single.StoreName));
     }
 
     [PostgreSqlFact]
@@ -124,9 +124,9 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         var service = new PanelNotificationService(check, fixture.TimeProvider);
         var listedA = await service.NewOrdersAsync(tenantA.Id, user, CancellationToken.None);
         var listedB = await service.NewOrdersAsync(tenantB.Id, user, CancellationToken.None);
-        Assert.Equal("Pazarama: 1 yeni paket, sipariş NTC-T-0001", Assert.Single(listedA).Message);
+        Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", Assert.Single(listedA).Message);
         Assert.True(Assert.Single(listedA).Shared);
-        Assert.Equal("Pazarama: 1 yeni paket, sipariş NTC-T-0002", Assert.Single(listedB).Message);
+        Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", Assert.Single(listedB).Message);
         // Read in one browser: read for the tenant (the bell marks it by its key).
         Assert.Equal(1, await service.MarkReadAsync(tenantA.Id, user, new PanelNotificationSelection(ClientKeys: [listedA[0].ClientKey]), CancellationToken.None));
         Assert.NotNull(Assert.Single(await service.NewOrdersAsync(tenantA.Id, Guid.CreateVersion7(), CancellationToken.None)).ReadAt);
@@ -194,7 +194,7 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         }
         await using var check = fixture.CreateContext();
         var row = await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
-        Assert.Equal(("PttAVM: 1 yeni paket, sipariş PTT-NTC0001-271126", "/orders?search=PTT-NTC0001-271126"), (row.Message, row.Href));
+        Assert.Equal(("PttAVM'den 1 yeni sipariş geldi.", "/orders?search=PTT-NTC0001-271126"), (row.Message, row.Href));
     }
 
     // Trendyol's awaiting-payment order is not work yet: it is announced once, when its payment arrives and it turns Yeni;
@@ -215,7 +215,7 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         await using (var db = fixture.CreateContext())
         {
             var row = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
-            Assert.Equal("Pazarama: 1 yeni paket, sipariş NTC-P-0001", row.Message);
+            Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", row.Message);
         }
 
         // The paid order read again in another run (overlap window, a status scan): nothing new.
@@ -256,7 +256,7 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
         await RunAsync(tenant.Id, connection.Id, false, "{}", Remote("NTC-S-0100", now.AddMinutes(-1)));
         await using var check = fixture.CreateContext();
-        Assert.Equal("Pazarama: 1 yeni paket, sipariş NTC-S-0100", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Message);
+        Assert.Equal("Pazarama'dan 1 yeni sipariş geldi.", (await check.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Message);
     }
 
     private sealed class SingleOrderPort(RemoteOrder order) : IOrderPort

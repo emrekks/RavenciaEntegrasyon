@@ -97,6 +97,10 @@ internal sealed class JobRunContext
     // cancelled in part, by store, under the same run switch and catch-up rule. CancelledOrderNotice writes them at the end.
     public readonly Dictionary<Guid, HashSet<Guid>> CancelledOrderIdsByConnection = [];
     public readonly Dictionary<Guid, HashSet<Guid>> PartlyCancelledOrderIdsByConnection = [];
+    // The idempotency keys of the stock movements this run planned that put an order line's units back into panel stock
+    // (positive ORDER_RECEIVED, OrderIngestionService.ProjectOrderReservations). CancelledOrderNotice reads the stored
+    // ledger rows of these keys to say whether a cancellation returned units to stock.
+    public readonly HashSet<string> RestoredStockMovementKeys = new(StringComparer.Ordinal);
 
     // Transitions seen in this run that wait for this run's own save to store them (OrderIngestionService.NotePending):
     // the rows that must be written, and what they announce once they are.

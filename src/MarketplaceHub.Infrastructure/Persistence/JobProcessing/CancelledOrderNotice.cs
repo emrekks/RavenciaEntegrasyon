@@ -9,7 +9,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // the orders the run cancelled whole or in part (OrderIngestionService.NoteCancelledOrderAsync). Each order is checked
 // again as stored when the run ends (still cancelled, still partly cancelled, recent enough). It writes the notification
 // center's row alone, through NewOrderNotice.UpsertAsync (savepoint inside a transaction); it reads invoices only to
-// mention one that needs the owner and never changes an invoice. Nothing is read when the run cancelled nothing.
+// mention one that needs the owner and never changes an invoice. Nothing is read when the run cancelled nothing. Whether
+// the cancelled units went back to panel stock comes from the stock ledger rows the run stored (RestoredUnitsAsync).
 internal static class CancelledOrderNotice
 {
     internal static async Task<int> RecordAsync(AppDbContext db, Guid tenantId, JobRunContext run, CancellationToken cancellationToken)
@@ -47,8 +48,9 @@ internal static class CancelledOrderNotice
             if (connection is null) continue;
             var invoiced = cancelled.Count == 0 ? 0 : await IssuedSaleInvoiceOrdersAsync(db, tenantId, [.. cancelled.Select(x => x.Id)], cancellationToken);
             var single = cancelled.Count + partial.Count == 1 ? cancelled.Concat(partial).Single() : null;
+            var restored = await RestoredUnitsAsync(db, tenantId, run, [.. cancelled.Concat(partial).Select(x => x.Id)], cancellationToken);
             var platformCode = connection.PlatformCode.ToUpperInvariant();
-            var message = CancelledOrderNoticePolicy.Message(AttentionNoticePolicy.PlatformName(platformCode), cancelled.Count, partial.Count, single?.OrderNumber, invoiced);
+            var message = CancelledOrderNoticePolicy.Message(AttentionNoticePolicy.PlatformName(platformCode), cancelled.Count, partial.Count, restored, invoiced);
             var href = CancelledOrderNoticePolicy.Href(cancelled.Count, single?.OrderNumber);
             var actionLabel = single is null ? CancelledOrderNoticePolicy.ActionLabel : CancelledOrderNoticePolicy.SingleActionLabel;
             var key = CancelledOrderNoticePolicy.ClientKey(connectionId, run.NewOrderNoticeRunId);
@@ -63,6 +65,43 @@ internal static class CancelledOrderNotice
             written++;
         }
         return written;
+    }
+
+    private const string RestoredReadSavepoint = "cancelled_order_notice_stock";
+
+    // The units this run put back into panel stock for the notice's orders: the stored ledger rows of the run's own
+    // planned returns (JobRunContext.RestoredStockMovementKeys: positive ORDER_RECEIVED of an order line), limited to these
+    // orders' lines. 0 when none was stored (an unmatched line, a line without stock, a shipped unit, a shortfall unit:
+    // nothing comes back for those). Null when the read fails: the notice then says nothing about stock and is still
+    // written. Inside a transaction the read runs under its own savepoint, so a failed read cannot abort the
+    // notification's write (PostgreSQL refuses every statement of an aborted transaction).
+    internal static async Task<decimal?> RestoredUnitsAsync(AppDbContext db, Guid tenantId, JobRunContext run, Guid[] orderIds, CancellationToken cancellationToken)
+    {
+        if (run.RestoredStockMovementKeys.Count == 0 || orderIds.Length == 0) return 0m;
+        var transaction = db.Database.CurrentTransaction;
+        try
+        {
+            if (transaction is not null) await transaction.CreateSavepointAsync(RestoredReadSavepoint, cancellationToken);
+            var lineIds = (await db.OrderLines.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && orderIds.Contains(x.OrderId))
+                .Select(x => x.Id).ToListAsync(cancellationToken)).Select(id => id.ToString("D")).ToArray();
+            var keys = run.RestoredStockMovementKeys.ToArray();
+            var restored = lineIds.Length == 0 ? 0m : await db.StockLedgerEntries.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && keys.Contains(x.IdempotencyKey) && x.MovementType == "ORDER_RECEIVED"
+                    && x.SourceType == "ORDER_LINE" && x.QuantityDelta > 0 && lineIds.Contains(x.SourceId))
+                .SumAsync(x => x.QuantityDelta, cancellationToken);
+            if (transaction is not null) await transaction.ReleaseSavepointAsync(RestoredReadSavepoint, cancellationToken);
+            return restored;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            if (transaction is not null)
+            {
+                try { await transaction.RollbackToSavepointAsync(RestoredReadSavepoint, CancellationToken.None); }
+                catch (Exception) { /* the savepoint was never made: nothing to undo */ }
+            }
+            return null;
+        }
     }
 
     // Orders with an issued sale invoice: the invoices InvoiceAdjustmentTracking.FlagAdjustmentsAsync moves to

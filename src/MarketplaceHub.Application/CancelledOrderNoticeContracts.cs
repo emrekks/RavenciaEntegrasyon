@@ -48,18 +48,25 @@ public static class CancelledOrderNoticePolicy
 
     public static bool IsRecent(DateTimeOffset orderedAt, DateTimeOffset now) => now - orderedAt.ToUniversalTime() <= MaximumOrderAge;
 
-    // "Trendyol: 2 sipariş iptal edildi, 1 siparişte kısmi iptal. 1 siparişin kesilmiş faturası incelemenizi bekliyor."
-    // A single order names its number as the order list shows it. No " · " in it (the bell cuts the text there).
-    public static string Message(string platformName, int cancelled, int partial, string? singleOrderNumber, int invoiced)
+    // "2 Trendyol siparişi iptal edildi, 1 siparişte kısmi iptal var; 3 adet ürün stoğa geri eklendi." No order number: the
+    // card's subject row and its link carry it. No " · " in it (the bell cuts the text there).
+    // restoredUnits: the units this run's cancellations put back into panel stock, read from the stock ledger
+    // (CancelledOrderNotice); 0 says the stock did not change, null (the read failed) says nothing about stock.
+    public static string Message(string platformName, int cancelled, int partial, decimal? restoredUnits, int invoiced)
     {
-        var parts = new List<string>();
-        if (cancelled > 0) parts.Add($"{cancelled} sipariş iptal edildi");
-        if (partial > 0) parts.Add(cancelled > 0 ? $"{partial} siparişte kısmi iptal" : $"{partial} siparişte kısmi iptal var");
-        var text = $"{platformName}: {string.Join(", ", parts)}";
-        if (!string.IsNullOrWhiteSpace(singleOrderNumber)) text += $", sipariş {singleOrderNumber.Trim()}";
-        text += ".";
+        var mixed = cancelled > 0 && partial > 0;
+        var text = cancelled > 0
+            ? $"{cancelled} {platformName} siparişi iptal edildi{(partial > 0 ? $", {partial} siparişte kısmi iptal var" : "")}"
+            : $"{Math.Max(1, partial)} {platformName} siparişinde kısmi iptal var";
+        var joiner = mixed ? "; " : ", ";
+        text += restoredUnits switch
+        {
+            > 0m => $"{joiner}{NoticeTurkish.Quantity(restoredUnits.Value)} adet ürün stoğa geri eklendi.",
+            0m => $"{joiner}stok değişmedi.",
+            _ => "."
+        };
         if (invoiced > 0)
-            text += singleOrderNumber is not null && cancelled + partial == 1
+            text += cancelled + partial == 1
                 ? " Kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor."
                 : $" {invoiced} siparişin kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.";
         return text;

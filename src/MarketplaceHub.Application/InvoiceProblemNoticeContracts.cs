@@ -178,9 +178,8 @@ public static class InvoiceProblemNoticePolicy
     // named only where the panel offers it (InvoiceMarketplaceRetryPolicy.CanRetryDelivery, or a delivery retry view).
     public static string Message(State state, string platformName, string orderNumber, InvoiceStatus status, string? lastErrorCode, string? externalReference)
     {
-        var subject = $"{platformName} siparişi {orderNumber.Trim()}";
         var resend = InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode);
-        var why = Why(state, status, lastErrorCode, externalReference, Reason(lastErrorCode));
+        var why = NoticeWhy(state, status, lastErrorCode, externalReference, Reason(lastErrorCode), $"{orderNumber.Trim()} numaralı {platformName}");
         var next = state switch
         {
             // No "Tekrar Gönder" here: the same gate that skipped it refuses a manual send while its cause stands.
@@ -196,12 +195,30 @@ public static class InvoiceProblemNoticePolicy
             State.AdjustmentRequired => "Faturalar sayfasında inceleyin.",
             _ => "Faturalar sayfasında inceleyin; düzeltildikten sonra yeniden deneyebilirsiniz."
         };
-        return $"{subject}: {why} {next}";
+        return $"{why} {next}";
     }
 
+    // The bell's sentence of Why, with the order as its subject ("TEST-1001 numaralı Hepsiburada siparişinin faturası kesildi
+    // ama pazaryerine iletilemedi. Neden: …"): the same facts as Why, which the Faturalar row keeps as it is.
+    private static string NoticeWhy(State state, InvoiceStatus status, string? lastErrorCode, string? externalReference, string reason, string order) => state switch
+    {
+        State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) => $"{order} siparişinin faturası kesildi ama pazaryerine gönderilmedi. Neden: {reason}",
+        State.DeliveryFailed => $"{order} siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: {reason}",
+        State.RetriesStopped => $"{order} siparişinin faturasında pazaryerine otomatik iletim denemeleri durdu. Son neden: {reason}",
+        State.ResultUnknown when lastErrorCode == RemoteStatusMappingRequiredCode =>
+            $"{order} siparişinin faturasının E-Faturam'daki durumu bilinmiyor: E-Faturam durumu panelin tanımadığı bir değerle bildirdi.",
+        State.ResultUnknown when status == InvoiceStatus.ManualReview && string.IsNullOrWhiteSpace(externalReference) =>
+            $"{order} siparişinin fatura sonucu belirsiz; E-Faturam'da kesilip kesilmediği bilinmiyor. Neden: {reason}",
+        State.ResultUnknown => $"{order} siparişi için E-Faturam'a gönderilen faturanın sonucu otomatik okumada netleşmedi. {reason}",
+        State.ReviewRequired => $"{order} siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: {reason}",
+        State.AdjustmentRequired => $"{order} siparişi fatura kesildikten sonra iptal edildi veya iadesi kabul edildi; e-Arşiv iptali ya da iade belgesi gerekli.",
+        _ => $"{order} siparişinin faturası oluşturulamadı, hiçbir fatura kesilmedi. Neden: {reason}"
+    };
+
     /// <summary>
-    /// Why an invoice is in its problem state, from its stored fields: the one sentence the bell notice (after the order)
-    /// and the Faturalar row's explanation (InvoiceReviewReasonTexts) both say, so they cannot drift. Starts in lower case.
+    /// Why an invoice is in its problem state, from its stored fields: the Faturalar row's explanation
+    /// (InvoiceReviewReasonTexts). Starts in lower case. The bell says the same facts with the order as the subject
+    /// (NoticeWhy); keep the two in step.
     /// </summary>
     public static string Why(State state, InvoiceStatus status, string? lastErrorCode, string? externalReference, string reason) => state switch
     {
@@ -219,7 +236,7 @@ public static class InvoiceProblemNoticePolicy
     };
 
     public static string ResolvedMessage(State state, string platformName, string orderNumber, string resolution) =>
-        $"{platformName} siparişi {orderNumber.Trim()}: {resolution} Önceki bildirim ({Title(state)}) artık geçerli değil.";
+        $"{orderNumber.Trim()} numaralı {platformName} siparişinin önceki fatura bildirimi ({Title(state)}) artık geçerli değil. {resolution}";
 
 
     /// <summary>

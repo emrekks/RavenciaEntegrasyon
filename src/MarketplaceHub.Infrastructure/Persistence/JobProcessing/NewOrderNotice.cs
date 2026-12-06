@@ -42,10 +42,9 @@ internal static class NewOrderNotice
                 .Select(x => new { x.PlatformCode, x.DisplayName })
                 .SingleOrDefaultAsync(cancellationToken);
             if (connection is null) continue;
-            // The count is of orders, as the Siparişler › Yeni card counts them (its "Paket" is an order with a package in Yeni).
             var single = orders.Count == 1 ? orders[0] : null;
             var platformCode = connection.PlatformCode.ToUpperInvariant();
-            var message = NewOrderNoticePolicy.Message(AttentionNoticePolicy.PlatformName(platformCode), orders.Count, single?.OrderNumber);
+            var message = NewOrderNoticePolicy.Message(AttentionNoticePolicy.PlatformName(platformCode), orders.Count);
             var href = NewOrderNoticePolicy.Href(single?.OrderNumber);
             var actionLabel = single is null ? NewOrderNoticePolicy.ActionLabel : NewOrderNoticePolicy.SingleActionLabel;
             var key = NewOrderNoticePolicy.ClientKey(connectionId, run.NewOrderNoticeRunId);

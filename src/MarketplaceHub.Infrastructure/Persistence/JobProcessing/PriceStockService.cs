@@ -911,7 +911,7 @@ internal sealed partial class PriceStockService(
         var connection = await db.PlatformConnections.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId, cancellationToken);
         if (connection is null) return;
         await FullStockReconcileRuns.NotifyAsync(db, tenantId, connectionId, connection, FullStockReconcilePolicy.HeldSetKey(connectionId, FullStockReconcilePolicy.FirstPriceKeyKind, held),
-            PanelNotificationSeverities.Warning, FullStockReconcilePolicy.FirstPriceTitle, FullStockReconcilePolicy.RetryFirstPriceMessage(connection.DisplayName, held.Count), timeProvider.GetUtcNow(), cancellationToken);
+            PanelNotificationSeverities.Warning, FullStockReconcilePolicy.FirstPriceTitle, FullStockReconcilePolicy.RetryFirstPriceMessage(held.Count), timeProvider.GetUtcNow(), cancellationToken);
     }
 
     // Variants a send left out because Hepsiburada has not shown their listing yet: one open issue per connection names

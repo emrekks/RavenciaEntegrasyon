@@ -73,11 +73,10 @@ public static class OrderQuarantinePolicy
         _ => "Pazaryeri kaydı eksik ya da tutarsız olduğu için sipariş içeri alınamadı."
     };
 
-    // The bell's text: store, number and reason; no customer data (the row holds none).
-    public static string Message(string? storeName, string platformName, string externalOrderId, string? reasonCode)
+    // The bell's text: number and reason (the store is on the card's own line); no customer data (the row holds none).
+    public static string Message(string externalOrderId, string? reasonCode)
     {
-        var store = string.IsNullOrWhiteSpace(storeName) ? platformName : storeName.Trim();
-        var text = $"{store}: {externalOrderId} numaralı sipariş içeri alınamadı. Neden: {Reason(reasonCode)} Panel siparişi numarasıyla yeniden okuyacak.";
+        var text = $"{externalOrderId} numaralı sipariş içeri alınamadı. Neden: {Reason(reasonCode)} Panel siparişi numarasıyla yeniden okuyacak.";
         return text.Length > 600 ? text[..600] : text;
     }
 

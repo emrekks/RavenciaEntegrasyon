@@ -106,9 +106,8 @@ public static class JobFailureAlerts
         {
             var connection = job.ConnectionId is { } connectionId && connections.TryGetValue((job.TenantId, connectionId), out var found) ? found : null;
             var platformCode = connection?.PlatformCode.ToUpperInvariant();
-            var platformName = platformCode is null ? "Panel" : AttentionNoticePolicy.PlatformName(platformCode);
             var storeName = Clip(connection?.DisplayName, 160);
-            var message = JobFailureAlertPolicy.Message(kind, storeName, platformName, job.JobType, JobFailureAlertPolicy.Reason(job.LastErrorCode, job.LastErrorSummary), job.JobDedupKey);
+            var message = JobFailureAlertPolicy.Message(kind, job.JobType, JobFailureAlertPolicy.Reason(job.LastErrorCode, job.LastErrorSummary), job.JobDedupKey);
             var title = JobFailureAlertPolicy.Title(kind);
             var href = JobFailureAlertPolicy.Href(job.Id);
             var severity = JobFailureAlertPolicy.Severity(kind);

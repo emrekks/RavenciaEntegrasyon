@@ -16,8 +16,7 @@ namespace MarketplaceHub.Application;
 // (re)created (CaughtUpCursor without LastSuccessAt: a new store, or the sliced catch-up after Tam Sıfırlama or a
 // deleted connection).
 //
-// The number is the count of those orders, worded "paket" like the Siparişler › Yeni card, which counts the orders with
-// a package in Yeni and labels them "Paket".
+// The number is the count of those orders ("3 yeni sipariş geldi", owner, 6 Dec 2026).
 public static class NewOrderNoticePolicy
 {
     public const string KeyPrefix = "new-orders:";
@@ -58,12 +57,10 @@ public static class NewOrderNoticePolicy
     public static bool IsEligible(DateTimeOffset orderedAt, string? derivedStatus, DateTimeOffset now) =>
         now - orderedAt.ToUniversalTime() <= MaximumOrderAge && IsActionable(derivedStatus);
 
-    // "Trendyol: 2 yeni paket"; a single order also names its number as the order list shows it. No " · " in it: the bell
-    // shows a message up to its first " · " (notification-describe.ts presentNotification).
-    public static string Message(string platformName, int orders, string? singleOrderNumber) =>
-        string.IsNullOrWhiteSpace(singleOrderNumber)
-            ? $"{platformName}: {Math.Max(1, orders)} yeni paket"
-            : $"{platformName}: 1 yeni paket, sipariş {singleOrderNumber.Trim()}";
+    // "Trendyol'dan 3 yeni sipariş geldi." The order number is not repeated: the card's subject row and its link carry it.
+    // No " · " in it: the bell shows a message up to its first " · " (notification-describe.ts presentNotification).
+    public static string Message(string platformName, int orders) =>
+        $"{NoticeTurkish.Ablative(platformName)} {Math.Max(1, orders)} yeni sipariş geldi.";
 
     // One order opens the list filtered on its number (the panel has no order detail route); several open the Yeni tab.
     public static string Href(string? singleOrderNumber) =>

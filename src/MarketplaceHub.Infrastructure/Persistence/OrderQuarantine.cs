@@ -41,7 +41,7 @@ internal static class OrderQuarantine
         var storeName = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.DisplayName).FirstOrDefaultAsync(cancellationToken);
         storeName = string.IsNullOrWhiteSpace(storeName) ? null : storeName.Trim()[..Math.Min(160, storeName.Trim().Length)];
         var key = OrderQuarantinePolicy.NoticeKey(row.Id);
-        var message = OrderQuarantinePolicy.Message(storeName, platform.Length == 0 ? "Pazaryeri" : AttentionNoticePolicy.PlatformName(platform), orderId, code);
+        var message = OrderQuarantinePolicy.Message(orderId, code);
         var payload = JsonSerializer.Serialize(new { operation = OrderQuarantinePolicy.Operation, code, connectionId = connectionId.ToString("D") });
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
@@ -153,8 +153,7 @@ internal static class OrderQuarantine
         if (added == 0) return 0;
         var storeName = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId).Select(x => x.DisplayName).FirstOrDefaultAsync(cancellationToken);
         storeName = string.IsNullOrWhiteSpace(storeName) ? null : storeName.Trim()[..Math.Min(160, storeName.Trim().Length)];
-        var store = storeName ?? (platform.Length == 0 ? "Pazaryeri" : AttentionNoticePolicy.PlatformName(platform));
-        var message = $"{store}: daha önce içeri alınamayan {added} sipariş Okunamayan Siparişler'de listelendi; panel bunları numarasıyla yeniden okuyor.";
+        var message = $"Daha önce içeri alınamayan {added} sipariş Okunamayan Siparişler'de listelendi; panel bunları numarasıyla yeniden okuyor.";
         var payload = JsonSerializer.Serialize(new { operation = OrderQuarantinePolicy.Operation, code, connectionId = connectionId.ToString("D") });
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notifications ("Id", "TenantId", "UserId", "ClientKey", "Severity", "Category", "Title", "Message",
