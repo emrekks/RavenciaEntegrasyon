@@ -187,6 +187,7 @@ public static class PanelFactoryResetInventory
 
         // files: the ones no remaining row uses go after every run (PanelFactoryResetService.FileReferences)
         K("ops.file_assets", "kullanılmayan dosyalar her sıfırlamanın sonunda silinmek üzere işaretlenir"),
+        K("ops.file_asset_archives", "görsel arşivi dosya kaydını izler: kaydı silinen görselin arşivi doğrulama geçişinde silinir"),
         K("ops.feature_flags", "sistem geneli; kiracı sütunu yok"),
 
         // iam

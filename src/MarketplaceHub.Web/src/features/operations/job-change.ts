@@ -52,6 +52,8 @@ const changes: Record<string, JobChange> = {
   RETURN_ACTION: { label: 'Yapılan Değişiklik', value: 'İade kararı', detail: 'İade kararı pazaryerine gönderildi.' },
   TRENDYOL_COMMON_LABEL: { label: 'Yapılan Değişiklik', value: 'Ortak etiket', detail: 'Ortak kargo etiketi pazaryerinden istendi.' },
   CONNECTION_FULL_RESET: { label: 'Yapılan İşlem', value: 'Bağlantı verisi sıfırlama', detail: 'Bağlantının panelde tutulan verileri silindi; pazaryerine veri gönderilmedi.' },
+  PRODUCT_MEDIA_ARCHIVE: { label: 'Yapılan İşlem', value: 'Görsel arşivi', detail: 'Ürün görsellerinin asılları kaynak adresten okunup panelin kendi deposuna kopyalandı; pazaryerine veri gönderilmedi, görsel adresleri değişmedi.' },
+  PRODUCT_MEDIA_ARCHIVE_VERIFY: { label: 'Yapılan İşlem', value: 'Görsel arşivi denetimi', detail: 'Arşivdeki görsel dosyaları ve kaynak adresleri denetlendi; pazaryerine veri gönderilmedi.' },
   PANEL_FACTORY_RESET: { label: 'Yapılan İşlem', value: 'Panel verisi sıfırlama', detail: 'Ayarlar › Veri’de seçilen veri türleri panelden silindi; pazaryerine ve E-Faturam’a veri gönderilmedi.' }
 }
 

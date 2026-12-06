@@ -79,6 +79,10 @@ public static class JobPriorityPolicy
         // every read a user waits for and the new orders.
         MarketplaceJobTypes.MarketplaceComparison => Recovery,
 
+        // The picture archive and its verification: background copies nobody waits for, after every read in the
+        // product-catalog lane.
+        ProductMediaJobTypes.Archive or ProductMediaJobTypes.Verify => Recovery,
+
         _ => Default
     };
 }

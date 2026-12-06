@@ -241,6 +241,24 @@ public static class DependencyInjection
         services.AddScoped<IInvoiceInlineRunner, InvoiceInlineRunner>();
         services.AddSingleton<IPrivateFileStorage>(new PrivateFileStorage(filesRoot));
         services.AddSingleton(provider => new ProductMediaRenditions(filesRoot, provider.GetService<Microsoft.Extensions.Logging.ILogger<ProductMediaRenditions>>()));
+        // The picture archive (ProductMediaArchiveService): its files beside the tenant's other private files, read through the
+        // public-only client with one connection per host, no redirects followed by the handler and no decompression (the
+        // bytes are kept exactly as served).
+        services.AddSingleton(new ProductMediaArchiveStore(filesRoot));
+        services.AddSingleton(ProductMediaArchiveOptions.From(configuration));
+        services.AddHttpClient(HttpProductMediaSource.ClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(30);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; RavenciaMediaArchive/1.0)");
+        }).ConfigurePrimaryHttpMessageHandler(() =>
+        {
+            var handler = PublicNetwork.Handler();
+            handler.MaxConnectionsPerServer = 1;
+            return handler;
+        });
+        services.AddScoped<IProductMediaSource, HttpProductMediaSource>();
+        services.AddScoped<ProductMediaArchiveService>();
+        services.AddScoped<ProductMediaArchiveJobRunner>();
         services.Configure<BootstrapOptions>(configuration.GetSection("Bootstrap"));
         services.AddScoped<BootstrapService>();
         services.Configure<LocalDevelopmentSeedOptions>(configuration.GetSection("LocalDevelopmentSeed"));

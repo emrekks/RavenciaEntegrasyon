@@ -144,6 +144,8 @@ public static class JobFailureAlertPolicy
         ["MANUAL_ORDER_INVOICE_DELIVERY"] = "Fatura Gönderimi (Elle)",
         ["INVOICE_CANCELLATION"] = "Fatura İptali",
         ["INVOICE_DUE_SCAN"] = "Fatura Süre Takibi",
+        ["PRODUCT_MEDIA_ARCHIVE"] = "Görsel Arşivi",
+        ["PRODUCT_MEDIA_ARCHIVE_VERIFY"] = "Görsel Arşivi Denetimi",
         ["IMPORT_PREVIEW"] = "Dosya Önizleme",
         ["IMPORT_APPLY"] = "Dosya İçe Aktarma"
     };

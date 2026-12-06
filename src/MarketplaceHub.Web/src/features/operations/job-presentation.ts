@@ -74,6 +74,8 @@ const catalogue: Record<string, JobPresentation> = {
   INVOICE_DUE_SCAN: job('Fatura Süre Takibi', 'invoice', PANEL, 'Fatura Süresi Taraması', 'Fatura kesme süresi yaklaşan veya dolan paketler belirlenir ve uyarı listesi güncellenir.'),
   IMPORT_PREVIEW: job('Dosya Önizleme', 'product', PANEL, 'Dosya Önizleme', 'Yüklenen dosya okunur ve doğrulanır; panele kayıt yazılmaz.'),
   IMPORT_APPLY: job('Dosya İçe Aktarma', 'product', PANEL, 'Dosyayı Uygulama', 'Onaylanan dosyadaki kayıtlar panele işlenir.'),
+  PRODUCT_MEDIA_ARCHIVE: job('Görsel Arşivi', 'product', READ, 'Görsel Asıllarını Kopyalama', 'Ürün görsellerinin asılları kaynak adresinden okunup panelin kendi deposuna kopyalanır. Pazaryerine bir şey gönderilmez, görsel adresleri değişmez.'),
+  PRODUCT_MEDIA_ARCHIVE_VERIFY: job('Görsel Arşivi Denetimi', 'product', READ, 'Görsel Arşivi Denetimi', 'Arşivdeki görsel dosyaları yeniden okunur ve kaynak adreslerin aynı görseli verip vermediği sorulur. Pazaryerine bir şey gönderilmez.'),
   PANEL_FACTORY_RESET: job('Panel Verisi Sıfırlama', 'generic', PANEL, 'Panel Verisi Sıfırlama', 'Ayarlar › Veri’de seçilen veri türleri panelden silinir; bütün türler seçildiyse panel tamamen sıfırlanır ve bu oturum dışındaki oturumlar kapanır. Pazaryerine ve E-Faturam’a hiçbir şey gönderilmez.'),
   CONNECTION_FULL_RESET: job('Bağlantı Tam Sıfırlama', 'connection', PANEL, 'Tam Sıfırlama', 'Bağlantının sipariş, iade, fatura, ürün bağı, finans ve liste kayıtları panelden silinir; bağlantı ayarları korunur. Pazaryerine ve E-Faturam’a hiçbir şey gönderilmez.')
 }

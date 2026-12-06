@@ -1,5 +1,5 @@
 using System.Net;
-using MarketplaceHub.Api.Security;
+using MarketplaceHub.Infrastructure.Security;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;

@@ -18,7 +18,7 @@ namespace MarketplaceHub.Infrastructure.Jobs;
 //   siparis-okuma   every platform's new-order and recovery reads (priority 0 and above)
 //   durum-taramasi  every platform's open-order status scans (priority 0 and above)
 //   iade            return reads (priority 0 and above)
-//   katalog         product catalogue reads and link checks (priority 0 and above)
+//   katalog         product catalogue reads, link checks and the picture archive (priority 0 and above)
 //   acil            any other job of priority 0..hot ceiling (reads a user started, the read-back of uncertain writes)
 //   arka-plan       everything else above the hot ceiling (reconciliations, reference lists, finance, questions)
 // The ids are Turkish and differ from the earlier lanes' ids on purpose: job_attempts.Lane holds both kinds around a switch.
@@ -58,7 +58,7 @@ public static class DispatcherLanes
 
     public static readonly IReadOnlyList<string> ReturnReadJobTypes = WorkerLanes.ReturnReadJobTypes;
 
-    public static readonly IReadOnlyList<string> CatalogJobTypes = [.. JobTypeRegistry.ProductCatalogSyncJobTypes, .. JobTypeRegistry.ListingVerificationJobTypes];
+    public static readonly IReadOnlyList<string> CatalogJobTypes = [.. JobTypeRegistry.ProductCatalogSyncJobTypes, .. JobTypeRegistry.ListingVerificationJobTypes, .. JobTypeRegistry.ProductMediaArchiveJobTypes];
 
     public static readonly IReadOnlyList<string> WebhookJobTypes = [MarketplaceJobTypes.WebhookIngest, MarketplaceJobTypes.ShopifyWebhookIngest, MarketplaceJobTypes.HepsiburadaWebhookIngest];
 

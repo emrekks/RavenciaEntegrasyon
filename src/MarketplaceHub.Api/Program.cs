@@ -11,6 +11,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure;
 using MarketplaceHub.Infrastructure.Bootstrap;
 using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.SignalR;
 using Serilog;

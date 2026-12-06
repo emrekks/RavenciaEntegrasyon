@@ -313,6 +313,55 @@ public sealed class FileAsset
     public DateTimeOffset? ArchivedAt { get; set; }
 }
 
+// Our own copy of a linked picture's original (PRODUCT_MEDIA_URL), kept because the only other copy is on the marketplace's
+// CDN (ProductMediaArchiveService). Version 1 is the asset's record: its Status says whether the original is archived, still
+// failing, gone at the source before it could be archived, or damaged on our disk. A later version holds different bytes
+// the source served afterwards; version 1 is never overwritten with them. No foreign key to file_assets (an archive must
+// never keep a picture row alive); rows of an asset row that is gone are removed with their files by the verification.
+public sealed class FileAssetArchive
+{
+    public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
+    // The ops.file_assets row (Id) this is a copy of. Deliberately not named *AssetId: that suffix marks a reference that keeps
+    // a file alive (PanelFactoryResetService.FileReferences, FileAssetReferences), and an archive copy must not.
+    public Guid AssetRef { get; set; }
+    public int Version { get; set; }
+    public required string Status { get; set; }
+    // The address the bytes were read from (the asset's RelativePath at that time).
+    public required string SourceUrl { get; set; }
+    public string? ArchivePath { get; set; }
+    public long? SizeBytes { get; set; }
+    public string? Sha256 { get; set; }
+    public string? MimeType { get; set; }
+    public int? Width { get; set; }
+    public int? Height { get; set; }
+    public DateTimeOffset? FetchedAt { get; set; }
+    public string? SourceETag { get; set; }
+    public DateTimeOffset? SourceLastModified { get; set; }
+    public string? FailureReason { get; set; }
+    public int AttemptCount { get; set; }
+    public DateTimeOffset? LastAttemptAt { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
+    // The archive file was last read back and matched its size and hash.
+    public DateTimeOffset? LastVerifiedAt { get; set; }
+    // The source was last asked whether it still serves these bytes.
+    public DateTimeOffset? LastSourceCheckAt { get; set; }
+    // Since when the source answers "not found" for an archived original (our copy is then the only one); null while it serves.
+    public DateTimeOffset? SourceGoneAt { get; set; }
+    // When the source was first seen serving different bytes (stored as a later version).
+    public DateTimeOffset? SourceChangedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public static class FileAssetArchiveStatus
+{
+    public const string Archived = "ARCHIVED";
+    public const string Failed = "FAILED";
+    public const string SourceGone = "SOURCE_GONE";
+    public const string Damaged = "DAMAGED";
+}
+
 public sealed class ApiIdempotencyRecord
 {
     public Guid Id { get; set; }

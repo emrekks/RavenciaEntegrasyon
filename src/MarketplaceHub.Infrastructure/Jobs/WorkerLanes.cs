@@ -55,13 +55,13 @@ public static class WorkerLanes
         // the other (17 Nov 2026: the last waited 6.5 minutes; a Trendyol read of up to 50 minutes held the nightly link
         // checks of the other stores). A replay of the live week gives p95 wait 320 s with one slot, 57 s with two, 20 s
         // with three. A connection's catalog reads and link check still share its "products" lock group.
-        new("product-catalog", 3, null, null, [.. JobTypeRegistry.ProductCatalogSyncJobTypes, .. JobTypeRegistry.ListingVerificationJobTypes], []),
+        new("product-catalog", 3, null, null, [.. JobTypeRegistry.ProductCatalogSyncJobTypes, .. JobTypeRegistry.ListingVerificationJobTypes, .. JobTypeRegistry.ProductMediaArchiveJobTypes], []),
         new("hepsiburada-status", 1, hotPriorityCeiling, 0, HepsiburadaStatusJobTypes, []),
         new("hepsiburada-orders", 1, hotPriorityCeiling, 0, HepsiburadaOrderJobTypes, []),
         new("pazarama-orders", 1, hotPriorityCeiling, 0, PazaramaOrderJobTypes, []),
         new("pttavm-orders", 1, hotPriorityCeiling, 0, PttAvmOrderJobTypes, []),
         new("hot", 3, hotPriorityCeiling, 0, [], HotLaneExcludedJobTypes),
-        new("background", 2, null, hotPriorityCeiling + 1, [], [.. JobTypeRegistry.ProductCatalogSyncJobTypes, .. JobTypeRegistry.ListingVerificationJobTypes, .. ReturnReadJobTypes])
+        new("background", 2, null, hotPriorityCeiling + 1, [], [.. JobTypeRegistry.ProductCatalogSyncJobTypes, .. JobTypeRegistry.ListingVerificationJobTypes, .. JobTypeRegistry.ProductMediaArchiveJobTypes, .. ReturnReadJobTypes])
     ];
 
     // The lane that leases a job of this type and priority; "unassigned" when no lane takes it.

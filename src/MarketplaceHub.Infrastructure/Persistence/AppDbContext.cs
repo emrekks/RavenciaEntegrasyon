@@ -50,6 +50,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
+    public DbSet<FileAssetArchive> FileAssetArchives => Set<FileAssetArchive>();
     public DbSet<ApiIdempotencyRecord> ApiIdempotencyRecords => Set<ApiIdempotencyRecord>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductModel> ProductModels => Set<ProductModel>();
@@ -1116,6 +1117,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             // K11: one active upload per image content, so a parallel upload of the same picture fails on save and reuses
             // the first one (CatalogEndpoints) instead of storing a second asset. Live had no duplicates when it was added.
             entity.HasIndex(x => new { x.TenantId, x.Sha256 }, "UX_file_assets_active_product_media_sha256").IsUnique().HasFilter("\"Classification\" = 'PRODUCT_MEDIA' AND \"ArchivedAt\" IS NULL");
+            entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<FileAssetArchive>(entity =>
+        {
+            entity.ToTable("file_asset_archives", "ops", table => table.HasCheckConstraint("ck_file_asset_archives_status", "\"Status\" IN ('ARCHIVED','FAILED','SOURCE_GONE','DAMAGED')"));
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Status).HasMaxLength(16); entity.Property(x => x.SourceUrl).HasMaxLength(512); entity.Property(x => x.ArchivePath).HasMaxLength(256);
+            entity.Property(x => x.Sha256).HasMaxLength(64); entity.Property(x => x.MimeType).HasMaxLength(32); entity.Property(x => x.SourceETag).HasMaxLength(256);
+            entity.Property(x => x.FailureReason).HasMaxLength(48);
+            // One record per asset and version; the archive and verification passes read an asset's version 1 by it.
+            entity.HasIndex(x => new { x.TenantId, x.AssetRef, x.Version }).IsUnique();
+            // The passes' queues: due retries, the oldest verified files, the oldest checked sources.
+            entity.HasIndex(x => new { x.TenantId, x.Status, x.NextAttemptAt });
+            entity.HasIndex(x => new { x.TenantId, x.LastVerifiedAt });
+            entity.HasIndex(x => new { x.TenantId, x.LastSourceCheckAt });
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<ApiIdempotencyRecord>(entity =>

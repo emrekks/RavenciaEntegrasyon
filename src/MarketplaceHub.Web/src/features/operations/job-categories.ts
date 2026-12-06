@@ -25,6 +25,8 @@ export const knownJobTypes: readonly string[] = [
   'MANUAL_ORDER_INVOICE_DELIVERY', 'INVOICE_CANCELLATION', 'INVOICE_DUE_SCAN', 'EFATURAM_STAGE_CAPABILITY_PROBE',
   // ImportService
   'IMPORT_PREVIEW', 'IMPORT_APPLY',
+  // ProductMediaJobTypes (the picture archive)
+  'PRODUCT_MEDIA_ARCHIVE', 'PRODUCT_MEDIA_ARCHIVE_VERIFY',
   // PanelJobTypes (Ayarlar › Veri)
   'PANEL_FACTORY_RESET'
 ]

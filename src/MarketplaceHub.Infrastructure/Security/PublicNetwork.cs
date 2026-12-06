@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 
-namespace MarketplaceHub.Api.Security;
+namespace MarketplaceHub.Infrastructure.Security;
 
 // Outbound requests to addresses a user typed (product image links) may only reach the public
 // internet. The host is resolved at connect time and every address it resolves to must be public,
@@ -114,6 +114,65 @@ public static class PublicNetwork
         return null;
     }
 
+    // The picture archive's read (ProductMediaArchiveService): the same rules as GetImageAsync (https only, at most three
+    // https redirects followed here, the size cap, the bytes decide the type), but it says why a read failed, sends the
+    // Accept the caller gives (the archive asks for JPEG/PNG: Trendyol's CDN answers WebP when WebP is accepted, a
+    // re-encoded copy, not the original), asks for the bytes as stored (Accept-Encoding: identity), can be conditional
+    // (If-None-Match / If-Modified-Since: 304 is NotModified) and returns the validators the source gave.
+    public static async Task<ImageFetch> FetchImageAsync(HttpClient client, Uri uri, long maxBytes, string accept, string? ifNoneMatch, DateTimeOffset? ifModifiedSince, CancellationToken cancellationToken)
+    {
+        for (var hop = 0; hop <= 3; hop++)
+        {
+            if (uri.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(uri.UserInfo)) return ImageFetch.Failed(ImageFetchStatus.InvalidAddress);
+            using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+            request.Headers.TryAddWithoutValidation("Accept", accept);
+            request.Headers.TryAddWithoutValidation("Accept-Encoding", "identity");
+            if (!string.IsNullOrWhiteSpace(ifNoneMatch)) request.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
+            else if (ifModifiedSince is { } since) request.Headers.IfModifiedSince = since;
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            var status = (int)response.StatusCode;
+            if (status is >= 300 and < 400 && status != 304 && response.Headers.Location is { } location)
+            {
+                uri = location.IsAbsoluteUri ? location : new Uri(uri, location);
+                continue;
+            }
+            var etag = response.Headers.ETag?.ToString();
+            var lastModified = response.Content.Headers.LastModified;
+            if (status == 304) return new(ImageFetchStatus.NotModified, status, null, null, etag, lastModified, null);
+            if (!response.IsSuccessStatusCode)
+            {
+                var retryAfter = response.Headers.RetryAfter is { } header
+                    ? header.Delta ?? (header.Date is { } date ? date - DateTimeOffset.UtcNow : null)
+                    : null;
+                return new(ImageFetchStatus.HttpError, status, null, null, etag, lastModified, retryAfter);
+            }
+            if (response.Content.Headers.ContentLength > maxBytes) return ImageFetch.Failed(ImageFetchStatus.TooLarge, status);
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                if (buffer.Length + read > maxBytes) return ImageFetch.Failed(ImageFetchStatus.TooLarge, status);
+                buffer.Write(chunk, 0, read);
+            }
+            var bytes = buffer.ToArray();
+            // Only the bytes decide: a JPEG labelled text/plain is a JPEG, an HTML error page labelled image/jpeg is not.
+            return SniffImageType(bytes) is { } sniffed
+                ? new(ImageFetchStatus.Ok, status, bytes, sniffed, etag, lastModified, null)
+                : ImageFetch.Failed(ImageFetchStatus.NotAnImage, status);
+        }
+        return ImageFetch.Failed(ImageFetchStatus.TooManyRedirects);
+    }
+
+    // True when the request failed because the address resolves to a non-public network (the connect-time check above).
+    public static bool IsRefusedAddress(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+            if (current.Message.Contains("genel internette olmayan", StringComparison.Ordinal)) return true;
+        return false;
+    }
+
     public static string? SniffImageType(ReadOnlySpan<byte> b)
     {
         if (b.Length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return "image/jpeg";
@@ -122,4 +181,13 @@ public static class PublicNetwork
         if (b.Length >= 12 && b[..4].SequenceEqual("RIFF"u8) && b.Slice(8, 4).SequenceEqual("WEBP"u8)) return "image/webp";
         return null;
     }
+}
+
+public enum ImageFetchStatus { Ok, NotModified, HttpError, NotAnImage, TooLarge, InvalidAddress, TooManyRedirects }
+
+// One read of a picture address. Bytes and MimeType only when Ok; HttpStatus is the last answer's status (none for a refused
+// address or a redirect loop); ETag and LastModified as the source sent them; RetryAfter from a 429/503 answer.
+public sealed record ImageFetch(ImageFetchStatus Status, int? HttpStatus, byte[]? Bytes, string? MimeType, string? ETag, DateTimeOffset? LastModified, TimeSpan? RetryAfter)
+{
+    public static ImageFetch Failed(ImageFetchStatus status, int? httpStatus = null) => new(status, httpStatus, null, null, null, null, null);
 }

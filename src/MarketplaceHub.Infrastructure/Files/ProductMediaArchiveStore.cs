@@ -1,0 +1,88 @@
+using System.Security.Cryptography;
+
+namespace MarketplaceHub.Infrastructure.Files;
+
+// Where the picture archive keeps its files: beside the tenant's other private files (Storage:Root, the app_files volume, so
+// they survive deploys and travel in every backup set) as {tenant}/media-archive/{asset}-{sha256}.{ext}. The name carries the
+// hash of the bytes, so a name is written once with one content: a later different picture of the asset gets another name
+// and the first file is never overwritten with other bytes. The one case a file is replaced is a damaged copy (its bytes no
+// longer match the hash in its name) being restored with the same bytes. No dedupe across assets: an asset's files go with
+// it, and identical pictures under two addresses are rare (Trendyol gives each picture its own address).
+public sealed class ProductMediaArchiveStore(string root)
+{
+    public const string Folder = "media-archive";
+    private readonly string _root = Path.GetFullPath(root);
+
+    public enum Check { Ok, Missing, SizeMismatch, HashMismatch }
+
+    public static string RelativePath(Guid tenantId, Guid assetId, string sha256, string mimeType) =>
+        $"{tenantId:N}/{Folder}/{assetId:N}-{sha256}.{Extension(mimeType)}";
+
+    public static string Extension(string mimeType) => mimeType switch
+    {
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/gif" => "gif",
+        "image/webp" => "webp",
+        _ => throw new ArgumentOutOfRangeException(nameof(mimeType), mimeType, "Only sniffed picture types are archived.")
+    };
+
+    public static string Sha256Of(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
+
+    // Writes the bytes under their name unless a file with exactly these bytes is already there (a run that wrote the file
+    // but died before its record was saved). A file under the name with other bytes is a damaged copy and is replaced.
+    public async Task WriteAsync(Guid tenantId, string relativePath, byte[] bytes, CancellationToken cancellationToken)
+    {
+        var target = Resolve(tenantId, relativePath);
+        var sha = Sha256Of(bytes);
+        if (!Path.GetFileNameWithoutExtension(target).EndsWith("-" + sha, StringComparison.Ordinal))
+            throw new InvalidOperationException("An archive file name must carry the hash of its bytes.");
+        if (await CheckAsync(tenantId, relativePath, bytes.LongLength, sha, cancellationToken) == Check.Ok) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        // Written beside the target and moved in place, so a reader never sees half a file.
+        var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
+            {
+                await output.WriteAsync(bytes, cancellationToken);
+                await output.FlushAsync(cancellationToken);
+                output.Flush(flushToDisk: true);
+            }
+            File.Move(temporary, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
+    }
+
+    // Reads the file back: present, of the recorded size and with the recorded hash.
+    public async Task<Check> CheckAsync(Guid tenantId, string relativePath, long sizeBytes, string sha256, CancellationToken cancellationToken)
+    {
+        var path = Resolve(tenantId, relativePath);
+        var info = new FileInfo(path);
+        if (!info.Exists) return Check.Missing;
+        if (info.Length != sizeBytes) return Check.SizeMismatch;
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920, FileOptions.Asynchronous);
+        var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));
+        return string.Equals(hash, sha256, StringComparison.OrdinalIgnoreCase) ? Check.Ok : Check.HashMismatch;
+    }
+
+    public bool Delete(Guid tenantId, string relativePath)
+    {
+        var path = Resolve(tenantId, relativePath);
+        if (!File.Exists(path)) return false;
+        File.Delete(path);
+        return true;
+    }
+
+    // Only inside the tenant's own archive folder, checked on the normalised path.
+    private string Resolve(Guid tenantId, string relativePath)
+    {
+        var folder = Path.Combine(_root, tenantId.ToString("N"), Folder) + Path.DirectorySeparatorChar;
+        var full = Path.GetFullPath(Path.Combine(_root, relativePath));
+        if (!full.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) throw new UnauthorizedAccessException("Archive path outside the tenant's archive folder.");
+        return full;
+    }
+}

@@ -110,6 +110,7 @@ public static class JobEnqueueSites
             "Advisory transaction lock, then an open-job check; Guid key."),
         new("ScheduledJobProducer.EnqueueDueAsync (sync policies)", "TRENDYOL_ORDER_SYNC", 0, false, true, null, ReuseAnyWithKey),
         new("ScheduledJobProducer.EnqueueDueAsync (invoice due scan)", "INVOICE_DUE_SCAN", 4, false, true, null, ReuseAnyWithKey),
+        new("ScheduledJobProducer.QueueProductMediaArchiveAsync (picture archive)", "PRODUCT_MEDIA_ARCHIVE", 6, false, true, null, ReuseAnyWithKey),
         new("ScheduledJobProducer.RetestTransientDraftsAsync", "TRENDYOL_CONNECTION_TEST", 3, false, true, null, CallerChecked,
             "Open-job check on the key prefix; the key carries unix seconds."),
         new("ScheduledJobProducer.RetestFailedOperationalConnectionsAsync", "TRENDYOL_CONNECTION_TEST", 3, false, true, null, CallerChecked,
@@ -154,7 +155,7 @@ public static class JobEnqueueSites
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceWebhookService.cs"] = 2,
         ["src/MarketplaceHub.Infrastructure/Persistence/PanelFactoryResetService.cs"] = 1,
         // The sync-policy site queues from two places since queue phase 1A (a reference read's lists one at a time).
-        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"] = 4,
+        ["src/MarketplaceHub.Infrastructure/Persistence/ScheduledJobProducer.cs"] = 5,
         ["src/MarketplaceHub.Infrastructure/Persistence/StockProjectionOutbox.cs"] = 1,
         ["src/MarketplaceHub.Infrastructure/Persistence/WebhookInboxWriter.cs"] = 1
     };

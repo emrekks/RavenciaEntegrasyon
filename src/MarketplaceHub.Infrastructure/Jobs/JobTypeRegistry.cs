@@ -36,6 +36,10 @@ public static class JobTypeRegistry
     public static readonly IReadOnlyList<string> ListingVerificationJobTypes =
         [MarketplaceJobTypes.ListingVerify, MarketplaceJobTypes.ListingLookup, MarketplaceJobTypes.MarketplaceComparison];
 
+    // The picture archive's reads of the CDN (ProductMediaArchiveService) run in the product-catalog lane too: a polite,
+    // capped run of a few minutes that never takes a slot from order reads, recoveries or reconciliations.
+    public static readonly IReadOnlyList<string> ProductMediaArchiveJobTypes = [ProductMediaJobTypes.Archive, ProductMediaJobTypes.Verify];
+
     public static readonly IReadOnlyList<string> OrderInvoiceReconciliationJobTypes =
         [MarketplaceJobTypes.OrderInvoiceReconciliation, MarketplaceJobTypes.ShopifyOrderInvoiceReconciliation, MarketplaceJobTypes.HepsiburadaOrderInvoiceReconciliation];
 

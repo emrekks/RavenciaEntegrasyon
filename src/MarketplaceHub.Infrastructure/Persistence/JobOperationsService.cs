@@ -1375,6 +1375,8 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
         InvoicingJobTypes.InvoiceReconcile => new("Yapılan işlem", "Fatura durumu", "Fatura durumu E-Faturam'dan okundu."),
         InvoicingJobTypes.InvoiceDocumentFetch => new("Yapılan işlem", "Fatura belgesi", "Fatura belgesi E-Faturam'dan okundu."),
         InvoicingJobTypes.InvoiceDueScan => new("Tarama türü", "Fatura vade taraması", "Panel içi tarama: kesilmesi gereken faturalar panelde kontrol edildi; dış servise istek gönderilmedi."),
+        ProductMediaJobTypes.Archive => new("Yapılan işlem", "Görsel arşivi", "Ürün görsellerinin asılları kaynak adresten okunup panelin kendi deposuna kopyalandı; pazaryerine veri gönderilmedi, görsel adresleri değişmedi."),
+        ProductMediaJobTypes.Verify => new("Yapılan işlem", "Görsel arşivi denetimi", "Arşivdeki görsel dosyaları ve kaynak adresleri denetlendi; pazaryerine veri gönderilmedi."),
         _ => null
     };
 

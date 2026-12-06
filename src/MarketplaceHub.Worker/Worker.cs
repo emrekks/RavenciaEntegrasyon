@@ -1563,6 +1563,10 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         if (job.JobType == PanelJobTypes.FactoryReset)
             return await services.GetRequiredService<IPanelFactoryResetService>().RunAsync(job.TenantId, job.Id, job.PayloadJson, cancellationToken);
 
+        // The picture archive: the tenant's own background jobs, not tied to a connection.
+        if (ProductMediaJobTypes.IsProductMediaJob(job.JobType))
+            return await services.GetRequiredService<MarketplaceHub.Infrastructure.Files.ProductMediaArchiveJobRunner>().RunAsync(job.TenantId, job.Id, job.JobType, cancellationToken);
+
         if (MarketplaceJobTypes.IsMarketplaceProcessorJob(job.JobType))
         {
             var processor = services.GetRequiredService<IMarketplaceJobProcessor>();

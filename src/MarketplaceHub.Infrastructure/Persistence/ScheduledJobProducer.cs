@@ -429,6 +429,8 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             added++;
         }
 
+        added += await QueueProductMediaArchiveAsync(now, cancellationToken);
+
         // A reference read with nothing left to queue for its slot is still marked as scheduled (OneAtATime above).
         if (added == 0 && scheduledPolicyIds.Count == 0) return 0;
         // Another worker may win the unique dedup race for one of the rows: only that row is left out (scan 13 Nov 2026;
@@ -666,6 +668,64 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
             open.UnionWith(await union!.ToListAsync(cancellationToken));
         }
         return open;
+    }
+
+    internal const int ProductMediaArchiveIntervalSeconds = 600;
+    internal const int ProductMediaVerifyIntervalSeconds = 6 * 3600;
+    // The archive bucket in which a tenant was last found with nothing due: the due check is then not read again on every
+    // scheduler pass (every few seconds) but once per bucket. A picture added meanwhile waits at most one bucket.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, long> ProductMediaArchiveIdleBucket = new();
+
+    // The picture archive (ProductMediaArchiveService), while ProductMediaArchive:Enabled is on: per tenant at most one archive
+    // job per 10 minutes and only when a picture is due (no record yet, a retry whose time came, a damaged copy): the
+    // periodic sweep reads the asset table itself, so a picture is picked up however it was created (marketplace import,
+    // "add by URL", catalogue import) and none is missed. A verification every 6 hours once the tenant has archived pictures.
+    // Never a second one of either while one of the tenant's archive jobs is still open (the two never run side by side).
+    // The tenant filter is for tests.
+    internal async Task<int> QueueProductMediaArchiveAsync(DateTimeOffset now, CancellationToken cancellationToken, Guid? onlyTenant = null)
+    {
+        if (!Files.ProductMediaArchiveOptions.From(configuration).Enabled) return 0;
+        now = now.ToUniversalTime();
+        var archiveBucket = now.ToUnixTimeSeconds() / ProductMediaArchiveIntervalSeconds;
+        var verifyBucket = now.ToUnixTimeSeconds() / ProductMediaVerifyIntervalSeconds;
+        var tenants = await db.Tenants.AsNoTracking()
+            .Where(tenant => (onlyTenant == null || tenant.Id == onlyTenant) && db.FileAssets.Any(asset => asset.TenantId == tenant.Id && asset.Classification == "PRODUCT_MEDIA_URL"))
+            .Select(tenant => tenant.Id)
+            .ToListAsync(cancellationToken);
+        if (tenants.Count == 0) return 0;
+        var candidates = tenants.SelectMany(tenantId => new[]
+        {
+            (TenantId: tenantId, JobType: ProductMediaJobTypes.Archive, Dedup: $"scheduled:media-archive:{tenantId:N}:{archiveBucket}"),
+            (TenantId: tenantId, JobType: ProductMediaJobTypes.Verify, Dedup: $"scheduled:media-archive-verify:{tenantId:N}:{verifyBucket}")
+        }).Where(candidate => candidate.JobType != ProductMediaJobTypes.Archive
+            || !ProductMediaArchiveIdleBucket.TryGetValue(candidate.TenantId, out var idle) || idle != archiveBucket).ToList();
+        if (candidates.Count == 0) return 0;
+        var taken = await TakenDedupKeysAsync(candidates, cancellationToken);
+        candidates = candidates.Where(candidate => !taken.Contains(candidate)).ToList();
+        if (candidates.Count == 0) return 0;
+        var candidateTenants = candidates.Select(candidate => candidate.TenantId).Distinct().ToArray();
+        var busy = (await db.IntegrationJobs.AsNoTracking()
+            .Where(job => candidateTenants.Contains(job.TenantId) && (job.JobType == ProductMediaJobTypes.Archive || job.JobType == ProductMediaJobTypes.Verify)
+                && (job.Status == JobStatus.Pending || job.Status == JobStatus.Leased || job.Status == JobStatus.RetryScheduled))
+            .Select(job => job.TenantId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
+        var added = 0;
+        foreach (var (tenantId, jobType, dedup) in candidates)
+        {
+            if (busy.Contains(tenantId)) continue;
+            if (jobType == ProductMediaJobTypes.Archive)
+            {
+                if (!await Files.ProductMediaArchiveService.DueAssets(db, tenantId, now).AnyAsync(cancellationToken))
+                {
+                    ProductMediaArchiveIdleBucket[tenantId] = archiveBucket;
+                    continue;
+                }
+            }
+            else if (!await db.FileAssetArchives.AnyAsync(archive => archive.TenantId == tenantId, cancellationToken)) continue;
+            JobEnqueuer.Add(db, NewJobRequest(tenantId, null, jobType, dedup, "{}", now, $"scheduler-{Guid.NewGuid():N}"));
+            busy.Add(tenantId);
+            added++;
+        }
+        return added;
     }
 
     // The (tenant, job type, key) triples already taken by a job in any status (JobDedupPolicy.ReuseAnyWithKey), read

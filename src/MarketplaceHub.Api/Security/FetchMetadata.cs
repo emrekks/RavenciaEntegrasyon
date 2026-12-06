@@ -1,3 +1,5 @@
+using MarketplaceHub.Infrastructure.Security;
+
 namespace MarketplaceHub.Api.Security;
 
 /// <summary>Endpoint metadata: the endpoint refuses a request another site started (FetchMetadata.RequireSameOriginFetch).</summary>
