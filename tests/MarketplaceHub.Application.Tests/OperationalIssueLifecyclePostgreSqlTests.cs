@@ -511,6 +511,64 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         Assert.Null(again.ResolutionKind);
     }
 
+    // OPS-010: an active connection whose new-order read stopped completing opens one READ_STALLED record; the next completed
+    // read closes it AUTO; turning the order read off closes it STALE; a few orders a day never matter (reads still complete).
+    [PostgreSqlFact]
+    public async Task A_stalled_new_order_read_opens_a_problem_and_a_completed_read_closes_it()
+    {
+        var tenant = NewTenant("issue-stalled");
+        var n11 = NewConnection(tenant, "N11");
+        var quiet = NewConnection(tenant, "PAZARAMA");
+        var now = fixture.Now;
+        await Seed(tenant, [n11, quiet]);
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var connection in new[] { n11, quiet })
+                db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "ORDERS", IntervalSeconds = 120, OverlapSeconds = 600, Enabled = true, IdleBackoffEnabled = false });
+            // n11's last completed hot read 50 minutes ago (limit 30); Pazarama's 3 minutes ago with no order in a week.
+            db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = n11.Id, ResourceType = "ORDERS_HOT", LastSuccessAt = now.AddMinutes(-50), Version = 1 });
+            db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = quiet.Id, ResourceType = "ORDERS_HOT", LastSuccessAt = now.AddMinutes(-3), LastInsertedCount = 0, Version = 1 });
+            await db.SaveChangesAsync();
+        }
+        var key = OperationalIssueKeys.Stalled(n11.Id);
+
+        await Sync();
+        var opened = await IssueAsync(tenant, key);
+        Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReadStalled, n11.Id), (opened.Status, opened.Kind, opened.ConnectionId));
+        Assert.Contains("50 dakikadır", opened.Summary);
+        await using (var db = fixture.CreateContext())
+        {
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.DedupeKey == OperationalIssueKeys.Stalled(quiet.Id)));
+            var judged = await OrderReadStalls.FindAsync(db, tenant.Id, now, CancellationToken.None);
+            Assert.Equal([n11.Id], judged.Select(x => x.ConnectionId));
+        }
+
+        // The read completes again: the record closes AUTO.
+        await using (var db = fixture.CreateContext())
+            await db.SyncCursors.Where(x => x.TenantId == tenant.Id && x.ConnectionId == n11.Id).ExecuteUpdateAsync(x => x.SetProperty(c => c.LastSuccessAt, now.AddMinutes(-1)));
+        await Sync();
+        var closed = await IssueAsync(tenant, key);
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedAuto), (closed.Status, closed.ResolutionKind));
+
+        // It stalls again, then the owner turns the order read off: reopened, then closed STALE (not called solved).
+        await using (var db = fixture.CreateContext())
+            await db.SyncCursors.Where(x => x.TenantId == tenant.Id && x.ConnectionId == n11.Id).ExecuteUpdateAsync(x => x.SetProperty(c => c.LastSuccessAt, now.AddMinutes(-45)));
+        await Sync();
+        Assert.Equal(IssueStatus.Open, (await IssueAsync(tenant, key)).Status);
+        await using (var db = fixture.CreateContext())
+            await db.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id && x.ConnectionId == n11.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.Enabled, false));
+        await Sync();
+        var stale = await IssueAsync(tenant, key);
+        Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedStale), (stale.Status, stale.ResolutionKind));
+
+        await using (var cleanup = fixture.CreateContext())
+        {
+            await cleanup.OperationalIssues.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.SyncCursors.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
     private async Task Sync()
     {
         await using var db = fixture.CreateContext();

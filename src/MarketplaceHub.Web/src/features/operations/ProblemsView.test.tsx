@@ -133,5 +133,10 @@ describe('one problem count', () => {
     expect(problemSubject({ kind: 'RECONCILE_OPEN_DIFF', subject: 'r1', productTitle: null, variantLabel: null, sku: null })).toBe('Stok ve Fiyat Kontrolü')
     expect(PROBLEM_KINDS).toContain('RECONCILE_OPEN_DIFF')
     expect(PROBLEM_KINDS).toContain('INVOICE_READ_FAILING')
+    // OPS-010: a stalled new-order read, one record per store, without a count.
+    expect(PROBLEM_KINDS).toContain('READ_STALLED')
+    expect(problemKindName('READ_STALLED')).toBe('Duran Sipariş Okuması')
+    expect(problemSubject({ kind: 'READ_STALLED', subject: 'ORDERS_HOT', productTitle: null, variantLabel: null, sku: null })).toBe('Sipariş Çekimi')
+    expect(problemSpan({ kind: 'READ_STALLED', occurrenceCount: 4, firstSeenAt: '2026-12-06T09:00:00Z', reopenedAt: null })).toBe('06.12.2026 tarihinden beri')
   })
 })

@@ -118,7 +118,7 @@ function ProblemRow({ problem, showStore, canAct, pending, onOpenJob, onAck, onR
       {job && problem.lastJobId && <OpenJob jobId={problem.lastJobId} onOpenJob={onOpenJob} />}
       {open && canAct && offer && problem.connectionId && <button type="button" className="rr-btn rr-link" disabled={pending} title="Yalnız paneldeki kayıt kapanır; teklifin değerleri değişip yine gönderilemezse geri gelir." onClick={onNoProblem}>Sorun Yok</button>}
       {(listing || offer) && openProduct(problem.productId)}
-      {problem.kind === 'SYNC_FAILING' && problem.connectionId && <Link className="rr-btn rr-link" to={notificationLinks.connection(problem.connectionId, 'akis')}>Bağlantıya Git</Link>}
+      {(problem.kind === 'SYNC_FAILING' || problem.kind === 'READ_STALLED') && problem.connectionId && <Link className="rr-btn rr-link" to={notificationLinks.connection(problem.connectionId, 'akis')}>Bağlantıya Git</Link>}
       {problem.kind === 'RECONCILE_OPEN_DIFF' && problem.connectionId && <Link className="rr-btn rr-link" to={`${notificationLinks.connection(problem.connectionId, 'akis')}&ac=tam-uzlastirma`}>Teklifleri Gör</Link>}
       </span>
     </div></td>

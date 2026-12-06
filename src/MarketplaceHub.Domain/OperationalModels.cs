@@ -264,6 +264,9 @@ public static class OperationalIssueKinds
     public const string ListingMissing = "LISTING_MISSING";
     // A sync cursor failing three times in a row (the bell's "Senkronizasyon Art Arda Başarısız"): closes on success.
     public const string SyncFailing = "SYNC_FAILING";
+    // An active connection whose new-order read has not completed within its threshold (OrderReadStallPolicy, audit OPS-010):
+    // nothing fails, nothing runs. Closes on the next completed read.
+    public const string ReadStalled = "READ_STALLED";
 
     // An offer the automatic price/stock send cannot take (the price-inventory offer issues, "stock-projection-offer-invalid:"
     // keys, written by their own writer): the issue sync only names the kind on the record; it closes by its own evidence or
@@ -283,7 +286,7 @@ public static class OperationalIssueKinds
     public const string ReconcileOpenDiff = "RECONCILE_OPEN_DIFF";
 
     // The kinds whose open/closed state the issue sync derives from live state; the stale pass leaves them alone.
-    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing];
+    public static readonly string[] StateDerived = [JobFailed, JobPartial, ListingMissing, SyncFailing, ReadStalled];
 
     public const string ResolvedAuto = "AUTO";
     public const string ResolvedUser = "USER";

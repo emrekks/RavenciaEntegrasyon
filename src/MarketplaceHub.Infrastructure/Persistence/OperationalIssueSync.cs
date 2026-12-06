@@ -15,6 +15,8 @@ public static class OperationalIssueKeys
 
     public static string Sync(Guid connectionId, string resourceType) => $"{Prefix}{OperationalIssueKinds.SyncFailing}:{connectionId:N}:{resourceType}";
 
+    public static string Stalled(Guid connectionId) => $"{Prefix}{OperationalIssueKinds.ReadStalled}:{connectionId:N}:{OrderReadStallPolicy.Resource}";
+
     // A job with no connection (a tenant-wide job) is the tenant's.
     private static string Connection(Guid? connectionId) => connectionId is { } id ? id.ToString("N") : "tenant";
 
@@ -58,6 +60,8 @@ public static class OperationalIssueResolveRules
 // - SYNC_FAILING: a read cursor failing three times in a row (the bell's rule). Closes AUTO on the success that ends it;
 //   one that leaves the rule without a success (its connection paused or disabled, the 14-day window over) is closed
 //   STALE, never called solved.
+// - READ_STALLED: an active connection whose new-order read has not completed within its threshold (OrderReadStallPolicy,
+//   audit OPS-010). Closes AUTO when the read completes again, STALE when the connection leaves the rule.
 // No other issue is touched; nothing outside ops.operational_issues is written. Each tenant is saved on its own; the
 // records carry PostgreSQL's xmin as a concurrency token, so an owner's "Görüldü" or close saved meanwhile is never
 // overwritten: the tenant's pass is read again and retried (MaxAttempts), else left to the next pass.
@@ -86,6 +90,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     await SyncJobsAsync(now, counts, cancellationToken);
                     await SyncListingsAsync(now, counts, cancellationToken);
                     await SyncCursorsAsync(now, counts, cancellationToken);
+                    await SyncStalledReadsAsync(now, counts, cancellationToken);
                     await SyncOffersAsync(cancellationToken);
                     await db.SaveChangesAsync(cancellationToken);
                     (total.Opened, total.Reopened, total.Resolved) = (total.Opened + counts.Opened, total.Reopened + counts.Reopened, total.Resolved + counts.Resolved);
@@ -353,6 +358,60 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                 IssueRecorder.SeenUndoneByNewFailure(issue);
         }
         counts.Resolved += CloseGone(issues, live, now, recovered);
+    }
+
+    // READ_STALLED (OPS-010): an active connection whose new-order read has not completed within its threshold
+    // (OrderReadStalls). One record per connection; closes AUTO on the next completed read, STALE when the connection or its
+    // order read is turned off meanwhile (nothing says the read works again). Its count is the passes that saw it.
+    private async Task SyncStalledReadsAsync(DateTimeOffset now, Counter counts, CancellationToken cancellationToken)
+    {
+        var judged = await OrderReadStalls.JudgeAsync(db, tenant, now, cancellationToken);
+        var issues = await IssuesAsync([OperationalIssueKinds.ReadStalled], cancellationToken);
+        var live = new HashSet<(Guid, string)>();
+        foreach (var stall in judged.Where(x => x.Stalled))
+        {
+            var key = OperationalIssueKeys.Stalled(stall.ConnectionId);
+            live.Add((stall.TenantId, key));
+            var lastSuccessAt = stall.LastSuccessAt!.Value;
+            var summary = OrderReadStallPolicy.Summary(stall.PlatformCode, lastSuccessAt, now);
+            if (!issues.TryGetValue((stall.TenantId, key), out var issue))
+            {
+                db.OperationalIssues.Add(new OperationalIssue
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = stall.TenantId,
+                    DedupeKey = key,
+                    Kind = OperationalIssueKinds.ReadStalled,
+                    ConnectionId = stall.ConnectionId,
+                    Subject = OrderReadStallPolicy.Resource,
+                    Code = OperationalIssueKinds.ReadStalled,
+                    Summary = summary,
+                    Status = IssueStatus.Open,
+                    FirstSeenAt = lastSuccessAt + stall.Threshold,
+                    LastSeenAt = now,
+                    OccurrenceCount = 1
+                });
+                counts.Opened++;
+                continue;
+            }
+            Describe(issue, OperationalIssueKinds.ReadStalled, stall.ConnectionId, OrderReadStallPolicy.Resource);
+            if (issue.Status == IssueStatus.Resolved)
+            {
+                // An AUTO close meant the read was moving again, so any stall after it is a new one. A STALE or USER close of a
+                // stall no read has ended since stays closed; a read after that close and a new stall reopen it.
+                if (issue.ResolutionKind != OperationalIssueKinds.ResolvedAuto && issue.ResolvedAt is { } resolved && lastSuccessAt <= resolved) continue;
+                IssueRecorder.Reopen(issue, now);
+                issue.OccurrenceCount = 0;
+                counts.Reopened++;
+            }
+            issue.Summary = summary;
+            issue.LastSeenAt = now;
+            issue.OccurrenceCount++;
+        }
+        // A record no longer stalled closes AUTO while its connection is still judged (active, order read on: its read
+        // completed again); STALE when it left the rule (the connection or its order read turned off, the connection gone).
+        var readAgain = judged.Where(x => !x.Stalled).Select(x => (x.TenantId, OperationalIssueKeys.Stalled(x.ConnectionId))).ToHashSet();
+        counts.Resolved += CloseGone(issues, live, now, readAgain);
     }
 
     // The open records of these kinds whose condition no longer holds close AUTO (STALE where autoOnly is given and does not hold the
