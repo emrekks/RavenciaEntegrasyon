@@ -230,6 +230,8 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowf > section { display: grid; gap: 6px; padding: 10px 12px 12px; border-top: 1px solid var(--rr-line); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowc { display: grid; gap: 0; background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 12px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowc-h { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 0; padding: 8px 10px; color: var(--rr-ink); text-align: left; background: none; border: 0; font: inherit; font-size: 13px; font-weight: 400 !important; cursor: pointer; justify-content: flex-start; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowc-h .rr-thumb { width: 24px; height: 36px; flex: none; border-radius: 7px; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowc-h:has(.rr-thumb) { padding-block: 4px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowc-h b { flex: 1; min-width: 0; font-weight: 600 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowc-n { color: var(--rr-bad); font-size: 12px; font-weight: 500 !important; white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-lowc-h .rr-ico { flex: none; color: var(--rr-muted); transition: transform .15s; }

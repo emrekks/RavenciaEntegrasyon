@@ -54,7 +54,7 @@ const catalogue: Record<string, JobPresentation> = {
   LISTING_LOOKUP: job('Varyant Arama', 'product', READ, 'Varyant Pazaryerinde Aranıyor', 'Görülmeyen ya da stok gönderiminde tanınmayan varyantlar barkodla aranır; pazaryeri yok derse Bulunamadı olarak işaretlenir.'),
   PRICE_INVENTORY_SYNC: job('Fiyat ve Stok Gönderimi', 'price', SEND, 'Fiyat ve Stok Gönderme', 'Güncel fiyat ve stok bilgileri platforma iletilir. Dış yazma kapalıysa gönderim yapılmaz.'),
   STOCK_PROJECTION_DISPATCH: job('Stok Gönderim Hazırlığı', 'price', PANEL, 'Stok Gönderim Hazırlığı', 'Stok değişiklikleri gönderilmek üzere sıraya alınır. Bu adım platforma veri göndermez; gönderimi ayrı bir Fiyat ve Stok Gönderme işi yapar.'),
-  STOCK_RECONCILIATION: job('Stok ve Fiyat Gönderimi (Bekleyenler)', 'price', PANEL, 'Stok ve Fiyat Gönderimi (Bekleyenler)', 'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatlar yeniden gönderilmek üzere hazırlanır; ilk kez gidecek fiyat gönderilmez. Pazaryerinden okuma yapılmaz.'),
+  STOCK_RECONCILIATION: job('Bekleyen Stok ve Fiyat Gönderimi', 'price', PANEL, 'Bekleyen Stok ve Fiyat Gönderimi', 'Gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatlar yeniden gönderilmek üzere hazırlanır; ilk kez gidecek fiyat gönderilmez. Pazaryerinden okuma yapılmaz.'),
   RETURN_SYNC: returnSync, HEPSIBURADA_RETURN_SYNC: returnSync,
   RETURN_STATUS_SYNC: job('Açık İade Takibi', 'return', READ, 'Açık İade Durumu Kontrolü', 'Sonuçlanmamış iade taleplerinin güncel durumu platformdan okunarak panelde güncellenir.'),
   RETURN_RECONCILIATION: job('İade Kontrolü', 'return', READ, 'İade Kontrolü', 'Paneldeki iadeler platform kayıtlarıyla karşılaştırılır; eksik veya farklı kayıtlar düzeltilir.'),

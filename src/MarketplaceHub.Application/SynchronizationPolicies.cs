@@ -1597,9 +1597,9 @@ public static class SyncCadencePolicy
             (_, "ORDERS" or "QUESTIONS") => new(60, 3600, "Yeni kayıtlar en geç bir saatte okunur."),
             (_, "ORDER_LIFECYCLE" or "RETURN_LIFECYCLE" or "ORDER_CARGO_INFO" or "ORDER_INVOICE_RECONCILIATION") => new(300, 21_600, "Açık kayıtlar en geç altı saatte bir taranır."),
             (_, "ORDER_RECOVERY") => new(900, 21_600, "Kaçan siparişler en geç altı saatte bir aranır."),
-            (_, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT" or "STOCK_RECONCILE_SHORT") => new(900, 21_600, "Kısa kontrol son günü baştan okur."),
+            (_, "ORDER_RECONCILE_SHORT" or "RETURN_RECONCILE_SHORT" or "STOCK_RECONCILE_SHORT") => new(900, 21_600, "Sipariş ve iadelerde son 24 saati baştan okur; bekleyen stok ve fiyat gönderiminde gönderilemeyenleri yeniden gönderir."),
             (_, "ORDER_RECONCILE_MEDIUM" or "RETURN_RECONCILE_MEDIUM" or "STOCK_RECONCILE_MEDIUM") => new(3600, 86_400, "Orta kontrol son günleri baştan okur."),
-            (_, "ORDER_RECONCILE_DAILY" or "RETURN_RECONCILE_DAILY" or "STOCK_RECONCILE_DAILY") => new(21_600, 259_200, "Günlük kontrol geniş bir pencereyi baştan okur."),
+            (_, "ORDER_RECONCILE_DAILY" or "RETURN_RECONCILE_DAILY" or "STOCK_RECONCILE_DAILY") => new(21_600, 259_200, "Geniş kontrol son 90 günü baştan okur."),
             (_, "REFERENCE_DATA") => new(21_600, 259_200, "Kategori ağacı ve marka listesi büyüktür; varsayılan günde bir okumadır, 6 saat ile 3 gün arasında seçilebilir."),
             (_, "FINANCE") => new(3600, 259_200, "Cari hesap hareketleri gün içinde birkaç kez değişir."),
             _ => new(60, 259_200, "Uygulama sınırı.")

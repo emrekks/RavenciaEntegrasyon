@@ -111,7 +111,7 @@ public sealed class ReconciliationTierTests
         // The shared cursor keeps raising it, once.
         Assert.True(AttentionNoticePolicy.IsReadResource("ORDER_RECONCILIATION"));
         Assert.True(AttentionNoticePolicy.IsReadResource("RETURN_RECONCILIATION"));
-        Assert.Equal("Sipariş Kontrolü (Son 90 Gün)", AttentionNoticePolicy.ResourceLabel("ORDER_RECONCILE_DAILY"));
+        Assert.Equal("Geniş Sipariş Kontrolü", AttentionNoticePolicy.ResourceLabel("ORDER_RECONCILE_DAILY"));
     }
 
     [Theory]
