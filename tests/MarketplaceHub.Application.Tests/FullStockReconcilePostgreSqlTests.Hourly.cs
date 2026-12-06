@@ -235,6 +235,96 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(HourlyDecisions.WaitConfirmation, Assert.Single(await LinesAsync(second.Id)).Outcome);
     }
 
+    // Live on 6 Dec 2026 (Trendyol QU5101010101, panel 2, marketplace 1): the previous cycle saw the same difference, but no
+    // order read began after this read before the decision two minutes later, and the notification grace had not passed:
+    // the raise waited every hour. The cycle now waits for the order sync (nothing written, the reason said), and once an
+    // order read that began after the read has finished it raises the stock; without one it decides at the end of the wait
+    // and the line says why it waits.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_SeenBefore_WaitsForTheOrderSyncAfterTheRead_ThenRaises()
+    {
+        ReadLine[] below = [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 1)];
+        foreach (var orderReadComes in new[] { true, false })
+        {
+            var seed = await SeedAsync();
+            await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+            var port = new Scripted().Port("TRENDYOL");
+            await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
+            var first = await CycleAsync(seed);
+            var read = await ReadCycleAsync(seed, port, first!.Id, below);
+            await OrdersReadAsync(seed, read.AddSeconds(30));
+            Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "first"))!.ErrorCode);
+            var firstLine = Assert.Single(await LinesAsync(first.Id));
+            Assert.Equal(HourlyDecisions.WaitConfirmation, firstLine.Outcome);
+            Assert.Contains("ilk kez", firstLine.OutcomeNote, StringComparison.Ordinal);
+
+            seed.Run.Clock.Advance(TimeSpan.FromHours(1));
+            var second = await CycleAsync(seed);
+            var read2 = await ReadCycleAsync(seed, port, second!.Id, below);
+            // The connection's last order read began before this read (as at 17:00 on live).
+            await OrdersReadAsync(seed, read2.AddMinutes(-4));
+            Assert.Equal("FULL_STOCK_HOURLY_ORDER_SYNC_WAIT", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
+            Assert.Empty(await LinesAsync(second.Id));
+            Assert.Empty(await BatchJobsAsync(seed));
+            Assert.Equal(FullStockReconcilePhases.Read, (await RunRowAsync(second.Id)).Phase);
+
+            if (orderReadComes)
+            {
+                seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
+                await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
+                Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan-again"))!.ErrorCode);
+                var raised = Assert.Single(await LinesAsync(second.Id));
+                Assert.Equal((seed.Variants["B-S"], (string?)null), (raised.VariantId, raised.Outcome));
+                Assert.Equal([seed.Variants["B-S"]], PayloadVariants(Assert.Single(await BatchJobsAsync(seed))));
+            }
+            else
+            {
+                // No order read in the whole wait: it decides at the end and holds the raise, saying why.
+                for (var step = 0; step < 30 && (await RunRowAsync(second.Id)).Phase == FullStockReconcilePhases.Read; step++)
+                {
+                    seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
+                    await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, $"wait-{step}");
+                }
+                var done = await RunRowAsync(second.Id);
+                Assert.Equal((FullStockReconcilePolicy.Completed, 0), (done.Status, done.SentCount));
+                var held = Assert.Single(await LinesAsync(second.Id));
+                Assert.Equal(HourlyDecisions.WaitConfirmation, held.Outcome);
+                Assert.Contains("sipariş okuması tamamlanmadı", held.OutcomeNote, StringComparison.Ordinal);
+                Assert.Empty(await BatchJobsAsync(seed));
+            }
+        }
+    }
+
+    // An order of the variant lands while the cycle waits for the order sync: the order read that ends the wait brings it,
+    // and the raise is held (K2's activity), not sent.
+    [PostgreSqlFact]
+    public async Task HourlyDiff_AnOrderArrivesWhileWaitingForTheOrderSync_StillWaits()
+    {
+        ReadLine[] below = [new("A-S", 0, 0), new("A-M", 5, 5), new("B-S", 3, 1)];
+        var seed = await SeedAsync();
+        await PriceKnownAsync(seed, "A-S", "A-M", "B-S");
+        var port = new Scripted().Port("TRENDYOL");
+        await AddScheduleAsync(seed, FullStockReconcilePolicy.Hourly, FullStockReconcileModes.Diff);
+        var first = await CycleAsync(seed);
+        var read = await ReadCycleAsync(seed, port, first!.Id, below);
+        await OrdersReadAsync(seed, read.AddSeconds(30));
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "first");
+
+        seed.Run.Clock.Advance(TimeSpan.FromHours(1));
+        var second = await CycleAsync(seed);
+        var read2 = await ReadCycleAsync(seed, port, second!.Id, below);
+        await OrdersReadAsync(seed, read2.AddMinutes(-4));
+        Assert.Equal("FULL_STOCK_HOURLY_ORDER_SYNC_WAIT", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan"))!.ErrorCode);
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(1));
+        await AddOrderAsync(seed, "B-S", read2.AddSeconds(5));
+        await OrdersReadAsync(seed, seed.Run.Clock.GetUtcNow());
+        Assert.Equal("FULL_STOCK_RECONCILE_COMPLETED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "plan-again"))!.ErrorCode);
+        Assert.Empty(await BatchJobsAsync(seed));
+        var held = Assert.Single(await LinesAsync(second.Id));
+        Assert.Equal(HourlyDecisions.WaitConfirmation, held.Outcome);
+        Assert.Contains("sipariş, iptal ya da iade", held.OutcomeNote, StringComparison.Ordinal);
+    }
+
     // K7: a failed read, a read past its deadline, far fewer listings than the last read, or differences above the cap: the
     // cycle sends nothing, never falls back to a full send, and ends saying why (the cap "awaiting approval").
     [PostgreSqlFact]

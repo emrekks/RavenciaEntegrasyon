@@ -78,7 +78,7 @@ internal static class FullStockReconcileHourly
     private static readonly string[] NotLines = [NightlyReadKinds.Same, MarketplaceComparisonOutcomes.PassiveOffer, MarketplaceComparisonOutcomes.SecondListing, MarketplaceComparisonOutcomes.NotApproved, MarketplaceComparisonOutcomes.Unmatched];
 
     // The plan of an hourly cycle from its complete read. Null: the run moved to SEND and the caller sends now.
-    internal static async Task<JobExecutionResult?> PlanAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
+    internal static async Task<JobExecutionResult?> PlanAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
     {
         var tenantId = run.TenantId;
         var connectionId = run.ConnectionId;
@@ -142,9 +142,12 @@ internal static class FullStockReconcileHourly
             .GroupBy(x => x.VariantId).ToDictionary(group => group.Key, group => group.Max(x => x.LastSentAt));
         // K2: order activity of the variants from the margin before the read, and whether the order read caught up.
         var activity = diffIds.Length == 0 ? [] : await ActivityAsync(db, tenantId, connectionId, diffIds, readStart - MarketplaceComparisonPolicy.OrderActivityMargin, cancellationToken);
-        var fresh = diffIds.Length > 0 && await OrderSyncFreshAsync(db, tenantId, connectionId, readStart, now, cancellationToken);
+        var readEnd = comparison.CompletedAt ?? now;
+        var (readsOrders, fresh) = diffIds.Length == 0 ? (false, false) : await OrderSyncFreshAsync(db, tenantId, connectionId, readStart, readEnd, now, cancellationToken);
 
         var decisions = new Dictionary<Guid, string>();
+        var notes = new Dictionary<Guid, string>();
+        var waitsForOrderSync = false;
         foreach (var choice in selection.Choices)
         {
             var variantId = choice.VariantId;
@@ -159,9 +162,18 @@ internal static class FullStockReconcileHourly
                     HourlyReconcilePolicy.InFlight(log?.CreatedAt, log?.Result, lastSent.GetValueOrDefault(variantId), windowStart),
                     HourlyReconcilePolicy.NotReflectedStreak(past, panel, Cell(variantId, MarketplaceComparisonFields.SalePrice)?.Panel, Cell(variantId, MarketplaceComparisonFields.ListPrice)?.Panel),
                     fresh, activity.Contains(variantId), HourlyReconcilePolicy.SeenBefore(past.FirstOrDefault(), panel, market));
+                waitsForOrderSync |= HourlyReconcilePolicy.WaitsOnlyForOrderSync(choice, panel, market, facts);
             }
             decisions[variantId] = HourlyReconcilePolicy.Decide(choice, panel, market, facts);
+            if (decisions[variantId] == HourlyDecisions.WaitConfirmation) notes[variantId] = HourlyReconcilePolicy.WaitNote(panel, market, facts);
         }
+
+        // K2: a raise held back only by an order sync that has not caught up yet waits for it (the notification grace from the
+        // read's end, or the next order read), at most OrderSyncWait after the read; nothing of this round is kept but the
+        // previous cycle's judgement (final either way). Then it decides again from scratch, order activity included.
+        if (breaker is null && readsOrders && waitsForOrderSync && HourlyReconcilePolicy.OrderSyncRecheckAt(readEnd, now) is { } recheckAt)
+            return await FullStockReconcileNightly.WaitAsync(db, run, correlationId, recheckAt, now, roundJobId, "FULL_STOCK_HOURLY_ORDER_SYNC_WAIT",
+                "Saatlik kontrol: pazaryerinde stok panelden az; yükseltmeden önce okumadan sonraki sipariş okuması bekleniyor.", cancellationToken);
 
         var shadow = run.Mode == FullStockReconcileModes.Shadow;
         var sendIds = decisions.Where(x => x.Value == HourlyDecisions.Send).Select(x => x.Key).ToList();
@@ -174,7 +186,7 @@ internal static class FullStockReconcileHourly
         var planned = plan.Lines.Select(line => line.VariantId).ToHashSet();
 
         if (breaker != HourlyBreakers.ListingsDrop)
-            await WriteLinesAsync(db, run, selection, byVariant, decisions, shadow, breaker is not null, planned, now, cancellationToken);
+            await WriteLinesAsync(db, run, selection, byVariant, decisions, notes, shadow, breaker is not null, planned, now, cancellationToken);
         run.ListingsRead = comparison.ListingsRead;
         run.SameCount = selection.Count(NightlyReadKinds.Same);
         run.DiffCount = different.Count;
@@ -202,7 +214,7 @@ internal static class FullStockReconcileHourly
     }
 
     private static async Task WriteLinesAsync(AppDbContext db, FullStockReconcileRun run, NightlyDiffSelection selection, IReadOnlyDictionary<Guid, NightlyReadRow> byVariant, IReadOnlyDictionary<Guid, string> decisions,
-        bool shadow, bool stopped, IReadOnlySet<Guid> planned, DateTimeOffset now, CancellationToken cancellationToken)
+        IReadOnlyDictionary<Guid, string> notes, bool shadow, bool stopped, IReadOnlySet<Guid> planned, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var chosen = selection.Choices.Where(choice => !NotLines.Contains(choice.Kind)).ToList();
         if (chosen.Count == 0) return;
@@ -228,6 +240,7 @@ internal static class FullStockReconcileHourly
                     : planned.Contains(variantId) ? ((string?)null, choice.Note)
                     : (NightlyReconcileOutcomes.NotSentExcluded, (string?)"Gönderim planına alınmadı (bağ, teklif ya da kod gönderilebilir değil)."),
                 _ when decision == HourlyDecisions.NotSent => ((string?)null, choice.Note),
+                _ when notes.TryGetValue(variantId, out var why) => (decision, choice.Note is { Length: > 0 } read ? $"{why} {read}" : why),
                 _ => (decision, choice.Note)
             };
             db.FullStockReconcileLines.Add(new FullStockReconcileLine
@@ -328,18 +341,21 @@ internal static class FullStockReconcileHourly
     }
 
     // K2's "order sync fresh" (HourlyReconcilePolicy.OrderSyncFresh) for the connection, as the automatic send's order gate reads it.
-    private static async Task<bool> OrderSyncFreshAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset readStart, DateTimeOffset now, CancellationToken cancellationToken)
+    // ReadsOrders: the connection reads orders at all (a cycle waits for nothing else). The notification grace runs from the
+    // read's end.
+    private static async Task<(bool ReadsOrders, bool Fresh)> OrderSyncFreshAsync(AppDbContext db, Guid tenantId, Guid connectionId, DateTimeOffset readStart, DateTimeOffset readEnd, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var readsOrders = await db.ConnectionSyncPolicies.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == "ORDERS" && x.Enabled, cancellationToken);
+        if (!readsOrders) return (false, false);
         var cursor = await db.SyncCursors.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == OrderFreshnessGatePolicy.OrderReadCursor)
             .Select(x => new { x.LastAttemptAt, x.LastSuccessAt }).SingleOrDefaultAsync(cancellationToken);
-        if (!readsOrders || cursor is null) return false;
-        if (OrderFreshnessGatePolicy.OrdersReadAfter(readStart, cursor.LastAttemptAt, cursor.LastSuccessAt)) return true;
-        if (!OrderFreshnessGatePolicy.NotificationGraceElapsed(readStart, now) || !await ScheduledJobProducer.WebhookHealthyAsync(db, tenantId, connectionId, now, cancellationToken)) return false;
+        if (cursor is null) return (true, false);
+        if (OrderFreshnessGatePolicy.OrdersReadAfter(readStart, cursor.LastAttemptAt, cursor.LastSuccessAt)) return (true, true);
+        if (!OrderFreshnessGatePolicy.NotificationGraceElapsed(readEnd, now) || !await ScheduledJobProducer.WebhookHealthyAsync(db, tenantId, connectionId, now, cancellationToken)) return (true, false);
         var notificationsPending = await db.IntegrationJobs.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId
             && (x.JobType == MarketplaceJobTypes.WebhookIngest || x.JobType == MarketplaceJobTypes.ShopifyWebhookIngest || x.JobType == MarketplaceJobTypes.HepsiburadaWebhookIngest)
             && (x.Status == JobStatus.Pending || x.Status == JobStatus.Leased || x.Status == JobStatus.RetryScheduled), cancellationToken);
-        return HourlyReconcilePolicy.OrderSyncFresh(true, readStart, cursor.LastAttemptAt, cursor.LastSuccessAt, now, webhookHealthy: true, notificationsPending);
+        return (true, HourlyReconcilePolicy.OrderSyncFresh(true, readStart, readEnd, cursor.LastAttemptAt, cursor.LastSuccessAt, now, webhookHealthy: true, notificationsPending));
     }
 }

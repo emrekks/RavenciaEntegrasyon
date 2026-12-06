@@ -67,7 +67,7 @@ internal static class FullStockReconcileNightly
         run.Phase = phase; run.PhaseChangedAt = now; run.UpdatedAt = now; run.Version++;
     }
 
-    private static async Task<JobExecutionResult?> WaitAsync(AppDbContext db, FullStockReconcileRun run, string correlationId, DateTimeOffset at, DateTimeOffset now, Guid? roundJobId, string code, string note, CancellationToken cancellationToken)
+    internal static async Task<JobExecutionResult?> WaitAsync(AppDbContext db, FullStockReconcileRun run, string correlationId, DateTimeOffset at, DateTimeOffset now, Guid? roundJobId, string code, string note, CancellationToken cancellationToken)
     {
         await FullStockReconcileRuns.QueueRoundAsync(db, run, correlationId, at, now, roundJobId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -108,7 +108,7 @@ internal static class FullStockReconcileNightly
             return await WaitAsync(db, run, correlationId, now + ReadRecheck, now, roundJobId, "FULL_STOCK_NIGHTLY_READING", $"Gecelik kontrol: pazaryeri okunuyor ({comparison.PagesRead:N0} sayfa).", cancellationToken);
         }
         if (comparison.Status == MarketplaceComparisonStatuses.Completed && comparison.Error is null)
-            return await PlanFromReadAsync(db, configuration, run, connection, comparison, now, cancellationToken);
+            return await PlanFromReadAsync(db, configuration, run, connection, comparison, now, correlationId, roundJobId, cancellationToken);
         var reason = comparison.Status switch
         {
             MarketplaceComparisonStatuses.Completed => $"Okuma güvenilir değil: {comparison.Error}",
@@ -223,10 +223,10 @@ internal static class FullStockReconcileNightly
 
     // ---- PLAN ----
 
-    private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
+    private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, string correlationId, Guid? roundJobId, CancellationToken cancellationToken)
     {
         // An hourly cycle decides by its own rules (plan of 5 Dec 2026, K2-K7); the deep run goes on below, unchanged.
-        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, cancellationToken);
+        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, correlationId, roundJobId, cancellationToken);
         var tenantId = run.TenantId;
         // The plan, its lines and SEND are one save; lines left by a run cut before DONE (an empty DIFF set) are written again.
         if (await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == tenantId && x.RunId == run.Id, cancellationToken))
