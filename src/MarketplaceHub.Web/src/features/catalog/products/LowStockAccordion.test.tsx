@@ -70,4 +70,27 @@ describe('Düşük Stok model cards are an accordion', () => {
     await settle()
     expect(document.querySelector('.rr-lowf-full')).toBeNull()
   })
+  it('each colour row shows its own picture, or the neutral no-photo mark, never the model or another colour image', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
+    root = createRoot(container)
+    const withImage = { ...card('a', 'AAA001'), primaryImageUrl: 'https://cdn.example.com/siyah.jpg' } as Product
+    const without = { ...card('b', 'AAA001'), primaryImageUrl: null } as Product
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={() => {}} /></MemoryRouter></QueryClientProvider>) })
+    act(() => head(0).click())
+    await settle()
+    const rows = [...document.querySelectorAll<HTMLElement>('.rr-lowc > .rr-lowc-h')]
+    expect(rows).toHaveLength(2)
+    const pictures = rows.map(row => row.querySelector<HTMLImageElement>('.rr-thumb img'))
+    expect(pictures.filter(Boolean)).toHaveLength(1)
+    const own = pictures.find(Boolean)!
+    expect(own.getAttribute('src')).toContain('siyah.jpg')
+    expect(own.getAttribute('alt')).toBe('')
+    expect(own.getAttribute('loading')).toBe('lazy')
+    expect(own.getAttribute('decoding')).toBe('async')
+    expect(own.getAttribute('width')).toBeTruthy()
+    expect(own.getAttribute('height')).toBeTruthy()
+    const bare = rows[pictures.indexOf(null)]
+    expect(bare.querySelector('.rr-thumb .rr-thumb-none')).not.toBeNull()
+  })
 })
