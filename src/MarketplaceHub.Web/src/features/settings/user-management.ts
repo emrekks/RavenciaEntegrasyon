@@ -47,7 +47,7 @@ export const userRoleLabels: Record<UserRole, string> = {
 
 export const userRoleHints: Record<UserRole, string> = {
   OWNER: 'Her şey, kullanıcı ve sahip yönetimi dahil.',
-  ADMINISTRATOR: 'Her şey; sahip hesaplarını değiştiremez, sahip atayamaz.',
+  ADMINISTRATOR: 'Her şey; sahip ve diğer yönetici hesaplarını değiştiremez, sahip atayamaz.',
   OPERATIONS: 'Sipariş, ürün, kargo ve pazaryeri işleri.',
   ACCOUNTING: 'Faturalar ve finans; sipariş etiketleri.',
   READONLY: 'Yalnız görüntüleme.'
@@ -68,6 +68,8 @@ export function assignableRoles(actorRole: string): UserRole[] {
 export function userLockReason(user: ManagedUser, actorRole: string): string | null {
   if (user.self) return 'Kendi hesabınızı Güvenlik ve Oturumlar bölümünden yönetin.'
   if (user.role === 'OWNER' && actorRole.toUpperCase() !== 'OWNER') return 'Hesap sahibini yalnız bir hesap sahibi değiştirebilir.'
+  // IND-003: an administrator's role, state, password, second factor and sessions are the owner's to change.
+  if (user.role === 'ADMINISTRATOR' && actorRole.toUpperCase() !== 'OWNER') return 'Bir yöneticinin hesabını yalnız hesap sahibi değiştirebilir.'
   return null
 }
 
