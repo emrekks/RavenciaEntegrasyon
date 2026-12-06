@@ -36,10 +36,11 @@ public sealed class ProductMediaArchiveTests
         Assert.DoesNotContain("*", ProductMediaArchivePolicy.Accept, StringComparison.Ordinal);
     }
 
+
     [Theory]
-    [InlineData(403, ProductMediaArchivePolicy.SourceNotFound)]
     [InlineData(404, ProductMediaArchivePolicy.SourceNotFound)]
     [InlineData(410, ProductMediaArchivePolicy.SourceNotFound)]
+    [InlineData(403, ProductMediaArchivePolicy.SourceForbidden)]
     [InlineData(429, ProductMediaArchivePolicy.RateLimited)]
     [InlineData(500, ProductMediaArchivePolicy.SourceError)]
     [InlineData(503, ProductMediaArchivePolicy.SourceError)]
@@ -57,8 +58,11 @@ public sealed class ProductMediaArchiveTests
         Assert.Equal(ProductMediaArchivePolicy.TooLarge, ProductMediaArchivePolicy.FailureReason(ImageFetch.Failed(ImageFetchStatus.TooLarge, 200)));
         Assert.Equal(ProductMediaArchivePolicy.InvalidAddress, ProductMediaArchivePolicy.FailureReason(ImageFetch.Failed(ImageFetchStatus.InvalidAddress)));
         Assert.Equal(ProductMediaArchivePolicy.TooManyRedirects, ProductMediaArchivePolicy.FailureReason(ImageFetch.Failed(ImageFetchStatus.TooManyRedirects)));
-        Assert.Equal(ProductMediaArchivePolicy.RefusedAddress, ProductMediaArchivePolicy.ReasonFor(new HttpRequestException("x", new HttpRequestException("cdn.example.com genel internette olmayan bir adrese çözülüyor."))));
+        // The refusal is recognised by its type (wrapped as the HTTP stack wraps a connect failure), not by its text.
+        Assert.Equal(ProductMediaArchivePolicy.RefusedAddress, ProductMediaArchivePolicy.ReasonFor(new HttpRequestException("x", new PublicNetworkRefusedException("cdn.example.com"))));
+        Assert.Equal(ProductMediaArchivePolicy.Network, ProductMediaArchivePolicy.ReasonFor(new HttpRequestException("genel internette olmayan, but only a message")));
         Assert.Equal(ProductMediaArchivePolicy.Network, ProductMediaArchivePolicy.ReasonFor(new TaskCanceledException("timeout")));
+        Assert.Equal(ProductMediaArchivePolicy.UnexpectedAnswer, ProductMediaArchivePolicy.ReasonFor(new UriFormatException("bad Location")));
     }
 
     [Fact]
@@ -67,24 +71,39 @@ public sealed class ProductMediaArchiveTests
         TimeSpan[] expected = [TimeSpan.FromMinutes(15), TimeSpan.FromHours(1), TimeSpan.FromHours(4), TimeSpan.FromHours(12), TimeSpan.FromHours(24), TimeSpan.FromHours(24)];
         for (var previous = 0; previous < expected.Length; previous++)
         {
-            var failure = ProductMediaArchivePolicy.OnFailure(previous, ProductMediaArchivePolicy.SourceError, Now);
+            var failure = ProductMediaArchivePolicy.OnFailure(previous, previous == 0 ? null : ProductMediaArchivePolicy.SourceError, ProductMediaArchivePolicy.SourceError, Now);
             Assert.Equal(FileAssetArchiveStatus.Failed, failure.Status);
             Assert.Equal(previous + 1, failure.AttemptCount);
             Assert.Equal(Now + expected[previous], failure.NextAttemptAt);
         }
         // Forty failures later it is still tried once a day.
-        Assert.Equal(Now + TimeSpan.FromHours(24), ProductMediaArchivePolicy.OnFailure(40, ProductMediaArchivePolicy.Network, Now).NextAttemptAt);
+        Assert.Equal(Now + TimeSpan.FromHours(24), ProductMediaArchivePolicy.OnFailure(40, ProductMediaArchivePolicy.Network, ProductMediaArchivePolicy.Network, Now).NextAttemptAt);
+        // Another reason starts the count again.
+        Assert.Equal(1, ProductMediaArchivePolicy.OnFailure(7, ProductMediaArchivePolicy.Network, ProductMediaArchivePolicy.SourceError, Now).AttemptCount);
     }
 
     [Fact]
-    public void NotFound_ThreeTimes_IsSourceGone()
+    public void NotFound_ThreeTimesInARow_IsSourceGone_AskedAgainWeekly()
     {
-        var first = ProductMediaArchivePolicy.OnFailure(0, ProductMediaArchivePolicy.SourceNotFound, Now);
+        var first = ProductMediaArchivePolicy.OnFailure(0, null, ProductMediaArchivePolicy.SourceNotFound, Now);
         Assert.Equal((FileAssetArchiveStatus.Failed, Now + TimeSpan.FromHours(1)), (first.Status, first.NextAttemptAt));
-        var second = ProductMediaArchivePolicy.OnFailure(1, ProductMediaArchivePolicy.SourceNotFound, Now);
+        var second = ProductMediaArchivePolicy.OnFailure(1, ProductMediaArchivePolicy.SourceNotFound, ProductMediaArchivePolicy.SourceNotFound, Now);
         Assert.Equal((FileAssetArchiveStatus.Failed, Now + TimeSpan.FromHours(6)), (second.Status, second.NextAttemptAt));
-        var third = ProductMediaArchivePolicy.OnFailure(2, ProductMediaArchivePolicy.SourceNotFound, Now);
-        Assert.Equal((FileAssetArchiveStatus.SourceGone, (DateTimeOffset?)null, 3), (third.Status, third.NextAttemptAt, third.AttemptCount));
+        var third = ProductMediaArchivePolicy.OnFailure(2, ProductMediaArchivePolicy.SourceNotFound, ProductMediaArchivePolicy.SourceNotFound, Now);
+        Assert.Equal((FileAssetArchiveStatus.SourceGone, (DateTimeOffset?)(Now + TimeSpan.FromDays(7)), 3), (third.Status, third.NextAttemptAt, third.AttemptCount));
+        // Not in a row: a network failure in between starts the count again.
+        var interrupted = ProductMediaArchivePolicy.OnFailure(1, ProductMediaArchivePolicy.Network, ProductMediaArchivePolicy.SourceNotFound, Now);
+        Assert.Equal((FileAssetArchiveStatus.Failed, 1), (interrupted.Status, interrupted.AttemptCount));
+    }
+
+    [Fact]
+    public void Forbidden_NeverMakesAPictureGone()
+    {
+        var failure = ProductMediaArchivePolicy.OnFailure(0, null, ProductMediaArchivePolicy.SourceForbidden, Now);
+        for (var attempt = 1; attempt < 30; attempt++)
+            failure = ProductMediaArchivePolicy.OnFailure(failure.AttemptCount, failure.Reason, ProductMediaArchivePolicy.SourceForbidden, Now);
+        Assert.Equal((FileAssetArchiveStatus.Failed, ProductMediaArchivePolicy.SourceForbidden, (DateTimeOffset?)(Now + TimeSpan.FromHours(24))), (failure.Status, failure.Reason, failure.NextAttemptAt));
+        Assert.False(ProductMediaArchivePolicy.IsTransient(ProductMediaArchivePolicy.SourceForbidden));
     }
 
     [Theory]
@@ -92,25 +111,28 @@ public sealed class ProductMediaArchiveTests
     [InlineData(ProductMediaArchivePolicy.RefusedAddress)]
     public void AnAddressThatCanNeverBeRead_StaysFailed_WithoutRetry(string reason)
     {
-        var failure = ProductMediaArchivePolicy.OnFailure(0, reason, Now);
+        var failure = ProductMediaArchivePolicy.OnFailure(0, null, reason, Now);
         Assert.Equal((FileAssetArchiveStatus.Failed, reason, (DateTimeOffset?)null), (failure.Status, failure.Reason, failure.NextAttemptAt));
     }
 
     [Fact]
     public void AnArchivedOriginal_IsNeverOverwrittenWithOtherBytes()
     {
-        var head = new FileAssetArchive { Status = FileAssetArchiveStatus.Archived, SourceUrl = "https://cdn.example.com/a.jpg", Sha256 = "aa" };
+        var head = new FileAssetArchive { Status = FileAssetArchiveStatus.Archived, SourceUrl = "https://cdn.example.com/a.jpg", Sha256 = "aa", SourceETag = "\"e1\"" };
         Assert.Equal(ProductMediaArchivePolicy.StoreDecision.NewOriginal, ProductMediaArchivePolicy.Decide(null, "aa"));
         Assert.Equal(ProductMediaArchivePolicy.StoreDecision.NewOriginal, ProductMediaArchivePolicy.Decide(new FileAssetArchive { Status = FileAssetArchiveStatus.Failed, SourceUrl = "x" }, "aa"));
         Assert.Equal(ProductMediaArchivePolicy.StoreDecision.SameBytes, ProductMediaArchivePolicy.Decide(head, "AA"));
         Assert.Equal(ProductMediaArchivePolicy.StoreDecision.NewVersion, ProductMediaArchivePolicy.Decide(head, "bb"));
+        Assert.Equal(ProductMediaArchivePolicy.StoreDecision.NewVersion, ProductMediaArchivePolicy.Decide(head, "bb", "\"e2\""));
+        // Other bytes under the very ETag version 1 was read with: an edge re-encode, never a new version.
+        Assert.Equal(ProductMediaArchivePolicy.StoreDecision.SameOriginDifferentBytes, ProductMediaArchivePolicy.Decide(head, "bb", "\"e1\""));
         head.Status = FileAssetArchiveStatus.Damaged;
         Assert.Equal(ProductMediaArchivePolicy.StoreDecision.RepairDamaged, ProductMediaArchivePolicy.Decide(head, "aa"));
         Assert.Equal(ProductMediaArchivePolicy.StoreDecision.NewVersion, ProductMediaArchivePolicy.Decide(head, "bb"));
     }
 
     [Fact]
-    public void WhatIsDue_NoRecord_ADueRetry_ADamagedCopy()
+    public void WhatIsDue_NoRecord_ADueRetry_ADamagedCopy_TheWeeklyRecheck()
     {
         Assert.True(ProductMediaArchivePolicy.IsDue(null, Now));
         Assert.True(ProductMediaArchivePolicy.IsDue(new FileAssetArchive { Status = FileAssetArchiveStatus.Failed, SourceUrl = "x", NextAttemptAt = Now }, Now));
@@ -118,8 +140,10 @@ public sealed class ProductMediaArchiveTests
         Assert.False(ProductMediaArchivePolicy.IsDue(new FileAssetArchive { Status = FileAssetArchiveStatus.Failed, SourceUrl = "x", NextAttemptAt = null }, Now));
         Assert.True(ProductMediaArchivePolicy.IsDue(new FileAssetArchive { Status = FileAssetArchiveStatus.Damaged, SourceUrl = "x", NextAttemptAt = Now.AddMinutes(-1) }, Now));
         Assert.False(ProductMediaArchivePolicy.IsDue(new FileAssetArchive { Status = FileAssetArchiveStatus.Archived, SourceUrl = "x" }, Now));
-        Assert.False(ProductMediaArchivePolicy.IsDue(new FileAssetArchive { Status = FileAssetArchiveStatus.SourceGone, SourceUrl = "x" }, Now));
+        Assert.False(ProductMediaArchivePolicy.IsDue(new FileAssetArchive { Status = FileAssetArchiveStatus.SourceGone, SourceUrl = "x", NextAttemptAt = Now.AddDays(1) }, Now));
+        Assert.True(ProductMediaArchivePolicy.IsDue(new FileAssetArchive { Status = FileAssetArchiveStatus.SourceGone, SourceUrl = "x", NextAttemptAt = Now }, Now));
     }
+
 
     [Fact]
     public void PixelSizes_AreReadFromTheHeader()
@@ -258,6 +282,164 @@ public sealed class ProductMediaArchiveTests
         Assert.True(on.Enabled);
         // Never faster than four reads a second, whatever the setting says.
         Assert.Equal(TimeSpan.FromMilliseconds(250), on.Pace);
+    }
+
+    [Fact]
+    public async Task TheRead_RefusesABodyOverTheCap_WithoutContentLength_AndABrokenLocation()
+    {
+        // A chunked answer (no Content-Length) is cut off at the cap while it is read.
+        var big = new byte[64 * 1024];
+        Jpeg(4, 4).CopyTo(big, 0);
+        using var chunked = new HttpClient(new Answers(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new UnknownLengthStream(big)) }));
+        var tooLarge = await PublicNetwork.FetchImageAsync(chunked, new Uri("https://cdn.example.com/a.jpg"), 1024, ProductMediaArchivePolicy.Accept, null, null, CancellationToken.None);
+        Assert.Equal(ImageFetchStatus.TooLarge, tooLarge.Status);
+        // A relative Location that does not make an address is a broken answer, not an exception.
+        using var broken = new HttpClient(new Answers(_ =>
+        {
+            var answer = new HttpResponseMessage(HttpStatusCode.Found);
+            answer.Headers.TryAddWithoutValidation("Location", "//");
+            return answer;
+        }));
+        var result = await PublicNetwork.FetchImageAsync(broken, new Uri("https://cdn.example.com/a.jpg"), 1024, ProductMediaArchivePolicy.Accept, null, null, CancellationToken.None);
+        Assert.NotEqual(ImageFetchStatus.Ok, result.Status);
+    }
+
+    [Fact]
+    public void AnAddressOnAPrivateNetwork_IsRefusedByTheHandler_WithItsOwnException()
+    {
+        // The handler refuses at connect time; what it throws is recognised by type wherever the HTTP stack wraps it.
+        var refused = new PublicNetworkRefusedException("internal.example");
+        Assert.True(PublicNetwork.IsRefusedAddress(new HttpRequestException("wrapped", refused)));
+        Assert.Contains("genel internette olmayan", refused.Message, StringComparison.Ordinal);
+        Assert.False(PublicNetwork.IsPublic(IPAddress.Parse("10.0.0.5")));
+        Assert.False(PublicNetwork.IsPublic(IPAddress.Parse("169.254.169.254")));
+    }
+
+    [Fact]
+    public async Task AStorageFaultDuringAWrite_LeavesNoTemporaryFile()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "media-archive-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ProductMediaArchiveStore(root);
+            var tenant = Guid.NewGuid();
+            var bytes = Jpeg(10, 10);
+            var path = ProductMediaArchiveStore.RelativePath(tenant, Guid.NewGuid(), ProductMediaArchiveStore.Sha256Of(bytes), "image/jpeg");
+            // A directory where the file should go: the move fails.
+            Directory.CreateDirectory(Path.Combine(root, path));
+            var fault = await Assert.ThrowsAnyAsync<Exception>(() => store.WriteAsync(tenant, path, bytes, CancellationToken.None));
+            // What the archive run treats as a storage fault (IOException on Linux, access denied on Windows).
+            Assert.True(fault is IOException or UnauthorizedAccessException, fault.GetType().Name);
+            Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(Path.Combine(root, path))!, "*.tmp"));
+            Assert.True(store.AvailableBytes() > 0);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task TheStore_SweepsLeftovers_AndReadsABackupCopyOnlyWhenItMatches()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "media-archive-" + Guid.NewGuid().ToString("N"));
+        var backup = Path.Combine(Path.GetTempPath(), "media-backup-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ProductMediaArchiveStore(root, backup);
+            var tenant = Guid.NewGuid();
+            var bytes = Jpeg(10, 10);
+            var sha = ProductMediaArchiveStore.Sha256Of(bytes);
+            var recorded = ProductMediaArchiveStore.RelativePath(tenant, Guid.NewGuid(), sha, "image/jpeg");
+            var unrecorded = ProductMediaArchiveStore.RelativePath(tenant, Guid.NewGuid(), sha, "image/jpeg");
+            await store.WriteAsync(tenant, recorded, bytes, CancellationToken.None);
+            await store.WriteAsync(tenant, unrecorded, bytes, CancellationToken.None);
+            var temporary = Path.Combine(root, recorded) + ".0123.tmp";
+            await File.WriteAllBytesAsync(temporary, [1, 2]);
+            var later = DateTimeOffset.UtcNow.AddHours(2);
+            // Young files are left alone (a run may be between the write and the record).
+            Assert.Equal(0, store.SweepLeftovers(tenant, new HashSet<string> { recorded }, TimeSpan.FromHours(1), DateTimeOffset.UtcNow));
+            Assert.Equal(2, store.SweepLeftovers(tenant, new HashSet<string> { recorded }, TimeSpan.FromHours(1), later));
+            Assert.True(File.Exists(Path.Combine(root, recorded)));
+            Assert.False(File.Exists(Path.Combine(root, unrecorded)));
+            Assert.False(File.Exists(temporary));
+
+            Assert.Null(await store.TryReadBackupCopyAsync(tenant, recorded, bytes.Length, sha, CancellationToken.None));
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(backup, "media-archive", recorded))!);
+            await File.WriteAllBytesAsync(Path.Combine(backup, "media-archive", recorded), bytes);
+            Assert.Equal(bytes, await store.TryReadBackupCopyAsync(tenant, recorded, bytes.Length, sha, CancellationToken.None));
+            await File.WriteAllBytesAsync(Path.Combine(backup, "media-archive", recorded), Jpeg(10, 10, seed: 9));
+            Assert.Null(await store.TryReadBackupCopyAsync(tenant, recorded, bytes.Length, sha, CancellationToken.None));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+            if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void TheOffSiteCopy_ReadsOnlySafeManifestLines_NamesObjectsBothWays_AndKnowsAWholeEncryption()
+    {
+        var sha = new string('a', 64);
+        var tenant = new string('1', 32);
+        var asset = new string('2', 32);
+        var good = $"{sha}  440936  {tenant}/media-archive/{asset}-{sha}.jpg";
+        var entries = MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.ParseManifest(
+            [good, $"{sha}  1  ../../etc/passwd", $"{sha}  1  {tenant}/media-archive/{asset}-{new string('b', 64)}.jpg", "", "garbage"]);
+        var entry = Assert.Single(entries);
+        Assert.Equal((sha, 440936L, $"{tenant}/media-archive/{asset}-{sha}.jpg"), (entry.Sha256, entry.Size, entry.Path));
+        var name = MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.ObjectName(entry.Path);
+        Assert.Equal($"media-archive__{tenant}__{asset}-{sha}.jpg.age", name);
+        Assert.True(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.TryParseObjectName(name, out var path));
+        Assert.Equal(entry.Path, path);
+        Assert.False(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.TryParseObjectName("20261206T085900Z.tar.age", out _));
+        Assert.False(MarketplaceApplicationNames.IsSetCopy(name));
+        // Sizes measured with the real age binary (6 Dec 2026): 440,936 plain bytes became 441,232.
+        Assert.True(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.IsWholeEncryption(441_232, 440_936));
+        Assert.True(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.IsWholeEncryption(200, 0));
+        Assert.False(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.IsWholeEncryption(65_536, 440_936));
+        Assert.False(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.IsWholeEncryption(440_936, 440_936));
+    }
+
+    [Fact]
+    public void OnlyTheOriginal_IsArchived_WhenTheETagIsTheObjectsMd5()
+    {
+        var original = Jpeg(1200, 1800, 1);
+        var md5 = Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(original));
+        // The CDN's two answers for one address (6 Dec 2026): the object itself (MD5 = ETag), and an edge copy under the same ETag.
+        Assert.True(ProductMediaArchivePolicy.IsOriginal($"W/\"{md5}\"", original));
+        Assert.True(ProductMediaArchivePolicy.IsOriginal($"\"{md5.ToUpperInvariant()}\"", original));
+        Assert.False(ProductMediaArchivePolicy.IsOriginal($"\"{md5}\"", Jpeg(1200, 1800, 2)));
+        // Another host's ETag (not an MD5, or none) cannot be checked: the answer is taken as it is.
+        Assert.True(ProductMediaArchivePolicy.IsOriginal("\"abc-12\"", original));
+        Assert.True(ProductMediaArchivePolicy.IsOriginal(null, original));
+        Assert.True(ProductMediaArchivePolicy.IsTransient(ProductMediaArchivePolicy.EdgeVariant));
+    }
+
+    [Fact]
+    public void TheOffSiteTombstones_KeepTheirFirstTime_AndAllowDeletionOnlyAfterEverySetThatCouldListThemIsGone()
+    {
+        var first = new DateTimeOffset(2026, 12, 6, 8, 59, 0, TimeSpan.Zero);
+        var tombstones = MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.Tombstones(null, ["a", "b", "c"], new HashSet<string> { "a" }, first);
+        Assert.Equal(new Dictionary<string, DateTimeOffset> { ["b"] = first, ["c"] = first }, tombstones);
+        // Half a day later "c" is listed again (its tombstone goes), "b" keeps the time it was first missing.
+        var later = MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.Tombstones(tombstones, ["a", "b", "c"], new HashSet<string> { "a", "c" }, first.AddHours(12));
+        Assert.Equal(new Dictionary<string, DateTimeOffset> { ["b"] = first }, later);
+        Assert.Empty(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.Deletable(later, first));
+        Assert.Empty(MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.Deletable(later, null));
+        Assert.Equal(["b"], MarketplaceHub.Infrastructure.Backups.OffsiteMediaArchive.Deletable(later, first.AddMinutes(1)));
+    }
+
+    private static class MarketplaceApplicationNames
+    {
+        public static bool IsSetCopy(string name) => MarketplaceHub.Application.OffsiteBackupRules.TryParseObjectName(name, out _, out _);
+    }
+
+    private sealed class UnknownLengthStream(byte[] content) : MemoryStream(content)
+    {
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
     }
 
     private sealed class Answers(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler

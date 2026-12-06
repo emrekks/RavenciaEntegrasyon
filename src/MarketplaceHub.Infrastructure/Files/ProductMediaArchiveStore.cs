@@ -8,10 +8,64 @@ namespace MarketplaceHub.Infrastructure.Files;
 // and the first file is never overwritten with other bytes. The one case a file is replaced is a damaged copy (its bytes no
 // longer match the hash in its name) being restored with the same bytes. No dedupe across assets: an asset's files go with
 // it, and identical pictures under two addresses are rare (Trendyol gives each picture its own address).
-public sealed class ProductMediaArchiveStore(string root)
+public sealed class ProductMediaArchiveStore(string root, string? backupRoot = null)
 {
     public const string Folder = "media-archive";
     private readonly string _root = Path.GetFullPath(root);
+    // The backup store backup.sh keeps beside its sets (<backup root>/media-archive/<same relative path>), mounted read-only
+    // in the worker: a damaged copy here can be restored from it without asking the source.
+    private readonly string? _backupStore = string.IsNullOrWhiteSpace(backupRoot) ? null : Path.Combine(Path.GetFullPath(backupRoot), Folder);
+
+    // Free space on the disk that holds the store; null when it cannot be read.
+    public long? AvailableBytes()
+    {
+        try
+        {
+            Directory.CreateDirectory(_root);
+            return new DriveInfo(_root).AvailableFreeSpace;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    // The backup store's copy of a file when it exists and holds exactly these bytes (size and hash); null otherwise.
+    public async Task<byte[]?> TryReadBackupCopyAsync(Guid tenantId, string relativePath, long sizeBytes, string sha256, CancellationToken cancellationToken)
+    {
+        if (_backupStore is null) return null;
+        Resolve(tenantId, relativePath);
+        var path = Path.GetFullPath(Path.Combine(_backupStore, relativePath));
+        if (!path.StartsWith(_backupStore + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length != sizeBytes) return null;
+            var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
+            return string.Equals(Sha256Of(bytes), sha256, StringComparison.OrdinalIgnoreCase) ? bytes : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    // Leftovers in the tenant's archive folder older than minimumAge: temporary files of a write that died, and files no
+    // record points at (written, but the record was never saved). Returns how many were removed.
+    public int SweepLeftovers(Guid tenantId, ISet<string> recordedPaths, TimeSpan minimumAge, DateTimeOffset now)
+    {
+        var folder = Path.Combine(_root, tenantId.ToString("N"), Folder);
+        if (!Directory.Exists(folder)) return 0;
+        var removed = 0;
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            var info = new FileInfo(file);
+            if (now.UtcDateTime - info.LastWriteTimeUtc < minimumAge) continue;
+            var relative = $"{tenantId:N}/{Folder}/{info.Name}";
+            if (!info.Name.EndsWith(".tmp", StringComparison.Ordinal) && recordedPaths.Contains(relative)) continue;
+            try
+            {
+                info.Delete();
+                removed++;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        return removed;
+    }
 
     public enum Check { Ok, Missing, SizeMismatch, HashMismatch }
 
@@ -55,6 +109,9 @@ public sealed class ProductMediaArchiveStore(string root)
         {
             if (File.Exists(temporary)) File.Delete(temporary);
         }
+        // Read back: the record says "verified" only for a file that is on the disk with these bytes.
+        var check = await CheckAsync(tenantId, relativePath, bytes.LongLength, sha, cancellationToken);
+        if (check != Check.Ok) throw new IOException($"The archive file {relativePath} did not read back ({check}).");
     }
 
     // Reads the file back: present, of the recorded size and with the recorded hash.

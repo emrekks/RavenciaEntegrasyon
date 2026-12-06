@@ -6,9 +6,11 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     // The picture archive, phase 1 (6 Dec 2026): additive only. One new, empty table (ops.file_asset_archives) with its
-    // indexes; no existing table or row is touched and nothing is backfilled here. The worker fills it at its own pace once
-    // ProductMediaArchive:Enabled is on (ProductMediaArchiveService). No foreign key to ops.file_assets on purpose: an archive
-    // record must never keep a picture row alive (FileAssetReferences); records of a removed picture go in the verification.
+    // indexes, and one index on ops.file_assets (TenantId, Classification, Status) for the archive's per-tenant reads (3,151
+    // rows on live: built in well under a second). No existing row is changed and nothing is backfilled here. The worker fills
+    // the table at its own pace once ProductMediaArchive:Enabled is on (ProductMediaArchiveService). No foreign key to
+    // ops.file_assets on purpose: an archive record must never keep a picture row alive (FileAssetReferences); records of a
+    // removed picture go in the verification and in the API's hourly leftover sweep.
     /// <inheritdoc />
     public partial class ProductMediaArchive : Migration
     {
@@ -60,6 +62,12 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_file_assets_TenantId_Classification_Status",
+                schema: "ops",
+                table: "file_assets",
+                columns: new[] { "TenantId", "Classification", "Status" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_file_asset_archives_TenantId_AssetRef_Version",
                 schema: "ops",
                 table: "file_asset_archives",
@@ -91,6 +99,11 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
             migrationBuilder.DropTable(
                 name: "file_asset_archives",
                 schema: "ops");
+
+            migrationBuilder.DropIndex(
+                name: "IX_file_assets_TenantId_Classification_Status",
+                schema: "ops",
+                table: "file_assets");
         }
     }
 }

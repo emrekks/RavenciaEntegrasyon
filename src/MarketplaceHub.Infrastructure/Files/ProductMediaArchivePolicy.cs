@@ -8,17 +8,27 @@ namespace MarketplaceHub.Infrastructure.Files;
 public static class ProductMediaArchivePolicy
 {
     // The original, not a conversion: Trendyol's CDN answers WebP (a re-encoded, ~10x smaller copy) to an Accept that
-    // allows it and the stored JPEG to this one (checked 6 Dec 2026: same ETag, JPEG 440,936 bytes vs WebP 44,596 bytes).
+    // allows it and a JPEG to this one (checked 6 Dec 2026: same ETag, WebP 44,596 bytes; the JPEG answer is the original
+    // only when its MD5 is the ETag, see IsOriginal).
     public const string Accept = "image/jpeg,image/png";
-    // Far above any marketplace picture (Trendyol's originals are ~0.3-0.5 MB); a bigger answer is not a product picture.
+    // Far above any marketplace picture (40 Trendyol originals sampled 6 Dec 2026: 73 KB to 2.1 MB, 515 KB on average); a bigger answer is not a product picture.
     public const long MaxBytes = 20L * 1024 * 1024;
-    // "Not found" this many times, spaced by the backoff, and a never-archived picture counts as gone at the source.
+    // One picture's read (headers and body) may take this long; a source that trickles its body is a network fault.
+    public static readonly TimeSpan PictureTimeout = TimeSpan.FromSeconds(60);
+    // "Not found" (404/410) this many times in a row, spaced by the backoff, and a never-archived picture counts as gone.
     public const int SourceGoneAfterAttempts = 3;
+    // A picture gone at its source is still asked once a week: if the address answers again, it is archived after all.
+    public static readonly TimeSpan SourceGoneRecheck = TimeSpan.FromDays(7);
     // Transient failures (429, 5xx, network) in a row that stop a run: the source is struggling, the next run goes on.
     public const int ConsecutiveTransientStop = 3;
+    // 403 answers in a row that stop a run without recording them: the CDN or a firewall is refusing us, not the pictures.
+    public const int ConsecutiveForbiddenStop = 5;
 
     // Failure reasons (FileAssetArchive.FailureReason).
     public const string SourceNotFound = "SOURCE_NOT_FOUND";
+    // 403: Trendyol's CDN gives it for an object that does not exist (S3 AccessDenied), but a firewall blocking our address
+    // or a hotlink-protected host gives it as well, so it is never taken as "gone" by itself.
+    public const string SourceForbidden = "SOURCE_FORBIDDEN";
     public const string RateLimited = "RATE_LIMITED";
     public const string SourceError = "SOURCE_ERROR";
     public const string Network = "NETWORK";
@@ -47,10 +57,10 @@ public static class ProductMediaArchivePolicy
         ImageFetchStatus.TooLarge => TooLarge,
         ImageFetchStatus.InvalidAddress => InvalidAddress,
         ImageFetchStatus.TooManyRedirects => TooManyRedirects,
-        // Trendyol's CDN answers 403 (S3 AccessDenied) for an object that does not exist, not 404 (checked 6 Dec 2026).
         _ => fetch.HttpStatus switch
         {
-            403 or 404 or 410 => SourceNotFound,
+            404 or 410 => SourceNotFound,
+            403 => SourceForbidden,
             429 => RateLimited,
             >= 500 => SourceError,
             408 => Network,
@@ -58,27 +68,50 @@ public static class ProductMediaArchivePolicy
         }
     };
 
-    // A request that threw: an address on a non-public network is refused for good; anything else (DNS, connect, timeout,
-    // a dropped connection) is the network.
-    public static string ReasonFor(Exception exception) => PublicNetwork.IsRefusedAddress(exception) ? RefusedAddress : Network;
+    // A request that threw: an address on a non-public network is refused for good; a connection, DNS, timeout or stream
+    // fault is the network; anything else is an unexpected answer (recorded and retried, never a crashed job).
+    public static string ReasonFor(Exception exception) => exception switch
+    {
+        _ when PublicNetwork.IsRefusedAddress(exception) => RefusedAddress,
+        HttpRequestException or IOException or System.Net.Sockets.SocketException or OperationCanceledException or TimeoutException => Network,
+        _ => UnexpectedAnswer
+    };
 
-    public static bool IsTransient(string reason) => reason is RateLimited or SourceError or Network;
+    // The CDN's edge sometimes answers with a transformed copy of the picture (measured 6 Dec 2026 on cdn.dsmcdn.com: the
+    // same address gave 440,936 bytes one hour and 1,092,870 the next, both under ETag 6abe3f11...; only the larger one's MD5
+    // is the ETag). Trendyol's objects sit in S3, whose ETag is the MD5 of the object as uploaded, so when the ETag is a
+    // plain 32-hex MD5 a body is the original only if its MD5 is that ETag. Any other body is not archived (EDGE_VARIANT,
+    // tried again later); a source whose ETag is not such an MD5 (another host) is taken as it answers.
+    public const string EdgeVariant = "EDGE_VARIANT";
+
+    public static bool IsOriginal(string? etag, ReadOnlySpan<byte> bytes)
+    {
+        if (etag is null) return true;
+        var opaque = etag.Trim();
+        if (opaque.StartsWith("W/", StringComparison.Ordinal)) opaque = opaque[2..];
+        opaque = opaque.Trim('"');
+        if (opaque.Length != 32 || !opaque.All(Uri.IsHexDigit)) return true;
+        return string.Equals(Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(bytes)), opaque, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsTransient(string reason) => reason is RateLimited or SourceError or Network or EdgeVariant;
 
     // An address that can never be read: no retry until the asset's address changes (a new asset).
     public static bool IsTerminal(string reason) => reason is InvalidAddress or RefusedAddress;
 
     public sealed record Failure(string Status, string Reason, int AttemptCount, DateTimeOffset? NextAttemptAt);
 
-    // A failed read of a picture that has no archived copy yet. Transient and doubtful answers are tried again after 15 min,
-    // 1 h, 4 h, 12 h and then once a day, never given up silently: the record stays FAILED with its reason and count until
-    // a read works. "Not found" goes to SOURCE_GONE after SourceGoneAfterAttempts answers (1 h and 6 h apart).
-    public static Failure OnFailure(int previousAttempts, string reason, DateTimeOffset now)
+    // A failed read of a picture that has no archived copy yet. AttemptCount counts the failures in a row with the same
+    // reason (another reason starts again at 1). Transient and doubtful answers, 403 included, are tried again after 15 min,
+    // 1 h, 4 h, 12 h and then once a day, never given up silently. Only "not found" (404/410) three times in a row (1 h and
+    // 6 h apart) is SOURCE_GONE, and that is asked again once a week.
+    public static Failure OnFailure(int previousAttempts, string? previousReason, string reason, DateTimeOffset now)
     {
-        var attempts = previousAttempts + 1;
+        var attempts = previousReason == reason ? previousAttempts + 1 : 1;
         if (IsTerminal(reason)) return new(FileAssetArchiveStatus.Failed, reason, attempts, null);
         if (reason == SourceNotFound)
             return attempts >= SourceGoneAfterAttempts
-                ? new(FileAssetArchiveStatus.SourceGone, reason, attempts, null)
+                ? new(FileAssetArchiveStatus.SourceGone, reason, attempts, now + SourceGoneRecheck)
                 : new(FileAssetArchiveStatus.Failed, reason, attempts, now + NotFoundBackoff[Math.Min(attempts, NotFoundBackoff.Length) - 1]);
         return new(FileAssetArchiveStatus.Failed, reason, attempts, now + RetryDelay(attempts));
     }
@@ -94,21 +127,28 @@ public static class ProductMediaArchivePolicy
         // Our copy was damaged and the source still serves the same bytes: the file is written again.
         RepairDamaged,
         // The source serves other bytes than version 1: they are kept as a new version, version 1 stays as it is.
-        NewVersion
+        NewVersion,
+        // Other bytes under the same ETag version 1 was read with: the origin object did not change, an edge re-encoded it
+        // (checked 6 Dec 2026: repeated reads of the same address gave the same SHA-256, so this should not happen). Nothing
+        // is stored; it is logged and counted, so versions cannot pile up from edge noise.
+        SameOriginDifferentBytes
     }
 
     // Never overwrite: version 1 keeps the first original it archived. Bytes that differ are a later version and the change
     // is flagged (SourceChangedAt); which one a marketplace gets is not decided here (phase 1 changes nothing outside).
-    public static StoreDecision Decide(FileAssetArchive? head, string sha256)
+    public static StoreDecision Decide(FileAssetArchive? head, string sha256, string? etag = null)
     {
         if (head?.Sha256 is not { } archived) return StoreDecision.NewOriginal;
         if (string.Equals(archived, sha256, StringComparison.OrdinalIgnoreCase))
             return head.Status == FileAssetArchiveStatus.Damaged ? StoreDecision.RepairDamaged : StoreDecision.SameBytes;
+        if (etag is { Length: > 0 } && string.Equals(head.SourceETag, etag, StringComparison.Ordinal)) return StoreDecision.SameOriginDifferentBytes;
         return StoreDecision.NewVersion;
     }
 
-    // Due for the archive pass: no record, a failed read whose retry time came, or a damaged copy waiting for repair.
+    // Due for the archive pass: no record, a failed read whose retry time came, a damaged copy waiting for repair, or a
+    // picture gone at its source whose weekly re-check came.
     public static bool IsDue(FileAssetArchive? head, DateTimeOffset now) =>
         head is null
-        || head.Status is FileAssetArchiveStatus.Failed or FileAssetArchiveStatus.Damaged && head.NextAttemptAt is { } next && next <= now;
+        || head.Status is FileAssetArchiveStatus.Failed or FileAssetArchiveStatus.Damaged or FileAssetArchiveStatus.SourceGone
+            && head.NextAttemptAt is { } next && next <= now;
 }

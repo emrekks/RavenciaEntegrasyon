@@ -244,7 +244,7 @@ public static class DependencyInjection
         // The picture archive (ProductMediaArchiveService): its files beside the tenant's other private files, read through the
         // public-only client with one connection per host, no redirects followed by the handler and no decompression (the
         // bytes are kept exactly as served).
-        services.AddSingleton(new ProductMediaArchiveStore(filesRoot));
+        services.AddSingleton(new ProductMediaArchiveStore(filesRoot, configuration["OffsiteBackup:BackupRoot"] ?? "/var/lib/marketplacehub/backups"));
         services.AddSingleton(ProductMediaArchiveOptions.From(configuration));
         services.AddHttpClient(HttpProductMediaSource.ClientName, client =>
         {

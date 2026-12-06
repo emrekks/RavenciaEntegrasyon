@@ -21,7 +21,7 @@ public static class PublicNetwork
         {
             var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellationToken);
             if (addresses.Length == 0 || addresses.Any(address => !IsPublic(address)))
-                throw new HttpRequestException($"{context.DnsEndPoint.Host} genel internette olmayan bir adrese çözülüyor.");
+                throw new PublicNetworkRefusedException(context.DnsEndPoint.Host);
             var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             try
             {
@@ -133,7 +133,10 @@ public static class PublicNetwork
             var status = (int)response.StatusCode;
             if (status is >= 300 and < 400 && status != 304 && response.Headers.Location is { } location)
             {
-                uri = location.IsAbsoluteUri ? location : new Uri(uri, location);
+                // A Location that does not make an address with the current one is a broken answer, not a crash.
+                if (location.IsAbsoluteUri) uri = location;
+                else if (!Uri.TryCreate(uri, location, out var next)) return ImageFetch.Failed(ImageFetchStatus.InvalidAddress, status);
+                else uri = next;
                 continue;
             }
             var etag = response.Headers.ETag?.ToString();
@@ -169,7 +172,7 @@ public static class PublicNetwork
     public static bool IsRefusedAddress(Exception exception)
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
-            if (current.Message.Contains("genel internette olmayan", StringComparison.Ordinal)) return true;
+            if (current is PublicNetworkRefusedException) return true;
         return false;
     }
 
@@ -190,4 +193,11 @@ public enum ImageFetchStatus { Ok, NotModified, HttpError, NotAnImage, TooLarge,
 public sealed record ImageFetch(ImageFetchStatus Status, int? HttpStatus, byte[]? Bytes, string? MimeType, string? ETag, DateTimeOffset? LastModified, TimeSpan? RetryAfter)
 {
     public static ImageFetch Failed(ImageFetchStatus status, int? httpStatus = null) => new(status, httpStatus, null, null, null, null, null);
+}
+
+// The connect-time refusal of an address on a non-public network (Handler). Its own type, so a caller tells it from a
+// network fault without reading the message; the message is the one the panel has always shown.
+public sealed class PublicNetworkRefusedException(string host) : HttpRequestException($"{host} genel internette olmayan bir adrese çözülüyor.")
+{
+    public string Host { get; } = host;
 }

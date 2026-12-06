@@ -689,7 +689,10 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         var archiveBucket = now.ToUnixTimeSeconds() / ProductMediaArchiveIntervalSeconds;
         var verifyBucket = now.ToUnixTimeSeconds() / ProductMediaVerifyIntervalSeconds;
         var tenants = await db.Tenants.AsNoTracking()
-            .Where(tenant => (onlyTenant == null || tenant.Id == onlyTenant) && db.FileAssets.Any(asset => asset.TenantId == tenant.Id && asset.Classification == "PRODUCT_MEDIA_URL"))
+            // A tenant whose linked pictures are all gone (a reset) but that still has archive records gets its verification,
+            // which removes them; the API's hourly sweep removes them too, also while the archive is switched off.
+            .Where(tenant => (onlyTenant == null || tenant.Id == onlyTenant)
+                && (db.FileAssets.Any(asset => asset.TenantId == tenant.Id && asset.Classification == "PRODUCT_MEDIA_URL") || db.FileAssetArchives.Any(archive => archive.TenantId == tenant.Id)))
             .Select(tenant => tenant.Id)
             .ToListAsync(cancellationToken);
         if (tenants.Count == 0) return 0;

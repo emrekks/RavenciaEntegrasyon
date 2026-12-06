@@ -85,14 +85,15 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
     }
 
     [PostgreSqlFact]
-    public async Task AFailure_IsRecordedWithReasonAndRetryTime_AndNotFoundThreeTimesIsSourceGone()
+    public async Task AFailure_IsRecordedWithReasonAndRetryTime_NotFoundThreeTimesIsSourceGone_AndAWeeklyRecheckBringsItBack()
     {
         var (tenant, assets) = await SeedAsync("pma-fail", 2);
         var root = NewRoot();
         var clock = new MutableClock(new DateTimeOffset(fixture.Now.UtcTicks - fixture.Now.UtcTicks % TimeSpan.TicksPerSecond, TimeSpan.Zero));
         var missing = assets[0].RelativePath;
+        var back = false;
         var source = new FakeSource(url => url.AbsoluteUri == missing
-            ? new ImageFetch(ImageFetchStatus.HttpError, 403, null, null, null, null, null)
+            ? (back ? Ok(ProductMediaArchiveTests.Jpeg(10, 10)) : new ImageFetch(ImageFetchStatus.HttpError, 404, null, null, null, null, null))
             : new ImageFetch(ImageFetchStatus.HttpError, 503, null, null, null, null, null));
         try
         {
@@ -123,8 +124,18 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
             await using (var db = fixture.CreateContext())
             {
                 var gone = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.AssetRef == assets[0].Id);
-                Assert.Equal((FileAssetArchiveStatus.SourceGone, 3, (DateTimeOffset?)null), (gone.Status, gone.AttemptCount, gone.NextAttemptAt));
+                Assert.Equal((FileAssetArchiveStatus.SourceGone, 3, (DateTimeOffset?)(clock.GetUtcNow() + TimeSpan.FromDays(7))), (gone.Status, gone.AttemptCount, gone.NextAttemptAt));
                 Assert.Equal(1, (await Service(db, root, source, Fast).SummaryAsync(tenant.Id, CancellationToken.None)).SourceGone);
+            }
+            // SOURCE_GONE is not final: a week later the address is asked again, and once it answers the picture is archived.
+            back = true;
+            clock.Advance(TimeSpan.FromDays(7));
+            Assert.Equal(1, (await RunArchiveAsync(tenant.Id, root, source, Fast, clock)).Archived);
+            await using (var db = fixture.CreateContext())
+            {
+                var recovered = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.AssetRef == assets[0].Id);
+                Assert.Equal((FileAssetArchiveStatus.Archived, (string?)null), (recovered.Status, recovered.FailureReason));
+                Assert.NotNull(recovered.ArchivePath);
             }
         }
         finally { await CleanupAsync(tenant.Id, root); }
@@ -138,7 +149,8 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
         var original = ProductMediaArchiveTests.Jpeg(1200, 1800, 1);
         var changed = ProductMediaArchiveTests.Jpeg(1000, 1500, 2);
         var serve = original;
-        var source = new FakeSource(_ => Ok(serve));
+        // The changed picture comes with its own ETag (a new origin object); other bytes under the same ETag are edge noise.
+        var source = new FakeSource(_ => serve == original ? Ok(serve) : Ok(serve) with { ETag = "\"etag-2\"" });
         try
         {
             await RunArchiveAsync(tenant.Id, root, source, Fast);
@@ -167,6 +179,15 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
                 Assert.Equal(changed, File.ReadAllBytes(Path.Combine(root, records[1].ArchivePath!)));
                 Assert.Equal((1000, 1500), (records[1].Width!.Value, records[1].Height!.Value));
                 Assert.Equal(1, (await Service(db, root, source, Fast).SummaryAsync(tenant.Id, CancellationToken.None)).SourceChanged);
+                // A later version is checked like version 1: its damaged file is found (and not "repaired" over version 1).
+                File.Delete(Path.Combine(root, records[1].ArchivePath!));
+            }
+            await RunVerifyAsync(tenant.Id, root, source, Fast with { VerifySourceBatch = 0 });
+            await using (var db = fixture.CreateContext())
+            {
+                var damagedVersion = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Version == 2);
+                Assert.Equal((FileAssetArchiveStatus.Damaged, ProductMediaArchivePolicy.ArchiveMissing, (DateTimeOffset?)null), (damagedVersion.Status, damagedVersion.FailureReason, damagedVersion.NextAttemptAt));
+                Assert.Equal(FileAssetArchiveStatus.Archived, (await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.Version == 1)).Status);
             }
         }
         finally { await CleanupAsync(tenant.Id, root); }
@@ -287,6 +308,330 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
         }
     }
 
+    // Review A1: a wave of 403s (the CDN or a firewall refusing this server) stops the run after five, records none of them,
+    // and once the source serves again every picture is archived. A 403 between good answers is about that picture: recorded
+    // as SOURCE_FORBIDDEN and retried, never "gone".
+    [PostgreSqlFact]
+    public async Task AWaveOf403s_StopsTheRunWithoutRecording_AndThePicturesAreArchivedOnceTheSourceServesAgain()
+    {
+        var (tenant, assets) = await SeedAsync("pma-403", 8);
+        var root = NewRoot();
+        var blocked = true;
+        var source = new FakeSource(_ => blocked ? new ImageFetch(ImageFetchStatus.HttpError, 403, null, null, null, null, null) : Ok(ProductMediaArchiveTests.Jpeg(10, 10)));
+        try
+        {
+            for (var run = 0; run < 3; run++)
+            {
+                var wave = await RunArchiveAsync(tenant.Id, root, source, Fast);
+                Assert.Equal((5, 5, ProductMediaArchiveService.StopForbidden, 0), (wave.Checked, wave.ForbiddenNotRecorded, wave.StopReason, wave.Failed));
+            }
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(0, await db.FileAssetArchives.CountAsync(x => x.TenantId == tenant.Id));
+            blocked = false;
+            var recovered = await RunArchiveAsync(tenant.Id, root, source, Fast);
+            Assert.Equal(8, recovered.Archived);
+
+            // One picture refused among good ones: recorded as SOURCE_FORBIDDEN with a retry, not gone.
+            var (other, pictures) = await SeedAsync("pma-403b", 3);
+            var refusedOne = pictures[1].RelativePath;
+            var mixed = new FakeSource(url => url.AbsoluteUri == refusedOne ? new ImageFetch(ImageFetchStatus.HttpError, 403, null, null, null, null, null) : Ok(ProductMediaArchiveTests.Jpeg(10, 10)));
+            try
+            {
+                var run = await RunArchiveAsync(other.Id, root, mixed, Fast);
+                Assert.Equal((2, 1), (run.Archived, run.Failed));
+                await using var db = fixture.CreateContext();
+                var record = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == other.Id && x.AssetRef == pictures[1].Id);
+                Assert.Equal((FileAssetArchiveStatus.Failed, ProductMediaArchivePolicy.SourceForbidden), (record.Status, record.FailureReason));
+                Assert.NotNull(record.NextAttemptAt);
+            }
+            finally { await CleanupAsync(other.Id, root); }
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // Review A2 and A4: a source that never finishes its body is cut off by the per-picture limit and recorded as NETWORK; an
+    // exception nobody expected is recorded as UNEXPECTED_ANSWER; neither fails the run, and the next pictures are archived.
+    [PostgreSqlFact]
+    public async Task AStalledBody_AndAnUnexpectedException_AreRecordedPerPicture_AndTheRunGoesOn()
+    {
+        var (tenant, assets) = await SeedAsync("pma-stall", 3);
+        var root = NewRoot();
+        var stalled = assets[2].RelativePath;
+        var odd = assets[1].RelativePath;
+        var source = new FakeSource(url => url.AbsoluteUri == odd ? throw new UriFormatException("bad Location") : Ok(ProductMediaArchiveTests.Jpeg(10, 10)))
+        {
+            Stall = url => url.AbsoluteUri == stalled
+        };
+        try
+        {
+            var started = DateTimeOffset.UtcNow;
+            ProductMediaArchiveService.ArchiveRun run;
+            await using (var db = fixture.CreateContext())
+                run = await new ProductMediaArchiveService(db, new ProductMediaArchiveStore(root), source, fixture.TimeProvider, Fast) { PictureTimeout = TimeSpan.FromMilliseconds(300) }
+                    .ArchiveAsync(tenant.Id, null, CancellationToken.None);
+            Assert.True(DateTimeOffset.UtcNow - started < TimeSpan.FromSeconds(30));
+            Assert.Equal((3, 1, 2, false), (run.Checked, run.Archived, run.Failed, run.Stopped));
+            await using (var db = fixture.CreateContext())
+            {
+                var records = await db.FileAssetArchives.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.AssetRef);
+                Assert.Equal(ProductMediaArchivePolicy.Network, records[assets[2].Id].FailureReason);
+                Assert.Equal(ProductMediaArchivePolicy.UnexpectedAnswer, records[assets[1].Id].FailureReason);
+                Assert.NotNull(records[assets[1].Id].NextAttemptAt);
+                Assert.Equal(FileAssetArchiveStatus.Archived, records[assets[0].Id].Status);
+            }
+            // The failed ones are no longer first in the queue: a picture added now is read first.
+            var added = Asset(tenant.Id, "https://cdn.example.com/after-odd/1_org_zoom.jpg");
+            await using (var db = fixture.CreateContext()) { db.FileAssets.Add(added); await db.SaveChangesAsync(); }
+            var next = await RunArchiveAsync(tenant.Id, root, source, Fast);
+            Assert.Equal((1, 1), (next.Checked, next.Archived));
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // An edge copy under the original's MD5 ETag is not archived (EDGE_VARIANT, retried); the original itself is.
+    [PostgreSqlFact]
+    public async Task AnEdgeCopy_IsNotArchived_TheOriginalIs()
+    {
+        var (tenant, assets) = await SeedAsync("pma-edge", 1);
+        var root = NewRoot();
+        var original = ProductMediaArchiveTests.Jpeg(1200, 1800, 1);
+        var etag = $"W/\"{Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(original))}\"";
+        var edge = true;
+        var clock = new MutableClock(new DateTimeOffset(fixture.Now.UtcTicks - fixture.Now.UtcTicks % TimeSpan.TicksPerSecond, TimeSpan.Zero));
+        var source = new FakeSource(_ => (edge ? Ok(ProductMediaArchiveTests.Jpeg(1200, 1800, 7)) : Ok(original)) with { ETag = etag });
+        try
+        {
+            var first = await RunArchiveAsync(tenant.Id, root, source, Fast, clock);
+            Assert.Equal((0, 1), (first.Archived, first.Failed));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(ProductMediaArchivePolicy.EdgeVariant, (await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).FailureReason);
+            edge = false;
+            clock.Advance(TimeSpan.FromMinutes(15));
+            Assert.Equal(1, (await RunArchiveAsync(tenant.Id, root, source, Fast, clock)).Archived);
+            await using (var db = fixture.CreateContext())
+            {
+                var head = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+                Assert.Equal(original, await File.ReadAllBytesAsync(Path.Combine(root, head.ArchivePath!)));
+            }
+            // An edge copy on a later source check is no change and no new version.
+            edge = true;
+            var verify = await RunVerifyAsync(tenant.Id, root, source, Fast);
+            Assert.Equal((1, 0, 1), (verify.SourcesChecked, verify.SourcesChanged, verify.EdgeDifferences));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(1, await db.FileAssetArchives.CountAsync(x => x.TenantId == tenant.Id));
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // Review A3: after a reset removed every picture row, the tenant still gets its verification (it has archive records),
+    // which removes more than one batch of orphans in one run; the API's hourly sweep removes them as well, switched on or off.
+    [PostgreSqlFact]
+    public async Task OrphansOfATenantWithNoPicturesLeft_AreQueuedAndRemovedCompletely()
+    {
+        var (tenant, _) = await SeedAsync("pma-orph", 0);
+        var root = NewRoot();
+        try
+        {
+            var store = new ProductMediaArchiveStore(root);
+            var bytes = ProductMediaArchiveTests.Jpeg(4, 4);
+            var sha = ProductMediaArchiveStore.Sha256Of(bytes);
+            await using (var db = fixture.CreateContext())
+            {
+                for (var index = 0; index < 1_200; index++)
+                {
+                    var assetRef = Guid.NewGuid();
+                    string? path = null;
+                    if (index < 3)
+                    {
+                        path = ProductMediaArchiveStore.RelativePath(tenant.Id, assetRef, sha, "image/jpeg");
+                        await store.WriteAsync(tenant.Id, path, bytes, CancellationToken.None);
+                    }
+                    db.FileAssetArchives.Add(new FileAssetArchive
+                    {
+                        Id = Guid.CreateVersion7(),
+                        TenantId = tenant.Id,
+                        AssetRef = assetRef,
+                        Version = 1,
+                        Status = FileAssetArchiveStatus.Archived,
+                        SourceUrl = "https://cdn.example.com/x.jpg",
+                        ArchivePath = path,
+                        SizeBytes = path is null ? null : bytes.Length,
+                        Sha256 = path is null ? null : sha,
+                        CreatedAt = fixture.Now,
+                        UpdatedAt = fixture.Now
+                    });
+                }
+                await db.SaveChangesAsync();
+            }
+            var on = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["ProductMediaArchive:Enabled"] = "true" }).Build();
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal(1, await new ScheduledJobProducer(db, fixture.TimeProvider, on).QueueProductMediaArchiveAsync(fixture.Now, CancellationToken.None, tenant.Id));
+                await db.SaveChangesAsync();
+                Assert.Equal(ProductMediaJobTypes.Verify, (await db.IntegrationJobs.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).JobType);
+            }
+            var verify = await RunVerifyAsync(tenant.Id, root, new FakeSource(_ => throw new InvalidOperationException("no reads")), Fast);
+            Assert.Equal(1_200, verify.Orphans);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(0, await db.FileAssetArchives.CountAsync(x => x.TenantId == tenant.Id));
+            Assert.Empty(Directory.Exists(Path.Combine(root, tenant.Id.ToString("N"), "media-archive")) ? Directory.GetFiles(Path.Combine(root, tenant.Id.ToString("N"), "media-archive")) : []);
+
+            // The sweep's own path (no tenant filter, whatever the switch says).
+            await using (var db = fixture.CreateContext())
+            {
+                db.FileAssetArchives.Add(new FileAssetArchive { Id = Guid.CreateVersion7(), TenantId = tenant.Id, AssetRef = Guid.NewGuid(), Version = 1, Status = FileAssetArchiveStatus.Failed, SourceUrl = "https://cdn.example.com/y.jpg", CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
+                await db.SaveChangesAsync();
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.True(await ProductMediaArchiveService.RemoveOrphansAsync(db, store, null, 500, CancellationToken.None) >= 1);
+                Assert.Equal(0, await db.FileAssetArchives.CountAsync(x => x.TenantId == tenant.Id));
+            }
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // Review O3: a version-1 record another run wrote first (unique key) is kept and nothing is counted twice.
+    [PostgreSqlFact]
+    public async Task ARecordAnotherRunWroteFirst_IsKept_AndNotCounted()
+    {
+        var (tenant, assets) = await SeedAsync("pma-race", 1);
+        var root = NewRoot();
+        var source = new FakeSource(_ => Ok(ProductMediaArchiveTests.Jpeg(10, 10)));
+        // The other run saves its record just before this one saves (after this one last looked).
+        var other = new FileAssetArchive { Id = Guid.CreateVersion7(), TenantId = tenant.Id, AssetRef = assets[0].Id, Version = 1, Status = FileAssetArchiveStatus.Failed, FailureReason = "OTHER_RUN", AttemptCount = 1, SourceUrl = assets[0].RelativePath, NextAttemptAt = fixture.Now.AddHours(1), CreatedAt = fixture.Now, UpdatedAt = fixture.Now };
+        var interceptor = new BeforeSave(() =>
+        {
+            using var otherRun = fixture.CreateContext();
+            otherRun.FileAssetArchives.Add(other);
+            otherRun.SaveChanges();
+        });
+        try
+        {
+            ProductMediaArchiveService.ArchiveRun run;
+            await using (var racing = fixture.CreateContextWith(interceptor))
+                run = await Service(racing, root, source, Fast).ArchiveAsync(tenant.Id, null, CancellationToken.None);
+            Assert.Equal((1, 0, false), (run.Checked, run.Archived, run.Stopped));
+            await using var db = fixture.CreateContext();
+            Assert.Equal("OTHER_RUN", (await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).FailureReason);
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // The disk floor: nothing is read or written while the files disk is below it, and the job says so.
+    [PostgreSqlFact]
+    public async Task BelowTheDiskFloor_NothingIsReadOrWritten()
+    {
+        var (tenant, _) = await SeedAsync("pma-disk", 2);
+        var root = NewRoot();
+        var source = new FakeSource(_ => Ok(ProductMediaArchiveTests.Jpeg(10, 10)));
+        try
+        {
+            var run = await RunArchiveAsync(tenant.Id, root, source, Fast with { MinFreeBytes = long.MaxValue });
+            Assert.Equal((0, true, ProductMediaArchiveService.StopDiskLow), (run.Checked, run.Stopped, run.StopReason));
+            Assert.Empty(source.Calls);
+            await using var db = fixture.CreateContext();
+            var runner = new ProductMediaArchiveJobRunner(db, new ProductMediaArchiveService(db, new ProductMediaArchiveStore(root), source, fixture.TimeProvider, Fast with { MinFreeBytes = long.MaxValue }), Fast with { MinFreeBytes = long.MaxValue });
+            var result = await runner.RunAsync(tenant.Id, Guid.NewGuid(), ProductMediaJobTypes.Archive, CancellationToken.None);
+            Assert.Equal((true, ProductMediaArchiveJobRunner.DiskLowCode), (result.Succeeded, result.ErrorCode));
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // Review O4: one archive job of a tenant at a time, held by an advisory lock; a second one waits without an attempt.
+    [PostgreSqlFact]
+    public async Task ASecondArchiveJobOfTheTenant_IsDeferredWhileTheFirstHoldsTheLock()
+    {
+        var (tenant, _) = await SeedAsync("pma-lock", 1);
+        var root = NewRoot();
+        try
+        {
+            await using var holder = new Npgsql.NpgsqlConnection(fixture.CreateContext().Database.GetConnectionString());
+            await holder.OpenAsync();
+            await using (var command = new Npgsql.NpgsqlCommand("SELECT pg_advisory_lock(@class, @key)", holder))
+            {
+                command.Parameters.AddWithValue("class", 0x4D415243);
+                command.Parameters.AddWithValue("key", ProductMediaArchiveJobRunner.LockKey(tenant.Id));
+                await command.ExecuteScalarAsync();
+            }
+            await using var db = fixture.CreateContext();
+            var source = new FakeSource(_ => Ok(ProductMediaArchiveTests.Jpeg(10, 10)));
+            var runner = new ProductMediaArchiveJobRunner(db, new ProductMediaArchiveService(db, new ProductMediaArchiveStore(root), source, fixture.TimeProvider, Fast), Fast);
+            var result = await runner.RunAsync(tenant.Id, Guid.NewGuid(), ProductMediaJobTypes.Archive, CancellationToken.None);
+            Assert.Equal((JobCompletionKind.Retry, ProductMediaArchiveJobRunner.BusyCode, true), (result.Kind, result.ErrorCode, result.RefundAttempt));
+            Assert.Empty(source.Calls);
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // Review O5: the archive gives its catalogue-lane slot back when a product read or link check waits.
+    [PostgreSqlFact]
+    public async Task TheArchive_YieldsWhenACatalogueJobWaits()
+    {
+        var (tenant, _) = await SeedAsync("pma-yield", 25);
+        var root = NewRoot();
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                Infrastructure.Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenant.Id, null, MarketplaceJobTypes.ProductSync, "{}", $"pma-yield-{Guid.NewGuid():N}", "pma-yield", fixture.Now.AddMinutes(-1)));
+                await db.SaveChangesAsync();
+            }
+            var run = await RunArchiveAsync(tenant.Id, root, new FakeSource(_ => Ok(ProductMediaArchiveTests.Jpeg(10, 10))), Fast);
+            Assert.Equal((20, ProductMediaArchiveService.StopYield), (run.Checked, run.StopReason));
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // A damaged copy comes back from the backup store first, without asking the source.
+    [PostgreSqlFact]
+    public async Task ADamagedCopy_IsRestoredFromTheBackupStore_WithoutARequest()
+    {
+        var (tenant, assets) = await SeedAsync("pma-bkp", 1);
+        var root = NewRoot();
+        var backup = NewRoot();
+        var bytes = ProductMediaArchiveTests.Jpeg(10, 10);
+        var source = new FakeSource(_ => Ok(bytes));
+        try
+        {
+            await RunArchiveAsync(tenant.Id, root, source, Fast);
+            FileAssetArchive head;
+            await using (var db = fixture.CreateContext())
+                head = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(backup, "media-archive", head.ArchivePath!))!);
+            File.Copy(Path.Combine(root, head.ArchivePath!), Path.Combine(backup, "media-archive", head.ArchivePath!));
+            File.Delete(Path.Combine(root, head.ArchivePath!));
+            await RunVerifyAsync(tenant.Id, root, source, Fast with { VerifySourceBatch = 0 });
+            var calls = source.Calls.Count;
+            ProductMediaArchiveService.ArchiveRun run;
+            await using (var db = fixture.CreateContext())
+                run = await new ProductMediaArchiveService(db, new ProductMediaArchiveStore(root, backup), source, fixture.TimeProvider, Fast).ArchiveAsync(tenant.Id, null, CancellationToken.None);
+            Assert.Equal((1, 1), (run.Repaired, run.RepairedFromBackup));
+            Assert.Equal(calls, source.Calls.Count);
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(Path.Combine(root, head.ArchivePath!)));
+        }
+        finally
+        {
+            await CleanupAsync(tenant.Id, root);
+            if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
+        }
+    }
+
+    // With the switch off, the scheduler's whole pass queues no archive job for anyone.
+    [PostgreSqlFact]
+    public async Task TheWholeSchedulerPass_QueuesNoArchiveJob_WhileSwitchedOff()
+    {
+        var (tenant, _) = await SeedAsync("pma-off", 2);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                await new ScheduledJobProducer(db, fixture.TimeProvider, new ConfigurationBuilder().Build()).EnqueueDueAsync(CancellationToken.None);
+            await using (var db = fixture.CreateContext())
+                Assert.False(await db.IntegrationJobs.AnyAsync(x => x.TenantId == tenant.Id && (x.JobType == ProductMediaJobTypes.Archive || x.JobType == ProductMediaJobTypes.Verify)));
+        }
+        finally { await CleanupAsync(tenant.Id, NewRoot()); }
+    }
+
     private async Task<string> PictureRowsAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();
@@ -353,11 +698,30 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
     private sealed class FakeSource(Func<Uri, ImageFetch> answer) : IProductMediaSource
     {
         public List<(Uri Uri, string? IfNoneMatch)> Calls { get; } = [];
+        // Addresses whose body never finishes (the read waits until it is cancelled).
+        public Func<Uri, bool>? Stall { get; init; }
 
-        public Task<ImageFetch> FetchAsync(Uri uri, string? ifNoneMatch, DateTimeOffset? ifModifiedSince, CancellationToken cancellationToken)
+        public async Task<ImageFetch> FetchAsync(Uri uri, string? ifNoneMatch, DateTimeOffset? ifModifiedSince, CancellationToken cancellationToken)
         {
             Calls.Add((uri, ifNoneMatch));
-            return Task.FromResult(answer(uri));
+            if (Stall?.Invoke(uri) == true) await Task.Delay(Timeout.Infinite, cancellationToken);
+            return answer(uri);
+        }
+    }
+
+    // Runs once, right before the first save that adds an archive record.
+    private sealed class BeforeSave(Action action) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+    {
+        private bool _done;
+
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (!_done && eventData.Context!.ChangeTracker.Entries<FileAssetArchive>().Any(entry => entry.State == EntityState.Added))
+            {
+                _done = true;
+                action();
+            }
+            return base.SavingChangesAsync(eventData, result, cancellationToken);
         }
     }
 

@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261206152710_ProductMediaArchive")]
+    [Migration("20261206160210_ProductMediaArchive")]
     partial class ProductMediaArchive
     {
         /// <inheritdoc />
@@ -1952,6 +1952,8 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "RelativePath")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "Classification", "Status");
 
                     b.HasIndex("TenantId", "Sha256", "Classification");
 

@@ -28,7 +28,10 @@ public sealed class PurgedFileRetentionService(IServiceScopeFactory scopes, Time
                 var keys = await StepAsync("replaced keys", (services, _) => ConnectionLeftovers.RemoveRevokedCredentialsAsync(services.GetRequiredService<AppDbContext>(), stoppingToken), stoppingToken);
                 var connections = await StepAsync("deleted connections", (services, now) => ConnectionLeftovers.SweepDeletedConnectionsAsync(services.GetRequiredService<AppDbContext>(), now, stoppingToken), stoppingToken);
                 var staged = await StepAsync("uncommitted files", (services, now) => SweepStagedAsync(services, now, stoppingToken), stoppingToken);
-                logger.LogInformation("Leftover sweep: {Orphans} unreferenced files marked for purge, {Purged} files purged, {Staged} uncommitted temporary files removed, {Keys} replaced keys deleted, {Connections} deleted connections removed.", orphans, purged, staged, keys, connections);
+                // The picture archive's copies of pictures whose rows the purge above (or a reset) removed, whether the archive
+                // is switched on or not (ProductMediaArchiveService.RemoveOrphansAsync).
+                var archived = await StepAsync("archived pictures of removed rows", (services, _) => RemoveArchiveOrphansAsync(services, stoppingToken), stoppingToken);
+                logger.LogInformation("Leftover sweep: {Orphans} unreferenced files marked for purge, {Purged} files purged, {Staged} uncommitted temporary files removed, {Keys} replaced keys deleted, {Connections} deleted connections removed, {Archived} archived pictures of removed rows deleted.", orphans, purged, staged, keys, connections, archived);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }
@@ -45,6 +48,21 @@ public sealed class PurgedFileRetentionService(IServiceScopeFactory scopes, Time
         if (result.Completed > 0 || result.Kept > 0)
             logger.LogError("Leftover sweep: {Completed} saved uploads still had their temporary name and were renamed now; {Kept} could not be renamed and stay on disk.", result.Completed, result.Kept);
         return result.Removed;
+    }
+
+    // Batch after batch, at most 20,000 records an hour (a factory reset of a large catalogue empties within the hour).
+    private static async Task<int> RemoveArchiveOrphansAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var db = services.GetRequiredService<AppDbContext>();
+        var store = services.GetRequiredService<ProductMediaArchiveStore>();
+        var total = 0;
+        for (var batch = 0; batch < 40; batch++)
+        {
+            var removed = await ProductMediaArchiveService.RemoveOrphansAsync(db, store, null, 500, cancellationToken);
+            total += removed;
+            if (removed < 500) break;
+        }
+        return total;
     }
 
     private async Task<int> StepAsync(string name, Func<IServiceProvider, DateTimeOffset, Task<int>> step, CancellationToken stoppingToken)
