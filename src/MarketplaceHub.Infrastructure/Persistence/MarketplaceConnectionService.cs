@@ -624,10 +624,12 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
     // Reconciliation tiers: the tier cursor's CoveredThrough. Trendyol finance: the coverage its last finished run reached
     // (CoveredThrough at its run time; refused transaction types make it partial). Trendyol invoice check: the end of
     // its last full sweep (every six hours). Listing verification: the last FULL scan; a short one is partial.
-    // Reference lists: the oldest of the lists the daily read keeps (an unread list says nothing).
+    // Reference lists: each list the scheduled read keeps is judged by its own interval (the brand list is read weekly
+    // since 4 Dec 2026) and the one that goes stale first counts; an unread list says nothing. Live 6 Dec 2026: Trendyol
+    // and Pazarama showed "Gecikiyor" two days after each weekly brand read, while the daily interval judged that list.
     internal sealed record CoverageInputs(MarketplaceFinanceSyncState? Finance, IReadOnlyDictionary<string, DateTimeOffset> ReferenceFetched);
 
-    internal static MarketplaceSyncCoverage? Coverage(string resourceType, string platformCode, SyncCursor? policyCursor, IReadOnlyCollection<SyncCursor> cursors, CoverageInputs inputs, TimeSpan expectedCadence)
+    internal static MarketplaceSyncCoverage? Coverage(string resourceType, string platformCode, SyncCursor? policyCursor, IReadOnlyCollection<SyncCursor> cursors, CoverageInputs inputs, TimeSpan expectedCadence, int? intervalSeconds = null)
     {
         var type = resourceType.Trim().ToUpperInvariant();
         var platform = platformCode.Trim().ToUpperInvariant();
@@ -646,8 +648,13 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 var state = ListingVerificationState.Parse(stateCursor.OpaqueCursor);
                 return new(state.FullCompletedAt, expectedCadence, state.LastRunShort == true);
             case "REFERENCE_DATA":
-                var fetched = ScheduledJobProducer.ScheduledReferenceResources(platform).Where(inputs.ReferenceFetched.ContainsKey).Select(resource => inputs.ReferenceFetched[resource]).ToList();
-                return fetched.Count == 0 ? null : new(fetched.Min(), expectedCadence);
+                // intervalSeconds: the policy's interval without its jitter (the expected cadence when not given).
+                var policySeconds = Math.Max(0, intervalSeconds ?? (int)expectedCadence.TotalSeconds);
+                return ScheduledJobProducer.ScheduledReferenceResources(platform)
+                    .Where(inputs.ReferenceFetched.ContainsKey)
+                    .Select(resource => new MarketplaceSyncCoverage(inputs.ReferenceFetched[resource],
+                        expectedCadence + TimeSpan.FromSeconds(ReferenceReadSchedulePolicy.ListIntervalSeconds(resource, policySeconds) - policySeconds)))
+                    .MinBy(list => list.CompletedAt!.Value + list.ExpectedEvery + list.ExpectedEvery);
             default:
                 return null;
         }
@@ -725,7 +732,7 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
                 cursor?.ConsecutiveFailureCount ?? 0,
                 cursor?.LastFailedCount ?? 0,
                 expectedCadence,
-                Coverage(x.ResourceType, connection.PlatformCode, cursor, cursors, coverageInputs, expectedCadence)).ToString().ToUpperInvariant();
+                Coverage(x.ResourceType, connection.PlatformCode, cursor, cursors, coverageInputs, expectedCadence, Math.Max(0, intervalSeconds))).ToString().ToUpperInvariant();
             // A write policy is a permission switch, not a scheduled read: it has no cursor to judge.
             if (MarketplaceExternalWritePolicies.IsPermissionPolicy(x.ResourceType)) health = "PERMISSION";
             else if (inputs.StockReconcileHeld && ScheduledJobProducer.IsStockReconcilePolicy(x.ResourceType)) health = "PAUSED_WRITES_OFF";
