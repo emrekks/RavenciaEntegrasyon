@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "RETURN_DECISION_NOT_FOUND",
-        "ErrorSummary": "İade kararı panelde artık yok; pazaryerine bir şey gönderilmedi. İadeyi yenileyip kararı yeniden verin.",
+        "ErrorSummary": "<message:RETURN_DECISION_NOT_FOUND>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "RETURN_DECISION_NOT_FOUND",
-        "ErrorSummary": "İade kararı panelde artık yok; pazaryerine bir şey gönderilmedi. İadeyi yenileyip kararı yeniden verin.",
+        "ErrorSummary": "<message:RETURN_DECISION_NOT_FOUND>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_BATCH_PENDING",
-        "ErrorSummary": "Hepsiburada ürün import güncelleme sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#1>",
         "RetryAfter": "00:02:00",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "PRODUCT_UPDATE_BATCH_CONTRACT_INVALID",
-        "ErrorSummary": "Hepsiburada ürün import sonucu merchantSku satırları beklenen listing'lerle eşleşmiyor.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_CONTRACT_INVALID>",
         "RetryAfter": null,
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,

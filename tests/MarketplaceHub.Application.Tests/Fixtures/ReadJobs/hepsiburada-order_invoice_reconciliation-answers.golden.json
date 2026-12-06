@@ -71,7 +71,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.",
+          "Summary": "<message:ORDER_LINE_COVERAGE_INVALID>",
           "TenantId": "tenant"
         },
         {
@@ -96,7 +96,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.",
+          "Summary": "<message:ORDER_LINE_COVERAGE_INVALID>",
           "TenantId": "tenant"
         },
         {
@@ -121,7 +121,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazar yeri cevabındaki sipariş satırlarının tamamı paket tahsisinde yer almıyordu; eksik veri uygulanmadı.",
+          "Summary": "<message:ORDER_LINE_COVERAGE_INVALID>",
           "TenantId": "tenant"
         },
         {
@@ -146,7 +146,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Hepsiburada'da görünen HB-NOT-IN-PANEL numaralı sipariş (HB-PKG-NOT-IN-PANEL paketiyle) okunamadı; sonraki taramada yeniden denenecek. golden: REMOTE_ORDER_NOT_FOUND",
+          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#1>",
           "TenantId": "tenant"
         }
       ]

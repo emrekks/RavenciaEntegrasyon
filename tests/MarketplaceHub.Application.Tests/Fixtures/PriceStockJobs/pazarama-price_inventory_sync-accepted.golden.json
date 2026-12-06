@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "s:id-1:1:0",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:20",
         "RemoteRequestId": "s:id-1:1:0",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "PRICE_INVENTORY_REJECTED",
-        "ErrorSummary": "Pazar yeri fiyat-stok batch içindeki tüm satırları reddetti.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_REJECTED>",
         "RetryAfter": null,
         "RemoteRequestId": "s:id-1:1:0",
         "RefundAttempt": false,
@@ -380,7 +380,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazarama fiyat güncellemesini almadı: 869200000001.",
+          "Summary": "<message:PRICE_INVENTORY_LINE_REJECTED#1>",
           "TenantId": "tenant"
         },
         {
@@ -405,7 +405,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazarama fiyat ve stok güncellemesini almadı: 869200000002.",
+          "Summary": "<message:PRICE_INVENTORY_LINE_REJECTED#2>",
           "TenantId": "tenant"
         }
       ]
@@ -445,7 +445,7 @@
           "CreatedAt": "T+00:00:05",
           "Currency": "TRY",
           "ErrorCode": "PRICE_INVENTORY_LINE_REJECTED",
-          "ErrorMessage": "Pazarama fiyat güncellemesini almadı: 869200000001.",
+          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_REJECTED#1>",
           "ExternalRequestId": "s:id-1:1:0",
           "Id": "id4",
           "JobId": "job",
@@ -470,7 +470,7 @@
           "CreatedAt": "T+00:00:05",
           "Currency": "TRY",
           "ErrorCode": "PRICE_INVENTORY_LINE_REJECTED",
-          "ErrorMessage": "Pazarama fiyat ve stok güncellemesini almadı: 869200000002.",
+          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_REJECTED#2>",
           "ExternalRequestId": "s:id-1:1:0",
           "Id": "id5",
           "JobId": "job",

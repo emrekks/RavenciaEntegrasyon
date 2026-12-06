@@ -15,11 +15,13 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // next to it. Fixture files may start with "//" lines naming where their shape comes from (doc file, endpoint); those
 // lines are dropped before the payload is handed to a mapper (XML fixtures use an XML comment instead).
 //
-// A golden is (re)written only when MARKETPLACEHUB_UPDATE_GOLDENS=1 is set; otherwise a missing or different golden
-// fails the test with a readable diff. After regenerating, read the golden diff before committing it.
+// A golden is (re)written only when MARKETPLACEHUB_UPDATE_GOLDENS names it (GoldenUpdatePolicy: a comma-separated list of
+// golden paths, never "1"; never on CI); otherwise a missing or different golden fails the test with a readable diff.
+// Every rewritten golden is printed. After regenerating, read the golden diff before committing it. User-facing message
+// texts are kept out of the goldens as "<message:KEY>" tokens (GoldenMessages, GoldenMessageTexts).
 internal static class ContractFixture
 {
-    public const string UpdateVariable = "MARKETPLACEHUB_UPDATE_GOLDENS";
+    public const string UpdateVariable = GoldenUpdatePolicy.ListVariable;
 
     // Raw echoes of the remote payload: kept out of the golden as a short hash so the golden stays readable but a
     // change in what is echoed still shows.
@@ -49,23 +51,43 @@ internal static class ContractFixture
 
     public static XElement Xml(string relativePath) => XElement.Parse(Read(relativePath));
 
-    // Serializes the mapped value deterministically and compares it with Fixtures/<goldenPath>.
+    // Serializes the mapped value deterministically, its user-facing message texts as "<message:KEY>" tokens checked against
+    // GoldenMessageTexts, and compares it with Fixtures/<goldenPath>.
     public static void MatchesGolden(string goldenPath, object? value, [CallerFilePath] string callerFile = "")
     {
-        var actual = Serialize(value);
+        var actual = Serialize(value, out var messageProblems);
+        Assert.True(messageProblems.Count == 0, $"Golden {goldenPath}: a message text differs from GoldenMessageTexts (Contracts/GoldenMessageTexts.cs):\n{string.Join('\n', messageProblems)}");
         var sourcePath = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(callerFile)!, "..", "Fixtures", goldenPath.Replace('/', Path.DirectorySeparatorChar)));
-        if (Environment.GetEnvironmentVariable(UpdateVariable) == "1")
+        var update = GoldenUpdatePolicy.Decide(goldenPath, Environment.GetEnvironmentVariable(GoldenUpdatePolicy.ListVariable),
+            Environment.GetEnvironmentVariable(GoldenUpdatePolicy.AllVariable), Environment.GetEnvironmentVariable("CI"));
+        Assert.True(update.Refusal is null, update.Refusal);
+        var outputPath = Path.Combine(AppContext.BaseDirectory, "Fixtures", goldenPath.Replace('/', Path.DirectorySeparatorChar));
+        if (update.Rewrite)
         {
+            var current = File.Exists(sourcePath) ? File.ReadAllText(sourcePath, Encoding.UTF8).Replace("\r\n", "\n", StringComparison.Ordinal) : null;
+            if (string.Equals(current, actual, StringComparison.Ordinal)) return;
             Directory.CreateDirectory(Path.GetDirectoryName(sourcePath)!);
             File.WriteAllText(sourcePath, actual, new UTF8Encoding(false));
+            ReportRewrite(goldenPath, sourcePath);
             return;
         }
-        var outputPath = Path.Combine(AppContext.BaseDirectory, "Fixtures", goldenPath.Replace('/', Path.DirectorySeparatorChar));
         var expectedPath = File.Exists(outputPath) ? outputPath : sourcePath;
-        Assert.True(File.Exists(expectedPath), $"Golden {goldenPath} is missing. Run the test once with {UpdateVariable}=1, then review the written file.");
+        Assert.True(File.Exists(expectedPath), $"Golden {goldenPath} is missing. Run the test once with {UpdateVariable}={goldenPath}, then review the written file.");
         var expected = File.ReadAllText(expectedPath, Encoding.UTF8).Replace("\r\n", "\n", StringComparison.Ordinal);
         if (string.Equals(expected, actual, StringComparison.Ordinal)) return;
-        Assert.Fail($"Mapped contract differs from golden {goldenPath} (set {UpdateVariable}=1 to accept a deliberate change; after regenerating, build again so the output copy is fresh):\n{Diff(expected, actual)}");
+        Assert.Fail($"Mapped contract differs from golden {goldenPath} (to accept a deliberate change run it with {UpdateVariable}={goldenPath}, read the diff before committing; after regenerating, build again so the output copy is fresh):\n{Diff(expected, actual)}");
+    }
+
+    // Every rewritten golden is named: on the test's console and in golden-updates.log beside the test assembly (the
+    // runner hides a passing test's console unless asked), so a rewrite is never silent.
+    private static readonly Lock ReportLock = new();
+
+    private static void ReportRewrite(string goldenPath, string sourcePath)
+    {
+        var line = $"[golden] rewrote {goldenPath} ({sourcePath})";
+        Console.WriteLine(line);
+        Console.Error.WriteLine(line);
+        lock (ReportLock) File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "golden-updates.log"), $"{DateTimeOffset.UtcNow:O} {line}\n");
     }
 
     // The mapped value, or what the mapper refused it with, so a refusal is pinned in the golden like a result.
@@ -78,10 +100,13 @@ internal static class ContractFixture
         }
     }
 
-    public static string Serialize(object? value)
+    public static string Serialize(object? value) => Serialize(value, out _);
+
+    public static string Serialize(object? value, out IReadOnlyList<string> messageProblems)
     {
         var node = JsonSerializer.SerializeToNode(value, value?.GetType() ?? typeof(object), Options);
         node = Normalize(node, null);
+        messageProblems = GoldenMessages.Tokenize(node, GoldenMessageTexts.Texts);
         return (node?.ToJsonString(Options) ?? "null").Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
     }
 

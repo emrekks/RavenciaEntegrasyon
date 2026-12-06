@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#3>",
         "RetryAfter": "00:00:02",
         "RemoteRequestId": null,
         "RefundAttempt": true,
@@ -28,7 +28,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "Fatura kontrolü kaldığı siparişten birkaç saniye içinde devam edecek.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#3>",
         "RetryAfter": "00:00:02",
         "RemoteRequestId": null,
         "RefundAttempt": true,

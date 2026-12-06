@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_BATCH_PENDING",
-        "ErrorSummary": "PttAVM ürün gönderimi sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#5>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-        "ErrorSummary": "Önceki dış yazmanın sonucu kesinleştirilemedi; tekrar gönderim engellendi.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#6>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

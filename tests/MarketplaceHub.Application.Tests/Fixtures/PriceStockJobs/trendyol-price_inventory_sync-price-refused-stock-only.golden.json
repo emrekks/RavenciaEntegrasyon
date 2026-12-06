@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "batch-1",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "PRICE_INVENTORY_PARTIAL_FAILURE",
-        "ErrorSummary": "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_PARTIAL_FAILURE>",
         "RetryAfter": null,
         "RemoteRequestId": "batch-1",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "batch-2",
         "RefundAttempt": false,
@@ -519,7 +519,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Trendyol 869200000002 için fiyatı reddetti (satış 120,00 TL, liste 150,00 TL): Girilen satış fiyatı geçersiz. Stok fiyatsız gönderilmeye devam ediyor; fiyat, panel fiyatı veya Özel Fiyat değişene kadar gönderilmeyecek. [reddedilen fiyat: 3B726E9D308FB312]",
+          "Summary": "<message:TRENDYOL_PRICE_REFUSED>",
           "TenantId": "tenant"
         }
       ]
@@ -609,7 +609,7 @@
           "CreatedAt": "T+00:00:35",
           "Currency": "TRY",
           "ErrorCode": "TRENDYOL_PRICE_REFUSED",
-          "ErrorMessage": "Trendyol 869200000002 için fiyatı reddetti (satış 120,00 TL, liste 150,00 TL): Girilen satış fiyatı geçersiz. Stok fiyatsız gönderilmeye devam ediyor; fiyat, panel fiyatı veya Özel Fiyat değişene kadar gönderilmeyecek. [reddedilen fiyat: 3B726E9D308FB312]",
+          "ErrorMessage": "<message:TRENDYOL_PRICE_REFUSED>",
           "ExternalRequestId": "batch-1",
           "Id": "id6",
           "JobId": "job-first",

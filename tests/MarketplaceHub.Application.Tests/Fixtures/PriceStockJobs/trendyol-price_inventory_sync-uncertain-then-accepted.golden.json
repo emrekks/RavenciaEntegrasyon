@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_OUTCOME_UNKNOWN",
-        "ErrorSummary": "Fiyat-stok çağrısının sonucu kesinleşmedi; aynı değerler yeniden gönderilecek. Pazaryeri cevabı: REMOTE_5XX (HTTP 503) golden: REMOTE_5XX",
+        "ErrorSummary": "<message:PRICE_INVENTORY_OUTCOME_UNKNOWN>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:20",
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,

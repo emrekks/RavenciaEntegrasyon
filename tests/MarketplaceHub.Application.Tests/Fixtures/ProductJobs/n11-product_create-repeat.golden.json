@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_BATCH_PENDING",
-        "ErrorSummary": "N11 ürün açma görevinin sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#1>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "PRODUCT_BATCH_CONTRACT_INVALID",
-        "ErrorSummary": "Batch sonucu bilinmeyen merchantSku/barkod içeriyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_CONTRACT_INVALID>",
         "RetryAfter": null,
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-        "ErrorSummary": "Önceki dış yazmanın sonucu kesinleştirilemedi; tekrar gönderim engellendi.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#6>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

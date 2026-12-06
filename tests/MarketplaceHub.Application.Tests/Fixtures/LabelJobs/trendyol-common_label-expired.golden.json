@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "COMMON_LABEL_DEADLINE_EXPIRED",
-        "ErrorSummary": "Ortak etiket belirlenen pencerede hazır olmadı.",
+        "ErrorSummary": "<message:COMMON_LABEL_DEADLINE_EXPIRED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "COMMON_LABEL_DEADLINE_EXPIRED",
-        "ErrorSummary": "Ortak etiket belirlenen pencerede hazır olmadı.",
+        "ErrorSummary": "<message:COMMON_LABEL_DEADLINE_EXPIRED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

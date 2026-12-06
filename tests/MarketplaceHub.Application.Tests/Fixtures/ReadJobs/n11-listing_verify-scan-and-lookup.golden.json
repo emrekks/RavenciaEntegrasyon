@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "LISTING_VERIFY_OBSERVED",
-        "ErrorSummary": "N11 doğrulama taraması (gözlem 1/2): 2 ürün okundu, bağlı 2 koddan 1 tanesi görüldü; 1 kod şüpheli, 0 kod bulunamadı işaretlenecekti, 2 kod tekil sorguya alındı (1 tanesi bulunamadı kodun yeniden sorgusu). Bağların sağlık durumu değiştirilmedi; yalnız görülme ve sorgu zamanları kaydedildi.",
+        "ErrorSummary": "<message:LISTING_VERIFY_OBSERVED#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -25,7 +25,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "LISTING_LOOKUP_OBSERVED",
-        "ErrorSummary": "Tekil sorgu: 1 kod bulundu, 1 kod bulunamadı, 0 kod belirsiz kaldı.",
+        "ErrorSummary": "<message:LISTING_LOOKUP_OBSERVED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -44,7 +44,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "LISTING_LOOKUP_OBSERVED",
-        "ErrorSummary": "Tekil sorgu: 1 kod bulundu, 1 kod bulunamadı, 0 kod belirsiz kaldı.",
+        "ErrorSummary": "<message:LISTING_LOOKUP_OBSERVED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -262,7 +262,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "N11 doğrulama taraması (gözlem 1/2): 2 ürün okundu, bağlı 2 koddan 1 tanesi görüldü; 1 kod şüpheli, 0 kod bulunamadı işaretlenecekti, 2 kod tekil sorguya alındı (1 tanesi bulunamadı kodun yeniden sorgusu). Tekil sorgu: 1 kod bulundu, 1 kod bulunamadı, 0 kod belirsiz kaldı. Bağların sağlık durumu değiştirilmedi; yalnız görülme ve sorgu zamanları kaydedildi.",
+          "Summary": "<message:LISTING_VERIFY_OBSERVE#1>",
           "TenantId": "tenant"
         }
       ]

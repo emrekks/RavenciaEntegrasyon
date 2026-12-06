@@ -204,19 +204,19 @@
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "300000003",
-      "Message": "Pazarama siparişi 300000003 içeri alınmadı: siparişin kendi tarihi (orderDate) yok; kalem değişiklik tarihi sipariş tarihi sayılmaz, sipariş yeniden okunacak.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#4>",
       "RereadOrderId": "300000003"
     },
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "300000004",
-      "Message": "Pazarama siparişi 300000004 içeri alınmadı: para birimi tanınmadı (XYZ); Pazarama yalnız TL ile satar, sipariş yeniden okunacak.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#5>",
       "RereadOrderId": "300000004"
     },
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "00000000-0000-4000-8000-000000000305",
-      "Message": "Pazarama siparişi içeri alınmadı: sipariş numarası yok.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#6>",
       "RereadOrderId": null
     }
   ],

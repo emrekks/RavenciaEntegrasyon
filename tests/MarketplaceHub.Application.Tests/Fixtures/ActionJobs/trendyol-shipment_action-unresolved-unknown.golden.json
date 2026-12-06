@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_UNRESOLVED",
-        "ErrorSummary": "Önceki paket aksiyonunun sonucu doğrulanamadan kapatıldı; tekrar gönderilmedi. Pazaryeri panelinden kontrol edin.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_UNRESOLVED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_UNRESOLVED",
-        "ErrorSummary": "Önceki paket aksiyonunun sonucu doğrulanamadan kapatıldı; tekrar gönderilmedi. Pazaryeri panelinden kontrol edin.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_UNRESOLVED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

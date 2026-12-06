@@ -333,13 +333,13 @@
       {
         "Code": "ORDER_PACKAGE_LINE_INVALID",
         "Identity": "order:PTT-NILFIELDS1-051126:300000101",
-        "Message": "PttAVM sipariş paketi order:PTT-NILFIELDS1-051126 kargo için alındı ancak bir ürün satırı (300000101) okunamadı: satır kimliği, adet veya tutar okunamadı. Satır bilinmiyor; bu siparişe fatura kesilmez ve sipariş yeniden okunacak.",
+        "Message": "<message:ORDER_PACKAGE_LINE_INVALID#2>",
         "RereadOrderId": null
       },
       {
         "Code": "ORDER_AMOUNT_MAY_BE_INCOMPLETE",
         "Identity": "order:PTT-NILFIELDS1-051126",
-        "Message": "PttAVM siparişi PTT-NILFIELDS1-051126: 1 ürün satırı okunamadı ve PttAVM sipariş toplamı göndermiyor; sipariş tutarı yalnız okunan satırların toplamı, eksik olabilir.",
+        "Message": "<message:ORDER_AMOUNT_MAY_BE_INCOMPLETE>",
         "RereadOrderId": null
       }
     ],

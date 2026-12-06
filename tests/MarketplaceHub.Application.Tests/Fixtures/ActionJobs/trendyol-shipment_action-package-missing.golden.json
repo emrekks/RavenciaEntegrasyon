@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "SHIPMENT_PACKAGE_NOT_FOUND",
-        "ErrorSummary": "Paket panelde artık yok (mağaza verisi sıfırlanmış olabilir); pazaryerine bir şey gönderilmedi. Siparişi yenileyip işlemi yeniden başlatın.",
+        "ErrorSummary": "<message:SHIPMENT_PACKAGE_NOT_FOUND>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "SHIPMENT_PACKAGE_NOT_FOUND",
-        "ErrorSummary": "Paket panelde artık yok (mağaza verisi sıfırlanmış olabilir); pazaryerine bir şey gönderilmedi. Siparişi yenileyip işlemi yeniden başlatın.",
+        "ErrorSummary": "<message:SHIPMENT_PACKAGE_NOT_FOUND>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
