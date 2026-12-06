@@ -221,6 +221,20 @@ internal static class FullStockReconcileNightly
         run.PriceHeldReason = held.Count > 0 ? heldReason : null;
     }
 
+    // A further plan of the same run (an hourly cycle's parked raises, K2): its units go after the ones already planned, so
+    // the cursor walks on and every batch keeps its own key; the counts add up and its held prices join the run's.
+    internal static void AppendPlan(FullStockReconcileRun run, FullStockReconcileRuns.Plan plan, IReadOnlyCollection<Guid> held, string? heldReason)
+    {
+        var units = FullStockReconcileRuns.Units(run).Select(unit => unit.ToList()).ToList();
+        units.AddRange(plan.Units.Select(unit => unit.ToList()));
+        run.PlannedJson = JsonSerializer.Serialize(units);
+        run.PlannedCount += plan.Lines.Count;
+        run.UnitCount = units.Count;
+        run.ZeroCount += plan.Zero;
+        run.NeverSentCount += plan.NeverSent;
+        if (held.Count > 0) FullStockReconcileRuns.AddHeld(run, held, heldReason ?? FullStockReconcilePolicy.FirstPriceHeld);
+    }
+
     // ---- PLAN ----
 
     private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
@@ -359,6 +373,11 @@ internal static class FullStockReconcileNightly
         // An hourly cycle reads no proof of its own: the next cycle's read judges what it sent (K9).
         if (run.Cycle == FullStockReconcileCycles.Hourly || run.FallbackReason is not null)
         {
+            // K2: an hourly cycle's parked raises are judged once its order sync caught up; those decided "send" go as a
+            // further batch of the run (FullStockReconcileHourly.ParkedAsync).
+            if (run.Cycle == FullStockReconcileCycles.Hourly
+                && await FullStockReconcileHourly.ParkedAsync(db, configuration, run, connection, now, correlationId, roundJobId, cancellationToken) is { } parked)
+                return parked;
             SetPhase(run, FullStockReconcilePhases.Done, now);
             return await FullStockReconcileRuns.CompleteAsync(db, run, connection, now, cancellationToken);
         }
