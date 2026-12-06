@@ -122,10 +122,20 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             .Join(db.Orders.AsNoTracking().Where(order => order.TenantId == tenantId && connections.Contains(order.ConnectionId) && orderNumbers.Contains(order.OrderNumber)),
                 line => line.OrderId, order => order.Id, (line, order) => new { order.ConnectionId, order.OrderNumber, Barcode = line.Barcode!, line.VatRate })
             .ToListAsync(cancellationToken);
+        // Only the package fields' snapshot is read, to tell a same-day ("Bugün Kargoda") package (OrderSnapshotReader.RowMarks).
+        var snapshots = await db.Orders.AsNoTracking()
+            .Where(order => order.TenantId == tenantId && connections.Contains(order.ConnectionId) && orderNumbers.Contains(order.OrderNumber))
+            .Select(order => new { order.ConnectionId, order.OrderNumber, order.CustomerSnapshotJson })
+            .ToListAsync(cancellationToken);
+        var sameDay = snapshots
+            .Where(x => OrderSnapshotReader.RowMarks("TRENDYOL", null, x.CustomerSnapshotJson, "{}")?.FastDeliveryType == "SameDayShipping")
+            .Select(x => (x.ConnectionId, x.OrderNumber))
+            .ToHashSet();
         return new(tariffs,
             billed.Where(x => !x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
             billed.Where(x => x.IsReturn).Select(x => (x.ConnectionId, x.OrderNumber!)).ToHashSet(),
-            vat.GroupBy(x => (x.ConnectionId, x.OrderNumber, x.Barcode)).ToDictionary(group => group.Key, group => group.Max(x => x.VatRate)));
+            vat.GroupBy(x => (x.ConnectionId, x.OrderNumber, x.Barcode)).ToDictionary(group => group.Key, group => group.Max(x => x.VatRate)),
+            sameDay);
     }
 
     public async Task<ServiceResult<PayoutLinesPage>> LinesAsync(Guid tenantId, PayoutQuery scope, PayoutLinesQuery query, CancellationToken cancellationToken)
@@ -282,12 +292,14 @@ internal sealed record PayoutRow
 }
 
 // What a Trendyol payout day's estimate needs beyond its records: the store's cargo tariff per parcel, the orders whose
-// shipment and return cargo is billed already, and the VAT rate of each sold product (order, barcode).
+// shipment and return cargo is billed already, the VAT rate of each sold product (order, barcode) and the orders whose
+// package Trendyol marked same-day shipping ("Bugün Kargoda"), which pay the lower platform service fee.
 internal sealed record PayoutForecast(
     IReadOnlyDictionary<Guid, decimal> CargoTariff,
     IReadOnlySet<(Guid ConnectionId, string OrderNumber)> ShippingBilled,
     IReadOnlySet<(Guid ConnectionId, string OrderNumber)> ReturnBilled,
-    IReadOnlyDictionary<(Guid ConnectionId, string OrderNumber, string Barcode), decimal> VatRates);
+    IReadOnlyDictionary<(Guid ConnectionId, string OrderNumber, string Barcode), decimal> VatRates,
+    IReadOnlySet<(Guid ConnectionId, string OrderNumber)>? SameDay = null);
 
 // The rules of the payout view, pure so they are tested alone.
 internal static class PayoutBuilder
@@ -822,7 +834,9 @@ internal static class PayoutBuilder
     // 209.08 to the kuruş): per payout,
     // - cargo: every shipped package and every returned one at the parcel's tariff (98.34 TL for 0-2 desi; a heavier
     //   parcel or another carrier is dearer, 106.76-128.64 TL), unless the order's cargo is billed already;
-    // - platform service fee: 13.19 TL a package (10.99 on Azerbaycan; a few packages pay 5.99);
+    // - platform service fee: 13.19 TL a package, 5.99 TL a same-day ("Bugün Kargoda", fastDeliveryType SameDayShipping)
+    //   package on Türkiye-Körfez (live payouts of Nov-Dec 2026, ReportCosts.SameDayPlatformServiceFeePerOrder); 10.99 TL
+    //   every package on Azerbaycan;
     // - international service fee: 6 % of the micro-export storefronts' sales net of discounts (Gulf, Azerbaycan);
     // - withholding tax (Law 7524): 1 % of the domestic sales net of discounts and returns without their VAT, 1 % of the
     //   Gulf sales (no VAT); none on Azerbaycan.
@@ -874,7 +888,12 @@ internal static class PayoutBuilder
         if (sales.Count > 0 && !invoices.Any(row => row.Category == MarketplaceFinanceCategories.ServiceFee && !International(row)))
         {
             var fee = azerbaijan ? ReportCosts.AzerbaijanServiceFeePerOrder : ReportCosts.PlatformServiceFeePerOrder;
-            result.Add(new("PLATFORM_FEE", sales.Count, sales.Count * fee, fee));
+            var sameDay = azerbaijan || forecast.SameDay is not { Count: > 0 } marked ? 0
+                : sales.Count(row => row.OrderNumber is not null && marked.Contains((connection, row.OrderNumber)));
+            var regular = sales.Count - sameDay;
+            if (regular > 0) result.Add(new("PLATFORM_FEE", regular, regular * fee, fee));
+            if (sameDay > 0)
+                result.Add(new("PLATFORM_FEE", sameDay, sameDay * ReportCosts.SameDayPlatformServiceFeePerOrder, ReportCosts.SameDayPlatformServiceFeePerOrder));
         }
         var abroad = settlements.Where(row => !Domestic(row)).ToList();
         var abroadNet = abroad.Sum(row => row.Credit - row.Debt);

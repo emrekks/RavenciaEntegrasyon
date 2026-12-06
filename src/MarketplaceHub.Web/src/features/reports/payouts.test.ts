@@ -12,6 +12,14 @@ describe('estimate note', () => {
     expect(note).toContain('tahminen düşüldü (307,77 ₺)')
     expect(note).toContain('Kargo 2 × 98,34 = 196,68 ₺')
     expect(note).toContain('desisini')
+    expect(note).not.toContain('kademesini')
+  })
+  it('lists a same-day platform fee as its own entry', () => {
+    const note = estimateNote({ linesAmount: 2000, estimates: [
+      { kind: 'PLATFORM_FEE', count: 2, amount: 26.38, rate: 13.19, missing: 0 },
+      { kind: 'PLATFORM_FEE', count: 1, amount: 5.99, rate: 5.99, missing: 0 }] })
+    expect(note).toContain('Platform hizmet bedeli 2 × 13,19 = 26,38 ₺; Platform hizmet bedeli 1 × 5,99 = 5,99 ₺')
+    expect(note).toContain('tahminen düşüldü (32,37 ₺)')
   })
   it('says when the cargo tariff is not known and is silent without estimates', () => {
     expect(estimateNote({ linesAmount: 100, estimates: [{ kind: 'CARGO', count: 3, amount: 0, rate: null, missing: 0 }] })).toContain('3 paket, tarife bilinmediği için düşülmedi')

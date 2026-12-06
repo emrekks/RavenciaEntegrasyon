@@ -88,6 +88,10 @@ internal static class ReportCosts
     // Avrupa and Türkiye-Körfez payout of Oct-Nov 2026 carried 0.855-0.886 % of all its sales, Bulgarian, Greek, Romanian
     // and Gulf ones included; the Azerbaijan payouts carried none.
     internal const decimal PlatformServiceFeePerOrder = 13.19m;
+    // A "Bugün Kargoda" package (Trendyol fastDeliveryType SameDayShipping) pays 4.99 TL + VAT instead: live Türkiye-Körfez
+    // payouts 79184295, 79332591 and 79390131 (Nov-Dec 2026) match to the kuruş only with it (86 x 13.19 - 7 x 7.20 =
+    // 1083.94, 56 x 13.19 - 7.20 = 731.44, 57 x 13.19 - 4 x 7.20 = 723.03). Used by the payout estimate only.
+    internal const decimal SameDayPlatformServiceFeePerOrder = 5.99m;
     internal const decimal AzerbaijanServiceFeePerOrder = 10.99m;
     internal const decimal InternationalServiceFeeRate = 0.06m;
     internal const decimal StoppageRate = 0.01m;

@@ -384,7 +384,9 @@ purpose (`TurkeyTime.cs`).
 - A payout's deductions are billed the evening before it (21:30-21:40 UTC, `paymentDate` = that day) and the
   withholding tax the payout's morning (~01:40 UTC): cargo ("Kargo Fatura": the shipment and return parcels of the
   payout's own orders, 98.34 TL a 0-2 desi parcel, 106.76-128.64 TL heavier ones), platform service fee (13.19 TL a
-  package; 10.99 on Azerbaycan; a few packages 5.99), international fee (6 % of the micro-export sales net of
+  package; 10.99 on Azerbaycan; 5.99 = 4.99 + VAT a "Bugün Kargoda" package, the order's `fastDeliveryType`
+  `SameDayShipping`: live Türkiye-Körfez payouts 79184295, 79332591, 79390131 match to the kuruş only with it, 6 Dec
+  2026, `PayoutBuilder.Estimate`), international fee (6 % of the micro-export sales net of
   discounts), withholding tax (1 % of the domestic sales net of discounts and returns without VAT + 1 % of the Gulf
   sales; none on Azerbaycan). Trendyol's Ödeme Özeti estimate already takes them off the payouts to come: on 7 Nov 2026
   Azerbaycan 858.08 and 209.08 rebuilt to the kuruş, Türkiye 17,777.82 within 7.20 (one package's 5.99 fee) and

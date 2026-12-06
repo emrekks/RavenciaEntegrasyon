@@ -50,8 +50,8 @@ public sealed class PayoutTrendyolEstimateTests
         Affiliate = "TRENDYOLTR"
     };
 
-    private static PayoutForecast Forecast(HashSet<(Guid, string)>? shippingBilled = null, Dictionary<(Guid, string, string), decimal>? vat = null) =>
-        new(new Dictionary<Guid, decimal> { [Store] = 98.34m }, shippingBilled ?? [], new HashSet<(Guid, string)>(), vat ?? []);
+    private static PayoutForecast Forecast(HashSet<(Guid, string)>? shippingBilled = null, Dictionary<(Guid, string, string), decimal>? vat = null, HashSet<(Guid, string)>? sameDay = null) =>
+        new(new Dictionary<Guid, decimal> { [Store] = 98.34m }, shippingBilled ?? [], new HashSet<(Guid, string)>(), vat ?? [], sameDay);
 
     private static readonly DateOnly Monday9 = new(2026, 11, 9);
     private static readonly DateOnly Thursday12 = new(2026, 11, 12);
@@ -109,6 +109,41 @@ public sealed class PayoutTrendyolEstimateTests
         // 1 % of 1100 without its 10 % VAT (the returned sale nets to nothing) + 1 % of the Gulf sale net of its discount.
         Assert.Equal(10.00m + 4.61m, estimate["STOPPAGE"]);
         Assert.Equal(1225.60m - 295.02m - 98.34m - 39.57m - 27.68m - 14.61m, day.Amount);
+    }
+
+    // Live payouts 79184295, 79332591, 79390131 (Nov-Dec 2026): a "Bugün Kargoda" (SameDayShipping) package pays 5.99 TL.
+    [Fact]
+    public void A_same_day_package_on_a_turkiye_payout_day_pays_the_lower_platform_fee()
+    {
+        PayoutRow[] rows =
+        [
+            Line("t1", "P1", "Sale", 1100m, 0m, 863.50m, Thursday12),
+            Line("t2", "P2", "Sale", 500m, 0m, 392.50m, Thursday12),
+            Line("t3", "P3", "Sale", 700m, 0m, 549.50m, Thursday12)
+        ];
+        var day = Assert.Single(PayoutBuilder.Build(rows, [], Stores, Today, 90, [], forecast: Forecast(sameDay: [(Store, "O-P2")])).Upcoming);
+        var fees = day.Estimates!.Where(x => x.Kind == "PLATFORM_FEE").Select(x => (x.Count, x.Rate, x.Amount)).ToList();
+        Assert.Equal([(2, (decimal?)13.19m, 2 * 13.19m), (1, (decimal?)5.99m, 5.99m)], fees);
+        Assert.Equal(2 * 13.19m + 5.99m, fees.Sum(x => x.Amount));
+    }
+
+    [Fact]
+    public void Without_a_same_day_package_the_platform_fee_stays_one_estimate()
+    {
+        PayoutRow[] rows = [Line("t1", "P1", "Sale", 1100m, 0m, 863.50m, Thursday12), Line("t2", "P2", "Sale", 500m, 0m, 392.50m, Thursday12)];
+        var day = Assert.Single(PayoutBuilder.Build(rows, [], Stores, Today, 90, [], forecast: Forecast(sameDay: [(Store, "O-OTHER")])).Upcoming);
+        var fee = Assert.Single(day.Estimates!, x => x.Kind == "PLATFORM_FEE");
+        Assert.Equal((2, (decimal?)13.19m, 2 * 13.19m), (fee.Count, fee.Rate, fee.Amount));
+    }
+
+    [Fact]
+    public void Azerbaycan_ignores_the_same_day_mark()
+    {
+        var view = PayoutBuilder.Build(Azerbaijan(), [], Stores, Today, 90, [], forecast: Forecast(sameDay: [(Store, "O-P1"), (Store, "O-P2")]));
+        var monday = Assert.Single(view.Upcoming, x => x.Day == Monday9);
+        var fee = Assert.Single(monday.Estimates!, x => x.Kind == "PLATFORM_FEE");
+        Assert.Equal((2, (decimal?)10.99m, 2 * 10.99m), (fee.Count, fee.Rate, fee.Amount));
+        Assert.Equal(858.08m, monday.Amount);
     }
 
     [Fact]
