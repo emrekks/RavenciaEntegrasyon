@@ -97,10 +97,10 @@ sync_media_archive() {
   media_listed=0 media_copied=0 media_refused=0 media_bytes=0
   # "true", not ":": a failed redirection on a special builtin ends a POSIX shell (dash), on a regular one it only fails.
   true > "$manifest" || { media_warning "the set's picture list could not be written; the set lists no pictures."; return 0; }
-  media_copy_allowed=true
+  media_copy_allowed="true"
   media_need_kib="$(media_pending_kib)"
   if test "$media_need_kib" -gt 0 && test "$(projected_disk_percent "$media_need_kib")" -gt "${BACKUP_DISK_LIMIT_PERCENT:-85}"; then
-    media_copy_allowed=false
+    media_copy_allowed="false"
     media_warning "not enough disk for ~$((media_need_kib / 1024)) MiB of new pictures (limit ${BACKUP_DISK_LIMIT_PERCENT:-85}%); none copied this time, the set lists the stored ones."
   fi
   for media_path in $(list_media_source); do
@@ -325,7 +325,7 @@ prune_expired_backups() {
   weeks_kept=0
   months_kept=0
   recent_kept=0
-  newest_kept=false
+  newest_kept="false"
 
   for path in $(list_backup_sets -r); do
     test -d "$path" || continue
@@ -345,32 +345,32 @@ prune_expired_backups() {
     week_key="$(date -u -d "@$backup_time" +%G%V)"
     month_key="$(printf '%s' "$name" | cut -c1-6)"
 
-    keep=false
+    keep="false"
     if test "$newest_kept" = false; then
-      keep=true
+      keep="true"
       test "$backup_time" -lt "$recent_cutoff" || recent_kept="$((recent_kept + 1))"
     elif test "$backup_time" -ge "$recent_cutoff" && test "$recent_kept" -lt "$keep_recent"; then
-      keep=true
+      keep="true"
       recent_kept="$((recent_kept + 1))"
     elif test "$backup_time" -ge "$daily_cutoff"; then
       case "$seen_half_days" in
         *" $half_day_key "*) ;;
-        *) keep=true ;;
+        *) keep="true" ;;
       esac
     elif test "$backup_time" -ge "$weekly_cutoff" && test "$weeks_kept" -lt "$keep_weekly"; then
       case "$seen_weeks" in
         *" $week_key "*) ;;
-        *) keep=true; weeks_kept="$((weeks_kept + 1))" ;;
+        *) keep="true"; weeks_kept="$((weeks_kept + 1))" ;;
       esac
     elif test "$backup_time" -lt "$weekly_cutoff" && test "$backup_time" -ge "$monthly_cutoff" && test "$months_kept" -lt "$keep_monthly"; then
       case "$seen_months" in
         *" $month_key "*) ;;
-        *) keep=true; months_kept="$((months_kept + 1))" ;;
+        *) keep="true"; months_kept="$((months_kept + 1))" ;;
       esac
     fi
 
     if test "$keep" = true; then
-      newest_kept=true
+      newest_kept="true"
       seen_half_days="$seen_half_days$half_day_key "
       seen_weeks="$seen_weeks$week_key "
       seen_months="$seen_months$month_key "

@@ -43,7 +43,7 @@ add_picture() {
 
 run_backup() {
   (
-    PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE=true \
+    PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE="true" \
       BACKUP_DISK_LIMIT_PERCENT=100 BACKUP_DISK_HARD_LIMIT_PERCENT=100 sh "$repository_root/deploy/backup/backup.sh"
   )
 }
@@ -198,7 +198,7 @@ reuse="$(run_backup)"
 reused_set="$(newest_set)"
 for today_set in "$backups"/"${reused_set:0:8}"T??????Z; do printf 'changed' >> "$today_set/database.dump"; done
 output="$(
-  PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE=false \
+  PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE="false" \
     BACKUP_DISK_LIMIT_PERCENT=100 BACKUP_DISK_HARD_LIMIT_PERCENT=100 sh "$repository_root/deploy/backup/backup.sh"
 )"
 assert_not_contains "$output" "today's verified backup reused" "a set whose checksums fail is not reused"
@@ -226,7 +226,7 @@ seventh="$(add_picture 'picture seven')"
 sleep 1
 status=0
 output="$(
-  PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE=true \
+  PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE="true" \
     BACKUP_DISK_LIMIT_PERCENT=0 BACKUP_DISK_HARD_LIMIT_PERCENT=100 sh "$repository_root/deploy/backup/backup.sh"
 )" || status=$?
 assert_eq "0" "$status" "short disk for pictures does not fail the backup"
@@ -266,7 +266,7 @@ assert_contains "$members" "files/$tenant/upload.pdf" "other files stay in the t
 # --- an unwritable picture list never ends the backup, also under dash (review N3) ---
 unwritable="$work/unwritable-manifest"
 mkdir -p -- "$unwritable"
-if command -v dash >/dev/null 2>&1; then posix_shell=dash; else posix_shell=sh; fi
+if command -v dash >/dev/null 2>&1; then posix_shell="dash"; else posix_shell="sh"; fi
 # The single-quoted script is the inner shell's: its "$1" and "$2" are the arguments after "sh".
 # shellcheck disable=SC2016
 output="$(env BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY="true" MEDIA_SOURCE_ROOT="$source_root" \
