@@ -55,7 +55,7 @@
 .app-shell.stitch-shell main .integrations-reference-page :is(button, [role="tab"]) { text-transform: none; }
 .app-shell.stitch-shell main .integrations-reference-page .reference-integration-brand h2 { font-size: 16px; }
 .app-shell.stitch-shell main .integrations-reference-page .reference-integration-footer .reference-action .ui-icon { color: currentColor; }
-.app-shell.stitch-shell main .integrations-reference-page :is(.integration-filter-button, .integration-add-button, .reference-action, .reference-menu-trigger, [role="tab"]):focus-visible { outline: none; border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); }
+.app-shell.stitch-shell main .integrations-reference-page :is(.integration-filter-button, .integration-add-button, .reference-action, .reference-menu-trigger, [role="tab"]):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); }
 
 /* Second pass against docs/tasarim-onerileri/kategori-eslestirme-d.html:
    - buttons are 36px, the panel control height;

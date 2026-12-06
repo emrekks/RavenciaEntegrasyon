@@ -11,7 +11,7 @@
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open { display: grid; gap: 2px; width: 100%; min-height: 0; height: auto; padding: 0; margin: 0; color: inherit; text-align: left; font: inherit; background: none; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; justify-content: normal; justify-items: start; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open strong { font-size: 24px; font-weight: 600; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-open:disabled { cursor: default; opacity: 1; }
-:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics :is(.rr-metric-open, .rr-metric-chip, .rr-metric-tipped):focus-visible { outline: 2px solid var(--rr-primary); outline-offset: 2px; border-radius: 7px; }
+:is(main .rr.rr-orders, main .rr.rr-returns, .rr-layer.rr-layer) .rr-metrics :is(.rr-metric-open, .rr-metric-chip, .rr-metric-tipped):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 7px; }
 /* "N Paket | M Adet Ürün" (Yeni Sipariş, İptal): the package count big, the words and the units smaller on its line,
    in the muted ink so the number keeps the card's tone. */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-metric-pk .rr-metric-sub { color: var(--rr-muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
@@ -109,11 +109,11 @@
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics article:has(> .rr-reminder) { position: relative; z-index: 1; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; color: var(--rr-muted); background: transparent; border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear:is(:hover, [aria-expanded="true"]) { color: var(--rr-ink); background: transparent; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear:focus-visible { outline: 2px solid var(--rr-primary); outline-offset: 1px; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-gear:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: grid; gap: 8px; width: 232px; max-width: calc(100vw - 32px); padding: 12px; color: var(--rr-ink); background: var(--rr-surface); border: 1px solid var(--rr-line-strong); border-radius: 12px; box-shadow: var(--rv-shadow-popover, 0 8px 24px rgb(0 0 0 / 18%)); text-align: left; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop label { color: var(--rr-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop input { width: 100%; height: 36px; min-height: 0; padding: 0 10px; color: var(--rr-ink); background: var(--rr-bg, var(--rr-surface)); border: 1px solid var(--rr-line-strong); border-radius: 7px; font-size: 14px; }
-:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop input:focus-visible { outline: 2px solid var(--rr-primary); outline-offset: 1px; }
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop input:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-pop .rr-reminder-error { margin: 0; color: var(--rr-bad); font-size: 12px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-actions { display: flex; justify-content: space-between; gap: 8px; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-metrics .rr-reminder-actions .rr-btn { min-height: 0; flex: 1 1 0; }

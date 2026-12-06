@@ -24,7 +24,7 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptitle { display: block; min-width: 0; overflow: hidden; color: var(--rr-muted); font-size: 12.5px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 /* The model code's copy button: always shown but quiet, and pulled into the text line so the row keeps its height. */
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pcode .rr-code-copy { display: inline-grid; width: 20px; height: 20px; margin: -3px 0 -3px -3px; vertical-align: middle; color: var(--rr-subtle); border-radius: 7px; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pcode .rr-code-copy:focus-visible { outline: 2px solid color-mix(in srgb, var(--rr-primary) 70%, transparent); outline-offset: 0; color: var(--rr-ink); }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pcode .rr-code-copy:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 0; color: var(--rr-ink); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-thumb { width: 44px; height: 66px; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-vhover { position: relative; display: inline-block; outline: none; cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-varcell { display: grid; justify-items: center; gap: 1px; white-space: nowrap; cursor: default; user-select: none; -webkit-user-select: none; }
@@ -375,7 +375,7 @@ main .rr.rr-products .rr-ptbl small { overflow: visible; text-overflow: clip; wh
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qt-custom.rr-mixed { color: var(--rr-ink); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qt-switch:indeterminate { background: color-mix(in srgb, var(--rr-primary) 45%, var(--rr-line-strong)); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qt-switch:indeterminate::after { left: 8px; background: #fff; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qt-switch:focus-visible { outline: 2px solid var(--rr-primary); outline-offset: 2px; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qt-switch:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 
 /* The delete confirmation names the records it removes: name and model code, the first ten, then a count. */
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-del-list { display: grid; gap: 4px; max-height: 240px; margin: 0; padding: 8px 10px; overflow-y: auto; list-style: none; background: var(--rr-raised); border: 1px solid var(--rr-line); border-radius: 7px; }

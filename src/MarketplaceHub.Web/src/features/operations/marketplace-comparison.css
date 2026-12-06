@@ -11,7 +11,7 @@
 @container mpc (max-width: 620px) { .app-shell.stitch-shell main .jobs-reference-page .mpc-runs { grid-template-columns: minmax(0, 1fr); } }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 14px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card:hover { border-color: var(--rv-color-border-strong); }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-card:focus-within { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-card:focus-within { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-head,
 .app-shell.stitch-shell main .jobs-reference-page .mpc-result-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-card-head strong,

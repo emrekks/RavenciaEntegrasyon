@@ -92,12 +92,6 @@ html body .app-shell.stitch-shell main .qi-page .qf-toggle { display: none; }
   html body main .rr.rr.rr-dashboard .rr-pf-tools .rr-seg.rr-seg { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
   html body main .rr.rr.rr-dashboard .rr-pf-tools .rr-seg.rr-seg > button { flex: none; }
 }
-/* The same on a narrow tablet (761-900 px): the seven period buttons were 51 px wider than the panel at 800 px, so the page
-   scrolled sideways. Tighter buttons first (they fit again), the segment slides sideways only if they still do not. */
-@media (min-width: 761px) and (max-width: 900px) {
-  html body main .rr.rr.rr-dashboard .rr-pf-tools .rr-seg.rr-seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-  html body main .rr.rr.rr-dashboard .rr-pf-tools .rr-seg.rr-seg > button { padding-inline: 8px; }
-}
 @media (min-width: 1180px) {
   /* İadeler > Onaylanan: its sort ("Onaylanma Tarihi · Yeniden Eskiye") is the widest field; the buttons take a row. */
   html body main .rr.rr .rr-fcard:not(.rr-fopen) .rr-filters.rr-has-sort:has(> .rr-date) { grid-template-columns: minmax(0, 1.1fr) minmax(190px, .9fr) minmax(215px, 1fr) minmax(305px, 1.2fr); }

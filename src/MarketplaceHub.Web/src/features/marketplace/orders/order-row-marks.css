@@ -8,7 +8,7 @@
 /* The micro-export flag stands bare: no box, no radius, no hover ground; a thin outline only for keyboard focus. The
    explanation still shows on hover and focus. */
 .rr-omark-micro { width: auto; height: auto; background: none; border: 0; border-radius: 0; box-shadow: none; }
-.rr-omark-micro:focus-visible { box-shadow: none; outline: 1px solid var(--rr-info); outline-offset: 2px; }
+.rr-omark-micro:focus-visible { box-shadow: none; outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 /* Orange, the same in both themes: the warning token is brown in the light theme. */
 .rr-omark-point { color: #e8711c; }
 /* Belirsiz: the micro-export rule cannot tell micro export from domestic (its invoice waits for the owner): an amber word
@@ -22,7 +22,7 @@
 :root button.rr-omark-btn.rr-omark-btn.rr-omark-btn { box-sizing: border-box; min-width: 0; min-height: 0; margin: 0; padding: 0; font: inherit; line-height: 1; text-transform: none; letter-spacing: 0; background: none; border: 0; box-shadow: none; cursor: default; }
 :root button.rr-omark-btn.rr-omark-btn.rr-omark-micro { width: auto; height: auto; border-radius: 0; }
 :root button.rr-omark-btn.rr-omark-btn.rr-omark-unknown { width: auto; height: 18px; padding: 0 6px; color: var(--rr-warn); background: color-mix(in srgb, var(--rr-warn) 12%, transparent); border: 1px solid color-mix(in srgb, var(--rr-warn) 40%, transparent); border-radius: 7px; }
-:root button.rr-omark-btn.rr-omark-btn:focus-visible { outline: 1px solid var(--rr-info); outline-offset: 2px; box-shadow: none; }
+:root button.rr-omark-btn.rr-omark-btn:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; box-shadow: none; }
 /* a narrow order column moves the marks under the number instead of letting them run into the next column */
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-ordercell .rr-on-no:has(> .rr-omarks) { flex-wrap: wrap; }
 /* The buyer kind tag (Bireysel / Kurumsal / Kurumsal · Vergi No Yok) beside the buyer's name: a compact 20 px chip;

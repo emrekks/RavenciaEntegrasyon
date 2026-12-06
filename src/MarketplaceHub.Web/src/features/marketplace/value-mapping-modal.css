@@ -123,4 +123,4 @@
 .mapping-reference-card .category-suggestions button:hover,
 .mapping-reference-card .category-suggestions button.active { border-color: var(--rv-color-primary); }
 .mapping-reference-card .category-suggestions button.active { color: var(--rv-color-primary); font-weight: 600; }
-.mapping-reference-card .category-suggestions button:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.mapping-reference-card .category-suggestions button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
