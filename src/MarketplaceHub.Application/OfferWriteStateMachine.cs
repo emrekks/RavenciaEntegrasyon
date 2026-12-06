@@ -155,10 +155,15 @@ public static class OfferWriteStateMachine
     }
 
     // 2. Sahiplenme: a dispatch takes a due lane for its job. Not due: nothing is taken (the row stays out of the batch).
+    // Whether a lane may be taken while another job's send is in flight is the overlap rule (K2, the caller's). When it is,
+    // the older send is not forgotten (COD-002, audit of 6 Dec 2026): taking its place in the flight would let the new job's
+    // Submit see no overlap, so a late landing of the older value would be confirmed as the newer one. The overlap is kept
+    // (OverlapPending) and the new send is submitted OVERLAPPED. Another job's mere claim (never sent) is simply taken over.
     public static (OfferLane Lane, bool Claimed) Claim(OfferLane lane, string? code, Guid jobId, DateTimeOffset at)
     {
         if (!NeedsSend(lane, code) || lane.Desired is not { } desired) return (lane, false);
-        return (lane with { InFlight = new(jobId, lane.DesiredVersion, desired, OfferInFlightPhases.Claimed, at) }, true);
+        var olderSent = lane.InFlight is { } inFlight && inFlight.JobId != jobId && inFlight.Phase != OfferInFlightPhases.Claimed;
+        return (lane with { InFlight = new(jobId, lane.DesiredVersion, desired, OfferInFlightPhases.Claimed, at), OverlapPending = lane.OverlapPending || olderSent }, true);
     }
 
     // 3. PartiGönderildi: the marketplace took the request carrying version `version` with `value`. Another job still in

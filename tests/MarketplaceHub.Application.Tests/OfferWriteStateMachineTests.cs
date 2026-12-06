@@ -89,6 +89,78 @@ public sealed class OfferWriteStateMachineTests
         Assert.False(NeedsSend(due, Code));
     }
 
+    // COD-002 (audit of 6 Dec 2026): J1 carries 6 and waits for its answer; the panel goes back to 5 and J2 claims and sends
+    // it. Claim must not forget J1: J2 goes OVERLAPPED, and whichever order the answers come in, both applied leave the value
+    // AMBIGUOUS, so 5 goes once more alone (the proof send). Before, Claim replaced J1 in the flight, J2's Submit saw no overlap
+    // and a J1 landing after J2 was confirmed as 5 while the marketplace held 6.
+    [Fact]
+    public void Claim_over_a_send_in_flight_keeps_the_overlap_and_both_answers_end_ambiguous_with_a_proof_send()
+    {
+        foreach (var j1First in new[] { true, false })
+        {
+            var lane = Want(Send(Want(Synced(5), 6), J1), 5);
+            var (claimed, taken) = Claim(lane, Code, J2, T0);
+            Assert.True(taken);
+            Assert.True(claimed.OverlapPending);
+            var submitted = Submit(claimed, J2, claimed.DesiredVersion, Q(5), T0);
+            Assert.Equal(OfferInFlightPhases.Overlapped, submitted.InFlight!.Phase);
+            Assert.True(submitted.OverlapPending);
+            var reported = j1First
+                ? Applied(Applied(submitted, J1, 2, Q(6), Code, T0), J2, 3, Q(5), Code, T0)
+                : Applied(Applied(submitted, J2, 3, Q(5), Code, T0), J1, 2, Q(6), Code, T0);
+            Assert.Equal(OfferConfirmedStates.Ambiguous, reported.Confirmed.State);
+            Assert.Null(reported.InFlight);
+            Assert.True(NeedsSend(reported, Code), $"j1First={j1First}: the proof send is due");
+            var proved = Applied(Send(reported, J3), J3, reported.DesiredVersion, Q(5), Code, T0);
+            Assert.Equal(new OfferLaneConfirmed(Q(5), OfferConfirmedStates.Confirmed, reported.DesiredVersion, Code, T0), proved.Confirmed);
+            Assert.False(NeedsSend(proved, Code));
+        }
+    }
+
+    [Fact]
+    public void Claim_over_another_jobs_claim_that_never_went_takes_it_over_without_an_overlap()
+    {
+        var (first, _) = Claim(Want(Synced(5), 6), Code, J1, T0);
+        var (second, taken) = Claim(Want(first, 7), Code, J2, T0);
+        Assert.True(taken);
+        Assert.False(second.OverlapPending);
+        var sent = Submit(second, J2, second.DesiredVersion, Q(7), T0);
+        Assert.Equal(OfferInFlightPhases.Submitted, sent.InFlight!.Phase);
+        Assert.Equal(OfferConfirmedStates.Confirmed, Applied(sent, J2, sent.DesiredVersion, Q(7), Code, T0).Confirmed.State);
+    }
+
+    // Ended (pinned, COD-002): the newer send of an overlap ends without applying (refused, not sent) while the older one has
+    // not reported. The overlap stays, because the older send is still out and may land: a later send taken meanwhile is
+    // still OVERLAPPED, and the older send's own later success is AMBIGUOUS, costing one proof send (accepted: the model does
+    // not keep the older job's id). The older send ending without applying ends the overlap and confirms nothing new.
+    [Fact]
+    public void Ended_of_the_newer_send_keeps_the_overlap_while_the_older_one_is_out()
+    {
+        var (claimed, _) = Claim(Want(Send(Want(Synced(5), 6), J1), 5), Code, J2, T0);
+        var overlapped = Submit(claimed, J2, claimed.DesiredVersion, Q(5), T0);
+
+        var refused = Rejected(overlapped, J2, Q(5), "REFUSED");
+        Assert.Null(refused.InFlight);
+        Assert.True(refused.OverlapPending);
+        Assert.Equal(OfferInFlightPhases.Overlapped, Submit(Want(refused, 4), J3, refused.DesiredVersion + 1, Q(4), T0).InFlight!.Phase);
+        // A refusal holds its own value: the older send landing after it leaves 6 ambiguous, and 5 waits for a new value.
+        var olderLandedAfterRefusal = Applied(refused, J1, 2, Q(6), Code, T0);
+        Assert.Equal((OfferConfirmedStates.Ambiguous, false), (olderLandedAfterRefusal.Confirmed.State, olderLandedAfterRefusal.OverlapPending));
+        Assert.False(NeedsSend(olderLandedAfterRefusal, Code));
+        Assert.True(NeedsSend(Want(olderLandedAfterRefusal, 4), Code));
+
+        var notSent = NotSent(overlapped, J2, "NOT_SENT");
+        Assert.True(notSent.OverlapPending);
+        var olderLanded = Applied(notSent, J1, 2, Q(6), Code, T0);
+        Assert.Equal((OfferConfirmedStates.Ambiguous, false), (olderLanded.Confirmed.State, olderLanded.OverlapPending));
+        Assert.True(NeedsSend(olderLanded, Code));
+
+        var olderRefused = Rejected(overlapped, J1, Q(6), "REFUSED");
+        Assert.False(olderRefused.OverlapPending);
+        Assert.Equal((J2, OfferInFlightPhases.Submitted), (olderRefused.InFlight!.JobId, olderRefused.InFlight.Phase));
+        Assert.Equal(OfferConfirmedStates.Confirmed, Applied(olderRefused, J2, 3, Q(5), Code, T0).Confirmed.State);
+    }
+
     [Fact]
     public void Scenario_A_a_value_equal_to_the_confirmed_one_is_due_while_another_value_is_in_flight()
     {
@@ -331,6 +403,13 @@ public sealed class OfferWriteStateMachineTests
         {
             var job = new Job(Guid.NewGuid(), Lane.DesiredVersion, Lane.Desired!.Value.A);
             jobs.Add(job);
+            // Half the dispatches claim the lane before they send (the F1 path), the others submit directly (the F0 shadow).
+            if (random.Next(2) == 0)
+            {
+                var (claimed, taken) = Claim(Lane, Code, job.Id, now);
+                Assert.True(taken);
+                Lane = claimed;
+            }
             Lane = Submit(Lane, job.Id, job.Version, Q(job.Value), now);
         }
 
