@@ -101,18 +101,19 @@ internal sealed partial class ReturnReadService
 
     // A fault of the claim's own record: a field of the wrong shape or a value out of range (JSON reads, number and date
     // parsing). A database, tracking, concurrency, timeout or cancellation failure is not one: it still stops the read as
-    // before. An InvalidOperationException counts only when System.Text.Json threw it (a JsonElement of another kind).
+    // before. An InvalidOperationException or ArgumentException counts only when System.Text.Json threw it (a JsonElement of
+    // another kind, a property read on a non-object). A fault of our own code is not one either (audit COD-008, 6 Dec 2026):
+    // a KeyNotFoundException (a dictionary look-up we got wrong) or an ArgumentException our code threw fails the job loudly
+    // instead of hiding every claim it hits in the quarantine while the job reports success.
     internal static bool IsClaimRecordFault(Exception exception)
     {
         var source = exception.Source ?? "";
         if (source.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) || source.StartsWith("Npgsql", StringComparison.Ordinal)) return false;
         return exception switch
         {
-            ObjectDisposedException => false,
-            InvalidOperationException => exception.TargetSite?.DeclaringType?.Namespace?.StartsWith("System.Text.Json", StringComparison.Ordinal) == true,
-            System.Text.Json.JsonException or FormatException or OverflowException or KeyNotFoundException => true,
-            ArgumentException => exception.TargetSite?.DeclaringType?.Namespace?.StartsWith("System.Text.Json", StringComparison.Ordinal) == true
-                || exception.TargetSite?.DeclaringType?.Namespace?.StartsWith("MarketplaceHub", StringComparison.Ordinal) == true,
+            ObjectDisposedException or KeyNotFoundException => false,
+            InvalidOperationException or ArgumentException => exception.TargetSite?.DeclaringType?.Namespace?.StartsWith("System.Text.Json", StringComparison.Ordinal) == true,
+            System.Text.Json.JsonException or FormatException or OverflowException => true,
             _ => false
         };
     }

@@ -79,4 +79,21 @@ public sealed class ReturnQuarantineMappingTests
         Assert.False(ReturnReadService.IsClaimRecordFault(new OperationCanceledException()));
         Assert.False(ReturnReadService.IsClaimRecordFault(new Microsoft.EntityFrameworkCore.DbUpdateException()));
     }
+
+    // COD-008: a fault of our own code fails the read loudly; only a record of the wrong shape is quarantined.
+    [Fact]
+    public void AFaultOfOurOwnCodeIsNoClaimRecordFault()
+    {
+        var missingKey = Assert.Throws<KeyNotFoundException>(() => new Dictionary<string, int>()["status"]);
+        Assert.False(ReturnReadService.IsClaimRecordFault(missingKey));
+        var ours = Assert.Throws<ArgumentException>(OurMapperRejects);
+        Assert.StartsWith("MarketplaceHub", ours.TargetSite?.DeclaringType?.Namespace);
+        Assert.False(ReturnReadService.IsClaimRecordFault(ours));
+        // A property read on a JSON value that is no object: System.Text.Json's own fault of the record's shape.
+        var notAnObject = Assert.ThrowsAny<InvalidOperationException>(() => JsonDocument.Parse("[]").RootElement.GetProperty("status"));
+        Assert.True(ReturnReadService.IsClaimRecordFault(notAnObject));
+        Assert.True(ReturnReadService.IsClaimRecordFault(new OverflowException()));
+    }
+
+    private static void OurMapperRejects() => throw new ArgumentException("bad mapping", "status");
 }
