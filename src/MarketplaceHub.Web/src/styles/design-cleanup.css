@@ -16,13 +16,13 @@
   min-height: 0; height: 36px; font-size: 13px !important; font-weight: 600 !important;
 }
 
-/* Metric cards: 80 px (the 2 px border and 26 px padding around a 52 px content). */
+/* Metric cards: padding-block on the 12 px step of the spacing scale (13 and 12.5 px were off it); one-row.css holds the height. */
 @media (min-width: 761px) {
   :root:root:root body .app-shell.stitch-shell main :is(.rr-metrics > article, .rr-metrics > .rr-metric-btn) {
-    box-sizing: border-box; padding-block: 13px;
+    box-sizing: border-box; padding-block: 12px;
   }
-  /* Faturalar cards carry a 53 px content: 12.5 px padding makes them 80 too. */
-  :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics > article { box-sizing: border-box; padding-block: 12.5px; }
+  /* Faturalar cards carry a 53 px content: same 12 px. */
+  :root:root:root body .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-metrics > article { box-sizing: border-box; padding-block: 12px; }
 }
 
 /* Entegrasyonlar: the card's Yönet is a secondary button, 13px/500. */

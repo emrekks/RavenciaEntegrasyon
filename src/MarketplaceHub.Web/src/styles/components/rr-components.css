@@ -932,7 +932,7 @@ html:not([data-theme="light"]) .rr-wordmark > img[src$="/mark-trendyol.png"] { f
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics { grid-template-columns: 1fr 1fr; gap: 8px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics > article { padding: 10px 12px; gap: 1px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics > article > span { display: none; }
-:is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics > :is(article, .rr-metric-btn) strong { font-size: 20px; }
+:is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics > :is(article, .rr-metric-btn) strong { font-size: 19px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-metrics > .rr-metric-btn { padding: 10px 12px; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-fcard { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; padding: 0; background: none; border: 0; container-type: normal; }
 :is(main .rr.rr, .rr-layer.rr-layer) .rr-fcard > .rr-ftoggle { display: inline-flex; grid-column: 2; grid-row: 1; box-sizing: border-box; height: 36px; min-height: 0; padding: 0 12px; gap: 6px; }

@@ -307,15 +307,12 @@
 }
 
 /* Phones, tap targets (6 Dec 2026 sweep): small catalog controls keep their look and get an invisible 28 px hit area,
-   centred on the control like phone-spacing.css does for the other panel controls. The "?" hints in the headers of the
-   catalog's windows sit in the layer outside <main>, which that sheet does not reach. */
+   centred on the control like phone-spacing.css does for the other panel controls. */
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .product-add-page .desi-inline-control > button::before,
   .app-shell.stitch-shell main .product-add-page button.price-suggestion-link::before,
-  .app-shell.stitch-shell main .marketplace-pricing-switch::after,
-  .rr-layer.rr-layer .rr-modal:is(.rr-pimport-modal, .rr-qe-modal, .rr-lowstock-modal, .desi-calculator-modal, .price-suggestion-modal) .title-hint::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: max(100%, 28px); transform: translate(-50%, -50%); }
+  .app-shell.stitch-shell main .marketplace-pricing-switch::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: max(100%, 28px); transform: translate(-50%, -50%); }
   .app-shell.stitch-shell main .product-add-page button.price-suggestion-link, .app-shell.stitch-shell main .marketplace-pricing-switch { position: relative; }
-  .rr-layer.rr-layer .rr-modal:is(.rr-pimport-modal, .rr-qe-modal, .rr-lowstock-modal, .desi-calculator-modal, .price-suggestion-modal) .title-hint { position: relative; }
 }
 /* Phones, quick edit window: the steps have no frame there, so their 16 px top and bottom padding only added up with the
    12 px gap into a ~55 px dead band between the last colour row and the next heading; the 12 px gap alone separates them. */

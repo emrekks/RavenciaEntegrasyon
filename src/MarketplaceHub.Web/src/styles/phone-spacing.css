@@ -157,10 +157,15 @@
   html body .app-shell.stitch-shell .rv-topbar { z-index: 85; background: var(--rv-color-surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 /* Touch targets (14 Nov audit): small controls keep their look but get a 36px hit area (the Faturalar "adet · çeşit" summary keeps its own box: a tap beside it opened it, owner 18 Nov). The invisible ::before is centred on
-   the control and is as big as the control or 36px, whichever is larger; checkboxes stay 16px to the eye. */
+   the control and is as big as the control or 36px, whichever is larger; checkboxes stay 16px to the eye. Windows and sheets sit in .rr-layer outside <main> and get the same hit areas (6 Dec 2026
+   sweep); there the position is set at zero specificity, so a control a page places itself keeps its place, and the checkboxes (.rr-cb)
+   stay out: the matrix ticks of the Ürünler quick edit sit absolute at the edge of a scrolling body, and a 36px hit area there
+   widened it. */
 @media (max-width: 760px) {
   :root:root main :is(.rr-seg > button, .rr-op-q, .rr-btn.rr-link, .rr-icon-btn, .rr-reminder-gear, .rr-cb, .order-number-copy, .invoice-reference-select, .title-hint, .field-help, .reports-order-copy, .rr-code-copy) { position: relative; }
-  :root:root main :is(.rr-seg > button, .rr-op-q, .rr-btn.rr-link, .rr-icon-btn, .rr-reminder-gear, .rr-cb, .order-number-copy, .invoice-reference-select, .title-hint, .field-help, .reports-order-copy, .rr-code-copy)::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: max(100%, 36px); transform: translate(-50%, -50%); }
+  :where(.rr-layer :is(.rr-seg > button, .rr-op-q, .rr-btn.rr-link, .rr-icon-btn, .rr-reminder-gear, .order-number-copy, .invoice-reference-select, .title-hint, .field-help, .reports-order-copy, .rr-code-copy)) { position: relative; }
+  :root:root main :is(.rr-seg > button, .rr-op-q, .rr-btn.rr-link, .rr-icon-btn, .rr-reminder-gear, .rr-cb, .order-number-copy, .invoice-reference-select, .title-hint, .field-help, .reports-order-copy, .rr-code-copy)::before,
+  :root .rr-layer :is(.rr-seg > button, .rr-op-q, .rr-btn.rr-link, .rr-icon-btn, .rr-reminder-gear, .order-number-copy, .invoice-reference-select, .title-hint, .field-help, .reports-order-copy, .rr-code-copy)::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: max(100%, 36px); transform: translate(-50%, -50%); }
 }
 /* The date picker's days are 28 px high on a phone (26 px on a desktop, 6 Dec 2026 sweep): no tap target under 28 px. A wider
    invisible ::before would overlap the next day's, so the day itself grows. */

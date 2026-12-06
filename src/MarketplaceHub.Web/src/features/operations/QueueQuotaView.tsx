@@ -81,7 +81,7 @@ export function QueueQuotaView({ onOpenJob }: { onOpenJob?: (jobId: string) => v
   return <div className="qq">
     <div className="jobs-reference-toolbar qq-toolbar">
       <div className="rr qq-window">
-        <ChoiceField name="Ölçüm Aralığı" value={hours} options={queueWindowOptions} onChange={value => setHours(value as QueueWindow)} width={200} />
+        <ChoiceField name="Ölçüm Aralığı" value={hours} options={queueWindowOptions} onChange={value => setHours(value as QueueWindow)} />
         <FieldHelp label="Ölçüm Aralığı">Çalışan ve bekleyen işler şu anı, deneme ve bekleme süreleri seçili aralığı gösterir.</FieldHelp>
       </div>
       <div className="jobs-reference-toolbar-actions">

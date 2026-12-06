@@ -17,13 +17,13 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-mx-switchrow { flex: none; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-mx-trigk { margin-right: 6px; color: var(--rr-muted); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-list { overflow: clip; border: 1px solid var(--rr-line); border-radius: 12px; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row { display: grid; grid-template-columns: var(--cr-color, 168px) minmax(0, 1fr); align-items: center; gap: 8px 18px; padding: 3px 14px 3px 12px; background: var(--rr-surface); }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row { display: grid; grid-template-columns: var(--cr-color, 168px) minmax(0, 1fr); align-items: center; gap: 8px 16px; padding: 4px 14px 4px 12px; background: var(--rr-surface); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-row + .rr-cr-row { border-top: 1px solid var(--rr-line); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-color { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; cursor: pointer; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-color > b { min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-sizes { display: grid; grid-template-columns: repeat(auto-fill, var(--cr-cell, 120px)); justify-content: start; gap: 6px 16px; min-width: 0; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-gap { display: block; height: 36px; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) 76px; align-items: center; gap: 6px; padding: 1px 0; border-radius: 9px; transition: background-color .12s; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair { display: grid; grid-template-columns: calc(var(--cr-label, 30px) + 22px) 76px; align-items: center; gap: 6px; padding: 0; border-radius: 9px; transition: background-color .12s; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-bc { grid-column: 1 / -1; min-width: 0; margin-top: -4px; padding: 0 2px; color: var(--rr-muted); font-family: var(--rv-font-mono, ui-monospace, monospace); font-size: 10px; line-height: 12px; white-space: nowrap; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-bc-none { font-family: inherit; font-style: italic; opacity: .8; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair.rr-on { background: color-mix(in srgb, var(--rr-primary) var(--rv-select-fill), transparent); }

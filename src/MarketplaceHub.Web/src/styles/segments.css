@@ -7,12 +7,16 @@
  * Veri Eşitleme flow filter (.cs-chips) is a segment since 12 Nov 2026.
  */
 :root:root:root:root:root body :is(.rr-seg, .reports-segmented, .jobs-category-segment, .cs-chips, .ss-seg3, .rich-text-mode-switch, .variant-bulk-modes, .variant-code-menu-tabs) {
-  box-sizing: border-box; height: 36px; min-height: 0; max-height: 36px; gap: 2px; padding: 3px; align-items: stretch; border-width: 1px; border-radius: 12px;
+  box-sizing: border-box; height: var(--seg-height, 36px); min-height: 0; max-height: var(--seg-max-height, 36px); gap: 2px; padding: var(--seg-padding, 3px); align-items: stretch; border-width: 1px; border-radius: 12px;
 }
 :root:root:root:root:root body :is(.rr-seg, .reports-segmented, .jobs-category-segment, .cs-chips, .ss-seg3, .rich-text-mode-switch, .variant-bulk-modes, .variant-code-menu-tabs) > :is(button, a) {
-  box-sizing: border-box; height: 28px; min-height: 0; max-height: 28px; padding-block: 0; border-radius: 7px; font-size: 12.5px; font-weight: 500; line-height: 1;
+  box-sizing: border-box; height: 28px; min-height: 0; max-height: 28px; margin-block: var(--seg-chip-margin, 0); padding-block: 0; border-radius: 7px; font-size: 12.5px; font-weight: 500; line-height: 1;
 }
-:root:root:root:root:root body :is(.reports-segmented, .jobs-category-segment) { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+/* --seg-*: a strip that wraps instead of scrolling keeps the defaults of the rest. İşlem Takibi's ten categories with real counts are wider than their
+   980 px row: on a desktop the strip wraps to a second line instead of scrolling sideways (a phone keeps the scrolling strip). The strip's 3 px of room
+   sits on the chips as a margin, so it is 36 px high on one line and its padding is on the spacing scale. */
+@media (min-width: 761px) { .jobs-category-segment { --seg-height: auto; --seg-max-height: none; --seg-padding: 0 4px; --seg-wrap: wrap; --seg-overflow: visible; --seg-overflow-y: visible; --seg-chip-margin: 3px; } }
+:root:root:root:root:root body :is(.reports-segmented, .jobs-category-segment) { flex-wrap: var(--seg-wrap, nowrap); overflow-x: var(--seg-overflow, auto); overflow-y: var(--seg-overflow-y, hidden); scrollbar-width: none; }
 :root:root:root:root:root body :is(.reports-segmented, .jobs-category-segment)::-webkit-scrollbar { display: none; }
 /* Sistem Ayarları tab groups built on the shared Tabs component carry long !important chains; the extra class wins. */
 html body .app-shell.stitch-shell main .ss-page .rv-tabs.rv-tabs.rv-tabs.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.ss-seg2.ss-seg2 {

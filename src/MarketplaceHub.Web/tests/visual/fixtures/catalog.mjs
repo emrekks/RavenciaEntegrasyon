@@ -391,7 +391,12 @@ function jobCounts({ url }) {
     const key = `${item.status}|${item.jobType}`
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
-  return [...counts.entries()].map(([key, count]) => { const [status, jobType] = key.split('|'); return { status, jobType, count } })
+  const rows = [...counts.entries()].map(([key, count]) => { const [status, jobType] = key.split('|'); return { status, jobType, count } })
+  // The real panel has jobs in every one of the ten İşlem Takibi categories, with counts in the thousands: the strip must be
+  // seen at its real width (it overflowed its row at 1262 px with the mock's eight categories, found on live 6 Dec 2026).
+  // Only the counts are added, the job list stays as it is.
+  if (!['search', 'status', 'jobTypes', 'platforms', 'platform'].some(name => url.searchParams.get(name))) rows.push({ status: 'SUCCEEDED', jobType: 'MARKETPLACE_QUESTION_SYNC', count: 4821 }, { status: 'SUCCEEDED', jobType: 'TRENDYOL_FINANCE_SYNC', count: 1290 }, { status: 'SUCCEEDED', jobType: 'TRENDYOL_REFERENCE_SYNC', count: 2406 }, { status: 'SUCCEEDED', jobType: 'TRENDYOL_ORDER_SYNC', count: 18532 }, { status: 'SUCCEEDED', jobType: 'TRENDYOL_CONNECTION_TEST', count: 312 })
+  return rows
 }
 
 const jobOrder = { orderId: 'o-1042', orderNumber: '10400000004', externalOrderId: '10400000004', status: 'SHIPPED', currency: 'TRY', netAmount: 2499.9, orderedAt: '2026-10-19T13:12:00+03:00', externalPackageId: 'PKG-3381920', cargoProvider: 'Trendyol Express', cargoTrackingNumber: '7280012345671', customerName: 'Elif Demir', lineCount: 2 }

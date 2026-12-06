@@ -52,7 +52,7 @@ export function FilterMenu({ name, allLabel, unit, groups, selected, onChange, e
 
 // A single choice. With allValue it is a filter (Siparişler's Kargo Firması: the first option is every value, Filtreyi
 // Temizle once one is picked); without it a plain pick like Siparişler's Sıralama. label overrides the trigger's text.
-export function ChoiceField({ name, value, options, onChange, allValue, label, width = 240 }: { name: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void; allValue?: string; label?: string; width?: number }) {
+export function ChoiceField({ name, value, options, onChange, allValue, label, width = 0 }: { name: string; value: string; options: Array<{ value: string; label: string }>; onChange: (value: string) => void; allValue?: string; label?: string; width?: number }) {
   const current = options.find(option => option.value === value)
   const text = label ?? current?.label ?? options[0]?.label ?? ''
   return <div className="rr-fld"><small>{name}</small><RrAnchor trigger={(open, toggle) => <button type="button" className={`rr-trigger${open ? ' rr-on' : ''}`} aria-label={`${name}: ${text}`} aria-haspopup="dialog" aria-expanded={open} onClick={toggle}><span>{text}</span><RrIcon name="chev" /></button>}>{close => allValue !== undefined
