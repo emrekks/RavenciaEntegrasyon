@@ -129,10 +129,10 @@ function measureWindows({ phone }) {
         const label = list => list.join('+')
         if (rects.length === 1 && Math.abs(rects[0].width - (fr.width - 24)) > 2) problems.push(`single button not full width (${rects[0].width.toFixed(0)} of ${(fr.width - 24).toFixed(0)})`)
         if (rects.length === 2 && perRow.length === 1 && Math.abs(rects[0].width - rects[1].width) > 1.5) problems.push(`two buttons of unequal width (${rects[0].width.toFixed(0)}/${rects[1].width.toFixed(0)})`)
-        // Stacked rows are right only when two labels do not fit side by side: the buttons' natural widths decide.
+        // Stacked rows are right only when two equal-width buttons would not fit side by side: the widest natural label decides.
         const natural = buttons.map(button => { const old = button.style.cssText; button.style.cssText += ';width:max-content;flex:none;'; const w = button.getBoundingClientRect().width; button.style.cssText = old; return w })
-        const room = fr.width - 24 - 8
-        const stackedOk = list => list.length >= 2 && list.reduce((sum, w) => sum + w, 0) > room
+        const room = fr.width - 24
+        const stackedOk = list => list.length >= 2 && Math.max(...list) * 2 + 8 > room
         if (rects.length === 3 && label(perRow) !== '1+2' && !(label(perRow) === '1+1+1' && stackedOk(natural.slice(1)))) problems.push(`three buttons laid out as ${label(perRow)} (want 1+2)`)
         if (rects.length === 2 && label(perRow) !== '2' && !(label(perRow) === '1+1' && stackedOk(natural))) problems.push(`two buttons laid out as ${label(perRow)} though both labels fit`)
         if (rects.length > 4 || rows > 3) problems.push(`${rects.length} footer buttons in ${rows} rows`)
