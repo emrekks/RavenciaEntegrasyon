@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261206172037_ProductMediaArchive")]
-    partial class ProductMediaArchive
+    [Migration("20261206180709_ProductMediaArchiveFileAssetIndex")]
+    partial class ProductMediaArchiveFileAssetIndex
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

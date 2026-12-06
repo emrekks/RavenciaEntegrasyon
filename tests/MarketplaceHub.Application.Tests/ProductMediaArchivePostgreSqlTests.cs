@@ -766,6 +766,100 @@ public sealed class ProductMediaArchivePostgreSqlTests(PostgreSqlTenantIsolation
         finally { await CleanupAsync(tenant.Id, root); }
     }
 
+    // Review N1: 150 copies kept without a verified original take at most half of a verification's source checks, the
+    // least recently asked first; the verified originals' checks go on beside them.
+    [PostgreSqlFact]
+    public async Task UnverifiedCopies_TakeAtMostHalfTheSourceChecks_AndBothGroupsAdvance()
+    {
+        var tenant = (await SeedAsync("pma-half", 0)).Tenant;
+        var root = NewRoot();
+        try
+        {
+            var unverified = new List<Guid>();
+            var verified = new List<Guid>();
+            await using (var db = fixture.CreateContext())
+            {
+                for (var index = 0; index < 210; index++)
+                {
+                    var asset = Asset(tenant.Id, $"https://cdn.dsmcdn.com/ty1/half/{Guid.NewGuid():N}.jpg");
+                    db.FileAssets.Add(asset);
+                    var isUnverified = index < 150;
+                    (isUnverified ? unverified : verified).Add(asset.Id);
+                    db.FileAssetArchives.Add(new FileAssetArchive
+                    {
+                        Id = Guid.CreateVersion7(),
+                        TenantId = tenant.Id,
+                        AssetRef = asset.Id,
+                        Version = 1,
+                        Status = FileAssetArchiveStatus.Archived,
+                        SourceUrl = asset.RelativePath,
+                        SourceETag = "\"e\"",
+                        OriginalVerified = isUnverified ? false : true,
+                        CreatedAt = fixture.Now,
+                        UpdatedAt = fixture.Now
+                    });
+                }
+                await db.SaveChangesAsync();
+            }
+            var source = new FakeSource(_ => new ImageFetch(ImageFetchStatus.NotModified, 304, null, null, "\"e\"", null, null));
+            var options = Fast with { VerifyFileBatch = 0, VerifySourceBatch = 100 };
+            Assert.Equal(100, (await RunVerifyAsync(tenant.Id, root, source, options)).SourcesChecked);
+            await RunVerifyAsync(tenant.Id, root, source, options);
+            await using (var db = fixture.CreateContext())
+            {
+                var checkedRecords = await db.FileAssetArchives.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.LastSourceCheckAt != null).Select(x => x.AssetRef).ToListAsync();
+                Assert.Equal(100, checkedRecords.Count(unverified.Contains));
+                Assert.Equal(60, checkedRecords.Count(verified.Contains));
+            }
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
+    // Review small holes (a) and (b): after six tries the edge copy in hand is kept even if a larger one was seen once; a
+    // damaged copy kept without a verified original is replaced by the original when it comes under the same ETag.
+    [PostgreSqlFact]
+    public async Task TheEdgeCopyInHandIsKept_AndADamagedUnverifiedCopyIsReplacedByTheOriginal()
+    {
+        var tenant = (await SeedAsync("pma-hand", 0)).Tenant;
+        var root = NewRoot();
+        var original = ProductMediaArchiveTests.Jpeg(1200, 1800, 1);
+        var etag = $"W/\"{Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(original))}\"";
+        var asset = Asset(tenant.Id, $"https://cdn.dsmcdn.com/ty1/hand/{Guid.NewGuid():N}.jpg");
+        await using (var db = fixture.CreateContext()) { db.FileAssets.Add(asset); await db.SaveChangesAsync(); }
+        var reads = 0;
+        var serveOriginal = false;
+        // A large edge copy first, then only smaller ones.
+        var source = new FakeSource(_ => serveOriginal ? Ok(original) with { ETag = etag }
+            : Ok(reads++ == 0 ? ProductMediaArchiveTests.Jpeg(1500, 2250, 3) : ProductMediaArchiveTests.Jpeg(600, 900, 4)) with { ETag = etag });
+        var clock = new MutableClock(new DateTimeOffset(fixture.Now.UtcTicks - fixture.Now.UtcTicks % TimeSpan.TicksPerSecond, TimeSpan.Zero));
+        try
+        {
+            for (var attempt = 1; attempt <= 6; attempt++)
+            {
+                await RunArchiveAsync(tenant.Id, root, source, Fast, clock);
+                clock.Advance(TimeSpan.FromHours(25));
+            }
+            FileAssetArchive head;
+            await using (var db = fixture.CreateContext())
+                head = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+            Assert.Equal((FileAssetArchiveStatus.Archived, (bool?)false, 600), (head.Status, head.OriginalVerified, head.Width ?? 0));
+
+            // The kept copy is damaged; the original arrives under the same ETag: it takes the copy's place.
+            File.Delete(Path.Combine(root, head.ArchivePath!));
+            await RunVerifyAsync(tenant.Id, root, source, Fast with { VerifySourceBatch = 0 });
+            serveOriginal = true;
+            var run = await RunArchiveAsync(tenant.Id, root, source, Fast);
+            Assert.Equal(1, run.Repaired);
+            await using (var db = fixture.CreateContext())
+            {
+                var replaced = await db.FileAssetArchives.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+                Assert.Equal((FileAssetArchiveStatus.Archived, (bool?)true), (replaced.Status, replaced.OriginalVerified));
+                Assert.Equal(original, await File.ReadAllBytesAsync(Path.Combine(root, replaced.ArchivePath!)));
+            }
+        }
+        finally { await CleanupAsync(tenant.Id, root); }
+    }
+
     private async Task<string> PictureRowsAsync(Guid tenantId)
     {
         await using var db = fixture.CreateContext();

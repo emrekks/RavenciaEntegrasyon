@@ -95,7 +95,8 @@ media_pending_kib() {
 sync_media_archive() {
   manifest="$1"
   media_listed=0 media_copied=0 media_refused=0 media_bytes=0
-  : > "$manifest" || { media_warning "the set's picture list could not be written; the set lists no pictures."; return 0; }
+  # "true", not ":": a failed redirection on a special builtin ends a POSIX shell (dash), on a regular one it only fails.
+  true > "$manifest" || { media_warning "the set's picture list could not be written; the set lists no pictures."; return 0; }
   media_copy_allowed=true
   media_need_kib="$(media_pending_kib)"
   if test "$media_need_kib" -gt 0 && test "$(projected_disk_percent "$media_need_kib")" -gt "${BACKUP_DISK_LIMIT_PERCENT:-85}"; then
@@ -498,7 +499,7 @@ pg_dump --format=custom --file="$staging/database.dump"
 media_listed=0 media_bytes=0
 verify_media_store_slice || media_warning "the store check stopped early."
 sync_media_archive "$staging/$media_manifest_name" || media_warning "the picture list stopped early."
-test -f "$staging/$media_manifest_name" || : > "$staging/$media_manifest_name"
+test -f "$staging/$media_manifest_name" || true > "$staging/$media_manifest_name"
 pack_private_volumes "$staging/private-volumes.tar.gz"
 printf '{"createdAt":"%s","postgresMajor":18,"filesIncluded":true,"dataProtectionKeysIncluded":true,"mediaArchive":{"manifest":"%s","files":%s,"bytes":%s}}\n' \
   "$stamp" "$media_manifest_name" "$media_listed" "$media_bytes" > "$staging/manifest.json"

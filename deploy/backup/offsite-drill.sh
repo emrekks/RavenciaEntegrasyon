@@ -217,10 +217,13 @@ run_restore() {
   for file in manifest.json database.dump private-volumes.tar.gz SHA256SUMS; do
     [[ -s "$work_dir/extract/$set_name/$file" ]] || { echo "The copy of $set_name has no $file." >&2; exit 1; }
   done
-  # A copy sent by a worker from before the picture archive (the minutes of a deploy) has the set's SHA256SUMS, which lists
-  # media-archive.manifest, without that file: everything else is checked, and the missing list is said, not failed.
+  # A copy sent by a worker from before the picture archive (the minutes of the deploy that brought it, with the archive
+  # switched off) has the set's SHA256SUMS, which lists media-archive.manifest, without that file. Only such a set, whose
+  # manifest.json says its picture list is empty ("files":0), is accepted: everything else is checked and the missing list
+  # is said. A set that lists pictures and comes without its list fails as before.
   sums_file="$work_dir/extract/$set_name/SHA256SUMS"
-  if grep -Eq '^[0-9a-f]{64} [ *]media-archive\.manifest$' "$sums_file" && [[ ! -e "$work_dir/extract/$set_name/media-archive.manifest" ]]; then
+  if grep -Eq '^[0-9a-f]{64} [ *]media-archive\.manifest$' "$sums_file" && [[ ! -e "$work_dir/extract/$set_name/media-archive.manifest" ]] \
+    && grep -Eq '"mediaArchive":\{[^}]*"files":0[,}]' "$work_dir/extract/$set_name/manifest.json"; then
     grep -Ev '^[0-9a-f]{64} [ *]media-archive\.manifest$' "$sums_file" > "$work_dir/sums-without-picture-list"
     sums_file="$work_dir/sums-without-picture-list"
     echo "Off-site restore drill: this copy was sent without the set's picture list (a worker from before the picture archive); its other files are checked."

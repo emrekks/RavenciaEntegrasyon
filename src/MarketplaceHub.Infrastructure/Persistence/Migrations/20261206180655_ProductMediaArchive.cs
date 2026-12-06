@@ -93,6 +93,7 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
         {
             migrationBuilder.DropTable(
                 name: "file_asset_archives",
-                schema: "ops");        }
+                schema: "ops");
+        }
     }
 }

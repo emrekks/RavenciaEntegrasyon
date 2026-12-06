@@ -223,6 +223,7 @@ public sealed class ProductMediaArchiveService(
         // Fewer than ConsecutiveForbiddenStop 403s at the end of the run: about those pictures, recorded.
         if (forbidden.Count > 0) await FlushForbiddenAsync();
         await ReportAsync(jobId, done, due.Count, $"Görsel arşivi: {done}/{due.Count} görsel okundu", archived + repaired + versions, failed + gone, cancellationToken);
+        await DeleteReplacedAsync(tenantId, cancellationToken);
         var run = new ArchiveRun(done, archived, repaired, versions, failed, gone, stopReason is not null, stopReason, hostBlocked, fromBackup, keptUnverified);
         _log.LogInformation("Picture archive run for tenant {TenantId}: {Checked} read, {Archived} archived ({KeptUnverified} kept without a verified original), {Repaired} repaired ({FromBackup} from the backup store), {NewVersions} new versions, {Failed} failed, {SourceGone} gone at the source, host blocked {HostBlocked}, stopped {StopReason}, in {ElapsedSeconds:0.0} s",
             tenantId, run.Checked, run.Archived, keptUnverified, run.Repaired, fromBackup, run.NewVersions, run.Failed, run.SourceGone, hostBlocked, stopReason ?? "no", watch.Elapsed.TotalSeconds);
@@ -247,8 +248,8 @@ public sealed class ProductMediaArchiveService(
     }
 
     // An edge copy of a picture that has no copy yet: counted as EDGE_VARIANT (with its retry), the largest picture seen
-    // kept in Width/Height; from the EdgeVariantKeepAfter-th try on, a body as large as the largest seen is archived as
-    // NOT_VERIFIED_ORIGINAL (OriginalVerified = false). True when it was archived.
+    // kept in Width/Height (for the log and the record); from the EdgeVariantKeepAfter-th try on, the picture in hand (a
+    // readable image) is archived as NOT_VERIFIED_ORIGINAL (OriginalVerified = false). True when it was archived.
     private async Task<bool> RecordEdgeVariantAsync(Guid tenantId, Guid assetId, string url, byte[] bytes, string mime, ImageFetch fetch, CancellationToken cancellationToken)
     {
         db.ChangeTracker.Clear();
@@ -258,7 +259,7 @@ public sealed class ProductMediaArchiveService(
         var size = ImageDimensions.TryRead(bytes);
         var area = (long)(size?.Width ?? 0) * (size?.Height ?? 0);
         var largest = (long)(head?.Width ?? 0) * (head?.Height ?? 0);
-        if (failure.AttemptCount >= ProductMediaArchivePolicy.EdgeVariantKeepAfter && size is not null && area >= largest)
+        if (failure.AttemptCount >= ProductMediaArchivePolicy.EdgeVariantKeepAfter && size is not null)
         {
             if (head is null)
             {
@@ -341,17 +342,30 @@ public sealed class ProductMediaArchiveService(
         await SaveAsync(cancellationToken);
 
         // The sources of archived originals whose picture is still in use: the least recently checked first.
-        var sources = await db.FileAssetArchives
+        var checkable = db.FileAssetArchives
             .Where(x => x.TenantId == tenantId && x.Version == 1 && x.Status == FileAssetArchiveStatus.Archived
-                && db.FileAssets.Any(asset => asset.TenantId == tenantId && asset.Id == x.AssetRef && asset.Status == FileAssetReferences.ActiveStatus && asset.ArchivedAt == null))
-            // A copy kept without a verified original is asked first, each time, until the original arrives.
-            .OrderBy(x => x.OriginalVerified != false).ThenBy(x => x.LastSourceCheckAt != null).ThenBy(x => x.LastSourceCheckAt).ThenBy(x => x.Id)
-            .Take(options.VerifySourceBatch)
+                && db.FileAssets.Any(asset => asset.TenantId == tenantId && asset.Id == x.AssetRef && asset.Status == FileAssetReferences.ActiveStatus && asset.ArchivedAt == null));
+        // Copies kept without a verified original are asked again until the original arrives, but they take at most half of
+        // the batch (the least recently asked first), so the verified originals' checks (gone, changed) never stop.
+        var unverifiedIds = await checkable.Where(x => x.OriginalVerified == false)
+            .OrderBy(x => x.LastSourceCheckAt != null).ThenBy(x => x.LastSourceCheckAt).ThenBy(x => x.Id)
+            .Take(options.VerifySourceBatch / 2)
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
+        var verifiedIds = await checkable.Where(x => x.OriginalVerified != false)
+            .OrderBy(x => x.LastSourceCheckAt != null).ThenBy(x => x.LastSourceCheckAt).ThenBy(x => x.Id)
+            .Take(options.VerifySourceBatch - unverifiedIds.Count)
+            .Select(x => x.Id)
+            .ToListAsync(cancellationToken);
+        // Taken in turn, so a run cut short by its budget still advances both groups.
+        var sources = new List<Guid>(unverifiedIds.Count + verifiedIds.Count);
+        for (var index = 0; index < Math.Max(unverifiedIds.Count, verifiedIds.Count); index++)
+        {
+            if (index < unverifiedIds.Count) sources.Add(unverifiedIds[index]);
+            if (index < verifiedIds.Count) sources.Add(verifiedIds[index]);
+        }
         int checkedSources = 0, gone = 0, changed = 0, edge = 0, sourceFailures = 0, transientInRow = 0, forbiddenInRow = 0, upgraded = 0;
         string? stopReason = null;
-        var replacedFiles = new List<string>();
         foreach (var id in sources)
         {
             if (watch.Elapsed >= options.RunBudget) { stopReason = StopRunBudget; break; }
@@ -376,7 +390,7 @@ public sealed class ProductMediaArchiveService(
                     // The verified original arrived: it takes the place of the kept edge copy (which was never the original).
                     var previous = head.ArchivePath;
                     await FillAsync(tenantId, head, head.SourceUrl, original, ProductMediaArchiveStore.Sha256Of(original), originalMime, fetch, now, cancellationToken);
-                    if (previous is not null && previous != head.ArchivePath) replacedFiles.Add(previous);
+                    if (previous is not null && previous != head.ArchivePath) _replaced.Add(previous);
                     upgraded++;
                     transientInRow = 0;
                     forbiddenInRow = 0;
@@ -431,12 +445,7 @@ public sealed class ProductMediaArchiveService(
             if (forbiddenInRow >= ProductMediaArchivePolicy.ConsecutiveForbiddenStop) { stopReason = StopForbidden; break; }
             await PauseAsync(cancellationToken);
         }
-        // The kept edge copies the verified originals replaced (their records point at the originals now).
-        foreach (var path in replacedFiles)
-        {
-            try { store.Delete(tenantId, path); }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
-        }
+        await DeleteReplacedAsync(tenantId, cancellationToken);
         var run = new VerifyRun(orphans, files.Count, damaged, checkedSources, gone, changed, sourceFailures, stopReason is not null, leftovers, edge, stopReason, upgraded);
         _log.LogInformation("Picture archive verification for tenant {TenantId}: {Orphans} orphan records and {Leftovers} leftover files removed, {FilesChecked} files read back ({FilesDamaged} damaged), {SourcesChecked} sources checked ({SourcesGone} newly gone, {SourcesChanged} changed, {EdgeDifferences} other bytes under the same ETag, {SourceFailures} unreadable), stopped {StopReason}, in {ElapsedSeconds:0.0} s",
             tenantId, run.Orphans, leftovers, run.FilesChecked, run.FilesDamaged, run.SourcesChecked, run.SourcesGone, run.SourcesChanged, edge, run.SourceFailures, stopReason ?? "no", watch.Elapsed.TotalSeconds);
@@ -563,6 +572,18 @@ public sealed class ProductMediaArchiveService(
     private async Task<ProductMediaArchivePolicy.StoreDecision> StoreAsync(Guid tenantId, Guid assetId, string sourceUrl, FileAssetArchive? head, byte[] bytes, string mime, ImageFetch fetch, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var sha = ProductMediaArchiveStore.Sha256Of(bytes);
+        // A verified original always takes the place of a copy kept without one (damaged or not): that copy was never the
+        // original, so this is not an overwrite of an archived original.
+        if (head is { OriginalVerified: false, Sha256: { } kept } && !string.Equals(kept, sha, StringComparison.OrdinalIgnoreCase)
+            && Uri.TryCreate(sourceUrl.Trim(), UriKind.Absolute, out var checkedSource) && ProductMediaArchivePolicy.ChecksOriginal(checkedSource))
+        {
+            var previous = head.ArchivePath;
+            await FillAsync(tenantId, head, sourceUrl, bytes, sha, mime, fetch, now, cancellationToken);
+            head.AttemptCount = 0;
+            if (previous is not null && previous != head.ArchivePath) _replaced.Add(previous);
+            _log.LogInformation("Picture archive replaced the copy of asset {AssetId} kept without a verified original with the verified original", assetId);
+            return ProductMediaArchivePolicy.StoreDecision.RepairDamaged;
+        }
         var decision = ProductMediaArchivePolicy.Decide(head, sha, fetch.ETag);
         switch (decision)
         {
@@ -611,6 +632,21 @@ public sealed class ProductMediaArchiveService(
                 }
                 return decision;
         }
+    }
+
+    // Files of kept edge copies a verified original replaced; deleted at the end of the run, and only when no record points
+    // at them any more (a save that did not go through keeps its file).
+    private readonly List<string> _replaced = [];
+
+    private async Task DeleteReplacedAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        foreach (var path in _replaced.Distinct(StringComparer.Ordinal).ToList())
+        {
+            if (await db.FileAssetArchives.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ArchivePath == path, cancellationToken)) continue;
+            try { store.Delete(tenantId, path); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        _replaced.Clear();
     }
 
     private static void MarkRepaired(FileAssetArchive head, DateTimeOffset now)

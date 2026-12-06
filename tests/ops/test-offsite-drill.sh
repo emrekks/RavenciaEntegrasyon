@@ -237,6 +237,8 @@ window_backups="$work/window-backups"
 mkdir -p "$window_backups"
 cp -R "$backups/$set_name" "$window_backups/"
 printf '' > "$window_backups/$set_name/media-archive.manifest"
+# What the new backup.sh writes while the archive is switched off: an empty picture list.
+printf '{"createdAt":"%s","mediaArchive":{"manifest":"media-archive.manifest","files":0,"bytes":0}}\n' "$set_name" > "$window_backups/$set_name/manifest.json"
 (cd "$window_backups/$set_name" && sha256sum manifest.json database.dump private-volumes.tar.gz media-archive.manifest > SHA256SUMS)
 window_copy="$work/window-copy"
 mkdir -p "$window_copy" "$copies/window"
@@ -256,5 +258,20 @@ status=0
 output="$(RAVENCIA_OFFSITE_DRILL_BACKUP_ROOT="$window_backups" RAVENCIA_OFFSITE_DRILL_RECORD="" RAVENCIA_OFFSITE_DRILL_APP_IMAGE="sha256:$(printf '%064d' 1)" \
   RAVENCIA_OFFSITE_DRILL_RESTORE="$work/restore-stub.sh" TMPDIR="$work/tmp" bash "$script" restore "$copies/window/$set_name.tar.age" "$identity" 2>&1)" || status=$?
 assert_eq 1 "$status" "restore: an altered picture list still fails"
+# A set that lists pictures ("files":3) and comes without its list is not a deploy-window copy: it fails.
+listing_backups="$work/listing-backups"
+mkdir -p "$listing_backups" "$copies/listing"
+cp -R "$window_backups/$set_name" "$listing_backups/"
+printf '{"createdAt":"%s","mediaArchive":{"manifest":"media-archive.manifest","files":3,"bytes":30}}\n' "$set_name" > "$listing_backups/$set_name/manifest.json"
+(cd "$listing_backups/$set_name" && sha256sum manifest.json database.dump private-volumes.tar.gz media-archive.manifest > SHA256SUMS)
+listing_copy="$work/listing-copy"
+mkdir -p "$listing_copy"
+cp -R "$listing_backups/$set_name" "$listing_copy/"
+rm -f "$listing_copy/$set_name/media-archive.manifest"
+{ printf 'age-encryption.org/v1\n'; tar -C "$listing_copy" -cf - "$set_name"; } > "$copies/listing/$set_name.tar.age"
+status=0
+output="$(RAVENCIA_OFFSITE_DRILL_BACKUP_ROOT="$listing_backups" RAVENCIA_OFFSITE_DRILL_RECORD="" RAVENCIA_OFFSITE_DRILL_APP_IMAGE="sha256:$(printf '%064d' 1)" \
+  RAVENCIA_OFFSITE_DRILL_RESTORE="$work/restore-stub.sh" TMPDIR="$work/tmp" bash "$script" restore "$copies/listing/$set_name.tar.age" "$identity" 2>&1)" || status=$?
+assert_eq 1 "$status" "restore: a set with pictures that comes without its picture list fails"
 
 finish "offsite drill"

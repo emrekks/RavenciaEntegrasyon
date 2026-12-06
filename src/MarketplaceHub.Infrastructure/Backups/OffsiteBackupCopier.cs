@@ -201,6 +201,17 @@ public sealed class OffsiteBackupCopier(
     private async Task SyncMediaAsync(OffsiteBackupRunContext context, string accessToken, string folderId, List<DriveObject> remote, VerifiedBackupSet set, CancellationToken cancellationToken)
     {
         if (set.Files.FirstOrDefault(file => file.Name == BackupSetDirectory.MediaManifestFile).Stream is not { } manifestStream || sets.MediaStoreRoot is not { } storeRoot) return;
+        manifestStream.Position = 0;
+        var manifestLines = new List<string>();
+        using (var manifestReader = new StreamReader(manifestStream, leaveOpen: true))
+            while (await manifestReader.ReadLineAsync(cancellationToken) is { } line) manifestLines.Add(line);
+        // The archive switched off (or empty) and nothing on Drive waiting to be removed: no Drive call at all, and no
+        // subfolder is created in the owner's Drive.
+        if (OffsiteMediaArchive.ParseManifest(manifestLines).Count == 0)
+        {
+            var (_, current) = await settingsService.LoadAsync(context.TenantId, cancellationToken);
+            if (current.MediaTombstones is not { Count: > 0 } && current.MediaOnDrive is not > 0) return;
+        }
         var mediaFolderId = await google.FindChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken)
             ?? await google.CreateChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -210,11 +221,7 @@ public sealed class OffsiteBackupCopier(
         Dictionary<string, DateTimeOffset>? tombstones = null;
         try
         {
-            manifestStream.Position = 0;
-            using var reader = new StreamReader(manifestStream, leaveOpen: true);
-            var lines = new List<string>();
-            while (await reader.ReadLineAsync(cancellationToken) is { } line) lines.Add(line);
-            var entries = OffsiteMediaArchive.ParseManifest(lines);
+            var entries = OffsiteMediaArchive.ParseManifest(manifestLines);
             listed = entries.Count;
             var remoteMedia = (await google.ListAsync(accessToken, mediaFolderId, cancellationToken)).Where(item => OffsiteMediaArchive.TryParseObjectName(item.Name, out _)).ToList();
             var listedNames = entries.Select(entry => OffsiteMediaArchive.ObjectName(entry.Path)).ToHashSet(StringComparer.Ordinal);

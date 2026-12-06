@@ -361,7 +361,8 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
             ? MediaListFails is { } failure ? Task.FromException<IReadOnlyList<DriveObject>>(failure) : Task.FromResult<IReadOnlyList<DriveObject>>(MediaFiles.Values.ToList())
             : Task.FromResult<IReadOnlyList<DriveObject>>(Files.Values.ToList());
 
-    public Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken) => Task.FromResult(MediaFolder);
+    public int ChildFolderCalls { get; private set; }
+    public Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken) { ChildFolderCalls++; return Task.FromResult(MediaFolder); }
     public Task<string> CreateChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken) => Task.FromResult(MediaFolder = $"{parentId}/{name}");
 
     public async Task<DriveObject> UploadAsync(string accessToken, string folderId, string name, Func<Stream, CancellationToken, Task> writeContent, CancellationToken cancellationToken)
@@ -624,6 +625,10 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         root.WriteSet("20261205T085900Z");
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
         Assert.DoesNotContain(google.Uploaded.Keys, name => name.StartsWith(OffsiteMediaArchive.ObjectPrefix, StringComparison.Ordinal));
+        // The archive switched off: the set lists no picture. No Drive call is made for pictures and no subfolder appears.
+        root.WriteSetWithPictures("20261205T205900Z", []);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.Equal((0, (string?)null), (google.ChildFolderCalls, google.MediaFolder));
 
         root.WriteSetWithPictures("20261206T085900Z", [first, second]);
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
@@ -656,7 +661,7 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         clock.Now = clock.Now.AddHours(12);
         Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
         Assert.True(google.MediaFiles.ContainsKey(ObjectOf(second)));
-        foreach (var name in google.Files.Keys.Where(name => name is "20261205T085900Z.tar.age" or "20261206T085900Z.tar.age").ToList()) google.Files.Remove(name);
+        foreach (var name in google.Files.Keys.Where(name => name is "20261205T085900Z.tar.age" or "20261205T205900Z.tar.age" or "20261206T085900Z.tar.age").ToList()) google.Files.Remove(name);
         Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
         Assert.True(google.MediaFiles.ContainsKey(ObjectOf(second)), "the 20:59 set's own time is the tombstone: still not older than the oldest copy");
         google.Files.Remove("20261206T205900Z.tar.age");

@@ -266,4 +266,13 @@ assert_contains "$members" "files/$tenant/imports/2026/media-archive/q.jpg" "a d
 assert_contains "$members" "dp-keys/files/x/media-archive/key.xml" "the keys volume is untouched"
 assert_contains "$members" "files/$tenant/upload.pdf" "other files stay in the tar"
 
+# --- an unwritable picture list never ends the backup, also under dash (review N3) ---
+unwritable="$work/unwritable-manifest"
+mkdir -p -- "$unwritable"
+if command -v dash >/dev/null 2>&1; then posix_shell=dash; else posix_shell=sh; fi
+output="$(BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY=true MEDIA_SOURCE_ROOT="$source_root" \
+  "$posix_shell" -c '. "$1"; sync_media_archive "$2"; echo "still running"' sh "$repository_root/deploy/backup/backup.sh" "$unwritable" 2>&1)" || true
+assert_contains "$output" "the set's picture list could not be written" "an unwritable picture list is warned about"
+assert_contains "$output" "still running" "and the shell goes on"
+
 finish "media archive backup"
