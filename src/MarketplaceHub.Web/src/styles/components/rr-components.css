@@ -1256,12 +1256,19 @@ main .rr.rr-orders .rr-tbl.rr-tbl:not(.rr-no-buyer) thead th:nth-child(4), main 
 main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline .rr-card-only { display: block; }
 main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline .rr-desk-qty { display: inline; font-style: normal; }
 }
+/* Owner, 6 Dec (1920 px screen, a table about 1640px wide): a little more room for the Actions column (its two 36px buttons sat tight against the cell
+   edges) taken from the Customer column, whose short names left empty space: about 28px moves, every other column and the table width stay. */
+@container ordtbl (min-width: 1560px) {
+main .rr.rr.rr-orders .rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl { --rr-f-buyer: .145; --rr-f-act: .133; }
+}
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl td { overflow-wrap: break-word; word-break: normal; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-num { overflow-wrap: anywhere; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-ordercell small .rr-nv { display: block; overflow-wrap: anywhere; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-cargocell small { max-width: 100%; overflow: visible; white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
 /* owner, 14 Nov: the order cell lines and the tracking number stay on one line (no break inside a number) */
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl :is(.rr-ordercell small, .rr-cargocell small.rr-num:not(.rr-shipdate):not(.rr-cargo-long)) { white-space: nowrap; overflow-wrap: normal; }
+/* Where the buyer sits in the order cell (no Alıcı column: narrow table) a long name wraps at its spaces inside the cell instead of running past it. */
+main .rr.rr.rr-orders .rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl.rr-tbl .rr-ordercell small.rr-buyer-inline.rr-buyer-inline { white-space: normal; overflow-wrap: break-word; }
 /* owner, 14 Nov: a buyer name never breaks inside a word, and each Bilgiler "Label: value" line stays on one line */
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl td[data-l="Alıcı"] .rr-cust b { overflow-wrap: normal !important; word-break: normal !important; hyphens: manual !important; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl .rr-pline small:not(.rr-card-only) { white-space: normal; overflow-wrap: anywhere; }
