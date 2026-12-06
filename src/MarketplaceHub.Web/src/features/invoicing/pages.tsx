@@ -322,7 +322,8 @@ function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, can
       const width = Math.max(menu?.offsetWidth || 220, trigger.width)
       const height = menu?.offsetHeight || 150
       const below = trigger.bottom + 5
-      const top = window.innerHeight - below >= height + 8 || trigger.top <= height + 12
+      // The room under it ends at the phone's bottom dock (viewportBottomEdge), not at the window's edge.
+      const top = viewportBottomEdge() - below >= height + 8 || trigger.top <= height + 12
         ? below
         : Math.max(8, trigger.top - height - 5)
       // Left edges aligned with the trigger, kept inside the screen.

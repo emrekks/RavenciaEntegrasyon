@@ -520,7 +520,7 @@
    them kept), the field list is a select above the field, values and colour boxes are 44 px to tap, and the footer
    (Sonraki Eksik, Kaydet) stays at the bottom of the screen while the sheet scrolls. */
 @media (max-width: 760px) {
-  :root .app-shell.stitch-shell main .workspace-modal-backdrop.mapping-advanced-backdrop > .workspace-modal.mapping-advanced-modal { height: calc(100dvh - 48px - var(--m-safe-top, 0px)) !important; }
+  :root .app-shell.stitch-shell main .workspace-modal-backdrop.mapping-advanced-backdrop > .workspace-modal.mapping-advanced-modal { height: calc(100dvh - 56px - var(--m-safe-top, 0px)) !important; }
   :root .app-shell.stitch-shell main .mapping-advanced-modal > header { padding: 12px 16px !important; }
   :root .app-shell.stitch-shell main .mapping-advanced-modal > header .modal-close { width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin-right: -8px; }
 

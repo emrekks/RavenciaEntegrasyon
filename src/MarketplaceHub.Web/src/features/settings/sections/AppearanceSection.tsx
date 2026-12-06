@@ -6,6 +6,7 @@ import { SettingsNotice, type SettingsNoticeState } from '../SettingsNotificatio
 import { readVisualThemePreference, switchVisualThemeSmoothly, visualThemeChangeEvent, type VisualTheme } from '../visual-theme'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { useDismissable } from '../../../shared/hooks/useDismissable'
+import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
 import { useLacksElevatedRole } from '../../elevated-role'
 import { type AppearanceSection, type SettingsGlyphState, SettingsIcon, SettingsGlyph, SettingsPaneHead, SettingsBar } from '../settings-ui'
 
@@ -57,6 +58,8 @@ function AppearanceSettingsForm({ section, onStatus }: { section: AppearanceSect
   // Blur alone missed presses that move no focus (Safari does not focus a pressed button), so the list stayed open.
   const themePickerRef = useRef<HTMLDivElement>(null)
   useDismissable(themeMenuOpen, [themePickerRef], () => setThemeMenuOpen(false))
+  // On a phone the list opens above its button when the room under it ends at the bottom dock (above 760 px nothing moves).
+  useMenuFlip(themeMenuOpen && (window.matchMedia?.('(max-width: 760px)').matches ?? false), themePickerRef, '.ss-pick-menu')
   const [selectedThemeId, setSelectedThemeId] = useState(() => matchingColorThemeId(appearance.settings))
   const [themeToDelete, setThemeToDelete] = useState<AppearanceColorThemeProfile | null>(null)
   const [visualTheme, setVisualTheme] = useState<VisualTheme>(readVisualThemePreference)

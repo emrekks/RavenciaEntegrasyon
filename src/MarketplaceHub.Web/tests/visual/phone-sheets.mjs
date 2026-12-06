@@ -107,7 +107,7 @@ function measureWindows({ phone }) {
     if (phone) {
       if (Math.abs(r.left) > tol || Math.abs(r.width - view.w) > tol) problems.push(`not full width (left ${r.left.toFixed(0)}, width ${r.width.toFixed(0)} of ${view.w.toFixed(0)})`)
       if (Math.abs(r.bottom - view.h) > tol) problems.push(`not at the bottom (bottom ${r.bottom.toFixed(0)} of ${view.h.toFixed(0)})`)
-      if (r.top < 48 + insetTop - tol) problems.push(`no strip of the page above (top ${r.top.toFixed(0)}, want at least ${48 + insetTop})`)
+      if (r.top < 56 + insetTop - tol) problems.push(`no strip of the page above (top ${r.top.toFixed(0)}, want at least ${56 + insetTop})`)
       const tl = parseFloat(cs.borderTopLeftRadius), tr = parseFloat(cs.borderTopRightRadius), bl = parseFloat(cs.borderBottomLeftRadius), br = parseFloat(cs.borderBottomRightRadius)
       if (Math.abs(tl - 14) > 0.5 || Math.abs(tr - 14) > 0.5 || bl > 0.5 || br > 0.5) problems.push(`corners ${tl}/${tr}/${bl}/${br} (want 14/14/0/0)`)
       const handle = getComputedStyle(box, '::before')
@@ -158,7 +158,7 @@ function measureWindows({ phone }) {
         if (cross) { const c = cross.getBoundingClientRect(); if (c.width > 44.5 || c.height > 44.5) problems.push(`close cross is ${c.width.toFixed(0)}x${c.height.toFixed(0)} px`) }
       }
       if (head && head.getBoundingClientRect().top - r.top > 40) problems.push(`header not at the sheet's top (${(head.getBoundingClientRect().top - r.top).toFixed(0)} px under it)`)
-      if (r.height < view.h - 40 && bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4 && r.top > 48 + insetTop + tol + 2) problems.push('short sheet scrolls inside (room left above)')
+      if (r.height < view.h - 40 && bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4 && r.top > 56 + insetTop + tol + 2) problems.push('short sheet scrolls inside (room left above)')
     }
     // The end of the body clears the phone's rounded corners and home bar: scrolled to its end, the last content ends 12 px (plus the
     // bottom inset) above the sheet's bottom edge, or above the footer.
@@ -176,6 +176,12 @@ function measureWindows({ phone }) {
       const limit = foot ? (footInside ? foot.getBoundingClientRect().bottom : foot.getBoundingClientRect().top) : r.bottom - 12 - insetBottom
       if (lowest > limit + 1.5) problems.push(`last content ends ${(lowest - limit).toFixed(0)} px too low (bottom ${lowest.toFixed(0)}, limit ${limit.toFixed(0)}, inset ${insetBottom})`)
       for (const el of scrolled) el.scrollTop = 0
+    }
+    // A tap in the empty strip above the sheet lands on the backdrop (not on the top bar, not on the sheet).
+    if (phone) {
+      const stripHit = document.elementFromPoint(view.w / 2, insetTop + 20)
+      const stripBar = document.querySelector('.rv-topbar')
+      if (r.top > insetTop + 24 && (!stripHit || !stripHit.contains(box) || stripBar?.contains(stripHit))) problems.push(`strip tap lands on ${stripHit ? sig(stripHit) : 'nothing'}, not on the backdrop`)
     }
     // The top strip: where the sheet's top edge meets the top bar, and whether the bar sits under the dim and the blur.
     const bar = document.querySelector('.rv-topbar')
@@ -241,8 +247,13 @@ function measureFilterSheets() {
     if (Math.abs(r.left) > 1.5 || Math.abs(r.width - vw) > 1.5) problems.push(`not full width (left ${r.left.toFixed(0)}, width ${r.width.toFixed(0)})`)
     if (Math.abs(r.bottom - vh) > 1.5) problems.push(`not at the bottom (${r.bottom.toFixed(0)} of ${vh.toFixed(0)})`)
     if (cs.borderTopLeftRadius !== '14px' || cs.borderTopRightRadius !== '14px') problems.push(`top corners ${cs.borderTopLeftRadius}/${cs.borderTopRightRadius}`)
-    if (r.top < 40) problems.push(`no strip of the page above (top ${r.top.toFixed(0)})`)
-    const hit = document.elementFromPoint(vw / 2, Math.max(1, r.top / 2))
+    const topProbe = document.createElement('div')
+    topProbe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top,0px);visibility:hidden'
+    document.body.append(topProbe)
+    const insetTop = topProbe.getBoundingClientRect().height
+    topProbe.remove()
+    if (r.top < 56 + insetTop) problems.push(`no 56 px strip of the page above (top ${r.top.toFixed(0)}, want at least ${56 + insetTop})`)
+    const hit = document.elementFromPoint(vw / 2, insetTop + 20)
     let blurred = false, dim = false
     for (let n = hit; n; n = n.parentElement) { const s = getComputedStyle(n); if (s.backdropFilter !== 'none') blurred = true; if (!/rgba?\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor)) dim = true }
     if (!hit || !hit.matches('.rr-fscrim, .qf-scrim, .commission-sheet-scrim')) problems.push(`no scrim over the page (${hit ? hit.className : 'nothing'})`)
@@ -368,6 +379,20 @@ async function worker() {
             records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...sheet })
             for (const problem of sheet.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${sheet.sig}: ${problem}`)
             if (shots && !kindsShot.has(sheet.sig + name)) { kindsShot.add(sheet.sig + name); await page.screenshot({ path: resolve(shots, `${slug(sheet.sig)}-${slug(name)}.png`) }).catch(() => undefined) }
+          }
+          if (phone && (windows.length || filterSheets.length)) {
+            await page.touchscreen.tap(Math.round(width / 2), 59 + 20)
+            await page.waitForTimeout(500)
+            const openWindows = (await page.evaluate(measureWindows, { phone })).length + (await page.evaluate(measureFilterSheets)).length
+            for (const family of [...windows, ...filterSheets].slice(0, 1)) {
+              if (openWindows) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${family.sig}: a tap in the strip above did not close it`)
+              records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, sig: family.sig, stripClose: !openWindows, problems: [] })
+            }
+            if (!openWindows) {
+              await page.evaluate(markVisible)
+              const again = await page.evaluate(prepare, { selector, index: opener.index })
+              if (again) { await page.touchscreen.tap(again.x, again.y); await page.waitForTimeout(500) }
+            }
           }
           await page.keyboard.press('Escape')
           await page.waitForTimeout(200)
