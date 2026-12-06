@@ -312,6 +312,29 @@ function measurePageEnd() {
   return { problems, lowest: Math.round(lowest), dockTop: Math.round(dockTop), inset }
 }
 
+// Runs in the page right after a window closed: the dock comes back with its glass from the first frame to the last. Freezes its return half way
+// and checks that no ancestor of a backdrop-filter element has an opacity below 1 (such an ancestor is a backdrop root: the frost and the tint would be
+// drawn only once it reaches 1) and that the glass exists at all.
+async function dockReturnGuard() {
+  const find = () => document.getAnimations().filter(a => a.effect?.target?.matches?.('.rv-dock-layer'))
+  let list = find()
+  for (let i = 0; i < 30 && !list.length; i += 1) { await new Promise(done => requestAnimationFrame(done)); list = find() }
+  for (const a of list) { a.pause(); a.currentTime = 0.5 * Number(a.effect.getComputedTiming().duration) }
+  const problems = []
+  let glass = 0
+  for (const el of document.querySelectorAll('.rv-dock-layer *')) {
+    if (getComputedStyle(el).backdropFilter === 'none') continue
+    glass += 1
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n)
+      if (Number(cs.opacity) < 1 || cs.filter !== 'none') problems.push(`dock return: .${String(n.className).split(' ')[0] || n.tagName} (opacity ${Number(cs.opacity).toFixed(2)}, filter ${cs.filter}) sits over the glass of .${String(el.className).split(' ')[0]}`)
+    }
+  }
+  if (!glass) problems.push('dock return: no element with backdrop-filter was found (the glass is not measured)')
+  for (const a of list) a.finish()
+  return [...new Set(problems)]
+}
+
 const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
 const records = []
@@ -329,7 +352,7 @@ async function newPage(width, height) {
   await page.addInitScript(() => { try { localStorage.setItem('ravencia.visualTheme', 'dark') } catch { /* no storage */ } })
   page.on('dialog', dialog => dialog.dismiss())
   // iPhone 16 Pro in a Home Screen app: the safe areas are 59 px on top and 34 px at the bottom (Chromium emulates them over CDP).
-  if (phone) { const client = await context.newCDPSession(page); await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } }).catch(() => undefined) }
+  if (phone) { const client = await context.newCDPSession(page); await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } }).catch(() => undefined); await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] }).catch(() => undefined) }
   return { context, page, phone }
 }
 async function load(page, path) {
@@ -354,6 +377,7 @@ async function worker() {
       }
       const { selector, openers } = await page.evaluate(findOpeners, { max: 1, unsafeSource: unsafe.source })
       let dirty = false
+      let dockChecked = false
       for (const opener of openers) {
         try {
           if (dirty) { await load(page, path); dirty = false }
@@ -382,6 +406,10 @@ async function worker() {
           }
           if (phone && (windows.length || filterSheets.length)) {
             await page.touchscreen.tap(Math.round(width / 2), 59 + 20)
+            // the dock's return is judged the moment it starts (a transition is over within a third of a second)
+            const dockProblems = dockChecked ? [] : await page.evaluate(dockReturnGuard)
+            dockChecked = true
+            for (const problem of dockProblems) failures.push(`${name}@${width} -> dock: ${problem}`)
             await page.waitForTimeout(500)
             const openWindows = (await page.evaluate(measureWindows, { phone })).length + (await page.evaluate(measureFilterSheets)).length
             for (const family of [...windows, ...filterSheets].slice(0, 1)) {
@@ -480,6 +508,6 @@ if (flag('top')) {
   for (const record of records) if (record.top && !seenTop.has(record.sig)) { seenTop.add(record.sig); const t = record.top; console.log(`top ${record.size} ${record.sig.slice(0, 60)}: sheet top ${t.sheetTop}, bar bottom ${t.barBottom}, bar buttons end ${t.buttonsBottom}, overlap ${t.overlap}px, buttons ${t.buttons}, under the dim ${t.covered}, blurred ${t.blurred}`) }
 }
 console.log(`${records.length} windows measured, ${kinds.size} kinds`)
-for (const failure of failures.filter(line => !line.includes(' -> ')).slice(0, 20)) console.log(`  ${failure}`)
+for (const failure of failures.filter(line => flag('all') || !line.includes(' -> ') || line.includes('-> dock:')).slice(0, flag('all') ? 500 : 20)) console.log(`  ${failure}`)
 console.log(failures.length ? `Phone sheet failures: ${failures.length}` : 'phone sheets ok')
 process.exitCode = failures.length ? 1 : 0

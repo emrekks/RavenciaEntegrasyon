@@ -50,8 +50,10 @@
   .rv-dock-layer { position: fixed; right: 0; bottom: var(--rv-dock-bottom); left: 0; z-index: 87; box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-items: end; padding: 0 8px; pointer-events: none; }
   .rv-dock-layer > * { grid-area: 1 / 1; }
   /* A window, sheet or panel open over the page (any page lock but the menu's): the bar leaves and takes no touch; it comes back with the layer. Space and scroll position stay. */
-  .rv-dock-layer { transition: opacity var(--rv-motion-bar) var(--rv-ease-bar), visibility 0s; }
-  .rv-dock-layer[data-layer] { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--rv-motion-bar) var(--rv-ease-bar), visibility 0s linear var(--rv-motion-bar); }
+  /* It leaves and returns by sliding (translate, which the compositor does alone) behind the screen edge, never by fading: an ancestor with an opacity below 1 is a backdrop root, so the glass
+     of the capsule and the panel (backdrop-filter) was drawn without its frost and its colour while the layer faded in, and popped to the normal glass at opacity 1 (owner, 6 Dec 2026). */
+  .rv-dock-layer { transition: translate var(--rv-motion-bar) var(--rv-ease-bar), visibility 0s; }
+  .rv-dock-layer[data-layer] { translate: 0 calc(100% + var(--rv-dock-bottom) + 32px); visibility: hidden; pointer-events: none; transition: translate var(--rv-motion-bar) var(--rv-ease-bar), visibility 0s linear var(--rv-motion-bar); }
   @media (prefers-reduced-motion: reduce) { .rv-dock-layer, .rv-dock-layer[data-layer] { transition: none; } }
   /* The page's filter block (z-index 80, a stacking box of its own) held its dimmed sheet under the top bar (z-index 85): while a layer is open
      the block that holds it is lifted above the bar, so the dimmed scrim covers the bar as it covers the page and takes its touches. */

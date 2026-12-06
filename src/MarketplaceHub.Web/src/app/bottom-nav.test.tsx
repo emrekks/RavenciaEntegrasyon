@@ -414,7 +414,9 @@ describe('task mode', () => {
   })
 
   it('hides the dock under the CSS rule for an open layer, with the reduced-motion exception', () => {
-    expect(css).toContain('.rv-dock-layer[data-layer] { opacity: 0; visibility: hidden; pointer-events: none;')
+    expect(css).toContain('.rv-dock-layer[data-layer] { translate: 0 calc(100% + var(--rv-dock-bottom) + 32px); visibility: hidden; pointer-events: none;')
+    // the layer never fades: an ancestor with opacity below 1 would take the glass of its backdrop-filter children with it
+    expect(css).not.toMatch(/\.rv-dock-layer(\[data-layer\])? \{[^}]*opacity:/)
     expect(css).toContain('@media (prefers-reduced-motion: reduce) { .rv-dock-layer, .rv-dock-layer[data-layer] { transition: none; } }')
   })
 
