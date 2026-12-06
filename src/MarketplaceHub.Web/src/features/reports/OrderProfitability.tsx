@@ -6,7 +6,7 @@ import { Busy, ErrorBox, Pager, TitleHint, UiIcon } from '../../shared/component
 import { RrModal } from '../../shared/ui/rr-components'
 import { copyText } from '../../shared/copy-text'
 import { formatIstanbul } from '../../shared/format-date'
-import { thumbnailUrl } from '../../shared/product-thumbnail'
+import { thumbnailImage } from '../../shared/product-thumbnail'
 import { PlatformSquareMark } from '../../shared/platform-square-mark'
 import { platformName, trNumber } from './report-format'
 import { KpiStrip, type Kpi } from './ReportsPage'
@@ -157,7 +157,7 @@ function OrderProfitModal({ order, onClose }: { order: OrderProfit; onClose: () 
       <section>
         <h3>Siparişteki Ürünler <em>{order.lines.length} kalem</em></h3>
         <ul className="reports-order-lines">{order.lines.map((line, index) => <li key={`${line.sku}-${index}`}>
-          {line.imageUrl ? <img src={thumbnailUrl(line.imageUrl)} alt="" loading="lazy" /> : <i aria-hidden="true">{line.title.slice(0, 1)}</i>}
+          {line.imageUrl ? <img {...thumbnailImage(line.imageUrl, 56)} alt="" width={56} height={84} loading="lazy" decoding="async" /> : <i aria-hidden="true">{line.title.slice(0, 1)}</i>}
           <span>
             <b>{line.title}</b>
             <small>{[optionText(line.options), line.barcode ?? line.sku].filter(Boolean).join(' · ')}</small>

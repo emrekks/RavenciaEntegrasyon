@@ -8,7 +8,7 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } f
 import { hubApi, hubPoll } from '../../shared/api'
 import { cursorPageParams } from '../../shared/api/paging'
 import { newIdempotencyKey, sendWithVersionedIdempotencyKey, versionedIdempotencyKey } from '../../shared/idempotency'
-import { thumbnailUrl } from '../../shared/product-thumbnail'
+import { thumbnailSrcSet, thumbnailUrl } from '../../shared/product-thumbnail'
 import { marketplaceProductSearchUrl } from './marketplace-product-link'
 import { Button, EmptyState, LoadingState, Tabs, UiIcon } from '../../shared/components'
 import { ListEmptyState } from '../../shared/components/EmptyState'
@@ -133,9 +133,10 @@ function QuestionProductImage({ src, connectionId, sku, barcode, modelCode, prod
   const [zoomed, setZoomed] = useState(false)
   // The thumbnail opens a large copy (the marketplace's original where there is one) in a window.
   const largeUrl = src && imageUrl === thumbnailUrl(src) ? src : imageUrl
+  const zoomSrcSet = src && imageUrl === thumbnailUrl(src) ? thumbnailSrcSet(imageUrl, 40) : undefined
   return imageUrl
     ? <>
-      <button type="button" className="qi-product-zoom" onClick={() => setZoomed(true)} aria-label={`${productName} görselini büyüt`} title="Görseli büyüt"><img src={imageUrl} alt={`${productName} görseli`} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setSourceIndex(current => current === sourceIndex ? current + 1 : current)} /></button>
+      <button type="button" className="qi-product-zoom" onClick={() => setZoomed(true)} aria-label={`${productName} görselini büyüt`} title="Görseli büyüt"><img src={imageUrl} srcSet={zoomSrcSet} sizes={zoomSrcSet ? "40px" : undefined} alt={`${productName} görseli`} width={40} height={56} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setSourceIndex(current => current === sourceIndex ? current + 1 : current)} /></button>
       {zoomed && <RrImagePreview title={productName} sources={[largeUrl]} onClose={() => setZoomed(false)} />}
     </>
     : <span className="rv-question-product-placeholder" aria-label="Ürün görseli bulunamadı"><UiIcon name="image" size={20} /></span>
