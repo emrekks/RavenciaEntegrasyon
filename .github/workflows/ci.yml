@@ -108,6 +108,11 @@ jobs:
       - name: Migration expand-contract and lock rules
         run: bash tests/ops/migration-guard.sh
 
+      # Audit SEC-008: actions pinned to a full commit SHA, no untrusted ${{ github.event.* }} / head_ref inside run:
+      # scripts, a top-level permissions block in every workflow.
+      - name: Workflow pinning and injection rules
+        run: bash tests/ops/workflow-guard.sh
+
       - name: Validate systemd timer schedules
         run: |
           set -Eeuo pipefail
