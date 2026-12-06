@@ -90,7 +90,7 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     const text = document.body.textContent ?? ''
     expect(text).toContain('Saatlik')
     expect(text).toContain('Her saat :05, derin kontrol 00:05')
-    expect(text).toContain('Tamamlandı · Saatlik Tur · Gölge (yalnız ölç)')
+    expect(text).toContain('Tamamlandı · Saatlik Tur · Gölge (Yalnız Ölç)')
     expect(text).toContain('Gönderilirdi (Gölge)')
     expect(text).toContain('Doğrulama Bekliyor')
     expect(text).not.toContain('Kanıt Sonuçları')
@@ -141,7 +141,7 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     expect(scheduleWords(schedule('DAILY', 0, 0))).toBe('Günde Bir · 00:00')
     const item = (platformCode: string, frequency: string, mode: string, cycleMode: string | null) => ({ platformCode, schedule: schedule(frequency, 0, 0, mode, cycleMode) }) as never
     expect(methodWords(item('TRENDYOL', 'HOURLY', 'DIFF', 'DIFF'))).toBe('Yalnız Farkı Gönder')
-    expect(methodWords(item('HEPSIBURADA', 'EVERY_4_HOURS', 'DIFF', 'SHADOW'))).toBe('Günlük Tur: Yalnız Farkı Gönder · Saatlik Tur: Gölge (yalnız ölç)')
+    expect(methodWords(item('HEPSIBURADA', 'EVERY_4_HOURS', 'DIFF', 'SHADOW'))).toBe('Günlük Tur: Yalnız Farkı Gönder · Saatlik Tur: Gölge (Yalnız Ölç)')
     expect(methodWords(item('PTTAVM', 'DAILY', 'SHADOW', null))).toBe('Tam Gönderim')
     const done = { ...run('DIFF', { sent: 3 }), createdAt: '2030-01-02T11:05:00Z' }
     expect(lastCycleLine({ schedule: schedule('HOURLY'), run: done, lastNightly: null } as never)).toMatch(/3\.930 okundu · 4 fark · 3 gönderildi$/)

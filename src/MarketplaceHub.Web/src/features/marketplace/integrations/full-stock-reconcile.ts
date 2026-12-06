@@ -227,7 +227,7 @@ export type FullStockGate = NonNullable<FullStockOverview['gate']>
 
 export const modeOptions: Array<{ value: string; label: string }> = [
   { value: 'FULL', label: 'Tam Gönderim' },
-  { value: 'SHADOW', label: 'Gölge (yalnız ölç)' },
+  { value: 'SHADOW', label: 'Gölge (Yalnız Ölç)' },
   { value: 'DIFF', label: 'Yalnız Farkı Gönder' }
 ]
 

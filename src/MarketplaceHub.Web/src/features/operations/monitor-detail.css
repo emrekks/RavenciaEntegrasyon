@@ -9,7 +9,7 @@
 :is(.rr-layer.rr-layer, .pb-page) .md-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
 :is(.rr-layer.rr-layer, .pb-page) .md-totals > div { padding: 10px 12px; border: 1px solid var(--rr-line); border-radius: 12px; }
 :is(.rr-layer.rr-layer, .pb-page) .md-totals dt { color: var(--rr-muted); font-size: 12px; }
-:is(.rr-layer.rr-layer, .pb-page) .md-totals dd { margin: 2px 0 0; font-size: 20px; font-weight: 700; }
+:is(.rr-layer.rr-layer, .pb-page) .md-totals dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; }
 :is(.rr-layer.rr-layer, .pb-page) .md-wrap { overflow-x: auto; border: 1px solid var(--rr-line); border-radius: 12px; }
 :is(.rr-layer.rr-layer, .pb-page) .md-tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
 :is(.rr-layer.rr-layer, .pb-page) .md-tbl th { padding: 8px 12px; color: var(--rr-muted); background: var(--rv-color-table-head); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }

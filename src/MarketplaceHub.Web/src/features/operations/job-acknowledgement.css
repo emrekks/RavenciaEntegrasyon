@@ -13,3 +13,8 @@
 .jobs-reference-drawer .jobs-ack-drawer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
 .jobs-reference-drawer .jobs-ack-drawer .jobs-ack-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; }
 .jobs-reference-drawer .jobs-ack-drawer > button { display: inline-flex; align-items: center; gap: 6px; height: 36px; min-height: 0; }
+/* Phones: the 24 px Görüldü marks keep their look and get a 30 px tap area. */
+@media (max-width: 760px) {
+  .app-shell.stitch-shell main .jobs-reference-page :is(button.jobs-ack-mark, button.jobs-ack-chip) { position: relative; }
+  .app-shell.stitch-shell main .jobs-reference-page :is(button.jobs-ack-mark, button.jobs-ack-chip)::before { content: ""; position: absolute; inset: -3px; }
+}

@@ -4,7 +4,7 @@ export const routes = [
   ['products', '/products'], ['product-editor', '/products/p1'], ['product-new', '/products/new'], ['questions', '/questions'],
   ['reports', '/reports'], ...['profit', 'payouts', 'orders', 'products', 'stock', 'ops', 'customers', 'geo'].map(view => [`reports-${view}`, `/reports?view=${view}`]),
   ['jobs', '/jobs'], ...['loglar', 'api-saglik', 'kuyruk-kota', 'pazaryeri-karsilastirma', 'bildirimler'].map(tab => [`jobs-${tab}`, `/jobs?sekme=${tab}`]),
-  ['integrations', '/integrations'], ['integration-detail', '/integrations/c-ty'], ['mappings', '/mappings/categories'], ['mappings-brands', '/mappings/categories?view=brands'],
+  ['integrations', '/integrations'], ['integration-detail', '/integrations/c-ty'], ...['akis', 'yaz', 'fatura', 'magaza'].map(tab => [`integration-detail-${tab}`, `/integrations/c-ty?sekme=${tab}`]), ['integration-detail-arac', '/integrations/c-n11?sekme=arac'], ['integration-detail-kontrol', '/integrations?baglanti=c-ty&sekme=akis&ac=tam-uzlastirma'], ['mappings', '/mappings/categories'], ['mappings-brands', '/mappings/categories?view=brands'],
   ['promotions', '/promotions'], ['promotions-plus', '/promotions?tab=plus'], ['settings', '/settings'],
   ...['sessions', 'alerts', 'users', 'database', 'offsite', 'ai', 'sender', 'dims', 'designer', 'read', 'palette', 'themes', 'notify'].map(tab => [`settings-${tab}`, `/settings?tab=${tab}`]),
 ]

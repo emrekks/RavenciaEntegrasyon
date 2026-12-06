@@ -294,7 +294,7 @@ describe('full stock nightly way', () => {
     state.gate = gate
     await render()
     const text = document.body.textContent ?? ''
-    expect(text).toContain('Gölge (yalnız ölç)')
+    expect(text).toContain('Gölge (Yalnız Ölç)')
     // Figures, not sentences (owner, 5 Dec 2026): the gate figure and the held prices by their labels.
     expect(text).toContain('Fark Dışı / Kaçak4 / 0')
     expect(text).toContain('Fiyatı Farklı Olup Tutulan1')
@@ -335,7 +335,7 @@ describe('full stock nightly way', () => {
     await act(async () => { [...document.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Şimdi Çalıştır')!.click() })
     await dialogLoaded()
     await settleWhileBusy(busyClient, 1, 20)
-    await pick('Yöntem', 'Gölge (yalnız ölç)')
+    await pick('Yöntem', 'Gölge (Yalnız Ölç)')
     const confirm = [...document.querySelectorAll<HTMLButtonElement>('.rr-m-foot button')].find(button => button.textContent?.startsWith('Gölge Çalıştır'))!
     await act(async () => { confirm.click() })
     await settleWhileBusy(busyClient, 1, 20)

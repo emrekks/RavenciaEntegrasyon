@@ -269,7 +269,7 @@ function instantNotifications({ match }) {
   return { state: 'UNSUPPORTED', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: 'Bu platform anlık bildirim sunmuyor.', setup: null }
 }
 
-const syncPolicyTypes = [['ORDERS', 300, 'HEALTHY'], ['RETURNS', 900, 'HEALTHY'], ['QUESTIONS', 900, 'DEGRADED'], ['PRODUCTS', 3600, 'HEALTHY'], ['PRICE_INVENTORY', 600, 'HEALTHY']]
+const syncPolicyTypes = [['ORDERS', 300, 'HEALTHY'], ['RETURNS', 900, 'HEALTHY'], ['QUESTIONS', 900, 'DEGRADED'], ['PRODUCTS', 3600, 'HEALTHY'], ['PRICE_INVENTORY', 600, 'HEALTHY'], ['ORDER_RECONCILE_SHORT', 1800, 'HEALTHY'], ['STOCK_RECONCILE_SHORT', 3600, 'HEALTHY']]
 function syncPolicies({ match }) {
   const connectionId = decodeURIComponent(match[1])
   return syncPolicyTypes.map(([resourceType, intervalSeconds, healthStatus], index) => ({

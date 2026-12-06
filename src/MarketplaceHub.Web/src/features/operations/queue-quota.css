@@ -1,10 +1,11 @@
-/* İşlem Takibi › Kuyruk ve Kota (QueueQuotaView.tsx). */
+/* Ä°ÅŸlem Takibi â€º Kuyruk ve Kota (QueueQuotaView.tsx). */
 .qq { display: grid; gap: 12px; min-width: 0; }
 .qq-window { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .qq-window { align-items: center; flex: 1; }
 .app-shell.stitch-shell main .qq .qq-window .rr-fld { display: flex; flex: none; align-items: center; gap: 8px; width: auto; }
 .app-shell.stitch-shell main .qq .qq-window .rr-fld small { white-space: nowrap; }
 .app-shell.stitch-shell main .qq .qq-window .rr-fld .rr-trigger { width: 200px; min-height: 0; height: 36px; }
+@media (min-width: 761px) { .app-shell.stitch-shell main .jobs-reference-page .qq-toolbar.qq-toolbar { padding: 14px 16px; } }
 .qq-sub { margin: 0; color: var(--rv-color-muted); font-size: 12.5px; line-height: 1.4; }
 .qq-toolbar .jobs-reference-refresh.is-busy svg { animation: qq-spin 1s linear infinite; }
 @keyframes qq-spin { to { transform: rotate(360deg); } }
@@ -16,7 +17,7 @@
 .qq-card small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .qq-section { display: grid; align-content: start; gap: 10px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; min-width: 0; }
-.qq-section h2 { margin: 0; color: var(--rv-color-ink); font-size: 14.5px; font-weight: 600; }
+.qq-section h2 { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; }
 .qq-section .qq-sub { margin-top: -6px; }
 .qq-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .qq-error { margin: 0; padding: 12px 0; color: var(--rv-color-muted); font-size: 13px; }
@@ -119,4 +120,9 @@
   .app-shell.stitch-shell main .qq .qq-table tr.qq-latency-part td.qq-first { padding-left: 0; }
   .app-shell.stitch-shell main .qq .qq-table tr.qq-latency-part td.qq-first .qq-mark-line { display: inline-flex; }
   .app-shell.stitch-shell main .qq .qq-table tr.qq-latency-part td.qq-first small { margin-top: 2px; color: var(--rv-color-muted); font-size: 11.5px; }
+}
+/* Phones: the failure counts inside the cards get a 28 px tap area without growing the row. */
+@media (max-width: 760px) {
+  .app-shell.stitch-shell main .qq .qq-table .qq-fail-link { position: relative; }
+  .app-shell.stitch-shell main .qq .qq-table .qq-fail-link::before { content: ""; position: absolute; inset: -5px -12px; }
 }

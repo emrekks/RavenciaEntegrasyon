@@ -166,6 +166,9 @@ export const monitoring = [
   ['GET /dashboard/cancellations', cancellations],
   // Genel Bakış › Entegrasyon Durumu foot: the nightly stock check per connection (an array; no run yet in the fixtures).
   ['GET /connections/full-stock-reconcile/nightly', []],
+  // Entegrasyonlar › bağlantı penceresi › Veri Eşitleme: the "Stok ve Fiyat Kontrolü" flow row and its window (no run yet).
+  ['GET /connections/full-stock-reconcile', ({ url }) => [{ connectionId: url.searchParams.get('connectionId') ?? 'c-ty', platformCode: 'TRENDYOL', displayName: 'Ravencia Moda Trendyol', automaticWritesOpen: true, schedule: { frequency: 'DAILY', hour: 1, minute: 10, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode: 'FULL', cycleMode: null }, run: null, lastCompletedAt: null, lastNightly: null, gate: null, openDiffProblem: 0 }]],
+  ['^/connections/([^/]+)/panel-price-offers$', { connectionId: 'c-ty', platformCode: 'TRENDYOL', opensOffers: true, automaticWritesOpen: true, linkedWithoutOffer: 0, openable: 0, missingPanelPrice: 0, missingVat: 0, following: 12, followingAtOtherPrice: 0, followingWithoutPanelPrice: 0, customPrice: 0, differences: [], priceChangesOnFirstStockSend: 0 }],
   ['GET /jobs/attention', []],
   ['GET /auth/invitations', []],
   ['GET /settings/resend-reminder', { count: 0, version: 1 }],
