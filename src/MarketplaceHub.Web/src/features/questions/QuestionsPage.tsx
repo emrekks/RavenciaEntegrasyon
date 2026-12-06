@@ -17,7 +17,9 @@ import { productImageFallbackUrls } from '../marketplace/product-image-lookups'
 import { questionDeadline, questionDeadlineLabel } from './question-time'
 import { visibleQuestionConversation, type QuestionConversation } from './question-conversation'
 import { DateRangePicker } from '../../shared/DateRangePicker'
-import { Modal } from '../../shared/components'
+import { Modal, UnsavedChangesGuard } from '../../shared/components'
+import { useUnsavedChangesGuard } from '../../shared/draft-edits'
+import { hasUnsentAnswer, readAnswerDrafts, writeAnswerDrafts, type AnswerDrafts } from './answer-drafts'
 import { MessageToast } from '../../shared/components/NoticeToast'
 import { RrImagePreview, RrModal } from '../../shared/ui/rr-components'
 import './questions-inbox.css'
@@ -199,7 +201,11 @@ export function QuestionsPage() {
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 })
   const page = pageState.key === filterKey ? pageState.page : 1
   const setPage = (value: number | ((current: number) => number)) => setPageState({ key: filterKey, page: typeof value === 'function' ? value(page) : value })
-  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({})
+  // An answer typed and not sent stays per question in this tab (answer-drafts.ts): leaving the page and coming back finds it.
+  const [answerDrafts, setAnswerDrafts] = useState<AnswerDrafts>(readAnswerDrafts)
+  useEffect(() => writeAnswerDrafts(answerDrafts), [answerDrafts])
+  const unsentAnswer = hasUnsentAnswer(answerDrafts)
+  useUnsavedChangesGuard(unsentAnswer)
   // N11 and Pazarama answers cannot be taken back once sent; the panel's own dialog says why before sending.
   const [confirmAnswer, setConfirmAnswer] = useState<{ id: string; version: number; text: string; title: string; message: string } | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -392,6 +398,7 @@ export function QuestionsPage() {
   })()
 
   return <section className="content rv-questions-page qi-page">
+    <UnsavedChangesGuard when={unsentAnswer} title="Gönderilmemiş Cevap" message="Yazdığınız cevap henüz gönderilmedi. Bu sekme açık kaldıkça taslak saklanır; soruya dönünce kaldığınız yerden devam edersiniz, sekmeyi kapatırsanız kaybolur." />
     <header className="qi-head rv-page-head"><div><p className="qi-crumb">Müşteri İletişimi</p><h1>Ürün Soruları</h1></div><div className="qi-acts"><Button variant="secondary" onClick={() => setTemplatesOpen(true)}><UiIcon name="list" size={16} />Hazır Cevaplar<span className="qi-count">{templates.isLoading ? '—' : templates.data?.length ?? 0}</span></Button><Button variant="secondary" onClick={() => sync.mutate({ kind })} loading={sync.isPending}><UiIcon name="refresh" size={16} /> Yenile</Button></div></header>
     <section className="rv-questions-sync qi-sync" aria-label="Soru aktarım durumu" ref={syncHeight.ref} style={syncHeight.style}>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- tooltip trigger: focusable so keyboards can read the sync details */}
