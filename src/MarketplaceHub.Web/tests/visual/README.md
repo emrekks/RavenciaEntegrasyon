@@ -72,6 +72,21 @@ node tests/visual/phone-layers.mjs --desktop 1280x800 --only products --json <fi
   window's (or a scrolling picker's footer) button is off screen or under the dock. Controls that write, print or leave
   the page (Kaydet, Gönder, Sil, Etiket Bas...) are never pressed. About 6 minutes with 6 workers (`--workers`).
 
+## Phone sheets check
+
+```bash
+npx vite build --logLevel warn && node tests/visual/phone-sheets.mjs --list     # every window the fixtures reach, at 402x874
+node tests/visual/phone-sheets.mjs --only products,orders --shots <folder>      # + one picture per window kind
+```
+
+- Presses every opener of every route (the API is a mock, so nothing is written) and measures each **window** (a box with
+  `aria-modal`; popovers, menus and the dock's own sheets are not windows). Every window is one bottom sheet on a phone
+  (`phone-spacing.css`): left 0, full width, bottom at the screen's bottom edge over the dock, 14 px corners on top only, a
+  grab handle, a strip of the page above it, header and footer in place, the footer's buttons 36 px high and reachable
+  (two side by side and equal, a third on a row of its own above them, a lone one full width, four as 2 + 2).
+- Windows that need a flow the fixtures do not have (a bulk dialog behind a selection, the product editor's publish
+  windows) share these classes and rules but are not measured; add the fixture or an opener to reach them.
+
 ## Layout check
 
 ```bash

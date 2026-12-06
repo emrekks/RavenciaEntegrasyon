@@ -14,26 +14,11 @@
   .app-shell.stitch-shell main :has(> .rv-pagination) { flex-wrap: wrap; align-items: stretch; row-gap: 8px; }
 }
 
-/* Popups on phones are bottom sheets: full width, rising from the bottom edge with rounded top
-   corners. Short dialogs stay short; long ones grow to 94% of the screen and scroll inside.
-   Footer buttons share the width and are easy to tap. html body raises the selectors above the
-   feature-specific popup sizes. */
+/* Popups on phones are bottom sheets: the box, the header/footer layout and the footer buttons are one shared rule in phone-spacing.css
+   (owner, 6 Dec 2026). What stays here is the backdrop and the header padding. html body raises the selectors above the feature-specific popup sizes. */
 @media (max-width: 760px) {
   html body :is(.rv-overlay, .workspace-modal-backdrop) { place-items: end center; padding: 0; }
-  html body :is(.rv-overlay > .rv-modal, .workspace-modal-backdrop > .workspace-modal) {
-    width: 100%;
-    max-width: none;
-    max-height: 94dvh;
-    margin: 0;
-    border-width: 1px 0 0;
-    border-radius: 14px 14px 0 0;
-  }
   html body :is(.rv-modal, .workspace-modal) > header { padding: 14px 16px; }
-  html body :is(.rv-modal, .workspace-modal) > footer { flex-wrap: wrap; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
-  html body :is(.rv-modal, .workspace-modal) > footer > button { flex: 1 1 0; min-height: 44px; }
-  /* A window with three or more choices stacks them full width, the main one on top (rv-modal-stacked). */
-  html body .rv-modal.rv-modal-stacked > footer { flex-direction: column-reverse; flex-wrap: nowrap; }
-  html body .rv-modal.rv-modal-stacked > footer > button { flex: none; width: 100%; }
   html body .rv-drawer { width: 100%; max-width: none; }
 }
 

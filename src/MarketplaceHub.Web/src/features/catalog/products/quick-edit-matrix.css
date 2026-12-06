@@ -137,7 +137,6 @@
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-applyrow .rr-in { height: 36px; font-size: 16px; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-scope { order: -1; }
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-apply { width: 100%; height: 36px; }
-  :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-qe-modal .rr-m-foot { padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 760px) and (min-width: 414px) {
   :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-sizes { grid-template-columns: repeat(4, minmax(0, 1fr)); }

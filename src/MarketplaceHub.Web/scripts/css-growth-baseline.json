@@ -32,7 +32,7 @@
     "rootBumps": 8
   },
   "src/features/marketplace/category-workbench.css": {
-    "important": 20,
+    "important": 12,
     "rootBumps": 0
   },
   "src/features/marketplace/commission-tariffs.css": {
@@ -164,7 +164,7 @@
     "lines": 55
   },
   "src/styles/phone-spacing.css": {
-    "important": 118,
+    "important": 101,
     "rootBumps": 2
   },
   "src/styles/responsive.css": {

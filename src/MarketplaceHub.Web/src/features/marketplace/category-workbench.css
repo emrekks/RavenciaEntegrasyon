@@ -516,13 +516,12 @@
 /* The field list as one select: phones only. */
 .cm-card .cm-nav-select { display: none; }
 
-/* Phones: the window is a full-screen sheet. The header stacks, the actions run in one row that scrolls sideways (all of
+/* Phones: the window is a bottom sheet of the full height the shared sheet rule allows (phone-spacing.css). The header stacks, the actions run in one row that scrolls sideways (all of
    them kept), the field list is a select above the field, values and colour boxes are 44 px to tap, and the footer
    (Sonraki Eksik, Kaydet) stays at the bottom of the screen while the sheet scrolls. */
 @media (max-width: 760px) {
-  :root .app-shell.stitch-shell main .workspace-modal-backdrop.mapping-advanced-backdrop { place-items: stretch !important; padding: 0 !important; }
-  :root .app-shell.stitch-shell main .workspace-modal-backdrop.mapping-advanced-backdrop > .workspace-modal.mapping-advanced-modal { width: 100% !important; max-width: 100% !important; height: 100dvh !important; max-height: 100dvh !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; }
-  :root .app-shell.stitch-shell main .mapping-advanced-modal > header { padding: max(12px, var(--m-safe-top, 0px)) 16px 12px !important; }
+  :root .app-shell.stitch-shell main .workspace-modal-backdrop.mapping-advanced-backdrop > .workspace-modal.mapping-advanced-modal { height: calc(100dvh - 48px - var(--m-safe-top, 0px)) !important; }
+  :root .app-shell.stitch-shell main .mapping-advanced-modal > header { padding: 12px 16px !important; }
   :root .app-shell.stitch-shell main .mapping-advanced-modal > header .modal-close { width: 44px; min-width: 44px; height: 44px; min-height: 44px; margin-right: -8px; }
 
   .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-context { padding: 12px 16px; gap: 10px; }
@@ -561,7 +560,7 @@
   .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-detail > .cm-foot > button { flex: 1 1 0; }
   .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-detail > .cm-foot > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; font-size: 13px; white-space: nowrap; text-overflow: ellipsis; }
   .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-detail > .cm-foot > .cm-grow { display: none; }
-  .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-detail > .cm-foot > button { height: 44px; min-height: 44px; padding: 0 14px; }
+  .app-shell.stitch-shell main .mapping-advanced-modal .panel.mapping-step.cm-card.cm-card .cm-detail > .cm-foot > button { height: 36px; min-height: 0; padding: 0 14px; }
 }
 @media (max-width: 360px) {
   .app-shell.stitch-shell main .mapping-advanced-modal .cm-webcolor .web-color-panel-value-grid { grid-template-columns: minmax(0, 1fr); }

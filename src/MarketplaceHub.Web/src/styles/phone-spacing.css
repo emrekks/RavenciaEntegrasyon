@@ -73,20 +73,41 @@
   :root .app-shell.stitch-shell main .ss-card > .ss-pane { padding: 0 var(--m-pad) var(--m-pad) !important; }
   :root .app-shell.stitch-shell main .ss-card > .ss-pane > .ss-head { padding: var(--m-pad) 0 12px !important; }
 
-  /* Centred windows: 12px from the screen edges, filling the width between */
-  :root body :is(.rr-overlay, .workspace-modal-backdrop:not(.image-lightbox-backdrop), .invoice-detail-backdrop, .panel-attribute-modal, .missing-value-mapping-backdrop, .integration-modal-backdrop),
-  :root .app-shell.stitch-shell main :is(.rr-overlay, .workspace-modal-backdrop:not(.image-lightbox-backdrop), .invoice-detail-backdrop, .panel-attribute-modal, .missing-value-mapping-backdrop, .integration-modal-backdrop) { padding-inline: var(--m-gutter) !important; }
-  :root body .rr-overlay.rr-overlay { grid-template-columns: minmax(0, 1fr) !important; }
-  :root body :is(.rr-overlay > .rr-modal, .workspace-modal-backdrop:not(.image-lightbox-backdrop) > .workspace-modal, .invoice-detail-backdrop > .workspace-modal, .panel-attribute-modal > .panel-attribute-modal-card, .missing-value-mapping-backdrop > *, .integration-modal-backdrop > *),
-  :root .app-shell.stitch-shell main :is(.rr-overlay > .rr-modal, .workspace-modal-backdrop:not(.image-lightbox-backdrop) > .workspace-modal, .invoice-detail-backdrop > .workspace-modal, .panel-attribute-modal > .panel-attribute-modal-card, .missing-value-mapping-backdrop > *, .integration-modal-backdrop > *) { width: 100% !important; max-width: 100% !important; margin-inline: 0 !important; justify-self: stretch !important; }
-
+  /* Windows are bottom sheets (owner, 6 Dec 2026): every window - a box with aria-modal, whatever its class - is full width,
+     fixed to the bottom edge over the dock, round on top only, with a grab handle; a strip of the dimmed page stays above it
+     and a short window is as short as its content. The header and the footer stay, only the body scrolls. The footer holds
+     equal 36px buttons: two side by side (the primary on the right), a third on a row of its own above them, a lone one full
+     width; a label too long for half the width puts its button on a full row (stacked, the primary last). Menus, dropdowns
+     and tips are not windows: they keep their own sheet rules. :not(#sheet) adds one id's weight, which no class selector has, so the
+     rule outranks the older per-window sizes without !important. */
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) {
+    position: fixed; inset: auto 0 0 0; z-index: 1; display: flex; flex-direction: column; box-sizing: border-box;
+    width: 100%; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: calc(100dvh - 48px - var(--m-safe-top));
+    margin: 0; overflow: hidden; border: 0; border-top: 1px solid var(--rv-color-border-strong); border-radius: 14px 14px 0 0;
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet)::before {
+    content: ""; display: block; flex: none; width: 36px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--rv-color-border-strong);
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(header, .rr-m-head, .rr-sheet-h, .integration-modal-header, .jobs-reference-drawer-header) { flex: none; position: static; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :not(header, footer, .rr-m-head, .rr-m-foot, .rr-sheet-h, .rr-sheet-f, .integration-modal-header, .jobs-reference-drawer-header, .im-foot, .invoice-detail-footer) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) {
+    flex: none; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: stretch; gap: 8px; margin: 0;
+    padding: 12px 12px calc(12px + var(--m-safe-bottom)); border-radius: 0;
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > :is(button, a.rr-btn, .rr-trigger) {
+    flex: 1 1 calc(50% - 4px); width: auto; min-width: max-content; height: 36px; min-height: 0; margin: 0; justify-content: center; white-space: nowrap;
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > button:first-of-type:nth-last-of-type(odd) { flex-basis: 100%; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > :not(button, a.rr-btn, .rr-trigger) { flex: 1 1 100%; min-width: 0; margin: 0; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > :empty { display: none; }
   /* Window parts */
   :root .rr-layer.rr-layer .rr-modal > .rr-m-head { padding: var(--m-pad) !important; }
   :root .rr-layer.rr-layer .rr-modal > .rr-m-body { padding: var(--m-pad) !important; gap: var(--m-pad) !important; }
-  :root .rr-layer.rr-layer .rr-modal > .rr-m-foot { padding: var(--m-pad) !important; }
+  :root .rr-layer.rr-layer .rr-modal > .rr-m-foot { padding: var(--m-pad) var(--m-pad) calc(var(--m-pad) + var(--m-safe-bottom)) !important; }
   :root .rr-layer.rr-layer .rr-modal .rr-dsec { padding: var(--m-pad) !important; gap: 10px !important; }
   :root .rr-layer.rr-layer .rr-modal .rr-two-cards { gap: var(--m-gap) !important; }
-  :root body .workspace-modal > :is(header, footer) { padding: var(--m-pad) !important; }
+  :root body .workspace-modal > header { padding: var(--m-pad) !important; }
+  :root body .workspace-modal > footer { padding: var(--m-pad) var(--m-pad) calc(var(--m-pad) + var(--m-safe-bottom)) !important; }
   :root body .workspace-modal > :is(.invoice-detail-body, .workspace-modal-body) { padding: var(--m-pad) !important; gap: var(--m-pad) !important; }
   :root body .workspace-modal .invoice-detail-addresses { gap: var(--m-gap) !important; }
   :root body .workspace-modal .invoice-detail-addresses > article { padding: 10px var(--m-pad) !important; }
@@ -119,14 +140,12 @@
   :root .app-shell.stitch-shell .rv-topbar { padding-top: var(--m-safe-top) !important; min-height: calc(62px + var(--m-safe-top)) !important; }
   :root body .rr-anchor:not(.rr-dropdown) > :is(.rr-menu, .rr-pop):not(.rr-static) { padding-bottom: calc(10px + var(--m-safe-bottom)) !important; }
   :root body .rr-fopen .rr-fbtns { padding-bottom: calc(12px + var(--m-safe-bottom)) !important; }
-  :root body :is(.rr-overlay, .workspace-modal-backdrop:not(.image-lightbox-backdrop), .invoice-detail-backdrop, .panel-attribute-modal, .missing-value-mapping-backdrop, .integration-modal-backdrop) { padding-top: max(24px, calc(var(--m-safe-top) + 12px)) !important; padding-bottom: max(24px, calc(var(--m-safe-bottom) + 12px)) !important; }
-  :root body :is(.integration-settings-modal, .job-detail-drawer, .rv-drawer) { padding-top: var(--m-safe-top) !important; padding-bottom: var(--m-safe-bottom) !important; }
+  :root body :is(.job-detail-drawer, .rv-drawer) { padding-top: var(--m-safe-top) !important; padding-bottom: var(--m-safe-bottom) !important; }
 }
 
 /* Phones: a centred window never runs past the visible screen (100dvh, which leaves out Safari's own bars, where 100vh
    did not): its body scrolls and a picture in it fits the space, whole, instead of being cut at the top and bottom. */
 @media (max-width: 760px) {
-  :root body :is(.rr-overlay > .rr-modal, .workspace-modal-backdrop > .workspace-modal, .invoice-detail-backdrop > .workspace-modal, .panel-attribute-modal > .panel-attribute-modal-card) { max-height: calc(100dvh - 48px - var(--m-safe-top) - var(--m-safe-bottom)) !important; }
   :root body :is(.rr-overlay > .rr-modal, .workspace-modal-backdrop > .workspace-modal) img:not(.rr-logo):not([class*="logo"]):not(.rv-view-tab-logo) { max-height: calc(100dvh - 260px); object-fit: contain; }
   /* Home Screen app (owner, 26 Nov 2026, iPhone 16 Pro: a band stayed under an open window): while the page is held still for a window, WebKit ends
      position: fixed layers above the screen's bottom edge by about the safe area, so a backdrop set by inset: 0 stopped short. It hangs from the top
@@ -137,14 +156,6 @@
   @media (display-mode: standalone) { :is(.rr-overlay, .rv-overlay, .workspace-modal-backdrop, .invoice-detail-backdrop, .missing-value-mapping-backdrop, .value-mapping-quick-value-backdrop, [aria-modal="true"]), :is(.rr-overlay, .rv-overlay, .workspace-modal-backdrop, .invoice-detail-backdrop, .missing-value-mapping-backdrop, .value-mapping-quick-value-backdrop, [aria-modal="true"]) * { overscroll-behavior: contain; } }
 }
 
-/* Phones, every window whose body ends in a framed card (order and return details, invoice details, quick edit…): the
-   footer bar joins that last card as the page bars do: inset to the cards' width with their frame, square on top (its
-   top rule is the divider) and rounded at the bottom, while the card above it goes square at the bottom and meets it. */
-@media (max-width: 760px) {
-  :root body :is(.rr-modal > .rr-m-body, .workspace-modal > .invoice-detail-body, .workspace-modal > .workspace-modal-body):has(> :is(section, article, fieldset, .rr-step, [class*="-card"], [class*="-sec"]):last-child) { padding-bottom: 0 !important; }
-  :root body :is(.rr-modal > .rr-m-body, .workspace-modal > .invoice-detail-body, .workspace-modal > .workspace-modal-body) > :is(section, article, fieldset, .rr-step, [class*="-card"], [class*="-sec"]):last-child { margin-bottom: 0 !important; border-bottom-color: transparent !important; border-bottom-left-radius: 0 !important; border-bottom-right-radius: 0 !important; }
-  :root body :is(.rr-modal > .rr-m-body, .workspace-modal > .invoice-detail-body, .workspace-modal > .workspace-modal-body):has(> :is(section, article, fieldset, .rr-step, [class*="-card"], [class*="-sec"]):last-child) + :is(.rr-m-foot, .invoice-detail-footer, footer) { margin: 0 var(--m-pad) var(--m-pad) !important; padding: 10px 12px !important; border: 1px solid var(--rv-color-border) !important; border-radius: 0 0 14px 14px !important; }
-}
 /* Eşleştirme Ayarları on phones: no rule and no 20px padding under its heading's buttons, so the heading, the tabs and
    the cards follow each other at the page's one gap, as on every other page (owner, 5 Nov 2026). */
 @media (max-width: 760px) {
