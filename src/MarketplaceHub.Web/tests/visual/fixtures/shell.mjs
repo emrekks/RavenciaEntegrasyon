@@ -66,7 +66,7 @@ export const shell = [
   questionSummaryEntry,
   ['GET /connections', { items: connections, nextCursor: null, hasMore: false, totalCount: connections.length }],
   ['^/connections/([^/]+)/full-reset$', { items: [{ scope: 'orders', count: 240 }, { scope: 'products', count: 86 }, { scope: 'offers', count: 312 }], keptProducts: 0, job: null }],
-  ['^/connections/([^/]+)$', ({ match }) => connections.find(item => item.id === decodeURIComponent(match[1])) ?? connections[0]],
+  ['^/connections/(?!full-stock-reconcile$)([^/]+)$', ({ match }) => connections.find(item => item.id === decodeURIComponent(match[1])) ?? connections[0]],
 ]
 
 export { FIXTURE_SENTINEL } from './sentinel.mjs'

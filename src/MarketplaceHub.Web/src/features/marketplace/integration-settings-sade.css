@@ -171,8 +171,13 @@
 @media (max-width: 860px) {
   .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin: 12px 16px 0; }
 }
+@media (min-width: 761px) {
+  .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin-inline: 20px; --rv-tab-pad: 8px; }
+}
 @media (max-width: 760px) {
   .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs { margin: var(--m-pad, 12px) var(--m-pad, 12px) 0; }
+  /* five labelled tabs are wider than a phone: only the open tab keeps its words (the icon and the count stay on the others) */
+  .cs-workspace .cs-body > .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.cs-tabs > button:not(.is-active) .rv-tab-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 
 /* Card titles and table headings read as headings: title case, no capitals, brighter text. */
@@ -209,6 +214,7 @@
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-state strong { font-size: 14px; font-weight: 600; }
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-state small { color: var(--rv-color-muted); font-size: 12px; line-height: 1.45; }
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-fields { gap: 12px; }
+@media (max-width: 760px) { .rr-layer.rr-layer .sp-sade .sync-policy-modal-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-fields label { gap: 6px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; }
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-fields select { box-sizing: border-box; height: 36px; min-height: 36px; padding: 0 34px 0 12px; color: var(--rv-color-ink); background-color: var(--rv-color-surface); background-position: right 10px center; background-repeat: no-repeat; border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 14px; text-overflow: ellipsis; }
 .rr-layer.rr-layer .sp-sade .sync-policy-modal-cadence { display: grid; gap: 4px; margin: 0; padding: 12px 14px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 12px; line-height: 1.5; }
@@ -242,7 +248,7 @@
 /* Phones: the head keeps logo, name and close on one line with the status tags under the name; a flow that needs
    attention shows its name on the full width and its actions on the line below, so the name never breaks word by word. */
 @media (max-width: 760px) {
-  .cs-workspace .cs-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) 32px; align-items: start; column-gap: 10px; row-gap: 8px; }
+  .cs-workspace .cs-head { display: grid; grid-template-columns: 36px minmax(0, 1fr) 32px; align-items: start; column-gap: 14px; row-gap: 8px; }
   .cs-workspace .cs-head > .cs-logo { width: 36px; height: 36px; }
   .cs-workspace .cs-head > .cs-logo { grid-column: 1; grid-row: 1; align-self: start; }
   .cs-workspace .cs-head > .cs-head-copy { grid-column: 2; grid-row: 1; align-self: start; }
@@ -266,7 +272,7 @@
    shade lighter than the pane like the other key/value boxes; cards use phone padding. */
 @media (max-width: 760px) {
   .cs-workspace .cs-card { padding: 14px; }
-  .cs-workspace .cs-health-big b { font-size: 20px; }
+  .cs-workspace .cs-health-big b { font-size: 19px; }
 }
 
 /* Phones, data sync: a flow row is its name on the first line and, under it, the state (icon, text) and the last
@@ -275,7 +281,9 @@
    segment fills its line and scrolls inside itself when it does not fit. */
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name switch" "meta switch"; align-items: center; gap: 4px 12px; padding: 10px 14px; }
-  .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) > .cs-fname { grid-area: name; white-space: normal; overflow-wrap: anywhere; }
+  .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) > .cs-fname { grid-area: name; display: flex; align-items: center; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
+  /* tap targets of 28 px or more: the flow name is 28 px tall, the 20 px switch gets an invisible 32 px hit area */
+  .app-shell.stitch-shell main .cs-workspace input.cs-switch::before { content: ""; position: absolute; inset: -6px -3px; }
   /* The name takes the whole row width ("Stok ve Fiyat Gönderimi (Bekleyenler)" needs more than the column beside the switch); the switch sits beside the state line. */
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head):has(> .cs-fmeta) { grid-template-areas: "name name" "meta switch"; }
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) > .cs-fmeta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; container-type: inline-size; }
@@ -471,4 +479,9 @@ html body .cs-workspace.cs-workspace .cs-title-switch .pm-anchor { display: inli
   .app-shell.stitch-shell main .instant-notifications-actions { flex-direction: column; align-items: stretch; width: 100%; }
   .app-shell.stitch-shell main .instant-notifications-actions > button { width: 100%; min-height: 44px; }
   .app-shell.stitch-shell main .instant-notifications-setup pre { overflow-wrap: anywhere; }
+}
+
+/* Phones: the connection name starts 14 px after the logo (the trigger's -8 px pull-back left it at 11 px). */
+@media (max-width: 760px) {
+  .app-shell.stitch-shell main .cs-workspace .cs-title-switch .pm-trigger { margin-left: -5px; }
 }

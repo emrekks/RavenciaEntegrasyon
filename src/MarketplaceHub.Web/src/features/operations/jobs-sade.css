@@ -35,8 +35,8 @@
 /* Table */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table-scroll { overflow: auto; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table { width: 100%; border-collapse: collapse; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table th { height: 38px; padding: 0 16px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border); font-size: 13px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
-.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table td { height: 56px; padding: 8px 16px; vertical-align: middle; background: none; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 14px; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table th { height: 38px; padding: 0 12px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 0; border-bottom: 1px solid var(--rv-color-border); font-size: 13px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table td { height: 56px; padding: 8px 12px; vertical-align: middle; background: none; border: 0; border-top: 1px solid var(--rv-color-border); font-size: 14px; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table tbody tr:first-child td { border-top: 0; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row { cursor: pointer; }
 .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-row:hover td { background: var(--rv-hover, var(--rv-color-surface-raised)); }
@@ -235,4 +235,11 @@
   /* phone-spacing.css holds every job card's margin; a colour card moves in by its offset and width instead (its cells' padding is the cards' own 0). */
   .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table tbody .jobs-model-card-row { position: relative; left: 16px; width: calc(100% - 16px); background: var(--rv-color-surface-raised); }
   .app-shell.stitch-shell main .jobs-reference-page .jobs-reference-table tbody .jobs-model-card-row > td { background: none; }
+}
+
+/* İşler table on a 1262 px laptop (980 px of content): the columns take what their content needs, not the 998 px of
+   styles/area-d.css, so the table no longer scrolls sideways (the job name and the correlation id end in "…"). */
+@media (min-width: 761px) {
+  html body .app-shell.stitch-shell main .jobs-reference-page.jobs-reference-page .jobs-reference-table.jobs-reference-table :is(thead tr, tbody .jobs-reference-row, tbody > tr:not(.jobs-reference-row)) { grid-template-columns: minmax(340px, 2.2fr) minmax(204px, 1fr) 64px minmax(232px, 1fr) minmax(112px, 1fr); }
+  html body .app-shell.stitch-shell main .jobs-reference-page.jobs-reference-page .jobs-reference-table.jobs-reference-table.jobs-reference-table { min-width: 0; }
 }

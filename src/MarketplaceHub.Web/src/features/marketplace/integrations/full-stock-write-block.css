@@ -3,7 +3,7 @@
 .fsw-head { display: flex; align-items: center; gap: 12px; }
 .fsw-head h2 { margin: 0; font-size: 16px; }
 .fsw-head .fsw-open { margin-left: auto; min-height: 0; height: 36px; padding: 0 14px; border-radius: 7px; white-space: nowrap; }
-.fsw-facts { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 8px 28px; margin: 0; }
+.fsw-facts { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 8px 24px; margin: 0; }
 .fsw-facts div { min-width: 0; }
 .fsw-facts dt { color: var(--rr-muted, var(--muted)); font-size: 12px; white-space: nowrap; }
 .fsw-facts dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

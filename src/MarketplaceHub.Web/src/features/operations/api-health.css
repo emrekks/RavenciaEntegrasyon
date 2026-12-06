@@ -72,3 +72,12 @@ button.rr-mx.rr-mx-open:hover { filter: brightness(1.08); }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mx-foot .rr-legend { flex-wrap: wrap; gap: 6px 14px; }
   html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mx-foot .rr-legend > * { white-space: nowrap; }
 }
+/* Phones: the 22 px state buttons and the footer link get a 28 px tap area, the card counts use the 19 px step. */
+@media (max-width: 760px) {
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr button.rr-mx.rr-mx-open { position: relative; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr button.rr-mx.rr-mx-open::before { content: ""; position: absolute; inset: -3px -6px; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-mx-foot-link { display: inline-block; line-height: 28px; }
+  html body .app-shell.stitch-shell main .rr.rr-dashboard.api-health-rr .rr-op-t strong { font-size: 19px; }
+}
+/* Badges in the detail windows' tables stay at the badge size. */
+:is(.rr-layer.rr-layer, .pb-page) .pb-tbl .rv-badge { font-size: 12.5px; }

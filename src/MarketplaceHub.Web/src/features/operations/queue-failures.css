@@ -36,3 +36,7 @@
   .rr-layer.rr-layer .qf-modal .md-foot { flex-direction: column; align-items: stretch; }
   .rr-layer.rr-layer .qf-modal.qf-modal .md-foot .rr-pager.rr-pager-bare { flex-wrap: wrap; justify-content: flex-start; gap: 8px; min-width: 0; max-width: 100%; }
 }
+/* Phones: the rows are cards, so the column heads (a clipped 1 px strip) are left out instead of overlapping the first card. */
+@media (max-width: 760px) {
+  .rr-layer.rr-layer .qf-modal .qf-tbl thead { display: none; }
+}
