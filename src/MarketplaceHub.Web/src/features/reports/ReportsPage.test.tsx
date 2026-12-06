@@ -984,6 +984,29 @@ describe('ReportsPage', () => {
     expect(clear().disabled).toBe(true)
   })
 
+  it('closes the Trendyol region list on an outside press and on Escape, keeps it for a press inside, and the button toggles it', async () => {
+    const page = await open('?view=payouts')
+    await settleWhileBusy(client, 1, 15)
+    const trigger = () => page.querySelector<HTMLButtonElement>('.reports-payout-region-more')!
+    const isOpen = () => trigger().getAttribute('aria-expanded') === 'true'
+    const press = (target: Element) => act(async () => { target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+    await act(async () => { trigger().click() })
+    expect(isOpen()).toBe(true)
+    await press(page.querySelector('.reports-payout-regionpop')!)
+    expect(isOpen()).toBe(true)
+    await press(document.body)
+    expect(isOpen()).toBe(false)
+    await act(async () => { trigger().click() })
+    expect(isOpen()).toBe(true)
+    await press(trigger())
+    await act(async () => { trigger().click() })
+    expect(isOpen()).toBe(false)
+    await act(async () => { trigger().click() })
+    await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    expect(isOpen()).toBe(false)
+    expect(document.activeElement).toBe(trigger())
+  })
+
   it('opens the payouts tab: estimated figures, the regions, the upcoming and past payments and a payment\'s records', async () => {
     const page = await open('?view=payouts')
     await settleWhileBusy(client, 1, 15)
