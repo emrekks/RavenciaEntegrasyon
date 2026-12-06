@@ -17,23 +17,28 @@ else sshx=(ssh -o BatchMode=yes); fi
 
 remote() { "${sshx[@]}" "$host" "ravencia-ro $*"; }
 
-usage() { echo "usage: run.sh status | host [--since 6h] | logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX] | errors [--since 30m] | journal <service> [--since 30m] [--grep REGEX] | top-queries [N]" >&2; exit 2; }
+usage() { echo "usage: run.sh status | host [--since 6h] | logs <api|worker|caddy|postgres> [--since 30m] [--tail N] [--grep REGEX] [--max N] | errors [--since 30m] | journal <service> [--since 30m] [--grep REGEX] [--max N] | top-queries [N]" >&2; exit 2; }
 
-since="30m"; tail_n="-"; pattern=""
+since="30m"; tail_n="-"; pattern=""; max=""
 parse_opts() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --since) since="${2:?--since 30m | 2h | 2026-10-31T09:00:00}"; shift 2 ;;
       --tail) tail_n="${2:?--tail N}"; shift 2 ;;
       --grep) pattern="${2:?--grep REGEX}"; shift 2 ;;
+      --max) max="${2:?--max N}"; shift 2 ;;
       *) usage ;;
     esac
   done
   [[ "$since" =~ ^[0-9]+[smhd]$ || "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?$ ]] || { echo "bad --since: $since" >&2; exit 2; }
   [ "$tail_n" = "-" ] || [[ "$tail_n" =~ ^[0-9]+$ ]] || { echo "bad --tail: $tail_n" >&2; exit 2; }
+  [ -z "$max" ] || [[ "$max" =~ ^[0-9]{1,5}$ ]] || { echo "bad --max: $max" >&2; exit 2; }
 }
 # The pattern travels base64-encoded, so the server never parses it as shell words.
 encoded_pattern() { [ -z "$pattern" ] || printf '%s' "$pattern" | base64 -w0; }
+# With --max the pattern slot is always sent ("-" for none), then the line count. --max (lines printed, default 400,
+# at most 20000) needs the server's ravencia-ro of 7 Dec 2026 or later; without it the request is the older shape.
+pattern_slot() { if [ -n "$pattern" ]; then encoded_pattern; else printf -- '-'; fi; }
 
 case "${1:-}" in
   status) remote status ;;
@@ -45,7 +50,8 @@ case "${1:-}" in
     svc="${2:-}"; shift 2 2>/dev/null || usage
     case "$svc" in api|worker|caddy|postgres) ;; *) usage ;; esac
     parse_opts "$@"
-    remote logs "$svc" "$since" "$tail_n" "$(encoded_pattern)"
+    if [ -n "$max" ]; then remote logs "$svc" "$since" "$tail_n" "$(pattern_slot)" "$max"
+    else remote logs "$svc" "$since" "$tail_n" "$(encoded_pattern)"; fi
     ;;
   errors)
     shift; parse_opts "$@"
@@ -55,7 +61,8 @@ case "${1:-}" in
     svc="${2:-}"; shift 2 2>/dev/null || usage
     case "$svc" in api|worker|caddy|postgres) ;; *) usage ;; esac
     parse_opts "$@"
-    remote journal "$svc" "$since" "$(encoded_pattern)"
+    if [ -n "$max" ]; then remote journal "$svc" "$since" "$(pattern_slot)" "$max"
+    else remote journal "$svc" "$since" "$(encoded_pattern)"; fi
     ;;
   # The slowest statements from pg_stat_statements (needs the server's ravencia-ro to be reinstalled after 16 Nov 2026).
   top-queries)
