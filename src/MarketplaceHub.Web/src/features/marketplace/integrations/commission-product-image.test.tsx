@@ -22,7 +22,8 @@ describe('commission product photo', () => {
     expect(rowClick).not.toHaveBeenCalled()
     document.body.removeEventListener('click', rowClick)
     const preview = document.querySelector<HTMLImageElement>('.rr-img-preview img')
-    expect(preview?.getAttribute('src')).toBe(url)
+    expect(preview?.getAttribute('src')).toBe('https://cdn.dsmcdn.com/mnresize/480/720/ty1/prod/photo.jpg')
+    expect(preview?.getAttribute('srcset')).toContain(url + ' 1200w')
     expect(preview?.alt).toBe('Penye Bluz · Lacivert')
   })
 

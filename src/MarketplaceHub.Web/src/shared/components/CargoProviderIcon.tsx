@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { logoUrl } from '../product-thumbnail'
 
 export type CargoCarrier = { label: string; code: string; iconUrl?: string; aliases?: string[] }
 
@@ -64,5 +65,5 @@ export function CargoProviderIcon({ value, fallbackText = false }: { value: stri
   const carrier = cargoCarrier(value)
   const label = carrier?.label ?? cargoFallbackLabel(value)
   if (!carrier?.iconUrl) return <span className="cargo-provider-icon cargo-provider-icon-fallback" aria-hidden={!fallbackText}>{fallbackText ? label : label.slice(0, 2).toUpperCase()}</span>
-  return <img className="cargo-provider-icon" src={carrier.iconUrl} alt={fallbackText ? label : ''} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+  return <img className="cargo-provider-icon" src={logoUrl(carrier.iconUrl)} alt={fallbackText ? label : ''} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { const original = carrier.iconUrl!; if (event.currentTarget.src !== original) event.currentTarget.src = original }} />
 }
