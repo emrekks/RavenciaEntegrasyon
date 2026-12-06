@@ -44,11 +44,17 @@ export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'prod
   return problem.kind === OTHER_KIND ? 'Operasyon Kaydı' : problem.subject ?? ''
 }
 
-/** How many and since when: "3 kez · 01.12.2026'den beri" (a reopened problem counts from its reopening). */
-export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 'firstSeenAt' | 'reopenedAt'>) {
+/** An open problem this many days old or older says how long it has waited (audit QA-005/QA-006, 6 Dec 2026). */
+export const PROBLEM_AGE_DAYS = 3
+
+/** How many and since when: "3 kez · 01.12.2026'den beri" (a reopened problem counts from its reopening); with `now`, an
+ * open one older than PROBLEM_AGE_DAYS adds "· 6 gündür açık". */
+export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 'firstSeenAt' | 'reopenedAt'> & { status?: string }, now?: number) {
   const since = problem.reopenedAt ?? problem.firstSeenAt
+  const days = now !== undefined && problem.status !== undefined && problem.status !== 'Resolved' ? Math.floor((now - Date.parse(since)) / 86_400_000) : 0
+  const age = days >= PROBLEM_AGE_DAYS ? `${days.toLocaleString('tr-TR')} gündür açık` : null
   const count = problem.kind === 'SYNC_FAILING' ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez` : problem.kind === 'RECONCILE_OPEN_DIFF' ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif` : problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE' || problem.kind === 'READ_STALLED' || problem.kind === OTHER_KIND ? null : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
-  return [count, `${formatDate(since)} tarihinden beri`].filter(Boolean).join(' · ')
+  return [count, `${formatDate(since)} tarihinden beri`, age].filter(Boolean).join(' · ')
 }
 
 /** The row's state word: open (new or reopened), seen, or how it closed. */
