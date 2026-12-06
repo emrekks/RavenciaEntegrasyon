@@ -28,7 +28,7 @@
 .size-chart-modal .size-chart-table tbody tr:hover > :is(th, td) { background: transparent; }
 .size-chart-modal .size-chart-column-head { display: inline-flex; align-items: center; gap: 4px; }
 .size-chart-modal .size-chart-column-head .is-invalid { color: var(--rv-color-danger); }
-.size-chart-modal button.size-chart-icon-button { width: 24px; min-width: 0; height: 24px; min-height: 0; padding: 0; border-radius: 7px; }
+.size-chart-modal button.size-chart-icon-button { width: 28px; min-width: 0; height: 28px; min-height: 0; padding: 0; border-radius: 7px; }
 .size-chart-modal .size-chart-table input, .size-chart-modal .size-chart-column-menu input { box-sizing: border-box; width: 100%; min-width: 64px; height: 36px; min-height: 36px; padding: 0 10px; color: var(--rv-color-ink); font: inherit; font-size: 14px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; }
 .size-chart-modal .size-chart-table input[aria-invalid='true'] { border-color: var(--rv-color-danger); }
 .size-chart-modal .size-chart-table input:hover:not(:disabled, :focus-visible), .size-chart-modal .size-chart-column-menu input:hover:not(:disabled, :focus-visible) { border-color: var(--rv-color-border-strong); }

@@ -249,7 +249,7 @@ body .invoice-reference-actions-popover > button:disabled { opacity: .5; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-identity .invoice-detail-title-logo { flex: none; width: 44px; height: 44px; border-radius: 7px; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-identity h2 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.3; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-identity h2 .invoice-order-number { display: inline-flex; align-items: center; gap: 6px; }
-.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-identity h2 .invoice-order-number strong { color: var(--rv-color-ink); font-size: 20px; font-weight: 600; }
+.app-shell.stitch-shell main .reference-invoices-page .invoice-detail-identity h2 .invoice-order-number strong { color: var(--rv-color-ink); font-size: 19px; font-weight: 600; }
 .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 4px 0 0; color: var(--rv-color-muted); font-size: 13px; }
 .reference-invoices-page .invoice-detail-meta > span { display: inline-flex; align-items: center; gap: 6px; }
 .reference-invoices-page .invoice-detail-meta > span:first-child { color: var(--rv-color-ink); font-weight: 500; }
@@ -409,3 +409,6 @@ html body .app-shell.stitch-shell main .reference-invoices-page .invoice-detail-
   .app-shell.stitch-shell main .reference-invoices-page .status-ring small { text-wrap: balance; }
   .app-shell.stitch-shell main .reference-invoices-page .invoice-reference-head > .order-column-filter:nth-child(n+4):nth-child(-n+5) { --ir-hc: flex-start; --ir-pl: 10px; }
 }
+
+/* Phone tap target: the document link in the details window is 28 px high (the base rule in design-system.css says 26). */
+.app-shell.stitch-shell main .reference-invoices-page .invoice-document-link, .app-shell.stitch-shell main .invoice-detail-modal .invoice-document-link { min-height: 28px; }

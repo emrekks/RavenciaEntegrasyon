@@ -16,3 +16,9 @@ main .rr.rr-unreadable-orders .rr-unreadable-reason { display: block; margin-top
 .rr-unreadable-tbl .rr-uq-acts { width: 256px; }
 /* İadeler › Okunamayan İadeler (UnreadableReturnsPage) uses the same table; its action column holds "Görüldü" only. */
 .rr-unreadable-tbl .rr-uq-seen { width: 130px; }
+
+/* Phone (UI sweep, 6 Dec 2026): the "Siparişler" link of the heading keeps its look with a 28 px hit area. */
+@media (max-width: 760px) {
+  .app-shell.stitch-shell main .rr-ph .rr-crumb > a { position: relative; }
+  .app-shell.stitch-shell main .rr-ph .rr-crumb > a::before { content: ""; position: absolute; top: 50%; left: 0; width: 100%; height: 28px; transform: translateY(-50%); }
+}
