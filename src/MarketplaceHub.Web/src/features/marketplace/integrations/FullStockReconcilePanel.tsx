@@ -12,7 +12,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
 import {
-  allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
+  allowedMode, clockText, cycleLabel, cycleModeHint, cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockHint, fullStockRunTitle, fullStockTitleFor, methodsDiffer, modeHint, modeLabel, modeOptionsFor, phaseText, pttDiffNote, pttScheduleSentence, endText, runFigures, runPercent, runStatusText, scheduleText, subDaily, weekdayOptions,
   type FullStockOverview
 } from './full-stock-reconcile'
 import './full-stock-reconcile.css'
@@ -95,6 +95,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   return <FullStockWindow onClose={onClose} platformCode={item.platformCode} frequency={schedule.frequency} foot={foot} locked={save.isPending}>
     <form id={formId} className="sync-policy-modal-form fsr-form" onSubmit={event => { event.preventDefault(); submit() }}>
       <label className="sync-policy-modal-state cs-switch-row"><span><strong>Otomatik Çalışma</strong><small>{!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; açılınca kendi saatinde çalışır.' : 'Zamanlamadaki saatte kendiliğinden çalışır.'}</small></span><em className="cs-switch-state">{enabled && item.automaticWritesOpen ? 'Açık' : 'Kapalı'}</em><input type="checkbox" role="switch" className="cs-switch" checked={enabled && item.automaticWritesOpen} disabled={!item.automaticWritesOpen} aria-label={fullStockTitleFor(schedule.frequency)} onChange={event => setFrequency(event.target.checked ? (schedule.frequency === 'OFF' ? 'DAILY' : schedule.frequency) : 'OFF')} /></label>
+      {item.platformCode === 'PTTAVM' && <p className="fsr-note" role="note"><RrIcon name="info" />{pttScheduleSentence}</p>}
       <div className="sync-policy-modal-fields">
         {field('frequency', 'Zamanlama', frequency, setFrequency, frequencyOptionsFor(item.platformCode))}
         {frequency === 'WEEKLY' && field('day', 'Gün', String(day), next => setDay(Number(next)), weekdayOptions.map(option => ({ value: String(option.value), label: option.label })))}
