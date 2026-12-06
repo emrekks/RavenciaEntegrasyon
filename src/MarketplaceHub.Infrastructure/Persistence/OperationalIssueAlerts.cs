@@ -93,12 +93,11 @@ public static class OperationalIssueAlerts
             var platformCode = connection?.PlatformCode.ToUpperInvariant();
             var platformName = platformCode is null ? "Panel" : AttentionNoticePolicy.PlatformName(platformCode);
             var store = Clip(connection?.DisplayName, 160);
-            var subject = store ?? platformName;
             var issues = group.OrderBy(x => x.Id).ToList();
             if (group.Key.Kind == OperationalIssueKinds.SyncFailing)
             {
                 foreach (var issue in issues)
-                    entries.Add(new Entry(group.Key.TenantId, [issue], Title(AttentionNoticePolicy.FailingTitle, [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Error, platformCode, store));
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title(AttentionNoticePolicy.FailingTitle, [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Error, platformCode, store));
                 continue;
             }
             // The order invoice check's unreadable orders: one record per connection, rung when it opens and when an order
@@ -106,7 +105,7 @@ public static class OperationalIssueAlerts
             if (group.Key.Kind == OperationalIssueKinds.InvoiceReadFailing)
             {
                 foreach (var issue in issues)
-                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Fatura Durumu Okunamıyor", [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Warning, platformCode, store));
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Fatura Durumu Okunamıyor", [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Warning, platformCode, store));
                 continue;
             }
             // The nightly stock and price check's lines that did not close: one record per connection, rung when it opens and
@@ -114,13 +113,13 @@ public static class OperationalIssueAlerts
             if (group.Key.Kind == OperationalIssueKinds.ReconcileOpenDiff)
             {
                 foreach (var issue in issues)
-                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Gece Kontrolünde Kapanmayan Fark", [issue]), $"{subject}: {issue.Summary}", PanelNotificationSeverities.Warning, platformCode, store));
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Gece Kontrolünde Kapanmayan Fark", [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Warning, platformCode, store));
                 continue;
             }
             var listing = group.Key.Kind == OperationalIssueKinds.ListingMissing;
-            var message = issues.Count == 1 ? $"{subject}: {issues[0].Summary}"
-                : listing ? $"{subject}: {issues.Count} varyantın ilanı {platformName}'da bulunamıyor ya da kodu reddedildi. Ayrıntı ve Eşleştirmeyi Kaldır Sorunlar'da."
-                : $"{subject}: {issues.Count} teklif otomatik fiyat-stok gönderimine alınamıyor. Ayrıntı ve Sorun Yok Sorunlar'da.";
+            var message = issues.Count == 1 ? NoticeTurkish.Capitalize(issues[0].Summary)
+                : listing ? $"{issues.Count} varyantın ilanı {NoticeTurkish.Locative(platformName)} bulunamıyor ya da kodu reddedildi. Ayrıntı ve Eşleştirmeyi Kaldır Sorunlar'da."
+                : $"{issues.Count} teklif otomatik fiyat-stok gönderimine alınamıyor. Ayrıntı ve Sorun Yok Sorunlar'da.";
             entries.Add(new Entry(group.Key.TenantId, issues, Title(listing ? "İlan Bulunamadı" : "Teklif Gönderilemiyor", issues), message, PanelNotificationSeverities.Warning, platformCode, store));
         }
         var written = 0;

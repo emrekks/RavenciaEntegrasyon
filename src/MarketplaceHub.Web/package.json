@@ -23,6 +23,7 @@
     "test:smoke": "vite build --logLevel warn && node tests/visual/smoke.mjs",
     "test:layout": "node tests/visual/layout.mjs",
     "check:layout-allow": "node scripts/check-layout-allow.mjs",
+    "test:product-cards": "node tests/visual/product-card-fit.mjs",
     "test:visual": "node tests/visual/run.mjs",
     "test:label-print": "vite build --logLevel warn && node tests/visual/label-print.mjs",
     "check:cascade": "node tests/visual/cascade-check.mjs",

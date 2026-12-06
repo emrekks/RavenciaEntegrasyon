@@ -487,7 +487,7 @@ internal static class FullStockReconcileRuns
         await db.SaveChangesAsync(cancellationToken);
         var left = Math.Max(0, run.PlannedCount - run.ProcessedCount);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.CancelledKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.CancelledTitle,
-            FullStockReconcilePolicy.CancelledMessage(connection?.DisplayName ?? "Bağlantı", run.PauseReason, run.SentCount, left), now, cancellationToken);
+            FullStockReconcilePolicy.CancelledMessage(run.PauseReason, run.SentCount, left), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_CANCELLED", run.PauseReason);
     }
@@ -561,7 +561,7 @@ internal static class FullStockReconcileRuns
         // A scheduled run that finished cleanly rings nothing every night: it shows in the flow row and the send log.
         if (run.Trigger != FullStockReconcilePolicy.ScheduledTrigger || run.RejectedCount > 0 || run.UnknownCount > 0)
             await NotifyAsync(db, run, connection, FullStockReconcilePolicy.DoneKey(run.Id), PanelNotificationSeverities.Success, FullStockReconcilePolicy.DoneTitle,
-            FullStockReconcilePolicy.DoneMessage(connection?.DisplayName ?? "Bağlantı", run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount), now, cancellationToken);
+            FullStockReconcilePolicy.DoneMessage(run.SentCount, run.AppliedCount, run.RejectedCount, run.UnknownCount), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_COMPLETED", "Stok ve fiyat kontrolü tamamlandı.");
     }
@@ -572,9 +572,9 @@ internal static class FullStockReconcileRuns
         run.Status = FullStockReconcilePolicy.Incomplete; run.CompletedAt = now; run.UpdatedAt = now; run.Version++;
         await db.SaveChangesAsync(cancellationToken);
         await NotifyAsync(db, run, connection, FullStockReconcilePolicy.IncompleteKey(run.Id), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.IncompleteTitle,
-            FullStockReconcilePolicy.IncompleteMessage(connection?.DisplayName ?? "Bağlantı", run.MissingCount), now, cancellationToken);
+            FullStockReconcilePolicy.IncompleteMessage(run.MissingCount), now, cancellationToken);
         if (transaction is not null) await transaction.CommitAsync(cancellationToken);
-        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_INCOMPLETE", FullStockReconcilePolicy.IncompleteMessage(connection?.DisplayName ?? "Bağlantı", run.MissingCount));
+        return JobExecutionResult.SuccessWithNote("FULL_STOCK_RECONCILE_INCOMPLETE", FullStockReconcilePolicy.IncompleteMessage(run.MissingCount));
     }
 
     // The scheduler's pass (ScheduledJobProducer), independent of the reconciliation policies: (1) a schedule whose slot is
@@ -757,11 +757,11 @@ internal static class FullStockReconcileRuns
         var (held, heldReason, tripped) = ScheduledPriceHolds(plan, connection.PlatformCode, configuration);
         if (tripped)
             await NotifyAsync(db, tenantId, connection.Id, connection, FullStockReconcilePolicy.HeldSetKey(connection.Id, "price-guard", held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
-                FullStockReconcilePolicy.PriceGuardMessage(connection.DisplayName, plan.PriceChanges, plan.PriceChangeLargestShare), now, cancellationToken);
+                FullStockReconcilePolicy.PriceGuardMessage(plan.PriceChanges, plan.PriceChangeLargestShare), now, cancellationToken);
         // PTT AVM leaves held products out entirely: one notice for the same held set, not one every night.
         else if (IsPttAvm(connection.PlatformCode) && held.Count > 0)
             await NotifyAsync(db, tenantId, connection.Id, connection, FullStockReconcilePolicy.PttHeldKey(connection.Id, held), PanelNotificationSeverities.Warning, FullStockReconcilePolicy.PriceGuardTitle,
-                FullStockReconcilePolicy.PttHeldMessage(connection.DisplayName, held.Count), now, cancellationToken);
+                FullStockReconcilePolicy.PttHeldMessage(held.Count), now, cancellationToken);
         return (held, heldReason);
     }
 

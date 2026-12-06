@@ -50,7 +50,7 @@ internal static class PublicationUnsentVariants
     }
 
     internal static string AllPresentMessage(string marketplaceName) =>
-        $"Kartın bütün varyantları {marketplaceName}'da zaten var; gönderilecek yeni varyant yok.";
+        $"Kartın bütün varyantları {NoticeTurkish.Locative(marketplaceName)} zaten var; gönderilecek yeni varyant yok.";
 
     internal const string NewColourPicturesRequiredCode = "NEW_COLOUR_PICTURES_REQUIRED";
 

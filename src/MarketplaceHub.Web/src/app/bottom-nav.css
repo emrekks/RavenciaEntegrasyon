@@ -19,7 +19,7 @@
   html[data-rv-dock-mode="task"] .app-shell.stitch-shell > main, html[data-rv-dock-mode="task"] .app-shell.stitch-shell :is(input, textarea, select, button, [tabindex], .product-submit-sticky, .qi-page, .ss-page, .rv-draftbar) { --rv-bottom-nav-space: calc(var(--rv-dock-bottom) + 68px); }
   html[data-rv-dock-rows="2"] .app-shell.stitch-shell > main, html[data-rv-dock-rows="2"] .app-shell.stitch-shell :is(input, textarea, select, button, [tabindex], .product-submit-sticky, .qi-page, .ss-page, .rv-draftbar) { --rv-bottom-nav-space: calc(var(--rv-dock-bottom) + 108px); }
   /* The page's own top: the phone top bar (62 px and the safe area), for the pages that fill the screen (min-height: 100svh less this and --rv-bottom-nav-space). */
-  :root { --rv-page-top: calc(62px + env(safe-area-inset-top, 0px)); }
+  :root { --rv-page-top: calc(62px + var(--m-bar-top, env(safe-area-inset-top, 0px))); }
   /* What sits above the screen edge: the safe area and 12 px; --rv-dock-extra is the warning pill (toasts sit above all of it). */
   :root { --rv-dock-bottom: max(calc(env(safe-area-inset-bottom, 0px) + 4px), 12px); --rv-dock-extra: 0px; }
   html[data-rv-dock-rows="2"] body :is(.app-toast-stack, .app-toast:not(.app-toast-stack > *)) { --rv-dock-extra: 40px; }
@@ -38,7 +38,7 @@
   /* The top bar and the status bar (clock): while the bar shows, one piece in the bar's surface colour - it starts at the very top edge (sticky top 0, no gap
      in a browser tab where the safe area is 0) and its padding is the safe area, so the buttons sit under the clock (phone-spacing.css: min-height 62 px + the
      safe area). Sliding away (scrolled down) it takes the safe area with it, so no fixed or sticky surface is left at the top edge and the page shows
-     through behind the clock (index.html: black-translucent, no theme-color). The sticky page heads clear it (top: 61 px + --m-safe-top). */
+     through behind the clock (index.html: black-translucent, no theme-color). The sticky page heads clear it (top: 61 px + --m-bar-top: the safe area, and in a Home Screen app on an iPhone the room under iOS's top blur, phone-spacing.css). */
   html body .app-shell.stitch-shell .rv-topbar { top: 0; margin-top: 0; }
   html body .app-shell.stitch-shell .rv-topbar.is-hidden { transform: translateY(calc(-100% - 1px)); }
   html body .app-shell.stitch-shell > main { padding-bottom: var(--rv-bottom-nav-space); transition: padding-bottom var(--rv-motion-bar) var(--rv-ease-bar); }
@@ -189,7 +189,7 @@
   html[data-rv-typing] body .rv-dock-layer { display: none; }
 
   /* Full-screen menu: the page's colour over the top bar (z 85 on a phone); the dock (87) stays above it, sheets and dialogs (900+) above both. */
-  .rv-fullmenu { position: fixed; inset: 0; z-index: 86; display: flex; flex-direction: column; box-sizing: border-box; padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 0; color: var(--rv-color-ink); background: var(--rv-color-bg); outline: 0; animation: rv-rise var(--rv-motion-sheet) var(--rv-ease-sheet) both; }
+  .rv-fullmenu { position: fixed; inset: 0; z-index: 86; display: flex; flex-direction: column; box-sizing: border-box; padding: calc(var(--m-bar-top, env(safe-area-inset-top, 0px)) + 8px) 0 0; color: var(--rv-color-ink); background: var(--rv-color-bg); outline: 0; animation: rv-rise var(--rv-motion-sheet) var(--rv-ease-sheet) both; }
   .rv-fullmenu-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px 12px; }
   .rv-fullmenu-head h2 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.2; }
   /* The profile card: the first item of the list, scrolling with it. */
@@ -222,7 +222,7 @@
 
   /* Notifications: a panel dropping from just under the top bar (12 px in from the sides), at most 75% of the screen,
      over the full-screen menu too; the dimmed page behind only closes it. Wherever it is opened from, it opens here. */
-  html body .rv-notification-history { top: calc(62px + env(safe-area-inset-top, 0px) + 8px); right: 12px; bottom: auto; left: 12px; width: auto; max-height: min(75dvh, calc(100dvh - 62px - env(safe-area-inset-top, 0px) - 20px)); border-radius: 14px; outline: 0; transform-origin: top center; animation: rv-sheet-down var(--rv-motion-sheet) var(--rv-ease-sheet) backwards; }
+  html body .rv-notification-history { top: calc(62px + var(--m-bar-top, env(safe-area-inset-top, 0px)) + 8px); right: 12px; bottom: auto; left: 12px; width: auto; max-height: min(75dvh, calc(100dvh - 62px - var(--m-bar-top, env(safe-area-inset-top, 0px)) - 20px)); border-radius: 14px; outline: 0; transform-origin: top center; animation: rv-sheet-down var(--rv-motion-sheet) var(--rv-ease-sheet) backwards; }
   /* Leaving: the shared exit of every phone sheet (rv-sink, styles/responsive.css), the way it came, and no second tap while it goes. */
   .rv-fullmenu.is-closing { pointer-events: none; animation: rv-sink var(--rv-motion-exit) var(--rv-ease-exit) forwards; }
   @keyframes rv-sheet-down { from { translate: 0 -28px; opacity: 0; } }

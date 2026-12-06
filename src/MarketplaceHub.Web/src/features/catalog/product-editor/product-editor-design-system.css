@@ -1273,7 +1273,7 @@ html body .app-shell .variant-bulk-edit-modal .variant-bulk-modes > button { hei
 /* Phones: the variant table head sticks at a top that never changes: the top bar's height (62 px less its 1 px line, plus the notch).
    The top bar stays shown while the head is stuck (App.tsx, data-stuck), so nothing under the head moves while it scrolls. */
 @media (max-width: 760px) {
-  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor > .variant-table-head { top: calc(61px + var(--m-safe-top, 0px)); }
+  html body .app-shell.stitch-shell main .product-add-page .variant-table-editor > .variant-table-head { top: calc(61px + var(--m-bar-top, var(--m-safe-top, 0px))); }
 }
 /* Yayınlama: the platform cards sit in one panel; the space between them is the panel's colour, not the page's, so
    no dark lines cross between the cards (owner, 5 Nov 2026: "aradaki koyu çizgi"). */

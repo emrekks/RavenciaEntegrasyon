@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearNotificationHistory, markNotificationRead, readNotificationHistory, syncNewOrderNotices, type NewOrderNoticeRow } from './notifications'
 import { startNotificationCenterSink } from './notification-center'
+import { presentNotification } from './notification-describe'
 
 // Invented stores and order numbers only.
 const many: NewOrderNoticeRow = {
-  clientKey: 'new-orders:c1:r1', title: 'Yeni Sipariş', message: 'Trendyol: 3 yeni paket', href: '/orders?status=NEW', actionLabel: 'Siparişlere Git',
+  clientKey: 'new-orders:c1:r1', title: 'Yeni Sipariş', message: "Trendyol'dan 3 yeni sipariş geldi.", href: '/orders?status=NEW', actionLabel: 'Siparişlere Git',
   platformCode: 'TRENDYOL', storeName: 'Deneme Mağaza', createdAt: '2026-11-27T09:00:00Z', updatedAt: '2026-11-27T09:00:00Z', readAt: null,
   payload: JSON.stringify({ connectionId: 'c1', items: [1, 2, 3].map(n => ({ kind: 'order', id: `o${n}`, label: `TST-000${n}`, href: `/orders?search=TST-000${n}` })) })
 }
 const single: NewOrderNoticeRow = {
-  clientKey: 'new-orders:c2:r2', title: 'Yeni Sipariş', message: 'Pazarama: 1 yeni paket, sipariş TST-0100', href: '/orders?search=TST-0100', actionLabel: 'Siparişe Git',
+  clientKey: 'new-orders:c2:r2', title: 'Yeni Sipariş', message: "Pazarama'dan 1 yeni sipariş geldi.", href: '/orders?search=TST-0100', actionLabel: 'Siparişe Git',
   platformCode: 'PAZARAMA', storeName: 'İkinci Mağaza', createdAt: '2026-11-27T10:00:00Z', updatedAt: '2026-11-27T10:00:00Z', readAt: null,
   payload: JSON.stringify({ connectionId: 'c2', subject: { kind: 'order', id: 'o100', label: 'TST-0100', href: '/orders?search=TST-0100' } })
 }
@@ -21,7 +22,7 @@ describe('new orders in the bell', () => {
   it('adds one unread entry per server notification, newest first, leading to the orders', () => {
     expect(syncNewOrderNotices([many, single])).toBe(true)
     const [latest, earlier] = orders()
-    expect(latest).toMatchObject({ id: single.clientKey, title: 'Yeni Sipariş', message: 'Pazarama: 1 yeni paket, sipariş TST-0100', kind: 'info', read: false, href: '/orders?search=TST-0100', actionLabel: 'Siparişe Git', platformCode: 'PAZARAMA', storeName: 'İkinci Mağaza', source: 'Otomatik' })
+    expect(latest).toMatchObject({ id: single.clientKey, title: 'Yeni Sipariş', message: "Pazarama'dan 1 yeni sipariş geldi.", kind: 'info', read: false, href: '/orders?search=TST-0100', actionLabel: 'Siparişe Git', platformCode: 'PAZARAMA', storeName: 'İkinci Mağaza', source: 'Otomatik' })
     expect(latest.subject).toMatchObject({ kind: 'order', label: 'TST-0100' })
     expect(earlier).toMatchObject({ id: many.clientKey, href: '/orders?status=NEW', connectionId: 'c1' })
     expect(earlier.items?.map(item => item.label)).toEqual(['TST-0001', 'TST-0002', 'TST-0003'])
@@ -97,7 +98,7 @@ describe('job alerts in the bell', () => {
   afterEach(() => localStorage.clear())
   const dead: NewOrderNoticeRow = {
     clientKey: 'job-alert:20261127:0123456789abcdef', severity: 'ERROR', title: 'Arka Plan İşi Durdu',
-    message: 'Deneme Mağaza: Yeni İadeler işi denemeleri bittiği için durdu. Neden: Pazaryeri yanıt vermedi.',
+    message: 'Yeni İadeler işi denemeleri bittiği için durdu. Neden: Pazaryeri yanıt vermedi.',
     href: '/jobs?ara=00000000-0000-0000-0000-0000000000a1', actionLabel: 'İşe Git', platformCode: 'PTTAVM', storeName: 'Deneme Mağaza',
     createdAt: '2026-11-27T11:00:00Z', updatedAt: '2026-11-27T11:00:00Z', readAt: null,
     payload: JSON.stringify({ connectionId: 'c3', operation: 'İş Takibi', code: 'PTTAVM_NETWORK_ERROR', subject: { kind: 'job', id: '00000000-0000-0000-0000-0000000000a1', label: 'Yeni İadeler', href: '/jobs?ara=00000000-0000-0000-0000-0000000000a1' } })
@@ -134,7 +135,7 @@ describe('cancelled orders in the bell', () => {
   afterEach(() => localStorage.clear())
 
   const cancellation: NewOrderNoticeRow = {
-    clientKey: 'cancelled-orders:c1:r9', severity: 'WARNING', title: 'Sipariş İptal Edildi', message: 'Trendyol: 1 sipariş iptal edildi, sipariş TST-0200.',
+    clientKey: 'cancelled-orders:c1:r9', severity: 'WARNING', title: 'Sipariş İptal Edildi', message: '1 Trendyol siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.',
     href: '/orders?search=TST-0200', actionLabel: 'Siparişe Git', platformCode: 'TRENDYOL', storeName: 'Deneme Mağaza',
     createdAt: '2026-11-28T09:00:00Z', updatedAt: '2026-11-28T09:00:00Z', readAt: null,
     payload: JSON.stringify({ connectionId: 'c1', subject: { kind: 'order', id: 'o200', label: 'TST-0200', href: '/orders?search=TST-0200' } })
@@ -208,7 +209,7 @@ describe('invoice problems in the bell', () => {
   afterEach(() => localStorage.clear())
   const refused: NewOrderNoticeRow = {
     clientKey: 'invoice-problem:0123456789abcdef0123456789abcdef:delivery-failed:1', severity: 'ERROR', title: 'Fatura İletilemedi',
-    message: 'Hepsiburada siparişi TST-0300: fatura kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi.',
+    message: 'Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi.',
     href: '/invoices?tab=ALL&q=TST-0300', actionLabel: 'Faturaya Git', platformCode: 'HEPSIBURADA', storeName: 'Deneme Mağaza',
     createdAt: '2026-11-29T09:00:00Z', updatedAt: '2026-11-29T09:00:00Z', readAt: null,
     payload: JSON.stringify({ operation: 'Fatura takibi', code: 'HEPSIBURADA_REMOTE_ERROR', subject: { kind: 'invoice', id: 'i1', label: '#TST-0300', href: '/invoices?tab=ALL&q=TST-0300' } })
@@ -223,7 +224,7 @@ describe('invoice problems in the bell', () => {
     expect(unknown).toMatchObject({ kind: 'warning', title: 'Fatura Sonucu Belirsiz' })
     markNotificationRead(refused.clientKey, { local: true })
     // Closed by the server: the same entry, now a success, unread again with its new text.
-    expect(syncNewOrderNotices([{ ...refused, severity: 'SUCCESS', title: 'Fatura Sorunu Çözüldü', message: 'Hepsiburada siparişi TST-0300: Fatura pazaryerine iletildi.', updatedAt: '2026-11-29T10:00:00Z' }])).toBe(true)
+    expect(syncNewOrderNotices([{ ...refused, severity: 'SUCCESS', title: 'Fatura Sorunu Çözüldü', message: 'Hepsiburada siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.', updatedAt: '2026-11-29T10:00:00Z' }])).toBe(true)
     expect(invoices().find(item => item.id === refused.clientKey)).toMatchObject({ kind: 'success', title: 'Fatura Sorunu Çözüldü', read: false })
   })
 
@@ -249,7 +250,7 @@ describe('quarantined orders in the bell', () => {
   afterEach(() => localStorage.clear())
   const refused: NewOrderNoticeRow = {
     clientKey: 'order-quarantine:0123456789abcdef0123456789abcdef', severity: 'WARNING', title: 'Sipariş İçeri Alınamadı',
-    message: 'Deneme Mağaza: TST-0400 numaralı sipariş içeri alınamadı. Neden: Siparişte ürün satırı ya da paket bilgisi yok.',
+    message: 'TST-0400 numaralı sipariş içeri alınamadı. Neden: Siparişte ürün satırı ya da paket bilgisi yok.',
     href: '/orders/unreadable', actionLabel: 'Okunamayan Siparişler', platformCode: 'PTTAVM', storeName: 'Deneme Mağaza',
     createdAt: '2026-12-03T09:00:00Z', updatedAt: '2026-12-03T09:00:00Z', readAt: null,
     payload: JSON.stringify({ operation: 'Sipariş okuma', code: 'ORDER_CONTRACT_INVALID', connectionId: 'c4' })
@@ -261,5 +262,28 @@ describe('quarantined orders in the bell', () => {
     syncNewOrderNotices([refused])
     expect(quarantined()).toHaveLength(1)
     expect(quarantined()[0]).toMatchObject({ kind: 'warning', title: 'Sipariş İçeri Alınamadı', href: '/orders/unreadable', actionLabel: 'Okunamayan Siparişler', code: 'ORDER_CONTRACT_INVALID', read: false })
+  })
+})
+
+// Owner, 6 Dec 2026: the server's order notices are one natural sentence (marketplace inside it, no order number, the
+// cancelled units' stock); the bell shows the sentence as sent, with the kind it always had.
+describe('order notice sentences in the bell', () => {
+  afterEach(() => localStorage.clear())
+
+  const sentences: Array<[string, string, string, 'info' | 'warning']> = [
+    ['new-orders:c1:s1', 'Yeni Sipariş', "Trendyol'dan 1 yeni sipariş geldi.", 'info'],
+    ['new-orders:c1:s2', 'Yeni Sipariş', "PttAVM'den 3 yeni sipariş geldi.", 'info'],
+    ['cancelled-orders:c1:s3', 'Sipariş İptal Edildi', '1 Trendyol siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.', 'warning'],
+    ['cancelled-orders:c1:s4', 'Sipariş İptal Edildi', '1 N11 siparişinde kısmi iptal var, stok değişmedi.', 'warning'],
+    ['cancelled-orders:c1:s5', 'Sipariş İptal Edildi', '2 Hepsiburada siparişi iptal edildi, 1 siparişte kısmi iptal var; 3 adet ürün stoğa geri eklendi.', 'warning']
+  ]
+
+  it.each(sentences)('%s keeps its sentence and kind', (clientKey, title, message, kind) => {
+    syncNewOrderNotices([{ ...many, clientKey, title, message, severity: kind === 'warning' ? 'WARNING' : 'INFO', payload: null }])
+    const entry = readNotificationHistory().find(item => item.id === clientKey)
+    expect(entry).toMatchObject({ title, message, kind })
+    const presentation = presentNotification(entry!)
+    expect(presentation.title).toBe(title)
+    expect(presentation.summary).toBe(message)
   })
 })

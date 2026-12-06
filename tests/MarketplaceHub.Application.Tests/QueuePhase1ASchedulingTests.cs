@@ -103,8 +103,8 @@ public sealed class QueuePhase1ASchedulingTests
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(A, MarketplaceJobTypes.ReturnSync, "PTTAVM_TIMEOUT", at));
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(B, MarketplaceJobTypes.ReturnSync, "PTTAVM_NETWORK_ERROR", at));
         Assert.NotEqual(key, JobFailureAlertPolicy.ClientKey(A, MarketplaceJobTypes.PttAvmOrderSync, "PTTAVM_NETWORK_ERROR", at));
-        var message = JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, "Deneme Mağaza", "PttAVM", MarketplaceJobTypes.ReturnSync, "Pazaryeri · yanıt vermedi");
-        Assert.Equal("Deneme Mağaza: İade Çekimi işi denemeleri bittiği için durdu. Neden: Pazaryeri, yanıt vermedi", message);
+        var message = JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, MarketplaceJobTypes.ReturnSync, "Pazaryeri · yanıt vermedi");
+        Assert.Equal("İade Çekimi işi denemeleri bittiği için durdu. Neden: Pazaryeri, yanıt vermedi", message);
         Assert.DoesNotContain(" · ", message);
         Assert.Equal("Kategori ve Marka Listeleri", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.PazaramaReferenceSync));
         Assert.Equal("Sipariş Geçmişi Taraması", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.PttAvmOrderRecoverySync));

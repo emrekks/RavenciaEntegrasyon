@@ -24,7 +24,10 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
         Assert.Null(row.UserId);
         Assert.Equal(("ORDER", "WARNING", "Sipariş İptal Edildi", 1), (row.Category, row.Severity, row.Title, row.Count));
-        Assert.Equal(("Pazarama: 1 sipariş iptal edildi, sipariş CNC-A-0001.", "/orders?search=CNC-A-0001", "Siparişe Git"), (row.Message, row.Href, row.ActionLabel));
+        Assert.Equal(("1 Pazarama siparişi iptal edildi, stok değişmedi.", "/orders?search=CNC-A-0001", "Siparişe Git"), (row.Message, row.Href, row.ActionLabel));
+        // The card shows the order on its subject row; the sentence does not repeat it.
+        Assert.DoesNotContain("CNC-A-0001", row.Message, StringComparison.Ordinal);
+        Assert.Equal("CNC-A-0001", System.Text.Json.JsonDocument.Parse(row.Payload!).RootElement.GetProperty("subject").GetProperty("label").GetString());
 
         // The cancelled order read again in another run: nothing new.
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-A-0001", now.AddHours(-3), now.AddMinutes(-1), "Cancelled"));
@@ -88,7 +91,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         var rows = await CancelNoticesAsync(tenant.Id);
         Assert.Equal(2, rows.Count);
         var many = rows.Single(x => x.ClientKey.Contains(first.Id.ToString("N"), StringComparison.Ordinal));
-        Assert.Equal(("Pazarama: 2 sipariş iptal edildi.", CancelledOrderNoticePolicy.CancelledTabHref), (many.Message, many.Href));
+        Assert.Equal(("2 Pazarama siparişi iptal edildi, stok değişmedi.", CancelledOrderNoticePolicy.CancelledTabHref), (many.Message, many.Href));
         Assert.Equal("İkinci Mağaza", rows.Single(x => x != many).StoreName);
     }
 
@@ -109,7 +112,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.True(await db.OrderLines.AnyAsync(x => x.OrderId == order.Id && x.CancelledQuantity > 0));
         }
         var partial = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("Pazarama: 1 siparişte kısmi iptal var, sipariş CNC-K-0001.", partial.Message);
+        Assert.Equal("1 Pazarama siparişinde kısmi iptal var, stok değişmedi.", partial.Message);
 
         // Read again: nothing.
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddMinutes(-15), "Created", cancelSecond: true));
@@ -119,7 +122,60 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-K-0001", now.AddHours(-5), now.AddMinutes(-10), "Cancelled", cancelSecond: true, cancelFirst: true));
         var rows = await CancelNoticesAsync(tenant.Id);
         Assert.Equal(2, rows.Count);
-        Assert.Contains(rows, row => row.Message == "Pazarama: 1 sipariş iptal edildi, sipariş CNC-K-0001.");
+        Assert.Contains(rows, row => row.Message == "1 Pazarama siparişi iptal edildi, stok değişmedi.");
+    }
+
+    // Owner, 6 Dec 2026: the notice says whether the cancelled units went back to panel stock, from the ledger rows the run
+    // stored. A matched line gives its unit back; an unmatched line (the tests above) leaves "stok değişmedi".
+    [PostgreSqlFact]
+    public async Task AWholeCancellationOfAMatchedLineSaysTheUnitWentBackToStock()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var item = await AddStockedVariantAsync(tenant.Id, "SKU-CANCEL", 10m);
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-S-0001", now.AddHours(-3)));
+        Assert.Equal(9m, await OnHandAsync(item));
+
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-S-0001", now.AddHours(-3), now.AddMinutes(-5), "Cancelled"));
+        Assert.Equal(10m, await OnHandAsync(item));
+        var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
+        Assert.Equal("1 Pazarama siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.", row.Message);
+    }
+
+    [PostgreSqlFact]
+    public async Task APartialCancellationOfAMatchedLineSaysTheUnitWentBackToStock()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var item = await AddStockedVariantAsync(tenant.Id, "SKU-CANCEL-2", 5m);
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-SK-0001", now.AddHours(-5), now.AddHours(-5), "Created", cancelSecond: false));
+        Assert.Equal(4m, await OnHandAsync(item));
+
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-SK-0001", now.AddHours(-5), now.AddMinutes(-20), "Created", cancelSecond: true));
+        Assert.Equal(5m, await OnHandAsync(item));
+        var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
+        Assert.Equal("1 Pazarama siparişinde kısmi iptal var, 1 adet ürün stoğa geri eklendi.", row.Message);
+    }
+
+    [PostgreSqlFact]
+    public async Task ACancellationAfterTheUnitAlreadyCameBackSaysTheStockDidNotChange()
+    {
+        // The matched line came cancelled on the first read, so panel stock never gave its unit; the order's later
+        // cancellation (of its unmatched line) gives nothing back and the notice says the stock did not change.
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        var item = await AddStockedVariantAsync(tenant.Id, "SKU-CANCEL-2", 5m);
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-SU-0001", now.AddHours(-5), now.AddHours(-5), "Created", cancelSecond: true));
+        Assert.Equal(5m, await OnHandAsync(item));
+        Assert.Empty(await CancelNoticesAsync(tenant.Id));
+
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-SU-0001", now.AddHours(-5), now.AddMinutes(-10), "Cancelled", cancelSecond: true, cancelFirst: true));
+        Assert.Equal(5m, await OnHandAsync(item));
+        var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
+        Assert.Equal("1 Pazarama siparişi iptal edildi, stok değişmedi.", row.Message);
     }
 
     [PostgreSqlFact]
@@ -165,7 +221,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         }
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-F-0001", now.AddHours(-6), now.AddMinutes(-4), "Cancelled"));
         var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
-        Assert.Equal("Pazarama: 1 sipariş iptal edildi, sipariş CNC-F-0001. Kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.", row.Message);
+        Assert.Equal("1 Pazarama siparişi iptal edildi, stok değişmedi. Kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.", row.Message);
         // The invoice itself is left to its own flow.
         await using var check = fixture.CreateContext();
         Assert.Equal(InvoiceStatus.Completed, (await check.Invoices.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id)).Status);
@@ -188,9 +244,9 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         await using var db = fixture.CreateContext();
         var service = new PanelNotificationService(db, fixture.TimeProvider);
         var listedA = (await service.NewOrdersAsync(tenantA.Id, user, CancellationToken.None)).Where(x => x.ClientKey.StartsWith(CancelledOrderNoticePolicy.KeyPrefix, StringComparison.Ordinal)).ToList();
-        Assert.Equal("Pazarama: 1 sipariş iptal edildi, sipariş CNC-I-0001.", Assert.Single(listedA).Message);
+        Assert.Equal("1 Pazarama siparişi iptal edildi, stok değişmedi.", Assert.Single(listedA).Message);
         Assert.True(listedA[0].Shared);
-        Assert.DoesNotContain(await service.NewOrdersAsync(tenantB.Id, user, CancellationToken.None), x => x.Message.Contains("CNC-I-0001", StringComparison.Ordinal));
+        Assert.DoesNotContain(await service.NewOrdersAsync(tenantB.Id, user, CancellationToken.None), x => (x.Href ?? "").Contains("CNC-I-0001", StringComparison.Ordinal));
     }
 
     [PostgreSqlFact]
@@ -313,14 +369,15 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
     private MarketplaceJobProcessor Processor(AppDbContext db) =>
         new(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
 
-    // An invented one-line, one-package order in the package statuses Pazarama's mapper uses.
+    // An invented one-line, one-package order in the package statuses Pazarama's mapper uses. A cancelled unit is sent as cancelled and
+    // no longer allocated, as the mappers send it (allocated + cancelled is the line's ordered quantity).
     private static RemoteOrder Remote(string number, DateTimeOffset orderedAt, DateTimeOffset? modifiedAt = null, string status = "Created", bool quantityCancelled = true)
     {
         var modified = modifiedAt ?? orderedAt;
         var cancelled = status == "Cancelled" && quantityCancelled ? 1m : 0m;
         return new RemoteOrder(number, number, orderedAt, modified, "TRY", 100m, 0m, 100m, "{}", "{}", "{}",
             [new RemoteOrderLine($"{number}-1", "SKU-CANCEL", null, "Deneme Ürünü", 1m, 100m, 20m, status, CancelledQuantity: cancelled)],
-            [new RemotePackage($"pkg-{number}", null, status, modified, null, null, [new RemotePackageAllocation($"{number}-1", 1m, cancelled, 0m, 0m, 0m)], 100m, 0m, 100m)],
+            [new RemotePackage($"pkg-{number}", null, status, modified, null, null, [new RemotePackageAllocation($"{number}-1", 1m - cancelled, cancelled, 0m, 0m, 0m)], 100m, 0m, 100m)],
             "{}");
     }
 
@@ -333,8 +390,29 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             [new RemoteOrderLine($"{number}-1", "SKU-CANCEL-1", null, "Deneme Ürünü 1", 1m, 100m, 20m, cancelFirst ? "Cancelled" : "Created", CancelledQuantity: first),
              new RemoteOrderLine($"{number}-2", "SKU-CANCEL-2", null, "Deneme Ürünü 2", 1m, 100m, 20m, cancelSecond ? "Cancelled" : "Created", CancelledQuantity: second)],
             [new RemotePackage($"pkg-{number}", null, status, modifiedAt, null, null,
-                [new RemotePackageAllocation($"{number}-1", 1m, first, 0m, 0m, 0m), new RemotePackageAllocation($"{number}-2", 1m, second, 0m, 0m, 0m)], 200m, 0m, 200m)],
+                [new RemotePackageAllocation($"{number}-1", 1m - first, first, 0m, 0m, 0m), new RemotePackageAllocation($"{number}-2", 1m - second, second, 0m, 0m, 0m)], 200m, 0m, 200m)],
             "{}");
+    }
+
+    // A panel variant with stock in MAIN that an order line of this SKU matches.
+    private async Task<Guid> AddStockedVariantAsync(Guid tenantId, string sku, decimal onHand)
+    {
+        var now = fixture.Now;
+        await using var db = fixture.CreateContext();
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = sku, Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, Sku = sku, SkuNormalized = CatalogKeyNormalizer.Key(sku), OptionSignature = sku, CreatedAt = now, UpdatedAt = now };
+        var item = new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = onHand, Available = onHand };
+        db.Products.Add(product);
+        db.ProductVariants.Add(variant);
+        db.InventoryItems.Add(item);
+        await db.SaveChangesAsync();
+        return item.Id;
+    }
+
+    private async Task<decimal> OnHandAsync(Guid itemId)
+    {
+        await using var db = fixture.CreateContext();
+        return await db.InventoryItems.AsNoTracking().Where(x => x.Id == itemId).Select(x => x.OnHand).SingleAsync();
     }
 
     private async Task SetHotCursorAsync(Guid tenantId, Guid connectionId, bool completed)

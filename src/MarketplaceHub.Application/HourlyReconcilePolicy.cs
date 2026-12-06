@@ -23,6 +23,9 @@ public static class HourlyDecisions
     // K2: the marketplace shows less stock than the panel; raised only once confirmed (order sync fresh, no order activity,
     // the same difference in the previous successful cycle).
     public const string WaitConfirmation = "HOURLY_WAIT_CONFIRMATION";
+    // K2, parked: a raise only the order sync holds back, judged again in the same run once the order sync caught up (at most
+    // HourlyReconcilePolicy.OrderSyncWait after the read). Counted as waiting for confirmation until then.
+    public const string WaitOrderSync = "HOURLY_WAIT_ORDER_SYNC";
     // K3: a send of the offer in the last 15 minutes or one whose result is not known yet.
     public const string InFlight = "HOURLY_IN_FLIGHT";
     // K5: sent and not reflected on three proofs in a row: no longer sent hourly (the deep run tries once a day).
@@ -36,11 +39,12 @@ public static class HourlyDecisions
     // A result no cycle sends (the same, a skipped listing, an unknown the send cannot change, a passive offer, ...).
     public const string NotSent = "NOT_SENT";
 
-    public static readonly IReadOnlyList<string> Held = [WaitConfirmation, InFlight, Damped, UnreadableHeld, WouldSend, BreakerHeld];
+    public static readonly IReadOnlyList<string> Held = [WaitConfirmation, WaitOrderSync, InFlight, Damped, UnreadableHeld, WouldSend, BreakerHeld];
 
     public static string Label(string code) => code switch
     {
         WaitConfirmation => "Doğrulama bekliyor: pazaryerinde stok panelden az",
+        WaitOrderSync => "Sipariş okuması bekleniyor: pazaryerinde stok panelden az",
         InFlight => "Yolda: son 15 dakikada gönderildi ya da sonucu bekleniyor",
         Damped => "Pazaryeri farklı gösteriyor: üç kez gönderildi, yansımadı",
         UnreadableHeld => "Okunamadı: saatlik turda gönderilmez",
@@ -81,7 +85,7 @@ public enum HourlyStockDirection { None, MarketAbove, MarketBelow, Unknown }
 
 // The facts of one different variant at decision time.
 // InFlight: K3. NotReflectedStreak: K5 (HourlyReconcilePolicy.NotReflectedStreak). OrderSyncFresh: an order read of the
-// connection started after this read began and finished (or healthy notifications cover it). OrderActivity: an order,
+// connection started after this read ended and finished (or healthy notifications cover it). OrderActivity: an order,
 // cancellation or return of the variant on this connection from OrderActivityMargin before the read on. SeenBefore: the
 // previous successful cycle saw the same stock difference (the same panel and marketplace stock).
 public sealed record HourlyFacts(bool InFlight, int NotReflectedStreak, bool OrderSyncFresh, bool OrderActivity, bool SeenBefore);
@@ -122,11 +126,57 @@ public static class HourlyReconcilePolicy
     public static DateTimeOffset InFlightWindowStart(DateTimeOffset now, DateTimeOffset readStartedAt) =>
         now - InFlightWindow < readStartedAt ? now - InFlightWindow : readStartedAt;
 
-    // K2's "order sync fresh": the connection reads orders and an order read that started after this read began has
-    // finished, or its order notifications are healthy and have had time to bring every order placed before the read.
-    public static bool OrderSyncFresh(bool readsOrders, DateTimeOffset readStartedAt, DateTimeOffset? lastAttemptAt, DateTimeOffset? lastSuccessAt, DateTimeOffset now, bool webhookHealthy, bool notificationsPending) =>
-        readsOrders && (OrderFreshnessGatePolicy.OrdersReadAfter(readStartedAt, lastAttemptAt, lastSuccessAt)
-            || OrderFreshnessGatePolicy.NotificationsCover(readStartedAt, now, webhookHealthy, notificationsPending));
+    // K2's "order sync fresh": the connection reads orders and an order read that started after this read ENDED has
+    // finished, or its order notifications are healthy and have had time to bring every order placed before the read
+    // ended. Both run from the read's end: an order placed while a long read (Hepsiburada, minutes) ran may be in what it
+    // read, and an order read that began during the read may have missed it.
+    public static bool OrderSyncFresh(bool readsOrders, DateTimeOffset readEndedAt, DateTimeOffset? lastAttemptAt, DateTimeOffset? lastSuccessAt, DateTimeOffset now, bool webhookHealthy, bool notificationsPending) =>
+        readsOrders && (OrderFreshnessGatePolicy.OrdersReadAfter(readEndedAt, lastAttemptAt, lastSuccessAt)
+            || OrderFreshnessGatePolicy.NotificationsCover(readEndedAt, now, webhookHealthy, notificationsPending));
+
+    // How long after its read ends a cycle may hold a raise for the order sync to catch up (K2). The decision used to be
+    // taken by the round two minutes after the read was opened, which is always a little under the notification grace from
+    // the read's start, and before most order polls: a confirmed raise then waited for a lucky order poll hour after hour
+    // (6 Dec 2026, Trendyol QU5101010101). Such a raise is now parked and judged again once the sync caught up, at most
+    // this long after the read; everything else of the cycle goes at once as before.
+    public static readonly TimeSpan OrderSyncWait = OrderFreshnessGatePolicy.DefaultMaxWait;
+
+    // How recent the connection's last successful order read must be for a raise to be parked for the next one: a connection
+    // whose order flow is off, failing or stalled does not wait (its raise waits for the next cycle, with its note).
+    public static readonly TimeSpan OrderFlowAliveWindow = TimeSpan.FromMinutes(30);
+
+    public static bool OrderFlowAlive(bool readsOrders, DateTimeOffset? lastSuccessAt, int consecutiveFailures, DateTimeOffset now) =>
+        readsOrders && consecutiveFailures == 0 && lastSuccessAt is { } success && now - success <= OrderFlowAliveWindow;
+
+    // When the cycle looks again at an order sync that has not caught up (null: the wait is over, decide now). The first
+    // look is when the notification grace from the read's end has passed, the next ones at the gate's recheck pace.
+    public static DateTimeOffset? OrderSyncRecheckAt(DateTimeOffset readEndedAt, DateTimeOffset now)
+    {
+        var until = readEndedAt + OrderSyncWait;
+        if (now >= until) return null;
+        var graceAt = readEndedAt + OrderFreshnessGatePolicy.WebhookDeliveryGrace;
+        var at = graceAt > now ? graceAt : now + OrderFreshnessGatePolicy.RecheckDelay;
+        return at < until ? at : until;
+    }
+
+    // Whether the stale order sync is the only thing holding a raise back: with it caught up the line would go. Only such a
+    // line makes the cycle wait for the order sync (K2's other conditions are not waited for).
+    public static bool WaitsOnlyForOrderSync(NightlyDiffChoice choice, decimal? panelStock, decimal? marketStock, HourlyFacts facts) =>
+        !facts.OrderSyncFresh && Decide(choice, panelStock, marketStock, facts) == HourlyDecisions.WaitConfirmation
+        && Decide(choice, panelStock, marketStock, facts with { OrderSyncFresh = true }) == HourlyDecisions.Send;
+
+    // Why a line waits for confirmation (K2), for its note: every condition that held it back.
+    public static string WaitNote(decimal? panelStock, decimal? marketStock, HourlyFacts facts)
+    {
+        if (Direction(panelStock, marketStock) == HourlyStockDirection.Unknown) return "Stok değeri bilinmiyor; saatlik turda yükseltilmez.";
+        var reasons = new List<string>();
+        if (!facts.SeenBefore) reasons.Add("fark ilk kez görüldü (bir sonraki turda aynı fark görülürse gönderilir)");
+        if (facts.OrderActivity) reasons.Add("okumadan az önce ya da sonra bu bedende sipariş, iptal ya da iade var");
+        if (!facts.OrderSyncFresh) reasons.Add("okumadan sonra sipariş okuması tamamlanmadı");
+        return reasons.Count == 0 ? "Doğrulama bekliyor." : "Pazaryerinde stok panelden az: " + string.Join("; ", reasons) + ".";
+    }
+
+    public const string ParkedNote = "Pazaryerinde stok panelden az; aynı fark önceki turda da görüldü. Okumadan sonraki sipariş okuması bekleniyor, sonra yeniden karar verilecek.";
 
     // K2's "the same difference": the previous successful cycle read the same panel and marketplace stock for the variant.
     public static bool SeenBefore(HourlyHistoryLine? previous, decimal? panel, decimal? market) =>

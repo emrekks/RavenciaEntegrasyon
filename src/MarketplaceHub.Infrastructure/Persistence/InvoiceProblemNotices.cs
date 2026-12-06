@@ -337,8 +337,10 @@ internal static class InvoiceProblemNotices
         foreach (var (state, closing) in change.Close)
         {
             var stem = InvoiceProblemNoticePolicy.KeyStem(change.InvoiceId, state);
-            var message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, orderNumber, closing.Text);
+            // The card shows the order on its subject row; a row whose payload could not be written names it in the text.
+            var message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, null, closing.Text);
             var payload = Payload(stem, message, closing.Severity == PanelNotificationSeverities.Success ? "success" : "info", now, closing.Title, href, platformCode, storeName, invoiceSubject, null);
+            if (payload is null) message = InvoiceProblemNoticePolicy.ResolvedMessage(state, platformName, orderNumber, closing.Text);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 UPDATE ops.panel_notifications
                 SET "Severity" = {closing.Severity}, "Title" = {closing.Title}, "Message" = {message},
@@ -352,8 +354,9 @@ internal static class InvoiceProblemNotices
         var raiseStem = InvoiceProblemNoticePolicy.KeyStem(change.InvoiceId, raised);
         var title = InvoiceProblemNoticePolicy.Title(raised);
         var severity = InvoiceProblemNoticePolicy.Severity(raised, change.LastErrorCode);
-        var text = InvoiceProblemNoticePolicy.Message(raised, platformName, orderNumber, change.Status, change.LastErrorCode, change.ExternalReference);
+        var text = InvoiceProblemNoticePolicy.Message(raised, platformName, null, change.Status, change.LastErrorCode, change.ExternalReference);
         var cardPayload = Payload(raiseStem, text, severity == PanelNotificationSeverities.Error ? "error" : "warning", now, title, href, platformCode, storeName, invoiceSubject, change.LastErrorCode);
+        if (cardPayload is null) text = InvoiceProblemNoticePolicy.Message(raised, platformName, orderNumber, change.Status, change.LastErrorCode, change.ExternalReference);
         // One open notice per invoice and state: none is added while one of that stem is still open (not closed), and the
         // next one takes the highest number of the stem plus one. Two saves racing for the same number meet on the key.
         await db.Database.ExecuteSqlInterpolatedAsync($"""

@@ -78,7 +78,7 @@ public sealed class StockRetryFlowPostgreSqlTests(PostgreSqlTenantIsolationFixtu
     {
         Assert.Equal("Bekleyen Stok ve Fiyat Gönderimi", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.StockReconciliation, "scheduled:stock-reconcile-short:abc"));
         Assert.Equal("Stok ve Fiyat Kontrolü Turu", JobFailureAlertPolicy.JobName(MarketplaceJobTypes.StockReconciliation, FullStockReconcilePolicy.RoundDedupKey(Guid.CreateVersion7())));
-        Assert.StartsWith("Mağaza: Stok ve Fiyat Kontrolü Turu işi", JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, "Mağaza", "Trendyol", MarketplaceJobTypes.StockReconciliation, "x", FullStockReconcilePolicy.RoundDedupKey(Guid.CreateVersion7())), StringComparison.Ordinal);
+        Assert.StartsWith("Stok ve Fiyat Kontrolü Turu işi", JobFailureAlertPolicy.Message(JobFailureAlertPolicy.Kind.Dead, MarketplaceJobTypes.StockReconciliation, "x", FullStockReconcilePolicy.RoundDedupKey(Guid.CreateVersion7())), StringComparison.Ordinal);
     }
 
     private static async Task<List<(Guid ConnectionId, string ResourceType, bool Enabled, bool UserDefined, int IntervalSeconds, long Version)>> StockRowsAsync(AppDbContext db, Guid tenantId) =>
