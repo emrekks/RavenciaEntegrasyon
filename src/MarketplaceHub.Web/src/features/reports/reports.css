@@ -49,12 +49,18 @@
 .app-shell.stitch-shell main .reports-page .reports-table tbody td:not(:first-child) { white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-table tr > :is(th, td):first-child:not(.reports-expand-col), .app-shell.stitch-shell main .reports-page .reports-table tr > .reports-expand-col + :is(th, td) { text-align: left; }
 /* A table too wide for its card (Ürünler lists seventeen columns) slides sideways inside its own box with its name column pinned
-   (after the fold button's column when there is one), so the product or name stays readable; the pin sits at the card's edge (the box bleeds
-   22px into the card's padding; none on a phone). */
-.app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { position: sticky; left: calc(var(--reports-pin, 0px) - var(--reports-gutter, 22px)); z-index: 1; background-color: var(--rv-color-surface); }
-.app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col { z-index: 2; box-sizing: border-box; width: 44px; min-width: 44px; }
-.app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col + :is(th, td) { --reports-pin: 44px; }
-.app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:hover > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background: linear-gradient(var(--rv-hover, var(--rv-color-surface-soft)), var(--rv-hover, var(--rv-color-surface-soft))), var(--rv-color-surface); }
+   (after the fold button's column when there is one), so the product or name stays readable. Windows wider than a phone only: on a
+   phone the name column would take most of the width, so the whole table slides. The pin sits at the card's edge (the box bleeds
+   22px into the card's padding); the name column ends in the table's thin divider and an opaque fill. */
+@media (min-width: 761px) {
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { position: sticky; left: calc(var(--reports-pin, 0px) - 22px); z-index: 1; }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:not(.reports-expanded) > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)), .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tfoot tr > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background-color: var(--rv-color-surface); }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) thead tr > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background-color: var(--rv-color-table-head); }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col { z-index: 2; box-sizing: border-box; width: 44px; min-width: 44px; }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col + :is(th, td) { --reports-pin: 44px; }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > :is(th, td):first-child:not(.reports-expand-col), .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tr:not(.reports-expanded) > .reports-expand-col + :is(th, td) { box-shadow: inset -1px 0 0 var(--rv-color-border); }
+  .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:hover > :is(th, td):is(:first-child, .reports-expand-col + :is(th, td)) { background: linear-gradient(var(--rv-hover, var(--rv-color-surface-soft)), var(--rv-hover, var(--rv-color-surface-soft))), var(--rv-color-surface); }
+}
 .app-shell.stitch-shell main .reports-page .reports-table:not(.reports-order-table) tbody tr:hover :is(th, td) { background: var(--rv-hover, var(--rv-color-surface-soft)); }
 .app-shell.stitch-shell main .reports-page .reports-table tr.is-unknown td { color: var(--rv-color-subtle); font-style: italic; }
 .app-shell.stitch-shell main .reports-page .reports-table tr.reports-expanded > td { padding: 12px 0; background: var(--rv-color-surface-soft); }
@@ -1155,7 +1161,7 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 /* Phones: a panel's side padding is 16px, so a table that scrolls sideways bleeds to its edge by 16px, not the desktop's
    22px (which ran 6px past the card); every segmented control scrolls sideways in one row. */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .reports-page .reports-table-wrap { --reports-gutter: 0px; margin-inline: 0; padding-inline: 0; }
+  .app-shell.stitch-shell main .reports-page .reports-table-wrap { margin-inline: 0; padding-inline: 0; }
   .app-shell.stitch-shell main .reports-page .reports-segmented > button { flex: 0 0 auto; }
 }
 /* Phones: Raporlar keeps one gap (--reports-gap-m, 12px) everywhere: the empty scroll anchor before the tabs takes no
@@ -1345,6 +1351,10 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
 
 /* Phones: small text buttons keep their look but get a 36px hit area (design sweep, 6 Dec 2026: no tap target under 28px). */
 @media (max-width: 760px) {
-  .app-shell.stitch-shell main .reports-page :is(.reports-bridge-label button, .reports-table th button) { position: relative; }
-  .app-shell.stitch-shell main .reports-page :is(.reports-bridge-label button, .reports-payout-region-more, .reports-table th button)::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: max(100%, 36px); transform: translate(-50%, -50%); }
+  .app-shell.stitch-shell main .reports-page .reports-table th button { position: relative; }
+  .app-shell.stitch-shell main .reports-page :is(.reports-payout-region-more, .reports-table th button)::before { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 36px); height: max(100%, 36px); transform: translate(-50%, -50%); }
+  /* The bridge's label cuts its text with an ellipsis (overflow: hidden), which would cut a hit area too: the label itself grows 4px
+     of padding each way (cancelled by margin) and the button 4px inside it, so the tap area is 28px and nothing moves. */
+  .app-shell.stitch-shell main .reports-page .reports-bridge-label { padding-block: 4px; margin-block: -4px; }
+  .app-shell.stitch-shell main .reports-page .reports-bridge-label button { padding-block: 4px; margin-block: -4px; }
 }
