@@ -895,7 +895,7 @@ public sealed record PriceInventoryJobPayload(Guid JobId, Guid ConnectionId, str
     // The variants that check held at the send (FS-4): the run counts them held, never missing, skipped or excluded. PTT AVM
     // leaves their products out of the request; elsewhere they go with their stock alone.
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Guid>? GuardHeldVariantIds = null,
-    // A batch of "Stok ve Fiyat Gönderimi (Bekleyenler)" (plan of 2 Dec 2026, §9.4): every rebuild of it holds first-ever prices as the
+    // A batch of "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.4): every rebuild of it holds first-ever prices as the
     // pass did, so the request it checks at SUBMIT is the same one. A payload queued before has none (false).
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool HoldFirstPrices = false,
     // PTT AVM (3 Dec 2026): the products the read before the send sent whole, and why (shown only; the send is unchanged).

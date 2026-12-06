@@ -11,10 +11,8 @@ export type FullStockSummary = FullStockPreview['connections'][number]
 // A run started by hand or a window with no schedule at hand carries the name without the schedule.
 export const fullStockRunTitle = 'Stok ve Fiyat Kontrolü'
 
-const titleSuffix: Record<string, string> = { HOURLY: 'Saatlik', EVERY_2_HOURS: '2 Saatte Bir', EVERY_4_HOURS: '4 Saatte Bir', DAILY: 'Günlük', WEEKLY: 'Haftalık' }
-
-/** The flow's name follows its schedule (owner, 6 Dec 2026): "Stok ve Fiyat Kontrolü (Saatlik)", "(2 Saatte Bir)", "(Günlük)"; no suffix while it is off. */
-export const fullStockTitleFor = (frequency?: string | null) => frequency && titleSuffix[frequency] ? `${fullStockRunTitle} (${titleSuffix[frequency]})` : fullStockRunTitle
+/** The flow's name carries no schedule (owner, 6 Dec 2026); the schedule is the row's sub-line (scheduleText). */
+export const fullStockTitleFor = (_frequency?: string | null) => fullStockRunTitle
 
 /** The window's info hint (the hint beside its title). */
 export const fullStockHint = (platformCode: string) => `Paneldeki stoğu ve geçerli fiyatı, kaldığı yere bakmadan bu mağazadaki bütün bağlı tekliflere yeniden yazar; her satır otomatik gönderimin oluşturduğu satırın aynısıdır. Önce stoğu 0 olanlar gider.${platformCode === 'PTTAVM' ? ' PttAVM’ye fiyat stokla birlikte, ürün düzeyinde ve varyant farklarıyla yazılır.' : ''} Partiler normal gönderimle aynı yoldan gider; sonraki parti öncekinin sonucu kaydedilince, sipariş okuması ve kota beklenerek başlar.`

@@ -283,7 +283,7 @@
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) > .cs-fname { grid-area: name; display: flex; align-items: center; min-height: 28px; white-space: normal; overflow-wrap: anywhere; }
   /* tap targets of 28 px or more: the flow name is 28 px tall, the 20 px switch gets an invisible 32 px hit area */
   .app-shell.stitch-shell main .cs-workspace input.cs-switch::before { content: ""; position: absolute; inset: -6px -3px; }
-  /* The name takes the whole row width ("Stok ve Fiyat Gönderimi (Bekleyenler)" needs more than the column beside the switch); the switch sits beside the state line. */
+  /* The name takes the whole row width ("Bekleyen Stok ve Fiyat Gönderimi" needs more than the column beside the switch); the switch sits beside the state line. */
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head):has(> .cs-fmeta) { grid-template-areas: "name name" "meta switch"; }
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) > .cs-fmeta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; container-type: inline-size; }
   .app-shell.stitch-shell main .cs-workspace .cs-frow:not(.is-head) .cs-fstate { gap: 6px; font-size: 12.5px; white-space: nowrap; }

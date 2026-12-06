@@ -130,7 +130,7 @@ describe('integration settings parity', () => {
   const marketplacesWithFull = marketplaces.filter(code => code !== 'SHOPIFY')
   const openVeriEsitleme = async (withFullStockRow = false) => {
     openSection('Veri Eşitleme')
-    await until(() => container.textContent?.includes('Stok ve Fiyat Gönderimi (Bekleyenler)'), 'the Veri Eşitleme flows')
+    await until(() => container.textContent?.includes('Bekleyen Stok ve Fiyat Gönderimi'), 'the Veri Eşitleme flows')
     if (withFullStockRow) await until(() => container.querySelector('[data-flow="full-stock-reconcile"]'), 'the full stock flow row')
     await settle()
   }
@@ -180,13 +180,13 @@ describe('integration settings parity', () => {
     expect(fullStockWindow()).not.toBeNull()
   })
 
-  // Plan of 2 Dec 2026 (§9): one stock retry row, "Stok ve Fiyat Gönderimi (Bekleyenler)"; the retired medium and daily rows the
+  // Plan of 2 Dec 2026 (§9): one stock retry row, "Bekleyen Stok ve Fiyat Gönderimi"; the retired medium and daily rows the
   // server still lists are not shown.
   it.each(marketplaces)('%s shows one stock retry row and hides the retired medium and daily rows', async platformCode => {
     await renderFor(platformCode)
     await openVeriEsitleme()
     const text = container.textContent ?? ''
-    expect(text.split('Stok ve Fiyat Gönderimi (Bekleyenler)').length - 1).toBe(1)
+    expect(text.split('Bekleyen Stok ve Fiyat Gönderimi').length - 1).toBe(1)
     for (const retired of ['Kısa Stok Uzlaştırması', 'Orta Stok Uzlaştırması', 'Günlük Stok Uzlaştırması', 'STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY']) expect(text).not.toContain(retired)
   })
 
@@ -196,8 +196,8 @@ describe('integration settings parity', () => {
     await renderFor(platformCode)
     await openVeriEsitleme()
     const text = container.textContent ?? ''
-    expect(text).toContain('Sipariş Kontrolü (Son 24 Saat)')
-    expect(text).toContain('Sipariş Kontrolü (Son 90 Gün)')
+    expect(text).toContain('Güncel Sipariş Kontrolü')
+    expect(text).toContain('Geniş Sipariş Kontrolü')
     for (const retired of ['Orta Sipariş Uzlaştırması', 'Orta İade Uzlaştırması', 'ORDER_RECONCILE_MEDIUM', 'RETURN_RECONCILE_MEDIUM']) expect(text).not.toContain(retired)
   })
 
