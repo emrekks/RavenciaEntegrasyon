@@ -63,6 +63,7 @@ npx vite build --logLevel warn && node tests/visual/phone-layers.mjs        # ev
 node tests/visual/phone-layers.mjs --only products,questions --positions low --json <file>
 node tests/visual/phone-layers.mjs --desktop 1280x800 --only products --json <file>   # the same openers with a mouse: rects to compare
 node tests/visual/tip-layer.mjs --widths 1262,1024,820   # Genel Bakış breakdown is the top layer over the next section at frame 0 of the entry reveal
+node tests/visual/fsr-window-layout.mjs   # Stok ve Fiyat Kontrolü window: list titles plain, rows inside their section, body scrolls
 ```
 
 - Opens every opener of every route on a phone (touch taps): `[aria-haspopup]` and `[aria-expanded]` controls, the touch
