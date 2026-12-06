@@ -191,7 +191,15 @@ function measureWindows({ phone }) {
       const buttons = [...bar.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 0)
       const buttonsBottom = Math.max(0, ...buttons.map(b => b.getBoundingClientRect().bottom))
       let covered = 0, blurred = 0
-      for (const b of buttons) { const br = b.getBoundingClientRect(); const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2); if (hit && !bar.contains(hit)) { covered += 1; for (let n = hit; n; n = n.parentElement) if (getComputedStyle(n).backdropFilter !== 'none') { blurred += 1; break } } }
+      const holeAt = (el, y) => { const m = getComputedStyle(el).maskImage || ''; const found = /rgba\(0, 0, 0, 0\) ([\d.]+)px, rgba\(0, 0, 0, 0\) ([\d.]+)px/.exec(m); return Boolean(found) && y >= Number(found[1]) - 0.5 && y <= Number(found[2]) + 0.5 }
+      const barShown = barRect.bottom > 0 && !bar.classList.contains('is-hidden')
+      for (const b of buttons) {
+        const br = b.getBoundingClientRect(); const cx = br.left + br.width / 2, cy = br.top + br.height / 2
+        const hit = document.elementFromPoint(cx, cy)
+        if (hit && !bar.contains(hit)) { covered += 1; for (let n = hit; n; n = n.parentElement) if (getComputedStyle(n).backdropFilter !== 'none') { blurred += 1; break } }
+        // The bar stays sharp: nothing blurred paints over its buttons (a backdrop's mask leaves a hole there).
+        if (barShown) for (const over of document.elementsFromPoint(cx, cy)) { if (bar.contains(over) || over.contains(bar)) continue; if (getComputedStyle(over).backdropFilter !== 'none' && !holeAt(over, cy)) problems.push(`a blurred layer (${sig(over)}) paints over the top bar button at y ${Math.round(cy)}`) }
+      }
       top = { sheetTop: Math.round(r.top), barBottom: Math.round(barRect.bottom), buttonsBottom: Math.round(buttonsBottom), overlap: Math.max(0, Math.round(buttonsBottom - r.top)), buttons: buttons.length, covered, blurred }
     }
     // One cheap open: the box only slides (translate) and its backdrop only fades; the first frame has the settled width, left, height and
@@ -258,6 +266,20 @@ function measureFilterSheets() {
     for (let n = hit; n; n = n.parentElement) { const s = getComputedStyle(n); if (s.backdropFilter !== 'none') blurred = true; if (!/rgba?\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor)) dim = true }
     if (!hit || !hit.matches('.rr-fscrim, .qf-scrim, .commission-sheet-scrim')) problems.push(`no scrim over the page (${hit ? hit.className : 'nothing'})`)
     else if (!blurred || !dim) problems.push(`scrim is not dimmed and blurred (dim ${dim}, blur ${blurred})`)
+    // The top bar stays sharp under the filter's scrim too: its mask leaves a hole over the bar's buttons.
+    const bar = document.querySelector('.rv-topbar')
+    if (bar && bar.getBoundingClientRect().bottom > 0 && !bar.classList.contains('is-hidden')) {
+      for (const button of bar.querySelectorAll('button')) {
+        const br = button.getBoundingClientRect()
+        if (!br.height) continue
+        const cy = br.top + br.height / 2
+        for (const over of document.elementsFromPoint(br.left + br.width / 2, cy)) {
+          if (bar.contains(over) || over.contains(bar) || getComputedStyle(over).backdropFilter === 'none') continue
+          const found = /rgba\(0, 0, 0, 0\) ([\d.]+)px, rgba\(0, 0, 0, 0\) ([\d.]+)px/.exec(getComputedStyle(over).maskImage || '')
+          if (!(found && cy >= Number(found[1]) - 0.5 && cy <= Number(found[2]) + 0.5)) problems.push(`a blurred layer (${over.className}) paints over the top bar button at y ${Math.round(cy)}`)
+        }
+      }
+    }
     const actions = sheet.querySelector('.rr-fbtns, .qf-actions, .commission-filter-actions')
     const buttons = actions ? [...actions.querySelectorAll('button')].map(b => b.getBoundingClientRect()) : []
     if (buttons.length !== 2) problems.push(`${buttons.length} footer buttons (want 2)`)
