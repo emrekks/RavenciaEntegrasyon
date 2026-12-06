@@ -1549,38 +1549,44 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         }
     }
 
+    // Which runner takes a job type (one place, tested over every known type in WorkerJobRouteTests); null: none.
+    internal enum JobRoute { Import, FactoryReset, ProductMedia, Marketplace, Invoicing }
+
+    internal static JobRoute? RouteOf(string jobType) => jobType switch
+    {
+        "IMPORT_PREVIEW" or "IMPORT_APPLY" => JobRoute.Import,
+        PanelJobTypes.FactoryReset => JobRoute.FactoryReset,
+        _ when ProductMediaJobTypes.IsProductMediaJob(jobType) => JobRoute.ProductMedia,
+        _ when MarketplaceJobTypes.IsMarketplaceProcessorJob(jobType) => JobRoute.Marketplace,
+        _ when InvoicingJobTypes.IsInvoicingJob(jobType) => JobRoute.Invoicing,
+        _ => null
+    };
+
     private static async Task<JobExecutionResult> DispatchAsync(IServiceProvider services, LeasedJob job, CancellationToken cancellationToken)
     {
-        if (job.JobType is "IMPORT_PREVIEW" or "IMPORT_APPLY")
+        switch (RouteOf(job.JobType))
         {
-            var payload = JsonSerializer.Deserialize<ImportJobPayload>(job.PayloadJson);
-            if (payload is null) return JobExecutionResult.Blocked("INVALID_IMPORT_PAYLOAD", "Import job payload could not be parsed.");
-            var processor = services.GetRequiredService<IImportJobProcessor>();
-            var succeeded = await processor.ProcessAsync(job.TenantId, payload.SessionId, payload.Operation, cancellationToken);
-            return succeeded ? JobExecutionResult.Success() : JobExecutionResult.Blocked("IMPORT_JOB_REJECTED", "Import operation was rejected by its current state or validation rules.");
+            case JobRoute.Import:
+                {
+                    var payload = JsonSerializer.Deserialize<ImportJobPayload>(job.PayloadJson);
+                    if (payload is null) return JobExecutionResult.Blocked("INVALID_IMPORT_PAYLOAD", "Import job payload could not be parsed.");
+                    var processor = services.GetRequiredService<IImportJobProcessor>();
+                    var succeeded = await processor.ProcessAsync(job.TenantId, payload.SessionId, payload.Operation, cancellationToken);
+                    return succeeded ? JobExecutionResult.Success() : JobExecutionResult.Blocked("IMPORT_JOB_REJECTED", "Import operation was rejected by its current state or validation rules.");
+                }
+            // Paneli Tamamen Sıfırla: the tenant's own job, not tied to a connection.
+            case JobRoute.FactoryReset:
+                return await services.GetRequiredService<IPanelFactoryResetService>().RunAsync(job.TenantId, job.Id, job.PayloadJson, cancellationToken);
+            // The picture archive: the tenant's own background jobs, not tied to a connection.
+            case JobRoute.ProductMedia:
+                return await services.GetRequiredService<MarketplaceHub.Infrastructure.Files.ProductMediaArchiveJobRunner>().RunAsync(job.TenantId, job.Id, job.JobType, cancellationToken);
+            case JobRoute.Marketplace:
+                return await services.GetRequiredService<IMarketplaceJobProcessor>().ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken, job.Id);
+            case JobRoute.Invoicing:
+                return await services.GetRequiredService<IInvoicingJobProcessor>().ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken);
+            default:
+                return JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {job.JobType}");
         }
-
-        // Paneli Tamamen Sıfırla: the tenant's own job, not tied to a connection.
-        if (job.JobType == PanelJobTypes.FactoryReset)
-            return await services.GetRequiredService<IPanelFactoryResetService>().RunAsync(job.TenantId, job.Id, job.PayloadJson, cancellationToken);
-
-        // The picture archive: the tenant's own background jobs, not tied to a connection.
-        if (ProductMediaJobTypes.IsProductMediaJob(job.JobType))
-            return await services.GetRequiredService<MarketplaceHub.Infrastructure.Files.ProductMediaArchiveJobRunner>().RunAsync(job.TenantId, job.Id, job.JobType, cancellationToken);
-
-        if (MarketplaceJobTypes.IsMarketplaceProcessorJob(job.JobType))
-        {
-            var processor = services.GetRequiredService<IMarketplaceJobProcessor>();
-            return await processor.ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken, job.Id);
-        }
-
-        if (job.JobType is InvoicingJobTypes.ConnectionTest or InvoicingJobTypes.InvoiceSubmit or InvoicingJobTypes.InvoiceReconcile or InvoicingJobTypes.InvoiceDocumentFetch or InvoicingJobTypes.MarketplaceDelivery or InvoicingJobTypes.ManualOrderInvoiceDelivery or InvoicingJobTypes.InvoiceCancellation or InvoicingJobTypes.InvoiceDueScan or InvoicingJobTypes.StageCapabilityProbe)
-        {
-            var processor = services.GetRequiredService<IInvoicingJobProcessor>();
-            return await processor.ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken);
-        }
-
-        return JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {job.JobType}");
     }
 
     internal static JobExecutionResult ExceptionResult(Exception exception) => exception switch

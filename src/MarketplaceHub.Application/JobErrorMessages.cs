@@ -106,10 +106,18 @@ public static class JobErrorMessages
         ["REMOTE_STATUS_MAPPING_REQUIRED"] = "Fatura sağlayıcısı panelin tanımadığı bir durum bildirdi; faturanın sonucu bilinmiyor. Sağlayıcı panelinde kontrol edin.",
         ["DELIVERY_REFERENCE_MISSING"] = "Gönderilmiş fatura bağlantısının pazaryerindeki numarası bulunamadı; yeniden gönderilmedi.",
         ["DELIVERY_TIMEOUT"] = "Fatura bağlantısı gönderilirken pazaryeri zamanında yanıt vermedi; sonuç bilinmiyor. Durum doğrulanmadan yeniden gönderilmedi.",
+        ["INVOICE_PROVIDER_CONNECTION_NOT_FOUND"] = "E-Faturam bağlantısı bulunamadı; bağlantı testi yapılmadı. Bağlantıyı Entegrasyonlar ekranından kontrol edin.",
+        ["INVOICE_NOT_AT_PROVIDER"] = "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; sağlayıcıdan okunmadı.",
+        ["INVOICE_NOT_CANCELLABLE"] = "Fatura iptal edilebilecek durumda değil (bulunamadı, e-Arşiv değil ya da sağlayıcıda kaydı yok); iptal isteği gönderilmedi.",
+        ["INVOICE_DELIVERY_PAYLOAD_INVALID"] = "Fatura bağlantısı gönderim isteği okunamadı; pazaryerine gönderilmedi. Fatura ekranından yeniden gönderin.",
+        ["INVOICE_DELIVERY_INVOICE_NOT_FOUND"] = "Gönderilecek fatura bulunamadı; pazaryerine gönderilmedi.",
+        ["INVOICE_DELIVERY_NO_PACKAGE"] = "Faturanın gönderileceği paket bulunamadı; pazaryerine gönderilmedi.",
         ["F4_JOB_REJECTED"] = "Fatura işlemi faturanın şu anki durumunda yapılamaz; gönderilmedi. Faturanın durumunu kontrol edin.",
 
         // Any job
         ["F3_JOB_REJECTED"] = "İşlem bu kaydın şu anki durumunda yapılamaz ya da mağaza bu işlemi desteklemiyor; pazaryerine gönderilmedi.",
+        ["REFERENCE_SCOPE_INVALID"] = "Okunmak istenen referans listesi bu bağlantıda geçerli değil (bilinmeyen liste ya da güncel olmayan kategori); okuma yapılmadı.",
+        ["TRENDYOL_STOREFRONT_REFUSED_ONCE"] = "Trendyol, satış yapan bir vitrinin sipariş okumasını bir kez reddetti; bu dönem okunmuş sayılmadı ve okuma kısa süre içinde yeniden denenecek.",
         ["CONNECTION_OUT_OF_SCOPE"] = "Bu mağaza bağlantısı şu an etkin değil; işlem yapılmadı. Bağlantıyı Entegrasyonlar ekranından etkinleştirin.",
         ["CONNECTION_REQUIRED"] = "İşlem bir mağaza bağlantısına bağlı değil; yapılmadı. İşlemi ilgili mağazanın ekranından yeniden başlatın.",
         ["IMPORT_JOB_REJECTED"] = "İçe aktarma, kaydın şu anki durumu ya da kurallara uymayan bir değer yüzünden yapılmadı.",

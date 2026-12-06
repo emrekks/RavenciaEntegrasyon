@@ -150,14 +150,16 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     return directResult;
                 }
                 var succeeded = BoolJobDispatch.TryGetValue(jobType, out var boolJob) && await boolJob(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
+                // ARC-006: a method that named its refusal (JobRunContext.Rejected) keeps its code; the rest stay F3.
+                var rejected = succeeded ? null : run.Rejection ?? BoolPathRejected(jobType);
                 if (telemetryResource is not null)
                 {
                     if (succeeded) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);
-                    else await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, "F3_JOB_REJECTED", cancellationToken);
+                    else await TryRecordFailedSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, rejected!.ErrorCode, cancellationToken);
                 }
                 if (succeeded) await RecordReadProgressAsync(tenantId, jobId, jobType, cancellationToken);
                 if (succeeded) await RecordReactivationCatchUpAsync(tenantId, connectionId.Value, jobId, currentJobIsBootstrap);
-                return succeeded ? JobExecutionResult.Success() : JobExecutionResult.Blocked("F3_JOB_REJECTED", "Job payload, capability or current entity state did not permit the operation.");
+                return succeeded ? JobExecutionResult.Success() : rejected!;
             }
             catch (JobProcessingException exception) when (exception.Result.Continues)
             {
