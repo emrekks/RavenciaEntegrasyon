@@ -1288,50 +1288,51 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var retention = scope.ServiceProvider.GetRequiredService<JobRetentionService>();
-            var deleted = await retention.PurgeAsync(succeededRetention, failedRetention, guardRetention, maximumBatches: 25, token);
-            if (deleted > 0) logger.LogInformation("Job retention removed {Count} finished jobs", deleted);
-            var inbox = await retention.PurgeInboxAsync(inboxRetention, inboxReceivedRetention, maximumBatches: 25, token);
-            if (inbox > 0) logger.LogInformation("Job retention removed {Count} webhook inbox rows", inbox);
-            var usage = await retention.PurgeRateLimitUsageAsync(maximumBatches: 25, token);
-            if (usage > 0) logger.LogInformation("Job retention removed {Count} old quota usage rows", usage);
-            var effects = await retention.PurgeCompletedEffectRecordsAsync(effectRecordRetention, maximumBatches: 25, token);
-            if (effects > 0) logger.LogInformation("Job retention removed {Count} settled marketplace action records", effects);
-            var sendLog = await retention.PurgePriceStockSendLogAsync(PriceStockSendLogPolicy.Retention, maximumBatches: 25, token);
-            if (sendLog > 0) logger.LogInformation("Job retention removed {Count} old price/stock send log rows", sendLog);
-            // The repair is its own step: a failure here is logged and never stops the cleanups below.
-            try
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // ARC-008: every cleanup is its own step; a failing one is logged and the rest of the pass still runs.
+            Func<Task> Purge(Func<Task<int>> purge, string message) => async () =>
             {
-                var unsettled = await retention.SettleUnfinishedPriceStockSendLogsAsync(maximumBatches: 10, token);
-                if (unsettled.Count > 0) logger.LogWarning("Send log repair settled {Count} price/stock send log row(s) of finished jobs a poll left open: {Results}", unsettled.Values.Sum(), string.Join(", ", unsettled.Select(x => $"{x.Key}={x.Value}")));
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                logger.LogError(exception, "Send log repair failed; the rest of the job retention pass goes on");
-            }
-            var shadowDiffs = await retention.PurgeOfferWriteShadowDiffsAsync(JobRetentionService.OfferWriteShadowDiffRetention, maximumBatches: 25, token);
-            if (shadowDiffs > 0) logger.LogInformation("Job retention removed {Count} offer write shadow measurement rows older than 14 days", shadowDiffs);
-            var catches = await retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token);
-            if (catches > 0) logger.LogInformation("Job retention removed {Count} reconciliation catch rows older than 180 days", catches);
-            var quarantine = await retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token);
-            if (quarantine > 0) logger.LogInformation("Job retention removed {Count} return quarantine rows resolved over 90 days ago", quarantine);
-            var notifications = await retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token);
-            if (notifications > 0) logger.LogInformation("Job retention removed {Count} notification center rows older than a week", notifications);
-            // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).
-            var comparisons = await MarketplaceComparisonRetention.ApplyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), MarketplaceComparisonRetention.Read(configuration), TimeProvider.System.GetUtcNow(), null, null, token, MarketplaceComparisonRetention.ReadNightly(configuration));
-            if (comparisons.Removed + comparisons.RowsPurged > 0) logger.LogInformation("Comparison retention removed {Runs} old comparison run(s) and the detail rows of {Purged}", comparisons.Removed, comparisons.RowsPurged);
-            var references = await retention.PurgeStaleReferenceSnapshotsAsync(maximumBatches: 50, token);
-            if (references > 0) logger.LogInformation("Job retention removed {Count} rows of old marketplace reference lists", references);
-            async Task PurgeHistoryAsync(HistoryRetentionPolicy.Table table, TimeSpan? period, Func<TimeSpan, Task<int>> purge)
+                var removed = await purge();
+                if (removed > 0) logger.LogInformation(message, removed);
+            };
+            Func<Task> PurgeHistory(HistoryRetentionPolicy.Table table, TimeSpan? period, Func<TimeSpan, Task<int>> purge) => async () =>
             {
                 if (period is null) return;
                 var removed = await purge(period.Value);
                 if (removed > 0) logger.LogInformation("History retention removed {Count} rows of {Table} older than {Days} days", removed, table.Name, period.Value.TotalDays);
-            }
-            await PurgeHistoryAsync(HistoryRetentionPolicy.AuditLogs, auditRetention, period => retention.PurgeAuditLogsAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.AiUsageLogs, aiUsageRetention, period => retention.PurgeAiUsageLogsAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.ChannelPriceHistory, priceHistoryRetention, period => retention.PurgeChannelPriceHistoryAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.ProductChangeEntries, productChangeRetention, period => retention.PurgeProductChangeEntriesAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.OrderStatusHistory, orderStatusRetention, period => retention.PurgeOrderStatusHistoryAsync(period, maximumBatches: 25, token));
+            };
+            await MaintenanceSteps.RunEachAsync(logger, "Job retention", [
+                ("jobs", Purge(() => retention.PurgeAsync(succeededRetention, failedRetention, guardRetention, maximumBatches: 25, token), "Job retention removed {Count} finished jobs")),
+                ("webhook-inbox", Purge(() => retention.PurgeInboxAsync(inboxRetention, inboxReceivedRetention, maximumBatches: 25, token), "Job retention removed {Count} webhook inbox rows")),
+                ("quota-usage", Purge(() => retention.PurgeRateLimitUsageAsync(maximumBatches: 25, token), "Job retention removed {Count} old quota usage rows")),
+                ("effect-records", Purge(() => retention.PurgeCompletedEffectRecordsAsync(effectRecordRetention, maximumBatches: 25, token), "Job retention removed {Count} settled marketplace action records")),
+                ("send-log", Purge(() => retention.PurgePriceStockSendLogAsync(PriceStockSendLogPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} old price/stock send log rows")),
+                ("send-log-repair", async () =>
+                {
+                    var unsettled = await retention.SettleUnfinishedPriceStockSendLogsAsync(maximumBatches: 10, token);
+                    if (unsettled.Count > 0) logger.LogWarning("Send log repair settled {Count} price/stock send log row(s) of finished jobs a poll left open: {Results}", unsettled.Values.Sum(), string.Join(", ", unsettled.Select(x => $"{x.Key}={x.Value}")));
+                }),
+                ("offer-write-shadow", Purge(() => retention.PurgeOfferWriteShadowDiffsAsync(JobRetentionService.OfferWriteShadowDiffRetention, maximumBatches: 25, token), "Job retention removed {Count} offer write shadow measurement rows older than 14 days")),
+                ("reconciliation-catches", Purge(() => retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} reconciliation catch rows older than 180 days")),
+                ("return-quarantine", Purge(() => retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token), "Job retention removed {Count} return quarantine rows resolved over 90 days ago")),
+                ("panel-notifications", Purge(() => retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} notification center rows older than a week")),
+                // ARC-017: the realtime outbox's published rows (3 days) go here, in the worker, instead of in the API process.
+                ("realtime-outbox", Purge(() => retention.PurgePublishedOutboxEventsAsync(maximumBatches: 25, token), "Job retention removed {Count} published realtime outbox events older than 3 days")),
+                // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).
+                ("comparisons", async () =>
+                {
+                    var comparisons = await MarketplaceComparisonRetention.ApplyAsync(db, MarketplaceComparisonRetention.Read(configuration), TimeProvider.System.GetUtcNow(), null, null, token, MarketplaceComparisonRetention.ReadNightly(configuration));
+                    if (comparisons.Removed + comparisons.RowsPurged > 0) logger.LogInformation("Comparison retention removed {Runs} old comparison run(s) and the detail rows of {Purged}", comparisons.Removed, comparisons.RowsPurged);
+                }),
+                ("reference-lists", Purge(() => retention.PurgeStaleReferenceSnapshotsAsync(maximumBatches: 50, token), "Job retention removed {Count} rows of old marketplace reference lists")),
+                ("audit-logs", PurgeHistory(HistoryRetentionPolicy.AuditLogs, auditRetention, period => retention.PurgeAuditLogsAsync(period, maximumBatches: 25, token))),
+                ("ai-usage-logs", PurgeHistory(HistoryRetentionPolicy.AiUsageLogs, aiUsageRetention, period => retention.PurgeAiUsageLogsAsync(period, maximumBatches: 25, token))),
+                ("channel-price-history", PurgeHistory(HistoryRetentionPolicy.ChannelPriceHistory, priceHistoryRetention, period => retention.PurgeChannelPriceHistoryAsync(period, maximumBatches: 25, token))),
+                ("product-change-entries", PurgeHistory(HistoryRetentionPolicy.ProductChangeEntries, productChangeRetention, period => retention.PurgeProductChangeEntriesAsync(period, maximumBatches: 25, token))),
+                ("order-status-history", PurgeHistory(HistoryRetentionPolicy.OrderStatusHistory, orderStatusRetention, period => retention.PurgeOrderStatusHistoryAsync(period, maximumBatches: 25, token))),
+            ],
+            // Nothing a failed step left tracked rides along with the next step's save.
+            () => db.ChangeTracker.Clear(), token);
         }, exception => logger.LogError(exception, "Job retention pass failed"), stoppingToken, "job-retention");
     }
 
