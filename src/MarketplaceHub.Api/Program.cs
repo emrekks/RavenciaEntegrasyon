@@ -67,6 +67,8 @@ builder.Services.AddHostedService<OperationsRealtimeBroadcaster>();
 builder.Services.AddSingleton<OperationsHubConnections>();
 builder.Services.AddHostedService<OperationsHubSessionWatcher>();
 builder.Services.AddHostedService<ApiIdempotencyRetentionService>();
+// Audit SEC-001: logs once at start which database role the API uses, a warning while it is a superuser.
+builder.Services.AddHostedService<MarketplaceHub.Infrastructure.Persistence.DatabaseRoleCheck>();
 builder.Services.AddHostedService<PurgedFileRetentionService>();
 builder.Services.AddHostedService<CategoryRequirementsChangeListener>();
 builder.Services.AddSingleton<SignInThrottle>();
