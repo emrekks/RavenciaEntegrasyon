@@ -369,14 +369,15 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
     private MarketplaceJobProcessor Processor(AppDbContext db) =>
         new(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), fixture.TimeProvider);
 
-    // An invented one-line, one-package order in the package statuses Pazarama's mapper uses.
+    // An invented one-line, one-package order in the package statuses Pazarama's mapper uses. A cancelled unit is sent as cancelled and
+    // no longer allocated, as the mappers send it (allocated + cancelled is the line's ordered quantity).
     private static RemoteOrder Remote(string number, DateTimeOffset orderedAt, DateTimeOffset? modifiedAt = null, string status = "Created", bool quantityCancelled = true)
     {
         var modified = modifiedAt ?? orderedAt;
         var cancelled = status == "Cancelled" && quantityCancelled ? 1m : 0m;
         return new RemoteOrder(number, number, orderedAt, modified, "TRY", 100m, 0m, 100m, "{}", "{}", "{}",
             [new RemoteOrderLine($"{number}-1", "SKU-CANCEL", null, "Deneme Ürünü", 1m, 100m, 20m, status, CancelledQuantity: cancelled)],
-            [new RemotePackage($"pkg-{number}", null, status, modified, null, null, [new RemotePackageAllocation($"{number}-1", 1m, cancelled, 0m, 0m, 0m)], 100m, 0m, 100m)],
+            [new RemotePackage($"pkg-{number}", null, status, modified, null, null, [new RemotePackageAllocation($"{number}-1", 1m - cancelled, cancelled, 0m, 0m, 0m)], 100m, 0m, 100m)],
             "{}");
     }
 
@@ -389,7 +390,7 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             [new RemoteOrderLine($"{number}-1", "SKU-CANCEL-1", null, "Deneme Ürünü 1", 1m, 100m, 20m, cancelFirst ? "Cancelled" : "Created", CancelledQuantity: first),
              new RemoteOrderLine($"{number}-2", "SKU-CANCEL-2", null, "Deneme Ürünü 2", 1m, 100m, 20m, cancelSecond ? "Cancelled" : "Created", CancelledQuantity: second)],
             [new RemotePackage($"pkg-{number}", null, status, modifiedAt, null, null,
-                [new RemotePackageAllocation($"{number}-1", 1m, first, 0m, 0m, 0m), new RemotePackageAllocation($"{number}-2", 1m, second, 0m, 0m, 0m)], 200m, 0m, 200m)],
+                [new RemotePackageAllocation($"{number}-1", 1m - first, first, 0m, 0m, 0m), new RemotePackageAllocation($"{number}-2", 1m - second, second, 0m, 0m, 0m)], 200m, 0m, 200m)],
             "{}");
     }
 
