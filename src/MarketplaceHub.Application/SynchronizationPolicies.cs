@@ -710,6 +710,15 @@ public static class StockProjectionOutboxPolicy
     // the key names the offer's version too and a new save is never taken for an earlier dispatch of the same price.
     public static string PriceChangeDedupKey(Guid connectionId, Guid variantId, long priceVersion, long? offerVersion = null) =>
         offerVersion is { } version ? $"price-change:{connectionId:N}:{variantId:N}:p{priceVersion}:v{version}" : $"price-change:{connectionId:N}:{variantId:N}:p{priceVersion}";
+
+    // IND-001: the dispatch a poll queues when its superseded answer moved a mark back (PriceInventorySendPolicy.
+    // NeedsCompensation). One per polled job and variant: a poll run again (a retry after its save) finds the key taken.
+    public const string SupersededSourcePrefix = "superseded:";
+
+    public static string SupersededDedupKey(Guid connectionId, Guid variantId, Guid polledJobId) =>
+        $"stock-superseded:{connectionId:N}:{variantId:N}:j{polledJobId:N}";
+
+    public static string SupersededSourceEvent(Guid polledJobId) => $"{SupersededSourcePrefix}{polledJobId:N}";
 }
 
 // Owner decision A (30 Oct 2026): an automatic price/stock send needs the connection's master switch and both

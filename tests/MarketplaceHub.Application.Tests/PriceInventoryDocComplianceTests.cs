@@ -180,9 +180,33 @@ public sealed class PriceInventoryDocComplianceTests
     {
         var offer = Offer(lastPriceHash: "PRICE-V3", lastProjection: 3);
 
-        PriceInventorySendPolicy.RecordSentSuperseded(offer, Line(), false, false, DateTimeOffset.UtcNow);
+        var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, Line(), false, false, DateTimeOffset.UtcNow);
 
         Assert.Equal(("PRICE-V3", (long?)3), (offer.LastPriceHash, offer.LastStockProjectionVersion));
+        Assert.False(moved.Any);
+        Assert.False(PriceInventorySendPolicy.NeedsCompensation(moved, otherSendInFlight: false));
+    }
+
+    // IND-001 / COD-003 (audit of 6 Dec 2026): RecordSentSuperseded says which marks it set back, and only those queue the
+    // follow-up dispatch, never while another send of the offer still waits for its answer.
+    [Fact]
+    public void AStaleAnswerThatSetsAMarkBack_AsksForOneFollowUp_UnlessAnotherSendIsOnItsWay()
+    {
+        var stock = PriceInventorySendPolicy.RecordSentSuperseded(Offer(lastPriceHash: PriceHash, lastProjection: 3), Line(quantity: 6, priceOmitted: true), false, true, DateTimeOffset.UtcNow);
+        Assert.Equal(new PriceInventorySendPolicy.SentFields(true, false), stock);
+        var price = PriceInventorySendPolicy.RecordSentSuperseded(Offer(lastPriceHash: "PRICE-V3", lastProjection: 2), Line(sale: 110m, quantityOmitted: true), true, false, DateTimeOffset.UtcNow);
+        Assert.Equal(new PriceInventorySendPolicy.SentFields(false, true), price);
+        Assert.True(PriceInventorySendPolicy.NeedsCompensation(stock, otherSendInFlight: false));
+        Assert.True(PriceInventorySendPolicy.NeedsCompensation(price, otherSendInFlight: false));
+        Assert.False(PriceInventorySendPolicy.NeedsCompensation(stock, otherSendInFlight: true));
+        // The follow-up is the system's own automatic send in the send log, and one per polled job and variant.
+        var job = Guid.NewGuid();
+        Assert.Equal(PriceStockSendTriggers.Automatic, PriceStockSendTriggers.FromSourceEvent(StockProjectionOutboxPolicy.SupersededSourceEvent(job)));
+        var connection = Guid.NewGuid();
+        var variant = Guid.NewGuid();
+        Assert.Equal(StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job));
+        Assert.NotEqual(StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, Guid.NewGuid()));
+        Assert.NotEqual(StockProjectionOutboxPolicy.DedupKey(connection, variant, 3), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job));
     }
 
     // Scan of 2 Dec 2026 (unverified item 4): the price mark must not depend on the machine's culture, or a server running

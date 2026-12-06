@@ -47,10 +47,12 @@ public static partial class PriceStockSendTriggers
 
     // The trigger of an automatic dispatch, read from the source event id the outbox queued it with: "manual:" (a stock
     // edit or transfer), "price:" (a price edit), "catalog-stock:" (stock read from a marketplace catalog) and an order
-    // line's "{lineId:N}:{unix ms}..." each name their cause; anything else is a stock change.
+    // line's "{lineId:N}:{unix ms}..." each name their cause; "superseded:" (a poll's follow-up send of a value an earlier
+    // answer may have overwritten, IND-001) is the system's own; anything else is a stock change.
     public static string FromSourceEvent(string? sourceEventId)
     {
         if (string.IsNullOrWhiteSpace(sourceEventId)) return StockChange;
+        if (sourceEventId.StartsWith(StockProjectionOutboxPolicy.SupersededSourcePrefix, StringComparison.Ordinal)) return Automatic;
         if (sourceEventId.StartsWith("manual:", StringComparison.Ordinal)) return ManualStock;
         if (sourceEventId.StartsWith("price:", StringComparison.Ordinal)) return PriceEdit;
         if (sourceEventId.StartsWith("catalog-stock:", StringComparison.Ordinal)) return StockImport;

@@ -237,7 +237,7 @@ internal sealed class ProductUpdateComposer(AppDbContext db, IConfiguration conf
 
 // observations: the offer write model's shadow (phase F0) is handed what each build computed and decided; it writes nothing
 // here, queries nothing and changes no line (null: not observed).
-internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservations? observations = null)
+internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservations? observations = null, TimeProvider? timeProvider = null)
 {
     private const int MaximumBatchSize = 1000;
 
@@ -867,7 +867,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
             .Select(x => new { x.OpaqueCursor, x.LastErrorAt })
             .SingleOrDefaultAsync(cancellationToken);
         var partialCounters = PttAvmPartialVariantState.Parse(partialState?.OpaqueCursor);
-        var partialAllowed = automatic && resend is null && partialState?.LastErrorAt is null && PttAvmPartialVariantPolicy.PartialAllowed(partialCounters, DateTimeOffset.UtcNow);
+        var partialAllowed = automatic && resend is null && partialState?.LastErrorAt is null && PttAvmPartialVariantPolicy.PartialAllowed(partialCounters, (timeProvider ?? TimeProvider.System).GetUtcNow());
         // Review of 2 Dec 2026: one product per request during the trial, then a few, each checked (PttAvmPartialVariantPolicy);
         // a job names the only products it may still carry partially (none: the catch-up scan, a request that fell back).
         var partialLimit = partialOnly is null ? PttAvmPartialVariantPolicy.PartialLimit(partialCounters) : partialOnly.Count;

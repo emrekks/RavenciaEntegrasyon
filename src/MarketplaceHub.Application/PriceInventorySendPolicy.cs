@@ -91,12 +91,15 @@ public static class PriceInventorySendPolicy
         offer.LastSentAt = sentAt.ToUniversalTime();
     }
 
-    // A Trendyol line taken after its stock or price moved on (scan of 2 Dec 2026, FS-1). While it waited for its answer a
-    // newer version may have been settled without a request because its value equalled the one confirmed before this line
-    // (TrendyolFields; 5 → 6 in flight → 5). Trendyol now holds what this line carried, so a field whose carried value is not
-    // the one confirmed before is marked as not sent: the stock mark is cleared and the price mark names this line's price,
-    // and the next send compares the current value with what Trendyol holds instead of keeping the stale one.
-    public static void RecordSentSuperseded(ChannelOffer offer, PriceInventoryPushLine line, bool stockCurrent, bool priceCurrent, DateTimeOffset sentAt)
+    // A line taken after its stock or price moved on (scan of 2 Dec 2026, FS-1; every marketplace since 6 Dec 2026, COD-003).
+    // While it waited for its answer a newer version may have been settled without a request because its value equalled the
+    // one confirmed before this line (Trendyol, TrendyolFields; 5 → 6 in flight → 5), or a newer send may have been
+    // confirmed first (two requests whose answers came back in reverse order: the marketplace's own order of applying them is
+    // not known). The marketplace may now hold what this line carried, so a field whose carried value is not the one
+    // confirmed before is marked as not sent: the stock mark is cleared and the price mark names this line's price, and the
+    // next send compares the current value with what the marketplace may hold instead of keeping a value it may not hold.
+    // A field carrying the value confirmed before moves nothing (the same value twice). Returns the fields whose mark moved.
+    public static SentFields RecordSentSuperseded(ChannelOffer offer, PriceInventoryPushLine line, bool stockCurrent, bool priceCurrent, DateTimeOffset sentAt)
     {
         var sameCode = offer.LastSentCode is not null && string.Equals(offer.LastSentCode, line.Barcode, StringComparison.Ordinal);
         var quantityMoved = !stockCurrent && !line.QuantityOmitted && !line.StockHeld && !(sameCode && offer.LastSentQuantity == line.Quantity);
@@ -104,7 +107,17 @@ public static class PriceInventorySendPolicy
         RecordSent(offer, line, sentAt);
         if (quantityMoved) offer.LastStockProjectionVersion = null;
         if (priceMoved) offer.LastPriceHash = line.PriceHash;
+        return new(quantityMoved, priceMoved);
     }
+
+    // IND-001 (audit of 6 Dec 2026): a polled line whose superseded answer moved a mark back to "not sent" while the newer
+    // version had already been taken as sent (settled without a request, or a newer send confirmed first) leaves nothing
+    // queued to send the current value: before, it waited for the 15-minute catch-up scan. The poll then queues one
+    // single-variant dispatch in the same save, unless another send of the offer is still waiting for its answer (that
+    // poll decides again, and queues its own follow-up if its answer is stale too). The dispatch builds from the marks as they
+    // are when it runs, so it sends nothing when the value was taken meanwhile, and a send of the same values that is queued
+    // but not sent yet shares its price/stock dedup key, so the same values never go twice from these two.
+    public static bool NeedsCompensation(SentFields moved, bool otherSendInFlight) => moved.Any && !otherSendInFlight;
 
     // Whether a polled line's stock still is the offer's current one: the same stock projection and, when the line names
     // it, the same safety stock (a safety stock edit clears the stock mark; the answer of an older send must not set it
