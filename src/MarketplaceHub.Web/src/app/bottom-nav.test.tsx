@@ -113,7 +113,7 @@ describe('phone bottom navigation (CSS)', () => {
     expect(phone).toMatch(/\.rv-dock-top \{ position: absolute; bottom: calc\(100% \+ 8px\)/)
     expect(phone).toContain('height: 32px; padding: 0 14px')
     // The notification panel opens from the top edge, 75% of the screen at most, with no bottom anchor.
-    expect(phone).toContain(".rv-notification-history { top: calc(62px + env(safe-area-inset-top, 0px) + 8px); right: 12px; bottom: auto; left: 12px;")
+    expect(phone).toContain(".rv-notification-history { top: calc(62px + var(--m-bar-top, env(safe-area-inset-top, 0px)) + 8px); right: 12px; bottom: auto; left: 12px;")
     expect(phone).toContain("max-height: min(75dvh")
     expect(phone).toContain('translate: 0 -28px')
     expect(phone).toContain('.rv-taskbar-group [data-dock-other] { display: none; }')
