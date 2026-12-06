@@ -218,8 +218,9 @@ export function otherCurrenciesText(list: PayoutCurrency[] | null | undefined) {
 export const lineMoney = (value: number, currency: string | undefined) => formatMoney(value, currency ?? 'TRY')
 
 // How a Trendyol payout day's estimate is made: its records less the deductions billed only the evening before the payout.
-// Null when the group has none. Trendyol knows each parcel's desi and fee tier, so its figure can differ by a few lira a
-// package (a heavier parcel costs 106.76-128.64 TL instead of 98.34; a few packages pay a 5.99 TL platform fee).
+// Null when the group has none. A same-day ("Bugün Kargoda") package's 5.99 TL platform fee is its own entry; Trendyol
+// knows each parcel's desi, so its figure can differ by a few lira a package (a heavier parcel costs 106.76-128.64 TL
+// instead of 98.34).
 export function estimateNote(group: Pick<PayoutGroup, 'estimates' | 'linesAmount'>): string | null {
   if (!group.estimates?.length || group.linesAmount === null) return null
   const parts = group.estimates.map(item => {
@@ -231,5 +232,5 @@ export function estimateNote(group: Pick<PayoutGroup, 'estimates' | 'linesAmount
   })
   const total = group.estimates.reduce((sum, item) => sum + item.amount, 0)
   return `Kayıtların toplamı ${money(group.linesAmount)} ₺. Trendyol bu kesintileri ödemeden önceki akşam faturalar, Ödeme Özeti'nde ise şimdiden düşer; burada da tahminen düşüldü (${money(total)} ₺): ${parts.join('; ')}. `
-    + "Trendyol her paketin desisini ve hizmet bedeli kademesini bildiği için tutar paket başına birkaç lira farklı olabilir; iade kargosu kesilmezse ya da Trendyol'a henüz okunmamış bir iade düştüyse fark büyür. Faturalar kesilince tahminin yerini gerçek tutarlar alır."
+    + "Trendyol her paketin desisini bildiği için tutar paket başına birkaç lira farklı olabilir; iade kargosu kesilmezse ya da Trendyol'a henüz okunmamış bir iade düştüyse fark büyür. Faturalar kesilince tahminin yerini gerçek tutarlar alır."
 }
