@@ -1,11 +1,7 @@
 {
-  "src/app/notification-panel.css": {
-    "important": 5,
-    "rootBumps": 0
-  },
   "src/features/catalog/product-editor/product-editor-design-system.css": {
     "important": 1,
-    "rootBumps": 10
+    "rootBumps": 6
   },
   "src/features/catalog/products-responsive.css": {
     "important": 26,
@@ -89,10 +85,6 @@
   },
   "src/features/settings/settings-sade.css": {
     "important": 19,
-    "rootBumps": 0
-  },
-  "src/features/shipping/shipping-label.css": {
-    "important": 1,
     "rootBumps": 0
   },
   "src/shared/components/notice-toast.css": {
