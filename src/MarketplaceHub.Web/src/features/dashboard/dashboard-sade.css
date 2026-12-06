@@ -480,6 +480,11 @@ html body .app-shell.stitch-shell main :is(.rr.rr-dashboard, .rr-layer.rr-layer)
   :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard { transition: translate var(--rv-motion-fast) var(--rv-ease-out), background-color var(--rv-motion-fast) var(--rv-ease-standard), border-color var(--rv-motion-fast) var(--rv-ease-standard), box-shadow var(--rv-motion-fast) var(--rv-ease-standard); }
 }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opgrid > .rr-opcard:is(:hover, :focus-within, .rr-bd-open) { z-index: 3; }
+/* The card section is its own layer above the sections after it, always (not only while a breakdown is open). While it plays its
+   page-entry reveal (motion.css .rv-reveal: opacity/translate/scale) it is a stacking context, and the card's z-index 3 then only
+   ranks inside it: the Performans section after it, a later sibling, painted over the breakdown for the frames of the reveal and the
+   breakdown popped on top when the animation ended. A fixed z-index on the section does not depend on any state or timing. */
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-dsect { position: relative; z-index: 3; }
 
 /* Gelecek Hakediş (owner, 1 Dec 2026): the seventh card, two columns wide where the grid is four wide (one-row.css: every
    desktop), else a full row under the six; its note is the payout's day, then the marketplace's logo(s) and name, on the

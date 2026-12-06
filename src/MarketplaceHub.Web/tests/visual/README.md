@@ -62,6 +62,7 @@ node tests/visual/shots.mjs --out <folder> --prefix tablet --widths 769,820,1024
 npx vite build --logLevel warn && node tests/visual/phone-layers.mjs        # every route of routes.mjs at 402x874 and 375x812
 node tests/visual/phone-layers.mjs --only products,questions --positions low --json <file>
 node tests/visual/phone-layers.mjs --desktop 1280x800 --only products --json <file>   # the same openers with a mouse: rects to compare
+node tests/visual/tip-layer.mjs --widths 1262,1024,820   # Genel Bakış breakdown is the top layer over the next section at frame 0 of the entry reveal
 ```
 
 - Opens every opener of every route on a phone (touch taps): `[aria-haspopup]` and `[aria-expanded]` controls, the touch
