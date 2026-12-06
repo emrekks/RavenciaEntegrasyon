@@ -5,7 +5,14 @@
    This is the last word on phone spacing: it is linked for phones only (see main.tsx), and every rule starts at :root
    so it outranks the page sheets that load after it. */
 @media (max-width: 760px) {
-  :root { --m-gutter: 12px; --m-gap: 10px; --m-pad: 12px; --m-safe-top: env(safe-area-inset-top, 0px); --m-safe-bottom: env(safe-area-inset-bottom, 0px); }
+  :root { --m-gutter: 12px; --m-gap: 10px; --m-pad: 12px; --m-safe-top: env(safe-area-inset-top, 0px); --m-safe-bottom: env(safe-area-inset-bottom, 0px); --m-bar-top: var(--m-safe-top); }
+  /* --m-bar-top: where the top bar's content (and a full-screen layer's) starts. Home Screen app on an iPhone (owner, 4-6 Dec 2026, iPhone 16 Pro: the
+     bell's count and the top of the bar's buttons were blurred): iOS 26 and later draw their own fading blur over the top of a Home Screen web app that
+     runs under the status bar (index.html: black-translucent), about 105 pt down on a 62 pt status bar (1.7 x the top inset); no theme-color, colour or
+     element of the page switches it off while the page runs under the status bar (WebKit bug 329103, github.com/rexdotsh/ios-pwa-top-blur). There
+     the content starts half the top inset lower, 30 px at most (on a 62 px inset the buttons start at 105 px), so the band lies over the bar's own
+     surface only. Safari tabs (top inset 0) and Android keep --m-safe-top. To undo, delete this line. */
+  @media (display-mode: standalone) { @supports (-webkit-touch-callout: none) { :root { --m-bar-top: calc(var(--m-safe-top) + min(30px, var(--m-safe-top) / 2)); } } }
 
   /* Page frame: no bottom padding of its own - the room under the content is main's padding-bottom (--rv-bottom-nav-space: the bar, its gap to the edge, the safe area once, and 12 px). */
   :root .app-shell.stitch-shell main section.content { padding: 12px var(--m-gutter) 0 !important; row-gap: var(--m-gap) !important; }
@@ -111,10 +118,10 @@
   /* Phones with rounded screen corners, a camera cut-out and a home bar (iPhone): nothing sits under them. The top
      bar grows by the top inset, bottom sheets and bottom bars keep their content above the home bar, and windows stay
      clear of both (the page is laid out edge to edge, see viewport-fit in index.html). */
-  :root .app-shell.stitch-shell .rv-topbar { padding-top: var(--m-safe-top) !important; min-height: calc(62px + var(--m-safe-top)) !important; }
+  :root .app-shell.stitch-shell .rv-topbar { padding-top: var(--m-bar-top) !important; min-height: calc(62px + var(--m-bar-top)) !important; }
   :root body .rr-anchor:not(.rr-dropdown) > :is(.rr-menu, .rr-pop):not(.rr-static) { padding-bottom: calc(10px + var(--m-safe-bottom)) !important; }
   :root body .rr-fopen .rr-fbtns { padding-bottom: calc(12px + var(--m-safe-bottom)) !important; }
-  :root body .rv-drawer { padding-top: var(--m-safe-top) !important; padding-bottom: var(--m-safe-bottom) !important; }
+  :root body .rv-drawer { padding-top: var(--m-bar-top) !important; padding-bottom: var(--m-safe-bottom) !important; }
 }
 
 /* Phones: a centred window never runs past the visible screen (100dvh, which leaves out Safari's own bars, where 100vh

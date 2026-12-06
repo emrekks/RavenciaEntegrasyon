@@ -34,7 +34,7 @@ describe('the phone layers move with the shared motion tokens (kit "A · iOS Yay
     expect(dock).toContain('min-height: 100svh;')
     expect(read('../styles/responsive.css')).toContain('html body .rv-topbar { transition: transform var(--rv-motion-bar) var(--rv-ease-bar);')
     expect(read('../styles/design-system.css')).toContain('transition: transform var(--rv-motion-bar) var(--rv-ease-bar); will-change: transform; }')
-    expect(read('../features/catalog/product-editor/product-editor-design-system.css')).toContain('.variant-table-head { top: calc(61px + var(--m-safe-top, 0px)); }')
+    expect(read('../features/catalog/product-editor/product-editor-design-system.css')).toContain('.variant-table-head { top: calc(61px + var(--m-bar-top, var(--m-safe-top, 0px))); }')
     expect(read('../features/catalog/products-responsive.css')).not.toContain('--rv-topbar-offset')
     expect(read('../styles/responsive.css')).toContain('html body .app-shell.stitch-shell .rv-topbar { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }')
   })
@@ -94,12 +94,18 @@ describe('the status bar area stays unpainted', () => {
     expect(html).toContain('viewport-fit=cover')
     expect(html).not.toMatch(/<meta name="theme-color"/)
     expect(dock).not.toContain('--rv-top-gap')
-    expect(dock).toContain('.rv-fullmenu { position: fixed; inset: 0; z-index: 86; display: flex; flex-direction: column; box-sizing: border-box; padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 0;')
+    expect(dock).toContain('.rv-fullmenu { position: fixed; inset: 0; z-index: 86; display: flex; flex-direction: column; box-sizing: border-box; padding: calc(var(--m-bar-top, env(safe-area-inset-top, 0px)) + 8px) 0 0;')
   })
   it('keeps the top bar at the very top edge, its padding the safe area (one piece with the clock area), and slides it away whole', () => {
     expect(dock).toContain('.rv-topbar { top: 0; margin-top: 0; }')
     expect(dock).toContain('.rv-topbar.is-hidden { transform: translateY(calc(-100% - 1px)); }')
-    expect(read('../styles/phone-spacing.css')).toContain('.rv-topbar { padding-top: var(--m-safe-top) !important; min-height: calc(62px + var(--m-safe-top)) !important; }')
+    expect(read('../styles/phone-spacing.css')).toContain('.rv-topbar { padding-top: var(--m-bar-top) !important; min-height: calc(62px + var(--m-bar-top)) !important; }')
+  })
+
+  it('starts the bar below iOS\'s own top blur in an iPhone Home Screen app only (half the top inset, 30 px at most)', () => {
+    const spacing = read('../styles/phone-spacing.css')
+    expect(spacing).toContain('--m-bar-top: var(--m-safe-top); }')
+    expect(spacing).toContain('@media (display-mode: standalone) { @supports (-webkit-touch-callout: none) { :root { --m-bar-top: calc(var(--m-safe-top) + min(30px, var(--m-safe-top) / 2)); } } }')
   })
 
 })
