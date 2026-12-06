@@ -16,6 +16,7 @@ import './product-transfer.css'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { PanelPriceFillPanel } from './PanelPriceFillPanel'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { READONLY_EXPORT_NOTE, useIsReadOnlyRole } from '../../elevated-role'
 
 export type ProductTransferSummary = { variantCount: number; missingCostCount: number; missingDesiCount: number }
 export type ProductTransferField = 'TITLE' | 'DESCRIPTION' | 'BRAND' | 'BARCODE' | 'MODEL_CODE' | 'PANEL_PRICES' | 'VAT' | 'COST' | 'DESI' | 'STOCK' | 'PRICES'
@@ -127,6 +128,8 @@ const formatText = (value: string | null) => value ?? '—'
 
 export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient()
+  // READONLY may not download the workbook (it carries cost prices, SEC-009): the button stays, disabled, with the reason.
+  const readOnly = useIsReadOnlyRole()
   const summary = useQuery({ queryKey: productTransferSummaryKey, queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsTransferSummary'>>('/products/transfer/summary', { signal }) })
   const [filter, setFilter] = useState<ProductTransferExportFilter>('all')
   const [fields, setFields] = useState<ProductTransferField[]>(defaultFields)
@@ -225,8 +228,11 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
                   { value: 'desi', label: `Desisi Eksik Olanlar${summary.data ? ` (${count(missingDesi)})` : ''}` }
                 ]} />
               </div>
-              <a className="rr-btn" href={productTransferExportHref(filter)} download><RrIcon name="export" />Excel'e Aktar</a>
+              {readOnly
+                ? <button type="button" className="rr-btn" disabled title={READONLY_EXPORT_NOTE}><RrIcon name="export" />Excel'e Aktar</button>
+                : <a className="rr-btn" href={productTransferExportHref(filter)} download><RrIcon name="export" />Excel'e Aktar</a>}
             </div>
+            {readOnly && <p className="pci-note" role="note">{READONLY_EXPORT_NOTE}</p>}
           </div>
         </li>
         <li className="pci-step">
