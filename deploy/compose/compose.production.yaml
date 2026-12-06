@@ -20,8 +20,10 @@ services:
       Marketplace__PublicBaseUrl: ${MARKETPLACEHUB_SITE_ADDRESS:?set production https address}
       Hepsiburada__AuthenticationMode: BASIC
       Hepsiburada__ProductionCatalogBaseAddress: ${HEPSIBURADA_PRODUCTION_CATALOG_BASE_ADDRESS:-https://mpop.hepsiburada.com/product/}
-      FeatureFlags__ExternalWrites: "${MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED:-true}"
-      FeatureFlags__InvoiceMarketplaceDeliveryWrites: "${MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED:-true}"
+      # Marketplace writes (audit OPS-012): off unless set. The deploy scripts always pass both (production.env's value,
+      # lib.sh read_write_switch); a hand-run Compose on a new or restored host without them starts with writes off.
+      FeatureFlags__ExternalWrites: "${MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED:-false}"
+      FeatureFlags__InvoiceMarketplaceDeliveryWrites: "${MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED:-false}"
       Marketplace__PersistOrderSnapshots: "true"
       # Invoice link sent to the marketplaces (MarketplaceInvoiceLinkPolicy, owner decision 17 Nov 2026): Provider =
       # E-Faturam's permanent document URL (n11, Pazarama and PTT AVM keep the panel link), Panel = the panel's public link on

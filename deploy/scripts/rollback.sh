@@ -76,9 +76,9 @@ if ! image_exists "$app_image" || ! image_exists "$edge_image"; then
   "${sudo_cmd[@]}" docker build --pull=false -t "$edge_image" -f "$build_root/deploy/caddy/Dockerfile.production" "$build_root"
 fi
 
-external_writes_enabled="$(read_env_or MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED true)"
+external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled"
-invoice_marketplace_delivery_writes_enabled="$(read_env_or MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED true)"
+invoice_marketplace_delivery_writes_enabled="$(read_write_switch MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED "$invoice_marketplace_delivery_writes_enabled"
 
 # The current compose files are used on purpose: secrets, networks and volumes

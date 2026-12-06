@@ -35,11 +35,15 @@ require_secret_files() {
 # before. Callers put "${migrate_connection_env[@]}" after `env` in their Compose command.
 # API and Worker on the app role without the owner's file would run migrations as a role that may not change the
 # schema: refused here, before anything is built or stopped.
+# Read by the scripts that source this file:
+# shellcheck disable=SC2034
 migrate_connection_env=()
 resolve_migrate_connection() {
   local file="$repository_root/deploy/secrets/migrate_db_connection.txt" app="$repository_root/deploy/secrets/app_db_connection.txt"
+  # shellcheck disable=SC2034
   migrate_connection_env=()
   if [[ -s "$file" ]] || "${sudo_cmd[@]}" test -s "$file" 2>/dev/null; then
+    # shellcheck disable=SC2034
     migrate_connection_env=("MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE=$file")
     return 0
   fi
@@ -102,6 +106,21 @@ warn_when_alerts_unconfigured() {
     fi
   done
   echo "::warning::No alert channel is configured: create deploy/secrets/alert_smtp.txt or alert_webhook_url.txt (docs/CI-CD-DEPLOY.md). Health, backup and rollback alerts are only written to the journal until then." >&2
+}
+
+# The marketplace write switches (MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED, MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_
+# WRITES_ENABLED; audit OPS-012). Compose's production default is false, so a new or restored host whose production.env
+# lacks them starts with writes off. The deploy scripts always pass a value: production.env's own, or, when the key is
+# missing, the default true they have always used, so a deploy never changes what live does; that case warns
+# ("::warning::" shows on the Actions run) until the owner writes the key into production.env.
+read_write_switch() {
+  local key="$1" value
+  value="$(read_env_or "$key" __unset__)"
+  if [[ "$value" == __unset__ ]]; then
+    echo "::warning::deploy/secrets/production.env does not set $key; the old default true is used. Write $key=true (or false) into it (docs/CI-CD-DEPLOY.md, audit OPS-012)." >&2
+    value=true
+  fi
+  printf '%s\n' "$value"
 }
 
 require_boolean() {

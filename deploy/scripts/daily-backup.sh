@@ -30,7 +30,7 @@ for ((waited = 0; ; waited += 10)); do
   sleep 10
 done
 
-external_writes_enabled="$(read_env_or MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED true)"
+external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"
 require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled"
 
 # migrate_connection_env is set by require_secret_files (lib.sh).

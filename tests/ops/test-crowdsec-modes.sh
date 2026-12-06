@@ -30,7 +30,7 @@ case "$1" in
       *"bouncers list -o json"*) echo '[{"name":"bouncer"}]' ;;
     esac
     ;;
-  *) cat >/dev/null 2>&1 <&- || true ;;
+  *) : ;;
 esac
 EOF
 printf '#!/usr/bin/env bash\nexit 0\n' > "$work/bin/curl"

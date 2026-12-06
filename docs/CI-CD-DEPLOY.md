@@ -67,6 +67,15 @@ süren bir deploy yarıda kesilebilir.
 - `fast-deploy.sh` (CI yolu, sunucuda yerel imaj derler) ve `deploy.sh` (ilk kurulum / registry digest)
   ortak fonksiyonları `deploy/scripts/lib.sh`'tan alır: gizli dosya kontrolü, `production.env` okuma,
   doğrulanmış yedek, readiness/worker/frontend doğrulaması, sürüm kaydı.
+- Pazaryeri yazma anahtarları (denetim OPS-012, 6 Aralık 2026): `compose.production.yaml`'da
+  `MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED` ve `MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED` verilmezse
+  **kapalı** (`false`); yeni bir sunucunun `production.env`'i (`initialize-deployment.sh`) ikisini `false` yazar. Deploy
+  betikleri (`fast-deploy.sh`, `rollback.sh`, `deploy.sh`) ikisini her zaman Compose'a geçer: `production.env`'deki
+  değeri, anahtar yoksa eskisi gibi `true` (`lib.sh` `read_write_switch`) ve Actions çalışmasında `::warning::`.
+  Canlıda uyarı görünüyorsa sahibin adımı: iki satırı `production.env`'e açıkça yazmak
+  (`MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=true`, `MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=true`).
+- Migrate'in bağlantısı: `deploy/secrets/migrate_db_connection.txt` varsa onu (rol `marketplacehub_owner`), yoksa
+  `app_db_connection.txt`'yi kullanır (`lib.sh` `resolve_migrate_connection`; RUNBOOK-GERI-ALMA bölüm 7).
 - Deploy öncesi yedek **her zaman taze** alınır (`BACKUP_FORCE=true`); günün daha önceki seti yeniden
   kullanılmaz.
 - `fast-deploy.sh` yeni sürümün ve **bir önceki** sürümün `marketplacehub-{app,edge}:manual-<rev>`
@@ -118,7 +127,10 @@ bu kural ona engel olmaz).
 | `DEPLOY_USER` | `deploy` (3 Kasım 2026'dan beri; ayrı, kısıtlı kullanıcı, bkz. Güvenlik modeli) |
 | `DEPLOY_SSH_KEY` | Deploy özel anahtarı (ed25519, tüm içerik) |
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
-| `ALERT_WEBHOOK_URL` | *(isteğe bağlı)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim |
+| `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
+
+Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) 20 ve 40 sn arayla en
+çok 3 kez dener; oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy sürüyor olabilir).
 
 ## Güvenlik modeli
 

@@ -772,7 +772,7 @@ jobs:
           ALERT_TEXT: "[Ravencia CI] Validate failed on main (${{ github.sha }}): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: |
           set -Eeuo pipefail
-          [[ -n "$ALERT_WEBHOOK_URL" ]] || { echo "ALERT_WEBHOOK_URL is not configured; no notification sent."; exit 0; }
+          [[ -n "$ALERT_WEBHOOK_URL" ]] || { echo "::warning::ALERT_WEBHOOK_URL is not configured; no failure notification was sent."; exit 0; }
           if [[ "$ALERT_WEBHOOK_URL" == https://api.telegram.org/* ]]; then
             chat_id="$(sed -nE 's/.*[?&]chat_id=([^&]+).*/\1/p' <<<"$ALERT_WEBHOOK_URL")"
             curl --silent --show-error --fail --max-time 15 --output /dev/null \
