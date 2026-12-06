@@ -115,10 +115,18 @@
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-ltbl td:first-child { overflow-wrap: anywhere; }
 }
 /* ---------- live additions ---------- */
-/* the order detail's own backdrop (the window dims the page like every other window; a press on it closes the sheet) */
+/* the order detail opens full screen above 760px (tablet and desktop, unchanged); on phones it is the shared bottom sheet (phone-spacing.css) over its own backdrop. */
+@media (min-width: 761px) {
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet.rr-sheet-full { position: fixed; inset: 0; z-index: 1; width: 100%; height: 100%; border: 0; border-radius: 0; }
+/* the head starts under the status bar area (a Home Screen app runs under it) */
+:is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet.rr-sheet-full > .rr-sheet-h { box-sizing: content-box; padding-top: env(safe-area-inset-top, 0px); }
+}
+@media (max-width: 760px) {
+/* the window dims the page like every other window; a press on it closes the sheet */
 :is(main .rr.rr-orders, .rr-layer.rr-layer).rr-sheet-layer { position: fixed; inset: 0; z-index: 100; background: var(--rv-color-backdrop); -webkit-backdrop-filter: blur(var(--rv-motion-backdrop-blur)); backdrop-filter: blur(var(--rv-motion-backdrop-blur)); cursor: pointer; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer).rr-sheet-layer > .rr-sheet { cursor: auto; }
-/* the order detail opens as the shared phone bottom sheet (phone-spacing.css); its body keeps its scroll to itself (the page behind is not pinned for this sheet, shared/overlay-scroll-lock.ts). */
+}
+/* the body keeps its scroll to itself (the page behind is not pinned for this sheet, shared/overlay-scroll-lock.ts). */
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet.rr-sheet-full > .rr-sheet-b { overscroll-behavior: contain; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-f { position: relative; }
 :is(main .rr.rr-orders, .rr-layer.rr-layer) .rr-sheet-menu.rr-sheet-menu { position: absolute; top: auto; left: 12px; right: 12px; bottom: calc(100% + 6px); max-height: 60vh; overflow-y: auto; }

@@ -243,9 +243,35 @@ async function runSynthetic() {
     await context.close()
   }
 }
+// Above 760 px the phone sheet rules must not leak: the order detail stays the full-screen sheet recorded on main (a box as big as the
+// window at 0/0, square corners, no dimmed layer behind it). Its opener is hidden there, so it is pressed through the DOM.
+async function checkDesktopOrderDetail() {
+  for (const [width, height] of [[800, 900], [1024, 800], [1262, 897]]) {
+    const { context, page } = await newPage(width, height)
+    try {
+      await load(page, '/orders')
+      await page.locator('text=Detayları Aç').first().evaluate(element => element.click())
+      await page.waitForTimeout(500)
+      const box = await page.evaluate(() => {
+        const sheet = document.querySelector('.rr-sheet.rr-sheet-full')
+        if (!sheet) return null
+        const r = sheet.getBoundingClientRect(); const cs = getComputedStyle(sheet); const layer = getComputedStyle(sheet.parentElement)
+        return { rect: [r.left, r.top, r.width, r.height].map(Math.round), radius: cs.borderTopLeftRadius, layerBackground: layer.backgroundColor, layerPosition: layer.position }
+      })
+      const label = `order detail@${width}`
+      if (!box) failures.push(`${label}: did not open`)
+      else {
+        if (box.rect.join() !== [0, 0, width, height].join()) failures.push(`${label}: sheet box ${box.rect.join('/')} (want 0/0/${width}/${height})`)
+        if (parseFloat(box.radius) !== 0) failures.push(`${label}: sheet radius ${box.radius} (want 0)`)
+        if (box.layerPosition === 'fixed' || !/rgba?\(0, 0, 0, 0\)|transparent/.test(box.layerBackground)) failures.push(`${label}: phone backdrop leaks (${box.layerPosition}, ${box.layerBackground})`)
+      }
+    } catch (error) { failures.push(`order detail@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
+    await context.close()
+  }
+}
 try {
   await Promise.all(Array.from({ length: workers }, worker))
-  if (flag('synthetic') || !only) await runSynthetic()
+  if (flag('synthetic') || !only) { await runSynthetic(); await checkDesktopOrderDetail() }
 } finally { await browser.close(); await server.close() }
 if (option('json')) writeFileSync(option('json'), JSON.stringify(records, null, 1))
 const kinds = new Map()
