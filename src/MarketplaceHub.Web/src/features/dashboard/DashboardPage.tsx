@@ -128,7 +128,7 @@ function RevenueChart({ points, previous, currency, value = point => point.amoun
       {previous.length === 1 && points.length === 1 && <circle className="rr-hp rr-hp-prev" cx={x(0)} cy={y(value(previous[0]))} r="3.5" />}
       {hover && point && <><line className="rr-hl" x1={x(hover.index)} x2={x(hover.index)} y1={T} y2={H - B} /><circle className="rr-hp" cx={x(hover.index)} cy={y(value(point))} r="4.5" /></>}
     </svg>
-    {hover && point && <div ref={tipRef} className="rr-ctip" style={{ visibility: 'hidden' }}><b>{point.label ? `${dayLong(point.day.slice(0, 10))} · ${point.label}–${point.label.slice(0, 2)}:59` : dayLong(point.day)}</b><table><thead><tr><th /><th>{hourly ? 'Bu Saat' : 'Seçilen Gün'}</th><th>{hourly ? 'Önceki Gün Aynı Saat' : 'Önceki Gün'}</th></tr></thead><tbody>
+    {hover && point && <div ref={tipRef} className="rr-ctip" style={{ visibility: 'hidden' }}><b>{point.label ? `${dayLong(point.day.slice(0, 10))} · ${point.label}–${point.label.slice(0, 2)}:59` : dayLong(point.day)}</b><table><thead><tr><th scope="col" /><th scope="col">{hourly ? 'Bu Saat' : 'Seçilen Gün'}</th><th scope="col">{hourly ? 'Önceki Gün Aynı Saat' : 'Önceki Gün'}</th></tr></thead><tbody>
       <tr><td>Sipariş</td><td className="rr-num">{count(point.orderCount)}</td><td className="rr-num">{before ? count(before.orderCount) : '—'}</td></tr>
       <tr><td>Ürün (Adet)</td><td className="rr-num">{count(point.productQuantity)}</td><td className="rr-num">{before ? count(before.productQuantity) : '—'}</td></tr>
       <tr><td>Kargo (Paket)</td><td className="rr-num">{count(point.packageCount)}</td><td className="rr-num">{before ? count(before.packageCount) : '—'}</td></tr>

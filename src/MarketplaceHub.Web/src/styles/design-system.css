@@ -228,7 +228,8 @@
   p { color: var(--rv-color-muted); line-height: 1.55; }
   a { color: var(--rv-color-primary); }
   code { font-family: var(--rv-font-mono); }
-  :where(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid color-mix(in srgb, var(--rv-color-primary) 48%, transparent); outline-offset: 2px; }
+  /* Keyboard focus: the primary colour at full strength (4.3:1 on the dark page, 5:1+ on the light one; the old 48 % mix was 1.9:1, below the 3:1 of WCAG 1.4.11). */
+  :where(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
   :where(input, select, textarea):focus, :where(input, select, textarea):focus-visible { outline: 0; outline-offset: 0; }
 }
 

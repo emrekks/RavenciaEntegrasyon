@@ -32,6 +32,7 @@ main .rr.rr-dashboard > * { min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:hover,
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:focus-visible { background: var(--rv-hover, var(--rr-hover)); border-color: var(--rr-line-strong); }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard > .rr-ico:last-child { color: var(--rr-subtle); }
+:is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-opcard:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-t { display: grid; gap: 2px; min-width: 0; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-t strong { font-size: 24px; font-weight: 600; line-height: 1.2; }
 :is(main .rr.rr-dashboard, .rr-layer.rr-layer) .rr-op-t small { color: var(--rr-muted); font-size: 13px; }

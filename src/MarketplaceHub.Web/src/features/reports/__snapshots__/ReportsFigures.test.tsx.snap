@@ -2842,31 +2842,31 @@ exports[`Raporlar figures > renders every figure of /reports?view=geo as before 
 <table class="reports-table">
 <thead>
 <tr>
-<th aria-label="Ayrıntı" class="reports-expand-col">
+<th scope="col" aria-label="Ayrıntı" class="reports-expand-col">
 </th>
-<th>
+<th scope="col">
 <button type="button">İl</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Sipariş</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Satılan Adet<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Adedi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Oranı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Talebi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Tutarı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Net Ciro</button>
 </th>
 </tr>
@@ -3954,20 +3954,20 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=cargo 
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Kargo Firması</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Paket<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Pay</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Kargo Teslim Alma</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Teslimat</button>
 </th>
 </tr>
@@ -4998,29 +4998,29 @@ exports[`Raporlar figures > renders every figure of /reports?view=ops&sub=return
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">İl</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Sipariş</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satılan Adet</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">İade Adedi<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Oranı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Talebi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Tutarı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Net Ciro</button>
 </th>
 </tr>
@@ -7477,56 +7477,56 @@ exports[`Raporlar figures > renders every figure of /reports?view=products as be
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Ürün</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Model Kodu</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Stok Kodu</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Renk</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Beden</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Marka</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Satılan Adet<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Adedi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Oranı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Net Adet</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Tutarı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Net Ciro</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Ort. Satış Fiyatı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini Komisyon</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Komisyon Oranı</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Önceki Döneme Göre</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Güncel Stok</button>
 </th>
 </tr>
@@ -8597,38 +8597,38 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Marka</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Sipariş</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Satılan Adet<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Adedi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Oranı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Talebi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Tutarı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Net Ciro</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini Komisyon</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Komisyon Kapsamı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini Hakediş</button>
 </th>
 </tr>
@@ -8676,38 +8676,38 @@ exports[`Raporlar figures > renders every figure of /reports?view=products&sub=b
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Kategori</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Sipariş</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Satılan Adet<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Adedi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Oranı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Talebi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Tutarı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Net Ciro</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini Komisyon</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Komisyon Kapsamı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini Hakediş</button>
 </th>
 </tr>
@@ -9562,22 +9562,22 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Kalem</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Siparişlere Ait</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Siparişe Bağlı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Siparişsiz</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Kayıt</button>
 </th>
 </tr>
@@ -9640,43 +9640,43 @@ exports[`Raporlar figures > renders every figure of /reports?view=profit as befo
 <table class="reports-table">
 <thead>
 <tr>
-<th aria-label="Ayrıntı" class="reports-expand-col">
+<th scope="col" aria-label="Ayrıntı" class="reports-expand-col">
 </th>
-<th>
+<th scope="col">
 <button type="button">Platform</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Sipariş</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Satılan Adet<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Adedi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Oranı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">İade Talebi</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Tutarı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Net Ciro</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Ciro Payı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini Komisyon</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Komisyon Kapsamı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Tahmini Hakediş</button>
 </th>
 </tr>
@@ -10421,20 +10421,20 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Ürün</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Elde Kalan Satış<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Günlük Ortalama (30 gün)</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Mevcut Stok</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Kalan Gün</button>
 </th>
 </tr>
@@ -10539,32 +10539,32 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Kategori</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Ürün</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Varyant</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Adet</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Sermaye<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Değeri</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Marj</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Dönem Satışı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Stok Gün</button>
 </th>
 </tr>
@@ -10750,26 +10750,26 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Mağaza</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Teklif</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Aktif Teklif</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Listelenen Adet<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Listelenmeyen Adet</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Değeri</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Ort. Fiyat</button>
 </th>
 </tr>
@@ -10830,28 +10830,28 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Fiyat Bandı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Varyant</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Adet</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Sermaye</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Değeri</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Marj</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Dönem Satışı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Stok Gün</button>
 </th>
 </tr>
@@ -10918,29 +10918,29 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Ürün</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Kategori</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Adet</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Sermaye<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Değeri</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Dönem Satışı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Son 90 Gün</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Stok Gün</button>
 </th>
 </tr>
@@ -11005,29 +11005,29 @@ exports[`Raporlar figures > renders every figure of /reports?view=stock as befor
 <table class="reports-table">
 <thead>
 <tr>
-<th>
+<th scope="col">
 <button type="button">Ürün</button>
 </th>
-<th>
+<th scope="col">
 <button type="button">Kategori</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Adet</button>
 </th>
-<th class="is-num" aria-sort="descending">
+<th scope="col" class="is-num" aria-sort="descending">
 <button type="button">Sermaye<span aria-hidden="true">↓</span>
 </button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Satış Değeri</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Dönem Satışı</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Son 90 Gün</button>
 </th>
-<th class="is-num">
+<th scope="col" class="is-num">
 <button type="button">Stok Gün</button>
 </th>
 </tr>

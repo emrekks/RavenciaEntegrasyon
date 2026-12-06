@@ -64,7 +64,7 @@ export function UnreadableOrdersPage() {
       ? <EmptyState title="Okunamayan Sipariş Yok" icon="check">Pazaryerlerinden gelen bütün siparişler panele alındı.</EmptyState>
       : <table className="rr-tbl rr-unreadable-tbl">
         <colgroup><col className="rr-uq-store" /><col /><col className="rr-uq-state" /><col className="rr-uq-time" /><col className="rr-uq-tries" /><col className="rr-uq-acts" /></colgroup>
-        <thead><tr><th>Mağaza</th><th>Sipariş No ve Neden</th><th>Durum</th><th>Görülme</th><th>Deneme</th><th aria-label="İşlemler" /></tr></thead>
+        <thead><tr><th scope="col">Mağaza</th><th scope="col">Sipariş No ve Neden</th><th scope="col">Durum</th><th scope="col">Görülme</th><th scope="col">Deneme</th><th scope="col" aria-label="İşlemler" /></tr></thead>
         <tbody>{items.map(item => <tr key={item.id}>
           <td data-l="Mağaza"><span className="rr-unreadable-store"><RrLogo code={item.platformCode} /><span>{item.storeName ?? item.platformCode}</span></span></td>
           <td data-l="Sipariş No"><b className="rr-num">{item.externalOrderId}</b><small className="rr-unreadable-reason" title={item.reasonCode}>{item.reason}</small></td>
