@@ -259,10 +259,15 @@
 @media (max-width: 760px) {
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-panel { background: none; border: 0; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-panel-h { padding: 0 0 10px; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-tblwrap { overflow: visible; border: 0; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-tblwrap { overflow: visible; border: 0; container: rr-plist / inline-size; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl thead { display: none; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-pager { padding: 12px 0; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl tbody tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "p p p" "pr st v" "pl pl s" "a a a"; gap: 8px 0; margin: 0 0 10px; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 14px; }
+/* a card too narrow for six logos and the status chip on one line (under 300 px) puts the status on its own line */
+@container rr-plist (max-width: 299px) {
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl tbody tr { grid-template-areas: "p p p" "pr st v" "pl pl pl" "s s s" "a a a"; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl tbody tr > td[data-l="Durum"] { justify-self: start; }
+}
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl tbody tr.rr-sel { border-color: color-mix(in srgb, var(--rr-primary) 70%, transparent); background: color-mix(in srgb, var(--rr-primary-soft) 45%, var(--rr-surface)); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl tbody tr > td { min-width: 0; padding: 0 !important; border: 0 !important; background: none !important; text-align: left; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl.rr-ptbl tbody tr > td::before { display: none !important; }

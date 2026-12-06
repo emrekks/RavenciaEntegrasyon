@@ -15,7 +15,7 @@
   /* The list is the phone's product card, two to a row (the stacked label/value card was 392px tall per product). */
   html body .app-shell.stitch-shell main .rr.rr-products > .rr-panel { padding-inline: 0; background: none; border: 0; box-shadow: none; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-panel-h { padding: 0 0 10px; }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-tblwrap { overflow: visible; border: 0; }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-tblwrap { overflow: visible; border: 0; container: rr-plist / inline-size; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl { display: block; width: 100%; min-width: 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > thead { display: none; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
@@ -23,6 +23,11 @@
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr {
     position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "p p p" "pr st v" "pl pl s" "a a a";
     gap: 8px 0; margin: 0; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 14px;
+  }
+  /* two cards to a row: a card under 300 px (the container is under 612 px) puts the status chip on its own line */
+  @container rr-plist (max-width: 611px) {
+    html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr { grid-template-areas: "p p p" "pr st v" "pl pl pl" "s s s" "a a a"; }
+    html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td[data-l="Durum"] { justify-self: start; }
   }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr:has(> td[colspan]) { display: block; grid-column: 1 / -1; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr.rr-sel { border-color: color-mix(in srgb, var(--rr-primary) 70%, transparent); background: color-mix(in srgb, var(--rr-primary-soft) 45%, var(--rr-surface)); }
