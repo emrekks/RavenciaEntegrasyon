@@ -95,6 +95,8 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // Shipping labels and documents, import error files.
             "shipments" when last == "content" => OperationalRoles,
             "imports" when last == "errors.csv" => OperationalRoles,
+            // The catalogue workbook carries every variant's cost price: not for READONLY (SEC-009).
+            "products" when segments.Length == 5 && segments[3].Equals("transfer", StringComparison.OrdinalIgnoreCase) && last == "export.xlsx" => WorkingRoles,
             // Reads answered by a live marketplace call (IsLiveMarketplaceRead; each also refuses another site's request,
             // FetchMetadata.RequireSameOriginFetch).
             _ when IsLiveMarketplaceRead(area, last) => WorkingRoles,
@@ -219,6 +221,10 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
     // The roles that may open invoice documents (the panel's /content routes). A bearer invoice link opens the same
     // document without a session, so it is shown only to them (InvoiceLinkVisibility, YENİ-02).
     internal static bool CanOpenInvoiceDocuments(string? role) => Normalize(role) is { Length: > 0 } normalized && InvoiceRoles.Contains(normalized);
+
+    // The roles that see the buyers' personal data (name, address, phone, e-mail, tax or identity number) in the answers:
+    // every role that works with orders. READONLY gets them masked (PersonalDataVisibility, SEC-009).
+    internal static bool CanSeePersonalData(string? role) => Normalize(role) is { Length: > 0 } normalized && WorkingRoles.Contains(normalized);
 
     private static string Normalize(string? role) => role?.Replace("_", string.Empty, StringComparison.Ordinal).ToUpperInvariant() switch
     {
