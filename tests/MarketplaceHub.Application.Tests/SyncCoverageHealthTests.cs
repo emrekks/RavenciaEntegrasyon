@@ -139,15 +139,20 @@ public sealed class SyncCoverageHealthTests
     }
 
     [Fact]
-    public void The_reference_lists_are_judged_by_the_oldest_list_the_daily_read_keeps()
+    public void Each_reference_list_is_judged_by_its_own_interval_and_the_first_to_go_stale_counts()
     {
-        var fetched = new Dictionary<string, DateTimeOffset> { ["CATEGORIES"] = Now.AddHours(-3), ["BRANDS"] = Now.AddDays(-3), ["ATTRIBUTES"] = Now.AddDays(-30) };
-        // Trendyol keeps categories and brands: the stale brand list counts; other lists do not.
-        var coverage = MarketplaceConnectionService.Coverage("REFERENCE_DATA", "TRENDYOL", null, [], new(null, fetched), Daily);
-        Assert.Equal(new MarketplaceSyncCoverage(Now.AddDays(-3), Daily), coverage);
-        Assert.Equal(MarketplaceSyncHealth.Delayed, Classify(Now.AddHours(-3), Daily, coverage));
+        static MarketplaceSyncCoverage? Reference(string platform, TimeSpan categories, TimeSpan brands) =>
+            MarketplaceConnectionService.Coverage("REFERENCE_DATA", platform, null, [],
+                new(null, new Dictionary<string, DateTimeOffset> { ["CATEGORIES"] = Now - categories, ["BRANDS"] = Now - brands, ["ATTRIBUTES"] = Now.AddDays(-30) }), Daily, 86_400);
+        // The brand list is read weekly: three days old, or a week less an hour, is not late (live 6 Dec 2026: it showed late).
+        Assert.Equal(MarketplaceSyncHealth.Healthy, Classify(Now.AddHours(-3), Daily, Reference("TRENDYOL", TimeSpan.FromHours(3), TimeSpan.FromDays(3))));
+        Assert.Equal(MarketplaceSyncHealth.Healthy, Classify(Now.AddHours(-3), Daily, Reference("PAZARAMA", TimeSpan.FromHours(3), TimeSpan.FromDays(7) - TimeSpan.FromHours(1))));
+        // Past two of its weeks and the allowance it is late.
+        Assert.Equal(MarketplaceSyncHealth.Delayed, Classify(Now.AddHours(-3), Daily, Reference("TRENDYOL", TimeSpan.FromHours(3), TimeSpan.FromDays(14) + TimeSpan.FromMinutes(10))));
+        // The category tree stays daily: three days old is late, also next to a fresh brand list.
+        Assert.Equal(MarketplaceSyncHealth.Delayed, Classify(Now.AddHours(-3), Daily, Reference("TRENDYOL", TimeSpan.FromDays(3), TimeSpan.FromHours(1))));
         // Hepsiburada keeps the category tree alone.
-        Assert.Equal(new MarketplaceSyncCoverage(Now.AddHours(-3), Daily), MarketplaceConnectionService.Coverage("REFERENCE_DATA", "HEPSIBURADA", null, [], new(null, fetched), Daily));
+        Assert.Equal(new MarketplaceSyncCoverage(Now.AddHours(-3), Daily), Reference("HEPSIBURADA", TimeSpan.FromHours(3), TimeSpan.FromDays(30)));
         // No list read yet: unknown.
         Assert.Null(MarketplaceConnectionService.Coverage("REFERENCE_DATA", "TRENDYOL", null, [], NoInputs, Daily));
         // Flows without a marker are left to their jobs.
