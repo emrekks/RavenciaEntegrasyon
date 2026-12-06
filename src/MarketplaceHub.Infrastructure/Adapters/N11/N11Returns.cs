@@ -138,11 +138,20 @@ public static class N11ReturnMapper
             if (claim is null) issues.Add(new(MarketplaceHub.Application.ReturnQuarantinePolicy.ClaimWithoutOrder, N11HttpClient.Child(element, "claimReturnId") ?? "unknown", "N11 iadesi atlandı: iade veya sipariş numarası yok."));
             else claims.Add(claim);
         }
-        var paging = response.Elements().FirstOrDefault(x => x.Name.LocalName == "pagingData");
-        var pageCount = int.TryParse(N11HttpClient.Child(paging, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 0;
-        var hasMore = claims.Count > 0 && pageNumber + 1 < pageCount;
+        // The docs show pagingData at the top of the answer and, in their second sample, inside claimReturnList: it is read
+        // wherever it is (before 6 Dec 2026 only at the top, so a nested one read as "one page" and every claim past the
+        // first 20 of a window was never read). With no page count the walk goes on while a page comes back full (n11's
+        // fixed 20), like the order pages (B-2: no page count is not "last page"); ReturnPageGuard caps the walk.
+        var paging = response.Descendants().FirstOrDefault(x => x.Name.LocalName == "pagingData" && x.Elements().Any(child => child.Name.LocalName == "pageCount"));
+        var rows = claims.Count + issues.Count;
+        var hasMore = rows > 0 && (int.TryParse(N11HttpClient.Child(paging, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var pageCount)
+            ? pageNumber + 1 < pageCount
+            : rows >= ClaimPageSize);
         return new(claims, hasMore ? (pageNumber + 1).ToString(CultureInfo.InvariantCulture) : null, hasMore, null, issues);
     }
+
+    // ClaimReturnList pages are 20 claims, fixed by n11 (iade-talepleri-servisi).
+    internal const int ClaimPageSize = 20;
 
     public static RemoteReturnClaim? Claim(XElement element)
     {

@@ -108,10 +108,8 @@ internal sealed partial class ReturnReadService
         do
         {
             var storefront = TrendyolReadStorefronts.ReturnCodes[state.StoreFrontIndex];
-            // getClaims startDate/endDate are claim-creation filters, while the
-            // local cursor watermark is lastModifiedDate. Reusing that watermark
-            // as startDate can silently skip claims, so each read starts from page 0
-            // and remains idempotent at the local claim key.
+            // getClaims startDate/endDate filter the claim's lastModifiedDate (offline docs, getClaims parameters), the
+            // same field as the local watermark; each read starts from page 0 and stays idempotent at the local claim key.
             var window = state.Full || state.StartAt is null || state.EndAt is null
                 ? new ReturnPollWindow(null, null, storefront)
                 : new ReturnPollWindow(state.StartAt, state.EndAt, storefront);

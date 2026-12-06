@@ -59,6 +59,40 @@ public sealed class N11ReturnTests
         Assert.Equal("2", page.NextCursor);
     }
 
+    // The docs' second sample nests pagingData inside claimReturnList: its page count is read there too (before 6 Dec 2026
+    // the walk stopped after the first 20 claims).
+    [Fact]
+    public void APageCountInsideTheClaimListIsFollowed()
+    {
+        var nested = XElement.Parse($$"""
+            <ns3:ClaimReturnListResponse xmlns:ns3="http://www.n11.com/ws/schemas">
+              <result><status>success</status></result>
+              <claimReturnList>{{WaitingClaim}}<pagingData><currentPage>0</currentPage><pageSize>20</pageSize><totalCount>41</totalCount><pageCount>3</pageCount></pagingData></claimReturnList>
+            </ns3:ClaimReturnListResponse>
+            """);
+
+        var first = N11ReturnMapper.Page(nested, 0);
+        Assert.True(first.HasMore);
+        Assert.Equal("1", first.NextCursor);
+        Assert.False(N11ReturnMapper.Page(nested, 2).HasMore);
+    }
+
+    // No page count at all: a full page of 20 is followed by the next, a shorter one ends the walk.
+    [Fact]
+    public void WithoutAPageCountAFullPageIsFollowed()
+    {
+        static XElement Unpaged(int claims) => XElement.Parse($$"""
+            <ns3:ClaimReturnListResponse xmlns:ns3="http://www.n11.com/ws/schemas">
+              <result><status>success</status></result>
+              <claimReturnList>{{string.Concat(Enumerable.Range(1, claims).Select(i => WaitingClaim.Replace("98765", $"9{i:000}")))}}</claimReturnList>
+            </ns3:ClaimReturnListResponse>
+            """);
+
+        Assert.True(N11ReturnMapper.Page(Unpaged(20), 0).HasMore);
+        Assert.False(N11ReturnMapper.Page(Unpaged(19), 0).HasMore);
+        Assert.False(N11ReturnMapper.Page(Unpaged(0), 0).HasMore);
+    }
+
     [Fact]
     public void ListRequestUsesTurkeyDatesAndAllStates()
     {

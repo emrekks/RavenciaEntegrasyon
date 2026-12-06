@@ -28,7 +28,8 @@ public static class N11OrderHistoryPolicy
     public static DateTimeOffset Start(bool full, DateTimeOffset? watermark, TimeSpan overlap, DateTimeOffset now)
     {
         var start = full || watermark is null ? now.AddMonths(-InitialLookbackMonths) : watermark.Value - overlap;
-        return start < EarliestAvailable ? EarliestAvailable : start;
+        // In UTC: the window ends become the stored watermark, and timestamptz takes offset 0 only.
+        return (start < EarliestAvailable ? EarliestAvailable : start).ToUniversalTime();
     }
 
     public static IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> Windows(DateTimeOffset start, DateTimeOffset end)
