@@ -51,7 +51,9 @@ run_backup() {
 # Runs one of backup.sh's functions against the test directories (a subshell: backup.sh uses set -eu and its own globals).
 with_backup_functions() {
   (
-    export BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY=true MEDIA_SOURCE_ROOT="$source_root"
+    # Deliberately scoped to this subshell: backup.sh reads these, the test's own shell must not keep them.
+    # shellcheck disable=SC2030
+    export BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY="true" MEDIA_SOURCE_ROOT="$source_root"
     # shellcheck source=deploy/backup/backup.sh
     source "$repository_root/deploy/backup/backup.sh"
     "$@"
@@ -254,12 +256,7 @@ printf 'a' > "$volumes/files/$tenant/media-archive/p.jpg"
 printf 'b' > "$volumes/files/$tenant/imports/2026/media-archive/q.jpg"
 printf 'c' > "$volumes/dp-keys/files/x/media-archive/key.xml"
 printf 'd' > "$volumes/files/$tenant/upload.pdf"
-(
-  export BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY=true PRIVATE_SOURCE_ROOT="$volumes"
-  # shellcheck source=deploy/backup/backup.sh
-  source "$repository_root/deploy/backup/backup.sh"
-  pack_private_volumes "$work/volumes.tar.gz"
-)
+PRIVATE_SOURCE_ROOT="$volumes" with_backup_functions pack_private_volumes "$work/volumes.tar.gz"
 members="$(tar -tzf "$work/volumes.tar.gz")"
 assert_not_contains "$members" "files/$tenant/media-archive/p.jpg" "the picture archive is left out of the tar"
 assert_contains "$members" "files/$tenant/imports/2026/media-archive/q.jpg" "a deeper folder of the same name stays in the tar"
@@ -270,7 +267,9 @@ assert_contains "$members" "files/$tenant/upload.pdf" "other files stay in the t
 unwritable="$work/unwritable-manifest"
 mkdir -p -- "$unwritable"
 if command -v dash >/dev/null 2>&1; then posix_shell=dash; else posix_shell=sh; fi
-output="$(BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY=true MEDIA_SOURCE_ROOT="$source_root" \
+# The single-quoted script is the inner shell's: its "$1" and "$2" are the arguments after "sh".
+# shellcheck disable=SC2016
+output="$(env BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY="true" MEDIA_SOURCE_ROOT="$source_root" \
   "$posix_shell" -c '. "$1"; sync_media_archive "$2"; echo "still running"' sh "$repository_root/deploy/backup/backup.sh" "$unwritable" 2>&1)" || true
 assert_contains "$output" "the set's picture list could not be written" "an unwritable picture list is warned about"
 assert_contains "$output" "still running" "and the shell goes on"

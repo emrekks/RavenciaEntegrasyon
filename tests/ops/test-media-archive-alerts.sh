@@ -20,16 +20,21 @@ chmod +x "$work/repo/deploy/scripts/send-alert.sh"
 
 echo "media archive alerts"
 
+# What the backup container prints is read from this file by the compose stand-in.
+backup_output_file="$work/backup-output"
+
 run_with_backup_output() {
   (
     # Read by lib.sh.
     # shellcheck disable=SC2034
     repository_root="$work/repo"
     sudo_cmd=()
+    # Invoked by lib.sh through the compose array below, never by name.
+    # shellcheck disable=SC2329
     fake_compose() {
       # The backup run prints the backup's output; the verification run succeeds.
       if [[ " $* " == *" --entrypoint "* ]]; then return 0; fi
-      printf '%s\n' "$BACKUP_OUTPUT"
+      cat -- "$backup_output_file"
     }
     # shellcheck disable=SC2034
     compose=(fake_compose)
@@ -41,16 +46,18 @@ run_with_backup_output() {
 
 rm -f -- "$work/alerts"
 status=0
-BACKUP_OUTPUT="$(printf '%s\n' \
+printf '%s\n' \
   "MEDIA_ARCHIVE_WARNING: 0123/media-archive/a.jpg could not be stored." \
   "MEDIA_ARCHIVE_WARNING: the store copy of b.jpg is damaged and the files volume has no good copy." \
-  "Backup set created at /backup/20261206T085900Z; verified successfully.")" run_with_backup_output >/dev/null || status=$?
+  "Backup set created at /backup/20261206T085900Z; verified successfully." > "$backup_output_file"
+run_with_backup_output >/dev/null || status=$?
 assert_eq "0" "$status" "picture warnings do not fail the backup"
 assert_eq "1" "$(wc -l < "$work/alerts" | tr -d ' ')" "one alert per backup"
 assert_contains "$(cat "$work/alerts")" "Picture archive backup: 2 warning(s); first: 0123/media-archive/a.jpg could not be stored." "the alert counts the warnings and names the first"
 
 rm -f -- "$work/alerts"
-BACKUP_OUTPUT="Backup set created at /backup/20261206T085900Z; verified successfully." run_with_backup_output >/dev/null
+printf '%s\n' "Backup set created at /backup/20261206T085900Z; verified successfully." > "$backup_output_file"
+run_with_backup_output >/dev/null
 if [[ ! -e "$work/alerts" ]]; then pass "no alert without a warning"; else fail "no alert without a warning"; fi
 
 finish "media archive alerts"
