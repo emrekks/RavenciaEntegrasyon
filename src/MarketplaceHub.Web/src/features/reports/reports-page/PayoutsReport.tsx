@@ -1,11 +1,12 @@
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { initialSort, rememberSort } from '../../../shared/sticky-sort'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { hubApi } from '../../../shared/api'
 import { Busy, CardBackgroundIcon, EmptyState, ErrorBox, Pager, UiIcon, type UiIconName } from '../../../shared/components'
 import { DateRangePicker } from '../../../shared/DateRangePicker'
+import { useDismissable } from '../../../shared/hooks/useDismissable'
 import { useMenuFlip } from '../../../shared/hooks/useMenuFlip'
 import { formatIstanbul } from '../../../shared/format-date'
 import { TabSlidePanel } from '../../../shared/tab-slide'
@@ -52,12 +53,9 @@ export function PayoutsReport({ platforms: pagePlatforms }: { platforms: string[
   const regionsRef = useRef<HTMLLIElement>(null)
   // The list opens above its card when the room under it (down to the bottom dock on a phone, the window edge elsewhere) is too small;
   useMenuFlip(regionsOpen, regionsRef, '.reports-payout-regionpop', 'root')
-  useEffect(() => {
-    if (!regionsOpen) return
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setRegionsOpen(false) }
-    document.addEventListener('keydown', escape)
-    return () => document.removeEventListener('keydown', escape)
-  }, [regionsOpen])
+  // Closes on a press outside the card and on Escape (focus returns to the Bölge button); a press on the button itself toggles.
+  const regionsTrigger = useRef<HTMLButtonElement>(null)
+  useDismissable(regionsOpen, [regionsRef], () => setRegionsOpen(false), { triggerRef: regionsTrigger })
   useListUrlSync({ hp: platforms, hr: applied.region, hs: applied.state, hf: applied.from, ht: applied.to, hmin: applied.min, hmax: applied.max, hq: search, ho: applied.sort },
     { hp: [], hr: 'ALL', hs: 'ALL', hf: '', ht: '', hmin: '', hmax: '', hq: '', ho: 'date' })
   const none = platforms.includes(RETURN_NO_PLATFORM)
@@ -210,7 +208,7 @@ ${otherText}` : ''}` },
           return summaryCard(item.platformCode, platformName(item.platformCode), item.platformCode, 'wallet', item,
             platforms.includes(item.platformCode) || (withRegions && region !== 'ALL'), () => pickPlatform(item.platformCode),
             withRegions ? { tag: region !== 'ALL' ? regionLabels[region] : undefined, children: <>
-              <button type="button" className="reports-payout-region-more" aria-expanded={regionsOpen} aria-controls="reports-payout-regionpop"
+              <button ref={regionsTrigger} type="button" className="reports-payout-region-more" aria-expanded={regionsOpen} aria-controls="reports-payout-regionpop"
                 onClick={() => setRegionsOpen(!regionsOpen)}><span className="reports-payout-more-text">{regions.length} Bölge</span><UiIcon name="chevronDown" size={13} /></button>
               <div id="reports-payout-regionpop" className="reports-payout-regionpop" role="group" aria-label="Trendyol Bölgeleri">
                 <button type="button" className="reports-payout-regionpop-all" aria-pressed={region === 'ALL'} onClick={() => { pickRegion('ALL'); setRegionsOpen(false) }}>

@@ -874,7 +874,7 @@ internal sealed partial class PriceStockService(
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
         var composer = new PriceInventoryComposer(db, ShadowObservations);
-        // "Stok ve Fiyat Gönderimi (Bekleyenler)" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
+        // "Bekleyen Stok ve Fiyat Gönderimi" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
         // held (its stock goes alone) and goes with the owner or the next panel event, never from this pass. PTT AVM holds none
         // (owner, 3 Dec 2026: it takes no stock without its price; stock safety first). The catch-up pass sends PTT AVM
         // products whole (no partial variant sends). The job carries the rule, so its SUBMIT rebuilds the same request.

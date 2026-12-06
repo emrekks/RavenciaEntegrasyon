@@ -25,8 +25,8 @@ const hepsiburadaReadSyncPolicies = new Set([
   'STOCK_RECONCILE_SHORT'
 ])
 
-// The medium and daily stock reconcile rows are retired (plan of 2 Dec 2026, §9.5): the short row is the one "Stok ve Fiyat
-// Gönderimi (Bekleyenler)" flow. Their saved rows stay on the server and are not shown.
+// The medium and daily stock reconcile rows are retired (plan of 2 Dec 2026, §9.5): the short row is the one "Bekleyen Stok ve
+// Fiyat Gönderimi" flow. Their saved rows stay on the server and are not shown.
 // The medium order and return reconciliation rows are retired too (3 Dec 2026): the short and daily rows cover them.
 const retiredSyncPolicies = new Set(['STOCK_RECONCILE_MEDIUM', 'STOCK_RECONCILE_DAILY', 'ORDER_RECONCILE_MEDIUM', 'RETURN_RECONCILE_MEDIUM'])
 

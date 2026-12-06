@@ -269,7 +269,7 @@ internal static class FullStockReconcileRuns
 
     // The one "first-ever price" rule (owner, 2 Dec 2026): a priced line whose price the marketplace never confirmed for the
     // code it goes by. The nightly plan (PlannedLine.PreviousSalePrice, ScheduledPriceHolds), its send-time check
-    // (ScheduledViolationsAsync) and "Stok ve Fiyat Gönderimi (Bekleyenler)" (PriceInventoryComposer holdFirstPrices) all ask this; each
+    // (ScheduledViolationsAsync) and "Bekleyen Stok ve Fiyat Gönderimi" (PriceInventoryComposer holdFirstPrices) all ask this; each
     // asks it only of a line that carries a price (Pazarama: one that differs from the price Pazarama holds).
     internal static bool FirstEverPrice(string? lastSentCode, decimal? lastSentSalePrice, string code) =>
         ConfirmedPrice(lastSentCode, lastSentSalePrice, code) is null;

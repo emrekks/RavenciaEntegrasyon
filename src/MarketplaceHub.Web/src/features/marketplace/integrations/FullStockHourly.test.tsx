@@ -135,8 +135,8 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     expect(JSON.parse(state.puts.at(-1)!)).toMatchObject({ frequency: 'HOURLY', mode: 'SHADOW', cycleMode: 'SHADOW' })
   })
 
-  it('names the flow after its schedule and words the block lines', () => {
-    expect(['HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS', 'DAILY', 'OFF'].map(fullStockTitleFor)).toEqual(['Stok ve Fiyat Kontrolü (Saatlik)', 'Stok ve Fiyat Kontrolü (2 Saatte Bir)', 'Stok ve Fiyat Kontrolü (4 Saatte Bir)', 'Stok ve Fiyat Kontrolü (Günlük)', 'Stok ve Fiyat Kontrolü'])
+  it('keeps the schedule out of the flow name and words the block lines', () => {
+    expect(['HOURLY', 'EVERY_2_HOURS', 'EVERY_4_HOURS', 'DAILY', 'OFF'].map(fullStockTitleFor)).toEqual(['Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü', 'Stok ve Fiyat Kontrolü'])
     expect(scheduleWords(schedule('HOURLY', 0, 0))).toBe('Saatte Bir · :00')
     expect(scheduleWords(schedule('DAILY', 0, 0))).toBe('Günde Bir · 00:00')
     const item = (platformCode: string, frequency: string, mode: string, cycleMode: string | null) => ({ platformCode, schedule: schedule(frequency, 0, 0, mode, cycleMode) }) as never

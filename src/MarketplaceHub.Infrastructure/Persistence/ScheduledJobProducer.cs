@@ -1002,7 +1002,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
         // Trendyol's accounting records and Pazarama's order money movements (production stores only, see EnqueueDueAsync).
         // Every six hours since 4 Nov 2026: the payout view shows what is due, a day old was too stale.
         new("FINANCE", configuration.GetValue("MarketplaceSync:TrendyolFinance:IntervalSeconds", 21_600), 0, configuration.GetValue("MarketplaceSync:TrendyolFinance:JitterSeconds", 900)),
-        // "Stok ve Fiyat Gönderimi (Bekleyenler)" (plan of 2 Dec 2026, §9): one stock retry row. The retired medium and daily rows get no
+        // "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9): one stock retry row. The retired medium and daily rows get no
         // default any more; rows already saved stay as they are (configuration is not data) and are not scheduled.
         new(StockRetryPolicy, configuration.GetValue("MarketplaceSync:StockReconciliation:ShortIntervalSeconds", 900), 0, configuration.GetValue("MarketplaceSync:StockReconciliation:ShortJitterSeconds", 30)),
         // The nightly link verification of every connection (03:00-06:00 Istanbul, ListingVerificationPolicy).
@@ -1197,7 +1197,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
     // price/stock writes are open, so a closed connection gets no reconcile job at all.
     internal static bool IsStockReconcilePolicy(string resourceType) => resourceType is "STOCK_RECONCILE_SHORT" or "STOCK_RECONCILE_MEDIUM" or "STOCK_RECONCILE_DAILY";
 
-    // "Stok ve Fiyat Gönderimi (Bekleyenler)" (plan of 2 Dec 2026, §9.3): the short row is the one stock retry flow. The medium and
+    // "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.3): the short row is the one stock retry flow. The medium and
     // daily rows ran the very same pass less often; they are retired: they queue nothing and cannot be started, but their
     // saved rows are neither removed nor changed, so a revert brings the three flows back as they were.
     internal const string StockRetryPolicy = "STOCK_RECONCILE_SHORT";

@@ -11,7 +11,7 @@ describe('job presentation', () => {
   })
 
   it('tells the stock retry pass from a round of the stock and price check (Stok ve Fiyat Kontrolü)', () => {
-    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol')).toBe('Trendyol Stok ve Fiyat Gönderimi (Bekleyenler)')
+    expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol')).toBe('Trendyol Bekleyen Stok ve Fiyat Gönderimi')
     expect(jobTitle('STOCK_RECONCILIATION', 'Trendyol', 'FULL_STOCK_RECONCILE')).toBe('Trendyol Stok ve Fiyat Kontrolü Turu')
     expect(jobPresentation('STOCK_RECONCILIATION', 'FULL_STOCK_RECONCILE').direction).toBe(jobPresentation('STOCK_RECONCILIATION').direction)
   })

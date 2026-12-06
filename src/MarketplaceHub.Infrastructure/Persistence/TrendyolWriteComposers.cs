@@ -256,7 +256,7 @@ internal sealed class PriceInventoryComposer(AppDbContext db, OfferWriteObservat
     // price exactly as a due stock send of the same offer would (owner rule of 18 Nov 2026), on n11 and Pazarama too, where
     // a plain resend holds it. Trendyol, Hepsiburada and Shopify already do so when the caller does not hold the price.
     // priceHeldVariantIds: of a full reconciliation with the price, the variants whose price is held (their stock-only line).
-    // holdFirstPrices: "Stok ve Fiyat Gönderimi (Bekleyenler)" (plan of 2 Dec 2026, §9.4) never sends a first-ever price by itself: an
+    // holdFirstPrices: "Bekleyen Stok ve Fiyat Gönderimi" (plan of 2 Dec 2026, §9.4) never sends a first-ever price by itself: an
     // offer whose price the marketplace never confirmed for its code (FullStockReconcileRuns.FirstEverPrice) goes stock only.
     // PTT AVM is the exception (owner, 3 Dec 2026): it takes no stock without its price and stock safety comes first, so its
     // products go whole with their price as before. Such a held line whose stock mark is current has nothing to send: it is

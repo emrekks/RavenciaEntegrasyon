@@ -23,7 +23,7 @@ describe('FullStockFlowRow', () => {
     const state: FullStockFlowState = { item, flow: fullStockFlow(item), saving: false, setEnabled }
     const render = (open: boolean) => root.render(<FullStockFlowRow state={state} open={open} onToggle={onToggle} onFeedback={() => undefined}><i className="inner" /></FullStockFlowRow>)
     await act(async () => { render(false) })
-    expect(container.textContent).toContain('Stok ve Fiyat Kontrolü (Günlük)')
+    expect(container.textContent).toContain('Stok ve Fiyat Kontrolü')
     expect(container.textContent).toContain('Her gün 02:10')
     expect(container.textContent).toContain('İlk Çalışma Bekleniyor')
     expect(container.querySelector('.inner')).toBeNull()
@@ -31,7 +31,7 @@ describe('FullStockFlowRow', () => {
     // Structure: name and schedule are siblings inside one column wrapper; no chevron (the row opens a window).
     const column = container.querySelector('.cs-fname > .cs-fcol')!
     const title = column.querySelector('.cs-ftitle')!
-    expect(title.textContent).toBe('Stok ve Fiyat Kontrolü (Günlük)')
+    expect(title.textContent).toBe('Stok ve Fiyat Kontrolü')
     expect(title.nextElementSibling!.classList.contains('cs-fsub')).toBe(true)
     expect(title.nextElementSibling!.textContent).toBe('Her gün 02:10')
     expect(container.querySelector('.cs-fchev')).toBeNull()

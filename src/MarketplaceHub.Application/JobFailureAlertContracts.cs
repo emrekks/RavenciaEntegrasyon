@@ -127,7 +127,7 @@ public static class JobFailureAlertPolicy
         ["LISTING_LOOKUP"] = "Varyant Arama",
         ["PRICE_INVENTORY_SYNC"] = "Fiyat ve Stok Gönderimi",
         ["STOCK_PROJECTION_DISPATCH"] = "Stok Gönderim Hazırlığı",
-        ["STOCK_RECONCILIATION"] = "Stok ve Fiyat Gönderimi (Bekleyenler)",
+        ["STOCK_RECONCILIATION"] = "Bekleyen Stok ve Fiyat Gönderimi",
         ["RETURN_SYNC"] = "İade Çekimi",
         ["RETURN_STATUS_SYNC"] = "Açık İade Takibi",
         ["RETURN_RECONCILIATION"] = "İade Kontrolü",

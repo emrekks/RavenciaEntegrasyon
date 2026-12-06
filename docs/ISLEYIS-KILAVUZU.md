@@ -281,7 +281,7 @@ Mağaza ve Kimlik sekmesi) **Bağlantıyı Test Et** adını taşır.
 |---|---|---|
 | Sipariş Akışları | Sipariş Çekimi · Sipariş Geçmişi Taraması · Açık Sipariş Takibi | `ORDERS`, `ORDER_RECOVERY`, `ORDER_LIFECYCLE` |
 | İade Akışları | İade Çekimi · Açık İade Takibi | `RETURNS`, `RETURN_LIFECYCLE` |
-| Kontrol Akışları | Sipariş Kontrolü (Son 24 Saat) / (Son 90 Gün) (Shopify'da 90 günlük olan üç günde bir çalışır; pencere yine 90 gündür) · İade Kontrolü (Son 24 Saat) / (Son 90 Gün) (Orta kademe 3 Ara 2026'da kalktı: iş üretmez, ekranda görünmez, kayıtlı satırı silinmez; bir bağlantıda kısa ve günlük kapalı, orta açıksa orta çalışmayı sürdürür, `ScheduledJobProducer.RetiredMediumReconcileRuns`) · Stok ve Fiyat Gönderimi (Bekleyenler) · Yayın Kontrolü (Gecelik) | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_SHORT`, `LISTING_VERIFY` |
+| Kontrol Akışları | Güncel Sipariş Kontrolü (son 24 saat) / Geniş Sipariş Kontrolü (son 90 gün) (Shopify'da 90 günlük olan üç günde bir çalışır; pencere yine 90 gündür) · Güncel İade Kontrolü (son 24 saat) / Geniş İade Kontrolü (son 90 gün) (Orta kademe 3 Ara 2026'da kalktı: iş üretmez, ekranda görünmez, kayıtlı satırı silinmez; bir bağlantıda kısa ve günlük kapalı, orta açıksa orta çalışmayı sürdürür, `ScheduledJobProducer.RetiredMediumReconcileRuns`) · Bekleyen Stok ve Fiyat Gönderimi · Yayın Kontrolü (gece çalışır) | `ORDER_RECONCILE_*`, `RETURN_RECONCILE_*`, `STOCK_RECONCILE_SHORT`, `LISTING_VERIFY` |
 | Faturalama Akışları | Fatura Durumu Takibi | `ORDER_INVOICE_RECONCILIATION` |
 | Finans Akışları | Cari Hesap ve Masraf Çekimi | `FINANCE` |
 | Referans Veri Akışları | Kategori ve Marka Listeleri | `REFERENCE_DATA` |
@@ -307,7 +307,7 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 - Kullanıcı Kontrol Sıklığını değiştirip kaydederse akış "kullanıcı tanımlı" olur ve uygulama varsayılanları ona bir daha
   dokunmaz; yalnız aç/kapa yapmak bunu değiştirmez (`ScheduledJobProducer.cs:681-690,757-760`).
 - **Aralığı 1 gün ya da daha uzun akışlar yalnız 14:00–17:00 İstanbul arasında** çalışır; bir gün kaçarsa sonraki fırsatta
-  (`SynchronizationPolicies.cs:1247-1268`). İstisna: Yayın Kontrolü (Gecelik) 03:00–06:00 İstanbul.
+  (`SynchronizationPolicies.cs:1247-1268`). İstisna: Yayın Kontrolü (gece çalışır) 03:00–06:00 İstanbul.
 - Sipariş akışı kod varsayılanı 180 sn'dir, altı pazaryerinde 120 sn'ye indirilir (`ScheduledJobProducer.cs:715`;
   `ScheduledOrderPollingCadencePolicy.cs:17,76-88`). İade akışının kod varsayılanı da 180 sn'dir, ama iade okuması hiçbir
   zaman 10 dakikadan sık yapılmaz; canlı değer 10 dk (`ScheduledJobProducer.cs:723`; `SynchronizationPolicies.cs:1304-1347`).
@@ -321,16 +321,16 @@ yeni sipariş, açık sipariş ve arka plan işi girebilir, `ScheduledJobProduce
 | Sipariş Geçmişi Taraması | 15 dk | 15 dk | 15 dk | 15 dk | 15 dk | 1 sa |
 | Açık Sipariş Takibi | 30 dk | 2 dk | — | 2 dk | 15 dk | 30 dk |
 | Kargo Bilgisi Takibi | 30 dk | — | — | — | — | — |
-| Sipariş Kontrolü (Son 24 Saat / Son 90 Gün) | 1 sa / 1 gün | — | 1 sa / 1 gün | — | — | 45 dk / 3 gün |
+| Güncel / Geniş Sipariş Kontrolü (son 24 saat / son 90 gün) | 1 sa / 1 gün | — | 1 sa / 1 gün | — | — | 45 dk / 3 gün |
 | Fatura Durumu Takibi (HB ve Shopify: faturası bekleyen, onaysız ya da bilinmeyen paket her turda, faturalı ve onaylı paket günde bir; okunamayan siparişler bağlantı başına tek sorun kaydında toplanır, zil yalnız küme büyüyünce, okuma düzelince kendiliğinden kapanır; 4 Ara 2026) | 15 dk | 30 dk | — | — | — | 6 sa |
 | İade Çekimi | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk | 10 dk |
 | Açık İade Takibi | 30 dk | 30 dk | — | — | — | — |
-| İade Kontrolü (Son 24 Saat / Son 90 Gün) | 1 sa / 1 gün | — | — | — | — | — |
+| Güncel / Geniş İade Kontrolü (son 24 saat / son 90 gün) | 1 sa / 1 gün | — | — | — | — | — |
 | Müşteri Soruları | 2 dk | 2 dk | 2 dk | 2 dk | — | — |
 | Cari Hesap ve Masraf Çekimi | 6 sa | 6 sa | 6 sa | 6 sa | — | — |
 | Kategori ve Marka Listeleri (6 sa – 3 gün arası seçilebilir; `SynchronizationPolicies.cs:1519`; Trendyol ve Pazarama marka listesi haftada bir, elle yenileme her an; listeyi belirgin küçülten okuma kabul edilmez, 4 Ara 2026) | 1 gün | 1 gün | 1 gün | 1 gün | 1 gün | — |
-| Stok ve Fiyat Gönderimi (Bekleyenler) | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026; şimdiki adı Stok ve Fiyat Gönderimi (Bekleyenler)) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Stok ve Fiyat Gönderimi (Bekleyenler) satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.StockRetryEnabled`) |||||
-| Yayın Kontrolü (Gecelik) | her gece 03:00–06:00, hepsinde |||||
+| Bekleyen Stok ve Fiyat Gönderimi | 15 dk, hepsinde; **yalnız otomatik fiyat-stok yazması açık bağlantıda iş üretir**. Eski Orta ve Günlük Stok Uzlaştırması (3 Ara 2026; şimdiki adı Bekleyen Stok ve Fiyat Gönderimi) iş üretmez ve ekranda görünmez; kayıtlı satırları silinmez. Bekleyen Stok ve Fiyat Gönderimi satırı kapalı ama eski Orta/Günlük satırlarından biri açıksa, satır bir kez kaydedilene kadar akış çalışır (`ScheduledJobProducer.StockRetryEnabled`) |||||
+| Yayın Kontrolü (gece çalışır) | her gece 03:00–06:00, hepsinde |||||
 | Fiyat / Stok Gönderimleri (izin) | Açık, hepsinde (sahip, 30 Kas 2026) |||||
 | Kargo ve Etiket İşlemleri / İade Kararları (izin) | Açık | Açık | Açık | Açık | **Kapalı** | Açık |
 | Manuel Dış Yazmalar (PttAVM izni) | — | — | — | — | Açık | — |
@@ -455,8 +455,8 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   migration teklif açmaz (`PanelPriceOffers.cs`, `PanelPriceOfferPolicy.cs`, `AutomaticPriceStockWrites.cs`).
 - **Stokla birlikte geçerli fiyat** (sahip kararı, 18 Kas 2026: "stokla beraber fiyatı da gönderelim"): her stok
   gönderiminde (sipariş, elle stok, Excel, iade, uzlaştırma; otomatik ve elle) bütün pazaryerlerinde stokla birlikte o
-  pazaryerinin **geçerli fiyatı** da gider. İstisna: **Stok ve Fiyat Gönderimi (Bekleyenler)** ve gece **Stok ve Fiyat
-  Kontrolü (Gecelik)** ilk kez gidecek fiyatı (pazaryerinin o kod için hiç onaylamadığı fiyat) kendiliğinden göndermez (aşağıda; Bekleyenler gönderiminde PttAVM hariç). Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
+  pazaryerinin **geçerli fiyatı** da gider. İstisna: **Bekleyen Stok ve Fiyat Gönderimi** ve gece **Stok ve Fiyat
+  Kontrolü** (gece turu) ilk kez gidecek fiyatı (pazaryerinin o kod için hiç onaylamadığı fiyat) kendiliğinden göndermez (aşağıda; Bekleyen gönderimde PttAVM hariç). Geçerli fiyat: Özel Fiyat açıksa teklifin kendi fiyatı; değilse kayıtlı panel
   fiyatı; kayıtlı panel fiyatı yoksa (18 Kas'ta canlıdaki 3.721 bedenin hepsi) teklifin kayıtlı fiyatı. Fiyat, Trendyol'un
   son onayladığı değerle aynı olsa da gider (pazaryerinde elle değiştirilmiş olabilir; panel kaynaktır). Geçerli fiyat
   boş, 0 ya da liste < satış ise fiyat gitmez: Trendyol, Hepsiburada, Shopify, N11 ve Pazarama'da stok tek başına gider
@@ -511,9 +511,9 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   Güncelle** elle yazma sayılır; yalnız 1. ve 2. kapıya bakar (sahip, 9 Kas 2026; `SynchronizationPolicies.cs:643-666`).
 - Otomatik açıkken nasıl işler: panel stokta mutlak efendidir, pazaryerine mutlak sayı gider. Bir değişiklik, kendisinden
   sonra başlayan bir sipariş okuması bitene kadar bekler (en çok 10 dk; webhook sağlıklıysa 2 dk), böylece araya düşen
-  sipariş önce stoktan düşer (`SynchronizationPolicies.cs:670-718`). Gönderilemeyenleri Stok ve Fiyat Gönderimi (Bekleyenler)
+  sipariş önce stoktan düşer (`SynchronizationPolicies.cs:670-718`). Gönderilemeyenleri Bekleyen Stok ve Fiyat Gönderimi
   yeniden dener.
-- **Stok ve Fiyat Gönderimi (Bekleyenler)** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
+- **Bekleyen Stok ve Fiyat Gönderimi** (3 Ara 2026; eski Kısa / Orta / Günlük Stok Uzlaştırması tek akışta): 15 dakikada bir,
   imi geride kalan (gönderilemeyen ya da sonucu belirsiz kalan) stok ve fiyatları bir parti olarak yeniden gönderir.
   Pazaryerinden okuma yapmaz, yalnız panelin gönderim imlerine bakar. **İlk kez gidecek fiyatı göndermez**: pazaryerinin o
   kod için hiç onaylamadığı fiyat tutulur, stok tek başına gider (gece çalışmasıyla aynı kural ve aynı fonksiyon:
@@ -524,10 +524,10 @@ Bir yazma işinin gitmesi için **hepsi** açık olmalı:
   daha bildirilmez). Fiyatı tutulan ve stoğu zaten gitmiş satır her turda yeniden gönderilmez (döngü kalkanı). Tutulan fiyat,
   bedenin bir sonraki panel olayında (stok ya da fiyat değişikliği) ya da sahibin elle gönderiminde gider
   (`PriceStockService.ReconcileStock`, `PriceInventoryComposer.BuildAsync(holdFirstPrices)`).
-- **Stok ve Fiyat Kontrolü (Gecelik)** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
+- **Stok ve Fiyat Kontrolü (gece turu)** (sahip, 30 Kas – 2 Ara 2026): bağlantının ACTIVE ve taslak olmayan **bütün**
   tekliflerinin stoğunu, imlerine bakmadan, geçerli fiyatla birlikte gönderir; turlar hâlinde (her tur bir
   `STOCK_RECONCILIATION` işi, İşlem Takibi'nde "Stok ve Fiyat Kontrolü Turu") normal fiyat-stok gönderim hattından
-  geçer. Veri Eşitleme › Stok ve Fiyat Kontrolü (Gecelik) satırından elle başlatılır ya da her gece zamanlanır (İstanbul
+  geçer. Veri Eşitleme › Stok ve Fiyat Kontrolü (gece turu) satırından elle başlatılır ya da her gece zamanlanır (İstanbul
   saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify). Zamanlanmış
   çalışma ilk kez gidecek fiyatı tutar (stok yalnız gider; PttAVM'de ürün dışarıda kalır) ve fiyat koruması (50 değişiklik
   ya da %30) aşılırsa bütün fiyatları tutup sahibe sorar. Durdur, Devam Et, Çalışmayı Bitir; gönderilemeyen kalırsa
@@ -1666,8 +1666,8 @@ Hareketleri (3.14).
 
 **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026): bir bağlantıda üç şart birlikte gerekir — Dış Yazma Ana Anahtarı,
 Fiyat Gönderimleri, Stok Gönderimleri (`AutomaticPriceStockWrites.cs:21-46`). Kapalı bağlantıda stok dağıtım işi kuyruğa
-hiç girmez ve Stok ve Fiyat Gönderimi (Bekleyenler) çalışmaz (`StockProjectionOutbox.cs:27-34`). (canlı, 3 Ara 2026: 6 bağlantının
-hepsinde açık.) Stok ve Fiyat Gönderimi (Bekleyenler) ilk kez gidecek fiyatı göndermez (2.5; PttAVM hariç). Her gece ayrıca Stok ve Fiyat Kontrolü (Gecelik) çalışır
+hiç girmez ve Bekleyen Stok ve Fiyat Gönderimi çalışmaz (`StockProjectionOutbox.cs:27-34`). (canlı, 3 Ara 2026: 6 bağlantının
+hepsinde açık.) Bekleyen Stok ve Fiyat Gönderimi ilk kez gidecek fiyatı göndermez (2.5; PttAVM hariç). Her gece ayrıca Stok ve Fiyat Kontrolü (gece turu) çalışır
 (İstanbul saatiyle 01:10 Trendyol, 01:25 Hepsiburada, 01:40 N11, 01:55 Pazarama, 02:10 PttAVM, 02:25 Shopify; 2.5); gece
 çalışması da ilk kez gidecek fiyatı göndermez.
 Kapalıyken yapılan değişiklikler, politika sonradan açılsa da geriye dönük gönderilmez. Elle gönderim (Hızlı Güncelle, Platformlarda Güncelle)
@@ -2042,7 +2042,7 @@ kurtarma 6.
 | initial-data-sync | 3 | İlk veri çekimi (bağlantı başına kilit grubu sırayı korur) |
 | order-status | 1 | Trendyol/Shopify açık sipariş durumu |
 | returns-read | 2 | İade okumaları |
-| product-catalog | 3 | Ürün/katalog okumaları, Yayın Kontrolü (Gecelik) |
+| product-catalog | 3 | Ürün/katalog okumaları, Yayın Kontrolü (gece çalışır) |
 | hepsiburada-status, hepsiburada-orders, pazarama-orders, pttavm-orders | 1'er | O pazaryerinin sipariş akışları |
 | hot | 3 | Öncelik 0–2 diğer işler (webhook, yeni sipariş, yazmalar) |
 | background | 2 | Öncelik ≥3 diğer işler |
@@ -2084,11 +2084,11 @@ işlenmiş 30 gün, en geç 90 gün; kota kullanım satırları 2 gün. (canlı,
 | `PRODUCT_SYNC`, `SHOPIFY_/HEPSIBURADA_PRODUCT_SYNC` | Ürün Çekme | Okuma | Kullanıcı (zamanlanmış ürün çekimi kapalı) |
 | `PRODUCT_CREATE` / `PRODUCT_UPDATE` / `PRODUCT_ARCHIVE` | Ürün Oluşturma / Güncelleme / Satışa Kapatma | Yazma | Kullanıcı |
 | `PRODUCT_APPROVAL_RECONCILE` | Ürün Onay Durumu Kontrolü | Okuma | Sistem (gönderilen ürünün ardından) |
-| `LISTING_VERIFY` | Yayın Kontrolü (Gecelik) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
+| `LISTING_VERIFY` | Yayın Kontrolü (gece çalışır) | Okuma | Zamanlayıcı (03:00–06:00), Shopify ürün silme webhook'u |
 | `LISTING_LOOKUP` | Varyant Pazaryerinde Aranıyor | Okuma | Sistem (çalıştırma başına en çok 300) |
 | `PRICE_INVENTORY_SYNC` | Fiyat ve Stok Gönderme | Yazma | Sistem (otomatik yazma açıksa) ya da elle güncelleme |
 | `STOCK_PROJECTION_DISPATCH` | Stok Gönderim Hazırlığı | Panel İçi | Sistem (stok değişimi) |
-| `STOCK_RECONCILIATION` | Stok ve Fiyat Gönderimi (Bekleyenler); anahtarı `full-stock-reconcile:` ile başlayan Stok ve Fiyat Kontrolü Turu | Panel İçi | Zamanlayıcı — yalnız otomatik fiyat-stok yazması açık bağlantıda; tur: Stok ve Fiyat Kontrolü (Gecelik) çalışması |
+| `STOCK_RECONCILIATION` | Bekleyen Stok ve Fiyat Gönderimi; anahtarı `full-stock-reconcile:` ile başlayan Stok ve Fiyat Kontrolü Turu | Panel İçi | Zamanlayıcı — yalnız otomatik fiyat-stok yazması açık bağlantıda; tur: Stok ve Fiyat Kontrolü (gece turu) çalışması |
 | `RETURN_SYNC`, `HEPSIBURADA_RETURN_SYNC` | Yeni İade Çekme | Okuma | Zamanlayıcı (İade Çekimi) |
 | `RETURN_STATUS_SYNC` | Açık İade Durumu Kontrolü | Okuma | Zamanlayıcı; açık iade yoksa konmaz |
 | `RETURN_RECONCILIATION` | İade Kontrolü | Okuma | Zamanlayıcı |
@@ -2165,7 +2165,7 @@ Bir bağlantıda aynı **kilit grubundaki** iki iş aynı anda çalışmaz (`Mar
 | `shipment-actions` | Paket işlemi gönderme |
 | `returns` | İade okuma/karar/mutabakat; iade webhook'ları |
 | `stock` | Fiyat-stok işleri |
-| `products` | Ürün okumaları/yazmaları, katalog, Yayın Kontrolü (Gecelik) |
+| `products` | Ürün okumaları/yazmaları, katalog, Yayın Kontrolü (gece çalışır) |
 | `listing-lookup` | Tekil varyant aramaları |
 | `references` | Kategori/marka listeleri |
 | `finance` | Dört finans okuması |
@@ -2643,9 +2643,9 @@ Ekranda geçen ad kalın yazılıdır. "Kaçınılacak" sütunu, aynı şey içi
 | **Tekrar Payı** | Okuma penceresinin geriye taşması (kaçan kayıt güvenliği) | "örtüşme", "tolerans" |
 | **Seyrekleşme** / **Seyrek Sıklık** | Sessizken aralığın büyümesi ve üst sınırı | "uyku modu", "durdurma" |
 | İmleç | Bir okumanın kaldığı yer | "cursor" (ekranda "İmleç Durumu") |
-| **Kontrol** (akış ve iş adı) | Bir pencereyi baştan okuyup panelle karşılaştırma. Akış adı "Sipariş Kontrolü (Son 24 Saat)" / "(Son 90 Gün)" (Orta kademe 3 Ara 2026'da kalktı), ürettiği işin adı "Sipariş Kontrolü" (eski "Uzlaştırma" ve "Mutabakat" adları kalktı). | Hakedişle karıştırmak |
-| **Stok ve Fiyat Gönderimi (Bekleyenler)** | 15 dakikada bir, gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatı yeniden gönderen akış; pazaryerinden okumaz, ilk kez gidecek fiyatı göndermez (eski Kısa / Orta / Günlük Stok Uzlaştırması) | "Stok Uzlaştırması" (eski ad) |
-| **Stok ve Fiyat Kontrolü (Gecelik)** (ve **Turu**) | Bağlantının bütün tekliflerinin stoğunu geçerli fiyatla, imlere bakmadan gönderen çalışma (elle ya da gece); her turu bir iş | Stok ve Fiyat Gönderimi (Bekleyenler) ile karıştırmak |
+| **Kontrol** (akış ve iş adı) | Bir pencereyi baştan okuyup panelle karşılaştırma. Akış adı "Güncel Sipariş Kontrolü" / "Geniş Sipariş Kontrolü" (Orta kademe 3 Ara 2026'da kalktı), ürettiği işin adı "Sipariş Kontrolü" (eski "Uzlaştırma" ve "Mutabakat" adları kalktı). | Hakedişle karıştırmak |
+| **Bekleyen Stok ve Fiyat Gönderimi** | 15 dakikada bir, gönderilemeyen ya da sonucu belirsiz kalan stok ve fiyatı yeniden gönderen akış; pazaryerinden okumaz, ilk kez gidecek fiyatı göndermez (eski Kısa / Orta / Günlük Stok Uzlaştırması) | "Stok Uzlaştırması" (eski ad) |
+| **Stok ve Fiyat Kontrolü (gece turu)** (ve **Turu**) | Bağlantının bütün tekliflerinin stoğunu geçerli fiyatla, imlere bakmadan gönderen çalışma (elle ya da gece); her turu bir iş | Bekleyen Stok ve Fiyat Gönderimi ile karıştırmak |
 | **Sipariş Geçmişi Taraması** | Kaçan siparişleri arayan okuma | "recovery" |
 | Webhook (anlık bildirim) | Pazaryerinin panele anında attığı bildirim; doğruluk kaynağı yine okumadır | "anlık senkron"; zildeki bildirimle karıştırmak |
 | **Dış Yazma Ana Anahtarı** | Bağlantı başına her türlü pazaryeri yazmasının ana kapısı | sunucu genel yazma bayrağıyla karıştırmak; "otomatik gönderim" |
@@ -2823,8 +2823,8 @@ Sahibin verdiği ve sistemin uyduğu kararlar. Bir değişiklik bunlardan birine
    otomatiktir ama mükellef sorgusu başarısızsa fatura durur; son kontrolde sipariş değiştiyse yeniden onay istenir. Kendiliğinden
    olan yalnız kesilmiş faturanın **linkinin** iletimi ve yeniden denenmesidir (4.4; `InvoicingBillingService.cs:2176`).
 2. **Otomatik fiyat/stok yazması açık** (sahip, 30 Kas 2026, bütün bağlantılarda; 1 Kas – 30 Kas arası kapalıydı). Elle
-   gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Kendiliğinden çalışan akışlar (Stok ve
-   Fiyat Gönderimi (Bekleyenler), gece Stok ve Fiyat Kontrolü (Gecelik)) ilk kez gidecek fiyatı göndermez (2.5;
+   gönderim (Yayınla, Hızlı Güncelle, Platformlarda/Platformlara Güncelle) de çalışır. Kendiliğinden çalışan akışlar (Bekleyen Stok ve
+   Fiyat Gönderimi, gece Stok ve Fiyat Kontrolü (gece turu)) ilk kez gidecek fiyatı göndermez (2.5;
    `SynchronizationPolicies.cs:631-666`).
 3. **İşleyiş ayarları veri değildir.** Stok kuralları, kargo eşleşmeleri, eşitleme kuralları, depo tanımları ve eşleşmeleri,
    fatura kuralları ve Excel kolon profilleri **hiçbir sıfırlamada silinmez** ve Paneli Tamamen Sıfırla'nın Kalanlar listesinde
