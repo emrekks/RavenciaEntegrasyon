@@ -51,13 +51,13 @@ public sealed class InvoiceProblemNoticeTests
             Assert.Equal(resend, help.Contains("Tekrar Gönder", StringComparison.Ordinal));
         }
         // A problem state's "why" says the same facts as its bell notice (the notice with the order as its subject).
-        var notice = InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.DeliveryFailed, "Trendyol", "T-1", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r");
+        var notice = InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.DeliveryFailed, "Trendyol", null, InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r");
         var row = InvoiceReviewReasonTexts.Help("delivery-failed", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r", false)!;
         var why = row.Split(" Ne yapmalı: ")[0];
         Assert.Contains("kesildi ama pazaryerine iletilemedi", why, StringComparison.Ordinal);
         Assert.Contains("kesildi ama pazaryerine iletilemedi", notice, StringComparison.Ordinal);
         Assert.Contains(why[why.IndexOf("Neden: ", StringComparison.Ordinal)..], notice, StringComparison.Ordinal);
-        Assert.StartsWith("T-1 numaralı Trendyol siparişinin faturası", notice, StringComparison.Ordinal);
+        Assert.StartsWith("Trendyol siparişinin faturası", notice, StringComparison.Ordinal);
         // Shopify "İncelenecek": unknown stays unknown, and the two ways out the row offers.
         var shopify = InvoiceReviewReasonTexts.Help(InvoiceReviewPolicy.ShopifyUnconfirmed, null, null, null, false)!;
         Assert.Contains("faturalanıp faturalanmadığını bilemiyor", shopify, StringComparison.Ordinal);
@@ -256,15 +256,15 @@ public sealed class InvoiceProblemNoticeTests
     public void NoticeTextsNameTheOrderTheMarketplaceAndWhatToDoAndNeverTheBareCode()
     {
         static string Text(InvoiceProblemNoticePolicy.State state, InvoiceStatus status, string? code, string? reference = "remote") =>
-            InvoiceProblemNoticePolicy.Message(state, "Hepsiburada", "TEST-1001", status, code, reference);
-        Assert.Equal("TEST-1001 numaralı Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
+            InvoiceProblemNoticePolicy.Message(state, "Hepsiburada", null, status, code, reference);
+        Assert.Equal("Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi. Faturalar sayfasında inceleyin; gerekirse Tekrar Gönder ile yeniden iletebilirsiniz. Yeni fatura kesilmez.",
             Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.MarketplaceFailed, "HEPSIBURADA_REMOTE_ERROR"));
         // "Tekrar Gönder" only where the panel offers it.
-        Assert.Equal("TEST-1001 numaralı Hepsiburada siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu pakete ait bir fatura zaten görünüyor; üzerine yazılmadı. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
+        Assert.Equal("Hepsiburada siparişinin faturası E-Faturam'da kesildi ve incelemenizi bekliyor. Neden: Pazaryerinde bu pakete ait bir fatura zaten görünüyor; üzerine yazılmadı. Pazaryeri panelinde kontrol edin. Faturalar sayfasında inceleyin. Yeni fatura kesilmez.",
             Text(InvoiceProblemNoticePolicy.State.ReviewRequired, InvoiceStatus.ManualReview, "PLATFORM_INVOICE_ALREADY_PRESENT"));
         // A skip: what is off, that it goes by itself within 14 days of the invoice once fixed, and never "Tekrar Gönder"
         // (the same gate refuses a manual send while its cause stands).
-        Assert.Equal("TEST-1001 numaralı Hepsiburada siparişinin faturası kesildi ama pazaryerine gönderilmedi. Neden: Pazaryerine gönderilmedi: sunucuda pazaryerine fatura iletme anahtarı kapalı. Sorun fatura tarihinden sonraki 14 gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse Faturalar sayfasından elle göndermeniz gerekir.",
+        Assert.Equal("Hepsiburada siparişinin faturası kesildi ama pazaryerine gönderilmedi. Neden: Pazaryerine gönderilmedi: sunucuda pazaryerine fatura iletme anahtarı kapalı. Sorun fatura tarihinden sonraki 14 gün içinde giderilirse fatura kendiliğinden iletilir; daha sonra giderilirse Faturalar sayfasından elle göndermeniz gerekir.",
             Text(InvoiceProblemNoticePolicy.State.DeliveryFailed, InvoiceStatus.Accepted, "INVOICE_AUTO_DELIVERY_WRITES_OFF"));
         foreach (var skip in new[] { "INVOICE_AUTO_DELIVERY_WRITES_OFF", "INVOICE_AUTO_DELIVERY_CONNECTION_WRITES_OFF", "INVOICE_AUTO_DELIVERY_PACKAGE_MISSING" })
         {
@@ -279,11 +279,14 @@ public sealed class InvoiceProblemNoticeTests
         Assert.DoesNotContain("hiçbir fatura kesilmedi", unknown);
         foreach (var state in Enum.GetValues<InvoiceProblemNoticePolicy.State>())
         {
-            var text = InvoiceProblemNoticePolicy.Message(state, "Trendyol", "TEST-1002", InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null);
+            var text = InvoiceProblemNoticePolicy.Message(state, "Trendyol", null, InvoiceStatus.Rejected, "EFATURAM_REQUEST_REJECTED", null);
             Assert.DoesNotContain(" · ", text);
             Assert.DoesNotContain("EFATURAM_REQUEST_REJECTED", text);
-            Assert.StartsWith("TEST-1002 numaralı Trendyol siparişi", text);
+            Assert.StartsWith("Trendyol siparişi", text);
         }
+        // A row written without a payload has no subject row: only then does the sentence name the order.
+        Assert.StartsWith("TEST-1004 numaralı Trendyol siparişinin faturası kesildi", InvoiceProblemNoticePolicy.Message(InvoiceProblemNoticePolicy.State.DeliveryFailed, "Trendyol", "TEST-1004", InvoiceStatus.MarketplaceFailed, "REMOTE_INVOICE_REJECTED", "r"), StringComparison.Ordinal);
+        Assert.StartsWith("TEST-1004 numaralı Trendyol siparişinin önceki", InvoiceProblemNoticePolicy.ResolvedMessage(InvoiceProblemNoticePolicy.State.DeliveryFailed, "Trendyol", "TEST-1004", "Fatura pazaryerine iletildi."), StringComparison.Ordinal);
         Assert.Equal("/invoices?tab=ALL&q=TEST%201003", InvoiceProblemNoticePolicy.Href("TEST 1003"));
         Assert.True(PanelNotificationPolicy.IsServerKey("invoice-problem:abc:delivery-failed:1"));
     }
@@ -305,7 +308,10 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             Assert.Equal(("ERROR", "INVOICE", "Fatura İletilemedi", "Faturaya Git"), (row.Severity, row.Category, row.Title, row.ActionLabel));
             Assert.Equal($"/invoices?tab=ALL&q={seed.OrderNumber}", row.Href);
             Assert.Equal(("TRENDYOL", "Mağaza IPN-D"), (row.PlatformCode, row.StoreName));
-            Assert.StartsWith($"{seed.OrderNumber} numaralı Trendyol siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Pazaryeri faturayı reddetti.", row.Message);
+            Assert.StartsWith("Trendyol siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Pazaryeri faturayı reddetti.", row.Message);
+            // The card shows the order on its subject row; the sentence does not repeat it.
+            Assert.DoesNotContain(seed.OrderNumber, row.Message, StringComparison.Ordinal);
+            Assert.Equal($"#{seed.OrderNumber}", System.Text.Json.JsonDocument.Parse(row.Payload!).RootElement.GetProperty("subject").GetProperty("label").GetString());
 
             // Still refused, with another reason: the open notice stands, no second one.
             await UpdateAsync(seed.InvoiceId, invoice => invoice.LastErrorCode = "HEPSIBURADA_REMOTE_ERROR");
@@ -319,7 +325,8 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await UpdateAsync(seed.InvoiceId, invoice => invoice.Status = InvoiceStatus.Completed);
             var closed = Assert.Single(await NoticesAsync(seed.TenantId));
             Assert.Equal(("SUCCESS", "Fatura Sorunu Çözüldü"), (closed.Severity, closed.Title));
-            Assert.Equal($"{seed.OrderNumber} numaralı Trendyol siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.", closed.Message);
+            Assert.Equal("Trendyol siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.", closed.Message);
+            Assert.Equal($"#{seed.OrderNumber}", System.Text.Json.JsonDocument.Parse(closed.Payload!).RootElement.GetProperty("subject").GetProperty("label").GetString());
 
             // A new refusal after it was settled is a new notice.
             await UpdateAsync(seed.InvoiceId, invoice => { invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; });
@@ -433,7 +440,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
             await UpdateAsync(unknown.InvoiceId, invoice => { invoice.Status = InvoiceStatus.ManualReview; invoice.LastErrorCode = InvoiceProblemNoticePolicy.OperatorConfirmedNoRemoteInvoiceCode; });
             var closed = Assert.Single(await NoticesAsync(unknown.TenantId));
             Assert.Equal(("INFO", "Fatura Yeniden Gönderime Açıldı"), (closed.Severity, closed.Title));
-            Assert.Equal($"{unknown.OrderNumber} numaralı Trendyol siparişinin önceki fatura bildirimi (Fatura Sonucu Belirsiz) artık geçerli değil. Faturanın E-Faturam'da olmadığını siz onayladınız; yeniden gönderim açıldı, sipariş şu an faturasız.", closed.Message);
+            Assert.Equal("Trendyol siparişinin önceki fatura bildirimi (Fatura Sonucu Belirsiz) artık geçerli değil. Faturanın E-Faturam'da olmadığını siz onayladınız; yeniden gönderim açıldı, sipariş şu an faturasız.", closed.Message);
             Assert.DoesNotContain("okundu", closed.Message);
 
             await UpdateAsync(adjustment.InvoiceId, invoice => { invoice.Status = InvoiceStatus.AdjustmentRequired; invoice.LastErrorCode = "INVOICE_ADJUSTMENT_REQUIRED"; });

@@ -25,6 +25,9 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Null(row.UserId);
         Assert.Equal(("ORDER", "WARNING", "Sipariş İptal Edildi", 1), (row.Category, row.Severity, row.Title, row.Count));
         Assert.Equal(("1 Pazarama siparişi iptal edildi, stok değişmedi.", "/orders?search=CNC-A-0001", "Siparişe Git"), (row.Message, row.Href, row.ActionLabel));
+        // The card shows the order on its subject row; the sentence does not repeat it.
+        Assert.DoesNotContain("CNC-A-0001", row.Message, StringComparison.Ordinal);
+        Assert.Equal("CNC-A-0001", System.Text.Json.JsonDocument.Parse(row.Payload!).RootElement.GetProperty("subject").GetProperty("label").GetString());
 
         // The cancelled order read again in another run: nothing new.
         await RunAsync(tenant.Id, connection.Id, Remote("CNC-A-0001", now.AddHours(-3), now.AddMinutes(-1), "Cancelled"));

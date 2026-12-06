@@ -209,7 +209,7 @@ describe('invoice problems in the bell', () => {
   afterEach(() => localStorage.clear())
   const refused: NewOrderNoticeRow = {
     clientKey: 'invoice-problem:0123456789abcdef0123456789abcdef:delivery-failed:1', severity: 'ERROR', title: 'Fatura İletilemedi',
-    message: 'TST-0300 numaralı Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi.',
+    message: 'Hepsiburada siparişinin faturası kesildi ama pazaryerine iletilemedi. Neden: Hepsiburada fatura iletimini kabul etmedi.',
     href: '/invoices?tab=ALL&q=TST-0300', actionLabel: 'Faturaya Git', platformCode: 'HEPSIBURADA', storeName: 'Deneme Mağaza',
     createdAt: '2026-11-29T09:00:00Z', updatedAt: '2026-11-29T09:00:00Z', readAt: null,
     payload: JSON.stringify({ operation: 'Fatura takibi', code: 'HEPSIBURADA_REMOTE_ERROR', subject: { kind: 'invoice', id: 'i1', label: '#TST-0300', href: '/invoices?tab=ALL&q=TST-0300' } })
@@ -224,7 +224,7 @@ describe('invoice problems in the bell', () => {
     expect(unknown).toMatchObject({ kind: 'warning', title: 'Fatura Sonucu Belirsiz' })
     markNotificationRead(refused.clientKey, { local: true })
     // Closed by the server: the same entry, now a success, unread again with its new text.
-    expect(syncNewOrderNotices([{ ...refused, severity: 'SUCCESS', title: 'Fatura Sorunu Çözüldü', message: 'TST-0300 numaralı Hepsiburada siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.', updatedAt: '2026-11-29T10:00:00Z' }])).toBe(true)
+    expect(syncNewOrderNotices([{ ...refused, severity: 'SUCCESS', title: 'Fatura Sorunu Çözüldü', message: 'Hepsiburada siparişinin önceki fatura bildirimi (Fatura İletilemedi) artık geçerli değil. Fatura pazaryerine iletildi.', updatedAt: '2026-11-29T10:00:00Z' }])).toBe(true)
     expect(invoices().find(item => item.id === refused.clientKey)).toMatchObject({ kind: 'success', title: 'Fatura Sorunu Çözüldü', read: false })
   })
 

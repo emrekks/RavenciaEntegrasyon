@@ -51,6 +51,9 @@ public sealed class NewOrderNoticePostgreSqlTests(PostgreSqlTenantIsolationFixtu
         }
         var single = rows.Single(x => x.ClientKey.Contains(second.Id.ToString("N"), StringComparison.Ordinal));
         Assert.Equal(("Pazarama'dan 1 yeni sipariş geldi.", "/orders?search=NTC-B-0001", "İkinci Mağaza"), (single.Message, single.Href, single.StoreName));
+        // The card shows the order on its subject row; the sentence does not repeat it.
+        Assert.DoesNotContain("NTC-B-0001", single.Message, StringComparison.Ordinal);
+        Assert.Equal("NTC-B-0001", System.Text.Json.JsonDocument.Parse(single.Payload!).RootElement.GetProperty("subject").GetProperty("label").GetString());
     }
 
     [PostgreSqlFact]

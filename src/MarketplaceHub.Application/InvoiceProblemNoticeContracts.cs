@@ -174,12 +174,14 @@ public static class InvoiceProblemNoticePolicy
     public static string Href(string orderNumber) => $"/invoices?tab=ALL&q={Uri.EscapeDataString(orderNumber.Trim())}";
 
     // No " · " in a message: the bell shows a message up to its first " · " (notification-describe.ts presentNotification).
-    // Only the order number, the marketplace and (beside it, StoreName) the store: never a customer. "Tekrar Gönder" is
+    // Only the marketplace and (beside it, StoreName) the store: never a customer. The order number is the card's own subject
+    // row (payload subject "#{order}"), so it is left out; orderNumber is given only for a row written without a payload,
+    // which has no subject row. "Tekrar Gönder" is
     // named only where the panel offers it (InvoiceMarketplaceRetryPolicy.CanRetryDelivery, or a delivery retry view).
-    public static string Message(State state, string platformName, string orderNumber, InvoiceStatus status, string? lastErrorCode, string? externalReference)
+    public static string Message(State state, string platformName, string? orderNumber, InvoiceStatus status, string? lastErrorCode, string? externalReference)
     {
         var resend = InvoiceMarketplaceRetryPolicy.CanRetryDelivery(status, lastErrorCode);
-        var why = NoticeWhy(state, status, lastErrorCode, externalReference, Reason(lastErrorCode), $"{orderNumber.Trim()} numaralı {platformName}");
+        var why = NoticeWhy(state, status, lastErrorCode, externalReference, Reason(lastErrorCode), Order(platformName, orderNumber));
         var next = state switch
         {
             // No "Tekrar Gönder" here: the same gate that skipped it refuses a manual send while its cause stands.
@@ -200,6 +202,10 @@ public static class InvoiceProblemNoticePolicy
 
     // The bell's sentence of Why, with the order as its subject ("TEST-1001 numaralı Hepsiburada siparişinin faturası kesildi
     // ama pazaryerine iletilemedi. Neden: …"): the same facts as Why, which the Faturalar row keeps as it is.
+    // "Hepsiburada" (the card shows the order on its subject row), or "TEST-1001 numaralı Hepsiburada" without one.
+    private static string Order(string platformName, string? orderNumber) =>
+        string.IsNullOrWhiteSpace(orderNumber) ? platformName : $"{orderNumber.Trim()} numaralı {platformName}";
+
     private static string NoticeWhy(State state, InvoiceStatus status, string? lastErrorCode, string? externalReference, string reason, string order) => state switch
     {
         State.DeliveryFailed when InvoiceMarketplaceAutoDeliveryPolicy.IsSkipCode(lastErrorCode) => $"{order} siparişinin faturası kesildi ama pazaryerine gönderilmedi. Neden: {reason}",
@@ -235,8 +241,8 @@ public static class InvoiceProblemNoticePolicy
         _ => $"fatura oluşturulamadı, hiçbir fatura kesilmedi. Neden: {reason}"
     };
 
-    public static string ResolvedMessage(State state, string platformName, string orderNumber, string resolution) =>
-        $"{orderNumber.Trim()} numaralı {platformName} siparişinin önceki fatura bildirimi ({Title(state)}) artık geçerli değil. {resolution}";
+    public static string ResolvedMessage(State state, string platformName, string? orderNumber, string resolution) =>
+        $"{Order(platformName, orderNumber)} siparişinin önceki fatura bildirimi ({Title(state)}) artık geçerli değil. {resolution}";
 
 
     /// <summary>
