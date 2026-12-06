@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ImageLightboxModal } from '../../../catalog/shared'
 import { formatIstanbul } from '../../../../shared/format-date'
-import { thumbnailUrl } from '../../../../shared/product-thumbnail'
+import { thumbnailImage } from '../../../../shared/product-thumbnail'
 
 // One period of an uploaded file. A file with more than one period (Trendyol's "3 Gün" and "4 Gün" of a week) lists a
 // tariff for each, sharing groupId (the file's first period); periodLabel is the file's name for the period. Both are
@@ -36,7 +36,7 @@ export function ProductImage({ url, title, initial, modelCode, color, size }: { 
   if (!url) return <i className="commission-product-image" aria-hidden="true">{initial}</i>
   return <>
     <button type="button" className="commission-product-zoom" aria-label={`${title} görselini büyüt`} onClick={event => { event.preventDefault(); event.stopPropagation(); setOpen(true) }}>
-      <img src={thumbnailUrl(url)} alt="" loading="lazy" className="commission-product-image" />
+      <img {...thumbnailImage(url, 64)} alt="" width={64} height={96} loading="lazy" decoding="async" className="commission-product-image" />
     </button>
     {open && <ImageLightboxModal image={{ url, title, modelCode, color, size }} onClose={() => setOpen(false)} />}
   </>

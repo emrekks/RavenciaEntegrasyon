@@ -81,7 +81,7 @@ describe('Düşük Stok model cards are an accordion', () => {
     await settle()
     const rows = [...document.querySelectorAll<HTMLElement>('.rr-lowc > .rr-lowc-h')]
     expect(rows).toHaveLength(2)
-    const pictures = rows.map(row => row.querySelector<HTMLImageElement>('.rr-thumb img'))
+    const pictures = rows.map(row => (row.parentElement!.querySelector<HTMLImageElement>(':scope > .rr-thumb img') ?? row.querySelector<HTMLImageElement>('.rr-thumb img')))
     expect(pictures.filter(Boolean)).toHaveLength(1)
     const own = pictures.find(Boolean)!
     expect(own.getAttribute('src')).toContain('siyah.jpg')
@@ -92,5 +92,31 @@ describe('Düşük Stok model cards are an accordion', () => {
     expect(own.getAttribute('height')).toBeTruthy()
     const bare = rows[pictures.indexOf(null)]
     expect(bare.querySelector('.rr-thumb .rr-thumb-none')).not.toBeNull()
+  })
+  it('a press on a colour thumbnail enlarges that colour image and does not toggle the row; the row press toggles and enlarges nothing; no photo is not pressable', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    busyClient = client
+    root = createRoot(container)
+    const opened: Array<[string, string, string | undefined, string | undefined]> = []
+    const withImage = { ...card('a', 'AAA001'), primaryImageUrl: 'https://cdn.example.com/siyah.jpg' } as Product
+    const without = { ...card('b', 'AAA001'), primaryImageUrl: null } as Product
+    await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter><LowStockDetailsModal products={[withImage, without]} loading={false} error={null} onClose={() => {}} onImageClick={(url, title, code, colour) => opened.push([url, title, code, colour])} /></MemoryRouter></QueryClientProvider>) })
+    act(() => head(0).click())
+    await settle()
+    const colours = [...document.querySelectorAll<HTMLElement>('.rr-lowc')]
+    const press = colours.map(colour => colour.querySelector<HTMLButtonElement>(':scope > button.rr-thumb'))
+    expect(press.filter(Boolean)).toHaveLength(1)
+    expect(colours.every(colour => colour.querySelector('.rr-lowc-h button') === null)).toBe(true)
+    const index = press.findIndex(Boolean)
+    const toggle = (i: number) => colours[i].querySelector<HTMLButtonElement>('.rr-lowc-h')!
+    act(() => press[index]!.click())
+    expect(opened).toEqual([['https://cdn.example.com/siyah.jpg', withImage.title, 'AAA001', 'Siyah']])
+    expect(toggle(index).getAttribute('aria-expanded')).toBe('false')
+    act(() => toggle(index).click())
+    await settle()
+    expect(toggle(index).getAttribute('aria-expanded')).toBe('true')
+    expect(opened).toHaveLength(1)
+    const other = 1 - index
+    expect(colours[other].querySelector('button.rr-thumb')).toBeNull()
   })
 })

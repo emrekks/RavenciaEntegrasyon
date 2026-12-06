@@ -86,7 +86,18 @@ export function scheduleText(schedule: FullStockOverview['schedule'], automaticW
 
 export type FlowGlyph = 'done' | 'partial' | 'none'
 
-export type FullStockFlow = { label: string; detail: string; glyph: FlowGlyph; issue: boolean; waiting: boolean; closed: boolean; enabled: boolean; lastSuccessAt: string | null }
+// issue: needs the owner, counted in Dikkat İsteyenler, the tab badges and the Dikkat chip. ownerWaits marks the ones that
+// cannot go on until he approves or decides (ownerAction says how, where the panel has the button); waiting is only a
+// flow with nothing to do yet (its first run not due).
+export type FullStockFlow = { label: string; detail: string; glyph: FlowGlyph; issue: boolean; waiting: boolean; closed: boolean; enabled: boolean; lastSuccessAt: string | null; ownerWaits?: boolean; ownerAction?: string }
+
+/** The glyph a flow row draws and its spoken name: a waiting flow shows the pause glyph, never "Eşlenmedi" or a warning. */
+export function fullStockFlowGlyph(flow: Pick<FullStockFlow, 'glyph' | 'issue' | 'waiting' | 'closed' | 'label' | 'ownerWaits'>): { state: FlowGlyph | 'waiting'; label: string } {
+  if (flow.issue) return { state: 'partial', label: flow.ownerWaits ? 'Kararınızı bekliyor' : 'Dikkat gerekiyor' }
+  if (flow.closed) return { state: 'none', label: 'Kapalı' }
+  if (flow.waiting) return { state: 'waiting', label: 'Beklemede' }
+  return { state: flow.glyph, label: flow.label }
+}
 
 /**
  * The flow row on Veri Eşitleme (owner, 2 Dec 2026): Kapalı, Sürüyor n/N, Duraklatıldı, İptal Edildi, Atlandı, Gecikiyor,
@@ -102,22 +113,23 @@ export function fullStockFlow(item: FullStockOverview, now = Date.now()): FullSt
   const run = item.run
   if (run?.status === 'RUNNING') return { ...base, label: phaseText(run) || `Sürüyor ${count(run.processed)}/${count(run.planned)}`, glyph: 'done', detail: 'Kontrol sürüyor.' }
   if (run?.status === 'INCOMPLETE' || run?.status === 'COMPLETED' && (run.missing ?? 0) > 0) return { ...base, label: 'Eksik Bitti', glyph: 'partial', issue: true, detail: `${count(run.missing ?? 0)} teklif gönderilemedi; Eksikleri Gönder ile yalnız onlar gönderilir.` }
-  if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Kontrol duraklatıldı.' }
+  if (run?.status === 'PAUSED') return { ...base, label: 'Duraklatıldı', glyph: 'partial', issue: true, ownerWaits: true, ownerAction: 'Devam Et ya da Çalışmayı Bitir ile karar verin.', detail: run.pauseReason ?? 'Kontrol duraklatıldı.' }
   if (run?.status === 'CANCELLED' && run.trigger === 'SCHEDULED' && (!lastSuccessAt || Date.parse(run.createdAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'İptal Edildi', glyph: 'partial', issue: true, detail: run.pauseReason ?? 'Zamanlanmış kontrol iptal edildi.' }
   // An hourly cycle a breaker stopped (K7) sent nothing: the cap waits for the owner, any other stop says why.
   if (run?.nightly?.breaker)
-    return { ...base, label: run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu', glyph: 'partial', issue: true, detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(': ') }
+    return { ...base, label: run.nightly.awaitingApproval ? 'Onay Bekliyor' : 'Tur Durduruldu', glyph: 'partial', issue: true, ownerWaits: run.nightly.awaitingApproval === true, detail: [run.nightly.breakerLabel, run.pauseReason].filter(Boolean).join(': ') }
   if (schedule.lastSkipReason && schedule.lastSkippedAt && (!lastSuccessAt || Date.parse(schedule.lastSkippedAt) > Date.parse(lastSuccessAt)))
     return { ...base, label: 'Atlandı', glyph: 'partial', issue: true, detail: schedule.lastSkipReason }
   // A scheduled run holds prices: all of them when the guard tripped (the owner decides), first-ever ones every night until
-  // the owner starts a run by hand (no bell; the row says how many wait).
+  // the owner starts a run by hand (no bell; the row says how many wait). Both wait for him, so both ask for attention
+  // on the connection's own screens (coordinator, 6 Dec 2026); the bell stays silent.
   // PTT AVM takes no stock without its price: there a held product was not sent at all.
   const ptt = item.platformCode === 'PTTAVM'
   const held = run?.trigger === 'SCHEDULED' ? run.priceHeld ?? 0 : 0
   if (held > 0 && run?.priceHeldReason === 'PRICE_GUARD')
-    return { ...base, label: 'Fiyatlar Bekletildi', glyph: 'partial', issue: true, lastSuccessAt, detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
-  if (held > 0 && run?.priceHeldReason === 'FIRST_PRICE') return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', waiting: true, detail: ptt ? `${count(held)} teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
+    return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', issue: true, ownerWaits: true, lastSuccessAt, detail: ptt ? `Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; ${count(held)} teklif onay bekliyor, bu ürünler gönderilmedi.` : 'Fiyat değişikliği beklenenden fazla, onayınız gerekiyor; stoklar gönderildi, fiyatlar bekletildi.' }
+  if (held > 0 && run?.priceHeldReason === 'FIRST_PRICE') return { ...base, label: 'Fiyat Onayı Bekliyor', glyph: 'partial', issue: true, ownerWaits: true, ownerAction: 'Başlat ile elle çalıştırırsanız fiyatlar da gider.', detail: ptt ? `${count(held)} teklif onay bekliyor; fiyatı ilk kez gideceği için bu ürünler gönderilmedi.` : `${count(held)} teklifin fiyatı ilk gönderim için onayınızı bekliyor; stokları gönderildi.` }
   // The morning summary (phase A4): the last night's line, and the open problem record "Gece Kontrolünde Kapanmayan Fark" with
   // its own count (the one Sorunlar shows). A late run still says so first.
   const nightlyLine = run?.nightly?.phase === 'DONE' ? run.nightly.line ?? null : null
@@ -318,32 +330,8 @@ export function gateStatus(gate: FullStockGate, platformCode?: string | null): {
   return { text: gate.ready ? `Fark Moduna Geçiş: Hazır (${nights})` : `Fark Moduna Geçiş: ${nights}`, title, warn: gate.missedByDiff > 0 || gate.fallbacks > 0 }
 }
 
-/** The schedule in a few words for the Pazaryerine Yazma block: "Saatte Bir · :00", "Günde Bir · 00:00". */
-export function scheduleWords(schedule: FullStockOverview['schedule']): string {
-  const minute = `:${String(schedule.minute ?? 0).padStart(2, '0')}`
-  const time = clockText(schedule.hour, schedule.minute ?? 0)
-  switch (schedule.frequency) {
-    case 'HOURLY': return `Saatte Bir · ${minute}`
-    case 'EVERY_2_HOURS': return `2 Saatte Bir · ${minute}`
-    case 'EVERY_4_HOURS': return `4 Saatte Bir · ${minute}`
-    case 'DAILY': return `Günde Bir · ${time}`
-    case 'WEEKLY': return `Haftada Bir · ${weekdayOptions.find(day => day.value === schedule.dayOfWeek)?.label ?? ''} ${time}`
-    default: return 'Kapalı'
-  }
-}
-
 /** PttAVM cannot read its stock back, so it is checked once a night: all its offers are sent again. */
 export const pttScheduleSentence = 'PttAVM stok değerini okutmadığı için saatlik kontrol yapılamıyor; her gece bütün teklifler yeniden gönderilir.'
-
-/** The method in words: one name while the day's deep run and the hourly cycles work alike, both named while they differ. */
-export function methodWords(item: Pick<FullStockOverview, 'platformCode' | 'schedule'>): string {
-  const schedule = item.schedule
-  if (item.platformCode === 'PTTAVM') return 'Tam Gönderim'
-  const mode = allowedMode(item.platformCode, schedule.mode ?? 'FULL')
-  if (!subDaily(schedule.frequency)) return modeLabel(mode)
-  const cycle = schedule.cycleMode ?? defaultCycleMode
-  return mode === cycle ? modeLabel(mode) : `Günlük Tur: ${modeLabel(mode)} · Saatlik Tur: ${modeLabel(cycle)}`
-}
 
 /** True while the day's deep run and the hourly cycles use different methods (the window then shows two selects). */
 export const methodsDiffer = (frequency: string, mode: string, cycleMode: string) => subDaily(frequency) && mode !== cycleMode

@@ -15,6 +15,9 @@
 .fsr-summary .fsr-warn dd { color: var(--rr-bad, #c0392b); }
 .fsr-link { font-size: 12.5px; }
 .fsr-excluded h3, .fsr-prices h3 { margin: 0 0 6px; font-size: 13px; }
+/* A list title inside a run block is a plain heading, not the block's own header strip: the window's block rule
+   (.sp-sade .sync-policy-modal-telemetry h3: padding, raised background, bottom border) reaches every h3 below it. */
+.rr-layer.rr-layer .sp-sade .sync-policy-modal-telemetry .fsr-run-body :is(.fsr-excluded, .fsr-prices) h3 { margin: 0 0 6px; padding: 0; font-size: 13px; background: none; border-bottom: 0; }
 .fsr-prices { margin-top: 12px; }
 .fsr-held { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; font-size: 13px; }
 .fsr-excluded ul { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
