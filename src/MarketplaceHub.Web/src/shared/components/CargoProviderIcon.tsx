@@ -61,9 +61,14 @@ export function cargoMatches(value: string | null | undefined, carrier: CargoCar
   return cargoCarrier(value)?.code === carrier.code
 }
 
+// Every carrier logo <img>: the CDN's small copy first (logoUrl), the original once if the copy does not load.
+export function CargoLogoImg({ url, className, alt = '', title }: { url: string; className?: string; alt?: string; title?: string }) {
+  return <img className={className} src={logoUrl(url)} alt={alt} title={title} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { if (event.currentTarget.src !== url) event.currentTarget.src = url }} />
+}
+
 export function CargoProviderIcon({ value, fallbackText = false }: { value: string | null | undefined; fallbackText?: boolean }): ReactNode {
   const carrier = cargoCarrier(value)
   const label = carrier?.label ?? cargoFallbackLabel(value)
   if (!carrier?.iconUrl) return <span className="cargo-provider-icon cargo-provider-icon-fallback" aria-hidden={!fallbackText}>{fallbackText ? label : label.slice(0, 2).toUpperCase()}</span>
-  return <img className="cargo-provider-icon" src={logoUrl(carrier.iconUrl)} alt={fallbackText ? label : ''} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={event => { const original = carrier.iconUrl!; if (event.currentTarget.src !== original) event.currentTarget.src = original }} />
+  return <CargoLogoImg className="cargo-provider-icon" url={carrier.iconUrl} alt={fallbackText ? label : ''} />
 }
