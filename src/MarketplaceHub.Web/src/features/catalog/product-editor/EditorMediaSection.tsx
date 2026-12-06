@@ -51,7 +51,7 @@ export function EditorMediaSection({ editor }: { editor: EditorContext }) {
             const isSizeChart = isSizeChartRef(ref, chartKey)
             const pickable = pickingSizeChart
             return <figure key={`family-${mediaImageKey(url)}`} data-media-kind="url" data-media-index={index} data-size-chart={isSizeChart || undefined} className={`image-preview-card media-sortable${isProductMedia ? '' : ' family-media-preview'}${pickable ? ' is-size-chart-pickable' : ''} ${dragOverMedia === index ? 'is-media-drag-over' : ''}`} draggable={!touchPointer && !submitting && !deletingProductMediaKey && !isSizeChart && !pickingSizeChart} {...mediaDrag}>
-              <img src={thumbnailUrl(url)} srcSet={thumbnailSrcSet(url)} sizes="88px" alt={`${form.title || 'Ürün'} ${index + 1}`} className="media-tile-image" draggable={false} />
+              <img src={thumbnailUrl(url)} srcSet={thumbnailSrcSet(url, 88)} sizes="88px" alt={`${form.title || 'Ürün'} ${index + 1}`} className="media-tile-image" draggable={false} />
               {isSizeChart && <span className="size-chart-badge">Beden Tablosu</span>}
               {pickable && <button type="button" className="size-chart-pick-target" aria-label={isSizeChart ? 'Bu görsel zaten beden tablosu' : 'Bu görseli beden tablosu olarak işaretle'} onClick={event => { event.stopPropagation(); if (isSizeChart) setSizeChartPicking(false); else markSizeChart(ownedUrl ?? url) }} />}
               <MediaZoomButton onZoom={() => setLightboxImage({ url, title: isProductMedia ? form.title || 'Ürün Görseli' : `${form.title || 'Ürün'} · Renk Ailesi`, modelCode: form.modelCode })} />

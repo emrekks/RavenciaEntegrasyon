@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { EmptyState, UiIcon } from '../../../shared/components'
 import { change, downloadCsv, variantColourAndSize, formatCount, formatHours, formatNumber, formatPercent, formatTl, moneyOrMissing, platformName, toCsv, unknownLabel, type CsvColumn, type ReportCosts, type ReportGroup, type ReportProduct, type ReportReason, type ReportSales, type ReportStockRow } from '../report-format'
 import { Columns, StackedBar, useReveal, type ColumnPoint, type Part } from '../report-visuals'
-import { thumbnailUrl } from '../../../shared/product-thumbnail'
+import { thumbnailImage } from '../../../shared/product-thumbnail'
 import { Delta, Panel, RevealPanel, type Column, DataTable, Bars, TipMark, TipText, moneyBreakdown, type Kpi, KpiStrip, previousText, percent, unlinkedLabels, returnRateTip, financeCosts, trendyolRead, profitSteps, weightedHours, type BarItem, topGroups, NoAmountNote, TotalRow, weekdays } from './report-parts'
 import { Deferred } from './Deferred'
 import { tableEstimate } from './deferred-estimates'
@@ -91,7 +91,7 @@ function variantText(product: ReportProduct) { const { colour, size } = variantC
 
 // The product's picture, or a placeholder of its first letter.
 function ProductImage({ product }: { product: ReportProduct }) {
-  return product.imageUrl ? <img src={thumbnailUrl(product.imageUrl)} alt="" loading="lazy" className="reports-product-image" /> : <i className="reports-product-image" aria-hidden="true">{product.title.slice(0, 1)}</i>
+  return product.imageUrl ? <img {...thumbnailImage(product.imageUrl, 40)} alt="" width={40} height={60} loading="lazy" decoding="async" className="reports-product-image" /> : <i className="reports-product-image" aria-hidden="true">{product.title.slice(0, 1)}</i>
 }
 
 // The product's picture beside its name.
