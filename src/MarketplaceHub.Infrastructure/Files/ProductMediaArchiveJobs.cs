@@ -43,6 +43,17 @@ public sealed class ProductMediaArchiveJobRunner(AppDbContext db, ProductMediaAr
             if (await command.ExecuteScalarAsync(cancellationToken) is not true)
                 return JobExecutionResult.Deferred(BusyCode, "Kiracının başka bir görsel arşivi işi çalışıyor; bu iş kısa süre sonra yeniden denenecek.", TimeSpan.FromMinutes(2));
         }
+        // The lock lives as long as its connection: the run asks every few pictures whether the connection still answers
+        // and stops (LOCK_LOST) when not, so a dropped connection never lets a second run work beside it for long.
+        archive.LockAlive = async token =>
+        {
+            try
+            {
+                await using var check = new NpgsqlCommand("SELECT 1", connection);
+                return await check.ExecuteScalarAsync(token) is 1;
+            }
+            catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException or IOException or TimeoutException) { return false; }
+        };
         string runNote;
         string code;
         if (jobType == ProductMediaJobTypes.Verify)
@@ -57,7 +68,8 @@ public sealed class ProductMediaArchiveJobRunner(AppDbContext db, ProductMediaAr
             var run = await archive.ArchiveAsync(tenantId, jobId, cancellationToken);
             code = run.StopReason == ProductMediaArchiveService.StopDiskLow ? DiskLowCode : RunCode;
             runNote = $"Bu çalışma: {run.Checked} görsel okundu, {run.Archived} arşivlendi, {run.Repaired} onarıldı ({run.RepairedFromBackup} yedekten), {run.NewVersions} yeni sürüm, {run.Failed} okunamadı, {run.SourceGone} kaynakta yok"
-                + (run.ForbiddenNotRecorded > 0 ? $", art arda {run.ForbiddenNotRecorded} adet 403 yanıtı kaydedilmedi" : "")
+                + (run.KeptUnverified > 0 ? $", {run.KeptUnverified} görsel doğrulanmış asıl gelmediği için uç sunucu kopyasından saklandı" : "")
+                + (run.HostBlocked ? ", kaynak sunucu bu sunucuya 403 veriyor" : "")
                 + (run.Stopped ? $" (erken durdu: {run.StopReason})." : ".");
         }
         var summary = await archive.SummaryAsync(tenantId, cancellationToken);

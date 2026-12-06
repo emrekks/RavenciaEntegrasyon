@@ -81,8 +81,19 @@ public static class ProductMediaArchivePolicy
     // same address gave 440,936 bytes one hour and 1,092,870 the next, both under ETag 6abe3f11...; only the larger one's MD5
     // is the ETag). Trendyol's objects sit in S3, whose ETag is the MD5 of the object as uploaded, so when the ETag is a
     // plain 32-hex MD5 a body is the original only if its MD5 is that ETag. Any other body is not archived (EDGE_VARIANT,
-    // tried again later); a source whose ETag is not such an MD5 (another host) is taken as it answers.
+    // tried again later). The rule is applied only on the hosts where it was checked (S3 without SSE-KMS/SSE-C behind the
+    // CDN); any other host's answer is taken as it is (its ETag means something else).
     public const string EdgeVariant = "EDGE_VARIANT";
+    public static readonly IReadOnlySet<string> Md5ETagHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cdn.dsmcdn.com" };
+    // EDGE_VARIANT this many times in a row (15 min, 1 h, 4 h, 12 h, 24 h apart: about two days) and the body is kept anyway,
+    // as NOT_VERIFIED_ORIGINAL (FileAssetArchive.OriginalVerified = false): counted, never taken for the original, and
+    // replaced by the verified original when one arrives (the verification asks again).
+    public const int EdgeVariantKeepAfter = 6;
+
+    // Whether the answer can be checked against its ETag (the host is one where ETag = MD5 of the object).
+    public static bool ChecksOriginal(Uri source) => Md5ETagHosts.Contains(source.Host);
+
+    public static bool IsOriginal(Uri source, string? etag, ReadOnlySpan<byte> bytes) => !ChecksOriginal(source) || IsOriginal(etag, bytes);
 
     public static bool IsOriginal(string? etag, ReadOnlySpan<byte> bytes)
     {
@@ -94,7 +105,13 @@ public static class ProductMediaArchivePolicy
         return string.Equals(Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(bytes)), opaque, StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsTransient(string reason) => reason is RateLimited or SourceError or Network or EdgeVariant;
+    // Transient answers count toward the run's brake. An edge variant does not: the source is serving, only not the original.
+    public static bool IsTransient(string reason) => reason is RateLimited or SourceError or Network;
+
+    // 403 this many times in a row (15 min, 1 h, 4 h, 12 h, then daily: about a week) is SOURCE_FORBIDDEN_PERSISTENT: still
+    // FAILED and asked again weekly, but counted on its own, so a picture Trendyol really deleted is visible, never "gone".
+    public const string SourceForbiddenPersistent = "SOURCE_FORBIDDEN_PERSISTENT";
+    public const int ForbiddenPersistentAfter = 10;
 
     // An address that can never be read: no retry until the asset's address changes (a new asset).
     public static bool IsTerminal(string reason) => reason is InvalidAddress or RefusedAddress;
@@ -107,8 +124,12 @@ public static class ProductMediaArchivePolicy
     // 6 h apart) is SOURCE_GONE, and that is asked again once a week.
     public static Failure OnFailure(int previousAttempts, string? previousReason, string reason, DateTimeOffset now)
     {
+        // A persistent 403 continues the 403 count.
+        if (previousReason == SourceForbiddenPersistent) previousReason = SourceForbidden;
         var attempts = previousReason == reason ? previousAttempts + 1 : 1;
         if (IsTerminal(reason)) return new(FileAssetArchiveStatus.Failed, reason, attempts, null);
+        if (reason == SourceForbidden && attempts >= ForbiddenPersistentAfter)
+            return new(FileAssetArchiveStatus.Failed, SourceForbiddenPersistent, attempts, now + SourceGoneRecheck);
         if (reason == SourceNotFound)
             return attempts >= SourceGoneAfterAttempts
                 ? new(FileAssetArchiveStatus.SourceGone, reason, attempts, now + SourceGoneRecheck)

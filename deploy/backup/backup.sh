@@ -8,24 +8,41 @@ umask 077
 # sourced, defines the functions and returns before any backup work.
 backup_root="${BACKUP_ROOT:-/backup}"
 
+
 # The picture archive (ProductMediaArchiveService, files volume <tenant>/media-archive/<asset>-<sha256>.<ext>) is not in
 # the per-set tar. Its files never change (the name carries the hash of the bytes), so they are kept once, incrementally, in
 # a store beside the sets: <backup root>/media-archive/<same relative path>. Every set lists the files that belong to it in
 # media-archive.manifest ("<sha256>  <size>  <path>", covered by SHA256SUMS); a store file goes only when no remaining set
 # lists it and the files volume no longer holds it. A set written before this (no manifest) still has its pictures, if any,
-# inside private-volumes.tar.gz and restores as before. MEDIA_SOURCE_ROOT is for tests.
-media_source="${MEDIA_SOURCE_ROOT:-/source/files}"
+# inside private-volumes.tar.gz and restores as before.
+# The archive part can never fail a backup: every step of it reports a problem on a "MEDIA_ARCHIVE_WARNING:" line (the
+# host-side caller turns it into an operator alert, like DISK_GUARD_WARNING) and the database part goes on.
+# MEDIA_SOURCE_ROOT and PRIVATE_SOURCE_ROOT are for tests.
+private_source="${PRIVATE_SOURCE_ROOT:-/source}"
+media_source="${MEDIA_SOURCE_ROOT:-$private_source/files}"
 media_store="$backup_root/media-archive"
 media_manifest_name="media-archive.manifest"
 media_name_pattern='^[0-9a-f]{32}/media-archive/[0-9a-f]{32}-[0-9a-f]{64}[.](jpg|png|gif|webp)$'
+# Where the rolling full-hash check of the store stopped last time (outside the store, never pruned).
+media_verify_cursor="$backup_root/.media-archive-verify-cursor"
+
+media_warning() { echo "MEDIA_ARCHIVE_WARNING: $*"; }
 
 verify_backup() {
   backup_dir="$1"
-  test -s "$backup_dir/manifest.json"
-  test -s "$backup_dir/database.dump"
-  test -s "$backup_dir/private-volumes.tar.gz"
-  (cd "$backup_dir" && sha256sum -c SHA256SUMS >/dev/null && pg_restore --list database.dump >/dev/null)
-  verify_media_manifest "$backup_dir"
+  test -s "$backup_dir/manifest.json" || return 1
+  test -s "$backup_dir/database.dump" || return 1
+  test -s "$backup_dir/private-volumes.tar.gz" || return 1
+  (cd "$backup_dir" && sha256sum -c SHA256SUMS >/dev/null && pg_restore --list database.dump >/dev/null) || return 1
+  # Reports only: a missing picture never makes the set's database part unusable.
+  verify_media_manifest "$backup_dir" || true
+  return 0
+}
+
+# The private volumes without the picture archive: exactly files/<tenant>/media-archive (anchored, "*" never crosses a
+# "/"), so a folder of that name anywhere else (files/<tenant>/imports/.../media-archive, dp-keys/...) stays in the tar.
+pack_private_volumes() {
+  tar -C "$private_source" -czf "$1" --anchored --no-wildcards-match-slash --exclude='files/*/media-archive' files dp-keys
 }
 
 # The archive files on the files volume as <tenant>/media-archive/<file>, sorted; anything else (a temporary file, another
@@ -42,43 +59,107 @@ media_sha_of() {
   printf '%s' "${media_name%%.*}"
 }
 
-media_sha256() { sha256sum -- "$1" | cut -d ' ' -f 1; }
+media_sha256() { sha256sum -- "$1" 2>/dev/null | cut -d ' ' -f 1; }
+
+media_size_of() { stat -c %s -- "$1" 2>/dev/null; }
+
+# Copies $1 (a live file) to $2 (its store place) through a temporary name, only when the copy's bytes match the hash $3.
+# Returns non-zero (and leaves nothing behind) on any failure.
+media_store_copy() {
+  media_incoming="$2.incoming-$$"
+  if mkdir -p -- "${2%/*}" 2>/dev/null && cp -- "$1" "$media_incoming" 2>/dev/null \
+    && test "$(media_sha256 "$media_incoming")" = "$3" && mv -f -- "$media_incoming" "$2" 2>/dev/null; then
+    return 0
+  fi
+  rm -f -- "$media_incoming" 2>/dev/null
+  return 1
+}
+
+# KiB the store would grow by: live archive files it does not hold yet (or holds with another size).
+media_pending_kib() {
+  media_pending=0
+  for media_path in $(list_media_source); do
+    media_size="$(media_size_of "$media_source/$media_path")" || continue
+    if test "$(media_size_of "$media_store/$media_path" || echo -1)" != "$media_size"; then media_pending=$((media_pending + media_size)); fi
+  done
+  if test "$media_pending" -gt 0; then echo $(((media_pending + 1023) / 1024)); else echo 0; fi
+}
 
 # Copies the archive files the store does not hold yet and writes the set's manifest ($1). A file is stored only when its
 # bytes match the hash in its name: a damaged file on the files volume is never stored (the archive job finds it and
 # re-reads it from its source), and a good stored copy is never replaced; it is listed instead, so the set still carries the
-# picture. A stored copy of the wrong size is itself damaged and is replaced by a source copy that passes the hash. A file
-# already stored with the same size is not read again (that keeps a run with nothing new to a directory walk).
+# picture. A stored copy of the wrong size is itself damaged and is replaced by a live copy that passes the hash. A file
+# already stored with the same size is not read again (the rolling check below reads every stored file over time). When
+# the disk would pass BACKUP_DISK_LIMIT_PERCENT with the new pictures, none is copied this time (warned): the set lists the
+# stored ones. Never fails: a file that vanished or could not be copied is warned about and left out.
 sync_media_archive() {
   manifest="$1"
   media_listed=0 media_copied=0 media_refused=0 media_bytes=0
-  : > "$manifest"
+  : > "$manifest" || { media_warning "the set's picture list could not be written; the set lists no pictures."; return 0; }
+  media_copy_allowed=true
+  media_need_kib="$(media_pending_kib)"
+  if test "$media_need_kib" -gt 0 && test "$(projected_disk_percent "$media_need_kib")" -gt "${BACKUP_DISK_LIMIT_PERCENT:-85}"; then
+    media_copy_allowed=false
+    media_warning "not enough disk for ~$((media_need_kib / 1024)) MiB of new pictures (limit ${BACKUP_DISK_LIMIT_PERCENT:-85}%); none copied this time, the set lists the stored ones."
+  fi
   for media_path in $(list_media_source); do
     media_file="$media_source/$media_path"
     media_stored="$media_store/$media_path"
     media_sha="$(media_sha_of "$media_path")"
-    media_size="$(stat -c %s -- "$media_file" 2>/dev/null)" || continue
-    if ! { test -f "$media_stored" && test "$(stat -c %s -- "$media_stored")" = "$media_size"; }; then
-      mkdir -p -- "${media_stored%/*}"
-      media_incoming="$media_stored.incoming-$$"
-      cp -- "$media_file" "$media_incoming"
-      if test "$(media_sha256 "$media_incoming")" = "$media_sha" && test "$(stat -c %s -- "$media_incoming")" = "$media_size"; then
-        mv -f -- "$media_incoming" "$media_stored"
+    media_size="$(media_size_of "$media_file")" || continue
+    if test "$(media_size_of "$media_stored" || echo -1)" != "$media_size"; then
+      if test "$media_copy_allowed" = true && media_store_copy "$media_file" "$media_stored" "$media_sha"; then
         media_copied=$((media_copied + 1))
       else
-        rm -f -- "$media_incoming"
-        media_refused=$((media_refused + 1))
-        echo "MEDIA_ARCHIVE_WARNING: $media_path does not match its hash on the files volume; not stored (the archive job repairs it)."
+        if test "$media_copy_allowed" = true; then
+          media_refused=$((media_refused + 1))
+          media_warning "$media_path could not be stored (its bytes do not match its hash on the files volume, or the copy failed); the archive job repairs a damaged file."
+        fi
         # The store may still hold the good copy: then the set lists that one.
         if ! test -f "$media_stored" || test "$(media_sha256 "$media_stored")" != "$media_sha"; then continue; fi
-        media_size="$(stat -c %s -- "$media_stored")"
       fi
     fi
-    printf '%s  %s  %s\n' "$media_sha" "$media_size" "$media_path" >> "$manifest"
+    # Listed only when the store holds it now.
+    media_size="$(media_size_of "$media_stored")" || continue
+    printf '%s  %s  %s\n' "$media_sha" "$media_size" "$media_path" >> "$manifest" || { media_warning "the set's picture list could not be written completely."; break; }
     media_listed=$((media_listed + 1))
     media_bytes=$((media_bytes + media_size))
   done
   echo "Media archive: $media_listed files ($media_bytes bytes) in the set, $media_copied newly stored, $media_refused refused."
+  return 0
+}
+
+# A slice of the store (BACKUP_MEDIA_VERIFY_SLICE files, default 300, continuing where the last run stopped) is read in
+# full: a stored copy whose bytes no longer match its name is replaced from the live file when that one is good, and
+# reported when neither is. Every stored file is read within a few days at two sets a day.
+verify_media_store_slice() {
+  test -d "$media_store" || return 0
+  media_slice="${BACKUP_MEDIA_VERIFY_SLICE:-300}"
+  media_after="$(cat "$media_verify_cursor" 2>/dev/null || true)"
+  media_list="$(mktemp)" || return 0
+  find "$media_store" -type f ! -name '*.incoming-*' -printf '%P\n' 2>/dev/null | { grep -E "$media_name_pattern" || true; } | LC_ALL=C sort > "$media_list"
+  media_total="$(wc -l < "$media_list")"
+  media_checked=0 media_repaired=0 media_bad=0 media_last=""
+  # The files after the cursor, then (wrapping) the ones before it.
+  for media_path in $(awk -v after="$media_after" '$0 > after' "$media_list") $(awk -v after="$media_after" '$0 <= after' "$media_list"); do
+    test "$media_checked" -lt "$media_slice" || break
+    media_checked=$((media_checked + 1))
+    media_last="$media_path"
+    media_sha="$(media_sha_of "$media_path")"
+    test "$(media_sha256 "$media_store/$media_path")" = "$media_sha" && continue
+    if test -f "$media_source/$media_path" && test "$(media_sha256 "$media_source/$media_path")" = "$media_sha" \
+      && media_store_copy "$media_source/$media_path" "$media_store/$media_path" "$media_sha"; then
+      media_repaired=$((media_repaired + 1))
+      media_warning "the store copy of $media_path was damaged and has been replaced from the files volume."
+    else
+      media_bad=$((media_bad + 1))
+      media_warning "the store copy of $media_path is damaged and the files volume has no good copy; the archive job re-reads it from its source."
+    fi
+  done
+  rm -f -- "$media_list"
+  if test -n "$media_last"; then printf '%s\n' "$media_last" > "$media_verify_cursor" 2>/dev/null || true; fi
+  echo "Media archive store check: $media_checked of $media_total files read in full, $media_repaired repaired, $media_bad damaged without a good copy."
+  return 0
 }
 
 # Every file a set's manifest lists is in the store with its size. Never fails the set: a missing picture is reported per
@@ -88,32 +169,55 @@ verify_media_manifest() {
   media_missing=0
   while read -r _ media_size media_path; do
     test -n "$media_path" || continue
-    if ! test -f "$media_store/$media_path" || test "$(stat -c %s -- "$media_store/$media_path")" != "$media_size"; then
+    if test "$(media_size_of "$media_store/$media_path" || echo -1)" != "$media_size"; then
       media_missing=$((media_missing + 1))
     fi
   done < "$1/$media_manifest_name"
-  test "$media_missing" -eq 0 || echo "MEDIA_ARCHIVE_WARNING: $media_missing archived pictures of set ${1##*/} are missing or of the wrong size in the backup store."
+  if test "$media_missing" -gt 0; then media_warning "$media_missing archived pictures of set ${1##*/} are missing or of the wrong size in the backup store."; fi
+  return 0
+}
+
+# A retained set's picture list can be trusted for pruning only when SHA256SUMS covers it and it matches.
+media_manifest_trusted() {
+  # "<hash>  <name>" (text mode) or "<hash> *<name>" (binary mode).
+  (cd "$1" && grep -Eq "^[0-9a-f]{64} [ *]$media_manifest_name\$" SHA256SUMS \
+    && grep -E "^[0-9a-f]{64} [ *]$media_manifest_name\$" SHA256SUMS | sha256sum -c --status) 2>/dev/null
 }
 
 # Removes store files that no set lists (finished or still being written) and the files volume no longer holds: they
-# follow the retention of the sets that list them. Leftover ".incoming-" copies of a run that died go after 6 hours.
+# follow the retention of the sets that list them. If any retained set's list cannot be trusted (unreadable, not matching
+# its checksum, a malformed line) nothing is removed: a store file may be the only copy of a picture. Leftover
+# ".incoming-" copies of a run that died go after 6 hours.
 prune_media_store() {
   test -d "$media_store" || return 0
-  media_keep="$(mktemp)"
+  media_keep="$(mktemp)" || return 0
+  media_untrusted=""
+  for media_set in "$backup_root"/????????T??????Z; do
+    test -f "$media_set/$media_manifest_name" || continue
+    if ! media_manifest_trusted "$media_set" || awk 'NF != 0 && NF != 3 { bad = 1 } END { exit bad ? 0 : 1 }' "$media_set/$media_manifest_name"; then
+      media_untrusted="$media_untrusted ${media_set##*/}"
+    fi
+  done
+  if test -n "$media_untrusted"; then
+    rm -f -- "$media_keep"
+    media_warning "the picture list of set(s)$media_untrusted cannot be trusted; nothing removed from the store."
+    return 0
+  fi
   {
     list_media_source
     for media_manifest in "$backup_root"/????????T??????Z/"$media_manifest_name" "$backup_root"/.incomplete-*/"$media_manifest_name"; do
       if test -f "$media_manifest"; then awk 'NF == 3 { print $3 }' "$media_manifest"; fi
     done
-  } | LC_ALL=C sort -u > "$media_keep"
+  } | LC_ALL=C sort -u > "$media_keep" || { rm -f -- "$media_keep"; media_warning "the store's keep list could not be built; nothing removed."; return 0; }
   find "$media_store" -type f ! -name '*.incoming-*' -printf '%P\n' | LC_ALL=C sort | LC_ALL=C comm -23 - "$media_keep" \
     | while IFS= read -r media_path; do
         rm -f -- "$media_store/$media_path"
         echo "Removed media archive file no retained set lists: $media_path"
       done
   rm -f -- "$media_keep"
-  find "$media_store" -type f -name '*.incoming-*' -mmin +360 -delete
-  find "$media_store" -mindepth 1 -type d -empty -delete
+  find "$media_store" -type f -name '*.incoming-*' -mmin +360 -delete 2>/dev/null || true
+  find "$media_store" -mindepth 1 -type d -empty -delete 2>/dev/null || true
+  return 0
 }
 
 # The worker's off-site copy reads the store as the app's group, like the sets (share_with_reader).
@@ -125,9 +229,11 @@ share_media_store() {
     && find "$media_store" -type f ! -name '*.incoming-*' -exec chgrp "$reader_gid" {} + -exec chmod 0640 {} +; then
     echo "Media archive store readable by group $reader_gid (off-site copy)."
   else
-    echo "Could not hand the media archive store to group $reader_gid; the off-site copy will skip its pictures."
+    media_warning "could not hand the store to group $reader_gid; the off-site copy will skip its pictures."
   fi
+  return 0
 }
+
 
 # Retention (a set is ~0.3-0.5 GB on 12 Nov 2026; the Hostinger root disk is 193 GB):
 #   - the newest BACKUP_KEEP_RECENT sets (default 5) of the last 72 hours, so the
@@ -387,9 +493,13 @@ while test -e "$target" || ! mkdir "$staging" 2>/dev/null; do
 done
 trap 'rm -rf -- "$staging"' EXIT
 pg_dump --format=custom --file="$staging/database.dump"
-# The picture archive goes to the store once (incrementally) and is listed in the set's manifest, not packed again.
-sync_media_archive "$staging/$media_manifest_name"
-tar -C /source -czf "$staging/private-volumes.tar.gz" --exclude='files/*/media-archive' files dp-keys
+# The picture archive goes to the store once (incrementally) and is listed in the set's manifest, not packed again. Called
+# in a "||" list: errexit is off inside, so nothing in the archive part can end the backup (each step warns instead).
+media_listed=0 media_bytes=0
+verify_media_store_slice || media_warning "the store check stopped early."
+sync_media_archive "$staging/$media_manifest_name" || media_warning "the picture list stopped early."
+test -f "$staging/$media_manifest_name" || : > "$staging/$media_manifest_name"
+pack_private_volumes "$staging/private-volumes.tar.gz"
 printf '{"createdAt":"%s","postgresMajor":18,"filesIncluded":true,"dataProtectionKeysIncluded":true,"mediaArchive":{"manifest":"%s","files":%s,"bytes":%s}}\n' \
   "$stamp" "$media_manifest_name" "$media_listed" "$media_bytes" > "$staging/manifest.json"
 # The manifests are covered by the checksums too, so nothing in the set travels unchecked. Names are relative: the
@@ -401,6 +511,6 @@ mark_verified "$staging"
 mv -T -- "$staging" "$target"
 share_with_reader "$target"
 prune_expired_backups
-prune_media_store
-share_media_store
+prune_media_store || media_warning "pruning the store stopped early; nothing more was removed."
+share_media_store || media_warning "the store could not be shared with the off-site copy."
 echo "Backup set created at $target; verified successfully."

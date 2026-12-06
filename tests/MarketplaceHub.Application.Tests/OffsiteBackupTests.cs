@@ -180,6 +180,30 @@ public sealed class OffsiteBackupRulesTests
         Assert.Null(GoogleDriveApi.EmailFromIdToken("not-a-token"));
     }
 
+    // Review B8: a listing longer than the ceiling fails; it is never returned in part.
+    [Fact]
+    public async Task Listing_FailsLoudly_InsteadOfReturningPartOfALongFolder()
+    {
+        var pages = 0;
+        var handler = new PagingHandler(() =>
+        {
+            pages++;
+            return new { nextPageToken = "next", files = new[] { new { id = $"a{pages}", name = $"x{pages}", size = "1" }, new { id = $"b{pages}", name = $"y{pages}", size = "1" } } };
+        });
+        var api = new GoogleDriveApi(new SingleClientFactory(new HttpClient(handler))) { MaxListedObjects = 5 };
+        var failure = await Assert.ThrowsAsync<GoogleDriveException>(() => api.ListAsync("access", "folder-1", CancellationToken.None));
+        Assert.Equal("DRIVE_LIST_TOO_LONG", failure.Code);
+        // A listing that ends within the ceiling is whole.
+        var short_ = new GoogleDriveApi(new SingleClientFactory(new HttpClient(new PagingHandler(() => new { nextPageToken = (string?)null, files = new[] { new { id = "a", name = "x", size = "1" } } }))));
+        Assert.Single(await short_.ListAsync("access", "folder-1", CancellationToken.None));
+    }
+
+    private sealed class PagingHandler(Func<object> page) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(page()) });
+    }
+
     private sealed class SingleClientFactory(HttpClient client) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => client;
@@ -327,14 +351,26 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
     public Task<string?> FindFolderAsync(string accessToken, string name, CancellationToken cancellationToken) => Task.FromResult(Folder);
     public Task<bool> FolderExistsAsync(string accessToken, string folderId, CancellationToken cancellationToken) => Task.FromResult(folderId == Folder);
     public Task<string> CreateFolderAsync(string accessToken, string name, CancellationToken cancellationToken) => Task.FromResult(Folder = "folder-" + name.Replace(' ', '-'));
-    public Task<IReadOnlyList<DriveObject>> ListAsync(string accessToken, string folderId, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<DriveObject>>(Files.Values.ToList());
+    // The picture archive's subfolder of the backup folder and what it holds.
+    public string? MediaFolder { get; set; }
+    public Dictionary<string, DriveObject> MediaFiles { get; } = new(StringComparer.Ordinal);
+    public Exception? MediaListFails { get; set; }
+
+    public Task<IReadOnlyList<DriveObject>> ListAsync(string accessToken, string folderId, CancellationToken cancellationToken) =>
+        folderId == MediaFolder && MediaFolder is not null
+            ? MediaListFails is { } failure ? Task.FromException<IReadOnlyList<DriveObject>>(failure) : Task.FromResult<IReadOnlyList<DriveObject>>(MediaFiles.Values.ToList())
+            : Task.FromResult<IReadOnlyList<DriveObject>>(Files.Values.ToList());
+
+    public Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken) => Task.FromResult(MediaFolder);
+    public Task<string> CreateChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken) => Task.FromResult(MediaFolder = $"{parentId}/{name}");
 
     public async Task<DriveObject> UploadAsync(string accessToken, string folderId, string name, Func<Stream, CancellationToken, Task> writeContent, CancellationToken cancellationToken)
     {
         using var buffer = new MemoryStream();
         await writeContent(buffer, cancellationToken);
         var file = new DriveObject("id-" + name + "-" + (++uploads), name, buffer.Length, Convert.ToHexStringLower(MD5.HashData(buffer.ToArray())));
-        Files[name] = file;
+        if (folderId == MediaFolder && MediaFolder is not null) MediaFiles[name] = file;
+        else Files[name] = file;
         Uploaded[name] = buffer.ToArray();
         return file;
     }
@@ -343,6 +379,7 @@ internal sealed class FakeGoogleDrive : IGoogleDriveApi
     {
         Deleted.Add(fileId);
         foreach (var key in Files.Where(pair => pair.Value.Id == fileId).Select(pair => pair.Key).ToList()) Files.Remove(key);
+        foreach (var key in MediaFiles.Where(pair => pair.Value.Id == fileId).Select(pair => pair.Key).ToList()) MediaFiles.Remove(key);
         return Task.CompletedTask;
     }
 }
@@ -590,9 +627,9 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
 
         root.WriteSetWithPictures("20261206T085900Z", [first, second]);
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
-        Assert.True(google.Files.ContainsKey(ObjectOf(first)));
-        Assert.True(google.Files.ContainsKey(ObjectOf(second)));
-        Assert.True(OffsiteMediaArchive.IsWholeEncryption(google.Files[ObjectOf(first)].Size, big.Length));
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(first)));
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(second)));
+        Assert.True(OffsiteMediaArchive.IsWholeEncryption(google.MediaFiles[ObjectOf(first)].Size, big.Length));
         var state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
         Assert.Equal((2, 2, 0, 0, (string?)null), (state.MediaListed, state.MediaOnDrive, state.MediaPending, state.MediaRefused, state.MediaLastError));
 
@@ -608,9 +645,9 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         File.WriteAllText(System.IO.Path.Combine(root.Path, "media-archive", Path(fourth)), "picture f0ur");
         root.WriteSetWithPictures("20261206T205900Z", [first, third, fourth]);
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
-        Assert.True(google.Files.ContainsKey(ObjectOf(third)));
-        Assert.False(google.Files.ContainsKey(ObjectOf(fourth)));
-        Assert.True(google.Files.ContainsKey(ObjectOf(second)), "the older set copies on Drive still list the second picture");
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(third)));
+        Assert.False(google.MediaFiles.ContainsKey(ObjectOf(fourth)));
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(second)), "the older set copies on Drive still list the second picture");
         state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
         Assert.Equal((3, 2, 1), (state.MediaListed, state.MediaOnDrive, state.MediaRefused));
         Assert.Equal(new DateTimeOffset(2026, 12, 6, 20, 59, 0, TimeSpan.Zero), state.MediaTombstones![ObjectOf(second)]);
@@ -618,16 +655,29 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         // While set copies from before the tombstone are on Drive, the picture stays; once retention removed them, it goes.
         clock.Now = clock.Now.AddHours(12);
         Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
-        Assert.True(google.Files.ContainsKey(ObjectOf(second)));
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(second)));
         foreach (var name in google.Files.Keys.Where(name => name is "20261205T085900Z.tar.age" or "20261206T085900Z.tar.age").ToList()) google.Files.Remove(name);
         Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
-        Assert.True(google.Files.ContainsKey(ObjectOf(second)), "the 20:59 set's own time is the tombstone: still not older than the oldest copy");
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(second)), "the 20:59 set's own time is the tombstone: still not older than the oldest copy");
         google.Files.Remove("20261206T205900Z.tar.age");
         root.WriteSetWithPictures("20261207T085900Z", [first, third]);
         Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
-        Assert.False(google.Files.ContainsKey(ObjectOf(second)));
-        Assert.True(google.Files.ContainsKey(ObjectOf(first)));
-        Assert.True(google.Files.ContainsKey(ObjectOf(third)));
+        Assert.False(google.MediaFiles.ContainsKey(ObjectOf(second)));
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(first)));
+        Assert.True(google.MediaFiles.ContainsKey(ObjectOf(third)));
+        // The pictures are in their own subfolder: the backup folder's listing holds set copies (and that folder) only.
+        Assert.DoesNotContain(google.Files.Keys, name => name.StartsWith(OffsiteMediaArchive.ObjectPrefix, StringComparison.Ordinal));
+
+        // Review B7: whatever goes wrong with the pictures after the set is on Drive, the set's copy is recorded as sent and
+        // is not sent again.
+        google.MediaListFails = new InvalidCastException("unexpected");
+        root.WriteSetWithPictures("20261207T205900Z", [first, third]);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        var after = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        Assert.Equal(("20261207T205900Z", 0, "unexpected"), (after.LastSet, after.ConsecutiveFailures, after.MediaLastError));
+        var sentCopy = google.Files["20261207T205900Z.tar.age"].Id;
+        Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.Equal(sentCopy, google.Files["20261207T205900Z.tar.age"].Id);
     }
 
     private async Task ConnectAsync(OffsiteBackupSettingsService service, Guid tenantId, Guid owner)

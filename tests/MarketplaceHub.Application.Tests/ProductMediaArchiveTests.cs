@@ -102,8 +102,22 @@ public sealed class ProductMediaArchiveTests
         var failure = ProductMediaArchivePolicy.OnFailure(0, null, ProductMediaArchivePolicy.SourceForbidden, Now);
         for (var attempt = 1; attempt < 30; attempt++)
             failure = ProductMediaArchivePolicy.OnFailure(failure.AttemptCount, failure.Reason, ProductMediaArchivePolicy.SourceForbidden, Now);
-        Assert.Equal((FileAssetArchiveStatus.Failed, ProductMediaArchivePolicy.SourceForbidden, (DateTimeOffset?)(Now + TimeSpan.FromHours(24))), (failure.Status, failure.Reason, failure.NextAttemptAt));
+        Assert.Equal((FileAssetArchiveStatus.Failed, ProductMediaArchivePolicy.SourceForbiddenPersistent, (DateTimeOffset?)(Now + TimeSpan.FromDays(7))), (failure.Status, failure.Reason, failure.NextAttemptAt));
         Assert.False(ProductMediaArchivePolicy.IsTransient(ProductMediaArchivePolicy.SourceForbidden));
+    }
+
+    [Fact]
+    public void AWeekOf403s_IsSourceForbiddenPersistent_CountedOnItsOwn_AndAskedWeekly()
+    {
+        var failure = ProductMediaArchivePolicy.OnFailure(0, null, ProductMediaArchivePolicy.SourceForbidden, Now);
+        for (var attempt = 2; attempt < ProductMediaArchivePolicy.ForbiddenPersistentAfter; attempt++)
+            failure = ProductMediaArchivePolicy.OnFailure(failure.AttemptCount, failure.Reason, ProductMediaArchivePolicy.SourceForbidden, Now);
+        Assert.Equal(ProductMediaArchivePolicy.SourceForbidden, failure.Reason);
+        failure = ProductMediaArchivePolicy.OnFailure(failure.AttemptCount, failure.Reason, ProductMediaArchivePolicy.SourceForbidden, Now);
+        Assert.Equal((FileAssetArchiveStatus.Failed, ProductMediaArchivePolicy.SourceForbiddenPersistent, (DateTimeOffset?)(Now + TimeSpan.FromDays(7))), (failure.Status, failure.Reason, failure.NextAttemptAt));
+        // Still 403 a week later: it stays persistent (the count goes on), never "gone".
+        var later = ProductMediaArchivePolicy.OnFailure(failure.AttemptCount, failure.Reason, ProductMediaArchivePolicy.SourceForbidden, Now);
+        Assert.Equal((ProductMediaArchivePolicy.SourceForbiddenPersistent, ProductMediaArchivePolicy.ForbiddenPersistentAfter + 1), (later.Reason, later.AttemptCount));
     }
 
     [Theory]
@@ -414,7 +428,11 @@ public sealed class ProductMediaArchiveTests
         // Another host's ETag (not an MD5, or none) cannot be checked: the answer is taken as it is.
         Assert.True(ProductMediaArchivePolicy.IsOriginal("\"abc-12\"", original));
         Assert.True(ProductMediaArchivePolicy.IsOriginal(null, original));
-        Assert.True(ProductMediaArchivePolicy.IsTransient(ProductMediaArchivePolicy.EdgeVariant));
+        // Only on the CDN where ETag = MD5 was checked; another host's MD5-looking ETag is not taken for one.
+        Assert.False(ProductMediaArchivePolicy.IsOriginal(new Uri("https://cdn.dsmcdn.com/a.jpg"), $"\"{md5}\"", Jpeg(1200, 1800, 2)));
+        Assert.True(ProductMediaArchivePolicy.IsOriginal(new Uri("https://images.example.com/a.jpg"), $"\"{md5}\"", Jpeg(1200, 1800, 2)));
+        // An edge copy does not count toward the run's brake: the source is serving.
+        Assert.False(ProductMediaArchivePolicy.IsTransient(ProductMediaArchivePolicy.EdgeVariant));
     }
 
     [Fact]

@@ -231,4 +231,30 @@ assert_eq 1 "$restore_status" "restore: a hard link in the copy fails"
 assert_contains "$output" "not a regular file or directory" "restore: says why for a hard link"
 assert_eq 0 "$(leftovers)" "restore: nothing left after a hard link"
 
+# The minutes of the deploy that brought the picture archive: the new backup.sh lists media-archive.manifest in
+# SHA256SUMS, the old worker sent the set without that file. The copy still passes; every other file is checked.
+window_backups="$work/window-backups"
+mkdir -p "$window_backups"
+cp -R "$backups/$set_name" "$window_backups/"
+printf '' > "$window_backups/$set_name/media-archive.manifest"
+(cd "$window_backups/$set_name" && sha256sum manifest.json database.dump private-volumes.tar.gz media-archive.manifest > SHA256SUMS)
+window_copy="$work/window-copy"
+mkdir -p "$window_copy" "$copies/window"
+cp -R "$window_backups/$set_name" "$window_copy/"
+rm -f "$window_copy/$set_name/media-archive.manifest"
+{ printf 'age-encryption.org/v1\n'; tar -C "$window_copy" -cf - "$set_name"; } > "$copies/window/$set_name.tar.age"
+: > "$FAKE_LOG"
+status=0
+output="$(RAVENCIA_OFFSITE_DRILL_BACKUP_ROOT="$window_backups" RAVENCIA_OFFSITE_DRILL_RECORD="" RAVENCIA_OFFSITE_DRILL_APP_IMAGE="sha256:$(printf '%064d' 1)" \
+  RAVENCIA_OFFSITE_DRILL_RESTORE="$work/restore-stub.sh" TMPDIR="$work/tmp" bash "$script" restore "$copies/window/$set_name.tar.age" "$identity" 2>&1)" || status=$?
+assert_eq 0 "$status" "restore: a copy sent without the picture list during the deploy passes"
+assert_contains "$output" "sent without the set's picture list" "restore: says the picture list is missing"
+# A picture list that is there but altered still fails.
+printf 'x' > "$window_copy/$set_name/media-archive.manifest"
+{ printf 'age-encryption.org/v1\n'; tar -C "$window_copy" -cf - "$set_name"; } > "$copies/window/$set_name.tar.age"
+status=0
+output="$(RAVENCIA_OFFSITE_DRILL_BACKUP_ROOT="$window_backups" RAVENCIA_OFFSITE_DRILL_RECORD="" RAVENCIA_OFFSITE_DRILL_APP_IMAGE="sha256:$(printf '%064d' 1)" \
+  RAVENCIA_OFFSITE_DRILL_RESTORE="$work/restore-stub.sh" TMPDIR="$work/tmp" bash "$script" restore "$copies/window/$set_name.tar.age" "$identity" 2>&1)" || status=$?
+assert_eq 1 "$status" "restore: an altered picture list still fails"
+
 finish "offsite drill"

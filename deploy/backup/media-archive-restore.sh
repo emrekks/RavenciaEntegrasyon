@@ -10,7 +10,8 @@
 #   FILES_DIR  the files volume being restored (Storage:Root), e.g. /restore/files
 #
 # A file that is missing from the store or does not match its size and hash is reported on its own line
-# (MEDIA_RESTORE_MISSING / MEDIA_RESTORE_CORRUPT) and left out; it never stops the restore of the database or of the other
+# (MEDIA_RESTORE_MISSING / MEDIA_RESTORE_CORRUPT, MEDIA_RESTORE_WRITE_FAILED when the target cannot be written) and left
+# out; it never stops the restore of the database or of the other
 # files, and the archive job re-reads such a picture from its source later. An older set without a manifest carries its
 # pictures (if any) inside private-volumes.tar.gz: nothing to do here. Re-running is safe: a file already in place with
 # the right hash is left alone. The last line sums it up and the exit code is 0 unless the arguments are wrong.
@@ -29,7 +30,7 @@ if ! test -f "$manifest"; then
 fi
 
 pattern='^[0-9a-f]{64}  [0-9]+  [0-9a-f]{32}/media-archive/[0-9a-f]{32}-[0-9a-f]{64}[.](jpg|png|gif|webp)$'
-total=0 restored=0 already=0 missing=0 corrupt=0 unsafe=0
+total=0 restored=0 already=0 missing=0 corrupt=0 unsafe=0 write_failed=0
 while IFS= read -r line; do
   test -n "$line" || continue
   total=$((total + 1))
@@ -59,10 +60,14 @@ while IFS= read -r line; do
     already=$((already + 1))
     continue
   fi
-  mkdir -p -- "${target%/*}"
-  cp -- "$stored" "$target.restoring-$$"
-  mv -f -- "$target.restoring-$$" "$target"
-  restored=$((restored + 1))
+  # A write that fails (a full target disk) is reported for that file and the next one is tried.
+  if mkdir -p -- "${target%/*}" 2>/dev/null && cp -- "$stored" "$target.restoring-$$" 2>/dev/null && mv -f -- "$target.restoring-$$" "$target" 2>/dev/null; then
+    restored=$((restored + 1))
+  else
+    rm -f -- "$target.restoring-$$" 2>/dev/null || true
+    echo "MEDIA_RESTORE_WRITE_FAILED $path"
+    write_failed=$((write_failed + 1))
+  fi
 done < "$manifest"
 
-echo "Media archive restore: set=${set_dir##*/} files=$total restored=$restored already=$already missing=$missing corrupt=$corrupt unsafe=$unsafe"
+echo "Media archive restore: set=${set_dir##*/} files=$total restored=$restored already=$already missing=$missing corrupt=$corrupt unsafe=$unsafe write_failed=$write_failed"

@@ -335,6 +335,10 @@ public sealed class FileAssetArchive
     public string? MimeType { get; set; }
     public int? Width { get; set; }
     public int? Height { get; set; }
+    // Whether the bytes were checked to be the source's original (the ETag is the MD5 of the object): true checked, false
+    // kept although only edge copies came (NOT_VERIFIED_ORIGINAL, replaced once the original arrives), null for a host where
+    // it cannot be checked. While a record is FAILED with EDGE_VARIANT, Width and Height hold the largest picture seen.
+    public bool? OriginalVerified { get; set; }
     public DateTimeOffset? FetchedAt { get; set; }
     public string? SourceETag { get; set; }
     public DateTimeOffset? SourceLastModified { get; set; }

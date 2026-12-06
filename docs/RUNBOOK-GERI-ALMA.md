@@ -183,9 +183,12 @@ Görsel arşivi (`ProductMediaArchive`, `app_files` içinde `<tenant>/media-arch
 `private-volumes.tar.gz`'ine **girmez**: dosyalar hiç değişmediği için (adı baytlarının özetini taşır) setlerin yanında
 `marketplacehub_backup_staging` volume'ünde `media-archive/` deposunda **bir kez** tutulur. Her set, kendisine ait
 görselleri `media-archive.manifest` dosyasında listeler (`<sha256>  <boyut>  <yol>`, `SHA256SUMS` kapsamında). Depodaki
-bir dosya ancak hiçbir saklanan set onu listelemiyor ve `app_files`'ta da yoksa silinir. Bozuk bir görsel depoya hiç
-yazılmaz ve depodaki sağlam kopyanın üstüne yazılmaz. Bu düzenden önce yazılmış setlerde manifest yoktur; onlar eskisi
-gibi açılır.
+bir dosya ancak hiçbir saklanan set onu listelemiyor ve `app_files`'ta da yoksa silinir; bir setin listesi `SHA256SUMS`'ını
+tutmuyorsa hiçbir dosya silinmez. Bozuk bir görsel depoya hiç yazılmaz ve depodaki sağlam kopyanın üstüne yazılmaz; her
+yedek deponun bir dilimini (300 dosya) baştan sona okur, bozuk kopyayı `app_files`'taki sağlam dosyadan yeniler. Görsel
+kısmındaki hiçbir sorun yedeği başarısız yapmaz: `MEDIA_ARCHIVE_WARNING:` satırı olarak yazılır ve disk uyarısı gibi
+operatöre alarm gider (yedek başına bir alarm, aylık tatbikatta da). Disk sınırı (`BACKUP_DISK_LIMIT_PERCENT`) aşılacaksa
+yeni görseller o sefer kopyalanmaz. Bu düzenden önce yazılmış setlerde manifest yoktur; onlar eskisi gibi açılır.
 
 - **Sunucudaki setten geri getirme** (`app_files` açıldıktan sonra; dosya dosya doğrular, eksik ya da bozuk her dosyayı
   `MEDIA_RESTORE_MISSING` / `MEDIA_RESTORE_CORRUPT` satırında adıyla yazar, veritabanı geri yüklemesini asla durdurmaz;
@@ -197,7 +200,7 @@ gibi açılır.
     sh -c "sh /r.sh /backup/$SET /backup/media-archive /files && chown -R 1654:1654 /files"
   ```
   Eksik/bozuk görselleri arşiv işi kaynağından yeniden okur (açıksa).
-- **Drive'dan geri getirme:** her görsel Drive'da ayrı, şifreli bir nesnedir:
+- **Drive'dan geri getirme:** her görsel Drive'da yedek klasörünün `media-archive` alt klasöründe ayrı, şifreli bir nesnedir:
   `media-archive__<tenant>__<asset>-<sha256>.<ext>.age` (Drive kopyası önce seti, sonra yeni görselleri gönderir; ilk
   tam gönderim birkaç çalışmaya yayılır). Setin `.tar.age`'ini çözüp açtıktan sonra görselleri indirip çözün ve
   `<depo>/<tenant>/media-archive/<dosya>` düzenine koyun, sonra yukarıdaki betiği o depoyla çalıştırın:
@@ -208,7 +211,9 @@ gibi açılır.
   ```
 - **Tatbikat:** `restore-drill.sh` görselleri depodan geri getirir ve sonucu tek satırda verir (`Media archive restore:
   ... missing=0 corrupt=0`); eksik bir görsel tatbikatı başarısız saymaz, satırda görünür. `offsite-drill.sh restore`
-  yalnız seti çözer; Drive'daki görsel nesneleri onun kapsamında değildir (yukarıdaki elle adım).
+  yalnız seti çözer; Drive'daki görsel nesneleri onun kapsamında değildir (yukarıdaki elle adım). Bu düzenin geldiği
+  deploy sırasında eski worker'ın gönderdiği bir kopyada `media-archive.manifest` yoksa drill bunu yazar, öbür dosyaları
+  denetler ve geçer.
 - **Saklama (Drive):** setin manifestinde artık olmayan bir görsel nesnesi, onu listeleyebilecek bütün set kopyaları Drive
   saklamasıyla silinene kadar kalır (Sistem Ayarları › Google Drive Yedeği'nin gün/ay ayarı); sonra silinir.
 

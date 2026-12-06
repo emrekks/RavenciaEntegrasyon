@@ -108,7 +108,7 @@ printf 'picture one, damaged' > "$source_root/$first"
 sleep 1
 output="$(run_backup)"
 set_four="$(newest_set)"
-assert_contains "$output" "MEDIA_ARCHIVE_WARNING: $fifth does not match its hash" "a damaged new picture is refused"
+assert_contains "$output" "MEDIA_ARCHIVE_WARNING: $fifth could not be stored" "a damaged new picture is refused"
 if [[ ! -e "$backups/media-archive/$fifth" ]]; then pass "the damaged picture is not stored"; else fail "the damaged picture is not stored"; fi
 assert_eq "picture one" "$(cat "$backups/media-archive/$first")" "the good stored copy is never replaced by a damaged one"
 assert_contains "$(cat "$backups/$set_four/media-archive.manifest")" "$first" "the set still lists the good stored copy"
@@ -180,5 +180,90 @@ if [[ ! -e "$backups/media-archive/$fourth" ]]; then pass "the purged picture's 
 for path in "$first" "$second" "$third"; do
   if [[ -f "$backups/media-archive/$path" ]]; then pass "keeps $path (still on the files volume)"; else fail "keeps $path (still on the files volume)"; fi
 done
+
+# --- a retained set's picture list that cannot be trusted stops all pruning ---
+rm -f -- "$source_root/$third"
+newest="$(newest_set)"
+printf 'truncated' >> "$backups/$newest/media-archive.manifest"
+output="$(prune)"
+assert_contains "$output" "MEDIA_ARCHIVE_WARNING: the picture list of set(s) $newest cannot be trusted; nothing removed from the store." "a manifest that no longer matches its checksum stops pruning"
+if [[ -f "$backups/media-archive/$third" ]]; then pass "the picture only that set lists is kept"; else fail "the picture only that set lists is kept"; fi
+rm -rf -- "${backups:?}/$newest"
+printf 'picture three' > "$source_root/$third"
+
+# --- a set that fails its checksums is never reused as "today's verified backup" (review Z2) ---
+reuse="$(run_backup)"
+reused_set="$(newest_set)"
+for today_set in "$backups"/"${reused_set:0:8}"T??????Z; do printf 'changed' >> "$today_set/database.dump"; done
+output="$(
+  PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE=false \
+    BACKUP_DISK_LIMIT_PERCENT=100 BACKUP_DISK_HARD_LIMIT_PERCENT=100 sh "$repository_root/deploy/backup/backup.sh"
+)"
+assert_not_contains "$output" "today's verified backup reused" "a set whose checksums fail is not reused"
+assert_contains "$output" "verified successfully" "a new set is written instead"
+assert_contains "$reuse" "verified successfully" "(the set before it was written)"
+
+# --- the archive part never fails the backup (review B2) ---
+# cp fails for one picture (a file removed by the hourly sweep between the listing and the copy, a full disk).
+sixth="$(add_picture 'picture six')"
+cat > "$stubs/cp" <<STUB
+#!/bin/sh
+case "\$*" in *"$(basename "$sixth")"*) exit 1 ;; esac
+exec /usr/bin/cp "\$@"
+STUB
+chmod +x "$stubs/cp"
+sleep 1
+status=0
+output="$(run_backup)" || status=$?
+assert_eq "0" "$status" "a picture that cannot be copied does not fail the backup"
+assert_contains "$output" "MEDIA_ARCHIVE_WARNING: $sixth could not be stored" "the failed copy is warned about"
+assert_not_contains "$(cat "$backups/$(newest_set)/media-archive.manifest")" "$sixth" "and not listed"
+rm -f -- "$stubs/cp"
+# Not enough disk for the new pictures: nothing new is copied, the set lists the stored ones, the backup succeeds.
+seventh="$(add_picture 'picture seven')"
+sleep 1
+status=0
+output="$(
+  PATH="$stubs:$PATH" BACKUP_ROOT="$backups" MEDIA_SOURCE_ROOT="$source_root" POSTGRES_PASSWORD_FILE="$stubs/password" BACKUP_FORCE=true \
+    BACKUP_DISK_LIMIT_PERCENT=0 BACKUP_DISK_HARD_LIMIT_PERCENT=100 sh "$repository_root/deploy/backup/backup.sh"
+)" || status=$?
+assert_eq "0" "$status" "short disk for pictures does not fail the backup"
+assert_contains "$output" "MEDIA_ARCHIVE_WARNING: not enough disk" "short disk is warned about"
+if [[ ! -e "$backups/media-archive/$seventh" ]]; then pass "no new picture is copied when the disk is short"; else fail "no new picture is copied when the disk is short"; fi
+assert_contains "$(cat "$backups/$(newest_set)/media-archive.manifest")" "$first" "the set still lists the stored pictures"
+
+# --- the rolling full-hash check repairs a same-size damaged store copy (review B5) ---
+printf 'picture 0ne' > "$backups/media-archive/$first"
+output="$(with_backup_functions verify_media_store_slice)"
+assert_contains "$output" "the store copy of $first was damaged and has been replaced from the files volume" "a damaged store copy is repaired from a good live file"
+assert_eq "picture one" "$(cat "$backups/media-archive/$first")" "the store copy holds the original bytes again"
+printf 'picture 0ne' > "$backups/media-archive/$first"
+printf 'picture 0ne' > "$source_root/$first"
+output="$(with_backup_functions verify_media_store_slice)"
+assert_contains "$output" "the store copy of $first is damaged and the files volume has no good copy" "a copy damaged in both places is reported"
+printf 'picture one' > "$backups/media-archive/$first"
+printf 'picture one' > "$source_root/$first"
+# A slice continues where the last one stopped.
+output="$(BACKUP_MEDIA_VERIFY_SLICE=1 with_backup_functions verify_media_store_slice)"
+assert_contains "$output" "1 of " "a slice reads at most its size"
+
+# --- the tar leaves out exactly files/<tenant>/media-archive (real GNU tar) ---
+volumes="$work/volumes"
+mkdir -p -- "$volumes/files/$tenant/media-archive" "$volumes/files/$tenant/imports/2026/media-archive" "$volumes/dp-keys/files/x/media-archive"
+printf 'a' > "$volumes/files/$tenant/media-archive/p.jpg"
+printf 'b' > "$volumes/files/$tenant/imports/2026/media-archive/q.jpg"
+printf 'c' > "$volumes/dp-keys/files/x/media-archive/key.xml"
+printf 'd' > "$volumes/files/$tenant/upload.pdf"
+(
+  export BACKUP_ROOT="$backups" BACKUP_FUNCTIONS_ONLY=true PRIVATE_SOURCE_ROOT="$volumes"
+  # shellcheck source=deploy/backup/backup.sh
+  source "$repository_root/deploy/backup/backup.sh"
+  pack_private_volumes "$work/volumes.tar.gz"
+)
+members="$(tar -tzf "$work/volumes.tar.gz")"
+assert_not_contains "$members" "files/$tenant/media-archive/p.jpg" "the picture archive is left out of the tar"
+assert_contains "$members" "files/$tenant/imports/2026/media-archive/q.jpg" "a deeper folder of the same name stays in the tar"
+assert_contains "$members" "dp-keys/files/x/media-archive/key.xml" "the keys volume is untouched"
+assert_contains "$members" "files/$tenant/upload.pdf" "other files stay in the tar"
 
 finish "media archive backup"

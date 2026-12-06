@@ -203,14 +203,21 @@ if [[ "$migration_only" == false ]]; then
   # The picture archive is outside the set's tar (backup.sh): its files come from the store beside the sets and are
   # checked one by one against the set's manifest. A missing or damaged picture is reported per file and never fails the
   # drill; an older set without a manifest has nothing to bring back here.
-  sudo docker run --rm -v "$backup_volume:/backup:ro" -v "$private_volume:/restore" \
+  # One pass (every file is hashed once); the summary and at most 20 per-file problems are shown, and any missing, corrupt
+  # or unwritable picture becomes a MEDIA_ARCHIVE_WARNING line the monthly drill turns into an operator alert.
+  media_restore_output="$(sudo docker run --rm -v "$backup_volume:/backup:ro" -v "$private_volume:/restore" \
     -v "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)/media-archive-restore.sh:/opt/marketplacehub/media-archive-restore.sh:ro" \
     "$postgres_image" sh -ceu "
-      sh /opt/marketplacehub/media-archive-restore.sh '/backup/$backup_set' /backup/media-archive /restore/files | grep -v '^MEDIA_RESTORE_' || true
-      sh /opt/marketplacehub/media-archive-restore.sh '/backup/$backup_set' /backup/media-archive /restore/files | grep '^MEDIA_RESTORE_' | head -n 20 || true
+      sh /opt/marketplacehub/media-archive-restore.sh '/backup/$backup_set' /backup/media-archive /restore/files
       chown -R 1654:1654 /restore/files
-    "
-  echo "Restore drill: media archive brought back from the store (per-file results above)."
+    ")" || media_restore_output="MEDIA_ARCHIVE_WARNING: the picture archive restore of $backup_set did not run to the end."
+  printf '%s\n' "$media_restore_output" | grep -v '^MEDIA_RESTORE_' || true
+  printf '%s\n' "$media_restore_output" | grep '^MEDIA_RESTORE_' | head -n 20 || true
+  media_problems="$(printf '%s\n' "$media_restore_output" | grep -c '^MEDIA_RESTORE_' || true)"
+  if (( media_problems > 0 )); then
+    echo "MEDIA_ARCHIVE_WARNING: restore drill of $backup_set: $media_problems archived pictures missing, corrupt or not written (first lines above)."
+  fi
+  echo "Restore drill: media archive brought back from the store."
 fi
 
 common_args=(

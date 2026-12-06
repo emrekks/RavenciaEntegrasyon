@@ -48,10 +48,14 @@ public sealed class ProductMediaArchiveService(
     public const string StopYield = "YIELD_TO_CATALOG";
     public const string StopDiskLow = "DISK_LOW";
     public const string StopStorage = "STORAGE_ERROR";
+    public const string StopLockLost = "LOCK_LOST";
 
-    public sealed record ArchiveRun(int Checked, int Archived, int Repaired, int NewVersions, int Failed, int SourceGone, bool Stopped, string? StopReason, int ForbiddenNotRecorded = 0, int RepairedFromBackup = 0);
+    // The job runner's check that its per-tenant advisory lock is still held (its connection alive); the run stops when not.
+    internal Func<CancellationToken, Task<bool>>? LockAlive { get; set; }
 
-    public sealed record VerifyRun(int Orphans, int FilesChecked, int FilesDamaged, int SourcesChecked, int SourcesGone, int SourcesChanged, int SourceFailures, bool Stopped, int Leftovers = 0, int EdgeDifferences = 0, string? StopReason = null);
+    public sealed record ArchiveRun(int Checked, int Archived, int Repaired, int NewVersions, int Failed, int SourceGone, bool Stopped, string? StopReason, bool HostBlocked = false, int RepairedFromBackup = 0, int KeptUnverified = 0);
+
+    public sealed record VerifyRun(int Orphans, int FilesChecked, int FilesDamaged, int SourcesChecked, int SourcesGone, int SourcesChanged, int SourceFailures, bool Stopped, int Leftovers = 0, int EdgeDifferences = 0, string? StopReason = null, int Upgraded = 0);
 
     private sealed class DiskLowException(long? available) : Exception($"Free disk space is below the archive's floor ({available} bytes free).");
 
@@ -92,9 +96,10 @@ public sealed class ProductMediaArchiveService(
             .Take(options.ArchiveBatch)
             .Select(asset => new { asset.Id, asset.RelativePath })
             .ToListAsync(cancellationToken);
-        int done = 0, archived = 0, repaired = 0, fromBackup = 0, versions = 0, failed = 0, gone = 0, transientInRow = 0, notRecorded = 0;
-        // 403 answers are held back until another answer shows the source is serving: then they are recorded (picture
-        // specific); ConsecutiveForbiddenStop of them in a row stop the run and are dropped (the source refuses us).
+        int done = 0, archived = 0, repaired = 0, fromBackup = 0, versions = 0, failed = 0, gone = 0, transientInRow = 0, keptUnverified = 0;
+        var hostBlocked = false;
+        // 403 answers are held back until another answer or a probe shows whether the source serves us: either way they are
+        // recorded (SOURCE_FORBIDDEN, retried; never "gone"), so they never stay at the head of the queue.
         var forbidden = new List<(Guid Id, string Url, int? Status)>();
         string? stopReason = null;
         await ReportAsync(jobId, 0, due.Count, "Görsel arşivi: okunacak görseller sıralandı", 0, 0, cancellationToken);
@@ -110,7 +115,11 @@ public sealed class ProductMediaArchiveService(
         foreach (var asset in due)
         {
             if (watch.Elapsed >= options.RunBudget) { stopReason = StopRunBudget; break; }
-            if (done > 0 && options.YieldCheckEvery > 0 && done % options.YieldCheckEvery == 0 && await CatalogueJobWaitsAsync(cancellationToken)) { stopReason = StopYield; break; }
+            if (done > 0 && options.YieldCheckEvery > 0 && done % options.YieldCheckEvery == 0)
+            {
+                if (LockAlive is { } alive && !await alive(cancellationToken)) { stopReason = StopLockLost; break; }
+                if (await CatalogueJobWaitsAsync(cancellationToken)) { stopReason = StopYield; break; }
+            }
             cancellationToken.ThrowIfCancellationRequested();
             var now = timeProvider.GetUtcNow();
             var head = await db.FileAssetArchives.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.AssetRef == asset.Id && x.Version == 1, cancellationToken);
@@ -137,11 +146,19 @@ public sealed class ProductMediaArchiveService(
                     forbidden.Add((asset.Id, asset.RelativePath, fetch?.HttpStatus));
                     if (forbidden.Count >= ProductMediaArchivePolicy.ConsecutiveForbiddenStop)
                     {
-                        notRecorded = forbidden.Count;
-                        forbidden.Clear();
-                        stopReason = StopForbidden;
-                        _log.LogWarning("Picture archive run for tenant {TenantId} stopped: {Count} answers in a row were 403; none of them is recorded (the source refuses this server, not the pictures)", tenantId, notRecorded);
-                        break;
+                        // Five 403s in a row: a deleted product's pictures side by side, or the host refusing this server? An
+                        // address this archive already read on the same host decides.
+                        var serving = await ProbeHostAsync(tenantId, asset.RelativePath, cancellationToken);
+                        await FlushForbiddenAsync();
+                        if (serving != true)
+                        {
+                            hostBlocked = true;
+                            stopReason = StopForbidden;
+                            _log.LogWarning("Picture archive run for tenant {TenantId} stopped: five 403 answers in a row and {Probe}; the pictures are recorded as SOURCE_FORBIDDEN and retried",
+                                tenantId, serving is null ? "no known-good address of the host to probe" : "a known-good address of the host is refused as well");
+                            break;
+                        }
+                        _log.LogInformation("Picture archive: five 403 answers in a row, but a known-good address of the host answers; recorded per picture, the run goes on");
                     }
                     await PauseAsync(cancellationToken);
                     continue;
@@ -163,6 +180,14 @@ public sealed class ProductMediaArchiveService(
                             case ProductMediaArchivePolicy.StoreDecision.NewVersion: versions++; break;
                         }
                     }
+                }
+                else if (reason == ProductMediaArchivePolicy.EdgeVariant && fetch is { Bytes: { } edgeBytes, MimeType: { } edgeMime } && head?.Sha256 is null)
+                {
+                    // Only edge copies so far. After EdgeVariantKeepAfter tries the largest picture seen is kept anyway,
+                    // flagged as not the verified original, so a picture is never left without any copy.
+                    transientInRow = 0;
+                    var kept = await RecordEdgeVariantAsync(tenantId, asset.Id, asset.RelativePath, edgeBytes, edgeMime, fetch, cancellationToken);
+                    if (kept) { archived++; keptUnverified++; } else failed++;
                 }
                 else
                 {
@@ -198,10 +223,69 @@ public sealed class ProductMediaArchiveService(
         // Fewer than ConsecutiveForbiddenStop 403s at the end of the run: about those pictures, recorded.
         if (forbidden.Count > 0) await FlushForbiddenAsync();
         await ReportAsync(jobId, done, due.Count, $"Görsel arşivi: {done}/{due.Count} görsel okundu", archived + repaired + versions, failed + gone, cancellationToken);
-        var run = new ArchiveRun(done, archived, repaired, versions, failed, gone, stopReason is not null, stopReason, notRecorded, fromBackup);
-        _log.LogInformation("Picture archive run for tenant {TenantId}: {Checked} read, {Archived} archived, {Repaired} repaired ({FromBackup} from the backup store), {NewVersions} new versions, {Failed} failed, {SourceGone} gone at the source, {NotRecorded} 403s not recorded, stopped {StopReason}, in {ElapsedSeconds:0.0} s",
-            tenantId, run.Checked, run.Archived, run.Repaired, fromBackup, run.NewVersions, run.Failed, run.SourceGone, notRecorded, stopReason ?? "no", watch.Elapsed.TotalSeconds);
+        var run = new ArchiveRun(done, archived, repaired, versions, failed, gone, stopReason is not null, stopReason, hostBlocked, fromBackup, keptUnverified);
+        _log.LogInformation("Picture archive run for tenant {TenantId}: {Checked} read, {Archived} archived ({KeptUnverified} kept without a verified original), {Repaired} repaired ({FromBackup} from the backup store), {NewVersions} new versions, {Failed} failed, {SourceGone} gone at the source, host blocked {HostBlocked}, stopped {StopReason}, in {ElapsedSeconds:0.0} s",
+            tenantId, run.Checked, run.Archived, keptUnverified, run.Repaired, fromBackup, run.NewVersions, run.Failed, run.SourceGone, hostBlocked, stopReason ?? "no", watch.Elapsed.TotalSeconds);
         return run;
+    }
+
+    // Asks an address this archive already holds from the same host (conditionally: a 304 costs nothing) whether the host
+    // serves this server. True: it answers (the 403s were about those pictures); false: refused or failing as well; null: no
+    // such address yet (the first run of a tenant).
+    private async Task<bool?> ProbeHostAsync(Guid tenantId, string refusedAddress, CancellationToken cancellationToken)
+    {
+        if (!Uri.TryCreate(refusedAddress.Trim(), UriKind.Absolute, out var refused)) return null;
+        var prefix = $"https://{refused.Host}/";
+        var known = await db.FileAssetArchives.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Version == 1 && x.Status == FileAssetArchiveStatus.Archived && x.SourceUrl.StartsWith(prefix))
+            .OrderByDescending(x => x.LastSourceCheckAt).ThenBy(x => x.Id)
+            .Select(x => new { x.SourceUrl, x.SourceETag })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (known is null) return null;
+        var (fetch, reason) = await ReadAsync(known.SourceUrl, known.SourceETag, null, cancellationToken);
+        return fetch?.Status == ImageFetchStatus.NotModified || reason is null || reason == ProductMediaArchivePolicy.EdgeVariant;
+    }
+
+    // An edge copy of a picture that has no copy yet: counted as EDGE_VARIANT (with its retry), the largest picture seen
+    // kept in Width/Height; from the EdgeVariantKeepAfter-th try on, a body as large as the largest seen is archived as
+    // NOT_VERIFIED_ORIGINAL (OriginalVerified = false). True when it was archived.
+    private async Task<bool> RecordEdgeVariantAsync(Guid tenantId, Guid assetId, string url, byte[] bytes, string mime, ImageFetch fetch, CancellationToken cancellationToken)
+    {
+        db.ChangeTracker.Clear();
+        var now = timeProvider.GetUtcNow();
+        var head = await db.FileAssetArchives.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.AssetRef == assetId && x.Version == 1, cancellationToken);
+        var failure = ProductMediaArchivePolicy.OnFailure(head?.AttemptCount ?? 0, head?.FailureReason, ProductMediaArchivePolicy.EdgeVariant, now);
+        var size = ImageDimensions.TryRead(bytes);
+        var area = (long)(size?.Width ?? 0) * (size?.Height ?? 0);
+        var largest = (long)(head?.Width ?? 0) * (head?.Height ?? 0);
+        if (failure.AttemptCount >= ProductMediaArchivePolicy.EdgeVariantKeepAfter && size is not null && area >= largest)
+        {
+            if (head is null)
+            {
+                head = NewRecord(tenantId, assetId, 1, url, FileAssetArchiveStatus.Archived, now);
+                db.FileAssetArchives.Add(head);
+            }
+            await FillAsync(tenantId, head, url, bytes, ProductMediaArchiveStore.Sha256Of(bytes), mime, fetch, now, cancellationToken);
+            head.OriginalVerified = false;
+            head.AttemptCount = 0;
+            _log.LogWarning("Picture archive kept an edge copy of asset {AssetId} after {Attempts} tries without the original (NOT_VERIFIED_ORIGINAL); the verification keeps asking for the original", assetId, failure.AttemptCount);
+            return await SaveAsync(cancellationToken);
+        }
+        if (head is null)
+        {
+            head = NewRecord(tenantId, assetId, 1, url, failure.Status, now);
+            db.FileAssetArchives.Add(head);
+        }
+        head.Status = failure.Status;
+        head.FailureReason = failure.Reason;
+        head.AttemptCount = failure.AttemptCount;
+        head.NextAttemptAt = failure.NextAttemptAt;
+        head.LastAttemptAt = now;
+        head.UpdatedAt = now;
+        if (area > largest) { head.Width = size!.Value.Width; head.Height = size.Value.Height; }
+        _log.LogWarning("Picture archive read an edge copy of asset {AssetId}, not the original (attempt {Attempt}); next try {NextAttemptAt}", assetId, failure.AttemptCount, failure.NextAttemptAt);
+        await SaveAsync(cancellationToken);
+        return false;
     }
 
     public async Task<VerifyRun> VerifyAsync(Guid tenantId, Guid? jobId, CancellationToken cancellationToken)
@@ -260,26 +344,44 @@ public sealed class ProductMediaArchiveService(
         var sources = await db.FileAssetArchives
             .Where(x => x.TenantId == tenantId && x.Version == 1 && x.Status == FileAssetArchiveStatus.Archived
                 && db.FileAssets.Any(asset => asset.TenantId == tenantId && asset.Id == x.AssetRef && asset.Status == FileAssetReferences.ActiveStatus && asset.ArchivedAt == null))
-            .OrderBy(x => x.LastSourceCheckAt != null).ThenBy(x => x.LastSourceCheckAt).ThenBy(x => x.Id)
+            // A copy kept without a verified original is asked first, each time, until the original arrives.
+            .OrderBy(x => x.OriginalVerified != false).ThenBy(x => x.LastSourceCheckAt != null).ThenBy(x => x.LastSourceCheckAt).ThenBy(x => x.Id)
             .Take(options.VerifySourceBatch)
             .Select(x => x.Id)
             .ToListAsync(cancellationToken);
-        int checkedSources = 0, gone = 0, changed = 0, edge = 0, sourceFailures = 0, transientInRow = 0, forbiddenInRow = 0;
+        int checkedSources = 0, gone = 0, changed = 0, edge = 0, sourceFailures = 0, transientInRow = 0, forbiddenInRow = 0, upgraded = 0;
         string? stopReason = null;
+        var replacedFiles = new List<string>();
         foreach (var id in sources)
         {
             if (watch.Elapsed >= options.RunBudget) { stopReason = StopRunBudget; break; }
+            if (checkedSources > 0 && checkedSources % 20 == 0 && LockAlive is { } alive && !await alive(cancellationToken)) { stopReason = StopLockLost; break; }
             cancellationToken.ThrowIfCancellationRequested();
             db.ChangeTracker.Clear();
             var head = await db.FileAssetArchives.SingleAsync(x => x.Id == id, cancellationToken);
             var now = timeProvider.GetUtcNow();
-            var (fetch, reason) = await ReadAsync(head.SourceUrl, head.SourceETag, head.SourceETag is null ? head.SourceLastModified : null, cancellationToken);
+            // A copy kept without a verified original asks without a condition (a 304 would never bring the original).
+            var unverified = head.OriginalVerified == false;
+            var (fetch, reason) = unverified
+                ? await ReadAsync(head.SourceUrl, null, null, cancellationToken)
+                : await ReadAsync(head.SourceUrl, head.SourceETag, head.SourceETag is null ? head.SourceLastModified : null, cancellationToken);
             checkedSources++;
             head.LastSourceCheckAt = now;
             head.UpdatedAt = now;
             try
             {
                 if (fetch?.Status == ImageFetchStatus.NotModified) { head.SourceGoneAt = null; transientInRow = 0; forbiddenInRow = 0; }
+                else if (unverified && reason is null && fetch is { Status: ImageFetchStatus.Ok, Bytes: { } original, MimeType: { } originalMime })
+                {
+                    // The verified original arrived: it takes the place of the kept edge copy (which was never the original).
+                    var previous = head.ArchivePath;
+                    await FillAsync(tenantId, head, head.SourceUrl, original, ProductMediaArchiveStore.Sha256Of(original), originalMime, fetch, now, cancellationToken);
+                    if (previous is not null && previous != head.ArchivePath) replacedFiles.Add(previous);
+                    upgraded++;
+                    transientInRow = 0;
+                    forbiddenInRow = 0;
+                    _log.LogInformation("Picture archive replaced the kept edge copy of asset {AssetId} with the verified original", head.AssetRef);
+                }
                 else if (reason is null && fetch is { Status: ImageFetchStatus.Ok, Bytes: { } bytes, MimeType: { } mime })
                 {
                     head.SourceGoneAt = null;
@@ -329,7 +431,13 @@ public sealed class ProductMediaArchiveService(
             if (forbiddenInRow >= ProductMediaArchivePolicy.ConsecutiveForbiddenStop) { stopReason = StopForbidden; break; }
             await PauseAsync(cancellationToken);
         }
-        var run = new VerifyRun(orphans, files.Count, damaged, checkedSources, gone, changed, sourceFailures, stopReason is not null, leftovers, edge, stopReason);
+        // The kept edge copies the verified originals replaced (their records point at the originals now).
+        foreach (var path in replacedFiles)
+        {
+            try { store.Delete(tenantId, path); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { }
+        }
+        var run = new VerifyRun(orphans, files.Count, damaged, checkedSources, gone, changed, sourceFailures, stopReason is not null, leftovers, edge, stopReason, upgraded);
         _log.LogInformation("Picture archive verification for tenant {TenantId}: {Orphans} orphan records and {Leftovers} leftover files removed, {FilesChecked} files read back ({FilesDamaged} damaged), {SourcesChecked} sources checked ({SourcesGone} newly gone, {SourcesChanged} changed, {EdgeDifferences} other bytes under the same ETag, {SourceFailures} unreadable), stopped {StopReason}, in {ElapsedSeconds:0.0} s",
             tenantId, run.Orphans, leftovers, run.FilesChecked, run.FilesDamaged, run.SourcesChecked, run.SourcesGone, run.SourcesChanged, edge, run.SourceFailures, stopReason ?? "no", watch.Elapsed.TotalSeconds);
         return run;
@@ -361,8 +469,8 @@ public sealed class ProductMediaArchiveService(
         var total = await active.CountAsync(cancellationToken);
         var heads = await db.FileAssetArchives.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.Version == 1 && active.Any(asset => asset.Id == x.AssetRef))
-            .GroupBy(x => new { x.Status, x.FailureReason, Gone = x.SourceGoneAt != null, Changed = x.SourceChangedAt != null })
-            .Select(group => new { group.Key.Status, group.Key.FailureReason, group.Key.Gone, group.Key.Changed, Count = group.Count() })
+            .GroupBy(x => new { x.Status, x.FailureReason, Gone = x.SourceGoneAt != null, Changed = x.SourceChangedAt != null, Unverified = x.OriginalVerified == false })
+            .Select(group => new { group.Key.Status, group.Key.FailureReason, group.Key.Gone, group.Key.Changed, group.Key.Unverified, Count = group.Count() })
             .ToListAsync(cancellationToken);
         var bytes = await db.FileAssetArchives.AsNoTracking().Where(x => x.TenantId == tenantId && x.ArchivePath != null).SumAsync(x => x.SizeBytes ?? 0, cancellationToken);
         int Count(string status) => heads.Where(x => x.Status == status).Sum(x => x.Count);
@@ -379,7 +487,8 @@ public sealed class ProductMediaArchiveService(
             heads.Where(x => x.Status == FileAssetArchiveStatus.Archived && x.Gone).Sum(x => x.Count),
             heads.Where(x => x.Changed).Sum(x => x.Count),
             Count(FileAssetArchiveStatus.Damaged),
-            bytes);
+            bytes,
+            heads.Where(x => x.Status == FileAssetArchiveStatus.Archived && x.Unverified).Sum(x => x.Count));
     }
 
     // One line for the job's note: the run, then where the whole archive stands.
@@ -389,7 +498,7 @@ public sealed class ProductMediaArchiveService(
         var reasons = summary.FailedByReason.Count == 0 ? "" : " (" + string.Join(", ", summary.FailedByReason.OrderByDescending(x => x.Value).Select(x => $"{x.Key} {x.Value}")) + ")";
         return $"Arşiv: {summary.Total.ToString("N0", tr)} görselin {summary.Archived.ToString("N0", tr)} tanesi arşivde, {summary.Pending.ToString("N0", tr)} bekliyor, "
             + $"{summary.Failed.ToString("N0", tr)} okunamadı{reasons}, {summary.SourceGone.ToString("N0", tr)} kaynakta yok, "
-            + $"{summary.ArchivedSourceGone.ToString("N0", tr)} yalnız arşivde, {summary.SourceChanged.ToString("N0", tr)} kaynakta değişti, {summary.Damaged.ToString("N0", tr)} bozuk; "
+            + $"{summary.ArchivedSourceGone.ToString("N0", tr)} yalnız arşivde, {summary.SourceChanged.ToString("N0", tr)} kaynakta değişti, {summary.Damaged.ToString("N0", tr)} bozuk, {summary.NotVerifiedOriginal.ToString("N0", tr)} doğrulanmış asıl olmadan saklandı; "
             + $"{(summary.Bytes / 1024d / 1024d).ToString("N1", tr)} MB.";
     }
 
@@ -406,7 +515,7 @@ public sealed class ProductMediaArchiveService(
             var fetch = await source.FetchAsync(uri, ifNoneMatch, ifModifiedSince, limit.Token);
             var reason = ProductMediaArchivePolicy.FailureReason(fetch);
             // A body that is not the original (an edge copy under the original's MD5 ETag) is never archived.
-            if (reason is null && fetch is { Status: ImageFetchStatus.Ok, Bytes: { } bytes } && !ProductMediaArchivePolicy.IsOriginal(fetch.ETag, bytes)) reason = ProductMediaArchivePolicy.EdgeVariant;
+            if (reason is null && fetch is { Status: ImageFetchStatus.Ok, Bytes: { } bytes } && !ProductMediaArchivePolicy.IsOriginal(uri, fetch.ETag, bytes)) reason = ProductMediaArchivePolicy.EdgeVariant;
             return (fetch, reason);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -540,6 +649,8 @@ public sealed class ProductMediaArchiveService(
         record.LastVerifiedAt = now;
         record.LastSourceCheckAt = now;
         record.SourceGoneAt = null;
+        // Checked against the ETag where the host allows it (ReadAsync refused anything else there); unknown elsewhere.
+        record.OriginalVerified = Uri.TryCreate(sourceUrl.Trim(), UriKind.Absolute, out var source) && ProductMediaArchivePolicy.ChecksOriginal(source) ? true : (bool?)null;
         record.UpdatedAt = now;
     }
 
@@ -562,12 +673,17 @@ public sealed class ProductMediaArchiveService(
 
     // Whether a product read, link check or comparison waits for a catalogue-lane slot right now: the archive then gives its
     // slot back (it is the lane's lowest-priority work) and the next run goes on.
+    // Only a job that became runnable within the last half hour counts: one that has waited longer is held by something else
+    // (its store's lock, a quota), not by this slot, and must not cut every archive run to YieldCheckEvery pictures.
+    private static readonly TimeSpan CatalogueWaitWindow = TimeSpan.FromMinutes(30);
+
     private Task<bool> CatalogueJobWaitsAsync(CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow().ToUniversalTime();
+        var since = now - CatalogueWaitWindow;
         var types = DispatcherLanes.CatalogJobTypes.Except(JobTypeRegistry.ProductMediaArchiveJobTypes).ToArray();
         return db.IntegrationJobs.AsNoTracking().AnyAsync(job => types.Contains(job.JobType)
-            && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled) && job.AvailableAt <= now, cancellationToken);
+            && (job.Status == JobStatus.Pending || job.Status == JobStatus.RetryScheduled) && job.AvailableAt <= now && job.AvailableAt > since, cancellationToken);
     }
 
     // Saves and starts the next picture on a clean context. False when a version-1 record another run inserted first

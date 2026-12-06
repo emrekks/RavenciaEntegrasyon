@@ -15,6 +15,7 @@ public static class ProductMediaJobTypes
 // The archive's state for one tenant, counted from ops.file_asset_archives against the active linked pictures. Pending: an
 // active picture without a record yet. Failed: by reason. SourceGone: never archived and the source answers "not found".
 // ArchivedSourceGone: archived, but the source no longer serves it (our copy is the only one). Bytes: every stored version.
+// NotVerifiedOriginal: archived from edge copies only (NOT_VERIFIED_ORIGINAL), until the verified original replaces it.
 public sealed record ProductMediaArchiveSummary(
     int Total,
     int Archived,
@@ -25,4 +26,5 @@ public sealed record ProductMediaArchiveSummary(
     int ArchivedSourceGone,
     int SourceChanged,
     int Damaged,
-    long Bytes);
+    long Bytes,
+    int NotVerifiedOriginal = 0);

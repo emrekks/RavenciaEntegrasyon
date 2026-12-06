@@ -34,7 +34,11 @@ public interface IGoogleDriveApi
     Task<string?> FindFolderAsync(string accessToken, string name, CancellationToken cancellationToken);
     Task<bool> FolderExistsAsync(string accessToken, string folderId, CancellationToken cancellationToken);
     Task<string> CreateFolderAsync(string accessToken, string name, CancellationToken cancellationToken);
+    // Every object in the folder; throws (DRIVE_LIST_TOO_LONG) rather than return part of a longer listing.
     Task<IReadOnlyList<DriveObject>> ListAsync(string accessToken, string folderId, CancellationToken cancellationToken);
+    // A folder of this name directly in the parent folder (the picture archive's subfolder of the backup folder).
+    Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken);
+    Task<string> CreateChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken);
     // Streams what writeContent writes as one new file in the folder; returns the stored file.
     Task<DriveObject> UploadAsync(string accessToken, string folderId, string name, Func<Stream, CancellationToken, Task> writeContent, CancellationToken cancellationToken);
     Task DeleteAsync(string accessToken, string fileId, CancellationToken cancellationToken);
@@ -117,6 +121,30 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
         return file.Id ?? throw new GoogleDriveException("DRIVE_FOLDER_CREATE_FAILED", "Drive klasörü oluşturulamadı.");
     }
 
+    public async Task<string?> FindChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken)
+    {
+        var query = $"name = '{Escape(name)}' and mimeType = '{FolderMimeType}' and '{Escape(parentId)}' in parents and trashed = false";
+        using var request = Authorized(HttpMethod.Get, $"{FilesEndpoint}?q={Uri.EscapeDataString(query)}&fields=files(id,name)&pageSize=10&orderBy=createdTime", accessToken);
+        using var response = await Http().SendAsync(request, cancellationToken);
+        var list = await JsonAsync<FileList>(response, "Drive alt klasörü aranamadı", cancellationToken);
+        return list.Files?.FirstOrDefault()?.Id;
+    }
+
+    public async Task<string> CreateChildFolderAsync(string accessToken, string parentId, string name, CancellationToken cancellationToken)
+    {
+        using var request = Authorized(HttpMethod.Post, $"{FilesEndpoint}?fields=id", accessToken);
+        request.Content = JsonContent.Create(new { name, mimeType = FolderMimeType, parents = new[] { parentId } });
+        using var response = await Http().SendAsync(request, cancellationToken);
+        var file = await JsonAsync<FileResource>(response, "Drive alt klasörü oluşturulamadı", cancellationToken);
+        return file.Id ?? throw new GoogleDriveException("DRIVE_FOLDER_CREATE_FAILED", "Drive alt klasörü oluşturulamadı.");
+    }
+
+    private static string Escape(string value) => value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal);
+
+    // A listing is never cut short: past this many objects it fails (a part of a listing would make set copies look missing,
+    // send them again and misjudge the retention).
+    internal int MaxListedObjects { get; init; } = 100_000;
+
     public async Task<IReadOnlyList<DriveObject>> ListAsync(string accessToken, string folderId, CancellationToken cancellationToken)
     {
         var objects = new List<DriveObject>();
@@ -124,6 +152,8 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
         var query = $"'{folderId}' in parents and trashed = false";
         do
         {
+            if (objects.Count >= MaxListedObjects)
+                throw new GoogleDriveException("DRIVE_LIST_TOO_LONG", $"Drive klasöründe {MaxListedObjects} nesneden fazlası var; liste yarım bırakılmadı, gönderim durdu.");
             var url = $"{FilesEndpoint}?q={Uri.EscapeDataString(query)}&fields=nextPageToken,files(id,name,size,md5Checksum)&pageSize=1000{(pageToken is null ? string.Empty : "&pageToken=" + Uri.EscapeDataString(pageToken))}";
             using var request = Authorized(HttpMethod.Get, url, accessToken);
             using var response = await Http().SendAsync(request, cancellationToken);
@@ -131,7 +161,7 @@ public sealed class GoogleDriveApi(IHttpClientFactory httpClientFactory) : IGoog
             objects.AddRange((list.Files ?? []).Where(file => file.Id is not null && file.Name is not null).Select(file => new DriveObject(file.Id!, file.Name!, ParseSize(file.Size), file.Md5Checksum?.ToLowerInvariant())));
             pageToken = list.NextPageToken;
         }
-        while (!string.IsNullOrEmpty(pageToken) && objects.Count < 20_000);
+        while (!string.IsNullOrEmpty(pageToken));
         return objects;
     }
 

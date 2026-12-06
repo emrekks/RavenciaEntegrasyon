@@ -112,11 +112,19 @@ public sealed class OffsiteBackupCopier(
                 }
                 if (deleted > 0) logger.LogInformation("Off-site backup retention removed {Count} old copies from Google Drive", deleted);
 
-                // The set (the database) is safe on Drive; now the pictures it lists that Drive does not hold yet.
-                await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
-
                 var copies = remote.Count(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out _));
+                // The set (the database) is on Drive: that is recorded first, so nothing the pictures do afterwards can make
+                // the set's copy count as failed (and be sent again).
                 await SucceededAsync(context, set.Name, size, md5, copies, extras);
+                try
+                {
+                    await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException && exception is not GoogleDriveException { Authorization: true })
+                {
+                    logger.LogWarning(exception, "Off-site backup of the archived pictures failed; the set's copy stands, the next run goes on");
+                    await RecordMediaErrorAsync(context.TenantId, exception.Message);
+                }
                 return result;
             }
         }
@@ -168,9 +176,33 @@ public sealed class OffsiteBackupCopier(
     // and sent once; objects no set copy on Drive can list any more go. A failure here never fails the set's copy: it is
     // logged and kept in the state (mediaLastError), and the next run tries again. An invalid Google authorization still ends
     // the run as such.
+    private async Task RecordMediaErrorAsync(Guid tenantId, string message)
+    {
+        try
+        {
+            var now = timeProvider.GetUtcNow();
+            await settingsService.MutateStateAsync(tenantId, state =>
+            {
+                state.MediaLastRunAt = now;
+                state.MediaLastError = message.Length <= 300 ? message : message[..300];
+                return true;
+            }, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogWarning(exception, "Off-site picture archive error could not be recorded");
+        }
+    }
+
+    // The pictures live in their own subfolder of the backup folder, so the set copies are always listed apart and pictures
+    // can never crowd them out of a listing.
+    public const string MediaFolderName = "media-archive";
+
     private async Task SyncMediaAsync(OffsiteBackupRunContext context, string accessToken, string folderId, List<DriveObject> remote, VerifiedBackupSet set, CancellationToken cancellationToken)
     {
         if (set.Files.FirstOrDefault(file => file.Name == BackupSetDirectory.MediaManifestFile).Stream is not { } manifestStream || sets.MediaStoreRoot is not { } storeRoot) return;
+        var mediaFolderId = await google.FindChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken)
+            ?? await google.CreateChildFolderAsync(accessToken, folderId, MediaFolderName, cancellationToken);
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         budget.CancelAfter(MediaBudget);
         int listed = 0, onDrive = 0, uploaded = 0, refused = 0, pending = 0;
@@ -184,7 +216,7 @@ public sealed class OffsiteBackupCopier(
             while (await reader.ReadLineAsync(cancellationToken) is { } line) lines.Add(line);
             var entries = OffsiteMediaArchive.ParseManifest(lines);
             listed = entries.Count;
-            var remoteMedia = remote.Where(item => OffsiteMediaArchive.TryParseObjectName(item.Name, out _)).ToList();
+            var remoteMedia = (await google.ListAsync(accessToken, mediaFolderId, cancellationToken)).Where(item => OffsiteMediaArchive.TryParseObjectName(item.Name, out _)).ToList();
             var listedNames = entries.Select(entry => OffsiteMediaArchive.ObjectName(entry.Path)).ToHashSet(StringComparer.Ordinal);
             foreach (var entry in entries)
             {
@@ -203,7 +235,7 @@ public sealed class OffsiteBackupCopier(
                 DriveObject sent;
                 try
                 {
-                    sent = await google.UploadAsync(accessToken, folderId, name, async (output, token) =>
+                    sent = await google.UploadAsync(accessToken, mediaFolderId, name, async (output, token) =>
                     {
                         await using var plain = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous | FileOptions.SequentialScan);
                         await encryptor.EncryptAsync(context.AgeRecipient, (input, inner) => plain.CopyToAsync(input, inner), output, token);
@@ -226,10 +258,8 @@ public sealed class OffsiteBackupCopier(
                 foreach (var stale in same)
                 {
                     await google.DeleteAsync(accessToken, stale.Id, cancellationToken);
-                    remote.Remove(stale);
                     remoteMedia.Remove(stale);
                 }
-                remote.Add(sent);
                 remoteMedia.Add(sent);
                 uploaded++;
                 onDrive++;
@@ -246,7 +276,6 @@ public sealed class OffsiteBackupCopier(
                 foreach (var item in remoteMedia.Where(item => item.Name == name).ToList())
                 {
                     await google.DeleteAsync(accessToken, item.Id, cancellationToken);
-                    remote.Remove(item);
                 }
                 tombstones.Remove(name);
             }

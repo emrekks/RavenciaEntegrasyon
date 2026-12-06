@@ -217,7 +217,15 @@ run_restore() {
   for file in manifest.json database.dump private-volumes.tar.gz SHA256SUMS; do
     [[ -s "$work_dir/extract/$set_name/$file" ]] || { echo "The copy of $set_name has no $file." >&2; exit 1; }
   done
-  (cd "$work_dir/extract/$set_name" && sha256sum --check --quiet SHA256SUMS) \
+  # A copy sent by a worker from before the picture archive (the minutes of a deploy) has the set's SHA256SUMS, which lists
+  # media-archive.manifest, without that file: everything else is checked, and the missing list is said, not failed.
+  sums_file="$work_dir/extract/$set_name/SHA256SUMS"
+  if grep -Eq '^[0-9a-f]{64} [ *]media-archive\.manifest$' "$sums_file" && [[ ! -e "$work_dir/extract/$set_name/media-archive.manifest" ]]; then
+    grep -Ev '^[0-9a-f]{64} [ *]media-archive\.manifest$' "$sums_file" > "$work_dir/sums-without-picture-list"
+    sums_file="$work_dir/sums-without-picture-list"
+    echo "Off-site restore drill: this copy was sent without the set's picture list (a worker from before the picture archive); its other files are checked."
+  fi
+  (cd "$work_dir/extract/$set_name" && sha256sum --check --quiet "$sums_file") \
     || { echo "The files in the copy of $set_name do not match its SHA256SUMS." >&2; exit 1; }
   echo "Off-site restore drill: unpacked, SHA256SUMS verified."
 

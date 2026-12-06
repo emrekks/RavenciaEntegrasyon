@@ -99,6 +99,15 @@ run_verified_backup() {
   if [[ -n "$disk_warning" ]]; then
     "$repository_root/deploy/scripts/send-alert.sh" "${disk_warning#DISK_GUARD_WARNING: }" || echo "Disk warning alert could not be sent." >&2
   fi
+  # The picture archive's problems (a picture not stored, a damaged store copy, a list that could not be trusted) never fail
+  # the backup; they reach the operator the same way, one alert per backup with the count and the first line.
+  local media_warnings media_count
+  media_warnings="$(printf '%s\n' "$backup_output" | grep '^MEDIA_ARCHIVE_WARNING:' || true)"
+  if [[ -n "$media_warnings" ]]; then
+    media_count="$(printf '%s\n' "$media_warnings" | wc -l | tr -d ' ')"
+    "$repository_root/deploy/scripts/send-alert.sh" "Picture archive backup: $media_count warning(s); first: $(printf '%s\n' "$media_warnings" | head -n 1 | sed 's/^MEDIA_ARCHIVE_WARNING: //')" \
+      || echo "Media archive alert could not be sent." >&2
+  fi
   (( backup_status == 0 )) || { echo "Backup job failed with exit code $backup_status." >&2; return "$backup_status"; }
   backup_set="$(printf '%s\n' "$backup_output" | sed -nE 's#^Backup set created at /backup/([0-9]{8}T[0-9]{6}Z);.*$#\1#p' | tail -n 1)"
   [[ "$backup_set" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || { echo "Backup job did not return a valid backup-set name." >&2; return 1; }
