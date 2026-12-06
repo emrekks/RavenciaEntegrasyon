@@ -402,14 +402,18 @@ export { thumbnailUrl } from '../product-thumbnail'
 
 // `priority`: a frame in the first rows of a list loads at once and first; the others wait until they scroll near.
 // The frames are 40-92 px wide (2:3): the 168 px copy covers them up to 2x density, the 480 px one beyond.
-export function RrThumb({ src, fallbackSrc, quantity, large, small, onOpen, alt, priority }: { src: string | null | undefined; fallbackSrc?: string | null; quantity?: number; large?: boolean; small?: boolean; onOpen?: () => void; alt: string; priority?: boolean }) {
+// frame: the frame's CSS width where the call site fixes it (sizes of the srcset); without it the standard frame (56 px, large 74 px, 92 px on a phone).
+export function RrThumb({ src, fallbackSrc, quantity, large, small, onOpen, alt, priority, frame }: { src: string | null | undefined; fallbackSrc?: string | null; quantity?: number; large?: boolean; small?: boolean; onOpen?: () => void; alt: string; priority?: boolean; frame?: number }) {
   // Each address that fails moves to the next (thumbnailSources); after the last one the frame says no photo is known.
   const [stage, setStage] = useState(0)
   useEffect(() => setStage(0), [src, fallbackSrc])
   const sources = thumbnailSources(src, fallbackSrc)
   const shown = sources[stage] ?? null
-  const srcSet = shown && shown.endsWith('?w=168') ? thumbnailSrcSet(shown) : undefined
-  const content = <>{shown ? <img key={shown} src={shown} srcSet={srcSet} sizes={srcSet ? '(max-width: 760px) 92px, 76px' : undefined} width={large ? 72 : 56} height={large ? 108 : 84} alt="" loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} decoding="async" referrerPolicy="no-referrer" onError={() => setStage(value => value + 1)} /> : <span className="rr-thumb-none" title="Görsel yok"><RrIcon name="image" size={16} /></span>}{quantity ? <span className="rr-qb" data-q={Math.min(quantity, 5)} role="img" aria-label={`${quantity} adet`}>{quantity}</span> : null}</>
+  // Only a small copy offers a srcset; the original and the catalogue photo behind it are plain, so a failing srcset moves on once and never loops.
+  const frameWidth = frame ?? (large ? 74 : 56)
+  const srcSet = shown && shown !== src && shown !== fallbackSrc ? thumbnailSrcSet(shown, frameWidth) : undefined
+  const sizes = !srcSet ? undefined : shown?.endsWith('?w=168') ? '(max-width: 760px) 92px, 76px' : frame ? `${frame}px` : `(max-width: 760px) 92px, ${frameWidth}px`
+  const content = <>{shown ? <img key={shown} src={shown} srcSet={srcSet} sizes={sizes} width={frame ?? (large ? 72 : 56)} height={frame ? Math.round(frame * 1.5) : large ? 108 : 84} alt="" loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} decoding="async" referrerPolicy="no-referrer" onError={() => setStage(value => value + 1)} /> : <span className="rr-thumb-none" title="Görsel yok"><RrIcon name="image" size={16} /></span>}{quantity ? <span className="rr-qb" data-q={Math.min(quantity, 5)} role="img" aria-label={`${quantity} adet`}>{quantity}</span> : null}</>
   const className = `rr-thumb${large ? ' rr-lg' : ''}${small ? ' rr-sm' : ''}`
   return onOpen ? <button type="button" className={className} onClick={event => { event.preventDefault(); event.stopPropagation(); onOpen() }} aria-label={`${alt} görselini büyüt`}>{content}</button> : <span className={className} role="img" aria-label={alt}>{content}</span>
 }
