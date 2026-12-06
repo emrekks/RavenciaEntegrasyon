@@ -191,9 +191,17 @@ public sealed partial class ShopifyHttpClient
     internal Task<AdapterResult<JsonElement>> SetAvailableQuantityAsync(ShopifyRequestContext shop, AdapterContext context, string barcode, string inventoryItemId, string locationId, int quantity, int compareQuantity, CancellationToken cancellationToken)
     {
         var effect = string.IsNullOrWhiteSpace(context.IdempotencyKey) ? Guid.NewGuid().ToString("N") : context.IdempotencyKey;
-        var key = IdempotencyKey($"{effect}:{barcode}:inventory");
+        var key = IdempotencyKey(InventoryKeySource(effect, barcode, inventoryItemId, locationId, quantity));
         return QueryAsync(shop, InventorySetQuantitiesMutation, new { input = new { name = "available", reason = "correction", referenceDocumentUri = $"marketplacehub://{context.TenantId:D}/{context.ConnectionId:D}/{barcode}", quantities = new[] { new { inventoryItemId, locationId, quantity, changeFromQuantity = compareQuantity } } }, idempotencyKey = key }, cancellationToken);
     }
+
+    // IND-006 (audit of 6 Dec 2026): the key names what the write sets (the item, the location and the quantity), not only the
+    // effect and the barcode. A retry after an unclear answer that sends the same quantity keeps the key (Shopify answers it
+    // once); one that sends another quantity (the panel moved meanwhile) is a new write with a new key, so Shopify's answer to
+    // the earlier quantity is never taken for the new one. changeFromQuantity is left out: it is the guard read just before
+    // each attempt (it differs on a true retry when the first attempt landed), not part of what is written.
+    internal static string InventoryKeySource(string effect, string barcode, string inventoryItemId, string locationId, int quantity) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{effect}:{barcode}:inventory:{inventoryItemId}:{locationId}:{quantity}");
 
     internal static string IdempotencyKey(string value) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
 }

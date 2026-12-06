@@ -57,7 +57,7 @@ public sealed class ShopifyAdapterRequestTests
             body.RootElement.GetProperty("query").GetString());
         var variables = body.RootElement.GetProperty("variables");
         Assert.Equal(["input", "idempotencyKey"], variables.EnumerateObject().Select(property => property.Name).ToArray());
-        Assert.Equal(ShopifyHttpClient.IdempotencyKey("effect-1:8690000000001:inventory"), variables.GetProperty("idempotencyKey").GetString());
+        Assert.Equal(ShopifyHttpClient.IdempotencyKey("effect-1:8690000000001:inventory:gid://shopify/InventoryItem/7:gid://shopify/Location/3:12"), variables.GetProperty("idempotencyKey").GetString());
         var input = variables.GetProperty("input");
         Assert.Equal(["name", "reason", "referenceDocumentUri", "quantities"], input.EnumerateObject().Select(property => property.Name).ToArray());
         Assert.Equal("available", input.GetProperty("name").GetString());
@@ -80,10 +80,16 @@ public sealed class ShopifyAdapterRequestTests
         await client.SetAvailableQuantityAsync(Shop(), Context(), "B-1", "item", "location", 3, 2, CancellationToken.None);
         await client.SetAvailableQuantityAsync(Shop(), Context(), "B-1", "item", "location", 3, 2, CancellationToken.None);
         await client.SetAvailableQuantityAsync(Shop(), Context(), "B-2", "item", "location", 3, 2, CancellationToken.None);
+        // IND-006: a true retry after an unclear answer whose first attempt landed reads another changeFromQuantity (3) and
+        // keeps the key; a retry with another quantity (the panel moved meanwhile) is a new write with its own key.
+        await client.SetAvailableQuantityAsync(Shop(), Context(), "B-1", "item", "location", 3, 3, CancellationToken.None);
+        await client.SetAvailableQuantityAsync(Shop(), Context(), "B-1", "item", "location", 4, 2, CancellationToken.None);
 
         var keys = handler.Bodies.Select(body => JsonDocument.Parse(body).RootElement.GetProperty("variables").GetProperty("idempotencyKey").GetString()).ToArray();
         Assert.Equal(keys[0], keys[1]);
         Assert.NotEqual(keys[0], keys[2]);
+        Assert.Equal(keys[0], keys[3]);
+        Assert.NotEqual(keys[0], keys[4]);
         Assert.Matches("^[0-9a-f]{64}$", keys[0]);
     }
 
