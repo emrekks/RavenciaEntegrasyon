@@ -76,6 +76,16 @@ function measureWindows({ phone }) {
     boxes.push(element)
   }
   const sig = el => `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).filter(name => !/^(rr-on|is-|rr-closing)/.test(name)).slice(0, 3).join('.') : ''}`
+  const bottomProbe = document.createElement('div')
+  bottomProbe.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden'
+  document.body.append(bottomProbe)
+  const insetBottomEarly = bottomProbe.getBoundingClientRect().height
+  bottomProbe.remove()
+  const topProbe = document.createElement('div')
+  topProbe.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:env(safe-area-inset-top,0px);visibility:hidden'
+  document.body.append(topProbe)
+  const insetTop = topProbe.getBoundingClientRect().height
+  topProbe.remove()
   const view = { w: window.visualViewport?.width ?? innerWidth, h: window.visualViewport?.height ?? innerHeight }
   const dock = document.querySelector('.rv-dock-layer')
   const out = []
@@ -97,7 +107,7 @@ function measureWindows({ phone }) {
     if (phone) {
       if (Math.abs(r.left) > tol || Math.abs(r.width - view.w) > tol) problems.push(`not full width (left ${r.left.toFixed(0)}, width ${r.width.toFixed(0)} of ${view.w.toFixed(0)})`)
       if (Math.abs(r.bottom - view.h) > tol) problems.push(`not at the bottom (bottom ${r.bottom.toFixed(0)} of ${view.h.toFixed(0)})`)
-      if (r.top < 40 - tol) problems.push(`no strip of the page above (top ${r.top.toFixed(0)})`)
+      if (r.top < 48 + insetTop - tol) problems.push(`no strip of the page above (top ${r.top.toFixed(0)}, want at least ${48 + insetTop})`)
       const tl = parseFloat(cs.borderTopLeftRadius), tr = parseFloat(cs.borderTopRightRadius), bl = parseFloat(cs.borderBottomLeftRadius), br = parseFloat(cs.borderBottomRightRadius)
       if (Math.abs(tl - 14) > 0.5 || Math.abs(tr - 14) > 0.5 || bl > 0.5 || br > 0.5) problems.push(`corners ${tl}/${tr}/${bl}/${br} (want 14/14/0/0)`)
       const handle = getComputedStyle(box, '::before')
@@ -118,6 +128,7 @@ function measureWindows({ phone }) {
           const b = rects[i]
           const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)
           if (!hit || !(button.contains(hit) || hit.contains(button))) problems.push(`button "${(button.textContent || '').trim().slice(0, 20)}" covered by ${sig(hit ?? document.body)}`)
+          if (b.bottom > r.bottom - insetBottomEarly + 0.5) problems.push(`button "${(button.textContent || '').trim().slice(0, 20)}" in the home bar zone (bottom ${b.bottom.toFixed(0)}, limit ${(r.bottom - insetBottomEarly).toFixed(0)})`)
           if (b.right > view.w + tol || b.left < -tol) problems.push(`button "${(button.textContent || '').trim().slice(0, 20)}" off the side`)
         })
         const heights = new Set(rects.map(b => Math.round(b.height)))
@@ -140,13 +151,154 @@ function measureWindows({ phone }) {
         for (const button of buttons) if (button.scrollWidth > button.clientWidth + 1) problems.push(`button "${(button.textContent || '').trim().slice(0, 20)}" label clipped`)
         var footInfo = { sig: sig(foot), buttons: buttons.map(button => (button.textContent || '').trim().slice(0, 24)), rows: perRow, rect: [fr.left, fr.top, fr.width, fr.height].map(Math.round) }
       }
+      // The invisible 36 px tap areas never enlarge the visible cross nor make the header scroll.
+      if (head) {
+        if (head.scrollWidth > head.clientWidth + 1 || head.scrollHeight > head.clientHeight + 1) problems.push(`header overflows (${head.scrollWidth}x${head.scrollHeight} in ${head.clientWidth}x${head.clientHeight})`)
+        const cross = head.querySelector('.modal-close, [aria-label*="Kapat"]')
+        if (cross) { const c = cross.getBoundingClientRect(); if (c.width > 44.5 || c.height > 44.5) problems.push(`close cross is ${c.width.toFixed(0)}x${c.height.toFixed(0)} px`) }
+      }
       if (head && head.getBoundingClientRect().top - r.top > 40) problems.push(`header not at the sheet's top (${(head.getBoundingClientRect().top - r.top).toFixed(0)} px under it)`)
-      if (r.height < view.h - 40 && bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4 && r.top >= 40 + tol + 40) problems.push('short sheet scrolls inside (room left above)')
+      if (r.height < view.h - 40 && bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 4 && r.top > 48 + insetTop + tol + 2) problems.push('short sheet scrolls inside (room left above)')
+    }
+    // The end of the body clears the phone's rounded corners and home bar: scrolled to its end, the last content ends 12 px (plus the
+    // bottom inset) above the sheet's bottom edge, or above the footer.
+    const probe = document.createElement('div')
+    probe.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden'
+    document.body.append(probe)
+    const insetBottom = probe.getBoundingClientRect().height
+    probe.remove()
+    if (phone && bodyEl) {
+      const scrolled = [box, ...box.querySelectorAll('*')].filter(el => /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 2)
+      for (const el of scrolled) el.scrollTop = el.scrollHeight
+      let lowest = 0
+      for (const el of bodyEl.querySelectorAll('*')) { const b = el.getBoundingClientRect(); if (b.width > 1 && b.height > 1 && getComputedStyle(el).visibility !== 'hidden' && b.bottom > lowest) lowest = b.bottom }
+      const footInside = foot && bodyEl.contains(foot)
+      const limit = foot ? (footInside ? foot.getBoundingClientRect().bottom : foot.getBoundingClientRect().top) : r.bottom - 12 - insetBottom
+      if (lowest > limit + 1.5) problems.push(`last content ends ${(lowest - limit).toFixed(0)} px too low (bottom ${lowest.toFixed(0)}, limit ${limit.toFixed(0)}, inset ${insetBottom})`)
+      for (const el of scrolled) el.scrollTop = 0
+    }
+    // The top strip: where the sheet's top edge meets the top bar, and whether the bar sits under the dim and the blur.
+    const bar = document.querySelector('.rv-topbar')
+    let top = null
+    if (phone && bar) {
+      const barRect = bar.getBoundingClientRect()
+      const buttons = [...bar.querySelectorAll('button')].filter(b => b.getBoundingClientRect().height > 0)
+      const buttonsBottom = Math.max(0, ...buttons.map(b => b.getBoundingClientRect().bottom))
+      let covered = 0, blurred = 0
+      for (const b of buttons) { const br = b.getBoundingClientRect(); const hit = document.elementFromPoint(br.left + br.width / 2, br.top + br.height / 2); if (hit && !bar.contains(hit)) { covered += 1; for (let n = hit; n; n = n.parentElement) if (getComputedStyle(n).backdropFilter !== 'none') { blurred += 1; break } } }
+      top = { sheetTop: Math.round(r.top), barBottom: Math.round(barRect.bottom), buttonsBottom: Math.round(buttonsBottom), overlap: Math.max(0, Math.round(buttonsBottom - r.top)), buttons: buttons.length, covered, blurred }
+    }
+    // One cheap open: the box only slides (translate) and its backdrop only fades; the first frame has the settled width, left, height and
+    // corners; no transition runs on it.
+    let motion = null
+    if (phone && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const settled = { left: r.left, width: r.width, height: r.height, radius: cs.borderTopLeftRadius }
+      const flat = ['transitionDuration', 'transitionProperty'].map(p => cs[p])
+      if (flat[0].split(',').some(v => parseFloat(v) > 0) && /all|width|left|right|inset|height|radius/.test(flat[1])) problems.push(`sheet has a transition (${flat[1]} ${flat[0]})`)
+      box.style.animation = 'none'
+      void box.offsetWidth
+      box.style.animation = ''
+      const parent = box.parentElement
+      const parentAnimated = parent && !parent.matches('body')
+      if (parentAnimated) { parent.style.animation = 'none'; void parent.offsetWidth; parent.style.animation = '' }
+      const own = box.getAnimations()
+      const behind = parentAnimated ? parent.getAnimations() : []
+      const props = animation => Object.keys(animation.effect.getKeyframes().reduce((all, frame) => Object.assign(all, frame), {})).filter(key => !['offset', 'computedOffset', 'easing', 'composite'].includes(key))
+      for (const animation of own) for (const key of props(animation)) if (!['translate', 'transform'].includes(key)) problems.push(`sheet animates ${key}`)
+      for (const animation of behind) for (const key of props(animation)) if (key !== 'opacity') problems.push(`backdrop animates ${key}`)
+      if (!own.length) problems.push('sheet has no open animation')
+      for (const animation of [...own, ...behind]) { animation.pause(); animation.currentTime = 0 }
+      const first = box.getBoundingClientRect()
+      const firstRadius = getComputedStyle(box).borderTopLeftRadius
+      if (Math.abs(first.left - settled.left) > 0.5 || Math.abs(first.width - settled.width) > 0.5 || Math.abs(first.height - settled.height) > 0.5 || firstRadius !== settled.radius) problems.push(`first frame differs from the settled box (left ${first.left.toFixed(1)}/${settled.left.toFixed(1)}, width ${first.width.toFixed(1)}/${settled.width.toFixed(1)}, height ${first.height.toFixed(1)}/${settled.height.toFixed(1)}, radius ${firstRadius}/${settled.radius})`)
+      for (const animation of [...own, ...behind]) animation.cancel()
+      box.style.animation = ''
+      if (parentAnimated) parent.style.animation = ''
+      motion = { own: own.length, behind: behind.length }
     }
     const skel = el => [...el.children].map(child => `${child.tagName.toLowerCase()}${typeof child.className === 'string' && child.className.trim() ? '.' + child.className.trim().split(/s+/).slice(0, 2).join('.') : ''}`).join(' ')
-    out.push({ skel: skel(box), footSkel: foot ? skel(foot) : null, sig: sig(box), parent: sig(box.parentElement), rect: [r.left, r.top, r.width, r.height].map(Math.round), head: head ? sig(head) : null, body: bodyEl ? sig(bodyEl) : null, foot: footInfo ?? null, problems })
+    out.push({ top, motion, inset: insetBottom, skel: skel(box), footSkel: foot ? skel(foot) : null, sig: sig(box), parent: sig(box.parentElement), rect: [r.left, r.top, r.width, r.height].map(Math.round), head: head ? sig(head) : null, body: bodyEl ? sig(bodyEl) : null, foot: footInfo ?? null, problems })
   }
   return out
+}
+
+// Runs in the page: every "Filtre" opens the same bottom sheet (Siparişler' rr-filters, Ürün Soruları' qf-fields, the komisyon and Promosyon
+// filters): full width at the bottom edge, 14 px top corners, a dimmed and blurred page behind, Temizle / Filtrele 36 px side by side.
+function measureFilterSheets() {
+  const SHEETS = '.rr-fopen > .rr-filters, .qf-card.is-open .qf-fields, .commission-filter-wrap > .commission-filters.is-open'
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden'
+  document.body.append(probe)
+  const inset = probe.getBoundingClientRect().height
+  probe.remove()
+  const vw = window.visualViewport?.width ?? innerWidth, vh = window.visualViewport?.height ?? innerHeight
+  const out = []
+  for (const sheet of document.querySelectorAll(SHEETS)) {
+    const r = sheet.getBoundingClientRect()
+    if (r.width < 2 || r.height < 2) continue
+    const cs = getComputedStyle(sheet)
+    const problems = []
+    if (Math.abs(r.left) > 1.5 || Math.abs(r.width - vw) > 1.5) problems.push(`not full width (left ${r.left.toFixed(0)}, width ${r.width.toFixed(0)})`)
+    if (Math.abs(r.bottom - vh) > 1.5) problems.push(`not at the bottom (${r.bottom.toFixed(0)} of ${vh.toFixed(0)})`)
+    if (cs.borderTopLeftRadius !== '14px' || cs.borderTopRightRadius !== '14px') problems.push(`top corners ${cs.borderTopLeftRadius}/${cs.borderTopRightRadius}`)
+    if (r.top < 40) problems.push(`no strip of the page above (top ${r.top.toFixed(0)})`)
+    const hit = document.elementFromPoint(vw / 2, Math.max(1, r.top / 2))
+    let blurred = false, dim = false
+    for (let n = hit; n; n = n.parentElement) { const s = getComputedStyle(n); if (s.backdropFilter !== 'none') blurred = true; if (!/rgba?\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor)) dim = true }
+    if (!hit || !hit.matches('.rr-fscrim, .qf-scrim, .commission-sheet-scrim')) problems.push(`no scrim over the page (${hit ? hit.className : 'nothing'})`)
+    else if (!blurred || !dim) problems.push(`scrim is not dimmed and blurred (dim ${dim}, blur ${blurred})`)
+    const actions = sheet.querySelector('.rr-fbtns, .qf-actions, .commission-filter-actions')
+    const buttons = actions ? [...actions.querySelectorAll('button')].map(b => b.getBoundingClientRect()) : []
+    if (buttons.length !== 2) problems.push(`${buttons.length} footer buttons (want 2)`)
+    else {
+      if (buttons.some(b => Math.round(b.height) !== 36)) problems.push(`footer button heights ${buttons.map(b => Math.round(b.height)).join('/')} (want 36)`)
+      if (Math.abs(buttons[0].top - buttons[1].top) > 1 || Math.abs(buttons[0].width - buttons[1].width) > 1.5) problems.push('footer buttons not side by side and equal')
+      if (buttons.some(b => b.bottom > vh - inset + 0.5)) problems.push(`footer buttons in the home bar zone (bottom ${Math.max(...buttons.map(b => b.bottom)).toFixed(0)}, limit ${vh - inset})`)
+      const ar = actions.getBoundingClientRect()
+      if (Math.abs(ar.bottom - r.bottom) > 2.5) problems.push(`footer not at the sheet's bottom (${ar.bottom.toFixed(0)} vs ${r.bottom.toFixed(0)})`)
+    }
+    out.push({ sig: `filter-sheet:${sheet.className.toString().split(/\s+/)[0]}`, rect: [r.left, r.top, r.width, r.height].map(Math.round), problems })
+  }
+  return out
+}
+
+// Runs in the page (a phone, with the 59/34 px insets): scrolled to its end, the page's last content clears the bottom dock (or the screen's bottom
+// inset) by 12 px, and no bar fixed or sticky to the bottom has a control in the home bar zone.
+function measurePageEnd() {
+  if (document.querySelector('[aria-modal="true"]:not(.rv-fullmenu)')) return { problems: [], lowest: 0, dockTop: 0, inset: 0, skipped: 'a window is open' }
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;bottom:0;left:0;width:1px;height:env(safe-area-inset-bottom,0px);visibility:hidden'
+  document.body.append(probe)
+  const inset = probe.getBoundingClientRect().height
+  probe.remove()
+  const vh = window.visualViewport?.height ?? innerHeight
+  const scrollers = [document.scrollingElement, ...document.querySelectorAll('.app-shell, .app-shell *')].filter(el => el && el.scrollHeight > el.clientHeight + 2 && (el === document.scrollingElement || /(auto|scroll)/.test(getComputedStyle(el).overflowY)) && el.clientHeight > innerHeight / 3)
+  for (const el of scrollers) el.scrollTop = el.scrollHeight
+  const dock = document.querySelector('.rv-dock')
+  const dockShown = dock && getComputedStyle(dock).visibility !== 'hidden' && dock.getBoundingClientRect().height > 0 && !dock.closest('[inert]')
+  const dockTop = dockShown ? dock.getBoundingClientRect().top : vh - inset
+  let lowest = 0, lowestEl = null
+  const problems = []
+  for (const el of document.querySelectorAll('main *')) {
+    const s = getComputedStyle(el)
+    if (s.visibility === 'hidden' || s.display === 'none' || s.position === 'fixed' || s.position === 'sticky' || s.position === 'absolute') continue
+    if (el.closest('[aria-hidden="true"], .sr-only, [inert]')) continue
+    if (el.closest('details:not([open])') && !el.closest('summary') && !el.matches('summary')) continue
+    const b = el.getBoundingClientRect()
+    const content = el.children.length === 0 || el.matches('img, svg, canvas') || (parseFloat(s.borderBottomWidth) > 0 && !/rgba?\(\d+, \d+, \d+, 0\)|transparent/.test(s.borderBottomColor))
+    if (content && b.width > 1 && b.height > 1 && b.bottom <= vh + 4 && b.bottom > lowest) { lowest = b.bottom; lowestEl = el }
+  }
+  if (lowest > dockTop - 12 + 0.5 && lowestEl) problems.push(`page end: last content (${lowestEl.tagName.toLowerCase()}.${String(lowestEl.className).split(/\s+/)[0]}) ends ${(lowest - (dockTop - 12)).toFixed(0)} px under the dock/home-bar limit (bottom ${lowest.toFixed(0)}, limit ${(dockTop - 12).toFixed(0)})`)
+  for (const el of document.querySelectorAll('main *, .app-shell > *')) {
+    const s = getComputedStyle(el)
+    if (!(s.position === 'sticky' || s.position === 'fixed') || el.closest('.rv-dock-layer, .rv-topbar, [aria-modal="true"], .rr-fopen, [inert]') || el.matches('.rr-fscrim, .qf-scrim, .commission-sheet-scrim, .rr-anchor-scrim')) continue
+    const b = el.getBoundingClientRect()
+    if (b.height < 20 || b.height > vh / 2 || b.bottom < vh - 4) continue
+    const buttons = [...el.querySelectorAll('button, a')].map(x => x.getBoundingClientRect()).filter(x => x.height > 0)
+    const low = Math.max(0, ...buttons.map(x => x.bottom))
+    if (low > vh - inset + 0.5) problems.push(`bottom bar ${el.tagName.toLowerCase()}.${String(el.className).split(/\s+/)[0]} has a control in the home bar zone (bottom ${low.toFixed(0)}, limit ${(vh - inset).toFixed(0)})`)
+  }
+  return { problems, lowest: Math.round(lowest), dockTop: Math.round(dockTop), inset }
 }
 
 const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
@@ -158,13 +310,15 @@ const slug = text => text.replace(/[^a-z0-9-]+/gi, '-').replace(/-+/g, '-').repl
 
 async function newPage(width, height) {
   const phone = width <= 760
-  const context = await browser.newContext({ viewport: { width, height }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', hasTouch: phone, isMobile: phone })
+  const context = await browser.newContext({ viewport: { width, height }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: phone ? 'no-preference' : 'reduce', hasTouch: phone, isMobile: phone })
   await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
   const page = await context.newPage()
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
   await page.addInitScript(() => { try { localStorage.setItem('ravencia.visualTheme', 'dark') } catch { /* no storage */ } })
   page.on('dialog', dialog => dialog.dismiss())
+  // iPhone 16 Pro in a Home Screen app: the safe areas are 59 px on top and 34 px at the bottom (Chromium emulates them over CDP).
+  if (phone) { const client = await context.newCDPSession(page); await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } }).catch(() => undefined) }
   return { context, page, phone }
 }
 async function load(page, path) {
@@ -181,6 +335,12 @@ async function worker() {
     const { context, page, phone } = await newPage(width, height)
     try {
       await load(page, path)
+      if (phone) {
+        const end = await page.evaluate(measurePageEnd)
+        records.push({ route: name, size: `${width}x${height}`, sig: 'page-end', opener: '-', problems: end.problems, end })
+        for (const problem of end.problems) failures.push(`${name}@${width} -> page: ${problem}`)
+        await load(page, path)
+      }
       const { selector, openers } = await page.evaluate(findOpeners, { max: 1, unsafeSource: unsafe.source })
       let dirty = false
       for (const opener of openers) {
@@ -193,6 +353,7 @@ async function worker() {
           if (phone) await page.touchscreen.tap(at.x, at.y); else await page.mouse.click(at.x, at.y)
           await page.waitForTimeout(450)
           if (!page.url().includes(path.split('?')[0])) { dirty = true; continue }
+          await page.evaluate(() => Promise.race([new Promise(done => setTimeout(done, 900)), Promise.all(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().iterations) && (a.effect?.target?.closest?.('[aria-modal="true"], .rr-fopen, .qf-card, .commission-filter-wrap') ?? false)).map(a => a.finished.catch(() => undefined)))]))
           const windows = await page.evaluate(measureWindows, { phone })
           for (const [i, window_] of windows.entries()) {
             records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...window_ })
@@ -202,9 +363,21 @@ async function worker() {
               await page.screenshot({ path: resolve(shots, `${slug(window_.sig)}-${slug(name)}-${i}.png`) }).catch(() => undefined)
             }
           }
+          const filterSheets = phone ? await page.evaluate(measureFilterSheets) : []
+          for (const sheet of filterSheets) {
+            records.push({ route: name, size: `${width}x${height}`, opener: opener.text || opener.kind, ...sheet })
+            for (const problem of sheet.problems) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${sheet.sig}: ${problem}`)
+            if (shots && !kindsShot.has(sheet.sig + name)) { kindsShot.add(sheet.sig + name); await page.screenshot({ path: resolve(shots, `${slug(sheet.sig)}-${slug(name)}.png`) }).catch(() => undefined) }
+          }
           await page.keyboard.press('Escape')
           await page.waitForTimeout(200)
-          dirty = windows.length > 0 || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
+          if (filterSheets.length) {
+            // Escape closes the sheet and focus goes back to the Filtre button.
+            const after = await page.evaluate(measureFilterSheets)
+            if (after.length) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: Escape did not close the sheet`)
+            else if (!await page.evaluate(() => document.activeElement?.matches('.rr-ftoggle, .qf-toggle, .commission-filter-toggle') ?? false)) failures.push(`${name}@${width} "${opener.text || opener.kind}" -> ${filterSheets[0].sig}: focus did not return to the Filtre button`)
+          }
+          dirty = windows.length > 0 || filterSheets.length > 0 || (await page.evaluate(sel => document.querySelectorAll(sel).length, selector)) !== at.count
         } catch (error) { failures.push(`${name}@${width} "${opener.text || opener.kind}": ${String(error.message).split(/\r?\n/)[0]}`); dirty = true }
       }
     } catch (error) { failures.push(`${name}@${width}: ${String(error.message).split(/\r?\n/)[0]}`) }
@@ -277,6 +450,10 @@ if (option('json')) writeFileSync(option('json'), JSON.stringify(records, null, 
 const kinds = new Map()
 for (const record of records) { const entry = kinds.get(record.sig) ?? { count: 0, routes: new Set(), problems: new Set(), footer: new Set() }; entry.count += 1; entry.routes.add(record.route); for (const p of record.problems) entry.problems.add(p.replace(/\d+/g, '#')); if (record.foot) entry.footer.add(`${record.foot.buttons.length}:${record.foot.rows.join('+')}`); kinds.set(record.sig, entry) }
 if (flag('list') || failures.length) for (const [sig, entry] of [...kinds].sort()) console.log(`${entry.problems.size ? 'x' : 'ok'} ${sig} x${entry.count} [${[...entry.routes].slice(0, 4).join(',')}] footer ${[...entry.footer].join(' ') || '-'}${entry.problems.size ? '\n      ' + [...entry.problems].join('\n      ') : ''}`)
+if (flag('top')) {
+  const seenTop = new Set()
+  for (const record of records) if (record.top && !seenTop.has(record.sig)) { seenTop.add(record.sig); const t = record.top; console.log(`top ${record.size} ${record.sig.slice(0, 60)}: sheet top ${t.sheetTop}, bar bottom ${t.barBottom}, bar buttons end ${t.buttonsBottom}, overlap ${t.overlap}px, buttons ${t.buttons}, under the dim ${t.covered}, blurred ${t.blurred}`) }
+}
 console.log(`${records.length} windows measured, ${kinds.size} kinds`)
 for (const failure of failures.filter(line => !line.includes(' -> ')).slice(0, 20)) console.log(`  ${failure}`)
 console.log(failures.length ? `Phone sheet failures: ${failures.length}` : 'phone sheets ok')

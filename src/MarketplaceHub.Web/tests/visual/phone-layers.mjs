@@ -5,6 +5,7 @@
 // buttons must be reachable. Each opener is scrolled to just above the dock first (the worst place: a layer that opens
 // downwards there used to run under the dock) and tapped with a touch tap.
 //   node tests/visual/phone-layers.mjs [--dist dist] [--only products,orders] [--sizes 402x874,375x812] [--json out.json] [--max 3]
+// --insets emulates the iPhone 16 Pro safe areas (59 px top, 34 px bottom); two popovers still run under the dock there (invoice İşlemler menu, Arayüz teması list).
 // --desktop 1280x800 measures the same openers with a mouse click and writes their rects (to compare placements before and after).
 import { resolve } from 'node:path'
 import { writeFile } from 'node:fs/promises'
@@ -214,6 +215,8 @@ async function newPage(width, height) {
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
   page.on('dialog', dialog => dialog.dismiss())
+  // --insets: iPhone 16 Pro in a Home Screen app, 59 px safe area on top and 34 px at the bottom (the layers must clear both).
+  if (phone && args.insets) { const client = await context.newCDPSession(page); await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } }).catch(() => undefined) }
   return { context, page, phone }
 }
 

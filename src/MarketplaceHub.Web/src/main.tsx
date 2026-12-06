@@ -7,6 +7,7 @@ import { ErrorBoundary } from './shared/components/ErrorBoundary'
 import './app.css'
 import responsiveStylesheet from './styles/responsive.css?url'
 import phoneSpacingStylesheet from './styles/phone-spacing.css?url'
+import phoneSheetsStylesheet from './styles/phone-sheets.css?url'
 import tabletOpsStylesheet from './styles/tablet-ops.css?url'
 import tabletCatalogStylesheet from './styles/tablet-catalog.css?url'
 import { installScrollbarVisibility } from './shared/scrollbar-visibility'
@@ -25,6 +26,7 @@ if (!document.querySelector('link[data-screen-stylesheet]')) {
   for (const [href, media] of [
     [responsiveStylesheet, '(max-width: 1024px)'],
     [phoneSpacingStylesheet, '(max-width: 760px)'],
+    [phoneSheetsStylesheet, '(max-width: 760px)'],
     [tabletOpsStylesheet, '(min-width: 761px) and (max-width: 1024px)'],
     [tabletCatalogStylesheet, '(min-width: 761px) and (max-width: 1024px)'],
   ]) {

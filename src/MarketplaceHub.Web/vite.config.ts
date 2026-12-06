@@ -34,6 +34,7 @@ const hoverOnlyOnPointers: PostcssPlugin = {
 const screenStylesheets = [
   { source: 'src/styles/responsive.css', media: '(max-width: 1024px)' },
   { source: 'src/styles/phone-spacing.css', media: '(max-width: 760px)' },
+  { source: 'src/styles/phone-sheets.css', media: '(max-width: 760px)' },
   { source: 'src/styles/tablet-ops.css', media: '(min-width: 761px) and (max-width: 1024px)' },
   { source: 'src/styles/tablet-catalog.css', media: '(min-width: 761px) and (max-width: 1024px)' },
 ] as const

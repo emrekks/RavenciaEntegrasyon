@@ -1,0 +1,72 @@
+/* Phones: every window is one bottom sheet, every "Filtre" the same filter sheet (owner, 6 Dec 2026). Linked for phones only, right after
+   phone-spacing.css (see main.tsx and vite.config.ts); the rules need no !important: ":not(#sheet)" adds one id's weight, which no class
+   selector of the older per-window sheets has. Spacing variables (--m-pad, --m-safe-bottom...) come from phone-spacing.css. */
+@media (max-width: 760px) {
+  /* Windows are bottom sheets (owner, 6 Dec 2026): every window - a box with aria-modal, whatever its class - is full width,
+     fixed to the bottom edge over the dock, round on top only, with a grab handle; a strip of the dimmed page stays above it
+     and a short window is as short as its content. The header and the footer stay, only the body scrolls. The footer holds
+     equal 36px buttons: two side by side (the primary on the right), a third on a row of its own above them, a lone one full
+     width; a label too long for half the width puts its button on a full row (stacked, the primary last). Menus, dropdowns
+     and tips are not windows: they keep their own sheet rules. :not(#sheet) adds one id's weight, which no class selector has, so the
+     rule outranks the older per-window sizes without !important. */
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) {
+    position: fixed; inset: auto 0 0 0; z-index: 1; display: flex; flex-direction: column; box-sizing: border-box;
+    width: 100%; min-width: 0; max-width: none; height: auto; min-height: 0; max-height: calc(100dvh - 48px - var(--m-safe-top));
+    margin: 0; overflow: hidden; border: 0; border-top: 1px solid var(--rv-color-border-strong); border-radius: 14px 14px 0 0;
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet)::before {
+    content: ""; display: block; flex: none; width: 36px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: var(--rv-color-border-strong);
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(header, .rr-m-head, .rr-sheet-h, .integration-modal-header, .jobs-reference-drawer-header) { flex: none; position: static; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :not(header, footer, .rr-m-head, .rr-m-foot, .rr-sheet-h, .rr-sheet-f, .integration-modal-header, .jobs-reference-drawer-header, .im-foot, .invoice-detail-footer) { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) {
+    flex: none; display: flex; flex-wrap: wrap; align-items: stretch; justify-content: stretch; gap: 8px; margin: 0;
+    padding: 12px 12px calc(12px + var(--m-safe-bottom)); border-radius: 0;
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > :is(button, a.rr-btn, .rr-trigger) {
+    flex: 1 1 calc(50% - 4px); width: auto; min-width: max-content; height: 36px; min-height: 0; margin: 0; justify-content: center; white-space: nowrap;
+  }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > button:first-of-type:nth-last-of-type(odd) { flex-basis: 100%; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > :not(button, a.rr-btn, .rr-trigger) { flex: 1 1 100%; min-width: 0; margin: 0; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer) > :empty { display: none; }
+  /* One open motion for every sheet (owner, 6 Dec 2026: "kasarak açılıyor"): the box only slides up (translate, which the compositor
+     does alone), its backdrop only fades; nothing about its size, inset or corners changes while it moves, and no transition runs on it.
+     Reduced motion: none. The closing animation of the rr windows (rv-sink) stays. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) { transition: none; animation: rv-sheet-up 260ms var(--rv-ease-sheet) backwards; }
+    :root body :has(> [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet)) { animation: rv-sheet-fade 260ms ease-out backwards; }
+    :root body .rr-layer.rr-closing .rr-overlay > .rr-modal[aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) { animation: rv-sink var(--rv-motion-exit) var(--rv-ease-exit) forwards; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet), :root body :has(> [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet)) { transition: none; animation: none; }
+  }
+  /* The filter sheets (Filtre on Siparişler, Ürünler, İadeler, Faturalar, İşlem Takibi, Hakediş) move and dim like the windows: the same slide, a dimmed and
+     blurred page behind. */
+  @media (prefers-reduced-motion: no-preference) {
+    :root body .rr-fopen > .rr-filters:not(#sheet) { animation: rv-sheet-up 260ms var(--rv-ease-sheet) backwards; }
+    :root body .rr-fopen > .rr-fscrim:not(#sheet) { animation: rv-sheet-fade 260ms ease-out backwards; }
+  }
+  :root body .rr-fopen > .rr-fscrim:not(#sheet) { background: var(--rv-color-backdrop); -webkit-backdrop-filter: blur(var(--rv-motion-backdrop-blur)); backdrop-filter: blur(var(--rv-motion-backdrop-blur)); }
+  /* The Entegrasyonlar komisyon and Promosyon filters are the same sheet: the dimmed and blurred page, the same slide, Temizle / Filtrele 36px side by side
+     fixed at the bottom above the home bar. */
+  :root body .commission-tariffs .commission-sheet-scrim:not(#sheet) { background: var(--rv-color-backdrop); -webkit-backdrop-filter: blur(var(--rv-motion-backdrop-blur)); backdrop-filter: blur(var(--rv-motion-backdrop-blur)); }
+  @media (prefers-reduced-motion: no-preference) {
+    :root body .commission-tariffs .commission-sheet-scrim:not(#sheet) { animation: rv-sheet-fade 260ms ease-out backwards; }
+    :root body .commission-tariffs .commission-filter-wrap > .commission-filters.is-open:not(#sheet) { animation: rv-sheet-up 260ms var(--rv-ease-sheet) backwards; }
+  }
+  :root body .commission-tariffs .commission-filter-wrap > .commission-filters.is-open:not(#sheet) { max-height: calc(100dvh - 48px - var(--m-safe-top)); padding-bottom: 0; }
+  :root body .commission-tariffs .commission-filter-wrap > .commission-filters.is-open > .commission-filter-actions:not(#sheet) { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -16px; padding: 12px 16px calc(12px + var(--m-safe-bottom)); background: var(--rv-color-surface); border-top: 1px solid var(--rv-color-border); }
+  :root body .commission-tariffs .commission-filter-wrap > .commission-filters.is-open > .commission-filter-actions > button:not(#sheet) { width: auto; min-width: 0; height: 36px; min-height: 0; }
+  /* A footer with only a quiet close (Kapat, Vazgeç, Tamam) is not stretched: the header's cross closes the window, so the footer goes and the
+     sheet is shorter; without a cross it stays as one button at its natural width on the right. A lone primary action stays full width. */
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > .rr-m-foot.rr-m-foot-close-only { display: none; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet):not(:has(.cm-foot)):has(> header :is(.modal-close, [aria-label*="Kapat"])) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer):has(> button:only-child:not([class*="primary"], [class*="danger"], [class*="solid"], [type="submit"])) { display: none; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer):has(> button:only-child:not([class*="primary"], [class*="danger"], [class*="solid"], [type="submit"])) { justify-content: flex-end; padding-top: 8px; }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet) > :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer):has(> button:only-child:not([class*="primary"], [class*="danger"], [class*="solid"], [type="submit"])) > button { flex: 0 0 auto; min-width: 0; }
+  /* The last region of a sheet clears the phone's rounded corners and home bar: a footer pads its bottom by the inset (above); a sheet that
+     ends in its body pads the body's end by 12px plus the inset. */
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet):not(:has(.cm-foot)):not(:has(> :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer):not(.rr-m-foot-close-only))), :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet):not(:has(.cm-foot)):has(> header :is(.modal-close, [aria-label*="Kapat"])):not(:has(> :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer):not(.rr-m-foot-close-only, :has(> button:only-child:not([class*="primary"], [class*="danger"], [class*="solid"], [type="submit"]))))) { --m-end: calc(var(--m-pad) + var(--m-safe-bottom)); }
+  :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet):not(:has(.cm-foot)):not(:has(> :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer):not(.rr-m-foot-close-only))) > :not(header, footer, .rr-m-head, .rr-m-foot, .rr-sheet-h, .rr-sheet-f, .integration-modal-header, .jobs-reference-drawer-header, .im-foot, .invoice-detail-footer), :root body [aria-modal="true"]:not(.rv-fullmenu, .rv-drawer, .rv-notification-history, .image-lightbox):not(#sheet):not(:has(.cm-foot)):has(> header :is(.modal-close, [aria-label*="Kapat"])):not(:has(> :is(footer, .rr-m-foot, .rr-sheet-f, .im-foot, .invoice-detail-footer):not(.rr-m-foot-close-only, :has(> button:only-child:not([class*="primary"], [class*="danger"], [class*="solid"], [type="submit"]))))) > :not(header, footer, .rr-m-head, .rr-m-foot, .rr-sheet-h, .rr-sheet-f, .integration-modal-header, .jobs-reference-drawer-header, .im-foot, .invoice-detail-footer) { padding-bottom: var(--m-end); }
+}
+@keyframes rv-sheet-up { from { translate: 0 100%; } }
+@keyframes rv-sheet-fade { from { opacity: 0; } }

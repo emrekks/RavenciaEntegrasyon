@@ -25,6 +25,7 @@ import { viewTabLabel } from '../../shared/view-tabs'
 import { formatIstanbul, istanbulDateKey, istanbulDayBoundary, toDateTimeLocal } from '../../shared/format-date'
 import { scopedStorageKey } from '../../shared/storage-scope'
 import { useDismissable } from '../../shared/hooks/useDismissable'
+import { lockPageScroll } from '../../shared/hooks/useScrollLock'
 import { useMenuFlip } from '../../shared/hooks/useMenuFlip'
 import { PanelSelect } from '../../shared/PanelSelect'
 import { connectionQueries, queryKeys } from '../../shared/api/query-keys'
@@ -164,6 +165,16 @@ export function QuestionsPage() {
   const [tab, setTab] = useState<WorkspaceTab>('PRODUCT')
   const [templatesOpen, setTemplatesOpen] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const filterToggle = useRef<HTMLButtonElement>(null)
+  // On phones the open filter is a bottom sheet: the page is held still, Escape closes it and focus goes back to the Filtre button.
+  useEffect(() => {
+    if (!filtersOpen) return
+    const unlock = lockPageScroll()
+    const toggle = filterToggle.current
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setFiltersOpen(false) }
+    document.addEventListener('keydown', onKey)
+    return () => { unlock(); document.removeEventListener('keydown', onKey); toggle?.focus() }
+  }, [filtersOpen])
   const [statusOpen, setStatusOpen] = useState(false)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
@@ -389,7 +400,8 @@ export function QuestionsPage() {
     </section>
     {notice && <MessageToast message={notice.message} kind={notice.kind} onClose={() => setNotice(null)} />}
     <form className={`qf-card${filtersOpen ? ' is-open' : ''}`} aria-label="Soru filtreleri" onSubmit={applyFilters}>
-      <button type="button" className="qf-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><UiIcon name="filter" size={14} />Filtre</button>
+      <button type="button" ref={filterToggle} className="qf-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(value => !value)}><UiIcon name="filter" size={14} />Filtre</button>
+      {filtersOpen && <div className="qf-scrim" aria-hidden="true" onClick={() => setFiltersOpen(false)} />}
       <div className="qf-fields">
         <div className="qf-fld qf-search"><small>Arama</small><label className="rv-search-field"><UiIcon name="search" size={16} /><input type="search" value={searchInput} onChange={event => setSearchInput(event.target.value)} placeholder="Soru, ürün, stok kodu veya sipariş no" aria-label="Metin ara" /></label></div>
         <div className="qf-fld"><small id="questions-store-label">Mağaza</small><PanelSelect id="questions-store-filter" ariaLabel="Mağaza" value={shownConnection} onChange={value => setDraft(current => ({ ...current, connectionId: value }))} options={[{ value: 'ALL', label: 'Tüm Mağazalar' }, ...connectionNames.filter(item => tab !== 'ORDER' || ORDER_QUESTION_PLATFORMS.includes(item.platformCode)).map(item => ({ value: item.id, label: storeLabel(item) }))]} /></div>

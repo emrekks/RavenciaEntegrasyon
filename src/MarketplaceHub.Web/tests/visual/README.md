@@ -84,6 +84,12 @@ node tests/visual/phone-sheets.mjs --only products,orders --shots <folder>      
   (`phone-spacing.css`): left 0, full width, bottom at the screen's bottom edge over the dock, 14 px corners on top only, a
   grab handle, a strip of the page above it, header and footer in place, the footer's buttons 36 px high and reachable
   (two side by side and equal, a third on a row of its own above them, a lone one full width, four as 2 + 2).
+- Phones are measured with the iPhone 16 Pro insets (59 px top, 34 px bottom, `Emulation.setSafeAreaInsetsOverride`) and with motion on: each window opens
+  with one slide (translate only, its backdrop only fades; the first frame has the settled width, left, height and corners), a close-only footer is
+  gone (the header cross closes), every sheet ends in its footer or in a body padded by 12 px + the inset, every "Filtre" (Siparişler, Ürünler,
+  İadeler, Faturalar, İşlem Takibi, Hakediş, Ürün Soruları, komisyon, Promosyon) is the same bottom sheet over a dimmed, blurred page, closes on
+  Escape and gives focus back, each page ends 12 px above the dock, and above 760 px the order detail keeps its full-screen box. `--top` prints
+  where each sheet's top edge meets the top bar.
 - Windows that need a flow the fixtures do not have (a bulk dialog behind a selection, the product editor's publish
   windows) share these classes and rules but are not measured; add the fixture or an opener to reach them.
 
