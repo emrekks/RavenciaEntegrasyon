@@ -246,9 +246,53 @@ internal sealed class TempBackupRoot : IDisposable
         if (corrupt) File.AppendAllText(System.IO.Path.Combine(directory, "database.dump"), "changed");
     }
 
+    // A picture as backup.sh stores it: <root>/media-archive/<tenant>/media-archive/<asset>-<sha>.jpg. Returns its manifest line.
+    public string StorePicture(string tenant, byte[] bytes)
+    {
+        var sha = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var relative = $"{tenant}/media-archive/{Guid.NewGuid():N}-{sha}.jpg";
+        var file = System.IO.Path.Combine(Path, "media-archive", relative);
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file)!);
+        File.WriteAllBytes(file, bytes);
+        return $"{sha}  {bytes.Length}  {relative}";
+    }
+
+    // A set as backup.sh writes it since the picture archive: media-archive.manifest listed in SHA256SUMS.
+    public void WriteSetWithPictures(string name, IEnumerable<string> manifestLines)
+    {
+        WriteSet(name, verified: false);
+        var directory = System.IO.Path.Combine(Path, name);
+        File.WriteAllText(System.IO.Path.Combine(directory, BackupSetDirectory.MediaManifestFile), string.Concat(manifestLines.Select(line => line + "\n")));
+        string Sum(string file) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(System.IO.Path.Combine(directory, file))));
+        File.AppendAllText(System.IO.Path.Combine(directory, "SHA256SUMS"), $"{Sum(BackupSetDirectory.MediaManifestFile)}  /backup/{name}/{BackupSetDirectory.MediaManifestFile}\n");
+        File.WriteAllText(System.IO.Path.Combine(directory, BackupSetDirectory.VerifiedMarker), Sum("SHA256SUMS"));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(Path, recursive: true); } catch (IOException) { }
+    }
+}
+
+// Writes what the real age binary writes for one X25519 recipient, in size: a 168-byte header, a 16-byte nonce and the
+// plain bytes in 64 KiB chunks with a 16-byte tag each (measured with age 1.2, 6 Dec 2026).
+internal sealed class AgeSizedEncryptor : IBackupEncryptor
+{
+    public async Task EncryptAsync(string recipient, Func<Stream, CancellationToken, Task> writePlain, Stream output, CancellationToken cancellationToken)
+    {
+        using var plain = new MemoryStream();
+        await writePlain(plain, cancellationToken);
+        var header = new byte[168 + 16];
+        "age-encryption.org/v1\n"u8.CopyTo(header);
+        await output.WriteAsync(header, cancellationToken);
+        var bytes = plain.ToArray();
+        var chunks = Math.Max(1, (bytes.Length + 65535) / 65536);
+        for (var chunk = 0; chunk < chunks; chunk++)
+        {
+            var start = chunk * 65536;
+            await output.WriteAsync(bytes.AsMemory(start, Math.Min(65536, bytes.Length - start)), cancellationToken);
+            await output.WriteAsync(new byte[16], cancellationToken);
+        }
     }
 }
 
@@ -512,6 +556,78 @@ public sealed class OffsiteBackupPostgreSqlTests(PostgreSqlTenantIsolationFixtur
         Assert.Equal("20261113T085900Z", (await service.GetAsync(host, CancellationToken.None)).LastSet);
 
         await transaction.RollbackAsync();
+    }
+
+    // The picture archive off-site: each picture a set lists goes to Drive once as its own encrypted object; a second run sends
+    // nothing again; a damaged store copy is never sent; a picture no set lists any more stays while a kept set copy could
+    // list it and goes after; an older set without a manifest travels exactly as before.
+    [PostgreSqlFact]
+    public async Task Copier_SendsEachArchivedPictureOnce_NeverADamagedOne_AndRemovesItOnlyAfterEverySetThatCouldListItIsGone()
+    {
+        await using var db = fixture.CreateContext();
+        var tenantId = await NewTenantAsync(db);
+        var owner = Guid.CreateVersion7();
+        var clock = new OffsiteClock(new DateTimeOffset(2026, 12, 6, 9, 30, 0, TimeSpan.Zero));
+        var google = new FakeGoogleDrive();
+        var service = new OffsiteBackupSettingsService(db, protection, google, clock);
+        await service.SaveAsync(tenantId, owner, "t", new(true, OffsiteBackupRulesTests.Recipient, "NAME", "Ravencia Yedek", 14, 12, ClientId, ClientSecret), null, CancellationToken.None);
+        await ConnectAsync(service, tenantId, owner);
+        var alerts = new AlertEmailSettingsService(db, protection, clock);
+        using var root = new TempBackupRoot();
+        var copier = new OffsiteBackupCopier(service, google, new AgeSizedEncryptor(), new BackupSetDirectory(root.Path), new PanelNotificationService(db, clock), alerts, new RecordingAlertSender(), clock, NullLogger<OffsiteBackupCopier>.Instance);
+        var tenant = Guid.NewGuid().ToString("N");
+        var big = new byte[150_000];
+        RandomNumberGenerator.Fill(big);
+        var first = root.StorePicture(tenant, big);
+        var second = root.StorePicture(tenant, "picture two"u8.ToArray());
+        static string Path(string line) => line.Split("  ")[2];
+        static string ObjectOf(string line) => OffsiteMediaArchive.ObjectName(Path(line));
+
+        // An older set without a manifest: only the set goes.
+        root.WriteSet("20261205T085900Z");
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.DoesNotContain(google.Uploaded.Keys, name => name.StartsWith(OffsiteMediaArchive.ObjectPrefix, StringComparison.Ordinal));
+
+        root.WriteSetWithPictures("20261206T085900Z", [first, second]);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.Files.ContainsKey(ObjectOf(first)));
+        Assert.True(google.Files.ContainsKey(ObjectOf(second)));
+        Assert.True(OffsiteMediaArchive.IsWholeEncryption(google.Files[ObjectOf(first)].Size, big.Length));
+        var state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        Assert.Equal((2, 2, 0, 0, (string?)null), (state.MediaListed, state.MediaOnDrive, state.MediaPending, state.MediaRefused, state.MediaLastError));
+
+        // Nothing is sent again.
+        var uploads = google.Uploaded.Count;
+        clock.Now = clock.Now.AddHours(12);
+        Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.Equal(uploads, google.Uploaded.Count);
+
+        // A new set: the second picture left the panel, a third came, a fourth's store copy is damaged.
+        var third = root.StorePicture(tenant, "picture three"u8.ToArray());
+        var fourth = root.StorePicture(tenant, "picture four"u8.ToArray());
+        File.WriteAllText(System.IO.Path.Combine(root.Path, "media-archive", Path(fourth)), "picture f0ur");
+        root.WriteSetWithPictures("20261206T205900Z", [first, third, fourth]);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.Files.ContainsKey(ObjectOf(third)));
+        Assert.False(google.Files.ContainsKey(ObjectOf(fourth)));
+        Assert.True(google.Files.ContainsKey(ObjectOf(second)), "the older set copies on Drive still list the second picture");
+        state = (await service.LoadAsync(tenantId, CancellationToken.None)).State;
+        Assert.Equal((3, 2, 1), (state.MediaListed, state.MediaOnDrive, state.MediaRefused));
+        Assert.Equal(new DateTimeOffset(2026, 12, 6, 20, 59, 0, TimeSpan.Zero), state.MediaTombstones![ObjectOf(second)]);
+
+        // While set copies from before the tombstone are on Drive, the picture stays; once retention removed them, it goes.
+        clock.Now = clock.Now.AddHours(12);
+        Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.Files.ContainsKey(ObjectOf(second)));
+        foreach (var name in google.Files.Keys.Where(name => name is "20261205T085900Z.tar.age" or "20261206T085900Z.tar.age").ToList()) google.Files.Remove(name);
+        Assert.Equal(OffsiteBackupRunResult.AlreadyPresent, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.True(google.Files.ContainsKey(ObjectOf(second)), "the 20:59 set's own time is the tombstone: still not older than the oldest copy");
+        google.Files.Remove("20261206T205900Z.tar.age");
+        root.WriteSetWithPictures("20261207T085900Z", [first, third]);
+        Assert.Equal(OffsiteBackupRunResult.Uploaded, await copier.RunAsync(await ContextAsync(service, tenantId), CancellationToken.None));
+        Assert.False(google.Files.ContainsKey(ObjectOf(second)));
+        Assert.True(google.Files.ContainsKey(ObjectOf(first)));
+        Assert.True(google.Files.ContainsKey(ObjectOf(third)));
     }
 
     private async Task ConnectAsync(OffsiteBackupSettingsService service, Guid tenantId, Guid owner)

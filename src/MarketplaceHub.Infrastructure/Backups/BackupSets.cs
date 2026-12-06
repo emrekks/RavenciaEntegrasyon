@@ -49,6 +49,9 @@ public interface IBackupSetSource
     // The newest set whose files are all present, readable and match SHA256SUMS; null when there is none. Problems with
     // newer sets (still being written, unreadable, checksum mismatch) are returned as notes.
     Task<(VerifiedBackupSet? Set, IReadOnlyList<string> Notes)> OpenNewestVerifiedAsync(CancellationToken cancellationToken);
+
+    // Where backup.sh keeps the picture archive's files beside the sets (<backup root>/media-archive), or null.
+    string? MediaStoreRoot => null;
 }
 
 // The worker mounts the backup volume read-only (deploy/compose/compose.yaml, OffsiteBackup:BackupRoot). backup.sh
@@ -56,10 +59,14 @@ public interface IBackupSetSource
 public sealed class BackupSetDirectory(string root) : IBackupSetSource
 {
     private static readonly string[] RequiredFiles = ["manifest.json", "database.dump", "private-volumes.tar.gz"];
+    // The picture archive's list of files of the set (backup.sh); sets written before it have none and travel as before.
+    public const string MediaManifestFile = "media-archive.manifest";
     // Written by backup.sh after verify_backup passed (deploy/backup/backup.sh).
     public const string VerifiedMarker = ".verified";
 
     public string Root { get; } = root;
+
+    public string? MediaStoreRoot => Path.Combine(Root, "media-archive");
 
     public async Task<(VerifiedBackupSet? Set, IReadOnlyList<string> Notes)> OpenNewestVerifiedAsync(CancellationToken cancellationToken)
     {
@@ -108,12 +115,15 @@ public sealed class BackupSetDirectory(string root) : IBackupSetSource
         var opened = new List<(string, FileStream)>();
         try
         {
-            foreach (var file in RequiredFiles.Concat(["SHA256SUMS"]))
+            // The manifest is checked and sent when SHA256SUMS lists it (it travels in the set's tar, so a restore from Drive
+            // knows which pictures belong to the set).
+            foreach (var file in RequiredFiles.Concat(sums.ContainsKey(MediaManifestFile) ? [MediaManifestFile] : []).Concat(["SHA256SUMS"]))
             {
                 var path = Path.Combine(directory, file);
                 var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous | FileOptions.SequentialScan);
                 opened.Add((file, stream));
-                if (stream.Length == 0) return (await DisposeAll(opened), $"{file} boş.");
+                // An empty picture list is a set without archived pictures (the archive switched off), not a broken set.
+                if (stream.Length == 0 && file != MediaManifestFile) return (await DisposeAll(opened), $"{file} boş.");
                 if (sums.TryGetValue(file, out var expected))
                 {
                     var actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, cancellationToken));

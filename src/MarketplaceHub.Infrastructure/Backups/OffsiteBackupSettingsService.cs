@@ -110,6 +110,15 @@ public sealed class OffsiteBackupSettingsService(AppDbContext db, IDataProtectio
         [JsonPropertyName("lastMd5")] public string? LastMd5 { get; set; }
         // VerifiedBackupSet.ExtrasFingerprint of the last copy sent: changed extras send the same set again.
         [JsonPropertyName("lastExtras")] public string? LastExtras { get; set; }
+        // The picture archive's Drive objects (OffsiteMediaArchive): what the last run found and did, and the objects no longer
+        // in the newest set's manifest with the time they were first missing (they go once no kept set copy can list them).
+        [JsonPropertyName("mediaListed")] public int? MediaListed { get; set; }
+        [JsonPropertyName("mediaOnDrive")] public int? MediaOnDrive { get; set; }
+        [JsonPropertyName("mediaPending")] public int? MediaPending { get; set; }
+        [JsonPropertyName("mediaRefused")] public int? MediaRefused { get; set; }
+        [JsonPropertyName("mediaLastRunAt")] public DateTimeOffset? MediaLastRunAt { get; set; }
+        [JsonPropertyName("mediaLastError")] public string? MediaLastError { get; set; }
+        [JsonPropertyName("mediaTombstones")] public Dictionary<string, DateTimeOffset>? MediaTombstones { get; set; }
         [JsonPropertyName("lastError")] public string? LastError { get; set; }
         [JsonPropertyName("lastErrorAt")] public DateTimeOffset? LastErrorAt { get; set; }
         [JsonPropertyName("consecutiveFailures")] public int ConsecutiveFailures { get; set; }

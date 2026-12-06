@@ -154,7 +154,8 @@ silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değil
      pg_restore --exit-on-error --no-owner --dbname=marketplacehub "/backup/$SET/database.dump"
    ```
    Dosya/anahtar volume'leri (`app_files`, `dp_keys`) gerekiyorsa `private-volumes.tar.gz`'den aynı
-   şekilde açılır; Data Protection anahtarları değişmediyse dokunmayın.
+   şekilde açılır; Data Protection anahtarları değişmediyse dokunmayın. **Görsel arşivi** (bölüm 3a) bu tar'da
+   değildir: `app_files` açıldıktan sonra ayrıca geri getirilir.
    Uygulama rollerine geçildiyse (bölüm 7) `--no-owner` geri yükleme nesneleri yine `marketplacehub`'a yazar:
    API'yi başlatmadan önce `bash deploy/scripts/install-app-db-roles.sh --apply` sahipliği ve yetkileri yeniden kurar
    (parolalar `deploy/secrets/` içindeki dosyalardan korunur).
@@ -175,6 +176,41 @@ silinir — yani bir haftadan eski bir noktaya dönüş her zaman garanti değil
 7. **Başlat ve doğrula**: `sudo docker start marketplacehub-api-1 marketplacehub-worker-1`, sonra bölüm 1'deki
    kontroller. Yedek ile şimdi arasındaki pazaryeri siparişleri sonraki senkronda yeniden çekilir;
    kesilmiş faturalar ve pazaryerine gönderilmiş durumlar **elle** karşılaştırılmalıdır.
+
+### 3a. Görsel arşivi yedekte (ürün görsellerinin asılları)
+
+Görsel arşivi (`ProductMediaArchive`, `app_files` içinde `<tenant>/media-archive/<asset>-<sha256>.<ext>`) her setin
+`private-volumes.tar.gz`'ine **girmez**: dosyalar hiç değişmediği için (adı baytlarının özetini taşır) setlerin yanında
+`marketplacehub_backup_staging` volume'ünde `media-archive/` deposunda **bir kez** tutulur. Her set, kendisine ait
+görselleri `media-archive.manifest` dosyasında listeler (`<sha256>  <boyut>  <yol>`, `SHA256SUMS` kapsamında). Depodaki
+bir dosya ancak hiçbir saklanan set onu listelemiyor ve `app_files`'ta da yoksa silinir. Bozuk bir görsel depoya hiç
+yazılmaz ve depodaki sağlam kopyanın üstüne yazılmaz. Bu düzenden önce yazılmış setlerde manifest yoktur; onlar eskisi
+gibi açılır.
+
+- **Sunucudaki setten geri getirme** (`app_files` açıldıktan sonra; dosya dosya doğrular, eksik ya da bozuk her dosyayı
+  `MEDIA_RESTORE_MISSING` / `MEDIA_RESTORE_CORRUPT` satırında adıyla yazar, veritabanı geri yüklemesini asla durdurmaz;
+  yeniden çalıştırmak güvenlidir):
+  ```bash
+  sudo docker run --rm -v marketplacehub_backup_staging:/backup:ro -v marketplacehub_app_files:/files \
+    -v "$PWD/deploy/backup/media-archive-restore.sh:/r.sh:ro" \
+    postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336 \
+    sh -c "sh /r.sh /backup/$SET /backup/media-archive /files && chown -R 1654:1654 /files"
+  ```
+  Eksik/bozuk görselleri arşiv işi kaynağından yeniden okur (açıksa).
+- **Drive'dan geri getirme:** her görsel Drive'da ayrı, şifreli bir nesnedir:
+  `media-archive__<tenant>__<asset>-<sha256>.<ext>.age` (Drive kopyası önce seti, sonra yeni görselleri gönderir; ilk
+  tam gönderim birkaç çalışmaya yayılır). Setin `.tar.age`'ini çözüp açtıktan sonra görselleri indirip çözün ve
+  `<depo>/<tenant>/media-archive/<dosya>` düzenine koyun, sonra yukarıdaki betiği o depoyla çalıştırın:
+  ```bash
+  for f in media-archive__*.age; do n="${f#media-archive__}"; n="${n%.age}"; t="${n%%__*}"; d="depo/$t/media-archive"
+    mkdir -p "$d" && age -d -i anahtar.txt -o "$d/${n#*__}" "$f"; done
+  sh deploy/backup/media-archive-restore.sh <çözülmüş-set> depo <files-dizini>
+  ```
+- **Tatbikat:** `restore-drill.sh` görselleri depodan geri getirir ve sonucu tek satırda verir (`Media archive restore:
+  ... missing=0 corrupt=0`); eksik bir görsel tatbikatı başarısız saymaz, satırda görünür. `offsite-drill.sh restore`
+  yalnız seti çözer; Drive'daki görsel nesneleri onun kapsamında değildir (yukarıdaki elle adım).
+- **Saklama (Drive):** setin manifestinde artık olmayan bir görsel nesnesi, onu listeleyebilecek bütün set kopyaları Drive
+  saklamasıyla silinene kadar kalır (Sistem Ayarları › Google Drive Yedeği'nin gün/ay ayarı); sonra silinir.
 
 ## 4. Sağlıksız API (elle müdahale)
 

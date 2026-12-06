@@ -112,6 +112,9 @@ public sealed class OffsiteBackupCopier(
                 }
                 if (deleted > 0) logger.LogInformation("Off-site backup retention removed {Count} old copies from Google Drive", deleted);
 
+                // The set (the database) is safe on Drive; now the pictures it lists that Drive does not hold yet.
+                await SyncMediaAsync(context, accessToken, folderId, remote, set, timeout.Token);
+
                 var copies = remote.Count(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out _));
                 await SucceededAsync(context, set.Name, size, md5, copies, extras);
                 return result;
@@ -155,6 +158,121 @@ public sealed class OffsiteBackupCopier(
             await FailedAsync(context, $"Gönderim beklenmeyen bir hatayla durdu ({exception.GetType().Name}).", alertNow: false);
             return OffsiteBackupRunResult.Failed;
         }
+    }
+
+    // At most this long per run for the pictures: the first full upload (~1.2 GB) takes several runs; each run goes on where
+    // the last stopped, and the set copy (the database) is never held back by it.
+    public static readonly TimeSpan MediaBudget = TimeSpan.FromMinutes(45);
+
+    // The picture archive's objects (OffsiteMediaArchive): each picture the set lists that Drive does not hold is encrypted
+    // and sent once; objects no set copy on Drive can list any more go. A failure here never fails the set's copy: it is
+    // logged and kept in the state (mediaLastError), and the next run tries again. An invalid Google authorization still ends
+    // the run as such.
+    private async Task SyncMediaAsync(OffsiteBackupRunContext context, string accessToken, string folderId, List<DriveObject> remote, VerifiedBackupSet set, CancellationToken cancellationToken)
+    {
+        if (set.Files.FirstOrDefault(file => file.Name == BackupSetDirectory.MediaManifestFile).Stream is not { } manifestStream || sets.MediaStoreRoot is not { } storeRoot) return;
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        budget.CancelAfter(MediaBudget);
+        int listed = 0, onDrive = 0, uploaded = 0, refused = 0, pending = 0;
+        string? error = null;
+        Dictionary<string, DateTimeOffset>? tombstones = null;
+        try
+        {
+            manifestStream.Position = 0;
+            using var reader = new StreamReader(manifestStream, leaveOpen: true);
+            var lines = new List<string>();
+            while (await reader.ReadLineAsync(cancellationToken) is { } line) lines.Add(line);
+            var entries = OffsiteMediaArchive.ParseManifest(lines);
+            listed = entries.Count;
+            var remoteMedia = remote.Where(item => OffsiteMediaArchive.TryParseObjectName(item.Name, out _)).ToList();
+            var listedNames = entries.Select(entry => OffsiteMediaArchive.ObjectName(entry.Path)).ToHashSet(StringComparer.Ordinal);
+            foreach (var entry in entries)
+            {
+                var name = OffsiteMediaArchive.ObjectName(entry.Path);
+                var same = remoteMedia.Where(item => item.Name == name).ToList();
+                if (same.Any(item => OffsiteMediaArchive.IsWholeEncryption(item.Size, entry.Size))) { onDrive++; continue; }
+                if (budget.IsCancellationRequested) { pending++; continue; }
+                var file = Path.Combine(storeRoot, entry.Path);
+                // Never send a damaged store copy: the bytes must be the ones the name's hash says.
+                if (!await OffsiteMediaArchive.MatchesAsync(file, entry.Size, entry.Sha256, budget.Token))
+                {
+                    refused++;
+                    logger.LogWarning("Off-site backup did not send archived picture {Path}: the store copy is missing or does not match its hash", entry.Path);
+                    continue;
+                }
+                DriveObject sent;
+                try
+                {
+                    sent = await google.UploadAsync(accessToken, folderId, name, async (output, token) =>
+                    {
+                        await using var plain = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous | FileOptions.SequentialScan);
+                        await encryptor.EncryptAsync(context.AgeRecipient, (input, inner) => plain.CopyToAsync(input, inner), output, token);
+                    }, budget.Token);
+                }
+                catch (OperationCanceledException) when (budget.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                {
+                    pending++;
+                    continue;
+                }
+                if (!OffsiteMediaArchive.IsWholeEncryption(sent.Size, entry.Size))
+                {
+                    // Not a whole encryption: it goes again, so a broken object is never taken for a copy.
+                    await google.DeleteAsync(accessToken, sent.Id, cancellationToken);
+                    refused++;
+                    logger.LogWarning("Off-site backup removed a broken upload of {Path} ({Size} bytes on Drive)", entry.Path, sent.Size);
+                    continue;
+                }
+                // A same-named object that was not a whole copy goes once the good one is there.
+                foreach (var stale in same)
+                {
+                    await google.DeleteAsync(accessToken, stale.Id, cancellationToken);
+                    remote.Remove(stale);
+                    remoteMedia.Remove(stale);
+                }
+                remote.Add(sent);
+                remoteMedia.Add(sent);
+                uploaded++;
+                onDrive++;
+            }
+
+            // Objects the newest set no longer lists go once every set copy on Drive that could list them is gone.
+            OffsiteBackupRules.TryParseSetTime(set.Name, out var setTime);
+            var (_, state) = await settingsService.LoadAsync(context.TenantId, cancellationToken);
+            tombstones = OffsiteMediaArchive.Tombstones(state.MediaTombstones, remoteMedia.Select(item => item.Name), listedNames, setTime);
+            var setTimes = remote.Select(item => OffsiteBackupRules.TryParseObjectName(item.Name, out _, out var time) ? time : (DateTimeOffset?)null).Where(time => time is not null).ToList();
+            var oldest = setTimes.Count == 0 ? null : setTimes.Min();
+            foreach (var name in OffsiteMediaArchive.Deletable(tombstones, oldest))
+            {
+                foreach (var item in remoteMedia.Where(item => item.Name == name).ToList())
+                {
+                    await google.DeleteAsync(accessToken, item.Id, cancellationToken);
+                    remote.Remove(item);
+                }
+                tombstones.Remove(name);
+            }
+        }
+        catch (GoogleDriveException exception) when (exception.Authorization) { throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception) when (exception is GoogleDriveException or HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
+        {
+            error = exception.Message.Length <= 300 ? exception.Message : exception.Message[..300];
+            logger.LogWarning(exception, "Off-site backup of the archived pictures stopped; the next run goes on");
+        }
+        pending += Math.Max(0, listed - onDrive - refused - pending);
+        logger.LogInformation("Off-site picture archive: {Listed} listed in set {Set}, {OnDrive} on Drive ({Uploaded} sent now), {Pending} still to send, {Refused} not sent (store copy damaged or broken upload){Error}",
+            listed, set.Name, onDrive, uploaded, pending, refused, error is null ? "" : $"; stopped: {error}");
+        var now = timeProvider.GetUtcNow();
+        await settingsService.MutateStateAsync(context.TenantId, state =>
+        {
+            state.MediaListed = listed;
+            state.MediaOnDrive = onDrive;
+            state.MediaPending = pending;
+            state.MediaRefused = refused;
+            state.MediaLastRunAt = now;
+            state.MediaLastError = error;
+            if (tombstones is not null) state.MediaTombstones = tombstones.Count == 0 ? null : tombstones;
+            return true;
+        }, CancellationToken.None);
     }
 
     // The same-named Drive copy that is the one recorded as sent last (name, set, size and MD5 agree), or null. It is not
