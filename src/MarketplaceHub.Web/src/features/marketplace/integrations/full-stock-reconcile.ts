@@ -88,6 +88,14 @@ export type FlowGlyph = 'done' | 'partial' | 'none'
 
 export type FullStockFlow = { label: string; detail: string; glyph: FlowGlyph; issue: boolean; waiting: boolean; closed: boolean; enabled: boolean; lastSuccessAt: string | null }
 
+/** The glyph a flow row draws and its spoken name: a waiting flow shows the pause glyph, never "Eşlenmedi" or a warning. */
+export function fullStockFlowGlyph(flow: Pick<FullStockFlow, 'glyph' | 'issue' | 'waiting' | 'closed' | 'label'>): { state: FlowGlyph | 'waiting'; label: string } {
+  if (flow.issue) return { state: 'partial', label: 'Dikkat gerekiyor' }
+  if (flow.closed) return { state: 'none', label: 'Kapalı' }
+  if (flow.waiting) return { state: 'waiting', label: 'Beklemede' }
+  return { state: flow.glyph, label: flow.label }
+}
+
 /**
  * The flow row on Veri Eşitleme (owner, 2 Dec 2026): Kapalı, Sürüyor n/N, Duraklatıldı, İptal Edildi, Atlandı, Gecikiyor,
  * İlk Çalışma Bekleniyor or Güncel. A paused or cancelled scheduled run, a skipped slot and a late run need attention.

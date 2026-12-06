@@ -138,11 +138,15 @@ export function ReturnHeadCell({ label, active, extra, pop }: { label: string; a
 }
 // unknown: the state could not be read (never shown as done).
 export type FieldState = 'done' | 'partial' | 'none' | 'unknown'
+// waiting: a flow or job held on purpose with nothing to do (no open return, first run not due yet): neither done nor a problem.
+export type GlyphState = FieldState | 'waiting'
 // Status is read from the shape: a filled check when ready, a clock when values are still missing,
-// an outlined plus when the field has no panel attribute yet.
-export function MappingStateGlyph({ state, required = false, ratio = 0.6 }: { state: FieldState; required?: boolean; ratio?: number }) {
-  if (state === 'done') return <svg className="cm-glyph is-done" viewBox="0 0 16 16" aria-label="Tamam" role="img"><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="var(--rv-color-surface)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
-  if (state === 'partial') return <svg className="cm-glyph is-partial" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-label="Değerleri eksik" role="img"><circle cx="8" cy="8" r="6.2" opacity=".35" /><circle cx="8" cy="8" r="6.2" pathLength="100" strokeDasharray={`${Math.round(Math.min(0.95, Math.max(0.08, ratio)) * 100)} 100`} transform="rotate(-90 8 8)" /><path d="M8 5.6v2.6l1.8 1.1" /></svg>
-  if (state === 'unknown') return <svg className="cm-glyph is-unknown" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-label="Bilinmiyor" role="img"><circle cx="8" cy="8" r="6.2" opacity=".35" /><path d="M6.4 6.3a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1.1v.3" /><path d="M8 11.2h.01" /></svg>
-  return <svg className={`cm-glyph${required ? ' is-required' : ''}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-label="Eşlenmedi" role="img"><circle cx="8" cy="8" r="6.2" strokeDasharray="2.6 2.2" /></svg>
+// an outlined plus when the field has no panel attribute yet, a faint pause when it waits. label overrides the
+// spoken name where the glyph does not mean a mapping state (flow rows).
+export function MappingStateGlyph({ state, required = false, ratio = 0.6, label }: { state: GlyphState; required?: boolean; ratio?: number; label?: string }) {
+  if (state === 'done') return <svg className="cm-glyph is-done" viewBox="0 0 16 16" aria-label={label ?? 'Tamam'} role="img"><circle cx="8" cy="8" r="7" fill="currentColor" /><path d="m5 8.2 2.1 2.1 3.9-4.2" fill="none" stroke="var(--rv-color-surface)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  if (state === 'partial') return <svg className="cm-glyph is-partial" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-label={label ?? 'Değerleri eksik'} role="img"><circle cx="8" cy="8" r="6.2" opacity=".35" /><circle cx="8" cy="8" r="6.2" pathLength="100" strokeDasharray={`${Math.round(Math.min(0.95, Math.max(0.08, ratio)) * 100)} 100`} transform="rotate(-90 8 8)" /><path d="M8 5.6v2.6l1.8 1.1" /></svg>
+  if (state === 'unknown') return <svg className="cm-glyph is-unknown" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-label={label ?? 'Bilinmiyor'} role="img"><circle cx="8" cy="8" r="6.2" opacity=".35" /><path d="M6.4 6.3a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1.1v.3" /><path d="M8 11.2h.01" /></svg>
+  if (state === 'waiting') return <svg className="cm-glyph is-waiting" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-label={label ?? 'Beklemede'} role="img"><circle cx="8" cy="8" r="6.2" opacity=".35" /><path d="M6.6 5.9v4.2M9.4 5.9v4.2" /></svg>
+  return <svg className={`cm-glyph${required ? ' is-required' : ''}`} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-label={label ?? 'Eşlenmedi'} role="img"><circle cx="8" cy="8" r="6.2" strokeDasharray="2.6 2.2" /></svg>
 }
