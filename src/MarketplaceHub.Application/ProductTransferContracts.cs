@@ -200,7 +200,8 @@ public static class ProductTransferPriceGuard
         || (command.ProductChanges ?? []).Any(change => change.Brand is not null);
 
     // Pairs: one per changed store offer or panel price, with the old and new sale and list prices. A price that had no
-    // value (or zero) before counts as a change beyond any share, as the nightly guard holds a first-ever price.
+    // value (or zero) before has no share and counts only towards the number: an apply is an event send, and the owner's
+    // rule K1 (5 Dec 2026) keeps event sends sending a first price; only the nightly and 15-minute runs hold it.
     public static (int Changes, double LargestShare, bool Trips) Evaluate(IEnumerable<(decimal? OldSale, decimal NewSale, decimal? OldList, decimal NewList)> changed)
     {
         var count = 0;
@@ -212,14 +213,14 @@ public static class ProductTransferPriceGuard
             if (oldList != newList) largest = Math.Max(largest, Share(oldList, newList));
         }
         var trips = FullStockReconcilePolicy.PriceGuardTrips(count, largest, FullStockReconcilePolicy.DefaultScheduledPriceChangeLimit, FullStockReconcilePolicy.DefaultScheduledPriceChangeMaxShare);
-        // Capped at MaximumShownShare (a first price has no share) so the preview's JSON carries a number.
+        // Capped at MaximumShownShare so the preview's JSON carries a modest number for an extreme jump.
         return (count, Math.Min(largest, MaximumShownShare), trips);
     }
 
     public const double MaximumShownShare = 10;
 
     private static double Share(decimal? before, decimal after) =>
-        before is not { } old || old <= 0 ? double.PositiveInfinity : old == after ? 0 : (double)(Math.Abs(after - old) / old);
+        before is not { } old || old <= 0 ? 0 : old == after ? 0 : (double)(Math.Abs(after - old) / old);
 
     public const string RoleRefusalCode = "PRODUCT_TRANSFER_ELEVATED_REQUIRED";
     public const string RoleRefusalMessage = "Stok, mağaza fiyatı, panel fiyatı ya da marka değiştiren bir dosyayı yalnız hesap sahibi ve yöneticiler uygulayabilir (Toplu Değer Ata gibi). Maliyet, desi, ürün adı, açıklama, barkod, model kodu ve KDV alanlarını seçerek yeniden yükleyebilirsiniz.";

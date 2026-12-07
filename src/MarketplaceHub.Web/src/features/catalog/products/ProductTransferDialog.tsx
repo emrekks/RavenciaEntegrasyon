@@ -206,7 +206,7 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
   const guardTripped = result?.priceGuardTripped === true
   const guardShare = result?.priceGuardLargestShare ?? 0
   const guard = guardTripped && result ? <div className="pci-note" role="alert">
-    <p><b>Fiyat değişikliği beklenenden fazla.</b> Dosya {count(result.priceGuardChanges ?? 0)} fiyatı değiştiriyor{guardShare >= 10 ? '; aralarında ilk kez verilen ya da çok büyük değişen fiyat var' : `; en büyük değişim %${Math.round(guardShare * 100).toLocaleString('tr-TR')}`}. Gece kontrolü bu kadarını (50 fiyat ya da tek fiyatta %30) onay almadan göndermez; aşağıdaki fiyatları kontrol edin.</p>
+    <p><b>Fiyat değişikliği beklenenden fazla.</b> Dosya {count(result.priceGuardChanges ?? 0)} fiyatı değiştiriyor{guardShare >= 10 ? '; aralarında çok büyük değişen fiyat var' : `; en büyük değişim %${Math.round(guardShare * 100).toLocaleString('tr-TR')}`}. Gece kontrolü bu kadarını (50 fiyat ya da tek fiyatta %30) onay almadan göndermez; aşağıdaki fiyatları kontrol edin.</p>
     <label className="pci-check"><input type="checkbox" checked={guardConfirmed} disabled={busy} onChange={event => setGuardConfirmed(event.target.checked)} />Büyük Fiyat Değişikliğini Onaylıyorum</label>
   </div> : null
 

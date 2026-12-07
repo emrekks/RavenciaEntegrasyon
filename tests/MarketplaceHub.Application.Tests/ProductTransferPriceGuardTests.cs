@@ -36,11 +36,13 @@ public sealed class ProductTransferPriceGuardTests
     }
 
     [Fact]
-    public void AFirstPrice_OrAListPriceJump_TripsIt_AndTheShownShareStaysANumber()
+    public void AFirstPriceOnlyCounts_AListPriceJumpTrips_AndTheShownShareStaysANumber()
     {
-        var first = ProductTransferPriceGuard.Evaluate([(null, 100m, null, 100m)]);
-        Assert.True(first.Trips);
-        Assert.Equal(ProductTransferPriceGuard.MaximumShownShare, first.LargestShare);
+        // Owner rule K1 (5 Dec 2026): an event send sends a first price; it has no share, it only counts.
+        var first = ProductTransferPriceGuard.Evaluate([(null, 100m, null, 100m), (0m, 50m, 0m, 50m)]);
+        Assert.Equal((2, 0.0, false), first);
+        Assert.True(ProductTransferPriceGuard.Evaluate(Enumerable.Repeat(((decimal?)null, 100m, (decimal?)null, 100m), 51)).Trips);
+        Assert.Equal(ProductTransferPriceGuard.MaximumShownShare, ProductTransferPriceGuard.Evaluate([(1m, 1000m, 1m, 1m)]).LargestShare);
         var list = ProductTransferPriceGuard.Evaluate([(100m, 100m, 100m, 200m)]);
         Assert.Equal((1.0, true), (list.LargestShare, list.Trips));
         Assert.Equal((0, 0.0, false), ProductTransferPriceGuard.Evaluate([]));

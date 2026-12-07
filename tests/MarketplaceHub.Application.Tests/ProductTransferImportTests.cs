@@ -789,7 +789,8 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
         Assert.Contains("%50", refused.Error.Message, StringComparison.Ordinal);
         await using (var check = fixture.CreateContext())
         {
-            Assert.Equal((400m, 500m), await check.ChannelOffers.AsNoTracking().Where(x => x.Id == largeOffer.Id).Select(x => ValueTuple.Create(x.SalePrice, x.ListPrice)).SingleAsync());
+            var unchanged = await check.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == largeOffer.Id);
+            Assert.Equal((400m, 500m), (unchanged.SalePrice, unchanged.ListPrice));
             Assert.Equal(0, await check.ChannelPriceHistory.CountAsync(x => x.OfferId == largeOffer.Id));
         }
         Assert.Empty(await SendsAsync(largeOffer));
@@ -802,7 +803,8 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
 
         await using (var stored = fixture.CreateContext())
         {
-            Assert.Equal((600m, 600m), await stored.ChannelOffers.AsNoTracking().Where(x => x.Id == largeOffer.Id).Select(x => ValueTuple.Create(x.SalePrice, x.ListPrice)).SingleAsync());
+            var written = await stored.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == largeOffer.Id);
+            Assert.Equal((600m, 600m), (written.SalePrice, written.ListPrice));
             Assert.Equal(1, await stored.ChannelPriceHistory.CountAsync(x => x.OfferId == largeOffer.Id));
             Assert.Equal(1, await stored.ChannelPriceHistory.CountAsync(x => x.OfferId == smallOffer.Id));
         }
