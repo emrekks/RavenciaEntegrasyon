@@ -4,9 +4,19 @@
 // filter buttons live in the filter sheet, the invoice list is cards); `equalRows` holds card rows of one height whose
 // parts line up.
 export const layoutWidths = [1440, 1085, 375]
-/** The list pages with a table: also measured at 1262 px (a laptop with the menu open), where their tables must fit without scrolling sideways (K1). */
-export const tableWidths = [1440, 1262, 1085, 375]
+/**
+ * The list pages with a table: also measured at 1262 px (a laptop with the menu open), where their tables must fit without
+ * scrolling sideways (K1), and at 1920 px, the rendered twin of orders-table-width.test.ts and returns-table-width.test.ts
+ * (QA-009: those read the CSS text; this measures that the tables really fit a wide window with the menu pinned).
+ */
+export const tableWidths = [1920, 1440, 1262, 1085, 375]
 export const layoutThemes = ['dark', 'light']
+/**
+ * Tablet widths (UX-001, 6 Dec 2026: pages slid sideways at 800-1084 px and no check measured there). Every screen that
+ * is not phone-only is also measured at these, in REPORT mode: their findings are listed and written to the report but
+ * never fail the run, until the tablet screens are fixed and the owner's rules are confirmed for this range.
+ */
+export const tabletWidths = [1024, 800]
 
 const listPage = ({ name, path, table, strip = '.rr-metrics', widths }) => ({
   name, path, widths,
@@ -39,7 +49,11 @@ export function integrationCardsCheck() {
       for (const value of td.querySelectorAll(':scope > .rr-mx, :scope > .psm-chip')) {
         const r = value.getBoundingClientRect()
         if (r.height > 24) out.push(`kart ${index + 1} ${td.dataset.l}: değer tek satır değil (${r.height.toFixed(0)} px)`)
-        if (r.right > box.right + 1 || value.scrollWidth > value.clientWidth + 1) out.push(`kart ${index + 1} ${td.dataset.l}: değer hücreden taşıyor ya da kesiliyor`)
+        // Cut: the value clips (overflow not visible) and its content is wider than it. Out of its cell: the value, or what
+        // it draws past its own edge (its open marker), passes the cell's right edge. A value whose marker reaches a few px past
+        // the value but stays inside the cell is neither (it read as 26 findings on 6 Dec 2026 while nothing was cut).
+        const clips = getComputedStyle(value).overflowX !== 'visible'
+        if (r.right > box.right + 1 || r.left + value.scrollWidth > box.right + 1 || (clips && value.scrollWidth > value.clientWidth + 1)) out.push(`kart ${index + 1} ${td.dataset.l}: değer hücreden taşıyor ya da kesiliyor`)
         const dot = value.querySelector(':scope > i')
         if (dot && value.matches('.rr-mx') && getComputedStyle(dot).display !== 'none' && Math.abs(dot.getBoundingClientRect().left - box.left) > 1.5) out.push(`kart ${index + 1} ${td.dataset.l}: nokta sütunun sol kenarında değil`)
       }
@@ -142,5 +156,16 @@ export const layoutScenarios = [
     equalRows: [{ container: '.reports-payout-rows', align: [], heightTol: 1 }],
   },
 ]
+
+// The pages UX-001 measured sliding sideways at tablet widths (6 Dec 2026), measured only there, in report mode.
+const tabletPage = (name, path) => ({ name, path, widths: tabletWidths, ready: ['.app-shell main section.content > *'], expect: [] })
+layoutScenarios.push(
+  tabletPage('dashboard', '/dashboard'),
+  tabletPage('orders-unreadable', '/orders/unreadable'),
+  tabletPage('reports-orders', '/reports?view=orders'),
+  tabletPage('integrations', '/integrations'),
+  tabletPage('mappings-brands', '/mappings/categories?view=brands'),
+  tabletPage('promotions', '/promotions'),
+)
 
 export const scenarioNames = layoutScenarios.map(scenario => scenario.name)

@@ -20,7 +20,7 @@ export const CHECKBOX_SIZE = 16
 
 export const ruleNames = {
   K1: 'yatay kaydırma', K2: 'taşma/kesilme', K3: 'kontrol yüksekliği', K4: 'köşe yarıçapı', K5: 'onay kutusu',
-  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık', K14: 'rozet yazısı', K15: 'durumlar arası sabitlik', K16: 'sayfalama',
+  K6: 'tek satır', K9: 'kart dizilimi', K11: 'sütun hizası', K13: 'sağlık', K14: 'rozet yazısı', K15: 'durumlar arası sabitlik', K16: 'sayfalama', K17: 'tek kaydırma',
 }
 
 export const selectors = {
@@ -37,10 +37,13 @@ export const selectors = {
   /**
    * K3: controls that have their own size by design: tabs (46 px bar), the top bar and the phone dock, icon buttons,
    * the summary cards' own buttons, segment items inside their 36 px bar, and the small controls inside table rows.
+   * Raporlar: the period segment's items sit inside its 36 px bar (.reports-segmented, measured 36 px at every width), and
+   * a Hakediş marketplace card is one big button by its approved design (UX audit 6 Dec 2026, 06-ux §3.1 c, d).
    */
   controlExempt: [
     '.rv-topbar', '.rv-dock-layer', '.rv-dock', '.rv-tabs', '[role="tab"]', '.rr-icon-btn', '.rv-icon-button',
     '.modal-close', '.rr-metrics', '.invoice-reference-metrics', '.jobs-category-segment > button', 'td', 'th',
+    '.reports-segmented > button', '.reports-payout-region',
     '.invoice-reference-row', '.invoice-reference-head', '.rr-reminder', '.rr-metric-chip', 'textarea',
   ].join(', '),
   /** K4: cards and windows (besides the controls) whose corners must be 7, 12 or 14 px. */
@@ -162,6 +165,14 @@ export function auditLayout(cfg) {
       if (root.scrollWidth <= root.clientWidth + tol) continue
       const edge = root.getBoundingClientRect().left + root.clientLeft + root.clientWidth
       add('K1', culprit(root, edge) ?? root, `${describe(root).split(' ')[0]} yana kayıyor: scrollWidth ${root.scrollWidth} > ${root.clientWidth} px`)
+    }
+    // The page's own content box (main > section.content) never scrolls sideways at any width: a whole page that slides
+    // sideways inside main hid from the checks above (UX-001, 6 Dec 2026: Okunamayan Siparişler +204 px at 1024 px).
+    if (!cfg.scope) {
+      for (const el of all) {
+        if (roots.includes(el) || !el.matches('.app-shell main section.content') || el.scrollWidth <= el.clientWidth + tol) continue
+        add('K1', el, `sayfa içeriği yana kayıyor: scrollWidth ${el.scrollWidth} > ${el.clientWidth} px`)
+      }
     }
     // A scroller inside the page (a table wrapper with overflow-x auto) hides its overflow from the document and main, so the
     // checks above never see it: at a desktop width it must not scroll sideways either.
@@ -331,6 +342,10 @@ export function auditLayout(cfg) {
       if (kids.length < 2) continue
       const lines = rowsOf(kids)
       if (lines.length < 2) continue
+      // A phone sheet's footer with an odd number of buttons (3) puts the first one on its own full-width line above the
+      // others by design (styles/phone-sheets.css, "first-of-type:nth-last-of-type(odd) { flex-basis: 100% }"; UX audit 6 Dec
+      // 2026, 06-ux §3.2): that is not a dropped line.
+      if (phone && row.matches('.rr-m-foot') && kids.length % 2 === 1 && lines[0].length === 1 && lines.length === 2) continue
       const s = css(row)
       const gap = px(s.columnGap)
       const room = row.clientWidth - px(s.paddingLeft) - px(s.paddingRight)

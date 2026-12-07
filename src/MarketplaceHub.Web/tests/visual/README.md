@@ -98,14 +98,28 @@ node tests/visual/phone-sheets.mjs --only products,orders --shots <folder>      
 ## Layout check
 
 ```bash
-npm run test:layout                                              # build, self-test, 7 screens x 1440/1085/375 x dark/light
+npm run test:layout                                              # build, self-test, the screens x 1440/1085/375 (tables also 1920/1262) x dark/light, + 1024/800 report-only
 npm run test:layout -- --only orders,returns --widths 1085 --themes dark --no-build
+npm run test:layout -- --no-build --baseline                     # CI: fail only on a finding missing from layout-baseline.json
+npm run test:layout -- --no-build --write-baseline               # after a fix: drop the findings that no longer occur (never adds)
+npm run test:layout -- --no-build --freeze-animations            # stress: every animation clock stopped; the result must not change
 npm run check:layout-allow                                       # the exceptions file: owned, no wildcards, count only goes down
 ```
 
+- Before measuring, `settle.mjs` waits for the fonts and runs every finite animation and transition to its end. A window
+  grows from .9 and fades in over 300 ms (and keeps that motion under reduced motion), and two frames after it appeared a
+  slow runner measured it at 90 % size or opacity 0: the self-test's window cases then found nothing and the K15 window
+  read 10 % small (Validate, 2-6 Dec 2026). `--freeze-animations` and `--cpu-throttle 6` reproduce that machine.
+- `layout-baseline.json` holds the known open findings (screen defects waiting for their fix or an owner decision); it
+  only shrinks. Owner-accepted exceptions go to `layout-allow.mjs` with his dated words instead.
+- Tablet widths (`tabletWidths`, 1024 and 800 px) are measured on every non-phone screen and on the pages UX-001 found
+  sliding sideways; their findings are listed under "tablet (rapor)" and never fail the run.
+
 - `layout-rules.mjs` holds the rules (K1 sideways scroll: the document, `main` and, from 1262 px up, every scroll box such as a table wrapper; the Siparişler, İadeler and Faturalar screens are also measured at 1262 px, `tableWidths` in `layout-scenarios.mjs`; K2 overflow and cut text, K3 36 px controls (36 or 44 px at
   ≤ 768 px), K4 radii 7/12/14, K5 round 16 px checkboxes, K6 one line when it fits, K9 six cards or 3+3,
-  K11 column alignment, K13 health), their selectors and tolerances (±1 px); `layout-scenarios.mjs` the screens.
+  K11 column alignment, K13 health, K15 the quick edit window's stability, K16 the pager, K17 the quick edit window
+  scrolls only by its body; K1 also fails when the page's own `section.content` slides sideways at any width), their
+  selectors and tolerances (±1 px); `layout-scenarios.mjs` the screens.
 - Each finding is one line with its measurement; `.out/layout/` gets a cut-out picture with the element framed in
   magenta, a full-page picture, `report.json` and `report.md`. A selector that finds nothing is a finding too.
 - `layout-selftest.mjs` rebuilds four bugs found on the live panel inside a real page; every run fails when a rule
