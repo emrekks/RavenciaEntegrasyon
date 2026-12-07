@@ -259,10 +259,11 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             var term = search.Trim();
             if (term.Length > 120) term = term[..120];
             var pattern = $"%{CatalogService.EscapeLike(term)}%";
+            var folded = TurkishSearchText.LikePattern(term);
             query = query.Where(x => EF.Functions.ILike(x.Barcode, pattern, LikeEscape)
                 || x.SellerSku != null && EF.Functions.ILike(x.SellerSku, pattern, LikeEscape)
                 || x.ModelCode != null && EF.Functions.ILike(x.ModelCode, pattern, LikeEscape)
-                || x.ProductName != null && EF.Functions.ILike(x.ProductName, pattern, LikeEscape));
+                || x.ProductName != null && EF.Functions.ILike(TurkishSearchText.Folded(x.ProductName)!, folded, LikeEscape));
         }
         if (filter.Barcodes is { Count: > 0 } barcodes)
         {
@@ -279,7 +280,10 @@ public sealed class CommissionTariffService(AppDbContext db, TimeProvider timePr
             _ => query
         };
         if (Term(filter.Name) is { } name)
-            query = query.Where(x => x.ProductName != null && EF.Functions.ILike(x.ProductName, Like(name), LikeEscape));
+        {
+            var foldedName = TurkishSearchText.LikePattern(name);
+            query = query.Where(x => x.ProductName != null && EF.Functions.ILike(TurkishSearchText.Folded(x.ProductName)!, foldedName, LikeEscape));
+        }
         if (Term(filter.Barcode) is { } code)
             query = query.Where(x => EF.Functions.ILike(x.Barcode, Like(code), LikeEscape) || x.SellerSku != null && EF.Functions.ILike(x.SellerSku, Like(code), LikeEscape));
         if (Term(filter.ModelCode) is { } model)

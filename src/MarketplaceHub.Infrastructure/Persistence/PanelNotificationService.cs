@@ -70,9 +70,10 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         if (!string.IsNullOrEmpty(term))
         {
             if (term.Length > PanelNotificationPolicy.MaximumSearchLength) term = term[..PanelNotificationPolicy.MaximumSearchLength];
-            var pattern = $"%{CatalogService.EscapeLike(term)}%";
-            query = query.Where(x => EF.Functions.ILike(x.Title, pattern, LikeEscape) || EF.Functions.ILike(x.Message, pattern, LikeEscape)
-                || (x.StoreName != null && EF.Functions.ILike(x.StoreName, pattern, LikeEscape)));
+            // Texts and store names ignore case the Turkish way (TurkishSearchText).
+            var folded = TurkishSearchText.LikePattern(term);
+            query = query.Where(x => EF.Functions.ILike(TurkishSearchText.Folded(x.Title)!, folded, LikeEscape) || EF.Functions.ILike(TurkishSearchText.Folded(x.Message)!, folded, LikeEscape)
+                || (x.StoreName != null && EF.Functions.ILike(TurkishSearchText.Folded(x.StoreName)!, folded, LikeEscape)));
         }
         if (!string.IsNullOrWhiteSpace(request.After))
         {

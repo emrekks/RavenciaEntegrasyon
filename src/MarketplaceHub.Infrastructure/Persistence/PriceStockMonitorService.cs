@@ -208,7 +208,7 @@ public sealed class PriceStockMonitorService(AppDbContext db, IConfiguration con
         var wantedReason = reason?.Trim();
         var filtered = rows
             .Where(x => string.IsNullOrEmpty(wantedReason) || string.Equals(x.ReasonCode, wantedReason, StringComparison.OrdinalIgnoreCase))
-            .Where(x => string.IsNullOrEmpty(term) || Contains(x.Sku, term) || Contains(x.Barcode, term) || Contains(x.ProductTitle, term))
+            .Where(x => string.IsNullOrEmpty(term) || Contains(x.Sku, term) || Contains(x.Barcode, term) || TurkishSearchText.Contains(x.ProductTitle, term!))
             .OrderByDescending(x => x.LastSeenAt).ThenBy(x => x.Sku, StringComparer.Ordinal).ThenBy(x => x.VariantId)
             .ToList();
         return ServiceResult<PriceStockInvalidOffersView>.Ok(new(filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList(), page, pageSize, rows.Count, filtered.Count, reasons, PriceStockOfferIssueCodes.All));
