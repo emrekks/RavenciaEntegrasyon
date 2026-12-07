@@ -93,6 +93,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-PRICE_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,
@@ -108,6 +109,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-STOCK_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,

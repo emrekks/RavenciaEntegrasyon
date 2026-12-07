@@ -97,6 +97,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-MANUAL_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,
