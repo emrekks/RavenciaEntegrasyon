@@ -5,10 +5,10 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 
 // O7 / ARC-014 (audit 6 Dec 2026): a connection's status is a string column. New code compares with ConnectionStatus's
-// constants and asks ConnectionStatus.IsOperational; the literal comparisons that exist are counted per file and the
-// count may only shrink (they are not rewritten in bulk: most sit inside EF queries, where a constant translates the
+// constants and asks ConnectionStatus.IsOperational; the literal comparisons that exist are counted per file; a count
+// that grows fails, one that drops is printed (lower it). They are not rewritten in bulk: most sit inside EF queries, where a constant translates the
 // same, and a mass edit is risk without gain).
-public sealed partial class ConnectionStatusArchitectureTests
+public sealed partial class ConnectionStatusArchitectureTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     // A connection's status compared with a literal: connection.Status == "ACTIVE", x.ConnectionStatus != "VERIFIED",
     // connection.Status is "DISABLED" or …, string.Equals(connection.Status, "ACTIVE", …).
@@ -92,13 +92,9 @@ public sealed partial class ConnectionStatusArchitectureTests
     };
 
     [Fact]
-    public void No_new_literal_comparison_of_a_connection_status()
-    {
-        var (grown, shrunk) = ApiDbContextArchitectureTests.Compare(Comparisons(ArchitectureSource.Files("src")), Allowed);
-        Assert.True(grown.Count == 0, "Compare a connection's status with ConnectionStatus.Active/Verified/… or ask ConnectionStatus.IsOperational " +
-            "instead of a literal (ARC-014). New literal comparisons:\n" + string.Join("\n", grown));
-        Assert.True(shrunk.Count == 0, "Fewer literal comparisons than listed: lower the list to what is left (it may only shrink):\n" + string.Join("\n", shrunk));
-    }
+    public void No_new_literal_comparison_of_a_connection_status() =>
+        ArchitectureSource.AssertNotGrown(ArchitectureSource.Compare(Comparisons(ArchitectureSource.Files("src")), Allowed), nameof(ConnectionStatusArchitectureTests),
+            "compare a connection's status with ConnectionStatus.Active/Verified/… or ask ConnectionStatus.IsOperational instead of a literal (ARC-014).", output);
 
     [Theory]
     [InlineData("if (connection.Status == \"ACTIVE\") Go();", 1)]
@@ -114,7 +110,7 @@ public sealed partial class ConnectionStatusArchitectureTests
     public void A_new_literal_comparison_is_refused()
     {
         var files = new[] { ("src/MarketplaceHub.Infrastructure/Persistence/StockProjectionOutbox.cs", ArchitectureSource.Code(string.Join("\n", Enumerable.Repeat("if (connection.Status == \"ACTIVE\") Go();", 8)))) };
-        Assert.Single(ApiDbContextArchitectureTests.Compare(Comparisons(files), Allowed).Grown);
+        Assert.Single(ArchitectureSource.Compare(Comparisons(files), Allowed).Grown);
     }
 
     [Theory]

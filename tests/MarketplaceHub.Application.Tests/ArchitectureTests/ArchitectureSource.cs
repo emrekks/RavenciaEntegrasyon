@@ -22,6 +22,26 @@ internal static class ArchitectureSource
 
     public static int LineOf(string code, int index) => code.AsSpan(0, index).Count('\n') + 1;
 
+    // The command that shows every guard's findings (failures, baselines to lower, unresolved writes) on any branch.
+    public const string Command = "dotnet test tests/MarketplaceHub.Application.Tests --filter \"FullyQualifiedName~.ArchitectureTests.\" --logger \"console;verbosity=detailed\"";
+
+    public sealed record Ratchet(List<string> Grown, List<string> Shrunk);
+
+    // The keys whose count went up (a failure) and those that went down (only printed: a branch that removes a use must
+    // not break another branch's merge; whoever sees it lowers the baseline).
+    public static Ratchet Compare(IReadOnlyDictionary<string, int> found, IReadOnlyDictionary<string, int> baseline) =>
+        new(found.Where(x => x.Value > baseline.GetValueOrDefault(x.Key)).Select(x => $"{x.Key}: {x.Value} (baseline {baseline.GetValueOrDefault(x.Key)})").ToList(),
+            baseline.Where(x => found.GetValueOrDefault(x.Key) < x.Value).Select(x => $"{x.Key}: {found.GetValueOrDefault(x.Key)} (baseline {x.Value})").ToList());
+
+    // Fails on growth with the rule, prints a shrink as a baseline that can be lowered.
+    public static void AssertNotGrown(Ratchet ratchet, string guard, string rule, Xunit.Abstractions.ITestOutputHelper output, IEnumerable<string>? details = null)
+    {
+        if (ratchet.Shrunk.Count > 0)
+            output.WriteLine($"{guard}: fewer than the baseline (not a failure; lower the baseline in {guard}.cs):\n    " + string.Join("\n    ", ratchet.Shrunk));
+        Xunit.Assert.True(ratchet.Grown.Count == 0, $"{guard}: {rule}\nNew (raise the baseline only with a reviewed reason):\n    {string.Join("\n    ", ratchet.Grown)}"
+            + (details is null ? "" : "\nWhere:\n    " + string.Join("\n    ", details)) + $"\nAll guards: {Command}");
+    }
+
     public static string Code(string source)
     {
         var output = new StringBuilder(source.Length);

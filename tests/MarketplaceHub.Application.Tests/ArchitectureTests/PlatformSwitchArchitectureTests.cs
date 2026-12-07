@@ -6,7 +6,7 @@ namespace MarketplaceHub.Application.Tests.ArchitectureTests;
 // O7 / ARC-003 (audit 6 Dec 2026): no marketplace strategy layer (rejected as YAGNI), only this guard. A forgotten branch
 // for a platform must not silently take another platform's behaviour: every switch on a platform code throws on an
 // unknown one, except the listed switches whose default is display text, fail-closed or a shared rule.
-public sealed partial class PlatformSwitchArchitectureTests
+public sealed partial class PlatformSwitchArchitectureTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     [GeneratedRegex("\"(TRENDYOL|HEPSIBURADA|N11|PAZARAMA|PTTAVM|SHOPIFY)\"", RegexOptions.CultureInvariant)]
     private static partial Regex PlatformLiteral();
@@ -119,7 +119,8 @@ public sealed partial class PlatformSwitchArchitectureTests
 
     // The platform switches whose default does not throw, by file (count, why). The list may only shrink: a new switch on
     // a platform code ends in `_ => throw …` (an unknown or seventh marketplace stops loudly instead of being treated as
-    // Trendyol or Hepsiburada), and a switch that is fixed or removed is taken off here.
+    // Trendyol or Hepsiburada), and a switch that is fixed or removed is taken off here (until then it is only printed, so a
+    // branch that removes one never breaks another branch's merge).
     private static readonly Dictionary<string, (int Count, string Why)> NonThrowing = new(StringComparer.Ordinal)
     {
         ["src/MarketplaceHub.Application/ConnectionDataResetPolicy.cs"] = (1, Neutral),
@@ -167,13 +168,13 @@ public sealed partial class PlatformSwitchArchitectureTests
                 if (!found.TryGetValue(file, out var lines)) found[file] = lines = [];
                 lines.Add($"{file}:{hit.Line} ({hit.Default}: {hit.Arm[..Math.Min(100, hit.Arm.Length)]})");
             }
-        var grown = found.Where(x => x.Value.Count > NonThrowing.GetValueOrDefault(x.Key).Count).SelectMany(x => x.Value).ToList();
-        Assert.True(grown.Count == 0,
-            "A switch on a platform code ends in `_ => throw new InvalidOperationException(…)`, so an unknown or seventh marketplace stops instead of " +
-            "taking another platform's behaviour (ARC-003). New or changed switches without it:\n" + string.Join("\n", grown));
-        var shrunk = NonThrowing.Where(x => found.GetValueOrDefault(x.Key)?.Count != x.Value.Count)
-            .Select(x => $"{x.Key}: listed {x.Value.Count}, found {found.GetValueOrDefault(x.Key)?.Count ?? 0}").ToList();
-        Assert.True(shrunk.Count == 0, "Shrink the list to what is left (it may only shrink):\n" + string.Join("\n", shrunk));
+        var ratchet = ArchitectureSource.Compare(found.ToDictionary(x => x.Key, x => x.Value.Count, StringComparer.Ordinal),
+            NonThrowing.ToDictionary(x => x.Key, x => x.Value.Count, StringComparer.Ordinal));
+        var grownFiles = ratchet.Grown.Select(x => x[..x.IndexOf(": ", StringComparison.Ordinal)]).ToHashSet(StringComparer.Ordinal);
+        ArchitectureSource.AssertNotGrown(ratchet, nameof(PlatformSwitchArchitectureTests),
+            "a switch on a platform code ends in `_ => throw new InvalidOperationException(…)`, so an unknown or seventh marketplace stops instead of " +
+            "taking another platform's behaviour (ARC-003); list it only if its default is display text, fail-closed or a shared rule, with why.",
+            output, found.Where(x => grownFiles.Contains(x.Key)).SelectMany(x => x.Value));
     }
 
     // The scan sees the switches it is meant to see: the router's (throws) and a few listed ones.
