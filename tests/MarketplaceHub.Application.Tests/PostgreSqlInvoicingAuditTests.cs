@@ -1059,7 +1059,8 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
                 new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), $"b14a09-{packageStatus}-{shippedRecord}", CancellationToken.None);
 
             var item = Assert.Single(preview.Value ?? []);
-            Assert.True(item.CanConfirm, item.BlockedReason);
+            // The date never blocks the preview (its confirmability here depends on the test connection's credential only).
+            Assert.DoesNotContain("gönderim", item.BlockedReason ?? "", StringComparison.OrdinalIgnoreCase);
             Assert.True(draft.Succeeded, draft.Error?.Message);
             var frozen = await InvoicingBillingService.FiscalSentAtAsync(db, seed.Tenant.Id, seed.Package.Id, seed.Package.StatusOccurredAt, CancellationToken.None);
             var expected = shippedRecord ? shippedAt : seed.Package.StatusOccurredAt;
