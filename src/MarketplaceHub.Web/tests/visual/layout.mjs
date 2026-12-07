@@ -19,7 +19,7 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { auditConfig, auditLayout, ruleNames, PHONE_MAX_WIDTH } from './layout-rules.mjs'
-import { layoutScenarios, layoutThemes, layoutWidths, tabletWidths } from './layout-scenarios.mjs'
+import { integrationCardsCheck, layoutScenarios, layoutThemes, layoutWidths, tabletWidths } from './layout-scenarios.mjs'
 import { layoutAllow } from './layout-allow.mjs'
 import { judgeSelfTest, selfTestHtml } from './layout-selftest.mjs'
 import { longProductList, pagerAudit, pagerPath, pagerReady } from './layout-pager.mjs'
@@ -145,6 +145,8 @@ async function selfTestPage(width, inject) {
     await settle(page)
     const findings = await page.evaluate(auditLayout, auditConfig({ scope: '.lt-fixture' }))
     const located = await page.evaluate(list => list.map(finding => ({ ...finding, case: finding.mark ? document.querySelector(`[data-layout-mark~="${finding.mark}"]`)?.closest('[data-case]')?.dataset.case ?? null : null })), findings)
+    // Case 9 is a scenario check (Entegrasyon Durumu cards), not a selector rule: card 1 is the good sample, card 2 the bad one.
+    if (width <= PHONE_MAX_WIDTH) for (const msg of await page.evaluate(integrationCardsCheck)) located.push({ rule: 'K11', el: null, mark: null, msg, case: ['9-good', '9-bad'][Number(msg.match(/^kart (\d+)/)?.[1]) - 1] ?? null })
     if (judgeSelfTest(located).length) await page.screenshot({ path: resolve(outDir, `self-test-${width}.png`), fullPage: true }).catch(() => undefined)
     return located
   } finally { await context.close() }

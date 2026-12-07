@@ -129,14 +129,5 @@ public static class AttentionNoticePolicy
     public static string ExpiredMessage(string marketplaceName, int products) =>
         $"{products} ürünün {marketplaceName} onayı kontrol süresi içinde sonuçlanmadı; onaylandığı ya da reddedildiği bilinmiyor. Barkodları {marketplaceName} satıcı panelinden kontrol edip ürün kartından yayın durumunu yeniden sorgulayın.";
 
-    public static string PlatformName(string platformCode) => platformCode.ToUpperInvariant() switch
-    {
-        "TRENDYOL" => "Trendyol",
-        "HEPSIBURADA" => "Hepsiburada",
-        "N11" => "N11",
-        "PAZARAMA" => "Pazarama",
-        "PTTAVM" => "PttAVM",
-        "SHOPIFY" => "Shopify",
-        _ => platformCode
-    };
+    public static string PlatformName(string platformCode) => MarketplaceDisplayNames.Of(platformCode.ToUpperInvariant(), platformCode);
 }

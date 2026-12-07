@@ -129,16 +129,7 @@ public static class InvoiceIssuePolicy
             : productCardVatRate is { } cardRate && BulkProductFields.VatRates.Contains(cardRate) ? cardRate
             : null;
 
-    private static string PlatformName(string? platformCode) => platformCode switch
-    {
-        "TRENDYOL" => "Trendyol",
-        "HEPSIBURADA" => "Hepsiburada",
-        "N11" => "N11",
-        "PAZARAMA" => "Pazarama",
-        "PTTAVM" => "PttAVM",
-        "SHOPIFY" => "Shopify",
-        _ => "Pazaryeri"
-    };
+    private static string PlatformName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
 
     // Where each marketplace reports a line's VAT rate inside the raw line JSON the order line keeps (alternatives,
     // each a property path). A step that meets a list (Shopify's taxLines) needs every item of a non-empty list to

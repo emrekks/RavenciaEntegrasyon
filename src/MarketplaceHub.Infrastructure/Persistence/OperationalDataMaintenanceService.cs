@@ -116,7 +116,7 @@ public sealed partial class OperationalDataMaintenanceService(AppDbContext db, T
             .OrderBy(x => x.Status == "ACTIVE" ? 0 : 1)
             .Select(x => x.ExternalSubscriptionId).FirstOrDefaultAsync(cancellationToken);
         if (externalId is null) return null;
-        var platform = connection.PlatformCode switch { "SHOPIFY" => "Shopify", "HEPSIBURADA" => "Hepsiburada", _ => "Trendyol" };
+        var platform = connection.PlatformCode is "SHOPIFY" or "HEPSIBURADA" ? MarketplaceDisplayNames.Of(connection.PlatformCode)! : "Trendyol";
         if (externalId == InstantNotificationService.ManualRegistration)
             return "Hepsiburada’ya bildirdiğiniz webhook adresi panelden kaldırılamaz; Hepsiburada’dan bu adresin silinmesini isteyin.";
         if (instantNotifications is null) return $"{platform} webhook kaydı panelden kapatılamadı; {platform} tarafından silin.";

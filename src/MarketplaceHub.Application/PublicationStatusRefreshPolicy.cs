@@ -10,16 +10,6 @@ namespace MarketplaceHub.Application;
 /// </summary>
 public static class PublicationStatusRefreshPolicy
 {
-    private static readonly IReadOnlyDictionary<string, string> PlatformNames = new Dictionary<string, string>(StringComparer.Ordinal)
-    {
-        ["TRENDYOL"] = "Trendyol",
-        ["HEPSIBURADA"] = "Hepsiburada",
-        ["SHOPIFY"] = "Shopify",
-        ["N11"] = "N11",
-        ["PAZARAMA"] = "Pazarama",
-        ["PTTAVM"] = "PttAVM"
-    };
-
     private static readonly IReadOnlyDictionary<string, string> StatusLabels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["ACTIVE"] = "etkin",
@@ -29,9 +19,9 @@ public static class PublicationStatusRefreshPolicy
         ["DELETED"] = "silindi"
     };
 
-    public static bool Supports(string platformCode) => PlatformNames.ContainsKey(platformCode);
+    public static bool Supports(string platformCode) => MarketplaceDisplayNames.Of(platformCode) is not null;
 
-    public static string PlatformName(string platformCode) => PlatformNames.TryGetValue(platformCode, out var name) ? name : platformCode;
+    public static string PlatformName(string platformCode) => MarketplaceDisplayNames.Of(platformCode, platformCode);
 
     /// <summary>Null when the refresh may run; otherwise the sentence the seller sees.</summary>
     public static string? Refusal(PlatformConnection? connection)

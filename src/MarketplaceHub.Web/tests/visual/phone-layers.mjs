@@ -214,7 +214,8 @@ async function newPage(width, height) {
   const page = await context.newPage()
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
-  page.on('dialog', dialog => dialog.dismiss())
+  // A "leave with unsaved changes?" question (beforeunload) is accepted so the next load opens; any other dialog is dismissed.
+  page.on('dialog', dialog => dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss())
   // --insets: iPhone 16 Pro in a Home Screen app, 59 px safe area on top and 34 px at the bottom (the layers must clear both).
   if (phone && args.insets) { const client = await context.newCDPSession(page); await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } }).catch(() => undefined) }
   return { context, page, phone }
