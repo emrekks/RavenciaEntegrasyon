@@ -274,8 +274,8 @@ export function retentionText(run: Pick<ComparisonRun, 'retentionRunsKept' | 're
 /** An older history entry whose detail rows the retention removed (MarketplaceComparisonRetention). */
 export const rowsPurgedText = 'Ayrıntı satırları saklama süresi nedeniyle silindi; özet duruyor.'
 
-/** An hourly check's read (PRF-011): only the rows that differ or could not be read are kept, so no stock totals. */
-export const sameRowsDroppedText = 'Saatlik kontrol okuması: yalnız farklı ve okunamayan satırlar saklanır; aynı çıkan ilanların yalnız sayısı tutulur, model toplamları bu yüzden gösterilmez.'
+/** An hourly check's read (PRF-011): its "same" rows are not kept (every other result is), so no stock totals. */
+export const sameRowsDroppedText = 'Aynı çıkan satırlar saklanmaz; yalnız sayısı tutulur. Model ve renk stok toplamları bu yüzden gösterilmez.'
 
 /** A colour's key in the opened set: the colour keys repeat across models, so the model key leads. */
 export function colourOpenKey(groupKey: string, colourKey: string): string {

@@ -102,7 +102,7 @@ describe('Pazaryeri Karşılaştırması colour groups', () => {
     const head = container.querySelector('tr.mpc-model-head')!
     expect(Array.from(head.querySelectorAll('td.mpc-total-cell')).map(cell => cell.textContent)).toEqual(['', '', ''])
     expect(container.querySelector('.mpc-totals')).toBeNull()
-    expect(container.textContent).toContain('yalnız farklı ve okunamayan satırlar saklanır')
+    expect(container.textContent).toContain('Aynı çıkan satırlar saklanmaz; yalnız sayısı tutulur.')
     const same = Array.from(container.querySelectorAll<HTMLButtonElement>('.mpc-chip')).find(chip => chip.textContent?.startsWith('Aynı'))!
     expect([same.disabled, same.textContent]).toEqual([true, 'Aynı 3.900'])
     await click(container.querySelector('tbody.mpc-model .mpc-toggle')!)
