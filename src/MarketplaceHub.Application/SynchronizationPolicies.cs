@@ -874,8 +874,8 @@ public static class PriceInventoryOutboxPolicy
 }
 
 // LastProbedAt is the last read that succeeded (the next read starts there); LastRejectedAt the last 400/404, which only
-// spaces the next try. ConsecutiveRejections counts the 400/404 answers since the last successful read (IND-005).
-public sealed record TrendyolStorefrontActivity(DateTimeOffset? LastOrderAt, DateTimeOffset? LastProbedAt, DateTimeOffset? PausedUntil = null, DateTimeOffset? LastRejectedAt = null, int ConsecutiveRejections = 0)
+// spaces the next try. ConsecutiveRejections counts the 400/404 answers since the last successful read (IND-005). Stored only when not 0, so a storefront with no refusal keeps the JSON it had.
+public sealed record TrendyolStorefrontActivity(DateTimeOffset? LastOrderAt, DateTimeOffset? LastProbedAt, DateTimeOffset? PausedUntil = null, DateTimeOffset? LastRejectedAt = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ConsecutiveRejections = 0)
 {
     public DateTimeOffset? LastTriedAt => LastRejectedAt is { } rejected && (LastProbedAt is not { } probed || rejected > probed) ? rejected : LastProbedAt;
 }

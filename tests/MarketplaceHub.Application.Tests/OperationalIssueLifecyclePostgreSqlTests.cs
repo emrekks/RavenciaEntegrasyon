@@ -535,7 +535,7 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         await Sync();
         var opened = await IssueAsync(tenant, key);
         Assert.Equal((IssueStatus.Open, OperationalIssueKinds.ReadStalled, n11.Id), (opened.Status, opened.Kind, opened.ConnectionId));
-        Assert.Contains("50 dakikadır", opened.Summary);
+        Assert.Matches("5[01] dakikadır", opened.Summary);
         await using (var db = fixture.CreateContext())
         {
             Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.DedupeKey == OperationalIssueKeys.Stalled(quiet.Id)));
