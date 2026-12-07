@@ -28,7 +28,11 @@ const address = (fullName, address1, neighborhood, district, city, postalCode, c
   countryCode, isDeliveryPoint: false, deliveryPointType: null
 })
 
+const invoiceDocumentLinks = new Map()
+
 function order({ id, platformCode, orderNumber, status, orderedAt, dueAt = null, shippedAt = null, customer, email = null, taxId = null, shipTo, lines, packages = [], invoiceStatus, invoiceId = null, invoiceDocumentUrl = null, discount = 0, microExport = false, labelPrintedAt = null, platformInfo = null, phone = null }) {
+  // The list says only whether a link exists (PRF-006); the link itself is in the order's detail.
+  if (invoiceDocumentUrl) invoiceDocumentLinks.set(id, invoiceDocumentUrl)
   const grossAmount = Math.round(lines.reduce((sum, item) => sum + item.unitPrice * item.orderedQuantity, 0) * 100) / 100
   const shipments = packages.map((item, index) => ({
     id: `${id}-pkg${index + 1}`, orderId: id, orderNumber, externalPackageId: item.externalPackageId, status: item.status, rawStatus: item.rawStatus,
@@ -40,7 +44,7 @@ function order({ id, platformCode, orderNumber, status, orderedAt, dueAt = null,
     orderedAt: ist(orderedAt), shippedAt: shippedAt ? ist(shippedAt) : null, lineCount: lines.length, packageCount: shipments.length, version: 4,
     connectionId: connectionIds[platformCode], platformCode, platformDisplayName: platformNames[platformCode], customerName: customer, customerEmail: email,
     customerTaxOrIdentityNumber: taxId, orderType: taxId ? 'CORPORATE' : 'INDIVIDUAL', isMicroExport: microExport, shipmentAddress: shipTo,
-    shipmentDueAt: dueAt ? ist(dueAt) : null, isDeadlineCritical: false, invoiceStatus, invoiceId, invoiceDocumentUrl,
+    shipmentDueAt: dueAt ? ist(dueAt) : null, isDeadlineCritical: false, invoiceStatus, invoiceId, hasInvoiceDocumentLink: Boolean(invoiceDocumentUrl),
     cargoProviderName: shipments[0]?.cargoProviderName ?? null, cargoTrackingNumber: shipments[0]?.cargoTrackingNumber ?? null,
     primaryImageUrl: lines.find(item => item.imageUrl)?.imageUrl ?? null,
     productQuantity: lines.reduce((sum, item) => sum + item.orderedQuantity - item.cancelledQuantity, 0),
@@ -173,7 +177,7 @@ function orderDetail({ match }) {
     customerName: item.customerName, customerEmail: item.customerEmail, customerPhone: item.customerPhone, customerTaxOrIdentityNumber: item.customerTaxOrIdentityNumber,
     orderType: item.orderType, isMicroExport: item.isMicroExport, isEInvoiceAvailable: item.customerTaxOrIdentityNumber ? true : item.platformCode === 'SHOPIFY' ? null : false,
     shipmentAddressJson: snapshot, invoiceAddressJson: snapshot, shipmentDueAt: item.shipmentDueAt, invoiceStatus: item.invoiceStatus,
-    invoiceDocumentUrl: item.invoiceDocumentUrl, lines: item.lines, packages: item.packages, version: item.version
+    invoiceDocumentUrl: invoiceDocumentLinks.get(item.id) ?? null, lines: item.lines, packages: item.packages, version: item.version
   }
 }
 

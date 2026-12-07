@@ -5,6 +5,12 @@ import { RecentOperationEventIds } from '../operations-event-deduplication'
 import { RealtimeInvalidationThrottle, realtimeInvalidationsFor, realtimeReconnectQueryKeys, skipsRealtimeRefetch, type RealtimeEvent } from '../realtime-query-keys'
 import { onUnauthorized } from '../../shared/api/client'
 import { queryKeys } from '../../shared/api/query-keys'
+import { isRealtimeConnected, setRealtimeConnected } from '../../shared/realtime-connection'
+import { menuBadgeKeys } from '../menu-badge-refresh'
+
+// The polls that run as a backup while the connection is up (pollUnlessRealtime): the menu counts a realtime announcement
+// refreshes and the bell. The problem counts poll on their own interval whatever the connection does.
+export const realtimeBackedPollKeys: readonly (readonly string[])[] = [menuBadgeKeys.orders, menuBadgeKeys.returns, menuBadgeKeys.invoices, menuBadgeKeys.questions, queryKeys.newOrderNotices()]
 
 /** How long after an order change the bell looks again for its "Yeni Sipariş" notice (written when the read ends). */
 export const newOrderNoticeDelayMs = 1500
@@ -55,6 +61,16 @@ export function useOperationsRealtime(enabled: boolean) {
     const refreshAfterGap = () => {
       for (const queryKey of realtimeReconnectQueryKeys) void client.invalidateQueries({ queryKey, predicate: refetchable })
     }
+    // While the connection is up the menu counts and the bell poll only as a backup (shared/realtime-connection.ts). When
+    // it drops they are read at once, which also puts their polls back on their own short intervals (a query recomputes
+    // its interval on every change); a hidden tab only marks them old and reads them when it is shown again.
+    const connectedNow = () => setRealtimeConnected(true)
+    const dropped = () => {
+      if (!isRealtimeConnected()) return
+      setRealtimeConnected(false)
+      const refetchType = document.visibilityState === 'hidden' ? 'none' : 'active'
+      for (const queryKey of realtimeBackedPollKeys) void client.invalidateQueries({ queryKey, exact: true, refetchType })
+    }
     const scheduleStart = () => {
       if (stopped || retryTimer !== null) return
       retryTimer = window.setTimeout(() => { retryTimer = null; void start() }, realtimeRetryDelayMs(failures))
@@ -74,8 +90,9 @@ export function useOperationsRealtime(enabled: boolean) {
         pendingEvents.push(...(events ?? []))
         if (flushTimer === null) flushTimer = window.setTimeout(flush, 250)
       })
-      built.onreconnected(refreshAfterGap)
-      built.onclose(() => scheduleStart())
+      built.onreconnecting(dropped)
+      built.onreconnected(() => { connectedNow(); refreshAfterGap() })
+      built.onclose(() => { dropped(); scheduleStart() })
       return built
     }
     const start = async () => {
@@ -85,6 +102,7 @@ export function useOperationsRealtime(enabled: boolean) {
         if (stopped || connection.state !== 'Disconnected') return
         await connection.start()
         failures = 0
+        connectedNow()
         // Started again after the connection closed (a gap longer than the automatic reconnect: a deploy, sleep, a
         // network change): changes announced meanwhile were missed, as after an automatic reconnect.
         if (hadConnection) refreshAfterGap()
@@ -107,6 +125,7 @@ export function useOperationsRealtime(enabled: boolean) {
     document.addEventListener('visibilitychange', reconnectWhenVisible)
     return () => {
       stopped = true
+      setRealtimeConnected(false)
       document.removeEventListener('visibilitychange', reconnectWhenVisible)
       if (retryTimer !== null) window.clearTimeout(retryTimer)
       if (flushTimer !== null) window.clearTimeout(flushTimer)

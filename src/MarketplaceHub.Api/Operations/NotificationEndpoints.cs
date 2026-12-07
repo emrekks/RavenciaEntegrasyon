@@ -1,6 +1,8 @@
 using System.Text.Json;
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Application;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Operations;
@@ -25,8 +27,9 @@ public static class NotificationEndpoints
             Tenant(http) is { } tenant ? Results.Ok(await service.SummaryAsync(tenant.TenantId, tenant.UserId, http.RequestAborted)) : Unauthorized(http)).Produces<PanelNotificationSummary>();
         // The tenant's "Yeni Sipariş" notifications (NewOrderNoticePolicy) for the bell, newest first: every signed-in role,
         // like the order list (GET /orders) they lead to. The job alerts ("job-alert:", JobFailureAlertPolicy) come with them.
-        api.MapGet("/new-orders", async (HttpContext http, IPanelNotificationService service) =>
-            Tenant(http) is { } tenant ? Results.Ok(await service.NewOrdersAsync(tenant.TenantId, tenant.UserId, http.RequestAborted)) : Unauthorized(http))
+        // Polled by every open panel: an unchanged list is answered 304 without its body (RevalidatedJson, PRF-001).
+        api.MapGet("/new-orders", async (HttpContext http, IPanelNotificationService service, IOptions<JsonOptions> json) =>
+            Tenant(http) is { } tenant ? RevalidatedJson.Answer(http, await service.NewOrdersAsync(tenant.TenantId, tenant.UserId, http.RequestAborted), json.Value.SerializerOptions) : Unauthorized(http))
             .Produces<IReadOnlyList<PanelNotificationView>>();
         api.MapPost("", async (HttpContext http, IPanelNotificationService service, SaveRequest request) =>
         {

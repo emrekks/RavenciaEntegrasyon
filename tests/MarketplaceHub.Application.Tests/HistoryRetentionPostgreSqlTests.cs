@@ -133,6 +133,30 @@ public sealed class HistoryRetentionPostgreSqlTests(PostgreSqlTenantIsolationFix
         await transaction.RollbackAsync();
     }
 
+    // PRF-003: the offer write shadow's measurement rows keep 14 days (Worker's hourly retention pass); live had only 1.3
+    // days of them on 6 Dec 2026, so the purge is proven here.
+    [PostgreSqlFact]
+    public async Task OfferWriteShadowDiffsGoAfterFourteenDays()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var tenant = NewTenant("history-shadow");
+        await using var db = fixture.CreateContext();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        db.Tenants.Add(tenant);
+        OfferWriteShadowDiff Diff(double daysAgo) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = Guid.CreateVersion7(), OfferId = Guid.CreateVersion7(), Kind = "TEST", Fingerprint = Guid.NewGuid().ToString("N"), CreatedAt = now.AddDays(-daysAgo) };
+        var old = Diff(15);
+        var kept = Diff(13);
+        db.OfferWriteShadowDiffs.AddRange(old, kept);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var retention = new JobRetentionService(db, fixture.TimeProvider);
+        Assert.True(await retention.PurgeOfferWriteShadowDiffsAsync(JobRetentionService.OfferWriteShadowDiffRetention, maximumBatches: 25, CancellationToken.None) >= 1);
+
+        Assert.Equal([kept.Id], await db.OfferWriteShadowDiffs.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.Id).ToListAsync());
+        await transaction.RollbackAsync();
+    }
+
     private static Tenant NewTenant(string code) => new()
     {
         Id = Guid.CreateVersion7(),

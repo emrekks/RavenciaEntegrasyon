@@ -9,11 +9,15 @@ set -Eeuo pipefail
 #                                              inside BEGIN READ ONLY ... ROLLBACK (statement allowlist below)
 #   status                                     image, state, health, start and restarts of every container
 #   images                                     image of caddy, api and worker (ship.sh)
-#   host [<since>]                             disk, ravencia-* timers and journal, failed units, backup
-#                                              sets with sizes, CrowdSec simulation/alerts/decisions/metrics
-#   logs <service> <since> [<tail>|-] [<b64>]  docker logs, optionally filtered by a base64 extended regex
+#   host [<since>]                             disk, load, memory, CPU (incl. steal), per-container CPU/memory/IO,
+#                                              ravencia-* timers and journal, failed units, backup sets with sizes,
+#                                              CrowdSec simulation/alerts/decisions/metrics
+#   logs <service> <since> [<tail>|-] [<b64>|-] [<max>]
+#                                              docker logs, optionally filtered by a base64 extended regex
 #   errors <since>                             Error/Fatal lines of api and worker
-#   journal <service> <since> [<b64>]          journalctl CONTAINER_NAME=marketplacehub-<service>-1 -o cat
+#   journal <service> <since> [<b64>|-] [<max>]
+#                                              journalctl CONTAINER_NAME=marketplacehub-<service>-1 -o cat
+#   logs and journal print the last <max> lines (default 400, at most 20000) of what matched.
 #   top-queries [<limit>]                      the slowest statements by total time from pg_stat_statements
 #                                              (says so when the extension is not installed; RUNBOOK §8)
 # <service> is api, worker, caddy or postgres; <since> is like 30m, 2h or 2026-11-03T09:00:00.
@@ -41,13 +45,22 @@ since_arg() {
 }
 pattern_arg() {
   local decoded
-  [[ -z "${1:-}" ]] && return 0
+  [[ -z "${1:-}" || "$1" == - ]] && return 0
   [[ "$1" =~ ^[A-Za-z0-9+/=]+$ ]] || fail "pattern must be base64"
   decoded="$(printf '%s' "$1" | base64 -d 2>/dev/null)" || fail "pattern must be base64"
   printf '%s' "$decoded"
 }
 filter() {
   if [[ -n "$1" ]]; then grep -E -i -- "$1" || true; else cat; fi
+}
+# How many of the matched lines are printed (the last ones): 400 unless asked, never more than 20000 (a day of the
+# Caddy access log is ~10000 lines; counting it needs them all).
+max_arg() {
+  local max="${1:-400}"
+  [[ "$max" =~ ^[0-9]{1,5}$ ]] || fail "max lines must be 1-20000"
+  max=$(( 10#$max ))
+  (( max >= 1 && max <= 20000 )) || fail "max lines must be 1-20000"
+  printf '%s' "$max"
 }
 
 case "$verb" in
@@ -100,15 +113,16 @@ case "$verb" in
     docker inspect -f '{{.Config.Image}}' marketplacehub-caddy-1 marketplacehub-api-1 marketplacehub-worker-1
     ;;
   logs)
-    (( ${#words[@]} >= 3 && ${#words[@]} <= 5 )) || fail "usage: logs <service> <since> [<tail>|-] [<base64 regex>]"
+    (( ${#words[@]} >= 3 && ${#words[@]} <= 6 )) || fail "usage: logs <service> <since> [<tail>|-] [<base64 regex>|-] [<max lines>]"
     service="$(service_arg "${words[1]}")"
     since="$(since_arg "${words[2]}")"
     tail_n="${words[3]:--}"
     [[ "$tail_n" == - || "$tail_n" =~ ^[0-9]{1,6}$ ]] || fail "bad tail: $tail_n"
     pattern="$(pattern_arg "${words[4]:-}")"
+    max="$(max_arg "${words[5]:-}")"
     args=(--timestamps --since "$since")
     [[ "$tail_n" == - ]] || args+=(--tail "$tail_n")
-    docker logs "${args[@]}" "marketplacehub-$service-1" 2>&1 | filter "$pattern" | tail -n 400
+    docker logs "${args[@]}" "marketplacehub-$service-1" 2>&1 | filter "$pattern" | tail -n "$max"
     ;;
   errors)
     (( ${#words[@]} == 2 )) || fail "usage: errors <since>"
@@ -120,12 +134,13 @@ case "$verb" in
     done
     ;;
   journal)
-    (( ${#words[@]} == 3 || ${#words[@]} == 4 )) || fail "usage: journal <service> <since> [<base64 regex>]"
+    (( ${#words[@]} >= 3 && ${#words[@]} <= 5 )) || fail "usage: journal <service> <since> [<base64 regex>|-] [<max lines>]"
     service="$(service_arg "${words[1]}")"
     since="$(since_arg "${words[2]}")"
     pattern="$(pattern_arg "${words[3]:-}")"
+    max="$(max_arg "${words[4]:-}")"
     [[ "$since" =~ ^[0-9]+[smhd]$ ]] && since="-$since"
-    journalctl --no-pager -o cat --since "${since/T/ }" "CONTAINER_NAME=marketplacehub-$service-1" | filter "$pattern" | tail -n 400
+    journalctl --no-pager -o cat --since "${since/T/ }" "CONTAINER_NAME=marketplacehub-$service-1" | filter "$pattern" | tail -n "$max"
     ;;
   host)
     (( ${#words[@]} == 1 || ${#words[@]} == 2 )) || fail "usage: host [<since>]"
@@ -133,6 +148,16 @@ case "$verb" in
     [[ "$since" =~ ^[0-9]+[smh]$ ]] && since="-$since"
     echo "== disk"
     df -h / /var/lib/docker 2>/dev/null | awk '!seen[$0]++'
+    echo "== load and memory"
+    uptime
+    free -m
+    # The CPU line splits user, system, I/O wait and steal (time the VPS host gave to other guests).
+    top -b -n 1 | head -n 5
+    echo "== containers (CPU, memory, network and block IO, processes)"
+    mapfile -t containers < <(docker ps --filter name=marketplacehub- --format '{{.Names}}' | sort)
+    if (( ${#containers[@]} > 0 )); then
+      docker stats --no-stream --format 'table {{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.NetIO}}\t{{.BlockIO}}\t{{.PIDs}}' "${containers[@]}"
+    fi
     echo "== ravencia timers"
     systemctl list-timers --all --no-pager 'ravencia-*' | head -n 20
     echo "== failed units"
