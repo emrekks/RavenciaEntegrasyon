@@ -1762,7 +1762,9 @@ public sealed record OrderListQuery(
     bool? MicroExport = null,
     // In the Yeniden Gönderimler tab: only the orders whose resent package has not been handed to the carrier yet
     // (Created, Picking or ready to ship: New, Processing, ReadyToShip). Any other status is left out, not guessed.
-    bool? ResentNotShipped = null);
+    bool? ResentNotShipped = null,
+    // SEC-009: false for READONLY: the search term is not matched against the buyer's name, phone, e-mail or identity number.
+    bool SearchPersonalData = true);
 // Orders per column filter choice for the same filters as GET /orders, status tab included; a column's
 // own choice is left out of its counts. Platforms by platform code, cargos by cargo provider name.
 public sealed record OrderFacetsView(IReadOnlyDictionary<string, int> Platforms, IReadOnlyDictionary<string, int> Cargos);
@@ -2005,7 +2007,9 @@ public sealed record ReturnListQuery(
     string? Cargo = null,
     string? ReasonKey = null,
     string? InvoiceStatus = null,
-    string? Sort = null);
+    string? Sort = null,
+    // SEC-009: false for READONLY: neither the search nor the Customer filter matches the buyer's name or snapshot.
+    bool SearchPersonalData = true);
 // Tab counts (every filter but the tab applied) and the filter choices of the current tab (search
 // and dates applied, the platform/cargo/reason/invoice filters not), as the Returns page showed them.
 public sealed record ReturnSummaryView(

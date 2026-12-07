@@ -487,7 +487,8 @@ internal sealed partial class OrderQueryService
             // term without letters (a number) is only matched against order,
             // product and barcode fields, never against the snapshot.
             // Nor against its e-mail fields: the list no longer shows the e-mail.
-            var searchCustomer = SearchesCustomerSnapshot(search);
+            // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all.
+            var searchCustomer = options.SearchPersonalData && SearchesCustomerSnapshot(search);
             var customerPattern = CustomerSnapshotSearchPattern(search);
             // Case-insensitive, the Turkish way too: the product title and the term are both folded
             // (TurkishSearchText), so "ışık" finds "Işıklı" on the en_US database.
