@@ -69,7 +69,7 @@ internal sealed partial class OrderReadService
                         ResumableCursor.Save(cursor, state with { NextCursor = null, CursorResets = 0 });
                         await db.SaveChangesAsync(cancellationToken);
                         return JobExecutionResult.Blocked("TRENDYOL_ORDER_RECONCILE_CURSOR_REFUSED",
-                            "Trendyol sipariş kontrolünde aynı pencerenin sayfa imleci baştan okunduktan sonra yine reddedildi; kontrol durduruldu, bu dönem okunmuş sayılmadı ve sonraki kontrol pencereyi baştan okuyacak.",
+                            "Trendyol sipariş kontrolünde aynı tarih aralığının sonraki sayfası, aralık baştan okunduktan sonra yine reddedildi; kontrol durduruldu, bu dönem okunmuş sayılmadı ve sonraki kontrol bu aralığı baştan okuyacak.",
                             page.Error.RemoteRequestId);
                     }
                     state = state with { NextCursor = null, CursorResets = state.CursorResets + 1 };
