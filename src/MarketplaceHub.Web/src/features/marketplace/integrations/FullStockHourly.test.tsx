@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryKeys } from '../../../shared/api/query-keys'
-import { cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockFlow, fullStockTitleFor, hourlyFigures, lastCycleLine, runStatusText, scheduleText, subDaily } from './full-stock-reconcile'
+import { cycleModeOptions, defaultCycleMode, frequencyOptionsFor, fullStockFlow, fullStockTitleFor, hourlyFigures, lastCycleLine, phaseText, runStatusText, scheduleText, subDaily } from './full-stock-reconcile'
+import { setBrowserTimeZone } from '../../../test/browser-time-zone'
 
 // Hourly checking (plan of 5 Dec 2026, S1): the Zamanlama choices and an hourly cycle's summary. Made-up store and numbers.
 const schedule = (frequency: string, hour = 0, minute = 5, mode = 'DIFF', cycleMode: string | null = 'SHADOW') => ({ frequency, hour, minute, dayOfWeek: 1, lastStartedAt: null, version: 1, lastSkippedAt: null, lastSkipReason: null, mode, cycleMode })
@@ -143,6 +144,35 @@ describe('FullStockReconcilePanel hourly cycle', () => {
     expect(lastCycleLine({ schedule: schedule('DAILY'), run: ptt, lastNightly: null } as never)).toMatch(/4\.800 gönderildi · 4\.788 uygulandı · 12 kanıtlanamadı$/)
     const stopped = run('DIFF', { nightly: nightly({ breaker: 'READ_FAILED', breakerLabel: 'Okuma başarısız' }) })
     expect(lastCycleLine({ schedule: schedule('HOURLY'), run: stopped, lastNightly: null } as never)).toMatch(/Tur Durduruldu: Okuma başarısız$/)
+  })
+
+  // UX-011: every time here is Istanbul's, whatever the browser's zone (a laptop in Los Angeles reads 8 hours earlier).
+  describe('under a browser clock outside Istanbul', () => {
+    let restoreClock = () => undefined as void
+    beforeEach(() => { restoreClock = setBrowserTimeZone('America/Los_Angeles') })
+    afterEach(() => restoreClock())
+
+    it('really moves the browser clock (the guard of this block)', () => {
+      expect(new Date('2030-01-02T11:06:00Z').toLocaleString('tr-TR', { hour: '2-digit', minute: '2-digit' })).toBe('03:06')
+    })
+
+    it('words the proof wait and the last turn in Istanbul time', () => {
+      const waiting = run('DIFF', { status: 'RUNNING', completedAt: null, nightly: nightly({ phase: 'VERIFY_WAIT', verifyDueAt: '2030-01-02T22:10:00Z' }) })
+      expect(phaseText(waiting as never)).toBe('Kanıt Bekleniyor · 01:10')
+      const skipped = { schedule: { ...schedule('HOURLY'), lastSkippedAt: '2030-01-02T22:10:00Z', lastSkipReason: 'Kota dolu' }, run: null, lastNightly: null }
+      expect(lastCycleLine(skipped as never)).toBe('03/01 01:10 · Atlandı: Kota dolu')
+      expect(lastCycleLine({ schedule: schedule('HOURLY'), run: run('DIFF', { sent: 3 }), lastNightly: null } as never)).toMatch(/^02\/01 14:06 · /)
+    })
+
+    it('shows the finished run block and the schedule line of the window in Istanbul time', async () => {
+      const { NightlyBlock } = await import('./FullStockNightly')
+      const finished = run('DIFF')
+      await act(async () => { root = createRoot(container); root.render(<NightlyBlock run={finished as never} nightly={finished.nightly as never} title="Saatlik Tur" />) })
+      expect(document.body.textContent).toContain('Saatlik Tur · 2.01.2030 14:06')
+      act(() => root.unmount())
+      await render()
+      expect(document.body.textContent).toContain('son çalışma 2.01.2030 14:06')
+    })
   })
 
   it('has no hourly cycle method for a daily schedule', async () => {

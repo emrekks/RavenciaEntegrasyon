@@ -70,6 +70,7 @@ vi.mock('../../shared/api', () => ({
 
 import { formatShortDate, QuestionsPage, questionSyncIsStale, syncSummary } from './QuestionsPage'
 import { settleWhileBusy } from '../../test/render'
+import { scopedStorageKey } from '../../shared/storage-scope'
 
 const createQuestion = () => ({
   id: 'q-product', connectionId: 'ty-store', platformCode: 'TRENDYOL', storeName: 'Trendyol Mağazası', externalQuestionId: 'ext-1', kind: 'PRODUCT', status: 'WAITING_FOR_ANSWER',
@@ -156,6 +157,7 @@ afterEach(() => {
   container.remove()
   vi.restoreAllMocks()
   vi.useRealTimers()
+  sessionStorage.clear()
 })
 
 function chooseStatus(label: string) {
@@ -372,6 +374,22 @@ describe('QuestionsPage workspace flows', () => {
     const answerRequest = apiState.calls.find(call => call.path === '/questions/q-product/answer')
     expect(answerRequest?.method).toBe('POST')
     expect(JSON.parse(answerRequest?.body ?? '{}')).toEqual({ text: 'Ürün uzunluğu 65 cm olarak ölçülmüştür.', version: 2 })
+  })
+
+  // UX-010: the typed answer outlives leaving the page, goes when it is sent, and a closing tab asks first.
+  it('keeps a typed answer per question for the tab, drops it once sent, and warns before the tab closes with one', async () => {
+    await renderPage()
+    const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented }
+    expect(leave()).toBe(false)
+    input(composer(), 'Ürün uzunluğu 65 cm olarak ölçülmüştür.')
+    expect(leave()).toBe(true)
+    act(() => root.unmount())
+    await renderPage()
+    expect(composer().value).toBe('Ürün uzunluğu 65 cm olarak ölçülmüştür.')
+    act(() => button('Gönder').click())
+    await settle()
+    expect(sessionStorage.getItem(scopedStorageKey('rv-answer-drafts'))).toBe('{}')
+    expect(leave()).toBe(false)
   })
 
   it('asks in the panel dialog, not the browser, before an N11 answer that cannot be changed', async () => {

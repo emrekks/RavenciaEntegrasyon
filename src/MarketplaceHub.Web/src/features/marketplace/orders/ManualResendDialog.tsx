@@ -44,7 +44,7 @@ export function ManualResendDialog({ legacyCount, onClearLegacy, onClose }: { le
       return `${displayOrderNumber(created.orderNumber)} Yeniden Gönderimler'e eklendi.`
     }, 'Yeniden gönderim eklenemedi.')
   }
-  return <RrModal crumb="Siparişler" label="Yeniden Gönderim Ekle" title={<>Yeniden Gönderim Ekle<TitleHint label="Yeniden Gönderim Ekle">{MANUAL_RESEND_NOTE}</TitleHint></>} desc="Platformu seçin, sipariş numarasını yazın" size="md" modalClass="rr-mresend-modal" onClose={onClose}
+  return <RrModal crumb="Siparişler" label="Yeniden Gönderim Ekle" title={<>Yeniden Gönderim Ekle<TitleHint label="Yeniden Gönderim Ekle">{MANUAL_RESEND_NOTE}</TitleHint></>} desc="Platformu seçin, sipariş numarasını yazın" overlayCloses={orderNumber.trim() === ''} size="md" modalClass="rr-mresend-modal" onClose={onClose}
     foot={<button type="button" className="rr-btn rr-quiet" onClick={onClose}>Kapat</button>}>
     <div className="rr-mresend">
       {legacyCount > 0 && <div className="rr-mresend-legacy" role="note">

@@ -32,7 +32,7 @@
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-pair:focus-within .rr-cr-size { color: var(--rr-primary); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr-round { border-radius: 50%; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-mx-box { display: block; }
-:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-mx-in { width: 76px; height: 36px; min-height: 0; padding: 0 8px; text-align: right; font-variant-numeric: tabular-nums; }
+:is(main .rr.rr-products, .rr-layer.rr-layer) .rr-mx-in { width: 88px; height: 36px; min-height: 0; padding: 0 8px; text-align: right; font-variant-numeric: tabular-nums; }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-cr .rr-in[aria-invalid="true"] { border-color: var(--rr-bad); }
 :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-mx-follow { display: block; width: 76px; color: var(--rr-subtle); line-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 @media (max-width: 760px) {

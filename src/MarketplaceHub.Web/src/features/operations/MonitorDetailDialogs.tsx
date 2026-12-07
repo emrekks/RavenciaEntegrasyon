@@ -64,7 +64,7 @@ function InvalidOffersTab({ connectionId }: { connectionId: string }) {
     </div>
     {mark.isError && <p className="rr-lead md-error" role="alert">{mark.error instanceof Error ? mark.error.message : 'İşaretlenemedi.'}</p>}
     <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap"><table className="md-tbl"><thead><tr>{canMark && <th className="md-pick"><input type="checkbox" className="rr-cb" aria-label="Bu sayfadaki teklifleri seç" checked={allPicked} onChange={() => setPicked(allPicked ? [] : shown)} /></th>}<th>Barkod / Stok Kodu</th><th>Ürün</th><th>Sebep</th><th>Panel Fiyatı (Liste / Satış)</th><th>Teklif Fiyatı (Liste / Satış)</th><th /></tr></thead><tbody>
+      <div className="md-wrap"><table className="md-tbl"><thead><tr>{canMark && <th scope="col" className="md-pick"><input type="checkbox" className="rr-cb" aria-label="Bu sayfadaki teklifleri seç" checked={allPicked} onChange={() => setPicked(allPicked ? [] : shown)} /></th>}<th scope="col">Barkod / Stok Kodu</th><th scope="col">Ürün</th><th scope="col">Sebep</th><th scope="col">Panel Fiyatı (Liste / Satış)</th><th scope="col">Teklif Fiyatı (Liste / Satış)</th><th scope="col" /></tr></thead><tbody>
         {data.items.map(item => <tr key={`${item.variantId}-${item.offerId ?? ''}`}>
           {canMark && <td className="md-pick"><input type="checkbox" className="rr-cb" aria-label={`${item.sku ?? item.barcode ?? 'Teklif'} seç`} checked={picked.includes(item.variantId)} onChange={() => toggle(item.variantId)} /></td>}
           <td><Identity barcode={item.barcode} sku={item.sku} /></td>
@@ -109,7 +109,7 @@ export function ApiHealthAttemptsDialog({ connectionId, displayName, kind, onClo
     <div className="md-filters"><label className="rr-fld"><small>Taraf</small><PanelSelect ariaLabel="Taraf" value={side} onChange={value => { setSide(value); setPage(1) }} width={260}
       options={[{ value: '', label: 'Tüm Başarısız Denemeler' }, ...(data?.classes ?? ['marketplace', 'ours', 'rateLimited', 'workflowOther']).map(value => ({ value, label: sideText(value) }))]} /></label></div>
     <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap"><table className="md-tbl"><thead><tr><th>Zaman</th><th>İş</th><th>Hata</th><th>Taraf</th><th /></tr></thead><tbody>
+      <div className="md-wrap"><table className="md-tbl"><thead><tr><th scope="col">Zaman</th><th scope="col">İş</th><th scope="col">Hata</th><th scope="col">Taraf</th><th scope="col" /></tr></thead><tbody>
         {data.items.map(item => <tr key={`${item.jobId}-${item.attemptedAt}`}>
           <td className="md-nowrap">{formatDateTime(item.attemptedAt)}</td>
           <td>{jobTitle(item.jobType)}</td>

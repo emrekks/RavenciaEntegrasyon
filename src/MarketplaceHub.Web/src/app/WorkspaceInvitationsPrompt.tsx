@@ -6,13 +6,14 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { hubApi } from '../shared/api'
 import { queryKeys } from '../shared/api/query-keys'
+import { formatIstanbul } from '../shared/format-date'
 import { RrIcon, RrModal } from '../shared/ui/rr-components'
 import { userRoleLabel } from '../features/settings/user-management'
 
 type Invitation = ApiAnswer<'getAuthInvitations'>[number]
 type Accepted = ApiAnswer<'postAuthInvitationsByIdAccept'>
 
-const formatDay = (value: string) => new Date(value).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })
+const formatDay = (value: string) => formatIstanbul(value, { day: 'numeric', month: 'long', year: 'numeric' })
 
 export function WorkspaceInvitationsPrompt({ invitations, onClose, onSignOut }: { invitations: Invitation[]; onClose: () => void; onSignOut: () => void }) {
   const client = useQueryClient()

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { WorkspaceInvitationsPrompt } from './WorkspaceInvitationsPrompt'
+import { setBrowserTimeZone } from '../test/browser-time-zone'
 
 const sent = vi.hoisted(() => [] as Array<{ path: string; method: string | undefined }>)
 vi.mock('../shared/api', async importOriginal => ({
@@ -48,6 +49,18 @@ describe('WorkspaceInvitationsPrompt', () => {
     expect(document.body.textContent).toContain('X Tekstil çalışma alanına katıldınız')
     act(() => button('Oturumu Kapat ve Geç').click())
     expect(closed).toEqual(['sign-out'])
+  })
+
+  // COD-010: the expiry day is Istanbul's, not the browser's (30 Nov 21:30Z is already 1 Dec in Istanbul).
+  it('names the expiry day in Istanbul time under a browser clock outside Istanbul', () => {
+    const restore = setBrowserTimeZone('America/Los_Angeles')
+    try {
+      act(() => root.render(<QueryClientProvider client={new QueryClient()}>
+        <WorkspaceInvitationsPrompt invitations={[{ ...invitation, expiresAt: '2026-11-30T21:30:00Z' }]} onClose={() => undefined} onSignOut={() => undefined} />
+      </QueryClientProvider>))
+      expect(document.body.textContent).toContain('1 Aralık 2026')
+      expect(document.body.textContent).not.toContain('30 Kasım 2026')
+    } finally { restore() }
   })
 
   it('declines with Reddet', async () => {

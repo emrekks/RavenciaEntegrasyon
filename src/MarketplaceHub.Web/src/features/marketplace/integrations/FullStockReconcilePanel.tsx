@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { hubApi, hubPoll } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { formatIstanbul } from '../../../shared/format-date'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { RrError, RrIcon, RrLoading, RrModal } from '../../../shared/ui/rr-components'
 import { useLacksElevatedRole } from '../../elevated-role'
@@ -89,7 +90,7 @@ function FullStockReconcileBody({ connectionId, onOpenWrites, onClose }: { conne
   const enabled = frequency !== 'OFF'
   const showSplit = split || methodsDiffer(frequency, mode, cycleMode)
   const chosen = { ...schedule, frequency, hour, minute, dayOfWeek: day }
-  const lastRun = item.lastCompletedAt ? ` · son çalışma ${new Date(item.lastCompletedAt).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}` : ''
+  const lastRun = item.lastCompletedAt ? ` · son çalışma ${formatIstanbul(item.lastCompletedAt, { dateStyle: 'short', timeStyle: 'short' })}` : ''
   const field = (key: string, label: string, value: string, onChange: (next: string) => void, options: Array<{ value: string; label: string; disabled?: boolean }>, title?: string) => <label htmlFor={`${formId}-${key}`} title={title}><span>{label}</span><PanelSelect id={`${formId}-${key}`} ariaLabel={label} value={value} onChange={onChange} options={options} /></label>
   const foot = <><button type="button" className="rr-btn sync-policy-run-now fsr-start" disabled={open || !item.automaticWritesOpen} title={!item.automaticWritesOpen ? 'Otomatik fiyat-stok yazması kapalı; önce açın.' : open ? 'Süren bir kontrol var.' : 'Akışı beklemeden şimdi çalıştırır.'} onClick={() => setConfirmOpen(true)}>Şimdi Çalıştır</button><span className="rr-note" role="alert">{save.isError ? (save.error instanceof Error ? save.error.message : 'Kaydedilemedi.') : ''}</span><button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button><button type="submit" form={formId} className="rr-btn rr-primary" disabled={!changed || save.isPending}>{save.isPending ? 'Kaydediliyor…' : 'Ayarı Kaydet'}</button></>
   return <FullStockWindow onClose={onClose} platformCode={item.platformCode} frequency={schedule.frequency} foot={foot} locked={save.isPending}>

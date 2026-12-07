@@ -35,8 +35,9 @@
 .app-shell.stitch-shell main .reports-page .reports-note svg,
 .app-shell.stitch-shell main .reports-page .reports-warning svg { flex: none; margin-top: 2px; }
 
-/* Tables scroll inside their panel; the page never scrolls sideways. */
-.app-shell.stitch-shell main .reports-page .reports-table-wrap { overflow-x: auto; margin: 0 -22px; padding: 0 22px; }
+/* Tables scroll inside their panel; the page never scrolls sideways. The wrap is the containing block of the table's visually
+   hidden header texts (.reports-sr, absolute): otherwise they escape its scrolling and widen the page by 70 px at 1024 px. */
+.app-shell.stitch-shell main .reports-page .reports-table-wrap { position: relative; overflow-x: auto; margin: 0 -22px; padding: 0 22px; }
 .app-shell.stitch-shell main .reports-page .reports-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
 .app-shell.stitch-shell main .reports-page .reports-table th { padding: 0; color: var(--rv-color-muted); background: transparent; border-bottom: 1px solid var(--rv-color-border); font-size: 12px; font-weight: 500; letter-spacing: 0; text-align: left; text-transform: none; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-table th button { display: inline-flex; align-items: center; gap: 4px; height: 36px; min-height: 36px; padding: 0 8px; color: inherit; background: transparent; border: 0; border-radius: 7px; box-shadow: none; font: inherit; cursor: pointer; }
@@ -113,7 +114,7 @@
 .app-shell.stitch-shell main .reports-page .reports-more { display: inline-flex; align-items: center; gap: 6px; height: 32px; min-height: 32px; padding: 0 10px; border-radius: 7px; font-size: 12px; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-more .ui-icon { transition: transform 120ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-more:hover .ui-icon { transform: translateX(2px); }
-.app-shell.stitch-shell main .reports-page :is(button, select, input, summary):focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.app-shell.stitch-shell main .reports-page :is(button, select, input, summary):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 
 /* Satış Haritası: toolbar, the map with its legend and tooltip, the ranked areas (or a picked area's detail) beside it. */
 .app-shell.stitch-shell main .reports-page .reports-map-panel { gap: 0; padding: 0; overflow: hidden; container-type: inline-size; }
@@ -123,7 +124,7 @@
 .app-shell.stitch-shell main .reports-page .reports-map-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 0; padding: 0 12px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; white-space: nowrap; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-map-tabs button:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-map-tabs button[aria-selected='true'] { color: var(--rv-color-ink); font-weight: 600; border-bottom-color: var(--rv-color-primary); }
-.app-shell.stitch-shell main .reports-page :is(.reports-map-tabs) button:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; }
+.app-shell.stitch-shell main .reports-page :is(.reports-map-tabs) button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
 .app-shell.stitch-shell main .reports-page .reports-map-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-left: auto; }
 .app-shell.stitch-shell main .reports-page .reports-map-seg-group { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .app-shell.stitch-shell main .reports-page .reports-map-seg-group > small { color: var(--rv-color-subtle); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
@@ -198,7 +199,7 @@
 .app-shell.stitch-shell main .reports-page .reports-map-list button { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: 'rank name value' 'rank bar meta'; align-items: center; gap: 4px 8px; width: 100%; padding: 10px 16px; color: var(--rv-color-ink); text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--rv-color-border); border-radius: 7px; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-map-list button:hover { background: var(--rv-color-surface-soft); }
 .app-shell.stitch-shell main .reports-page .reports-map-list button[aria-pressed='true'] { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); }
-.app-shell.stitch-shell main .reports-page .reports-map-list button:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; }
+.app-shell.stitch-shell main .reports-page .reports-map-list button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
 .app-shell.stitch-shell main .reports-page .reports-map-rank { grid-area: rank; color: var(--rv-color-subtle); font-size: 12px; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-map-name { grid-area: name; min-width: 0; overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-map-list strong { grid-area: value; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
@@ -411,7 +412,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-time-days button { display: grid; align-content: start; gap: 4px; min-width: 0; min-height: 0; height: auto; padding: 10px 12px; color: var(--rv-color-ink); font: inherit; text-align: left; text-transform: none; background: var(--rv-color-surface-soft); border: 1px solid transparent; border-radius: 12px; box-shadow: none; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-time-days button:hover { border-color: var(--rv-color-border-strong); }
 .app-shell.stitch-shell main .reports-page .reports-time-days button[aria-pressed='true'] { background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
-.app-shell.stitch-shell main .reports-page .reports-time-days button:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.app-shell.stitch-shell main .reports-page .reports-time-days button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 .app-shell.stitch-shell main .reports-page .reports-time-days span { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-time-days strong { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .app-shell.stitch-shell main .reports-page .reports-time-days i { display: block; height: 4px; overflow: hidden; background: color-mix(in srgb, var(--rv-color-ink) 10%, transparent); border-radius: 2px; }
@@ -430,7 +431,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-card-actions .repo
 .app-shell.stitch-shell main .reports-page .reports-segmented button { min-height: 0; height: 32px; padding: 0 12px; color: var(--rv-color-muted); font: inherit; font-size: 12.5px; font-weight: 500; text-transform: none; white-space: nowrap; background: transparent; border: 1px solid transparent; border-radius: 7px; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-segmented button:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-segmented button:is([aria-pressed='true'], [aria-selected='true']) { color: var(--rv-color-ink); font-weight: 500; background: var(--rv-color-surface-raised); border-color: var(--rv-color-border-strong); box-shadow: none; }
-.app-shell.stitch-shell main .reports-page .reports-segmented button:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 1px; }
+.app-shell.stitch-shell main .reports-page .reports-segmented button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 /* A label is centred on its capitals and digits, not on Inter's taller line box, which left the text 1.6 px high in its
    28 px pill (owner, 10 Nov: "yazıları ortala"). Browsers without text-box keep the old placement. */
 .app-shell.stitch-shell main .reports-page .reports-segmented button > span:only-child { text-box: trim-both cap alphabetic; }
@@ -619,7 +620,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-qmark, .rr-layer.rr-layer .reports-bridge-modal .reports-qmark { flex: none; display: inline-block; width: 14px; height: 14px; margin-left: 4px; vertical-align: top; color: var(--rv-color-muted); cursor: default; transition: color 140ms ease; }
 .app-shell.stitch-shell main .reports-page .reports-qmark:hover, .rr-layer.rr-layer .reports-bridge-modal .reports-qmark:hover { color: var(--rv-color-ink); }
 .app-shell.stitch-shell main .reports-page .reports-tip-trigger, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-trigger { display: block; min-width: 0; max-width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; overflow: hidden; color: inherit; font: inherit; text-align: left; text-decoration: none; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; white-space: nowrap; background: transparent; border: 0; border-radius: 4px; box-shadow: none; cursor: default; }
-.app-shell.stitch-shell main .reports-page .reports-tip-trigger:focus-visible, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-trigger:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.app-shell.stitch-shell main .reports-page .reports-tip-trigger:focus-visible, .rr-layer.rr-layer .reports-bridge-modal .reports-tip-trigger:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 .app-shell.stitch-shell main .reports-page .reports-overview .reports-card-bridge { grid-template-rows: auto 1fr auto; }
 /* What the bridge's estimate leaves out: a ruled block of name and content rows (the cost entered as a bar, the
    platforms not taken off as chips). */
@@ -695,7 +696,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-bridge li:is(.is-total, .is-end) .reports-bridge-label { font-weight: 600; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-label button { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; color: inherit; font: inherit; text-decoration: inherit; text-transform: none; background: transparent; border: 0; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-label button:hover { color: var(--rv-color-primary); }
-.app-shell.stitch-shell main .reports-page .reports-bridge-label button:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; border-radius: 4px; }
+.app-shell.stitch-shell main .reports-page .reports-bridge-label button:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 4px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-track { position: relative; height: 18px; background: var(--rv-color-surface-soft); border-radius: 5px; }
 .app-shell.stitch-shell main .reports-page .reports-bridge-track i { position: absolute; top: 0; bottom: 0; min-width: 2px; background: color-mix(in srgb, var(--rv-color-ink) 38%, transparent); border-radius: 5px; transition: width 1000ms cubic-bezier(.2, .7, .2, 1); }
 .app-shell.stitch-shell main .reports-page .reports-bridge li.is-minus .reports-bridge-track i { background: color-mix(in srgb, var(--rv-color-danger) 42%, transparent); }
@@ -758,7 +759,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-warn, .app-shell.stitch-shell main .reports-page .reports-hero-row strong.is-warn { color: var(--rv-color-warning); }
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-bad, .app-shell.stitch-shell main .reports-page .reports-hero-row strong.is-bad { color: var(--rv-color-danger); }
 .app-shell.stitch-shell main .reports-page .reports-hero-value strong.is-good { color: var(--rv-color-accent); }
-.app-shell.stitch-shell main .reports-page .reports-hero-value:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; border-radius: 4px; }
+.app-shell.stitch-shell main .reports-page .reports-hero-value:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; border-radius: 4px; }
 .app-shell.stitch-shell main .reports-page .reports-hero-aside { flex: 1 1 0; min-width: 0; overflow: hidden; color: var(--rv-color-muted); font-size: 12.5px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-hero-bar { position: relative; display: block; height: 4px; background: var(--rv-color-surface-soft); border-radius: 2px; }
 .app-shell.stitch-shell main .reports-page .reports-hero-bar i { position: absolute; inset: 0 auto 0 0; background: var(--reports-tone, var(--rv-color-muted)); border-radius: 2px; transition: width 700ms ease; }
@@ -778,7 +779,7 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
 .app-shell.stitch-shell main .reports-page .reports-hero-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; height: 40px; min-height: 0; margin: 0; padding: 0; color: var(--rv-color-ink); font: inherit; font-size: 13px; text-align: left; text-transform: none; letter-spacing: 0; background: none; border: 0; border-radius: 0; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row.is-static { cursor: default; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row:not(.is-static):hover .reports-hero-row-label { color: var(--rv-color-ink); }
-.app-shell.stitch-shell main .reports-page .reports-hero-row:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; border-radius: 4px; }
+.app-shell.stitch-shell main .reports-page .reports-hero-row:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; border-radius: 4px; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row-label { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--rv-color-muted); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .reports-page .reports-hero-row strong { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* A reason is a text: it takes what the name leaves and wraps to a second line, right-aligned, never cut (14 Nov 2026);
@@ -1298,9 +1299,9 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-period-row > :is(.reports-period-custom, .reports-period-platforms) :is(.date-range-picker, .pf-field, .rr-fld, .date-range-picker-trigger, .pf-trigger) { width: 100%; min-width: 0; }
 }
 
-/* Promosyon on a phone (owner, 18 Nov 2026): the content grid and the section bar may shrink to the screen (the bar's buttons were
-   one 594 px line that widened the whole page); the section buttons slide sideways inside the bar. */
-@media (max-width: 760px) {
+/* Promosyon on a phone (owner, 18 Nov 2026) and on a narrow tablet up to 900 px: the content grid and the section bar may shrink to the screen
+   (the bar's buttons were one 594 px line that widened the whole page, +62 px at 800 px); the section buttons slide sideways inside the bar. */
+@media (max-width: 900px) {
   .app-shell.stitch-shell main .promotions-page .rv-tab-slide-grid { grid-template-columns: minmax(0, 1fr); }
   .app-shell.stitch-shell main .promotions-page .promotions-bar { min-width: 0; max-width: 100%; }
 }
