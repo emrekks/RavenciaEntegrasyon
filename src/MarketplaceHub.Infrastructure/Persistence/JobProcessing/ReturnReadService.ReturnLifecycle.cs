@@ -529,8 +529,11 @@ internal sealed partial class ReturnReadService
             : ReconciliationTierPolicy.ResumeWindowStart(end, lookback, tierCursor.CoveredThrough, tierCursor.ConsecutiveFailureCount, payloadJson).ToUniversalTime();
         foreach (var storefront in TrendyolReadStorefronts.ReturnCodes)
         {
+            // A stop is checked before a storefront's list is asked, not after the last one was read (B14B-A03).
+            cancellationToken.ThrowIfCancellationRequested();
             var page = "0";
             var step = 0;
+            var listed = false;
             do
             {
                 TrackRequest();
@@ -538,7 +541,7 @@ internal sealed partial class ReturnReadService
                 if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
                 foreach (var _ in result.Value!.Items) TrackReceived();
                 foreach (var claim in result.Value!.Items) await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
-                if (!result.Value.HasMore) break;
+                if (!result.Value.HasMore) { listed = true; break; }
                 var next = NextReconcilePage(page, result.Value.NextCursor);
                 // ISLEYICI-11: a claim list that names the page just read as the next one, or never ends, stops the
                 // reconciliation with its own code instead of being read until the lease runs out.
@@ -549,8 +552,9 @@ internal sealed partial class ReturnReadService
                 page = next;
                 step++;
             } while (!cancellationToken.IsCancellationRequested);
-            // A list left between pages is not read to its end: no coverage, no success (B14B-A03).
-            cancellationToken.ThrowIfCancellationRequested();
+            // A list left between pages is not read to its end: no coverage, no success (B14B-A03). A list read to its end
+            // stays read when the stop comes after its last page.
+            ThrowIfReadStopped(listed, cancellationToken);
         }
         // Every storefront's list was read to its end: the tier is covered up to the pass's end.
         if (tierResource is not null && !cancellationToken.IsCancellationRequested)
