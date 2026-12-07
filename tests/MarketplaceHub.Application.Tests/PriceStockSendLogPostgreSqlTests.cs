@@ -113,10 +113,12 @@ public sealed class PriceStockSendLogPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal(PriceStockSendResults.Superseded, rows.Single(x => x.OfferId == seed.Lines[0].OfferId).Result);
         Assert.Equal(PriceStockSendResults.Applied, rows.Single(x => x.OfferId == seed.Lines[1].OfferId).Result);
         var offers = await check.ChannelOffers.AsNoTracking().Where(x => x.TenantId == seed.Tenant.Id).ToDictionaryAsync(x => x.Id);
-        // The changed line keeps the marketplace's answer for what it sent, but its price mark does not move: the newer
-        // price is still sent. Its stock did not change, so its stock mark moves on.
+        // The changed line keeps the marketplace's answer for what it sent, but its price mark never names the newer price
+        // version: since 6 Dec 2026 (COD-003) it names the price the line carried (the older version, what Hepsiburada may
+        // hold), so the newer price is still sent. Its stock did not change, so its stock mark moves on.
         var changed = offers[seed.Lines[0].OfferId];
-        Assert.Null(changed.LastPriceHash);
+        Assert.Equal(seed.Lines[0].PriceHash, changed.LastPriceHash);
+        Assert.NotEqual(seed.Lines[0].PriceVersion, changed.PriceVersion);
         Assert.Equal(seed.Lines[0].ProjectionVersion, changed.LastStockProjectionVersion);
         Assert.Equal(seed.Lines[0].SalePrice, changed.LastSentSalePrice);
         // The other line is recorded as usual.

@@ -209,7 +209,7 @@ internal sealed partial class PriceStockService
     private async Task<string> QueuePttAvmWholeFamilyAsync(Guid tenantId, Guid connectionId, Guid[] variantIds, string correlationId, string trigger, CancellationToken cancellationToken)
     {
         if (variantIds.Length == 0) return "";
-        var composer = new PriceInventoryComposer(db, ShadowObservations);
+        var composer = Composer(ShadowObservations);
         var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, automatic: true, resendVariantIds: variantIds, resendRideAlong: true);
         if (build.Succeeded)
         {

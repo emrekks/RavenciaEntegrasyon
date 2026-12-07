@@ -40,6 +40,19 @@ public sealed class JobWaitingPolicyTests
         Assert.Equal("RUNNING", JobWaitingPolicy.AttemptOutcome(false, false, null, false));
     }
 
+    // PRF-010 (audit of 6 Dec 2026): the price/stock poll that finds its batch still processing is a check, not a failure, in
+    // every job screen and count that reads the attempt (the attempt row keeps Succeeded false with this code: a raw count of
+    // Succeeded = false is not a failure count). The poll's own retry pace and limits stay the processor's.
+    [Fact]
+    public void APriceStockBatchStillProcessing_IsACheckNotAFailure()
+    {
+        var waiting = JobExecutionResult.Retry("PRICE_INVENTORY_BATCH_PENDING", "Fiyat-stok batch sonucu bekleniyor.", TimeSpan.FromSeconds(20));
+        Assert.True(JobWaitingPolicy.IsWaiting(waiting));
+        Assert.Equal("WAITING", JobWaitingPolicy.AttemptOutcome(true, false, "PRICE_INVENTORY_BATCH_PENDING", false));
+        Assert.Equal("FAILED", JobWaitingPolicy.AttemptOutcome(true, false, "PRICE_INVENTORY_BATCH_PENDING", true));
+        Assert.False(JobWaitingPolicy.IsWaitingCode("PRICE_INVENTORY_OUTCOME_UNKNOWN"));
+    }
+
     [Theory]
     [InlineData(1, 15)]
     [InlineData(4, 15)]
