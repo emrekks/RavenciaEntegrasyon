@@ -461,7 +461,7 @@ internal sealed partial class CatalogImportService
     private async Task<string> PlatformLabelAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         var code = await ConnectionPlatformCode(tenantId, connectionId, cancellationToken);
-        return code switch { "TRENDYOL" => "Trendyol", "HEPSIBURADA" => "Hepsiburada", "SHOPIFY" => "Shopify", _ => code ?? "Pazar yeri" };
+        return code is "TRENDYOL" or "HEPSIBURADA" or "SHOPIFY" ? MarketplaceDisplayNames.Of(code)! : code ?? "Pazar yeri";
     }
 
     // Explains a "separate category" decision against the most similar panel category.
