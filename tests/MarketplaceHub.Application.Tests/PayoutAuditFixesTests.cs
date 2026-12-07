@@ -304,10 +304,24 @@ public sealed class PayoutAuditFixesTests
             Invoice("F-TR", "Platform Hizmet Bedeli", MarketplaceFinanceCategories.ServiceFee, 705.06m, evening.AddDays(-2))
         };
 
-        Assert.Equal([Today], PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(rows, parcels)));
+        Assert.Equal([Today], PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(rows, parcels), parcels));
         // At the fee the code knows, nothing is named.
         rows[2] = rows[2] with { Debt = 26.38m };
-        Assert.Empty(PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(rows, parcels)));
+        Assert.Empty(PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(rows, parcels), parcels));
+
+        // Live 7 Dec 2026 shape (re-review): the night's only open fee (145.09) belongs to an 11-parcel cargo invoice whose
+        // region is not known, beside an Avrupa cargo invoice whose fee is not open: explained, nothing is named.
+        var unknownNight = new List<PayoutRow>
+        {
+            Invoice("K-BG", "Kargo Fatura", MarketplaceFinanceCategories.Cargo, 196.68m, evening, PayoutBuilder.Europe),
+            Invoice("K-MIX", "Kargo Fatura", MarketplaceFinanceCategories.Cargo, 1081.74m, evening),
+            Invoice("F-11", "Platform Hizmet Bedeli", MarketplaceFinanceCategories.ServiceFee, 145.09m, evening.AddMinutes(4))
+        };
+        parcels[(Store, "K-MIX")] = 11;
+        Assert.Empty(PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(unknownNight, parcels), parcels));
+        // A fee that makes neither (a changed tariff) is still named.
+        unknownNight[2] = unknownNight[2] with { Debt = 154.00m };
+        Assert.Equal([Today], PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(unknownNight, parcels), parcels));
     }
 
     // Review question on B14A-02: what the Hakediş shows today (7 Dec 2026) for n11's 3 Dec payout. The live rows: day

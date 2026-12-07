@@ -134,7 +134,14 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
             .Where(x => x.PlatformCode == "TRENDYOL" && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
                 && (x.Category == MarketplaceFinanceCategories.Cargo || x.Category == MarketplaceFinanceCategories.ServiceFee) && x.TransactionDate >= from)
             .ToListAsync(cancellationToken);
-        return PayoutBuilder.UnmatchedFeeNights(await WithCargoRegionsAsync(tenantId, rows, cancellationToken));
+        var placed = await WithCargoRegionsAsync(tenantId, rows, cancellationToken);
+        var serials = placed.Where(x => x.Category == MarketplaceFinanceCategories.Cargo).Select(x => x.InvoiceNumber ?? x.ExternalId).Distinct().ToArray();
+        var parcels = (await db.MarketplaceCargoInvoiceItems.AsNoTracking()
+                .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && serials.Contains(x.InvoiceSerialNumber))
+                .GroupBy(x => x.InvoiceSerialNumber).Select(group => new { Serial = group.Key, Count = group.Count() })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(x => (connectionId, x.Serial), x => x.Count);
+        return PayoutBuilder.UnmatchedFeeNights(placed, parcels);
     }
 
     // What the Trendyol payout days to come need for their estimated deductions (PayoutBuilder.Estimate): each store's cargo
@@ -403,7 +410,13 @@ internal static class PayoutBuilder
         (row.Source != MarketplaceFinanceSources.MoneyMovements || IsWireTransfer(row))
         && !(row.Source == TrendyolFinanceRequestContract.OtherFinancials && string.Equals(row.RequestedType, TrendyolFinanceCategorizer.DeductionInvoices, StringComparison.OrdinalIgnoreCase)
              && row.Category == MarketplaceFinanceCategories.Commission)
-        && !IsHepsiburadaTotal(row);
+        && !IsHepsiburadaTotal(row)
+        && !IsPazaramaNotListed(row);
+
+    // A Pazarama movement its order's latest complete answer no longer lists (PazaramaFinanceSyncJobHandler.NotListed): unknown, so
+    // never in a total, a payout day or a cargo debt; its problem record names it.
+    internal static bool IsPazaramaNotListed(PayoutRow row) =>
+        row.Source == PazaramaFinanceSyncJobHandler.Source && row.TransactionSubType == PazaramaFinanceSyncJobHandler.NotListed;
 
     internal static bool IsWireTransfer(PayoutRow row) =>
         row.Source == MarketplaceFinanceSources.MoneyMovements && string.Equals(row.RequestedType, "WireTransfer", StringComparison.OrdinalIgnoreCase);
@@ -480,12 +493,23 @@ internal static class PayoutBuilder
 
     // The Istanbul nights on which open platform fee invoices stand beside an Avrupa cargo invoice (its region known) and
     // WithServiceFeeRegions placed none of them: every night read so far (29 Nov - 6 Dec 2026) placed at least one, so such
-    // a night most likely means the fee per parcel (ReportCosts) changed. Rows: as WithServiceFeeRegions returned them.
-    internal static List<DateOnly> UnmatchedFeeNights(IEnumerable<PayoutRow> rows) =>
+    // a night most likely means the fee per parcel (ReportCosts) changed. A fee that makes parcels × 13.19 of a cargo
+    // invoice of the same night whose region is not known (one of its parcels' orders has no region, live 7 Dec 2026:
+    // 145.09 beside an 11-parcel invoice) is explained: it stays apart and raises nothing. Rows: as WithServiceFeeRegions
+    // returned them; `parcels`: each cargo invoice's parcel count.
+    internal static List<DateOnly> UnmatchedFeeNights(IEnumerable<PayoutRow> rows, IReadOnlyDictionary<(Guid ConnectionId, string InvoiceSerialNumber), int> parcels) =>
         rows.Where(row => row.PlatformCode == "TRENDYOL" && row.PaymentOrderId is null && row.Source == TrendyolFinanceRequestContract.OtherFinancials)
             .GroupBy(row => (row.ConnectionId, Day: Day(row.TransactionDate)))
-            .Where(night => night.Any(row => row.Category == MarketplaceFinanceCategories.Cargo && row.RegionOverride == Europe)
-                && night.Any(IsOpenServiceFee) && !night.Any(row => IsOpenServiceFee(row) && row.RegionOverride is not null))
+            .Where(night =>
+            {
+                var unknownCargo = night.Where(row => row.Category == MarketplaceFinanceCategories.Cargo && row.RegionOverride is null)
+                    .Select(row => parcels.TryGetValue((row.ConnectionId, row.InvoiceNumber ?? row.ExternalId), out var count) ? count * ReportCosts.PlatformServiceFeePerOrder : 0m)
+                    .Where(fee => fee > 0m).ToList();
+                var fees = night.Where(IsOpenServiceFee).ToList();
+                return night.Any(row => row.Category == MarketplaceFinanceCategories.Cargo && row.RegionOverride == Europe)
+                    && fees.Count > 0 && !fees.Any(row => row.RegionOverride is not null)
+                    && fees.Any(row => !unknownCargo.Contains(row.Debt - row.Credit));
+            })
             .Select(night => night.Key.Day).Distinct().Order().ToList();
 
     // An open Trendyol platform service fee invoice (not the international fee): one WithServiceFeeRegions may place.
@@ -508,7 +532,7 @@ internal static class PayoutBuilder
     internal static List<PayoutRow> WithPazaramaCargoDebts(IEnumerable<PayoutRow> rows, DateOnly today)
     {
         var list = rows.Where(row => !row.PazaramaCargoDebt).ToList();
-        foreach (var store in list.Where(row => row.Source == PazaramaFinanceSyncJobHandler.Source).GroupBy(row => row.ConnectionId).ToList())
+        foreach (var store in list.Where(row => row.Source == PazaramaFinanceSyncJobHandler.Source && !IsPazaramaNotListed(row)).GroupBy(row => row.ConnectionId).ToList())
         {
             var days = store.Where(row => row.PaymentDate is not null).GroupBy(row => Day(row.PaymentDate!.Value))
                 .Select(group => (Day: group.Key, Paid: group.Any(row => Status(row, today) == Paid))).OrderBy(x => x.Day).ToList();

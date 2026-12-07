@@ -145,6 +145,80 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    private static string Answer(params string[] lines) =>
+        $$"""{"data":{"transactionList":[{{string.Join(",", lines)}}]},"success":true}""";
+
+    private const string SaleLine = """{"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış","transactionDate":"2026-10-31T00:00:00","transferredDate":"2026-12-14T00:00:00"}""";
+
+    private static string RefundLine(int amount, decimal allowance, string day, string? trxId = null) =>
+        $$"""{"orderId":674544454,"trxCode":"26304OYNJ07139258"{{(trxId is null ? "" : $",\"trxId\":\"{trxId}\"")}},"amount":{{-amount}},"commissionAmount":10,"allowanceAmount":{{allowance.ToString(System.Globalization.CultureInfo.InvariantCulture)}},"status":"İade","transactionDate":"{{day}}T00:00:00","transferredDate":"2026-12-24T00:00:00"}""";
+
+    // Re-review of B14A-01: the stored rows of an order follow the latest complete answer in both directions. Two partial
+    // refunds stored apart, then Pazarama lists one: the matching row is renamed to the single key, the other is marked
+    // not listed (kept, out of every total, named in an issue) instead of standing beside a new double. Three reads are
+    // stable; listed again, the row counts again and the issue closes. A trxId appearing later renames, never doubles.
+    [PostgreSqlFact]
+    public async Task Pazarama_rows_follow_the_latest_answer_when_a_code_carries_fewer_or_renamed_movements()
+    {
+        var (tenant, connection) = await SeedAsync("PAZARAMA", "pzr-shrink");
+        try
+        {
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674544454", Now.AddDays(-37), "DELIVERED"));
+                await seed.SaveChangesAsync();
+            }
+            var port = new PazaramaPort { Answer = Answer(SaleLine, RefundLine(300, -250m, "2026-11-06"), RefundLine(200, -170m, "2026-11-12")) };
+            Assert.True((await RunPazaramaAsync(tenant.Id, connection.Id, port)).Result.Succeeded);
+            var two = await PazaramaRowsAsync(tenant.Id);
+            Assert.Equal([Code, $"{Code}:RETURN:20261106-0", $"{Code}:RETURN:20261112-0"], two.Select(x => x.ExternalId));
+
+            // Pazarama lists one refund now: three reads.
+            port.Answer = Answer(SaleLine, RefundLine(300, -250m, "2026-11-06"));
+            for (var read = 0; read < 3; read++)
+            {
+                var outcome = await RunPazaramaAsync(tenant.Id, connection.Id, port);
+                Assert.True(outcome.Result.Succeeded, outcome.Result.ErrorSummary);
+                Assert.Equal(0, outcome.Telemetry.Inserted);
+                var rows = await PazaramaRowsAsync(tenant.Id);
+                Assert.Equal([Code, $"{Code}:RETURN", $"{Code}:RETURN:20261112-0"], rows.Select(x => x.ExternalId));
+                Assert.Equal(two[1].Id, rows[1].Id);
+                Assert.Equal([null, null, PazaramaFinanceSyncJobHandler.NotListed], rows.Select(x => x.TransactionSubType));
+                await using var db = fixture.CreateContext();
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == PazaramaFinanceSyncJobHandler.NotListedKey(connection.Id));
+                Assert.Equal((IssueStatus.Open, PazaramaFinanceSyncJobHandler.NotListedCode), (issue.Status, issue.Code));
+                Assert.Contains($"{Code}:RETURN:20261112-0", issue.Summary, StringComparison.Ordinal);
+                // The Hakediş counts the sale and the listed refund only (and its cargo debt: none sent).
+                var lines = (await new PayoutsService(db, new FixedClock(Now)).LinesAsync(tenant.Id, new PayoutQuery([], null, false),
+                    new PayoutLinesQuery(null, null, null, null, "674544454", 0), CancellationToken.None)).Value!;
+                Assert.Equal((2, 243.41m), (lines.TotalCount, lines.Net));
+            }
+
+            // Listed again: the marked row counts again, the issue closes.
+            port.Answer = Answer(SaleLine, RefundLine(300, -250m, "2026-11-06"), RefundLine(200, -170m, "2026-11-12"));
+            Assert.True((await RunPazaramaAsync(tenant.Id, connection.Id, port)).Result.Succeeded);
+            var back = await PazaramaRowsAsync(tenant.Id);
+            Assert.Equal([Code, $"{Code}:RETURN:20261106-0", $"{Code}:RETURN:20261112-0"], back.Select(x => x.ExternalId));
+            Assert.All(back, x => Assert.Null(x.TransactionSubType));
+            Assert.Equal(two.Select(x => x.Id), back.Select(x => x.Id));
+
+            // A trxId appears: the rows are renamed to it, nothing is added or marked.
+            port.Answer = Answer(SaleLine, RefundLine(300, -250m, "2026-11-06", "t-b"), RefundLine(200, -170m, "2026-11-12", "t-a"));
+            var renamed = await RunPazaramaAsync(tenant.Id, connection.Id, port);
+            Assert.Equal(0, renamed.Telemetry.Inserted);
+            var byId = (await PazaramaRowsAsync(tenant.Id)).ToDictionary(x => x.Id);
+            Assert.Equal($"{Code}:RETURN:t-b", byId[two[1].Id].ExternalId);
+            Assert.Equal($"{Code}:RETURN:t-a", byId[two[2].Id].ExternalId);
+            Assert.All(byId.Values, x => Assert.Null(x.TransactionSubType));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(IssueStatus.Resolved, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == PazaramaFinanceSyncJobHandler.NotListedKey(connection.Id))).Status);
+        }
+        finally
+        {
+            await CleanAsync(tenant.Id);
+        }
+    }
+
     // B14A-02: live, n11 remitted the settlement day 26 Nov 2026 on 3 Dec; the day was stored Wait_Remittance on 3 Dec
     // and, older than the seven recent days by its settlement day, never read again. Today 7 Dec it is read again.
     [PostgreSqlFact]

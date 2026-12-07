@@ -98,7 +98,11 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   bare code (`PazaramaFinanceSyncJobHandler.Key`, B14A-01); the next read of an order restores an overwritten sale.
   Two or more movements of one kind under one code (partial refunds, instalments; `installmentNumber` is sent) get
   `{single}:{trxId}` when `trxId` differs from the code, else `{single}:{yyyyMMdd Istanbul}-{installment}` (`#2`… for
-  identical ones); the row stored under the single key is renamed into the group, not doubled (`Keys`).
+  identical ones); the row stored under the single key is renamed into the group, not doubled (`Keys`). The stored rows
+  of an order follow its latest answer both ways: a row stored under another key of the same code and kind is renamed
+  (`Adoptable`, closest day and amount); a row the answer no longer lists is marked `TransactionSubType` NOT_LISTED,
+  kept but out of every Hakediş total and the order's commission, and named in PAZARAMA_FINANCE_MOVEMENT_NOT_LISTED
+  until listed again. An answer with no movement at all for the order changes nothing.
 
 ## Time
 Turkey time without offset; finance dates sent in Turkey time with milliseconds.
