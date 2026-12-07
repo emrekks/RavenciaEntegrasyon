@@ -193,17 +193,7 @@ internal sealed partial class OrderIngestionService
             : $"Eşleşmeyen sipariş satırı: {marketplace} siparişi {orders} içindeki {code} ürün{product} paneldeki hiçbir varyanta eşlenemedi; satır stoğu etkilemiyor. Bu kodla bir varyant oluşturun ya da pazaryeri ürününü bir varyanta eşleyin.";
     }
 
-    private static string IssueMarketplaceName(string? platformCode) => platformCode switch
-    {
-        "TRENDYOL" => "Trendyol",
-        "HEPSIBURADA" => "Hepsiburada",
-        "N11" => "N11",
-        "PAZARAMA" => "Pazarama",
-        "PTTAVM" => "PttAVM",
-        "SHOPIFY" => "Shopify",
-        null or "" => "Pazaryeri",
-        _ => platformCode
-    };
+    private static string IssueMarketplaceName(string? platformCode) => string.IsNullOrEmpty(platformCode) ? "Pazaryeri" : MarketplaceDisplayNames.Of(platformCode) ?? platformCode;
 
     // The notice of an order line stock could not fully give names the order and the code, so the owner knows which
     // count to check (live 5 Nov 2026: 29 notices that said only "1 adet stoktan düşülemedi").

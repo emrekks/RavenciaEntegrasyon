@@ -217,7 +217,7 @@ internal sealed partial class ProductJobService
         var keyedBySku = isHepsiburada || isShopify || isN11;
         var lines = operationStatus.Lines.Where(x => !string.IsNullOrWhiteSpace(x.ExternalKey)).ToList();
         var remoteKeyLabel = isN11 ? "stok kodu" : isShopify || isHepsiburada ? "merchantSku" : "barkod";
-        var marketplaceName = isShopify ? "Shopify" : isHepsiburada ? "Hepsiburada" : isN11 ? "N11" : string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase) ? "Pazarama" : string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase) ? "PttAVM" : "Trendyol";
+        var marketplaceName = MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Trendyol");
         // No lines at all is a result not written yet: it waits below like any unlisted item, then the approval check
         // settles it (Shopify included, which used to go to review at once).
         if (lines.GroupBy(x => x.ExternalKey, StringComparer.OrdinalIgnoreCase).Any(group => group.Count() > 1)) return await MarkPublicationResult(tenantId, connectionId, profile, "MANUAL_REVIEW", "PRODUCT_BATCH_CONTRACT_INVALID", JobExecutionResult.ManualReview("PRODUCT_BATCH_CONTRACT_INVALID", $"Tamamlanan {marketplaceName} sonucu eksik veya yinelenen {remoteKeyLabel} satırları içeriyor.", payload.ExternalOperationId), cancellationToken, payload.PayloadHash);
@@ -381,7 +381,7 @@ internal sealed partial class ProductJobService
         var isPazarama = string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase);
         var isPttAvm = string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase);
         var isShopify = string.Equals(platformCode, "SHOPIFY", StringComparison.OrdinalIgnoreCase);
-        var marketplaceName = isN11 ? "N11" : isPazarama ? "Pazarama" : isPttAvm ? "PttAVM" : isShopify ? "Shopify" : "Trendyol";
+        var marketplaceName = isN11 || isPazarama || isPttAvm || isShopify ? MarketplaceDisplayNames.Of(platformCode?.ToUpperInvariant(), "Trendyol") : "Trendyol";
         // Hepsiburada answers by merchantSku (the listing stock code; ReconcileHepsiburadaProductApproval): its check needs stock
         // codes, not barcodes (live 1 Dec 2026: an imported card's listing rows carry no barcode, 5 checks fell to review).
         var isHepsiburadaCheck = string.Equals(platformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
