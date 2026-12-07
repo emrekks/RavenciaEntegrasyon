@@ -661,28 +661,40 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         ShipmentPackage Package(string id) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalPackageId = id, Status = ShipmentPackageStatus.Delivered, RawStatus = "Delivered", StatusOccurredAt = now.AddHours(-1), MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 };
         var shipped = Package("ol-sent-shipped");
         var unknown = Package("ol-sent-unknown");
+        // B14A-09 (audit 6 Dec 2026): a package still with the seller has no sent date; none is made up from its status time.
+        var waiting = Package("ol-sent-waiting");
+        waiting.Status = ShipmentPackageStatus.ReadyToShip;
+        waiting.RawStatus = "Picking";
         OrderStatusHistory History(ShipmentPackage package, string status, DateTimeOffset at) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = status, RawStatus = status, SourceEventId = $"ol-sent:{Guid.NewGuid():N}", OccurredAt = at, RecordedAt = at };
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
             seed.PlatformConnections.Add(connection);
             seed.Orders.Add(order);
-            seed.ShipmentPackages.AddRange(shipped, unknown);
+            seed.ShipmentPackages.AddRange(shipped, unknown, waiting);
             seed.OrderStatusHistory.AddRange(
                 History(shipped, "PROCESSING", now.AddDays(-4)),
                 History(shipped, "SHIPPED", now.AddDays(-3)),
                 History(shipped, "SHIPPED", now.AddDays(-2)),
                 History(shipped, "DELIVERED", now.AddHours(-1)),
-                History(unknown, "DELIVERED", now.AddHours(-1)));
+                History(unknown, "DELIVERED", now.AddHours(-1)),
+                History(waiting, "READY_TO_SHIP", now.AddHours(-1)));
             await seed.SaveChangesAsync();
         }
         try
         {
             await using var db = fixture.CreateContext();
-            var sentAt = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, shipped.Id, shipped.StatusOccurredAt, CancellationToken.None);
-            Assert.True(Math.Abs((sentAt - now.AddDays(-3)).TotalMilliseconds) < 1, $"sentAt {sentAt:O}");
-            var fallback = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, unknown.Id, unknown.StatusOccurredAt, CancellationToken.None);
+            var sentAt = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, shipped.Id, shipped.Status, shipped.StatusOccurredAt, CancellationToken.None);
+            Assert.NotNull(sentAt);
+            Assert.True(Math.Abs((sentAt.Value - now.AddDays(-3)).TotalMilliseconds) < 1, $"sentAt {sentAt:O}");
+            var fallback = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, unknown.Id, unknown.Status, unknown.StatusOccurredAt, CancellationToken.None);
             Assert.Equal(unknown.StatusOccurredAt, fallback);
+            Assert.Null(await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, waiting.Id, waiting.Status, waiting.StatusOccurredAt, CancellationToken.None));
+            // Only a status that says the parcel is still with the seller has no sent date; the others (after the hand-over,
+            // or cancelled / in review, which do not say) keep the recorded status time.
+            Assert.All(Enum.GetValues<ShipmentPackageStatus>(), status => Assert.Equal(
+                status is ShipmentPackageStatus.New or ShipmentPackageStatus.Processing or ShipmentPackageStatus.OnHold or ShipmentPackageStatus.ReadyToShip or ShipmentPackageStatus.PaymentPending,
+                InvoicingBillingService.IsStillWithTheSeller(status)));
         }
         finally
         {

@@ -196,7 +196,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             var shipmentAddressSnapshotJson = SnapshotText(snapshotRoot, "ShipmentAddressSnapshotJson", order.ShipmentAddressSnapshotJson);
             var fiscalDeliveryPackage = InvoicingBillingService.ReadFiscalDeliveryPackage(snapshotRoot)
                 ?? (package is null ? null : new InvoiceFiscalDeliveryPackageSnapshot(package.ExternalPackageId, package.CargoProviderExternalId,
-                    await InvoicingBillingService.FiscalSentAtAsync(db, tenantId, package.Id, package.StatusOccurredAt, cancellationToken)));
+                    await InvoicingBillingService.FiscalSentAtAsync(db, tenantId, package.Id, package.Status, package.StatusOccurredAt, cancellationToken)));
             if (invoice.InvoiceType == "EARSIVFATURA"
                 && !InvoicingBillingService.IsValidFiscalDeliveryPackage(fiscalDeliveryPackage))
             {
@@ -295,7 +295,14 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             if (await InvoicePreIssueCheck.CheckAsync(db, invoice, cancellationToken) is { } preIssueRefusal)
                 await BlockFiscalSubmission(invoice, preIssueRefusal.Code, preIssueRefusal.Message, cancellationToken);
             // Stamped after the marketplace reads, right before the request: the provider prints this as the invoice date and time.
-            StampIssueTime(invoice, timeProvider.GetUtcNow());
+            // B14A-06: an earlier attempt of this invoice whose result was never a definite refusal (unknown, or confirmed
+            // absent by the owner) may have created the invoice under the same UUID, dated with the stamp it carried. The
+            // stamp is then kept, so whichever attempt created the invoice, its document and the date the panel sends to
+            // the marketplace agree (the same predicate as InvoicingWorkspaceWorkflow.ProviderRefusedEveryAttemptAsync).
+            var earlierAttemptMayHaveIssued = await db.InvoiceSubmissionAttempts.AsNoTracking()
+                .AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id
+                    && (x.Outcome != "FAILED" || x.ErrorCode == InvoicingBillingService.OperatorConfirmedNoRemoteInvoiceCode), cancellationToken);
+            StampIssueTime(invoice, timeProvider.GetUtcNow(), earlierAttemptMayHaveIssued);
             // The invoice UUID is chosen here, before the request, and kept on the attempt: a lost answer is settled by
             // reading this UUID at the provider, never by sending the invoice again.
             var providerUuid = InvoiceProviderIdentityPolicy.UuidFor(invoice.Id).ToString("D");
@@ -404,10 +411,13 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
     }
 
     // The invoice date is the moment it is actually sent: nothing has reached the provider yet, so a date
-    // left from the draft or an earlier failed try is replaced. Once the provider holds it, it never changes.
-    internal static void StampIssueTime(Invoice invoice, DateTimeOffset now)
+    // left from the draft or an earlier refused try is replaced. Once the provider holds it, it never changes; nor while an
+    // earlier attempt may have created it (earlierAttemptMayHaveIssued, B14A-06): every attempt under that UUID then
+    // carries the same date.
+    internal static void StampIssueTime(Invoice invoice, DateTimeOffset now, bool earlierAttemptMayHaveIssued = false)
     {
         if (!string.IsNullOrWhiteSpace(invoice.ExternalReference)) return;
+        if (earlierAttemptMayHaveIssued && invoice.IssuedAt is not null) return;
         invoice.IssuedAt = now;
         invoice.UpdatedAt = now;
     }

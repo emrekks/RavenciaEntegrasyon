@@ -11,6 +11,15 @@ public static class InvoiceSubmissionOutcomePolicy
     // until then the invoice is neither resent nor confirmed absent.
     public const string UnreadableAnswerCode = "EFATURAM_SUBMIT_ANSWER_UNREADABLE";
 
+    // Audit 6 Dec 2026, B14A-04: the creation request's documented 409 InsufficientCreditProblem (type
+    // .../gateway/insufficient-credit; createEArchive efaturam-api-son.md:1047, createOutgoingEInvoice :1924, the by-file
+    // variants :460 and :1293). Issuing an invoice spends credit (:3741-3752: credit must be loaded before invoices can be
+    // issued), so this answer is a refusal of the request: no invoice was created by it. The adapter maps only this
+    // exact problem type, read from the provider's own host, to this code (TrendyolEFaturamErrorMapper.ForSubmission);
+    // every other 409 stays an unknown outcome. The invoice is Rejected with this code and the owner sends it again,
+    // with the same UUID, once credit is loaded (InvoicingBillingService.CanRetryLocalPayloadFailure).
+    public const string InsufficientCreditCode = "EFATURAM_INSUFFICIENT_CREDIT";
+
     public static bool IsBeforeFiscalRequest(string? errorCode) => errorCode is SignInUnavailableCode;
 
     // A network, 5xx or conflict answer to the fiscal request itself may hide a created invoice, so the
@@ -81,4 +90,23 @@ public static class InvoiceProviderIdentityPolicy
     public static string UuidMismatchSummary(string? invoiceNumber, string sentUuid, string answeredReference) =>
         $"E-Faturam {invoiceNumber ?? "bir"} faturasını panelin gönderdiği kimlikle ({sentUuid}) değil kendi kimliğiyle ({answeredReference}) kaydetti. "
         + "Bu bağlantıda yanıtı kaybolan bir faturanın kimlikle bulunamaması kesilmediğini göstermez: yeniden göndermeden önce E-Faturam portalında sipariş numarasıyla arayın.";
+}
+
+/// <summary>
+/// Audit 6 Dec 2026, B14A-05: when an invoice the provider refused may be set aside so the order can be invoiced anew.
+/// Only on the owner's own action ("Sağlayıcı Reddetti, Yeni Fatura Kes", InvoicingBillingService.ReplaceCancelledInvoiceAsync),
+/// never by a job, and only when a status read made at that moment answers one of the two E-Faturam statuses that say no
+/// valid document exists (efaturam-api-son.md:3516-3530): 29 "Döküman Hatası" and 405 "Hatalı". 105 "Reddedildi (Yanıt
+/// verilenler için)" is the buyer's reply to a commercial invoice that was issued and delivered, so it is not one of them;
+/// neither is any other status. The refused record keeps its UUID; the new invoice is a new record with its own UUID.
+/// </summary>
+public static class InvoiceProviderRejectionPolicy
+{
+    public const string NotReissuableCode = "INVOICE_PROVIDER_REJECTION_NOT_REISSUABLE";
+
+    public static bool AllowsReissue(string canonicalStatus, string? rawStatus) =>
+        string.Equals(canonicalStatus, "REJECTED", StringComparison.Ordinal) && rawStatus?.Trim() is "29" or "405";
+
+    public static string NotReissuableMessage(string? rawStatus) =>
+        $"E-Faturam bu faturayı şu an geçersiz belge (29 Döküman Hatası veya 405 Hatalı) olarak göstermiyor (durum {rawStatus?.Trim() ?? "bilinmiyor"}); kayıt değiştirilmedi ve yeni fatura kesimi açılmadı.";
 }

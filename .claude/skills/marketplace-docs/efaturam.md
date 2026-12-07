@@ -39,6 +39,24 @@ Every documented credit endpoint is on the "Partner Gateway", for a marketplace 
 The direct API documentation has no endpoint for an account's own credit, and our token has no partner id to call the
 partner ones with. Checked 1 Nov 2026; ask entegrasyon@trendyolefaturam.com before building a credit display. An
 insufficient balance surfaces only as 409 `…/gateway/insufficient-credit` on invoice creation.
+Since the 6 Dec 2026 audit (B14A-04) that one 409 type on a creation request (from `api.trendyol.com` or a bare path) is
+a definite refusal: `EFATURAM_INSUFFICIENT_CREDIT`, invoice Rejected, the owner resends with the same UUID after loading
+credit (`TrendyolEFaturamErrorMapper.ForSubmission`). Every other 409 of the creation endpoints stays "outcome unknown":
+the docs list their types and titles only (`efaturam-api-son.md:447-460`, `:1034-1049`, `:1910-1926`) and never say
+whether an invoice was created; `invoice-id-already-exists` / `invoice-cant-be-used` mean the UUID is taken.
+
+## Invoice status codes and what the panel does with them (`efaturam-api-son.md:3516-3530`)
+- 29 Döküman Hatası and 405 Hatalı: REJECTED, no valid document. Since 6 Dec 2026 (B14A-05) the owner can close such a
+  Rejected invoice and invoice the order anew ("Sağlayıcı Reddetti, Yeni Fatura Kes", the replace-cancelled-invoice
+  endpoint), only after a fresh status read still answers 29 or 405 (`InvoiceProviderRejectionPolicy`). 105 (the buyer
+  rejected an issued commercial invoice) does not open it.
+- The status reads (`getEArchiveStatus` / `getOutgoingEInvoiceStatus`) answer only `status`, `gibStatus(Code)` and
+  `invoiceUuid` (`:1094-1110`, `:1972-1988`): no issue date. A resend under the same UUID therefore keeps the date of an
+  earlier attempt that may have created the invoice (B14A-06, `InvoicingJobProcessor.StampIssueTime`).
+- `deliveryInfo` is required on internet-sale e-Archives since 1 Jul 2024 (`:89`) and its `sentAt` ("Taşıma tarihi") is
+  required within it (`:656-660`). The panel sends the package's first SHIPPED time; without one, the package's latest
+  status time; a package whose status says it is still with the seller (New, Processing, OnHold, ReadyToShip,
+  PaymentPending) gets no e-Archive (B14A-09, `FiscalSentAtAsync`).
 
 ## Permanent document URL and the marketplace invoice link (investigated 17 Nov 2026)
 - `POST api/invoice/documents/download/permanent-url` ("getPermanentDocumentDownloadUrl", `efaturam-api-son.md:3280-3351`)

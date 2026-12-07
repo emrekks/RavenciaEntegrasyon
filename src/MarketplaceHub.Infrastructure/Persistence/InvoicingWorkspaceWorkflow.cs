@@ -422,9 +422,12 @@ public sealed partial class InvoicingBillingService
                     package.CargoProviderExternalId,
                     package.StatusOccurredAt)))
                 deliveryBlockedReason = "E-Arşiv için gönderim tarihi ve E-Faturam kataloğunda doğrulanmış kargo firması gerekli. Sipariş paketini yeniden eşitleyin.";
+            // B14A-09: the preview shows (and blocks on) the sent date the draft will freeze, not the package's last status time.
+            else if (await FiscalSentAtAsync(db, tenantId, package.Id, package.Status, package.StatusOccurredAt, cancellationToken) is not { } fiscalSentAt)
+                deliveryBlockedReason = PackageNotShippedMessage;
             else
             {
-                deliverySentAt = package.StatusOccurredAt;
+                deliverySentAt = fiscalSentAt;
                 TrendyolCarrierCatalog.TryResolve(package.CargoProviderExternalId ?? string.Empty, out var carrier);
                 deliveryCarrierName = carrier.Name;
             }
@@ -761,38 +764,65 @@ public sealed partial class InvoicingBillingService
         if (activeJob) return ServiceResult<bool>.Fail("INVOICE_JOB_STILL_RUNNING", "Bu fatura için işlem hâlâ sürüyor. Birkaç dakika bekleyip tekrar deneyin.", 409);
         // Freeing the order's fiscal slot on the operator's word alone could issue a second invoice for goods
         // whose first invoice is still valid: when the provider can be asked, it must report the cancellation.
-        if (await VerifyProviderCancellationAsync(invoice, correlationId, now, cancellationToken) is { } refusal) return refusal;
+        // B14A-05: an invoice the provider refused (Rejected) is replaced only on a fresh read of a document error (29) or
+        // a faulty document (405) (providerRejected), or of a cancellation as before; anything else is refused.
+        var wasRejected = invoice.Status == InvoiceStatus.Rejected;
+        var (refusal, providerRejected) = await VerifyProviderCancellationAsync(invoice, correlationId, now, cancellationToken);
+        if (refusal is not null) return refusal;
         invoice.SequencePurpose = "REPLACED";
         invoice.IdempotencyKey = $"replaced:{invoice.Id:N}";
         invoice.OrderFiscalGuarded = false;
-        invoice.Status = InvoiceStatus.Cancelled;
-        invoice.LastErrorCode = "OPERATOR_CONFIRMED_CANCELLED_AT_PROVIDER";
+        // A refused invoice keeps its status and the provider's code (REMOTE_STATUS_29 / _405): it was never a valid
+        // document, so it is not recorded as cancelled.
+        if (!providerRejected)
+        {
+            invoice.Status = InvoiceStatus.Cancelled;
+            invoice.LastErrorCode = "OPERATOR_CONFIRMED_CANCELLED_AT_PROVIDER";
+        }
         invoice.UpdatedAt = now;
         invoice.Version++;
-        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = "INVOICE_REPLACED_AFTER_PROVIDER_CANCELLATION", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"operator-cancelled-in-provider-portal:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
+        db.AuditLogs.Add(providerRejected
+            ? new AuditLog { TenantId = tenantId, Action = "INVOICE_REPLACED_AFTER_PROVIDER_REJECTION", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"provider-rejected:{invoice.LastErrorCode}:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now }
+            : new AuditLog { TenantId = tenantId, Action = "INVOICE_REPLACED_AFTER_PROVIDER_CANCELLATION", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"operator-cancelled-in-provider-portal:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
         await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         // Its delivery jobs stopped for review, blocked or dead have nothing left to do.
         await InvoiceDeliveryJobHygiene.CloseStoppedJobsAfterCancellationAsync(db, tenantId, invoice.Id, invoice.Status, now, correlationId, cancellationToken);
+        // A refused invoice's "could not be issued" notice: the record left the sale slot, so no later save of it closes the
+        // notice (InvoiceProblemNotices watches sale invoices only); it is closed here.
+        if (wasRejected)
+            await InvoiceProblemNotices.RecordAsync(db, [new InvoiceProblemNotices.Change(tenantId, invoice.Id, invoice.OrderId, null, default, null, null,
+                [(InvoiceProblemNoticePolicy.State.CreationRefused, new InvoiceProblemNoticePolicy.Closing("Yeni Fatura Kesimi Açıldı",
+                    providerRejected
+                        ? "E-Faturam faturayı hatalı bildirdi, geçerli bir belge oluşmadı; kayıt kapatıldı ve sipariş için yeni fatura kesilebilir."
+                        : "Fatura E-Faturam'da iptal görünüyor; kayıt kapatıldı ve sipariş için yeni fatura kesilebilir.", PanelNotificationSeverities.Info))])]);
         return ServiceResult<bool>.Ok(true);
     }
 
-    private async Task<ServiceResult<bool>?> VerifyProviderCancellationAsync(Invoice invoice, string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
+    // Refusal: why the record stays. ProviderRejected: the read found a refused invoice's document faulty (B14A-05), so it
+    // is set aside as refused, not as cancelled.
+    private async Task<(ServiceResult<bool>? Refusal, bool ProviderRejected)> VerifyProviderCancellationAsync(Invoice invoice, string correlationId, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (invoice.Status == InvoiceStatus.Cancelled) return null;
+        if (invoice.Status == InvoiceStatus.Cancelled) return (null, false);
         var remoteId = !string.IsNullOrWhiteSpace(invoice.ExternalReference) ? invoice.ExternalReference : invoice.EttnUuid;
+        // A refused invoice is replaced only on the provider's own word: without an identifier to read it by, never.
+        if (string.IsNullOrWhiteSpace(remoteId) && invoice.Status == InvoiceStatus.Rejected)
+            return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", "Faturanın sağlayıcı kimliği yok; reddedildiği E-Faturam'dan doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         // Without any provider identifier the existing operator confirmation is all there is.
-        if (string.IsNullOrWhiteSpace(remoteId)) return null;
+        if (string.IsNullOrWhiteSpace(remoteId)) return (null, false);
         if (!await ReadGate(invoice.TenantId, invoice.ProviderConnectionId, InvoicingCapabilities.InvoiceStatusRead, cancellationToken))
-            return ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", "Fatura sağlayıcısı bağlantısı durum sorgusuna uygun değil; iptal doğrulanamadığı için kayıt değiştirilmedi.", 409);
+            return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", "Fatura sağlayıcısı bağlantısı durum sorgusuna uygun değil; iptal doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         var remote = await invoiceProvider.QueryStatusAsync(
             new AdapterContext(invoice.TenantId, invoice.ProviderConnectionId, correlationId, $"replace-cancelled-check:{invoice.Id:N}", now.AddMinutes(1)),
             new ExternalInvoiceReference(remoteId, invoice.EttnUuid, invoice.InvoiceType), cancellationToken);
         if (!remote.IsSuccess)
-            return ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", $"Faturanın sağlayıcıdaki durumu okunamadı ({remote.Error!.Code}); iptal doğrulanamadığı için kayıt değiştirilmedi.", 409);
-        return string.Equals(remote.Value!.CanonicalStatus, "CANCELLED", StringComparison.Ordinal)
-            ? null
-            : ServiceResult<bool>.Fail("INVOICE_NOT_CANCELLED_AT_PROVIDER", "E-Faturam bu faturayı iptal edilmiş göstermiyor. Portalda iptal tamamlanmadan yeni fatura kesilemez.", 409);
+            return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", $"Faturanın sağlayıcıdaki durumu okunamadı ({remote.Error!.Code}); iptal doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
+        if (string.Equals(remote.Value!.CanonicalStatus, "CANCELLED", StringComparison.Ordinal)) return (null, false);
+        if (invoice.Status == InvoiceStatus.Rejected)
+            return InvoiceProviderRejectionPolicy.AllowsReissue(remote.Value.CanonicalStatus, remote.Value.RawStatus)
+                ? (null, true)
+                : (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.NotReissuableCode, InvoiceProviderRejectionPolicy.NotReissuableMessage(remote.Value.RawStatus), 409), false);
+        return (ServiceResult<bool>.Fail("INVOICE_NOT_CANCELLED_AT_PROVIDER", "E-Faturam bu faturayı iptal edilmiş göstermiyor. Portalda iptal tamamlanmadan yeni fatura kesilemez.", 409), false);
     }
 
     // The operator checked the provider portal and saw no invoice for a submission whose result was lost; only then may it be sent again.

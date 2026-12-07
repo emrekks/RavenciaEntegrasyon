@@ -17,7 +17,7 @@ function pageOf(path: string) {
   return after ? Number(atob(after.replace(/-/g, '+').replace(/_/g, '/')).slice(1)) / Number(params.get('limit') ?? 20) + 1 : 1
 }
 
-const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[] }))
+const apiState = vi.hoisted(() => ({ deliveryKeys: [] as string[], uploads: [] as Array<{ path: string; fileName: string | null }>, statusUpdates: [] as Array<{ path: string; status: string; packageIds: string[] }>, pageRequests: [] as string[], returnMoves: [] as Array<{ path: string; orderIds: string[] }>, orderSyncRequests: [] as Array<{ path: string; body: unknown }>, reconcileRequests: [] as string[], hiddenRequests: [] as Array<{ packageIds: string[]; hidden: boolean }>, reviewRequests: [] as Array<{ path: string; body: unknown; key: string }>, reviewCount: 2, totalPages: 1, pageDelayMs: 0, holdDelivery: null as Promise<void> | null, retryRequests: [] as string[], replaceRequests: [] as string[] }))
 
 vi.mock('../../shared/api', () => ({
   // polling reads go through hubPoll; the fixture answers them like any read
@@ -65,6 +65,10 @@ vi.mock('../../shared/api', () => ({
       return { jobId: 'delivery-retry-job' }
     }
     if (path === '/jobs/delivery-retry-job') return { job: { status: 'PENDING' } }
+    if (path.endsWith('/replace-cancelled-invoice')) {
+      apiState.replaceRequests.push(path)
+      return { replaced: true }
+    }
     if (path === '/invoice-workspace/manual-documents/manual-doc-2/delivery-jobs') {
       apiState.deliveryKeys.push((init?.headers as Record<string, string>)['Idempotency-Key'])
       if (apiState.holdDelivery) await apiState.holdDelivery
@@ -110,6 +114,7 @@ beforeEach(async () => {
   apiState.holdDelivery = null
   held = {}
   apiState.retryRequests = []
+  apiState.replaceRequests = []
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false }, mutations: { retry: false } } })
@@ -500,6 +505,41 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
       expect(menu('TY-RATE')).toEqual(refused)
       expect(menu('TY-UNKN')).toEqual(refused)
       expect(menu('TY-REVQ')).toEqual(refused)
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
+  // B14A-05 (audit 6 Dec 2026): an invoice E-Faturam read as a document error (29) or faulty (405) can be closed and the
+  // order invoiced anew, only on the owner's confirmation; a refusal of the request itself (no provider status) cannot.
+  it('offers a new invoice for an invoice the provider rejected, only after the confirmation', async () => {
+    const base = { ...invoiceFixtures[2], invoiceId: 'invoice-rj', invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: 'GIB2026000000405' }
+    const rows = [
+      { ...base, id: 'inv-rj', orderId: 'order-rj', packageId: 'ty-package-rj', orderNumber: 'TY-RJ405', fiscalStatus: 'REJECTED', invoiceErrorCode: 'REMOTE_STATUS_405' },
+      { ...base, id: 'inv-rq', orderId: 'order-rq', packageId: 'ty-package-rq', orderNumber: 'TY-RQ400', fiscalStatus: 'REJECTED', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceNumber: null }
+    ]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const row = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+      const openMenu = async (number: string) => {
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        await settle()
+        return Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+      }
+      expect((await openMenu('TY-RQ400')).some(item => item.textContent?.includes('Sağlayıcı Reddetti, Yeni Fatura Kes'))).toBe(false)
+      act(() => row('TY-RQ400').querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+      const reissue = (await openMenu('TY-RJ405')).find(item => item.textContent?.includes('Sağlayıcı Reddetti, Yeni Fatura Kes'))!
+      expect(reissue.disabled).toBe(false)
+      act(() => reissue.click())
+      await until(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).some(item => item.textContent?.trim() === 'Kaydı Kapat, Yeni Fatura Kes'), 'the reissue confirmation')
+      // Nothing is sent before the owner confirms.
+      expect(apiState.replaceRequests).toEqual([])
+      act(() => Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')).find(item => item.textContent?.trim() === 'Kaydı Kapat, Yeni Fatura Kes')!.click())
+      await until(() => apiState.replaceRequests.length > 0, 'the reissue request')
+      await settle()
+      expect(apiState.replaceRequests).toEqual(['/invoice-workspace/orders/order-rj/replace-cancelled-invoice'])
     } finally {
       invoiceFixtures.splice(-rows.length, rows.length)
     }

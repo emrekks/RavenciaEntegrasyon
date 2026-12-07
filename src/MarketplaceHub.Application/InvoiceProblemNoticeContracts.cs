@@ -262,6 +262,8 @@ public static class InvoiceProblemNoticePolicy
         ["EFATURAM_FISCAL_PAYLOAD_INVALID"] = "Fatura bilgileri sağlayıcının istediği biçimde değil.",
         ["EFATURAM_REQUEST_REJECTED"] = "E-Faturam isteği reddetti.",
         ["EFATURAM_APPLICATION_NOT_ACTIVE"] = "E-Faturam fatura uygulaması bu hesap için aktif değil.",
+        [InvoiceSubmissionOutcomePolicy.InsufficientCreditCode] = "E-Faturam kontör bakiyesi yetersiz olduğu için faturayı oluşturmadı; fatura kesilmedi.",
+        ["INVOICE_PACKAGE_NOT_SHIPPED"] = "Paket henüz kargoya verilmedi; E-Arşiv’in zorunlu gönderim tarihi bilinmediği için fatura kesilmedi.",
         ["EFATURAM_AUTHENTICATION_FAILED"] = "E-Faturam kimlik doğrulamasını kabul etmedi.",
         ["EFATURAM_ACCESS_TOKEN_REJECTED"] = "E-Faturam erişim anahtarını reddetti.",
         ["EFATURAM_INVOICE_CREATE_PRIVILEGE_MISSING"] = "Bu hesapta fatura oluşturma yetkisi bulunmuyor.",

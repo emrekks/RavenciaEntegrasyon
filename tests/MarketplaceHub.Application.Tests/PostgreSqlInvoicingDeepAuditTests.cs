@@ -367,6 +367,122 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // B14A-04 (audit 6 Dec 2026): E-Faturam's documented 409 insufficient-credit refuses the creation request, so no
+    // invoice exists from it. The invoice is a definite refusal with its own reason (not "result unknown"), nothing is
+    // retried or read by itself, and the owner's resend carries the same UUID: a provider that did hold an invoice under
+    // it would refuse a second one.
+    [PostgreSqlFact]
+    public async Task B14A04_AnInsufficientCreditRefusalIsDefiniteAndTheOwnersResendKeepsTheUuid()
+    {
+        var seed = NewUnsentSeed("b14a04-credit");
+        seed.Provider.SettingsJson = JsonSerializer.Serialize(new { ExternalWritesEnabled = true });
+        await SeedAsync(seed);
+        try
+        {
+            var uuid = InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D");
+            var refused = new ScriptedProvider
+            {
+                SubmitResult = AdapterResult<InvoiceSubmissionResult>.Failure(new(AdapterErrorClass.Validation, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode,
+                    "E-Faturam kontör bakiyesi yetersiz.", 409, null, "problem:/etransformation/gateway/insufficient-credit"))
+            };
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await NewProcessor(db, UnverifiedRead(), provider: refused).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "b14a04", CancellationToken.None);
+                Assert.Equal((JobCompletionKind.Blocked, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode), (result.Kind, result.ErrorCode));
+            }
+
+            long version;
+            await using (var db = fixture.CreateContext())
+            {
+                var invoice = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+                Assert.Equal((InvoiceStatus.Rejected, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode), (invoice.Status, invoice.LastErrorCode));
+                Assert.Null(invoice.ExternalReference);
+                Assert.Null(invoice.InvoiceNumber);
+                var attempt = await db.InvoiceSubmissionAttempts.AsNoTracking().SingleAsync(item => item.InvoiceId == seed.Invoice.Id);
+                Assert.Equal(("FAILED", InvoiceSubmissionOutcomePolicy.InsufficientCreditCode, uuid), (attempt.Outcome, attempt.ErrorCode, attempt.ExternalReference));
+                // Nothing runs by itself: no status read of an uncertain result, no automatic resend.
+                Assert.False(await db.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id));
+                Assert.True(InvoicingBillingService.CanRetryPreProviderFailure(invoice.Status, invoice.LastErrorCode, invoice.ExternalReference));
+                version = invoice.Version;
+            }
+
+            await using (var db = fixture.CreateContext())
+            {
+                var queued = await NewBillingService(db, OpenWrites).EnqueueSubmitAsync(seed.Tenant.Id, seed.Invoice.Id, version, "b14a04-retry", "b14a04-retry", CancellationToken.None);
+                Assert.True(queued.Succeeded, queued.Error?.Message);
+            }
+            var accepted = new ScriptedProvider { SubmitResult = AdapterResult<InvoiceSubmissionResult>.Success(new(uuid, NextInvoiceNumber(), uuid, "10", "req-b14a04")) };
+            await using (var db = fixture.CreateContext())
+                Assert.True((await NewProcessor(db, UnverifiedRead(), provider: accepted).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "b14a04-again", CancellationToken.None)).Succeeded);
+
+            using var sent = JsonDocument.Parse(accepted.LastPayload!);
+            Assert.Equal(uuid, sent.RootElement.GetProperty("InvoiceUuid").GetString());
+            await using var verification = fixture.CreateContext();
+            var attempts = await verification.InvoiceSubmissionAttempts.AsNoTracking().Where(item => item.InvoiceId == seed.Invoice.Id).OrderBy(item => item.AttemptNumber).ToListAsync();
+            Assert.Equal([("FAILED", uuid), ("SUCCEEDED", uuid)], attempts.Select(item => (item.Outcome, item.ExternalReference)).ToArray());
+            Assert.Equal(InvoiceStatus.Submitted, (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).Status);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-06 (audit 6 Dec 2026): an earlier attempt that may have created the invoice under the same UUID (its result
+    // unknown, or confirmed absent by the owner) dated it with its own stamp. The resend keeps that date, so whichever
+    // attempt created the invoice, the document and the date sent to the marketplace agree. After a definite refusal
+    // nothing exists and the resend is dated when it is sent, as before.
+    [PostgreSqlTheory]
+    [InlineData("UNKNOWN", "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN", true)]
+    [InlineData("FAILED", "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE", true)]
+    [InlineData("FAILED", "EFATURAM_REQUEST_REJECTED", false)]
+    public async Task B14A06_AResendKeepsTheIssueDateOfAnEarlierAttemptThatMayHaveIssuedTheInvoice(string outcome, string errorCode, bool keepsFirstDate)
+    {
+        var seed = NewUnsentSeed($"b14a06-{errorCode.ToLowerInvariant()[..12]}");
+        var firstStamp = fixture.Now.AddDays(-2);
+        seed.Invoice.IssuedAt = firstStamp;
+        var uuid = InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D");
+        await SeedAsync(seed, db => db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = seed.Tenant.Id,
+            InvoiceId = seed.Invoice.Id,
+            AttemptNumber = 1,
+            RequestHash = "b14a06-hash",
+            Outcome = outcome,
+            ErrorCode = errorCode,
+            ExternalReference = uuid,
+            StartedAt = firstStamp,
+            CompletedAt = firstStamp
+        }));
+        try
+        {
+            var accepted = new ScriptedProvider { SubmitResult = AdapterResult<InvoiceSubmissionResult>.Success(new(uuid, NextInvoiceNumber(), uuid, "10", "req-b14a06")) };
+            var before = DateTimeOffset.UtcNow;
+            await using (var db = fixture.CreateContext())
+                Assert.True((await NewProcessor(db, UnverifiedRead(), provider: accepted).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "b14a06", CancellationToken.None)).Succeeded);
+
+            await using var verification = fixture.CreateContext();
+            var issuedAt = (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).IssuedAt!.Value;
+            using var sent = JsonDocument.Parse(accepted.LastPayload!);
+            var sentIssuedAt = DateTimeOffset.Parse(sent.RootElement.GetProperty("IssuedAt").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+            if (keepsFirstDate)
+            {
+                Assert.True(Math.Abs((issuedAt - firstStamp).TotalMilliseconds) < 1, $"issuedAt {issuedAt:O}");
+                Assert.True(Math.Abs((sentIssuedAt - firstStamp).TotalMilliseconds) < 1, $"sent {sentIssuedAt:O}");
+            }
+            else
+            {
+                Assert.True(issuedAt >= before.AddSeconds(-1), $"issuedAt {issuedAt:O}");
+                Assert.True(Math.Abs((sentIssuedAt - issuedAt).TotalMilliseconds) < 1, $"sent {sentIssuedAt:O}");
+            }
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // An invoice in Submitting on a Pazarama order that the provider has not seen yet.
     private Seed NewUnsentSeed(string code)
     {
@@ -1314,10 +1430,13 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
         public AdapterResult<InvoiceSubmissionResult>? SubmitResult { get; init; }
         public int CancelCalls { get; private set; }
         public int SubmitCalls { get; private set; }
+        // The canonical request of the last submission (InvoiceUuid, IssuedAt...).
+        public string? LastPayload { get; private set; }
 
         public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken)
         {
             SubmitCalls++;
+            LastPayload = submission.PayloadJson;
             return Task.FromResult(SubmitResult ?? throw new InvalidOperationException("No submission answer scripted."));
         }
 
