@@ -320,9 +320,11 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         if (!string.IsNullOrWhiteSpace(query.Direction)) { var direction = query.Direction.Trim().ToUpperInvariant(); rows = rows.Where(x => x.Direction == direction); }
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var pattern = $"%{EscapeLike(query.Search.Trim())}%";
+            var term = TurkishSearchText.Bounded(query.Search);
+            var pattern = $"%{EscapeLike(term)}%";
+            var folded = TurkishSearchText.LikePattern(term);
             rows = rows.Where(x => x.Sku != null && EF.Functions.ILike(x.Sku, pattern, "\\") || x.ModelCode != null && EF.Functions.ILike(x.ModelCode, pattern, "\\")
-                || x.Barcode != null && EF.Functions.ILike(x.Barcode, pattern, "\\") || x.Title != null && EF.Functions.ILike(x.Title, pattern, "\\"));
+                || x.Barcode != null && EF.Functions.ILike(x.Barcode, pattern, "\\") || x.Title != null && EF.Functions.ILike(TurkishSearchText.Folded(x.Title)!, folded, "\\"));
         }
         return rows;
     }
