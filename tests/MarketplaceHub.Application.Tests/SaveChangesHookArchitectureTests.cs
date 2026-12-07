@@ -16,9 +16,13 @@ namespace MarketplaceHub.Application.Tests;
 // triggers, one ChangeEvents.Append helper) is the long step; until then this test keeps the bypasses from growing
 // unnoticed: a new one fails here until its writer handles the hook's work (or names why it needs none) and the
 // baseline below is raised with that reason. A count that went down is reported in the test output (lower the baseline;
-// not a failure, so a branch that removes a bypass never breaks another one's merge), as check-css-growth does.
+// not a failure, so a branch that removes a bypass never breaks another one's merge), as check-css-growth does. A bulk
+// write whose table the scan cannot tell (a query a helper method returns) is listed in the test output only: counting it
+// would fail a new bulk write on an unhooked table for nothing.
 public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.ITestOutputHelper output)
 {
+    private const string Unresolved = "?";
+
     private const string AppendOnly = "GuardAppendOnlyAudit";
 
     // The hooks besides the outbox events (whose entities are read from AppDbContext.OutboxChange itself).
@@ -48,14 +52,15 @@ public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.
         [typeof(MarketplaceInvoiceReferenceHistory)] = [AppendOnly],
     };
 
-    // The bypasses as of 7 Dec 2026, per hooked entity (ExecuteUpdate/ExecuteDelete on its DbSet; "?" counts the calls on a
-    // query built elsewhere, whose table this scan cannot see) and per hooked table (raw SQL UPDATE / DELETE FROM /
-    // INSERT INTO). Raise a number only with the reason the new writer needs no hook, or how it does the hook's work.
+    // The bypasses as of 7 Dec 2026, per hooked entity (ExecuteUpdate/ExecuteDelete on its DbSet, directly or through a
+    // local/parameter query) and per hooked table (raw SQL UPDATE / DELETE FROM / INSERT INTO). Raise a number only with the
+    // reason the new writer needs no hook, or how it does the hook's work.
     private static readonly Dictionary<string, int> Baseline = new(StringComparer.Ordinal)
     {
-        ["?"] = 21,
         ["Invoice"] = 1,
-        ["MarketplaceVariantLink"] = 4,
+        // 9 of them (the link-health bookkeeping of ListingVerificationService, PriceStockService and VariantLinkBookkeeping)
+        // write through a local or a same-file query method: counted since the scan follows those (review, 7 Dec 2026).
+        ["MarketplaceVariantLink"] = 13,
         ["Order"] = 4,
         ["PlatformConnection"] = 1,
         ["Product"] = 4,
@@ -65,7 +70,8 @@ public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.
         ["ReturnDecision"] = 1,
         ["ReturnLine"] = 1,
         ["ShipmentPackage"] = 1,
-        ["SyncCursor"] = 2,
+        // 2 of them: PttAvmPartialVariants' versioned cursor writes through its Row(...) query (counted since 7 Dec 2026).
+        ["SyncCursor"] = 4,
         ["billing.invoice_documents"] = 1,
         ["billing.invoice_lines"] = 1,
         ["billing.invoice_party_snapshots"] = 1,
@@ -113,6 +119,8 @@ public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.
     public void The_writes_that_skip_the_save_hooks_do_not_grow()
     {
         var counts = Bypasses();
+        if (counts.Remove(Unresolved, out var unresolved))
+            output.WriteLine($"Bulk writes whose table the scan cannot tell (not counted; check a new one by hand):\n    {string.Join("\n    ", unresolved.Places)}");
         var grown = counts.Where(x => x.Value.Count > Baseline.GetValueOrDefault(x.Key))
             .Select(x => $"{x.Key}: {x.Value.Count} (baseline {Baseline.GetValueOrDefault(x.Key)}), hooks {x.Value.Hooks}\n    {string.Join("\n    ", x.Value.Places)}")
             .ToList();
@@ -133,12 +141,34 @@ public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.TabGroup, (string?)null), cancellationToken);
             await db.IntegrationJobs.Where(x => x.Id == id).ExecuteDeleteAsync(cancellationToken);
             await db.Set<Invoice>().Where(x => x.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Version, 2L));
-            await query.ExecuteDeleteAsync();
+            await Helper(db).ExecuteDeleteAsync();
             // await db.Orders.ExecuteDeleteAsync(); a comment is not code
             await db.Database.ExecuteSqlRawAsync("UPDATE sales.return_claims SET \"TabGroup\" = NULL; INSERT INTO ops.audit_logs (\"Action\") VALUES ('x'); DELETE FROM ops.audit_logs WHERE false; UPDATE integration.jobs SET \"Status\" = 'x'");
+            var jobs = db.IntegrationJobs.Where(x => x.Status == JobStatus.Dead);
+            await jobs.ExecuteDeleteAsync();
+            var stale = db.Orders.Where(x => x.TenantId == tenantId);
+            var older = stale.Where(x => x.Version < 3);
+            await older.Take(10).ExecuteUpdateAsync(s => s.SetProperty(x => x.Version, 1L));
+            async Task Purge(IQueryable<ReturnLine> lines) => await lines.ExecuteDeleteAsync();
+            async Task PurgeAny<T>(IQueryable<T> rows) => await rows.ExecuteDeleteAsync();
+            await Row(db, id).Where(x => x.Version == 1).ExecuteUpdateAsync(s => s.SetProperty(x => x.Version, 2L));
+            IQueryable<SyncCursor> Row(AppDbContext db, Guid id) => db.SyncCursors.Where(x => x.Id == id);
             """;
         var counts = Bypasses([("src/Example.cs", FullLineComment().Replace(code, ""))]).ToDictionary(x => x.Key, x => x.Value.Count);
-        Assert.Equal(new Dictionary<string, int> { ["ReturnClaim"] = 1, ["Invoice"] = 1, ["?"] = 1, ["sales.return_claims"] = 1, ["ops.audit_logs"] = 1 }, counts);
+        // A bulk write through a local (two steps), a parameter or a same-file IQueryable method is placed on its table: Order,
+        // ReturnLine and SyncCursor are hooked, the jobs are not; a query from another file's helper and a generic T cannot be
+        // told and are only listed.
+        Assert.Equal(new Dictionary<string, int>
+        {
+            ["ReturnClaim"] = 1,
+            ["Invoice"] = 1,
+            ["Order"] = 1,
+            ["ReturnLine"] = 1,
+            ["SyncCursor"] = 1,
+            [Unresolved] = 2,
+            ["sales.return_claims"] = 1,
+            ["ops.audit_logs"] = 1
+        }, counts);
     }
 
     private sealed record Found(int Count, string Hooks, List<string> Places);
@@ -154,6 +184,9 @@ public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.
             .ToDictionary(p => p.Name, p => p.PropertyType.GetGenericArguments()[0], StringComparer.Ordinal);
         var tables = db.Model.GetEntityTypes().Where(e => e.GetTableName() is not null && hooked.ContainsKey(e.ClrType))
             .ToDictionary(e => $"{e.GetSchema()}.{e.GetTableName()}", e => e.ClrType, StringComparer.Ordinal);
+        // A mapped entity by its class name (Set<Order>(), IQueryable<Order>); null for anything else (a generic T).
+        var mapped = db.Model.GetEntityTypes().Select(e => e.ClrType).Distinct().ToList();
+        Type? EntityNamed(string name) => mapped.FirstOrDefault(t => t.Name == name);
         var found = new Dictionary<string, Found>(StringComparer.Ordinal);
         void Add(string key, string hooks, string place)
         {
@@ -162,18 +195,47 @@ public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.
             found[key] = current with { Count = current.Count + 1 };
         }
 
+        // The entity a bulk write's query starts from: the first DbSet (db.Orders, Set<Order>()) of the statement; else what
+        // the chain starts at: a local or a parameter (its nearest declaration before the call: var x = ...; IQueryable<Order> x)
+        // or a method of the same file returning IQueryable<Order>, followed through a few such steps. Null when it cannot be
+        // told (a query from another file's helper, a generic T).
+        Type? Root(string text, int start, int end, int depth)
+        {
+            var statement = text[start..end];
+            var direct = SetReference().Matches(statement)
+                .Select(m => m.Groups["set"].Success && sets.TryGetValue(m.Groups["set"].Value, out var type) ? type
+                    : m.Groups["entity"].Success ? EntityNamed(m.Groups["entity"].Value) : null)
+                .FirstOrDefault(type => type is not null);
+            if (direct is not null || depth >= 4) return direct;
+            foreach (Match head in ChainHead().Matches(statement))
+            {
+                var name = Regex.Escape(head.Groups["name"].Value);
+                Type? resolved = null;
+                if (head.Groups["call"].Success)
+                {
+                    if (Regex.Match(text, $@"\bIQueryable<(?<entity>\w+)>\??\s+{name}\s*\(") is { Success: true } method)
+                        resolved = EntityNamed(method.Groups["entity"].Value);
+                }
+                else if (Regex.Matches(text[..end], $@"\bvar\s+{name}\s*=|\bIQueryable<(?<entity>\w+)>\??\s+{name}\b").LastOrDefault() is { } declaration)
+                {
+                    var initializerEnd = text.IndexOf(';', declaration.Index);
+                    resolved = declaration.Groups["entity"].Success ? EntityNamed(declaration.Groups["entity"].Value)
+                        : initializerEnd < 0 ? null : Root(text, declaration.Index + declaration.Length, initializerEnd, depth + 1);
+                }
+                // A name that leads to no table (a condition's local, an id array) is passed over for the next one.
+                if (resolved is not null) return resolved;
+            }
+            return null;
+        }
+
         foreach (var (file, text) in sources)
         {
             foreach (Match call in ExecuteCall().Matches(text))
             {
                 var start = text.LastIndexOf(';', call.Index) + 1;
-                var statement = text[start..call.Index];
-                var root = SetReference().Matches(statement)
-                    .Select(m => m.Groups["set"].Success && sets.TryGetValue(m.Groups["set"].Value, out var type) ? type
-                        : m.Groups["entity"].Success ? hooked.Keys.FirstOrDefault(t => t.Name == m.Groups["entity"].Value) ?? typeof(object) : null)
-                    .FirstOrDefault(type => type is not null);
+                var root = Root(text, start, call.Index + call.Length, 0);
                 var place = $"{file}:{LineOf(text, call.Index)}";
-                if (root is null) Add("?", "unknown table", place);
+                if (root is null) Add(Unresolved, "unknown table", place);
                 else if (hooked.TryGetValue(root, out var hooks)) Add(root.Name, hooks, place);
             }
             foreach (Match write in SqlWrite().Matches(text))
@@ -227,6 +289,11 @@ public sealed partial class SaveChangesHookArchitectureTests(Xunit.Abstractions.
     // A DbSet of the context (db.Orders, context.Invoices, this.ReturnClaims) or Set<Entity>().
     [GeneratedRegex(@"\b\w+\.(?<set>[A-Z]\w*)\b(?!\s*[(<])|\bSet<(?<entity>\w+)>\s*\(\s*\)", RegexOptions.CultureInvariant)]
     private static partial Regex SetReference();
+
+    // The identifiers a bulk write's call chain may start at, in order: a name followed by a member access (jobs in
+    // "await jobs.Where(..)") or a call (Row in "Row(db, id).Where(..)").
+    [GeneratedRegex(@"(?<![\w.])(?!(?:await|return|var|new|this|base|typeof|async|static|if|while|foreach|nameof)\b)(?<name>[A-Za-z_]\w*)\s*(?:(?<call>\()|\??\.\s*[A-Za-z_])", RegexOptions.CultureInvariant)]
+    private static partial Regex ChainHead();
 
     [GeneratedRegex(@"\b(?<verb>UPDATE|DELETE\s+FROM|INSERT\s+INTO)\s+(?:ONLY\s+)?""?(?<schema>[a-z_]+)""?\.""?(?<table>[a-z_]+)""?", RegexOptions.CultureInvariant)]
     private static partial Regex SqlWrite();
