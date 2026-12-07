@@ -16,8 +16,12 @@ public sealed record CsrfTokenView(string Token);
 /// <summary>POST /auth/login and /auth/change-password: { state } (ACTIVE, MFA_CHALLENGE, PASSWORD_CHANGE_REQUIRED, REVOKED).</summary>
 public sealed record SessionStateView(string State);
 
-/// <summary>GET /auth/me.</summary>
-public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId);
+/// <summary>GET /auth/me. TwoFactorEnabled: the account's authenticator is on; MfaRequired: an owner or administrator of
+/// this workspace must have one before changing anything (server or workspace switch, TenantSecurityPolicy).</summary>
+public sealed record CurrentUserView(Guid Id, string? Email, string DisplayName, string? Role, string State, Guid? TenantId, bool TwoFactorEnabled, bool MfaRequired);
+
+/// <summary>GET and PUT /settings/security-policy.</summary>
+public sealed record SecurityPolicyView(bool RequireMfaForElevatedRoles, bool EnforcedByServer, long Version);
 
 /// <summary>GET /auth/security-status.</summary>
 public sealed record SecurityStatusView(string TotpState, int RecoveryCodesRemaining);

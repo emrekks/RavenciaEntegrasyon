@@ -820,6 +820,8 @@ export type CurrentUserView = {
   role?: null | string
   state: string
   tenantId?: null | string
+  twoFactorEnabled: boolean
+  mfaRequired: boolean
 }
 
 export type DashboardBootstrapView = {
@@ -5135,30 +5137,22 @@ export type RoleRequest = {
   recoveryCode?: null | string
 }
 
-export type SaveItem = {
-  clientKey?: null | string
-  severity?: null | string
-  category?: null | string
-  title?: null | string
-  message?: null | string
-  href?: null | string
-  actionLabel?: null | string
-  platformCode?: null | string
-  storeName?: null | string
-  count?: null | number | string
-  payload?: null | JsonElement
-  createdAt?: null | string
-  shared: boolean
-  read: boolean
-}
-
 export type SaveQuestionTemplateCommand = {
   title: string
   text: string
 }
 
 export type SaveRequest = {
-  items?: null | SaveItem[]
+  requireMfaForElevatedRoles: boolean
+  password?: null | string
+  code?: null | string
+  recoveryCode?: null | string
+}
+
+export type SecurityPolicyView = {
+  requireMfaForElevatedRoles: boolean
+  enforcedByServer: boolean
+  version: number
 }
 
 export type SecurityStatusView = {
@@ -8734,6 +8728,17 @@ export interface ApiOperations {
     response: ResendReminderView
     errorStatus: 400 | 401 | 429 | 500
   }
+  getSettingsSecurityPolicy: {
+    method: "GET"
+    path: "/api/v1/settings/security-policy"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: Record<string, never>
+    body: never
+    status: 200
+    response: SecurityPolicyView
+    errorStatus: 400 | 401 | 429 | 500
+  }
   getSettingsShippingLabel: {
     method: "GET"
     path: "/api/v1/settings/shipping-label"
@@ -12268,6 +12273,24 @@ export interface ApiOperations {
     body: JsonElement
     status: 200
     response: ResendReminderView
+    errorStatus: 400 | 401 | 403 | 409 | 412 | 422 | 428 | 429 | 500
+  }
+  putSettingsSecurityPolicy: {
+    method: "PUT"
+    path: "/api/v1/settings/security-policy"
+    pathParams: Record<string, never>
+    query: Record<string, never>
+    headers: {
+      /** The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks). */
+      "X-CSRF-TOKEN": string
+      /** Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters. */
+      "Idempotency-Key"?: string
+      /** The version read ("v{version}"); without it the write does not check the version, unless the service requires one once a value is stored. */
+      "If-Match"?: string
+    }
+    body: SaveRequest
+    status: 200
+    response: SecurityPolicyView
     errorStatus: 400 | 401 | 403 | 409 | 412 | 422 | 428 | 429 | 500
   }
   putSettingsShippingLabel: {

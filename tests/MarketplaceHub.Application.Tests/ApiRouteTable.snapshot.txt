@@ -369,6 +369,8 @@ GET    /api/v1/settings/platform-update | gate=SignedIn | sameOrigin=no | anon=4
 PUT    /api/v1/settings/platform-update | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 PLATFORM_UPDATE_CHOICE_INVALID | ownerIfMatch=400 PLATFORM_UPDATE_CHOICE_INVALID
 GET    /api/v1/settings/resend-reminder | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/settings/resend-reminder | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 RESEND_REMINDER_INVALID | ownerIfMatch=400 RESEND_REMINDER_INVALID
+GET    /api/v1/settings/security-policy | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
+PUT    /api/v1/settings/security-policy | gate=Owner | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/settings/shipping-label | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR
 PUT    /api/v1/settings/shipping-label | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | ownerIfMatch=500 INTERNAL_ERROR
 GET    /api/v1/settings/shipping-label-templates | gate=SignedIn | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=500 INTERNAL_ERROR | cross=500 INTERNAL_ERROR

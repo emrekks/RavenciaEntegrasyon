@@ -26100,6 +26100,120 @@
         }
       }
     },
+    "/api/v1/settings/security-policy": {
+      "get": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "getSettingsSecurityPolicy",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "settings"
+        ],
+        "operationId": "putSettingsSecurityPolicy",
+        "parameters": [
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "description": "The token GET /api/v1/auth/csrf issued, with its cookie (every write but the webhooks).",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional: with one, a repeated request replays the first answer instead of running again; up to 256 characters.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "The version read (\"v{version}\"); without it the write does not check the version, unless the service requires one once a value is stored.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityPolicyView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "412": {
+            "$ref": "#/components/responses/PreconditionFailed"
+          },
+          "422": {
+            "$ref": "#/components/responses/UnprocessableContent"
+          },
+          "428": {
+            "$ref": "#/components/responses/PreconditionRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/TooManyRequests"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        }
+      }
+    },
     "/api/v1/settings/shipping-label": {
       "get": {
         "tags": [
@@ -31396,7 +31510,9 @@
         "required": [
           "id",
           "displayName",
-          "state"
+          "state",
+          "twoFactorEnabled",
+          "mfaRequired"
         ],
         "type": "object",
         "properties": {
@@ -31428,6 +31544,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean"
+          },
+          "mfaRequired": {
+            "type": "boolean"
           }
         }
       },
@@ -51910,101 +52032,6 @@
           }
         }
       },
-      "SaveItem": {
-        "required": [
-          "shared",
-          "read"
-        ],
-        "type": "object",
-        "properties": {
-          "clientKey": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "severity": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "category": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "message": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "href": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "actionLabel": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "platformCode": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "storeName": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "count": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "null",
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "payload": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/JsonElement"
-              }
-            ]
-          },
-          "createdAt": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "date-time"
-          },
-          "shared": {
-            "type": "boolean"
-          },
-          "read": {
-            "type": "boolean"
-          }
-        }
-      },
       "SaveQuestionTemplateCommand": {
         "required": [
           "title",
@@ -52021,16 +52048,51 @@
         }
       },
       "SaveRequest": {
+        "required": [
+          "requireMfaForElevatedRoles"
+        ],
         "type": "object",
         "properties": {
-          "items": {
+          "requireMfaForElevatedRoles": {
+            "type": "boolean"
+          },
+          "password": {
             "type": [
               "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/SaveItem"
-            }
+              "string"
+            ]
+          },
+          "code": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recoveryCode": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SecurityPolicyView": {
+        "required": [
+          "requireMfaForElevatedRoles",
+          "enforcedByServer",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "requireMfaForElevatedRoles": {
+            "type": "boolean"
+          },
+          "enforcedByServer": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -54864,6 +54926,9 @@
     },
     {
       "name": "AlertEmailEndpoints"
+    },
+    {
+      "name": "SecurityPolicyEndpoints"
     },
     {
       "name": "MarketplaceEndpoints"
