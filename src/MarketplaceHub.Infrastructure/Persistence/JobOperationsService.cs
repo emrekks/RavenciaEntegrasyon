@@ -272,12 +272,19 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
             : ServiceResult<JobDetailView>.Ok(await DetailAsync(job, cancellationToken));
     }
 
+    public const string DestructiveRetryCode = "JOB_RETRY_NEEDS_CONFIRMATION";
+
     public async Task<ServiceResult<JobDetailView>> RetryAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken)
     {
         var job = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == jobId, cancellationToken);
         if (job is null) return ServiceResult<JobDetailView>.Fail("JOB_NOT_FOUND", "İşlem kaydı bulunamadı; silinmiş ya da kapatılmış olabilir.", 404);
         if (job.Status is JobStatus.Leased or JobStatus.Pending or JobStatus.RetryScheduled or JobStatus.Succeeded or JobStatus.Cancelled)
             return ServiceResult<JobDetailView>.Fail("JOB_NOT_RETRYABLE", "Bu işlem şu anki durumunda yeniden denenemez.", 409);
+        // IND-004: a reset that deletes data runs only with a fresh confirmation, never from an old failed job.
+        if (Jobs.JobTypeRegistry.IsDestructive(job.JobType))
+            return ServiceResult<JobDetailView>.Fail(DestructiveRetryCode, job.JobType == PanelJobTypes.FactoryReset
+                ? "Yarım kalan bir sıfırlama buradan yeniden çalıştırılamaz; Ayarlar › Veri'den yeni bir sıfırlama başlatın (onay ve parola yeniden istenir)."
+                : "Yarım kalan bir bağlantı sıfırlaması buradan yeniden çalıştırılamaz; Entegrasyonlar'da bağlantının Verileri Sıfırla › Tam Sıfırlama menüsünden yeniden başlatın (onay ve parola yeniden istenir).", 409);
 
         // An old product write of a card is not run again while another send of the card runs: both would answer for the
         // same barcodes (review of 2 Dec 2026, item 6; CatalogService's rule for Yayınla).

@@ -111,4 +111,27 @@ public sealed class JobTypeRegistryTests
             Assert.Contains(jobType, MarketplaceHub.Infrastructure.Persistence.JobRetentionService.EffectGuardJobTypes));
         Assert.Equal(JobTypeRegistry.WritingJobTypes, JobTypeRegistry.ShutdownProtectedJobTypes);
     }
+
+    // IND-004: the job types that delete data are the two resets; the generic retry refuses them. A new job type whose
+    // name says it resets, deletes or purges data must be classified here (added to the list or named as not deleting).
+    [Fact]
+    public void TheDataDeletingJobTypesAreTheResets_AndEveryResetLikeTypeIsClassified()
+    {
+        Assert.Equal([PanelJobTypes.FactoryReset, MarketplaceJobTypes.ConnectionFullReset], JobTypeRegistry.DestructiveJobTypes);
+        Assert.All(JobTypeRegistry.DestructiveJobTypes, jobType => Assert.True(JobTypeRegistry.IsDestructive(jobType)));
+        Assert.False(JobTypeRegistry.IsDestructive(MarketplaceJobTypes.PriceInventorySync));
+        // PRODUCT_ARCHIVE closes a listing at the marketplace (a write the user asked for, refused by the marketplace or
+        // unknown when it fails); it deletes nothing of the panel's and stays retryable like the other product writes.
+        // PRODUCT_MEDIA_ARCHIVE copies pictures into the archive; it deletes nothing either.
+        string[] notDeletingData = [MarketplaceJobTypes.ProductArchive, ProductMediaJobTypes.Archive];
+        var resetLike = typeof(MarketplaceJobTypes).Assembly.GetTypes()
+            .Where(type => type.IsClass && type.IsAbstract && type.IsSealed && type.Name.EndsWith("JobTypes", StringComparison.Ordinal))
+            .SelectMany(type => type.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .Where(value => value.Contains("RESET", StringComparison.Ordinal) || value.Contains("DELETE", StringComparison.Ordinal) || value.Contains("PURGE", StringComparison.Ordinal) || value.EndsWith("_ARCHIVE", StringComparison.Ordinal))
+            .Distinct().ToList();
+        Assert.NotEmpty(resetLike);
+        Assert.All(resetLike, jobType => Assert.True(JobTypeRegistry.IsDestructive(jobType) || notDeletingData.Contains(jobType), jobType));
+    }
 }
