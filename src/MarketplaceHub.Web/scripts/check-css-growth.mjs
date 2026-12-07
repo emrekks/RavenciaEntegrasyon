@@ -1,6 +1,7 @@
 // WEB-ALTYAPI-13: a growth barrier for the CSS, not a rewrite. Each CSS file under src may hold no more `!important`
 // declarations and no more repeated-`:root` specificity bumps (`:root:root …`, written to outweigh an earlier override;
-// each extra `:root` of a chain counts once)
+// each extra `:root` of a chain counts once) and no more repeated-class specificity bumps (`.rr-tbl.rr-tbl.rr-tbl`,
+// `.rr.rr`: each repeat of a class beyond its first counts once; ARC-015 / UX-007)
 // than css-growth-baseline.json records for it. The patch stylesheets named after a date or a task (design-step2*,
 // design-step3-navigation, design-cleanup, one-row, area-d, audit-products, orders-returns-invoices-audit) also keep a
 // line-count ceiling: a new screen fix goes to its feature's CSS, not into them, so they may only shrink.
@@ -38,6 +39,8 @@ export function countCss(text) {
     // Every :root beyond the first in a chain is one specificity bump over an earlier rule (`:root:root:root` = 2), so
     // both a new chain and a longer one count.
     rootBumps: (code.match(/:root(?::root)+/g) ?? []).reduce((sum, chain) => sum + chain.split(':root').length - 2, 0),
+    // The same class written two or more times in a row in one compound selector: every repeat beyond the first is one bump.
+    classRepeats: [...code.matchAll(/\.(-?[_a-zA-Z][\w-]*)(?![\w-])(?:\.\1(?![\w-]))+/g)].reduce((sum, [chain]) => sum + chain.split('.').length - 2, 0),
   }
 }
 
@@ -50,29 +53,30 @@ const current = Object.fromEntries(cssFiles(sourceDirectory)
   .sort(([a], [b]) => a.localeCompare(b)))
 
 if (process.argv.includes('--write-baseline')) {
-  const recorded = Object.fromEntries(Object.entries(current).filter(([, counts]) => counts.important || counts.rootBumps || counts.lines))
+  const recorded = Object.fromEntries(Object.entries(current).filter(([, counts]) => counts.important || counts.rootBumps || counts.classRepeats || counts.lines))
   writeFileSync(baselineFile, `${JSON.stringify(recorded, null, 2)}\n`)
   console.log(`CSS tabanı yazıldı: ${Object.keys(recorded).length} dosya.`)
 } else {
   const baseline = JSON.parse(readFileSync(baselineFile, 'utf8'))
   const failures = []
   const lowered = []
-  const totals = { important: 0, rootBumps: 0 }
+  const totals = { important: 0, rootBumps: 0, classRepeats: 0 }
   for (const [file, counts] of Object.entries(current)) {
-    const allowed = { important: 0, rootBumps: 0, lines: 0, ...baseline[file] }
+    const allowed = { important: 0, rootBumps: 0, classRepeats: 0, lines: 0, ...baseline[file] }
     totals.important += counts.important
     totals.rootBumps += counts.rootBumps
-    for (const [measure, label] of [['important', '!important'], ['rootBumps', ':root tekrarı'], ['lines', 'satır']]) {
+    totals.classRepeats += counts.classRepeats
+    for (const [measure, label] of [['important', '!important'], ['rootBumps', ':root tekrarı'], ['classRepeats', 'sınıf tekrarı'], ['lines', 'satır']]) {
       // Only the patch stylesheets have a line count.
       if (counts[measure] === undefined) continue
       if (counts[measure] > allowed[measure]) failures.push(`${file}: ${label} ${counts[measure]} > taban ${allowed[measure]}`)
       else if (counts[measure] < allowed[measure]) lowered.push(`${file}: ${label} ${counts[measure]} < taban ${allowed[measure]}`)
     }
   }
-  console.log(`CSS büyüme kontrolü: ${Object.keys(current).length} dosya, ${totals.important} !important, ${totals.rootBumps} :root tekrarı.`)
+  console.log(`CSS büyüme kontrolü: ${Object.keys(current).length} dosya, ${totals.important} !important, ${totals.rootBumps} :root tekrarı, ${totals.classRepeats} sınıf tekrarı.`)
   if (lowered.length) console.log(`Taban düşürülebilir (node scripts/check-css-growth.mjs --write-baseline):\n${lowered.join('\n')}`)
   if (failures.length) {
-    console.error(`CSS özgüllüğü büyüdü. Yeni kuralı !important ya da ek :root olmadan, ilgili özellik CSS'ine yazın (tarih/iş adlı yama dosyalarına satır eklenmez):\n${failures.join('\n')}`)
+    console.error(`CSS özgüllüğü büyüdü. Yeni kuralı !important, ek :root ya da tekrarlanan sınıf olmadan, ilgili özellik CSS'ine yazın (tarih/iş adlı yama dosyalarına satır eklenmez):\n${failures.join('\n')}`)
     process.exitCode = 1
   }
 }
