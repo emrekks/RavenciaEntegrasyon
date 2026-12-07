@@ -6,7 +6,8 @@ using static MarketplaceHub.Api.Common.EndpointHelpers;
 
 namespace MarketplaceHub.Api.Catalog;
 
-// The products page's export and import: the export and the summary are reads (every signed-in role); the upload
+// The products page's export and import: the summary is a read (every signed-in role), the export (cost prices) is for
+// the roles that work in the panel (SEC-009); the upload
 // preview and the apply are catalog work (the "products" rule). The preview writes nothing; only apply does.
 internal static class ProductTransferEndpoints
 {
@@ -18,7 +19,8 @@ internal static class ProductTransferEndpoints
     public static RouteGroupBuilder MapProductTransferEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/products/transfer/summary", SummaryAsync).Produces<ProductTransferSummaryView>();
-        api.MapGet("/products/transfer/export.xlsx", ExportAsync).WithExportLimit().ProducesFile(XlsxMediaType);
+        // The workbook carries every variant's cost price: for the roles that work in the panel, not READONLY (SEC-009).
+        api.MapGet("/products/transfer/export.xlsx", ExportAsync).RequireGate(ApiGate.Working).WithExportLimit().ProducesFile(XlsxMediaType);
         api.MapPost("/products/transfer/import", PreviewAsync).DisableAntiforgery().Produces<ProductTransferImportPreview>().Idempotent("reads the uploaded file and answers a preview; it stores nothing");
         api.MapPost("/products/transfer/apply", ApplyAsync).RequireIdempotencyKey().Produces<ProductTransferApplyResult>();
         return api;

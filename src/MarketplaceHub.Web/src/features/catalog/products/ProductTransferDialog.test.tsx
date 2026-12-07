@@ -44,6 +44,7 @@ vi.mock('../../../shared/api', async importOriginal => {
 
 import { ProductTransferDialog, productTransferExportHref } from './ProductTransferDialog'
 import { settleWhileBusy } from '../../../test/render'
+import { queryKeys } from '../../../shared/api/query-keys'
 
 let container: HTMLDivElement
 let root: Root
@@ -51,8 +52,9 @@ let client: QueryClient
 
 const settle = () => settleWhileBusy(client, 1, 15)
 
-async function renderDialog(onClose = vi.fn()) {
+async function renderDialog(onClose = vi.fn(), role?: string) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  if (role) client.setQueryData(queryKeys.me(), { role })
   root = createRoot(container)
   await act(async () => { root.render(<QueryClientProvider client={client}><ProductTransferDialog onClose={onClose} /></QueryClientProvider>) })
   await settle()
@@ -101,6 +103,21 @@ describe('ProductTransferDialog', () => {
     expect(rows.map(row => row.textContent)).toContain('Desisi Eksik Olanlar (3.646)')
     await act(async () => { rows.find(row => row.textContent?.startsWith('Desisi'))!.click() })
     expect(exportLink().getAttribute('href')).toBe('/api/v1/products/transfer/export.xlsx?missing=desi')
+  })
+
+  // SEC-009: the workbook carries cost prices; READONLY sees the button disabled with the reason, and no download link.
+  it('keeps the export from READONLY with the reason, and gives it to the working roles', async () => {
+    await renderDialog(vi.fn(), 'READONLY')
+    expect(Array.from(document.body.querySelectorAll('a')).some(item => item.textContent?.includes("Excel'e Aktar"))).toBe(false)
+    const disabled = button("Excel'e Aktar")!
+    expect(disabled.disabled).toBe(true)
+    expect(disabled.title).toContain('Salt okunur rol dışa aktaramaz')
+    expect(document.body.querySelector('.pci-note[role="note"]')?.textContent).toContain('maliyet fiyatları')
+    act(() => root.unmount())
+
+    await renderDialog(vi.fn(), 'ACCOUNTING')
+    expect(exportLink().getAttribute('href')).toBe('/api/v1/products/transfer/export.xlsx')
+    expect(document.body.querySelector('.pci-note[role="note"]')).toBeNull()
   })
 
   it('puts Vazgeç on the right of the footer and groups the fields with a select-all each', async () => {
