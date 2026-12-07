@@ -10207,6 +10207,8 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         public IReadOnlyList<RemoteOrder> PollItems { get; set; } = [];
         public List<(IReadOnlyList<string> PackageIds, OrderLookupHint? Hint)> PackageBatches { get; } = [];
         public List<(string OrderId, OrderLookupHint? Hint)> OrderReads { get; } = [];
+        // Storefronts whose next N stream reads are answered 404 (IND-005).
+        public Dictionary<string, int> Refusals { get; } = new(StringComparer.Ordinal);
 
         public Task<AdapterResult<IReadOnlyList<RemoteOrder>>> GetShipmentPackagesAsync(AdapterContext context, IReadOnlyList<string> externalPackageIds, OrderLookupHint? hint, CancellationToken cancellationToken)
         {
@@ -10227,6 +10229,11 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
             PolledStorefronts.Add(window.StoreFrontCode);
             PolledWindows.Add(window);
             OnPoll?.Invoke();
+            if (window.StoreFrontCode is { } code && Refusals.TryGetValue(code, out var left) && left > 0)
+            {
+                Refusals[code] = left - 1;
+                return Task.FromResult(AdapterResult<AdapterPageResult<RemoteOrder>>.Failure(new(AdapterErrorClass.NotFound, "TRENDYOL_NOT_FOUND", "Vitrin bulunamadı.", 404, null, null)));
+            }
             return Task.FromResult(AdapterResult<AdapterPageResult<RemoteOrder>>.Success(new(window.StoreFrontCode == "TR" ? PollItems : [], null, false)));
         }
 

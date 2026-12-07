@@ -108,7 +108,7 @@ function ProblemRow({ problem, showStore, canAct, pending, onOpenJob, onAck, onR
   return <tr className={problem.acknowledgedAt && open ? 'md-seen' : undefined}>
     {showStore && <td className="pb-cell-store"><span className="pb-store"><RrLogo code={problem.platformCode} /><span className="pb-store-name">{problem.connectionName ?? (problem.platformCode ? platformDisplayName(problem.platformCode) : 'Panel')}</span></span></td>}
     <td className="md-nowrap pb-cell-kind">{problemKindName(problem.kind)}</td>
-    <td className="pb-cell-what"><span className="md-err pb-what"><b>{problemSubject(problem)}</b><span>{problem.headline}</span><small><span className="pb-kind">{problemKindName(problem.kind)} · </span>{problemSpan(problem)}{problem.errorCode ? ` · ${problem.errorCode}` : ''}</small></span></td>
+    <td className="pb-cell-what"><span className="md-err pb-what"><b>{problemSubject(problem)}</b><span>{problem.headline}</span><small><span className="pb-kind">{problemKindName(problem.kind)} · </span>{problemSpan(problem, Date.now())}{problem.errorCode ? ` · ${problem.errorCode}` : ''}</small></span></td>
     <td className="md-nowrap pb-cell-state"><StatusBadge tone={state.tone} title={state.label === 'Görüldü' ? seenTitle(problem) : undefined}>{state.label}</StatusBadge></td>
     <td className="md-act"><div className="pb-acts">
       {open && <JobAckControl allowed={canAct} pending={pending} unseen={problem.acknowledgedAt ? [] : [problem.id]} seen={problem.acknowledgedAt ? [problem.id] : []} seenTitle={seenTitle(problem)} onMark={() => onAck(false)} onClear={() => onAck(true)} />}
@@ -118,7 +118,7 @@ function ProblemRow({ problem, showStore, canAct, pending, onOpenJob, onAck, onR
       {job && problem.lastJobId && <OpenJob jobId={problem.lastJobId} onOpenJob={onOpenJob} />}
       {open && canAct && offer && problem.connectionId && <button type="button" className="rr-btn rr-link" disabled={pending} title="Yalnız paneldeki kayıt kapanır; teklifin değerleri değişip yine gönderilemezse geri gelir." onClick={onNoProblem}>Sorun Yok</button>}
       {(listing || offer) && openProduct(problem.productId)}
-      {problem.kind === 'SYNC_FAILING' && problem.connectionId && <Link className="rr-btn rr-link" to={notificationLinks.connection(problem.connectionId, 'akis')}>Bağlantıya Git</Link>}
+      {(problem.kind === 'SYNC_FAILING' || problem.kind === 'READ_STALLED') && problem.connectionId && <Link className="rr-btn rr-link" to={notificationLinks.connection(problem.connectionId, 'akis')}>Bağlantıya Git</Link>}
       {problem.kind === 'RECONCILE_OPEN_DIFF' && problem.connectionId && <Link className="rr-btn rr-link" to={`${notificationLinks.connection(problem.connectionId, 'akis')}&ac=tam-uzlastirma`}>Teklifleri Gör</Link>}
       </span>
     </div></td>

@@ -141,6 +141,29 @@ public sealed class SyncWindowAuditTests
         Assert.Null(TrendyolStorefrontPolicy.Read(rejected, now.AddMinutes(31), receivedOrders: false).LastRejectedAt);
     }
 
+    // IND-005: only a storefront that sold in the last 90 days is retried after a refusal, and only twice.
+    [Fact]
+    public void A_selling_storefront_refusing_is_retried_until_its_third_refusal_in_a_row()
+    {
+        var now = new DateTimeOffset(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
+        var selling = new TrendyolStorefrontActivity(now.AddDays(-3), now.AddMinutes(-5));
+        var first = TrendyolStorefrontPolicy.Rejected("SA", selling, now);
+        Assert.Equal(1, first.ConsecutiveRejections);
+        Assert.False(TrendyolStorefrontPolicy.SkipsRejectedStorefront(first, now));
+        var second = TrendyolStorefrontPolicy.Rejected("SA", first, now.AddMinutes(1));
+        Assert.False(TrendyolStorefrontPolicy.SkipsRejectedStorefront(second, now.AddMinutes(1)));
+        var third = TrendyolStorefrontPolicy.Rejected("SA", second, now.AddMinutes(2));
+        Assert.True(TrendyolStorefrontPolicy.SkipsRejectedStorefront(third, now.AddMinutes(2)));
+        // A good read starts the count over.
+        Assert.Equal(0, TrendyolStorefrontPolicy.Read(third, now.AddMinutes(3), receivedOrders: false).ConsecutiveRejections);
+        // A storefront that never sold, or not in 90 days, is the seller's absent storefront: skipped at once as before.
+        Assert.True(TrendyolStorefrontPolicy.SkipsRejectedStorefront(TrendyolStorefrontPolicy.Rejected("DE", null, now), now));
+        Assert.True(TrendyolStorefrontPolicy.SkipsRejectedStorefront(TrendyolStorefrontPolicy.Rejected("DE", new(now.AddDays(-91), now.AddDays(-1)), now), now));
+        // An activity saved before the count existed reads as no refusal yet.
+        var old = System.Text.Json.JsonSerializer.Deserialize<TrendyolStorefrontActivity>("""{"LastOrderAt":"2026-12-05T10:00:00+00:00","LastProbedAt":"2026-12-06T11:00:00+00:00"}""")!;
+        Assert.Equal(0, old.ConsecutiveRejections);
+    }
+
     [Fact]
     public void A_never_read_listed_storefront_that_refuses_waits_its_probe_interval()
     {

@@ -14,6 +14,23 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
 {
     private readonly IDataProtector partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
 
+    // Why the run's method answered false (ARC-006); reset at the start of every ProcessAsync.
+    private JobExecutionResult? rejection;
+
+    private bool Rejected(string code, string summary)
+    {
+        rejection = JobExecutionResult.Blocked(code, summary);
+        return false;
+    }
+
+    // A step whose answer its caller does not use (the stage probe's submit, reconcile and document reads): its refusal is
+    // its own, so it is not left behind to name a later, unrelated refusal of the caller.
+    private async Task Unchecked(Task<bool> step)
+    {
+        await step;
+        rejection = null;
+    }
+
     public async Task<JobExecutionResult> ProcessAsync(Guid tenantId, Guid? connectionId, string jobType, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         if (jobType != InvoicingJobTypes.InvoiceDueScan && connectionId is null)
@@ -22,6 +39,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             && jobType is not InvoicingJobTypes.ConnectionTest and not InvoicingJobTypes.StageCapabilityProbe
             && !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connection && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken))
             return JobExecutionResult.Blocked("CONNECTION_INACTIVE", "Bağlantı pasif veya gizli olduğu için işlem çalıştırılmadı.");
+        rejection = null;
         try
         {
             var succeeded = jobType switch
@@ -35,11 +53,13 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                 InvoicingJobTypes.InvoiceCancellation => await Cancel(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
                 InvoicingJobTypes.InvoiceDueScan => await ScanDue(tenantId, cancellationToken),
                 InvoicingJobTypes.StageCapabilityProbe => await StageCapabilityProbe(tenantId, connectionId!.Value, payloadJson, correlationId, cancellationToken),
-                _ => false
+                // ARC-006: a type this processor does not run dies as the worker's own router would, not as a refusal.
+                _ => throw new JobProcessingException(JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {jobType}"))
             };
+            // ARC-006: a refusal that named itself (Rejected) keeps its code; the rest stay F4, still Blocked as before.
             var result = succeeded
                 ? JobExecutionResult.Success()
-                : JobExecutionResult.Blocked("F4_JOB_REJECTED", "Job payload, capability or invoice state did not permit the operation.");
+                : rejection ?? JobExecutionResult.Blocked("F4_JOB_REJECTED", $"{jobType}: fatura işlemi, verisi ya da faturanın şu anki durumu nedeniyle yapılmadı.");
             await CloseSettledWaitingDeliveryJobs(tenantId, jobType, payloadJson);
             return result;
         }
@@ -79,7 +99,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
     private async Task<bool> TestConnection(Guid tenantId, Guid connectionId, string correlationId, CancellationToken cancellationToken)
     {
         var connection = await db.PlatformConnections.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.PlatformCode == "TRENDYOL_EFATURAM", cancellationToken);
-        if (connection is null) return false;
+        if (connection is null) return Rejected("INVOICE_PROVIDER_CONNECTION_NOT_FOUND", "E-Faturam bağlantısı bulunamadı; bağlantı testi yapılmadı.");
         var now = timeProvider.GetUtcNow();
         connection.LastTestedAt = now;
         var result = await provider.TestConnectionAsync(Context(tenantId, connectionId, correlationId, "connection-test"), cancellationToken);
@@ -590,7 +610,8 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         if (invoice is not null && invoice.ProviderConnectionId == connectionId && string.IsNullOrWhiteSpace(invoice.ExternalReference)
             && invoice.Status == InvoiceStatus.UnknownResult)
             return await SettleUncertainSubmission(tenantId, connectionId, invoice, payloadJson, correlationId, cancellationToken);
-        if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference)) return false;
+        if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference))
+            return Rejected("INVOICE_NOT_AT_PROVIDER", "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; durum okunmadı.");
         var cancellationPending = invoice.Status == InvoiceStatus.CancellationPending;
         var result = await provider.QueryStatusAsync(Context(tenantId, connectionId, correlationId, $"reconcile:{invoice.Id:N}"), new(invoice.ExternalReference, invoice.EttnUuid, invoice.InvoiceType), cancellationToken);
         if (!result.IsSuccess)
@@ -690,16 +711,18 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
     {
         if (ReadExchangeResendClaimId(payloadJson) is { } exchangeClaimId)
             return await ResendForExchange(tenantId, jobConnectionId, exchangeClaimId, payloadJson, correlationId, cancellationToken);
-        if (!TryReadOneTimeInvoiceDeliveryAuthorization(payloadJson, out var oneTimeAuthorization)) return false;
+        if (!TryReadOneTimeInvoiceDeliveryAuthorization(payloadJson, out var oneTimeAuthorization))
+            return Rejected("INVOICE_DELIVERY_PAYLOAD_INVALID", "Fatura bağlantısı gönderim isteği okunamadı; pazaryerine gönderilmedi.");
         var invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
-        if (invoice is null) return false;
+        if (invoice is null) return Rejected("INVOICE_DELIVERY_INVOICE_NOT_FOUND", "Gönderilecek fatura bulunamadı; pazaryerine gönderilmedi.");
         var requestedPackageId = ReadPackageId(payloadJson);
         var packageIds = invoice.PackageId is { } legacyPackageId
             ? new[] { legacyPackageId }
             : requestedPackageId is { } selectedPackageId
                 ? new[] { selectedPackageId }
                 : await DeliveryTargetPackages(db, tenantId, invoice).Select(item => item.Id).ToArrayAsync(cancellationToken);
-        if (packageIds.Length == 0 || oneTimeAuthorization is not null && packageIds.Length != 1) return false;
+        if (packageIds.Length == 0 || oneTimeAuthorization is not null && packageIds.Length != 1)
+            return Rejected("INVOICE_DELIVERY_NO_PACKAGE", "Faturanın gönderileceği paket bulunamadı; pazaryerine gönderilmedi.");
 
         foreach (var packageId in packageIds)
         {
@@ -2235,7 +2258,8 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
     private async Task<bool> FetchDocument(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
-        if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference)) return false;
+        if (invoice is null || invoice.ProviderConnectionId != connectionId || string.IsNullOrWhiteSpace(invoice.ExternalReference))
+            return Rejected("INVOICE_NOT_AT_PROVIDER", "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait ya da sağlayıcıda kaydı yok; belge okunmadı.");
         // A fetch started by the delivery retry (InvoiceDeliveryAutoRetryPolicy) carries its attempt's key; the
         // delivery after the document is keyed by it, so an earlier "after-document" job does not block it.
         var retryKey = InvoiceDeliveryRetryReader.ReadRetryKey(payloadJson);
@@ -2347,13 +2371,13 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         if (invoice is null || connection is null || !string.Equals(connection.Environment, "STAGE", StringComparison.OrdinalIgnoreCase) || invoice.ProviderConnectionId != connectionId || invoice.InvoiceType != "EARSIVFATURA") return false;
         if (!string.Equals(connection.ExternalStoreId, "Ravencia - Ravencia", StringComparison.Ordinal))
             throw new JobProcessingException(JobExecutionResult.Blocked("STAGE_INVOICE_FIXTURE_REQUIRED", "Canary yalnız sabitlenmiş E-Faturam Stage test hesabında çalışır."));
-        if (invoice.Status == InvoiceStatus.Submitting && string.IsNullOrWhiteSpace(invoice.ExternalReference)) await Submit(tenantId, connectionId, payloadJson, correlationId, cancellationToken, true);
+        if (invoice.Status == InvoiceStatus.Submitting && string.IsNullOrWhiteSpace(invoice.ExternalReference)) await Unchecked(Submit(tenantId, connectionId, payloadJson, correlationId, cancellationToken, true));
         invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
         if (invoice is null) return false;
-        if (invoice.Status == InvoiceStatus.Submitted) await Reconcile(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
+        if (invoice.Status == InvoiceStatus.Submitted) await Unchecked(Reconcile(tenantId, connectionId, payloadJson, correlationId, cancellationToken));
         invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
         if (invoice is null || invoice.Status != InvoiceStatus.Accepted) return false;
-        if (!await db.InvoiceDocuments.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF", cancellationToken)) await FetchDocument(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
+        if (!await db.InvoiceDocuments.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF", cancellationToken)) await Unchecked(FetchDocument(tenantId, connectionId, payloadJson, correlationId, cancellationToken));
         var checksum = await db.InvoiceDocuments.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.DocumentType == "PDF").OrderByDescending(x => x.CreatedAt).Select(x => x.Sha256).FirstOrDefaultAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(checksum)) return false;
         var now = timeProvider.GetUtcNow();
@@ -2791,7 +2815,8 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
     private async Task<bool> Cancel(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var invoice = await FindInvoice(tenantId, payloadJson, cancellationToken);
-        if (invoice is null || invoice.ProviderConnectionId != connectionId || invoice.InvoiceType != "EARSIVFATURA" || string.IsNullOrWhiteSpace(invoice.ExternalReference)) return false;
+        if (invoice is null || invoice.ProviderConnectionId != connectionId || invoice.InvoiceType != "EARSIVFATURA" || string.IsNullOrWhiteSpace(invoice.ExternalReference))
+            return Rejected("INVOICE_NOT_CANCELLABLE", "Fatura bulunamadı, başka bir e-Fatura bağlantısına ait, e-Arşiv değil ya da sağlayıcıda kaydı yok; iptal isteği gönderilmedi.");
         // The provider is read first: after a lost answer, a retry or a cancellation made in the portal, an invoice it
         // already reports cancelled is closed here and no second cancellation request is sent. An unreadable status
         // changes nothing; the cancellation request then decides.

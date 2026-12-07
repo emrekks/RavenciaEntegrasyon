@@ -28,7 +28,8 @@ public static class N11OrderHistoryPolicy
     public static DateTimeOffset Start(bool full, DateTimeOffset? watermark, TimeSpan overlap, DateTimeOffset now)
     {
         var start = full || watermark is null ? now.AddMonths(-InitialLookbackMonths) : watermark.Value - overlap;
-        return start < EarliestAvailable ? EarliestAvailable : start;
+        // In UTC: the window ends become the stored watermark, and timestamptz takes offset 0 only.
+        return (start < EarliestAvailable ? EarliestAvailable : start).ToUniversalTime();
     }
 
     public static IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> Windows(DateTimeOffset start, DateTimeOffset end)
@@ -926,8 +927,8 @@ public static class PriceInventoryOutboxPolicy
 }
 
 // LastProbedAt is the last read that succeeded (the next read starts there); LastRejectedAt the last 400/404, which only
-// spaces the next try.
-public sealed record TrendyolStorefrontActivity(DateTimeOffset? LastOrderAt, DateTimeOffset? LastProbedAt, DateTimeOffset? PausedUntil = null, DateTimeOffset? LastRejectedAt = null)
+// spaces the next try. ConsecutiveRejections counts the 400/404 answers since the last successful read (IND-005). Stored only when not 0, so a storefront with no refusal keeps the JSON it had.
+public sealed record TrendyolStorefrontActivity(DateTimeOffset? LastOrderAt, DateTimeOffset? LastProbedAt, DateTimeOffset? PausedUntil = null, DateTimeOffset? LastRejectedAt = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int ConsecutiveRejections = 0)
 {
     public DateTimeOffset? LastTriedAt => LastRejectedAt is { } rejected && (LastProbedAt is not { } probed || rejected > probed) ? rejected : LastProbedAt;
 }
@@ -1030,7 +1031,17 @@ public static class TrendyolStorefrontPolicy
     // followed by a read from that read on, so the time between is not skipped. Before 6 Nov 2026 the rejection moved
     // LastProbedAt to now and the next read of a quiet storefront started there.
     public static TrendyolStorefrontActivity Rejected(string code, TrendyolStorefrontActivity? seen, DateTimeOffset now) =>
-        new(seen?.LastOrderAt, seen?.LastProbedAt, IsListed(code) ? null : now + UnlistedRejectionPause, now);
+        new(seen?.LastOrderAt, seen?.LastProbedAt, IsListed(code) ? null : now + UnlistedRejectionPause, now, (seen?.ConsecutiveRejections ?? 0) + 1);
+
+    // IND-005 (audit 6 Dec 2026): in a new-order run a 400/404 of a storefront that never sold (or not in the last 90 days)
+    // is the storefront the seller does not have, and the run goes on without it as before. A storefront that sold in the
+    // last 90 days refusing once is taken as passing: the run is retried and its window is not counted as read; only
+    // after RejectionsBeforeSkip refusals in a row is it skipped like an absent one. `rejected` is the activity after
+    // Rejected (its count already includes this refusal).
+    public const int RejectionsBeforeSkip = 3;
+
+    public static bool SkipsRejectedStorefront(TrendyolStorefrontActivity rejected, DateTimeOffset now) =>
+        rejected.LastOrderAt is not { } lastOrder || now - lastOrder > ActiveFor || rejected.ConsecutiveRejections >= RejectionsBeforeSkip;
 }
 
 // Where a targeted Trendyol read looks. Order V2 keeps one month of packages and takes at most

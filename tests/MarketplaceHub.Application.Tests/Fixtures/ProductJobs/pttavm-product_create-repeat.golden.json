@@ -2126,6 +2126,7 @@
         {
           "ConnectionId": "connection-PTTAVM",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "id31",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,

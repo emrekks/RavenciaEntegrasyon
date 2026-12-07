@@ -9,20 +9,15 @@ namespace MarketplaceHub.Api.Realtime;
 /// visible after the API restarts too; no moving watermark or full jobs scan is
 /// needed. Messages go out on their own: the dashboard snapshot is rebuilt by the
 /// worker (DashboardSnapshotRefresher), debounced per tenant, so a slow or failing
-/// rebuild never holds back or repeats a change announcement.
+/// rebuild never holds back or repeats a change announcement. Old published rows are
+/// removed by the worker's job retention pass (OperationsRealtimeOutboxRetention).
 /// </summary>
 public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, IHubContext<OperationsHub> hub, TimeProvider timeProvider, ILogger<OperationsRealtimeBroadcaster> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(1);
-    private static readonly TimeSpan OutboxCleanupInterval = TimeSpan.FromDays(1);
-    // A full batch means more expired rows wait: the next batch follows soon, still one small delete at a time
-    // (the first passes after a shorter retention drain ~600k rows in about 2.5 hours).
-    private static readonly TimeSpan OutboxCleanupBacklogInterval = TimeSpan.FromSeconds(15);
-    private static readonly TimeSpan OutboxCleanupRetryInterval = TimeSpan.FromMinutes(5);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var nextOutboxCleanup = timeProvider.GetUtcNow();
         using var timer = new PeriodicTimer(PollInterval, timeProvider);
         while (await timer.WaitForNextTickAsync(stoppingToken))
         {
@@ -79,25 +74,6 @@ public sealed class OperationsRealtimeBroadcaster(IServiceScopeFactory scopes, I
                             db.ChangeTracker.Clear();
                             await MarkFailedAsync(db, tenantEvents.Select(x => x.Id).ToArray(), now, exception, stoppingToken);
                             logger.LogWarning(exception, "Realtime outbox olayı yayınlanamadı; tekrar denenecek. TenantId: {TenantId}", tenantEvents.Key);
-                        }
-                    }
-
-                    if (now >= nextOutboxCleanup)
-                    {
-                        try
-                        {
-                            var deleted = await OperationsRealtimeOutboxRetention.DeleteExpiredPublishedBatchAsync(db, now, stoppingToken);
-                            nextOutboxCleanup = deleted == OperationsRealtimeOutboxRetention.BatchSize
-                                ? now.Add(OutboxCleanupBacklogInterval)
-                                : now.Add(OutboxCleanupInterval);
-                            if (deleted > 0)
-                                logger.LogInformation("Süresi dolmuş yayımlanmış realtime outbox kayıtları temizlendi. Silinen: {DeletedCount}", deleted);
-                        }
-                        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
-                        catch (Exception exception)
-                        {
-                            nextOutboxCleanup = now.Add(OutboxCleanupRetryInterval);
-                            logger.LogWarning(exception, "Realtime outbox saklama temizliği başarısız; tekrar denenecek");
                         }
                     }
                 }
