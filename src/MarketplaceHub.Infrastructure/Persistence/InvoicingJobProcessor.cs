@@ -23,6 +23,17 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         return false;
     }
 
+    // A run that ends as a success with its own note (COD-006: returned, no longer thrown as a JobProcessingException): the
+    // method answers true at once, nothing after it runs (no other package of the invoice is delivered) and the job ends
+    // with this result. Reset at the start of every ProcessAsync.
+    private JobExecutionResult? finished;
+
+    private bool Finished(string code, string summary)
+    {
+        finished = JobExecutionResult.SuccessWithNote(code, summary);
+        return true;
+    }
+
     // A step whose answer its caller does not use (the stage probe's submit, reconcile and document reads): its refusal is
     // its own, so it is not left behind to name a later, unrelated refusal of the caller.
     private async Task Unchecked(Task<bool> step)
@@ -40,6 +51,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             && !await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connection && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken))
             return JobExecutionResult.Blocked("CONNECTION_INACTIVE", "Bağlantı pasif veya gizli olduğu için işlem çalıştırılmadı.");
         rejection = null;
+        finished = null;
         try
         {
             var succeeded = jobType switch
@@ -56,9 +68,10 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                 // ARC-006: a type this processor does not run dies as the worker's own router would, not as a refusal.
                 _ => throw new JobProcessingException(JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {jobType}"))
             };
-            // ARC-006: a refusal that named itself (Rejected) keeps its code; the rest stay F4, still Blocked as before.
+            // ARC-006: a refusal that named itself (Rejected) keeps its code; the rest stay F4, still Blocked as before. A run that
+            // finished with its own note (Finished) ends with it.
             var result = succeeded
-                ? JobExecutionResult.Success()
+                ? finished ?? JobExecutionResult.Success()
                 : rejection ?? JobExecutionResult.Blocked("F4_JOB_REJECTED", $"{jobType}: fatura işlemi, verisi ya da faturanın şu anki durumu nedeniyle yapılmadı.");
             await CloseSettledWaitingDeliveryJobs(tenantId, jobType, payloadJson);
             return result;
@@ -751,7 +764,8 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         foreach (var packageId in packageIds)
         {
             var succeeded = await DeliverSinglePackage(tenantId, jobConnectionId, packageId, payloadJson, correlationId, cancellationToken);
-            if (!succeeded) return false;
+            // A package whose run finished with its own note (Finished) ends the job there, as a refusal does.
+            if (!succeeded || finished is not null) return succeeded;
         }
         return true;
     }
@@ -879,7 +893,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         await HepsiburadaExchangeInvoiceResend.NoteAsync(db, tenantId, issueKey, ExchangeInvoiceResendPolicy.ResentCode, done, doneAt, cancellationToken, resolved: true);
         db.AuditLogs.Add(new AuditLog { TenantId = tenantId, Action = ExchangeInvoiceResendPolicy.ResentCode, TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"exchange-claim:{claim.ExternalClaimId}:package:{package.ExternalPackageId}", CorrelationId = correlationId, CreatedAt = doneAt });
         await db.SaveChangesAsync(cancellationToken);
-        throw new JobProcessingException(JobExecutionResult.SuccessWithNote(ExchangeInvoiceResendPolicy.ResentCode, done));
+        return Finished(ExchangeInvoiceResendPolicy.ResentCode, done);
     }
 
     private async Task<bool> DeliverManualOrderInvoiceDocument(Guid tenantId, Guid jobConnectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
@@ -2052,7 +2066,8 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
     // invoice right before the uncertain write); otherwise, and always on n11 and Pazarama, whose new link replaces the
     // earlier one, the state is reopened (RETRYABLE_FAILURE) and the job sends the stored link again under its usual
     // gates. Returns true when the read confirmed it; false when the job goes on to send. Before it is due, or once the
-    // resends are used up, the job ends without writing (the five-minute recovery looks again; Tekrar Gönder stays).
+    // resends are used up, the job ends without writing (true, Finished with its note: the five-minute recovery looks
+    // again; Tekrar Gönder stays).
     // Only the issued invoice's stored link is ever sent; no invoice is issued here.
     private async Task<bool> SettleUncertainDeliveryAsync(Guid tenantId, Invoice invoice, ShipmentPackage package, MarketplaceDeliveryState state, string platformCode,
         string? orderNumber, DateTimeOffset? orderedAt, DateTimeOffset? lastRemoteModifiedAt, string? storeFrontCode, string correlationId, CancellationToken cancellationToken)
@@ -2064,11 +2079,11 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             switch (InvoiceDeliveryAutoRetryPolicy.UncertainResendDue(invoice.DeliveryRetryAttempts, state.UpdatedAt, invoice.IssuedAt ?? invoice.CreatedAt, now))
             {
                 case InvoiceDeliveryAutoRetryPolicy.UncertainResend.Wait:
-                    throw new JobProcessingException(JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode,
-                        "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı, zamanı gelince yeniden gönderilecek."));
+                    return Finished(InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode,
+                        "Fatura linkinin pazaryerine ulaşıp ulaşmadığı belirsiz; otomatik tekrar deneme takvimine alındı, zamanı gelince yeniden gönderilecek.");
                 case InvoiceDeliveryAutoRetryPolicy.UncertainResend.Exhausted:
-                    throw new JobProcessingException(JobExecutionResult.SuccessWithNote(InvoiceDeliveryAutoRetryPolicy.UncertainResendExhaustedCode,
-                        "Belirsiz fatura iletimi için otomatik denemeler bitti; pazaryeri panelini kontrol edip faturadan Tekrar Gönder ile gönderebilirsiniz."));
+                    return Finished(InvoiceDeliveryAutoRetryPolicy.UncertainResendExhaustedCode,
+                        "Belirsiz fatura iletimi için otomatik denemeler bitti; pazaryeri panelini kontrol edip faturadan Tekrar Gönder ile gönderebilirsiniz.");
             }
         }
         if (string.Equals(platformCode, "PTTAVM", StringComparison.OrdinalIgnoreCase))
