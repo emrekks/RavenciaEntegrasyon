@@ -10,7 +10,7 @@
      bell's count and the top of the bar's buttons were blurred): iOS 26 and later draw their own fading blur over the top of a Home Screen web app that
      runs under the status bar (index.html: black-translucent), about 105 pt down on a 62 pt status bar (1.7 x the top inset); no theme-color, colour or
      element of the page switches it off while the page runs under the status bar (WebKit bug 329103, github.com/rexdotsh/ios-pwa-top-blur). There
-     the content starts half the top inset lower, 30 px at most (on a 62 px inset the buttons start at 105 px), so the band lies over the bar's own
+     the content starts a fifth of the top inset lower, 12 px at most (owner, 7 Dec: 30 px sat too low; on a 62 px inset the buttons start at 74 px), so the band lies over the bar's own
      surface only. Safari tabs (top inset 0) and Android keep --m-safe-top. To undo, delete this line. */
   @media (display-mode: standalone) { @supports (-webkit-touch-callout: none) { :root { --m-bar-top: calc(var(--m-safe-top) + min(12px, calc(var(--m-safe-top) / 5))); } } }
 
