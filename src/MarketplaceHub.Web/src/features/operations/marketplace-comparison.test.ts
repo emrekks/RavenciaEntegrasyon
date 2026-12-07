@@ -26,6 +26,10 @@ describe('marketplace comparison', () => {
     expect(outcomeShortLabel('NOT_APPROVED', null)).toBe('Onaylanmamış')
     // A run that did not read every page cannot say what the marketplace lacks.
     expect(outcomeChips({ same: 7, different: 2, skipped: 0, unmatched: 1, missing: null, unreadable: 4, passiveOffer: 0, secondListing: 0, notApproved: 0 }).find(chip => chip.value === 'MISSING')?.count).toBeNull()
+    // An hourly check's read keeps no "same" rows (PRF-011): Aynı is counted but cannot be listed; every other chip stays on.
+    const hourly = outcomeChips({ same: 3900, different: 2, skipped: 0, unmatched: 1, missing: 0, unreadable: 4, passiveOffer: 0, secondListing: 0, notApproved: 0, sameRowsDropped: true })
+    expect(hourly.filter(chip => chip.disabled).map(chip => `${chip.value}:${chip.count}:${chip.title}`)).toEqual(['SAME:3900:Aynı: yalnız sayısı saklanır'])
+    expect(outcomeChips({ same: 7, different: 2, skipped: 0, unmatched: 1, missing: 0, unreadable: 4, passiveOffer: 0, secondListing: 0, notApproved: 0, sameRowsDropped: false }).some(chip => chip.disabled)).toBe(false)
     expect([countText(null), countText(1250)]).toEqual(['—', '1.250'])
     // The marketplace's own total (Trendyol: contents) is not shown beside the listings read.
     expect(progressText({ status: 'RUNNING', pagesRead: 3, listingsRead: 290, totalListings: 1013 })).toBe('3 sayfa · 290 ilan')
