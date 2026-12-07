@@ -289,6 +289,35 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.True(PriceInventoryOutboxPolicy.CarriesEveryField([full, other], none, [stockOnly with { PriceOmitted = false, PriceHeld = false }, other]));
     }
 
+    // Second review of 7 Dec 2026: a job that succeeded under the values' key stands for them until another job sent the same
+    // offer and code a field the new line carries after it went (any result but a refusal).
+    [Fact]
+    public void SucceededSendStillStands_UntilAnotherSendOfTheOfferAndCodeWentAfterIt()
+    {
+        var went = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var line = Line(quantity: 4);
+        PriceInventoryOutboxPolicy.OtherSendRow Row(string result = PriceStockSendResults.Applied, int minutes = 5, bool quantity = true, bool price = true, string barcode = Barcode, Guid? offer = null) =>
+            new(offer ?? line.OfferId, barcode, went.AddMinutes(minutes), quantity, price, result);
+        bool Stands(PriceInventoryPushLine sent, params PriceInventoryOutboxPolicy.OtherSendRow[] rows) => PriceInventoryOutboxPolicy.SucceededSendStillStands(went, rows, [sent]);
+
+        Assert.True(Stands(line));
+        // The send of 5 after it (a safety stock round trip): no longer stands, whatever came of that send but a refusal.
+        Assert.False(Stands(line, Row()));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Unknown)));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Submitted)));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Superseded)));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Failed)));
+        Assert.True(Stands(line, Row(PriceStockSendResults.Rejected)));
+        // Before it went, to another code (a barcode round trip) or another offer: it still stands.
+        Assert.True(Stands(line, Row(minutes: -5)));
+        Assert.True(Stands(line, Row(barcode: "8680000000009")));
+        Assert.True(Stands(line, Row(offer: Guid.NewGuid())));
+        // Only a field the new line carries counts: a price-only send after it says nothing of a stock-only line.
+        Assert.True(Stands(line with { PriceOmitted = true }, Row(quantity: false)));
+        Assert.False(Stands(line with { PriceOmitted = true }, Row(price: false)));
+        Assert.False(Stands(line with { QuantityOmitted = true }, Row(quantity: false)));
+    }
+
     // Review of YAZMA-B: a follow-up of the same values carrying every field keeps the price-refused job's key where it is while
     // it is queued, running or done, or after the marketplace refused those values; any other end, or a follow-up that left a
     // field out, does not.

@@ -66,6 +66,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         public List<string> Bodies { get; } = [];
         // The next push is refused with Trendyol's 15-minute repeat answer (the request was not taken).
         public bool RefuseNextAsRepeat { get; set; }
+        // The code the answer names a line by (the variant's Trendyol code).
+        public string AnswerBarcode { get; set; } = Barcode;
         public int RepeatRefusals { get; private set; }
         public GoldenMarketplace Port { get; } = new();
 
@@ -100,9 +102,9 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
                 var id = (string)args[0]!;
                 if (!released.Contains(id)) return AdapterResult<RemoteOperationStatus>.Success(new(id, "IN_PROGRESS", []));
                 if (RefusedForPrice.TryGetValue(id, out var reason))
-                    return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", [new(Barcode, false, null, "TRENDYOL_LINE_REJECTED", false, "FAILED", [reason])]));
+                    return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", [new(AnswerBarcode, false, null, "TRENDYOL_LINE_REJECTED", false, "FAILED", [reason])]));
                 // PTT AVM answers per product (the code its import linked), the others per barcode.
-                IReadOnlyList<RemoteOperationLine> lines = platform == "HEPSIBURADA" ? [] : [new(platform == "PTTAVM" ? "SP-MODEL" : Barcode, true, null, null, false)];
+                IReadOnlyList<RemoteOperationLine> lines = platform == "HEPSIBURADA" ? [] : [new(platform == "PTTAVM" ? "SP-MODEL" : AnswerBarcode, true, null, null, false)];
                 return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", lines));
             };
         }
@@ -1038,12 +1040,111 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(pushes + 1, marketplace.Operations.Count);
     }
 
+    // Second review of 7 Dec 2026, item 2 (every marketplace, before this package): 5 is confirmed. The owner keeps 1 as safety
+    // stock (4 is sent and succeeds under its values' key E), then 0 (5 is sent), then 1 again: the line of 4 has E's key, and
+    // E's old success answered for it, so the marketplace kept 5 while the panel said 4 (overselling). E no longer stands once
+    // the send of 5 went after it: 4 goes, once, by the catch-up scan and by the panel's send alike; nothing more afterwards.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", "catch-up")]
+    [InlineData("TRENDYOL", "panel")]
+    [InlineData("N11", "catch-up")]
+    [InlineData("N11", "panel")]
+    [InlineData("SHOPIFY", "catch-up")]
+    public async Task ASafetyStockRoundTrip_SendsTheStockAgain_Once(string platform, string path)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync(platform);
+        var marketplace = new Marketplace(platform);
+        await SendConfirmedAsync(seed, marketplace, "j0");
+        async Task<IntegrationJob?> SendAsync(string label)
+        {
+            var before = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Select(x => x.Id).ToHashSet();
+            if (path == "catch-up") await RunCatchUpAsync(seed, marketplace, label);
+            else await PanelSendAsync(seed);
+            var added = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Where(x => !before.Contains(x.Id)).ToList();
+            if (added.Count == 0) return null;
+            var job = Assert.Single(added);
+            Assert.True((await SendToEndAsync(seed, marketplace, job.Id, label)).Succeeded);
+            return job;
+        }
+
+        await SetSafetyStockAsync(seed, 1m);
+        var e = await SendAsync("four");
+        Assert.Equal(4m, Assert.Single(Lines(e!)).Quantity);
+        await SetSafetyStockAsync(seed, 0m);
+        Assert.Equal(5m, Assert.Single(Lines((await SendAsync("five"))!)).Quantity);
+        await SetSafetyStockAsync(seed, 1m);
+        var pushes = marketplace.Operations.Count;
+        var again = await SendAsync("four-again");
+        Assert.NotNull(again);
+        Assert.Equal((e!.JobDedupKey, 4m), (again!.JobDedupKey, Assert.Single(Lines(again)).Quantity));
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+        Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
+        Assert.Equal(PriceInventoryOutboxPolicy.RetiredDedupKey(e.JobDedupKey, e.Id), (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Single(x => x.Id == e.Id).JobDedupKey);
+
+        // No loop: the catch-up scan, hours later too, sends nothing more.
+        await RunCatchUpAsync(seed, marketplace, "catch-up-after");
+        seed.Run.Clock.Advance(TimeSpan.FromHours(2));
+        await RunCatchUpAsync(seed, marketplace, "catch-up-later");
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+    }
+
+    // Item 2, the barcode round trip: 4 is sent to code A (E); the variant's code becomes B and 4 is sent there; the code becomes
+    // A again. Nothing was sent to A since E, so A's listing still holds what E sent: E still stands and nothing goes to A.
+    [PostgreSqlFact]
+    public async Task Trendyol_ABarcodeRoundTrip_LeavesTheFirstCodesSendStanding()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        await SendConfirmedAsync(seed, marketplace, "j0");
+        await SetSafetyStockAsync(seed, 1m);
+        await RunCatchUpAsync(seed, marketplace, "four");
+        var e = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey.StartsWith("price-inventory:", StringComparison.Ordinal));
+        Assert.True((await SendToEndAsync(seed, marketplace, e.Id, "four")).Succeeded);
+        await SetBarcodeAsync(seed, marketplace, "869300000009");
+        var other = await CatchUpKeyAsync(seed);
+        await RunCatchUpAsync(seed, marketplace, "code-b");
+        Assert.True((await SendToEndAsync(seed, marketplace, Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey == other).Id, "code-b")).Succeeded);
+        await SetBarcodeAsync(seed, marketplace, Barcode);
+        Assert.Equal(e.JobDedupKey, await CatchUpKeyAsync(seed));
+        var pushes = marketplace.Operations.Count;
+        await RunCatchUpAsync(seed, marketplace, "code-a");
+        Assert.Equal(pushes, marketplace.Operations.Count);
+        Assert.Equal(e.JobDedupKey, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Single(x => x.Id == e.Id).JobDedupKey);
+    }
+
+    // The variant's Trendyol code changes, saved as a link edit is (the save resets the offer's send marks: a new address).
+    private async Task SetBarcodeAsync(Seed seed, Marketplace marketplace, string barcode)
+    {
+        await using var db = fixture.CreateContext();
+        var link = await db.MarketplaceVariantLinks.SingleAsync(x => x.VariantId == seed.VariantId);
+        link.ExternalBarcode = barcode;
+        link.ExternalId = barcode;
+        link.Version++;
+        await db.SaveChangesAsync();
+        marketplace.AnswerBarcode = barcode;
+    }
+
+    // The panel's settings as the run's (external writes on).
+    private static Microsoft.Extensions.Configuration.IConfiguration PanelConfiguration(Seed seed) =>
+        Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(new Microsoft.Extensions.Configuration.ConfigurationBuilder(), seed.Run.Settings).Build();
+
+    // "Platformlarda Güncelle" for the product, through the panel's own service.
+    private async Task PanelSendAsync(Seed seed)
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(seed.Run.Clock.GetUtcNow()));
+        var service = new InventoryService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), new FrozenClock(seed.Run.Clock.GetUtcNow()), PanelConfiguration(seed));
+        var result = await service.EnqueueProductPriceInventorySyncAsync(seed.Run.Tenant.Id, seed.ProductId, seed.Run.Connection.Id, $"k-{Guid.NewGuid():N}", "test", CancellationToken.None);
+        Assert.True(result.Succeeded, result.Error?.Code);
+    }
+
     // The owner's safety stock edit, through the panel's own service (it clears the stock mark and queues the variant's dispatch).
     private async Task SetSafetyStockAsync(Seed seed, decimal safetyStock)
     {
         await using var db = fixture.CreateContext(new FrozenClock(seed.Run.Clock.GetUtcNow()));
         var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == seed.OfferId);
-        var service = new InventoryService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), new FrozenClock(seed.Run.Clock.GetUtcNow()), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var service = new InventoryService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), new FrozenClock(seed.Run.Clock.GetUtcNow()), PanelConfiguration(seed));
         var result = await service.UpdateOfferAsync(seed.Run.Tenant.Id, Guid.NewGuid(), offer.Id, offer.Version,
             new UpdateChannelOfferCommand(offer.ListPrice, offer.SalePrice, offer.Currency, offer.VatRate, offer.VatInclusion, offer.RoundingMode, safetyStock, offer.Status, "güvenlik stoğu"), CancellationToken.None);
         Assert.True(result.Succeeded, result.Error?.Code);

@@ -856,6 +856,28 @@ public static class PriceInventoryOutboxPolicy
     public static bool HoldsDedupKey(JobStatus status) =>
         status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled or JobStatus.Succeeded;
 
+    // A send-log row of another job for an offer a new send carries: the code it went to, when it went, which fields it carried
+    // and what came of it.
+    public sealed record OtherSendRow(Guid OfferId, string Barcode, DateTimeOffset At, bool CarriedQuantity, bool CarriedPrice, string Result);
+
+    // Second review of 7 Dec 2026: a job that succeeded under the values' key stands for them only while the marketplace may
+    // still hold them. The key names the values, not what the marketplace was told in between: a safety stock edit and back
+    // (3, 4, 3 at one stock version) or any other round trip builds the first key again, and its old success kept it, so the
+    // marketplace kept the middle value (4 while the panel said 3: overselling). A line is built again only when its mark
+    // says its values are not on the marketplace, so the success no longer stands once another job sent the same offer and
+    // code a field the line carries after it went (any result but a refusal: the marketplace may hold that value). A send
+    // to another code (a barcode changed and back) leaves this code's listing as the success left it: it still stands.
+    // No loop: the new send succeeds under the key, and stands until yet another job sends the offer after it.
+    public static bool SucceededSendStillStands(DateTimeOffset wentAt, IEnumerable<OtherSendRow> otherRows, IReadOnlyList<PriceInventoryPushLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(otherRows);
+        ArgumentNullException.ThrowIfNull(lines);
+        var rows = otherRows.ToList();
+        return !lines.Any(line => rows.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal) && row.At > wentAt
+            && (row.CarriedQuantity && !line.QuantityOmitted || row.CarriedPrice && !line.PriceOmitted)
+            && !string.Equals(row.Result, PriceStockSendResults.Rejected, StringComparison.Ordinal)));
+    }
+
     public const string RetiredMarker = ":retired:";
 
     public static string RetiredDedupKey(string dedup, Guid jobId) => $"{dedup}{RetiredMarker}{jobId:N}";

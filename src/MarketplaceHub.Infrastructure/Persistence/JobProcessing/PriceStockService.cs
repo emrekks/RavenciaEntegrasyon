@@ -935,7 +935,10 @@ internal sealed partial class PriceStockService(
             var failedWithoutAField = !PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status)
                 && !CarriesEveryField(existing.PayloadJson, (await PriceRefusedOffersAsync(tenantId, [existing.Id], cancellationToken)).GetValueOrDefault(existing.Id, []), draft.Lines)
                 && (followUp is not null || !PriceInventoryOutboxPolicy.FollowUpStandsForTheValues(await FollowUpsOfTheValuesAsync(tenantId, dedup, draft.Lines, cancellationToken)));
-            if (!failedWithoutAField && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
+            // A job that succeeded with these values gives its key up once another job sent the offer since
+            // (PriceInventoryOutboxPolicy.SucceededSendStillStands: a safety stock round trip builds the same key again).
+            var overwritten = existing.Status == JobStatus.Succeeded && !await PriceInventorySucceededHolder.StillStandsAsync(db, existing, draft.Lines, cancellationToken);
+            if (!failedWithoutAField && !overwritten && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
             {
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
