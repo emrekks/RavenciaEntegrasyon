@@ -269,6 +269,7 @@ export type ApiProblem = {
 export type ApplyProductTransferCommand = {
   changes?: null | ProductTransferChange[]
   productChanges?: null | ProductTransferProductChange[]
+  confirmLargePriceChange?: boolean
 }
 
 export type AttentionNoticeItemView = {
@@ -3067,6 +3068,7 @@ export type PanelFactoryResetGroupView = {
   section: string
   requires: string[]
   count: number
+  ownerOnly: boolean
 }
 
 export type PanelFactoryResetJobView = {
@@ -3804,6 +3806,9 @@ export type ProductTransferImportPreview = {
   vatUpdates: number
   brandUpdates: number
   descriptionUpdates: number
+  priceGuardTripped: boolean
+  priceGuardChanges: number
+  priceGuardLargestShare: number
 }
 
 export type ProductTransferPanelPriceChange = {
@@ -8049,7 +8054,7 @@ export interface ApiOperations {
     body: never
     status: 200
     response: Blob
-    errorStatus: 400 | 401 | 429 | 500
+    errorStatus: 400 | 401 | 403 | 429 | 500
   }
   getProductsTransferSummary: {
     method: "GET"

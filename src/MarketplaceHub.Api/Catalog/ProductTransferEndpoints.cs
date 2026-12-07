@@ -8,7 +8,8 @@ namespace MarketplaceHub.Api.Catalog;
 
 // The products page's export and import: the summary is a read (every signed-in role), the export (cost prices) is for
 // the roles that work in the panel (SEC-009); the upload
-// preview and the apply are catalog work (the "products" rule). The preview writes nothing; only apply does.
+// preview and the apply are catalog work (the "products" rule). The preview writes nothing; only apply does, and an apply
+// that changes stock, store or panel prices or brands takes the owner or an administrator (SEC-003, ProductTransferPriceGuard).
 internal static class ProductTransferEndpoints
 {
     private const long MultipartOverhead = 128 * 1024;
@@ -83,6 +84,10 @@ internal static class ProductTransferEndpoints
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (RequireIdempotency(http) is { } missingKey) return missingKey;
+        // SEC-003: stock, store prices, panel prices and brands reach the marketplaces as Toplu Değer Ata's writes do, so
+        // an apply carrying any of them takes the same Elevated role; the rest of the file stays the catalogue roles' work.
+        if (ProductTransferPriceGuard.NeedsElevatedRole(command) && !RoleAuthorizationMiddleware.IsElevated(tenant.Role))
+            return ApiProblems.Of(http, ProductTransferPriceGuard.RoleRefusalCode, ProductTransferPriceGuard.RoleRefusalMessage, StatusCodes.Status403Forbidden);
         return Result(await service.ApplyAsync(tenant.TenantId, tenant.UserId, command, http.TraceIdentifier, http.RequestAborted));
     }
 

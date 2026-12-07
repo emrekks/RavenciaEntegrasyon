@@ -174,9 +174,56 @@ public sealed record ProductTransferImportPreview(
     int PanelPriceUpdates = 0,
     int VatUpdates = 0,
     int BrandUpdates = 0,
-    int DescriptionUpdates = 0);
+    int DescriptionUpdates = 0,
+    // SEC-003: the nightly check's price guard applied to the file (ProductTransferPriceGuard): how many store and panel
+    // prices change, the largest change as a share of the old price, and whether apply needs ConfirmLargePriceChange.
+    bool PriceGuardTripped = false,
+    int PriceGuardChanges = 0,
+    double PriceGuardLargestShare = 0);
 
-public sealed record ApplyProductTransferCommand(IReadOnlyList<ProductTransferChange>? Changes, IReadOnlyList<ProductTransferProductChange>? ProductChanges = null);
+// ConfirmLargePriceChange: the user saw the preview's price guard warning and confirms it (ProductTransferPriceGuard).
+public sealed record ApplyProductTransferCommand(IReadOnlyList<ProductTransferChange>? Changes, IReadOnlyList<ProductTransferProductChange>? ProductChanges = null, bool ConfirmLargePriceChange = false);
+
+// SEC-003 (audit 6 Dec 2026). The Excel apply writes, in one request, what reaches the marketplaces: stock (projected to
+// the stores with automatic sends on), store prices (sent at once where automatic sends are on), panel prices (sent for a
+// linked variant without a store price) and the brand of whole models. Toplu Değer Ata, Stoğu Yeniden Gönder and Panel
+// Fiyatı Doldur write the same kind of thing and need the owner or an administrator; so does an apply that carries any of
+// these. Cost, desi, title, description, barcode, model code and VAT stay the catalogue roles' work.
+// The price guard is the nightly check's (FullStockReconcilePolicy: more than 50 prices, or one by more than 30 %): a file
+// past it is applied only with ConfirmLargePriceChange, after the preview showed the warning. It never changes what a
+// confirmed apply writes or sends.
+public static class ProductTransferPriceGuard
+{
+    public static bool NeedsElevatedRole(ApplyProductTransferCommand command) =>
+        (command.Changes ?? []).Any(change => change.Stock is not null || (change.Prices ?? []).Count > 0 || change.PanelPrice is not null)
+        || (command.ProductChanges ?? []).Any(change => change.Brand is not null);
+
+    // Pairs: one per changed store offer or panel price, with the old and new sale and list prices. A price that had no
+    // value (or zero) before counts as a change beyond any share, as the nightly guard holds a first-ever price.
+    public static (int Changes, double LargestShare, bool Trips) Evaluate(IEnumerable<(decimal? OldSale, decimal NewSale, decimal? OldList, decimal NewList)> changed)
+    {
+        var count = 0;
+        var largest = 0d;
+        foreach (var (oldSale, newSale, oldList, newList) in changed)
+        {
+            count++;
+            largest = Math.Max(largest, Share(oldSale, newSale));
+            if (oldList != newList) largest = Math.Max(largest, Share(oldList, newList));
+        }
+        var trips = FullStockReconcilePolicy.PriceGuardTrips(count, largest, FullStockReconcilePolicy.DefaultScheduledPriceChangeLimit, FullStockReconcilePolicy.DefaultScheduledPriceChangeMaxShare);
+        // Capped at MaximumShownShare (a first price has no share) so the preview's JSON carries a number.
+        return (count, Math.Min(largest, MaximumShownShare), trips);
+    }
+
+    public const double MaximumShownShare = 10;
+
+    private static double Share(decimal? before, decimal after) =>
+        before is not { } old || old <= 0 ? double.PositiveInfinity : old == after ? 0 : (double)(Math.Abs(after - old) / old);
+
+    public const string RoleRefusalCode = "PRODUCT_TRANSFER_ELEVATED_REQUIRED";
+    public const string RoleRefusalMessage = "Stok, mağaza fiyatı, panel fiyatı ya da marka değiştiren bir dosyayı yalnız hesap sahibi ve yöneticiler uygulayabilir (Toplu Değer Ata gibi). Maliyet, desi, ürün adı, açıklama, barkod, model kodu ve KDV alanlarını seçerek yeniden yükleyebilirsiniz.";
+    public const string GuardCode = "PRODUCT_TRANSFER_PRICE_GUARD";
+}
 
 public sealed record ProductTransferApplyResult(
     int Variants,

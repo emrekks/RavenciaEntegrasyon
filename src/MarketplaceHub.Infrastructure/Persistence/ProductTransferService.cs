@@ -250,7 +250,13 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             ProductDraftPolicy.IsDraft(variant.ProductStatus),
             descriptions.GetValueOrDefault(variant.ProductId))).ToList();
         var preview = ProductTransferImportPlanner.Plan(safeName, file.Rows, candidates, fields, stores, file.AvailableFields, switchedOffBrandKeys);
-        return ServiceResult<ProductTransferImportPreview>.Ok(preview);
+        // SEC-003: the nightly check's price guard, measured on what the preview proposes; apply checks it again.
+        var candidateById = candidates.ToDictionary(candidate => candidate.VariantId);
+        var offerById = candidates.SelectMany(candidate => candidate.Offers ?? []).ToDictionary(offer => offer.OfferId);
+        var (guardChanges, largestShare, tripped) = ProductTransferPriceGuard.Evaluate(PriceGuardPairs(preview.Changes,
+            offerId => offerById.TryGetValue(offerId, out var offer) ? (offer.SalePrice, offer.ListPrice) : null,
+            variantId => candidateById.TryGetValue(variantId, out var candidate) ? (candidate.PanelSalePrice, candidate.PanelListPrice) : (null, null)));
+        return ServiceResult<ProductTransferImportPreview>.Ok(preview with { PriceGuardTripped = tripped, PriceGuardChanges = guardChanges, PriceGuardLargestShare = largestShare });
     }
 
     public async Task<ServiceResult<ProductTransferApplyResult>> ApplyAsync(Guid tenantId, Guid userId, ApplyProductTransferCommand command, string correlationId, CancellationToken cancellationToken)
@@ -372,6 +378,13 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             || priceChanges.Any(change => offerById[change.Price.OfferId] is var offer && !HoldsPrice(offer, change.Price) && offer.Version != change.Price.Version)
             || productChanges.Any(change => productById[change.ProductId] is var product && !HoldsProduct(product, shownCards[change.ProductId], change, currentBrandIds.GetValueOrDefault(change.ProductId)) && product.Version != change.Version))
             return Stale("Bazı varyantlar önizlemeden sonra değişti; dosyayı yeniden yükleyin.");
+        // SEC-003: past the nightly check's price guard the file is applied only when the user confirmed the preview's
+        // warning; measured on the stored prices, so a client that skips the preview is held the same way.
+        var guard = ProductTransferPriceGuard.Evaluate(PriceGuardPairs(changes,
+            offerId => offerById.TryGetValue(offerId, out var offer) ? (offer.SalePrice, offer.ListPrice) : null,
+            variantId => byId[variantId] is var variant ? (variant.DefaultSalePrice ?? productById.GetValueOrDefault(variant.ProductId)?.DefaultSalePrice, variant.DefaultListPrice ?? productById.GetValueOrDefault(variant.ProductId)?.DefaultListPrice) : (null, null)));
+        if (guard.Trips && !command.ConfirmLargePriceChange)
+            return ServiceResult<ProductTransferApplyResult>.Fail(ProductTransferPriceGuard.GuardCode, $"Dosya {guard.Changes:N0} fiyatı değiştiriyor{(guard.LargestShare >= ProductTransferPriceGuard.MaximumShownShare ? "; aralarında ilk kez verilen ya da çok büyük değişen fiyat var" : $"; en büyük değişim %{guard.LargestShare * 100:N0}")}. Bu, gece kontrolünün onay istediği sınırı (50 fiyat ya da tek fiyatta %30) aşıyor. Hiçbir değişiklik kaydedilmedi; önizlemedeki fiyatları kontrol edip büyük fiyat değişikliğini onaylayın.", 409);
         // A barcode is unique in the tenant: one another variant holds now (even one this upload also changes) is refused.
         var wantedKeys = barcodeKeys.Where(item => byId[item.VariantId].Barcode is var current && CatalogKeyNormalizer.Key(current) != item.Key).Select(item => item.Key).ToArray();
         foreach (var chunk in wantedKeys.Chunk(Chunk))
@@ -932,6 +945,24 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
         join product in EffectiveCatalog.Products(db) on new { variant.TenantId, Id = variant.ProductId } equals new { product.TenantId, product.Id }
         where product.Status != ProductStatus.Archived
         select variant;
+
+    // The store offers and panel prices a change list changes, with their old prices (ProductTransferPriceGuard); a price
+    // that already holds the new value is no change.
+    internal static IEnumerable<(decimal? OldSale, decimal NewSale, decimal? OldList, decimal NewList)> PriceGuardPairs(IEnumerable<ProductTransferChange> changes,
+        Func<Guid, (decimal Sale, decimal List)?> offerPrices, Func<Guid, (decimal? Sale, decimal? List)> panelPrices)
+    {
+        foreach (var change in changes)
+        {
+            foreach (var price in change.Prices ?? [])
+            {
+                var old = offerPrices(price.OfferId);
+                if (old is { } known && known.Sale == price.SalePrice && known.List == price.ListPrice) continue;
+                yield return (old?.Sale, price.SalePrice, old?.List, price.ListPrice);
+            }
+            if (change.PanelPrice is { } panel && panelPrices(change.VariantId) is var (sale, list) && (sale != panel.SalePrice || list != panel.ListPrice))
+                yield return (sale, panel.SalePrice, list, panel.ListPrice);
+        }
+    }
 
     private static ServiceResult<ProductTransferApplyResult> Invalid(string code, string message) => ServiceResult<ProductTransferApplyResult>.Fail(code, message, 400);
     private static ServiceResult<ProductTransferApplyResult> Stale(string message) => ServiceResult<ProductTransferApplyResult>.Fail("PRODUCT_TRANSFER_STALE", message, 409);

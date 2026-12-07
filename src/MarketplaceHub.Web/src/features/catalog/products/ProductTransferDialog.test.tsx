@@ -24,6 +24,11 @@ vi.mock('../../../shared/api', async importOriginal => {
       rows: [{ rowNumber: 2, sku: 'ABC-01', barcode: '869', variantId: 'v1', productTitle: 'Gömlek', variantLabel: 'Beden: M', oldCost: null, newCost: null, costChange: null, oldDesi: 1, newDesi: null, desiChange: null, oldStock: 3, newStock: 8, stockChange: 'SET', prices: [{ connectionId: 'c1', storeName: 'Trendyol', oldSalePrice: 400, newSalePrice: 450, oldListPrice: 500, newListPrice: 500 }], outcome: 'UPDATE', message: null }],
       changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, stock: { expectedOnHand: 3, onHand: 8 }, prices: [{ offerId: 'o1', version: 5, salePrice: 450, listPrice: 500 }] }]
     }
+    if (path === '/products/transfer/import' && (init?.body as FormData).get('fields') === 'PRICES') return {
+      ...base, fields: ['PRICES'], updates: 1, costUpdates: 0, costClears: 0, desiUpdates: 0, desiClears: 0, stockUpdates: 0, priceUpdates: 1, priceGuardTripped: true, priceGuardChanges: 1, priceGuardLargestShare: 0.5,
+      rows: [{ rowNumber: 2, sku: 'ABC-01', barcode: '869', variantId: 'v1', productTitle: 'Gömlek', variantLabel: 'Beden: M', oldCost: null, newCost: null, costChange: null, oldDesi: 1, newDesi: null, desiChange: null, oldStock: null, newStock: null, stockChange: null, prices: [{ connectionId: 'c1', storeName: 'Trendyol', oldSalePrice: 400, newSalePrice: 600, oldListPrice: 500, newListPrice: 600 }], outcome: 'UPDATE', message: null }],
+      changes: [{ variantId: 'v1', version: 2, setCost: false, cost: null, setDesi: false, desi: null, prices: [{ offerId: 'o1', version: 5, salePrice: 600, listPrice: 600 }] }]
+    }
     if (path === '/products/transfer/import') return {
       ...base, fields: ['COST', 'DESI'], updates: 2, costUpdates: 1, costClears: 1, desiUpdates: 1, desiClears: 0, stockUpdates: 0, priceUpdates: 0,
       rows: [
@@ -117,7 +122,7 @@ describe('ProductTransferDialog', () => {
 
     await renderDialog(vi.fn(), 'ACCOUNTING')
     expect(exportLink().getAttribute('href')).toBe('/api/v1/products/transfer/export.xlsx')
-    expect(document.body.querySelector('.pci-note[role="note"]')).toBeNull()
+    expect(Array.from(document.body.querySelectorAll('.pci-note[role="note"]')).some(note => note.textContent?.includes('maliyet fiyatları'))).toBe(false)
   })
 
   it('puts Vazgeç on the right of the footer and groups the fields with a select-all each', async () => {
@@ -220,5 +225,37 @@ describe('ProductTransferDialog', () => {
     const applied = apiState.calls.find(call => call.path === '/products/transfer/apply')!
     expect(JSON.parse(applied.body as string).changes[0]).toMatchObject({ setCost: false, setDesi: false, stock: { expectedOnHand: 3, onHand: 8 } })
     expect(document.body.textContent).toContain('1 stok güncellendi, 1 mağaza fiyatı güncellendi')
+  })
+
+  // SEC-003: stock, store and panel prices and brands are the owner's and administrators' to import.
+  it('locks the marketplace-facing fields for the operations role, with the reason', async () => {
+    await renderDialog(vi.fn(), 'OPERATIONS')
+    const check = (label: string) => Array.from(document.body.querySelectorAll<HTMLLabelElement>('.pci-check')).find(item => item.textContent === label)!.querySelector('input')!
+    for (const label of ['Stok', 'Mağaza Fiyatları', 'Panel Fiyatı', 'Marka']) expect(check(label).disabled).toBe(true)
+    for (const label of ['Maliyet', 'Desi', 'Ürün Adı', 'KDV Oranı']) expect(check(label).disabled).toBe(false)
+    expect(document.body.textContent).toContain('yalnız hesap sahibi ve yöneticiler aktarabilir')
+    // A group's select-all leaves the locked fields out.
+    await act(async () => { document.body.querySelector<HTMLInputElement>('input[aria-label="Fiyat ve Vergi: tümünü seç"]')!.click() })
+    expect(check('Panel Fiyatı').checked).toBe(false)
+    expect(check('KDV Oranı').checked).toBe(true)
+  })
+
+  it('saves a preview past the price guard only after its box is ticked, and says so to the server', async () => {
+    await renderDialog(vi.fn(), 'OWNER')
+    await chooseFile('urunler.xlsx')
+    const check = (label: string) => Array.from(document.body.querySelectorAll<HTMLLabelElement>('.pci-check')).find(item => item.textContent === label)!.querySelector('input')!
+    for (const label of ['Maliyet', 'Desi', 'Mağaza Fiyatları']) {
+      await act(async () => { check(label).click() })
+      await settle()
+    }
+    expect(document.body.textContent).toContain('Fiyat değişikliği beklenenden fazla.')
+    expect(document.body.textContent).toContain('en büyük değişim %50')
+    expect(button('Değişiklikleri Kaydet (1)')!.disabled).toBe(true)
+    await act(async () => { check('Büyük Fiyat Değişikliğini Onaylıyorum').click() })
+    expect(button('Değişiklikleri Kaydet (1)')!.disabled).toBe(false)
+    await act(async () => { button('Değişiklikleri Kaydet (1)')!.click() })
+    await settle()
+    const applied = apiState.calls.find(call => call.path === '/products/transfer/apply')!
+    expect(JSON.parse(applied.body as string)).toMatchObject({ confirmLargePriceChange: true, changes: [{ prices: [{ salePrice: 600 }] }] })
   })
 })

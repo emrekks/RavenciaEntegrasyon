@@ -29008,6 +29008,10 @@
             "items": {
               "$ref": "#/components/schemas/ProductTransferProductChange"
             }
+          },
+          "confirmLargePriceChange": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -42124,7 +42128,8 @@
           "description",
           "section",
           "requires",
-          "count"
+          "count",
+          "ownerOnly"
         ],
         "type": "object",
         "properties": {
@@ -42149,6 +42154,10 @@
           "count": {
             "type": "integer",
             "format": "int64"
+          },
+          "ownerOnly": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -45484,7 +45493,10 @@
           "panelPriceUpdates",
           "vatUpdates",
           "brandUpdates",
-          "descriptionUpdates"
+          "descriptionUpdates",
+          "priceGuardTripped",
+          "priceGuardChanges",
+          "priceGuardLargestShare"
         ],
         "type": "object",
         "properties": {
@@ -45623,6 +45635,20 @@
           "descriptionUpdates": {
             "type": "integer",
             "format": "int32",
+            "default": 0
+          },
+          "priceGuardTripped": {
+            "type": "boolean",
+            "default": false
+          },
+          "priceGuardChanges": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          },
+          "priceGuardLargestShare": {
+            "type": "number",
+            "format": "double",
             "default": 0
           }
         }
