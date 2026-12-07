@@ -131,6 +131,23 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         }
     }
 
+    // 7 Dec 2026: the title search ignores case the Turkish way (TurkishSearchText) on both paths: the four i letters are
+    // one letter and every Turkish capital finds its small letter; a different letter is not the same.
+    [PostgreSqlFact]
+    public async Task ATitleSearch_IgnoresCaseTheTurkishWay()
+    {
+        await using var db = fixture.CreateContext();
+        var seed = await SeedAsync(db);
+        await db.Products.Where(x => x.TenantId == seed.TenantId && x.Title == "Kodsuz Gömlek").ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Title, "IŞIKLI ÇİÇEK GÖMLEK"));
+        var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
+        foreach (var sqlPaging in new[] { true, false })
+            foreach (var (search, expected) in new[] { ("ışıklı çiçek", 1), ("işikli", 1), ("IŞIKLI ÇİÇEK", 1), ("çiçek gömlek", 1), ("Işıklı Çiçek Gömlek", 1), ("ıŞıKlI", 1), ("cicek", 0) })
+            {
+                var found = await Service(db, codec).ListProductsAsync(seed.TenantId, 50, null, null, search, null, null, null, sqlPaging, CancellationToken.None);
+                Assert.True(found.TotalCount == expected, $"sqlPaging {sqlPaging}, search {search}: {found.TotalCount}");
+            }
+    }
+
     // KATALOG-10 (round 7): the stock filters, the platform-state filters, the price and stock sorts and the summary read in
     // the database give the in-memory list's rows, order, counts and cursors on every page.
     [PostgreSqlFact]

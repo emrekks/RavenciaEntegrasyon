@@ -91,7 +91,7 @@ public sealed class JobReadRecordsService(AppDbContext db) : IJobReadRecordsServ
         {
             if (query.OnlyProblems && record.Outcome is not (JobReadOutcomes.Failed or JobReadOutcomes.Skipped)) continue;
             if (!string.IsNullOrEmpty(term)
-                && !record.Reference.Contains(term, StringComparison.OrdinalIgnoreCase)
+                && !TurkishSearchText.Contains(record.Reference, term)
                 && !(Barcodes(record.Secondary).First?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
                 && !(record.Barcodes?.Any(barcode => barcode.Contains(term, StringComparison.OrdinalIgnoreCase)) ?? false))
                 continue;

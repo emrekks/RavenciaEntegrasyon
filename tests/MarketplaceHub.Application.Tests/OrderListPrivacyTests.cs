@@ -27,7 +27,7 @@ public sealed class OrderListPrivacyTests
     [InlineData("Kadıköy")]
     public void Customer_snapshot_search_matches_names_and_places(string term)
     {
-        Assert.Matches(MarketplaceSalesService.CustomerSnapshotSearchPattern(term), Snapshot);
+        Assert.Matches(MarketplaceSalesService.CustomerSnapshotSearchPattern(term)!, Snapshot);
     }
 
     [Theory]
@@ -37,17 +37,18 @@ public sealed class OrderListPrivacyTests
     [InlineData("buyer")]
     public void Customer_snapshot_search_never_matches_an_email_address(string term)
     {
-        Assert.DoesNotMatch(MarketplaceSalesService.CustomerSnapshotSearchPattern(term), Snapshot);
+        Assert.DoesNotMatch(MarketplaceSalesService.CustomerSnapshotSearchPattern(term)!, Snapshot);
     }
 
     [Fact]
     public void Customer_snapshot_search_treats_the_term_literally()
     {
-        var pattern = MarketplaceSalesService.CustomerSnapshotSearchPattern("A.e (x)");
+        var pattern = MarketplaceSalesService.CustomerSnapshotSearchPattern("A.e (x)")!;
 
         Assert.DoesNotMatch(pattern, """{"customerFirstName":"Axe (x)"}""");
         Assert.Matches(pattern, """{"customerFirstName":"A.e (x)"}""");
-        Assert.Matches(MarketplaceSalesService.CustomerSnapshotSearchPattern("a\\b"), "{\"name\":\"a\\b\"}");
+        // A backslash in a JSON value is written as two (the snapshot is JSON text).
+        Assert.Matches(MarketplaceSalesService.CustomerSnapshotSearchPattern("a\\b")!, System.Text.Json.JsonSerializer.Serialize(new { name = "a\\b" }));
     }
 
     [Fact]

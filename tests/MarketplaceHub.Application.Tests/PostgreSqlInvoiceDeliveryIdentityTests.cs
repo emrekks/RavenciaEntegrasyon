@@ -175,6 +175,72 @@ public sealed class PostgreSqlInvoiceDeliveryIdentityTests(PostgreSqlTenantIsola
         }
     }
 
+    // COD-006 (audit 6 Dec 2026): an uncertain n11 delivery that is not due yet, or whose resends are used up, ends its job
+    // as a success with its note, sends nothing and writes nothing; the note is now returned instead of thrown, and the job
+    // still ends at that package: the invoice's next package (one that would be sent) is not reached.
+    [PostgreSqlFact]
+    public async Task AnUncertainDeliveryNotDueOrUsedUpEndsTheJobWithItsNoteAndSendsNothing()
+    {
+        foreach (var (name, attempts, code) in new[]
+                 {
+                     ("wait", 0, InvoiceDeliveryAutoRetryPolicy.UncertainResendScheduledCode),
+                     ("used-up", InvoiceDeliveryAutoRetryPolicy.MaxAttempts, InvoiceDeliveryAutoRetryPolicy.UncertainResendExhaustedCode)
+                 })
+        {
+            var seed = NewSeed($"identity-uncertain-{name}");
+            seed.Marketplace.PlatformCode = "N11";
+            seed.Invoice.IssuedAt = DateTimeOffset.UtcNow.AddHours(-2);
+            seed.Invoice.DeliveryRetryAttempts = attempts;
+            var uncertain = NewDeliveryState(seed, "UNKNOWN", "hash");
+            uncertain.UpdatedAt = DateTimeOffset.UtcNow;
+            // A later package of the same invoice (packages are delivered in id order) whose delivery would be retried (sent)
+            // if the job went on.
+            var next = new ShipmentPackage
+            {
+                Id = Guid.CreateVersion7(DateTimeOffset.UtcNow.AddMinutes(1)),
+                TenantId = seed.Tenant.Id,
+                ConnectionId = seed.Marketplace.Id,
+                OrderId = seed.Order.Id,
+                ExternalPackageId = $"{seed.Package.ExternalPackageId}-2",
+                GrossAmount = 120m,
+                NetAmount = 120m,
+                CargoProviderExternalId = "YKMP",
+                Status = ShipmentPackageStatus.Delivered,
+                RawStatus = "Delivered",
+                StatusOccurredAt = fixture.Now.AddDays(-1),
+                MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.NotInvoiced,
+                CreatedAt = fixture.Now,
+                UpdatedAt = fixture.Now,
+                Version = 1
+            };
+            var retryable = NewDeliveryState(seed, "RETRYABLE_FAILURE", "hash");
+            retryable.PackageId = next.Id;
+            retryable.ExternalIdempotencyKey = $"delivery:{seed.Invoice.Id:N}:{next.Id:N}";
+            await SeedAsync(seed, db => { db.ShipmentPackages.Add(next); db.MarketplaceDeliveryStates.AddRange(uncertain, retryable); });
+            try
+            {
+                var marketplace = new ScriptedMarketplace();
+                await using (var db = fixture.CreateContext())
+                {
+                    var result = await NewProcessor(db, marketplace).ProcessAsync(seed.Tenant.Id, seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery,
+                        JsonSerializer.Serialize(new { invoiceId = seed.Invoice.Id }), $"identity-uncertain-{name}", CancellationToken.None);
+                    Assert.Equal((JobCompletionKind.Succeeded, code), (result.Kind, result.ErrorCode));
+                }
+
+                Assert.Empty(marketplace.Deliveries);
+                await using var verification = fixture.CreateContext();
+                var invoice = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+                Assert.Equal((InvoiceStatus.MarketplacePending, attempts, 1L), (invoice.Status, invoice.DeliveryRetryAttempts, invoice.Version));
+                Assert.Equal(["RETRYABLE_FAILURE", "UNKNOWN"], (await verification.MarketplaceDeliveryStates.AsNoTracking()
+                    .Where(item => item.InvoiceId == seed.Invoice.Id).Select(item => item.Status).ToListAsync()).Order(StringComparer.Ordinal));
+            }
+            finally
+            {
+                await DeleteTenantAsync(seed.Tenant.Id);
+            }
+        }
+    }
+
     // A state written before the identity key holds the hash of its payload: the same payload is still the same delivery.
     [PostgreSqlFact]
     public async Task AStateKeyedByTheSamePayloadIsTakenOverByTheIdentity()

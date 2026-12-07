@@ -147,7 +147,7 @@ public sealed class ProductActivityService(AppDbContext db) : IProductActivitySe
     // pattern. The variants a search names are never read into a list here (a broad search used to be cut at 1 000
     // variants, silently leaving rows out): the statement finds them itself, once, in the search_variants CTE, and each
     // branch keeps the rows whose variant (or, for a card-wide change, product) is in it.
-    private sealed record Filter(DateTimeOffset? From, DateTimeOffset? To, Guid[]? ConnectionIds, string? SearchPattern)
+    private sealed record Filter(DateTimeOffset? From, DateTimeOffset? To, Guid[]? ConnectionIds, string? SearchPattern, string? FoldedSearchPattern)
     {
         // Every variant whose stock code, barcode or model code holds the term, and every variant of a card whose title
         // holds it; materialised once per statement.
@@ -157,9 +157,12 @@ public sealed class ProductActivityService(AppDbContext db) : IProductActivitySe
                 JOIN catalog.products sp ON sp."TenantId" = sv."TenantId" AND sp."Id" = sv."ProductId"
                 WHERE sv."TenantId" = @tenant
                     AND (sv."Sku" ILIKE @search ESCAPE '{LikeEscape}' OR sv."Barcode" ILIKE @search ESCAPE '{LikeEscape}'
-                        OR sv."ModelCode" ILIKE @search ESCAPE '{LikeEscape}' OR sp."Title" ILIKE @search ESCAPE '{LikeEscape}'))
+                        OR sv."ModelCode" ILIKE @search ESCAPE '{LikeEscape}' OR {FoldedTitle} ILIKE @search_folded ESCAPE '{LikeEscape}'))
 
             """;
+
+        // The card title folded the Turkish way (TurkishSearchText), matched with the folded term.
+        private static readonly string FoldedTitle = TurkishSearchText.FoldedSql("sp.\"Title\"");
 
         // Set after the lookups: the movement types the list is narrowed to (null: all) and whether first prices show.
         public string[]? Movements { get; init; }
@@ -173,6 +176,7 @@ public sealed class ProductActivityService(AppDbContext db) : IProductActivitySe
             if (To is { } to) list.Add(new("to_at", NpgsqlDbType.TimestampTz) { Value = to });
             if (ConnectionIds is not null) list.Add(new("connections", NpgsqlDbType.Array | NpgsqlDbType.Uuid) { Value = ConnectionIds });
             if (SearchPattern is not null) list.Add(new("search", NpgsqlDbType.Text) { Value = SearchPattern });
+            if (FoldedSearchPattern is not null) list.Add(new("search_folded", NpgsqlDbType.Text) { Value = FoldedSearchPattern });
             return list;
         }
     }
@@ -197,11 +201,13 @@ public sealed class ProductActivityService(AppDbContext db) : IProductActivitySe
             connectionIds = [connectionId];
         }
         string? pattern = null;
+        string? folded = null;
         var term = request.Search?.Trim();
         if (!string.IsNullOrEmpty(term))
         {
             if (term.Length > ProductActivityQuery.MaximumSearchLength) term = term[..ProductActivityQuery.MaximumSearchLength];
             pattern = $"%{CatalogService.EscapeLike(term)}%";
+            folded = TurkishSearchText.LikePattern(term);
             // A search that names no variant lists nothing: one row is enough to know, the list itself finds them all.
             var matches = await (from variant in db.ProductVariants.AsNoTracking()
                                  join product in EffectiveCatalog.Products(db) on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }
@@ -209,12 +215,12 @@ public sealed class ProductActivityService(AppDbContext db) : IProductActivitySe
                                      && (EF.Functions.ILike(variant.Sku, pattern, LikeEscape)
                                          || (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, LikeEscape))
                                          || (variant.ModelCode != null && EF.Functions.ILike(variant.ModelCode, pattern, LikeEscape))
-                                         || EF.Functions.ILike(product.Title, pattern, LikeEscape))
+                                         || EF.Functions.ILike(TurkishSearchText.Folded(product.Title)!, folded, LikeEscape))
                                  select variant.Id)
                 .AnyAsync(cancellationToken);
             if (!matches) return null;
         }
-        return new(request.From?.ToUniversalTime(), request.To?.ToUniversalTime(), connectionIds, pattern);
+        return new(request.From?.ToUniversalTime(), request.To?.ToUniversalTime(), connectionIds, pattern, folded);
     }
 
     private static IEnumerable<Branch> Branches(IReadOnlyCollection<string> kinds, Filter filter, bool withCursor)
