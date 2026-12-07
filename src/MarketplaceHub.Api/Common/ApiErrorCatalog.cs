@@ -115,6 +115,7 @@ public static class ApiErrorCatalog
         new("ORDER_REFRESH_FAILED", 502, "Sipariş pazaryerinden yenilenemedi."),
         new("OWNER_PROTECTED", 403, "Sahip hesabını yalnız bir sahip değiştirebilir."),
         new("OWNER_ROLE_RESERVED", 403, "Sahip rolünü yalnız bir sahip verebilir."),
+        new("OWNER_REQUIRED", 403, "Loglar'ı ve Paneli Tamamen Sıfırla'yı yalnız hesap sahibi başlatabilir; Loglar dışındaki veri türlerini seçerek sıfırlayabilirsiniz."),
         new("PAGE_INVALID", 400, "page 0 ile 100000 arasında olmalıdır."),
         new("PASSWORD_CHANGE_FAILED", 400, "Parola değiştirilemedi; yeni parola büyük ve küçük harf, rakam ve simge içermelidir."),
         new("PASSWORD_POLICY_FAILED", 400, "Yeni parola 15-64 karakter olmalı; yaygın bir parola, tekrar eden ya da ardışık karakterler, adınız veya e-postanız ve mevcut parolanız olmamalıdır."),
