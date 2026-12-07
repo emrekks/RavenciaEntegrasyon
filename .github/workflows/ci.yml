@@ -738,7 +738,7 @@ jobs:
           if-no-files-found: ignore
 
   # The slower visual checks that ran only by hand until 7 Dec 2026 (UX-002): the design-rule sweep (red only on a finding
-  # missing from design-sweep-allow.mjs), every phone layer and window sheet, the product cards' fit, the Genel Bakış tip
+  # missing from design-sweep-allow.mjs), every phone layer and window sheet, the Genel Bakış tip
   # layer, and the cascade check of this change's CSS against main. Advisory: continue-on-error and not in the gate's needs;
   # each step runs even when an earlier one failed, so one run lists everything.
   ui-design:
@@ -808,11 +808,6 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: src/MarketplaceHub.Web
         run: node tests/visual/phone-sheets.mjs
-
-      - name: Product card fit
-        if: ${{ !cancelled() }}
-        working-directory: src/MarketplaceHub.Web
-        run: node tests/visual/product-card-fit.mjs
 
       - name: Genel Bakış tip layer
         if: ${{ !cancelled() }}

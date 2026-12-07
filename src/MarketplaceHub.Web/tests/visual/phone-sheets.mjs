@@ -372,7 +372,9 @@ async function newPage(width, height) {
   await page.clock.setFixedTime(frozenNow)
   await installApiMock(page, { unhandled: new Set() })
   await page.addInitScript(() => { try { localStorage.setItem('ravencia.visualTheme', 'dark') } catch { /* no storage */ } })
-  page.on('dialog', dialog => dialog.dismiss())
+  // A "leave with unsaved changes?" question (beforeunload) is accepted so the next route opens (dismissing it cancelled the
+  // navigation: settings-designer@402, settings-alerts@402); any other browser dialog is dismissed as before.
+  page.on('dialog', dialog => dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss())
   // iPhone 16 Pro in a Home Screen app: the safe areas are 59 px on top and 34 px at the bottom (Chromium emulates them over CDP).
   if (phone) { const client = await context.newCDPSession(page); await client.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 59, bottom: 34, left: 0, right: 0 } }).catch(() => undefined); await client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'no-preference' }, { name: 'prefers-reduced-motion', value: 'no-preference' }] }).catch(() => undefined) }
   return { context, page, phone }

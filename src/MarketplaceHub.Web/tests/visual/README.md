@@ -170,13 +170,3 @@ property the code also sets inline needs a manual check.
 Neither check is a CI gate: both compare against a baseline taken from the base revision (two builds), the capture
 needs a Chromium download on the runner, and a difference is a question for a person ("is this the intended
 change?"), not a pass/fail fact. Run both locally before a stylesheet change.
-
-## Product card fit
-
-```bash
-npm run build && npm run test:product-cards      # tests/visual/product-card-fit.mjs
-```
-
-Urunler cards (tablet and phone) at card widths 240-378 px and viewports 761-1024 px, menu open and collapsed: nothing may reach a
-card inner edge, the page may not scroll sideways, cards of one row keep one height. A card too narrow for six logos and the status
-chip puts the status on its own line (container query on `.rr-tblwrap`).

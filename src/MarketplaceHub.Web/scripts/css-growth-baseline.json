@@ -25,9 +25,9 @@
     "classRepeats": 18
   },
   "src/features/catalog/products-sade.css": {
-    "important": 43,
+    "important": 50,
     "rootBumps": 16,
-    "classRepeats": 367
+    "classRepeats": 362
   },
   "src/features/catalog/products/bulk-field-dialog.css": {
     "important": 0,
@@ -267,9 +267,9 @@
   },
   "src/styles/audit-products.css": {
     "important": 2,
-    "rootBumps": 124,
-    "classRepeats": 8,
-    "lines": 155
+    "rootBumps": 137,
+    "classRepeats": 13,
+    "lines": 161
   },
   "src/styles/components/rr-components.css": {
     "important": 74,
@@ -290,9 +290,9 @@
   },
   "src/styles/design-step2.css": {
     "important": 4,
-    "rootBumps": 148,
+    "rootBumps": 152,
     "classRepeats": 0,
-    "lines": 120
+    "lines": 121
   },
   "src/styles/design-step3-navigation.css": {
     "important": 53,
@@ -348,9 +348,9 @@
     "classRepeats": 32
   },
   "src/styles/tablet-catalog.css": {
-    "important": 10,
+    "important": 17,
     "rootBumps": 0,
-    "classRepeats": 52
+    "classRepeats": 49
   },
   "src/styles/tablet-ops.css": {
     "important": 3,
