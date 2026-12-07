@@ -128,8 +128,32 @@ public static class PersonalDataVisibility
     public static PageResult<ReturnListView> ForRole(PageResult<ReturnListView> page, string? role) =>
         CanSee(role) ? page : page with { Items = page.Items.Select(item => item with { CustomerName = MaskName(item.CustomerName) }).ToList() };
 
+    // A return line's MarketplaceNote is Trendyol's free-text claim item "note" (TrendyolJsonMapper.Returns; its author is
+    // not documented): it may name the buyer, so READONLY gets "***" where one was written.
     public static ServiceResult<ReturnDetailView> ForRole(ServiceResult<ReturnDetailView> result, string? role) =>
-        CanSee(role) || result.Value is null ? result : result with { Value = result.Value with { CustomerName = MaskName(result.Value.CustomerName) } };
+        CanSee(role) || result.Value is null ? result : result with
+        {
+            Value = result.Value with
+            {
+                CustomerName = MaskName(result.Value.CustomerName),
+                Lines = result.Value.Lines?.Select(line => line with { MarketplaceNote = MaskText(line.MarketplaceNote) }).ToList()
+            }
+        };
+
+    // Who wrote a question message: the marketplaces send a role ("Customer", "Merchant"; Hepsiburada "from" is
+    // Müşteri/Satıcı), which stays; anything else might be a person's name and is cut to initials. The message texts stay:
+    // they are the question itself, as QuestionText, which READONLY reads.
+    private static readonly string[] AuthorRoles = ["customer", "müşteri", "musteri", "merchant", "seller", "satıcı", "satici", "supplier", "admin", "system", "trendyol", "hepsiburada", "n11", "pazarama", "pttavm"];
+
+    internal static string MaskAuthor(string author) =>
+        AuthorRoles.Any(word => author.Contains(word, StringComparison.OrdinalIgnoreCase)) ? author : MaskName(author);
+
+    public static MarketplaceQuestionView? ForRole(MarketplaceQuestionView? question, string? role) =>
+        CanSee(role) || question is null ? question : question with
+        {
+            CustomerName = MaskOptionalName(question.CustomerName),
+            Conversations = question.Conversations.Select(message => message with { Author = MaskAuthor(message.Author) }).ToList()
+        };
 
     public static InvoiceWorkspacePageView ForRole(InvoiceWorkspacePageView page, string? role) =>
         CanSee(role)
@@ -143,9 +167,6 @@ public static class PersonalDataVisibility
                     InvoiceAddressJson = MaskOptionalAddressJson(item.InvoiceAddressJson)
                 }).ToList()
             };
-
-    public static MarketplaceQuestionView? ForRole(MarketplaceQuestionView? question, string? role) =>
-        CanSee(role) || question is null ? question : question with { CustomerName = MaskOptionalName(question.CustomerName) };
 
     public static IReadOnlyList<MarketplaceQuestionView>? ForRole(IReadOnlyList<MarketplaceQuestionView>? questions, string? role) =>
         CanSee(role) || questions is null ? questions : questions.Select(question => ForRole(question, role)!).ToList();

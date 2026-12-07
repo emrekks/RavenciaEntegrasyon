@@ -56,7 +56,8 @@ internal sealed partial class ReturnQueryService
     // (Order.CustomerSearchName, OrderCustomerSearchNames) and the barcode a line without one shows from its own variant
     // (ResolveReturnVariant takes the line's VariantId first when that variant exists). True means MatchesReturnSearch
     // matches on the whole card.
-    internal Expression<Func<ReturnClaim, bool>> ReturnSearchOnKeptFields(Guid tenantId, ReturnSearchTerm term)
+    // personal false (READONLY, SEC-009): the kept customer name is not matched.
+    internal Expression<Func<ReturnClaim, bool>> ReturnSearchOnKeptFields(Guid tenantId, ReturnSearchTerm term, bool personal = true)
     {
         var pattern = term.Pattern;
         var nameMatches = db.ReturnClaims.Where(other => other.TenantId == tenantId
@@ -65,16 +66,19 @@ internal sealed partial class ReturnQueryService
                 && orderLine.Barcode == null && orderLine.VariantId != null
                 && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == orderLine.VariantId && variant.Barcode != null && Regex.IsMatch(variant.Barcode, pattern))))
             .Select(line => line.ClaimId);
+        if (!personal) return claim => lentMatches.Contains(claim.Id);
         return claim => nameMatches.Contains(claim.Id) || lentMatches.Contains(claim.Id);
     }
 
     // The claims the database cannot decide: an order whose customer name is not kept yet, or (only when some variant of
     // the tenant has a barcode the term matches) a line without a barcode whose variant the catalog finds by other keys
     // (SKU, normalized keys, marketplace links), which only the view resolves.
-    internal Expression<Func<ReturnClaim, bool>> ReturnSearchUndecided(Guid tenantId, bool lentBarcodeMayMatch)
+    // personal false (READONLY, SEC-009): a name not kept yet decides nothing, since the name is not searched.
+    internal Expression<Func<ReturnClaim, bool>> ReturnSearchUndecided(Guid tenantId, bool lentBarcodeMayMatch, bool personal = true)
     {
         var unnamed = db.ReturnClaims.Where(other => other.TenantId == tenantId
             && db.Orders.Any(order => order.TenantId == tenantId && order.Id == other.OrderId && order.CustomerSearchName == null)).Select(other => other.Id);
+        if (!personal) unnamed = unnamed.Where(_ => false);
         if (!lentBarcodeMayMatch) return claim => unnamed.Contains(claim.Id);
         var unresolved = db.ReturnLines.Where(line => line.TenantId == tenantId && db.OrderLines.Any(orderLine => orderLine.TenantId == tenantId && orderLine.Id == line.OrderLineId
                 && orderLine.Barcode == null && !(orderLine.VariantId != null && db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.Id == orderLine.VariantId))))
@@ -101,7 +105,7 @@ internal sealed partial class ReturnQueryService
     // The split claims' cards decided from their rows, as MatchesReturnSearch decides them on the view: the claim's fields,
     // the first line's barcode (PrimaryBarcode), and the card's own lines. Null for a claim only its view can decide (no
     // kept customer name, or a needed barcode the catalog lends by other keys while one may match).
-    private async Task<Dictionary<Guid, Func<IReadOnlyCollection<Guid>, bool>?>> SplitCardSearchAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReturnClaimRow> rows, ReturnSearchTerm term, bool lentBarcodeMayMatch, CancellationToken cancellationToken)
+    private async Task<Dictionary<Guid, Func<IReadOnlyCollection<Guid>, bool>?>> SplitCardSearchAsync(Guid tenantId, IReadOnlyDictionary<Guid, ReturnClaimRow> rows, ReturnSearchTerm term, bool lentBarcodeMayMatch, bool personal, CancellationToken cancellationToken)
     {
         var result = new Dictionary<Guid, Func<IReadOnlyCollection<Guid>, bool>?>();
         if (rows.Count == 0) return result;
@@ -124,7 +128,7 @@ internal sealed partial class ReturnQueryService
         foreach (var (claimId, row) in rows)
         {
             var order = orders.GetValueOrDefault(row.OrderId);
-            if (order is not null && order.CustomerSearchName is null) { result[claimId] = null; continue; }
+            if (personal && order is not null && order.CustomerSearchName is null) { result[claimId] = null; continue; }
             var claimLines = byClaim[claimId].ToList();
             // A line's shown barcode: its own, else its own variant's; unknown (only the view resolves it) when the catalog
             // would find the variant by other keys and a lent barcode may match.
@@ -134,7 +138,7 @@ internal sealed partial class ReturnQueryService
                 : lentBarcodeMayMatch ? null : false;
             var first = claimLines.FirstOrDefault();
             var claimMatch = Has(row.ExternalClaimId) || Has(row.ReasonText) || Has(row.ReasonCode)
-                || Has(order?.OrderNumber ?? "—") || Has(order?.CustomerSearchName ?? "—");
+                || Has(order?.OrderNumber ?? "—") || personal && Has(order?.CustomerSearchName ?? "—");
             var primary = first is null ? false : LineBarcodeMatches(first);
             if (!claimMatch && primary is null) { result[claimId] = null; continue; }
             var undecidedLines = claimLines.Where(line => LineBarcodeMatches(line) is null).Select(line => line.OrderLineId).ToHashSet();

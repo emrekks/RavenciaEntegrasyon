@@ -196,4 +196,42 @@ public sealed class PersonalDataVisibilityTests
         // Its summary (counts only) stays open to every signed-in role.
         Assert.Null(RoleAuthorizationMiddleware.RolesFor("GET", "/api/v1/products/transfer/summary"));
     }
+
+    // Review of SEC-009: the free-text return line note and the authors of question messages.
+    [Fact]
+    public void A_return_line_note_and_a_question_author_that_may_name_the_buyer_are_masked_for_readonly()
+    {
+        var line = new ReturnLineView(Guid.NewGuid(), "L1", Guid.NewGuid(), "SKU", null, "Gömlek", 1m, 0m, 1m, 10m, null, true, MarketplaceNote: "Ahmet Bey aradı, 0532 123 45 67");
+        var empty = line with { Id = Guid.NewGuid(), MarketplaceNote = null };
+        var detail = ServiceResult<ReturnDetailView>.Ok(new ReturnDetailView(Guid.NewGuid(), "C1", "1001", "OPEN", "Created", null, null, null, [], 1, CustomerName: "Ahmet Yılmaz", Lines: [line, empty]));
+        foreach (var role in WorkingRoles) Assert.Same(detail, PersonalDataVisibility.ForRole(detail, role));
+        var lines = PersonalDataVisibility.ForRole(detail, "READONLY").Value!.Lines!;
+        Assert.Equal("***", lines[0].MarketplaceNote);
+        Assert.Null(lines[1].MarketplaceNote);
+        Assert.Equal(line with { MarketplaceNote = "***" }, lines[0]);
+
+        RemoteQuestionConversation[] messages = [new("Customer", "Beden?", null), new("Merchant", "M beden.", null), new("Müşteri", "Teşekkürler", null), new("Ahmet Yılmaz", "Ek soru", null)];
+        var question = new MarketplaceQuestionView(Guid.NewGuid(), Guid.NewGuid(), "HEPSIBURADA", "Mağaza", "Q1", "PRODUCT", "WAITING", "Beden?", null, null, null, null, null,
+            "Ahmet Yılmaz", null, messages, null, null, null, DateTimeOffset.UtcNow, 1);
+        foreach (var role in WorkingRoles) Assert.Same(question, PersonalDataVisibility.ForRole(question, role));
+        var masked = PersonalDataVisibility.ForRole(question, "READONLY")!.Conversations;
+        Assert.Equal(["Customer", "Merchant", "Müşteri", "A*** Y***"], masked.Select(message => message.Author));
+        // The texts are the question itself (QuestionText), which READONLY reads.
+        Assert.Equal(messages.Select(message => message.Text), masked.Select(message => message.Text));
+    }
+
+    [Fact]
+    public void The_return_page_matcher_does_not_search_the_buyer_for_readonly()
+    {
+        var lineId = Guid.NewGuid();
+        var view = new ReturnListView(Guid.NewGuid(), "C-77", "ORD-1", "OPEN", "Created", "Beden küçük", null, 1, CustomerName: "Şükrü Çağlayan",
+            Lines: [new OrderLineView(lineId, "SKU-9", "8680001", "Kırmızı Kazak", 1, 0, 1, 1, 1, 10m, 20m, "Delivered")]);
+        foreach (var term in new[] { "şükrü", "ÇAĞLAYAN" })
+        {
+            Assert.True(MarketplaceHub.Infrastructure.Persistence.ReturnQueryService.MatchesReturnSearch(view, [lineId], term));
+            Assert.False(MarketplaceHub.Infrastructure.Persistence.ReturnQueryService.MatchesReturnSearch(view, [lineId], term, personal: false));
+        }
+        foreach (var term in new[] { "ORD-1", "C-77", "küçük", "SKU-9", "8680001", "kazak" })
+            Assert.True(MarketplaceHub.Infrastructure.Persistence.ReturnQueryService.MatchesReturnSearch(view, [lineId], term, personal: false));
+    }
 }

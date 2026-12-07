@@ -234,6 +234,13 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
             Assert.Contains("Zeynep Karamanoglu", text, StringComparison.Ordinal);
             Assert.Contains("zeynep.sec009@example.com", text, StringComparison.Ordinal);
             Assert.Contains("05559876543", text, StringComparison.Ordinal);
+            // A working role finds the order by the buyer's name, in the list, the counters and the invoice workspace.
+            using var byName = await operations.GetAsync("/api/v1/orders?limit=100&search=Karamanoglu");
+            Assert.Contains($"{orderId:D}", await byName.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+            using var byNameWorkspace = await operations.GetAsync("/api/v1/invoice-workspace/page?pageSize=100&tab=all&search=karamanoglu");
+            Assert.Contains($"{orderId:D}", await byNameWorkspace.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+            using var byNameSummary = await operations.GetAsync("/api/v1/orders/summary?search=Karamanoglu");
+            Assert.True(JsonDocument.Parse(await byNameSummary.Content.ReadAsStringAsync()).RootElement.GetProperty("all").GetInt32() >= 1);
         }
 
         var (readOnly, _) = await SignInAsync(host, fixture, MembershipRole.ReadOnly);
@@ -257,6 +264,19 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
             Assert.Equal("z***@***", body.GetProperty("customerEmail").GetString());
             Assert.Equal("***43", body.GetProperty("customerPhone").GetString());
             Assert.Contains("Kadikoy", body.GetProperty("shipmentAddressJson").GetString(), StringComparison.Ordinal);
+
+            // SEC-009 (review): READONLY finds no order by the buyer's name, phone or e-mail; by its order number it does.
+            foreach (var term in new[] { "Karamanoglu", "zeynep.sec009", "05559876543" })
+            {
+                using var byName = await readOnly.GetAsync($"/api/v1/orders?limit=100&search={Uri.EscapeDataString(term)}");
+                Assert.DoesNotContain($"{orderId:D}", await byName.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+                using var byNameWorkspace = await readOnly.GetAsync($"/api/v1/invoice-workspace/page?pageSize=100&tab=all&search={Uri.EscapeDataString(term)}");
+                Assert.DoesNotContain($"{orderId:D}", await byNameWorkspace.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+                using var byNameSummary = await readOnly.GetAsync($"/api/v1/orders/summary?search={Uri.EscapeDataString(term)}");
+                Assert.Equal(0, JsonDocument.Parse(await byNameSummary.Content.ReadAsStringAsync()).RootElement.GetProperty("all").GetInt32());
+            }
+            using var byNumber = await readOnly.GetAsync($"/api/v1/orders?limit=100&search=s09-{fixture.Run}");
+            Assert.Contains($"{orderId:D}", await byNumber.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
         }
 
         // Only the answer was masked.

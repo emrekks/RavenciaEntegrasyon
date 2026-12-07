@@ -258,7 +258,8 @@ internal sealed partial class ReturnQueryService
         }
 
         var search = options.Search?.Trim();
-        var searchCustomer = search is not null && SearchesCustomerSnapshot(search);
+        // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all.
+        var searchCustomer = options.SearchPersonalData && search is not null && SearchesCustomerSnapshot(search);
         var customerPattern = CustomerSnapshotSearchPattern(search ?? string.Empty);
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -285,7 +286,9 @@ internal sealed partial class ReturnQueryService
         {
             var customerFilterPattern = CustomerSnapshotSearchPattern(customer);
             var customerNumber = SearchPatterns(customer).AsTyped;
-            query = query.Where(x => db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId && (Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern, RegexOptions.IgnoreCase) || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
+            // SEC-009: for READONLY the Customer filter matches the order number only.
+            var personal = options.SearchPersonalData;
+            query = query.Where(x => db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId && ((personal && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern, RegexOptions.IgnoreCase)) || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
         }
         var orderNumber = options.OrderNumber?.Trim();
         if (!string.IsNullOrWhiteSpace(orderNumber))
