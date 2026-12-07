@@ -649,8 +649,8 @@ jobs:
   # API. The rules run in baseline mode: the job is red only on a finding that is not in tests/visual/layout-baseline.json
   # (the known screen defects, which may only shrink) nor in layout-allow.mjs (owner-approved, dated), or when the rule
   # self-test fails; the tablet widths (1024, 800) are reported only. The .out folder is kept as an artifact.
-  # Advisory for now (continue-on-error, not in the gate's needs): it joins the gate once its baseline holds no real defect
-  # (see the gate commit and docs/CI-CD-DEPLOY.md "UI kapısı").
+  # Advisory for now (continue-on-error, not in the gate's needs): it joins the gate once its baseline holds no real screen
+  # defect and the job has been green on Linux for several runs.
   ui-layout:
     needs: plan
     if: needs.plan.outputs.frontend_needed == 'true'
