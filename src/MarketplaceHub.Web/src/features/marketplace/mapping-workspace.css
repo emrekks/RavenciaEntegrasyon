@@ -31,7 +31,7 @@
 }
 .value-mapping-editor .value-mapping-commandbar .value-mapping-command-group > button.secondary:hover:not(:disabled) { background: var(--rv-hover, var(--rv-color-surface-soft)); border-color: var(--rv-color-border); }
 .value-mapping-editor .value-mapping-commandbar .value-mapping-command-group > button.secondary:disabled { color: var(--rv-color-subtle); opacity: .5; }
-.value-mapping-editor .value-mapping-commandbar .value-mapping-command-group > button.secondary:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 1px; }
+.value-mapping-editor .value-mapping-commandbar .value-mapping-command-group > button.secondary:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 .value-mapping-editor .value-mapping-commandbar button > svg { width: var(--rv-icon-size-sm); height: var(--rv-icon-size-sm); flex: 0 0 auto; color: var(--rv-color-muted); }
 .value-mapping-editor .value-mapping-command-count {
   padding: 0 7px;
@@ -89,7 +89,7 @@
 }
 .value-mapping-editor .value-mapping-share-switch.is-on > i { background: var(--rv-color-primary); border-color: var(--rv-color-primary); }
 .value-mapping-editor .value-mapping-share-switch.is-on > i::after { background: #fff; transform: translateX(12px); }
-.value-mapping-editor .value-mapping-share-switch:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.value-mapping-editor .value-mapping-share-switch:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .value-mapping-editor .value-mapping-share-switch > i,
   .value-mapping-editor .value-mapping-share-switch > i::after { transition: none; }
@@ -242,7 +242,7 @@
 .app-shell.stitch-shell main section.mapping-page > .mapping-reference-card .mapping-section-heading p { margin: 4px 0 0; color: var(--rv-color-muted); font-size: 13px; text-transform: none; }
 .app-shell.stitch-shell main section.mapping-page > .mapping-reference-card label:not(.rv-pagination-jump) { display: grid; gap: 6px; color: var(--rv-color-muted); font-size: 13px; font-weight: 500; text-transform: none; }
 .app-shell.stitch-shell main section.mapping-page > .mapping-reference-card :is(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not(.rv-pagination-jump > input), select, .panel-category-picker-trigger) { box-sizing: border-box; height: var(--mp-control); min-height: var(--mp-control); padding: 0 12px; color: var(--rv-color-ink); background-color: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; box-shadow: none; font-size: 14px; font-weight: 400 !important; }
-.app-shell.stitch-shell main section.mapping-page > .mapping-reference-card :is(input, select, .panel-category-picker-trigger):focus { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); outline: none; }
+.app-shell.stitch-shell main section.mapping-page > .mapping-reference-card :is(input, select, .panel-category-picker-trigger):focus { border-color: var(--rv-color-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-primary) 18%, transparent); }
 .app-shell.stitch-shell main section.mapping-page > .mapping-reference-card button:not(.library-collapse-toggle):not(.category-library-remove):not(.category-chip-remove):not(.category-library-search-toggle):not([role="tab"]):not([role="option"]):not(.panel-category-picker-trigger):not(.title-hint):not(.panel-attribute-record-main):not(:is(.category-library-list, .category-chip-list) button) { height: var(--mp-control); min-height: var(--mp-control); padding: 0 14px; border-radius: 7px; font-size: 13px; font-weight: 600 !important; text-transform: none; }
 .app-shell.stitch-shell main section.mapping-page > .mapping-reference-card button:disabled { opacity: .5; }
 
@@ -346,7 +346,7 @@
   .app-shell.stitch-shell main section.mapping-page .mapping-saved-card .mapping-saved-header-tools { grid-template-columns: minmax(0, 1fr) auto; }
   .app-shell.stitch-shell main section.mapping-page .mapping-saved-card .mapping-saved-header-tools > :first-child { grid-column: 1 / -1; }
 }
-.app-shell.stitch-shell main section.mapping-page :is(.category-library-list, .category-chip-list) > span > button:first-child { justify-content: flex-start !important; height: auto !important; min-height: 0 !important; padding: 0 !important; text-align: left !important; font-weight: 400 !important; }
+.app-shell.stitch-shell main section.mapping-page :is(.category-library-list, .category-chip-list) > span > button:first-child { justify-content: flex-start !important; height: 36px !important; min-height: 0 !important; padding: 0 !important; text-align: left !important; font-weight: 400 !important; }
 .app-shell.stitch-shell main section.mapping-page .panel-category-picker-trigger > span { font-weight: 400; text-transform: none; }
 .app-shell.stitch-shell main .panel-attribute-modal-card .panel-attribute-category-list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }
 .app-shell.stitch-shell main .panel-attribute-modal-card .panel-attribute-category-list > button { font-weight: 400 !important; }
@@ -434,7 +434,7 @@
 .app-shell.stitch-shell main section.mapping-page .brand-mapping-saved-card > header { display: flex; align-items: center; justify-content: flex-start; text-align: left; }
 .app-shell.stitch-shell main section.mapping-page .brand-mapping-saved-card > header h2 { margin: 0 auto 0 0; justify-content: flex-start; text-align: left; }
 .app-shell.stitch-shell main section.mapping-page .brand-mapping-saved-card > header > div.mapping-platform-tabs { display: flex; }
-.app-shell.stitch-shell main section.mapping-page .brand-mapping-console > header.mapping-builder-head { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+.app-shell.stitch-shell main section.mapping-page .brand-mapping-console > header.mapping-builder-head { display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; }
 .app-shell.stitch-shell main section.mapping-page .brand-mapping-console > header.mapping-builder-head > h2 { width: auto; white-space: nowrap; }
 .app-shell.stitch-shell main section.mapping-page .brand-mapping-console > header.mapping-builder-head > .mapping-platform-tabs { justify-content: flex-start; width: 100%; box-sizing: border-box; }
 .app-shell.stitch-shell main section.mapping-page .brand-mapping-saved-card .mapping-record-count { color: var(--rv-color-muted); font-size: 13px; }
@@ -597,7 +597,7 @@
 @media (max-width: 760px) {
   .app-shell.stitch-shell main .mapping-local-category-builder .category-library-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; }
   .app-shell.stitch-shell main .mapping-local-category-builder .category-library-list > span { width: auto; }
-  .app-shell.stitch-shell main section.mapping-page > .mapping-reference-card .mapping-section-heading h2 { font-size: 14.5px; letter-spacing: -.1px; white-space: nowrap; }
+  .app-shell.stitch-shell main section.mapping-page > .mapping-reference-card .mapping-section-heading h2 { font-size: 14px; letter-spacing: -.1px; white-space: nowrap; }
 }
 /* Phones: long lists show five rows and scroll inside their frame (panel categories in two columns; option and
    attribute records one per row, 56px each with 8px between). */

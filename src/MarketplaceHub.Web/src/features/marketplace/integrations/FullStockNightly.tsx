@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { hubApi } from '../../../shared/api'
 import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { formatIstanbul } from '../../../shared/format-date'
 import { RrIcon, RrModal } from '../../../shared/ui/rr-components'
 import { fullStockRunTitle, gateStatus, hourlyFigures, nightlyFigures, type FullStockGate, type FullStockRun } from './full-stock-reconcile'
 
@@ -30,7 +31,7 @@ export function NightlyFigures({ run, nightly }: { run: FullStockRun; nightly: N
 export function NightlyBlock({ run, nightly, title }: { run: FullStockRun; nightly: NonNullable<FullStockRun['nightly']>; title: string }) {
   const at = run.completedAt ?? run.createdAt
   return <section className="sync-policy-modal-telemetry fsr-run" aria-label={title}>
-    <h3>{`${title} · ${new Date(at).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}`}</h3>
+    <h3>{`${title} · ${formatIstanbul(at, { dateStyle: 'short', timeStyle: 'short' })}`}</h3>
     <div className="fsr-run-body"><NightlyFigures run={run} nightly={nightly} /></div>
   </section>
 }

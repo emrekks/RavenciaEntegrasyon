@@ -29,6 +29,8 @@ export const personalStorageKeyPrefixes = [
   'ravencia.attention-notices', 'ravencia.new-order-notices', 'price-stock-monitor-notified', 'rv-commission-tariff-last',
   // sessionStorage: "Sonra Karar Ver" on the workspace invitations window, for this tab until sign-out.
   'rv-invitations-later',
+  // sessionStorage: the answers typed under a question and not sent yet (features/questions/answer-drafts.ts), per person, until sign-out.
+  'rv-answer-drafts',
   // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
   'ravencia.reset-marketplace-rows'
 ] as const

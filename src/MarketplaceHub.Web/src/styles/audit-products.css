@@ -88,7 +88,12 @@
 /* Ürünler table (owner, 9 Nov 2026): the product pictures are 56 × 84 px (they were 46 × 70); "Model Kodu: X" and its copy
    button stay on one line, a long code cut with "…" rather than the button wrapping under it; the Platform Durumu marks
    keep 14 px from the cell's sides. */
-:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell .rr-thumb { width: 44px; height: 66px; }
+:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell .rr-thumb { width: 56px; height: 84px; }
+:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small { display: flex; align-items: center; gap: 4px; min-width: 0; white-space: nowrap; overflow: visible; overflow-wrap: normal; }
+:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The code itself is never cut (owner, 11 Nov: "sığması lazım"); in a narrow cell the "Model Kodu:" label gives way. */
+:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small > b { display: block; flex: none; white-space: nowrap; }
+:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small > .rr-code-copy { flex: none; margin: -6px 0; }
 :root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl td[data-l="Platform Durumu"] { padding-inline: 14px; }
 
 /* Varyantları Oluştur: the combination line and the "Barkodları Otomatik Oluştur" switch share one line; the switch
@@ -112,8 +117,9 @@
 
 /* One code + copy pattern (owner, 14 Nov 2026): label -> code 4 px, code -> copy icon 6 px, the icon centred on the
    code's line, no negative margins; same on phone cards and desktop rows. The copy button is 22 px with a 13 px icon. */
-:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-pcode > .rr-code-copy { flex: none; display: inline-grid; place-items: center; width: 22px; min-width: 22px; height: 22px; min-height: 0; margin: 0 0 0 2px; padding: 0; vertical-align: baseline; }
-:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-pcode > .rr-code-copy > svg, :root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-pcode > .rr-code-copy > .ui-icon { display: block; width: 13px; height: 13px; }
+:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small { display: flex; align-items: center; gap: 4px; min-height: 22px; line-height: 1.2; }
+:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small > .rr-code-copy { flex: none; display: inline-grid; place-items: center; width: 22px; min-width: 22px; height: 22px; min-height: 0; margin: 0 0 0 2px; padding: 0; vertical-align: baseline; }
+:root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small > .rr-code-copy > svg, :root:root:root:root:root:root body :is(main .rr.rr-products, .rr-layer.rr-layer) .rr-ptbl .rr-prodcell small > .rr-code-copy > .ui-icon { display: block; width: 13px; height: 13px; }
 
 /* Ürün Düzenleyici variant table: the option name is never cut. Its column is as wide as the longest option name of the
    product (--vopt-ch characters, set by the editor) plus status dot, pencil and gaps; the table scrolls in its own box

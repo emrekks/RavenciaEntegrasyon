@@ -66,7 +66,7 @@ function JobSentResults({ items }: { items: readonly JobSentItem[] }) {
     <p className="publication-job-variants-summary">{sentItemSummary(items)}</p>
     <div className="publication-job-variants-scroll">
       <table>
-        <thead><tr><th>Kalem</th><th>Gönderilen</th><th>Durum</th><th>Neden</th></tr></thead>
+        <thead><tr><th scope="col">Kalem</th><th scope="col">Gönderilen</th><th scope="col">Durum</th><th scope="col">Neden</th></tr></thead>
         <tbody>{shown.map((item, index) => {
           const status = sentItemStatus(item.status)
           return <tr key={`${item.reference}-${index}`}>

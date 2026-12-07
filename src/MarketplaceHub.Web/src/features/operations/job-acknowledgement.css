@@ -8,7 +8,7 @@
 /* Marked (the chip) is the filled neutral one, not yet seen (the mark) the same shape without fill; hover and focus turn both to the theme accent. */
 .app-shell.stitch-shell main .jobs-reference-page .jobs-ack-chip { background: var(--rv-color-surface-raised); }
 .app-shell.stitch-shell main .jobs-reference-page :is(button.jobs-ack-mark, button.jobs-ack-chip):hover:not(:disabled) { color: var(--rv-color-primary-text); background: color-mix(in srgb, var(--rv-color-primary) 10%, transparent); border-color: color-mix(in srgb, var(--rv-color-primary) 45%, var(--rv-color-border)); }
-.app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):focus-visible { outline: 2px solid color-mix(in srgb, var(--rv-color-primary) 70%, transparent); outline-offset: 1px; }
+.app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 .app-shell.stitch-shell main .jobs-reference-page :is(.jobs-ack-mark, .jobs-ack-chip):disabled { opacity: .55; cursor: default; }
 .jobs-reference-drawer .jobs-ack-drawer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; color: var(--rv-color-muted); border: 1px solid var(--rv-color-border); border-radius: 12px; font-size: 13px; }
 .jobs-reference-drawer .jobs-ack-drawer .jobs-ack-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; color: var(--rv-color-muted); background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: 12px; }

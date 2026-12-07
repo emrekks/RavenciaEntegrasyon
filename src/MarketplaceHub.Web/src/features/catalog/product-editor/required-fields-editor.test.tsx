@@ -199,7 +199,9 @@ describe('a new card with required fields empty', () => {
     setValue(container.querySelector<HTMLInputElement>('.product-title-field input')!, 'Yeni Ürün')
     setValue(inputOf('Stok Kodu'), 'NEW-1')
     const create = container.querySelector<HTMLButtonElement>('button[data-submit-intent="create"]')!
-    expect(container.querySelector('.product-submit-sticky strong')!.textContent).toMatch(/zorunlu alan eksik · Taslak olarak kaydedilir/)
+    // The bar names what is missing in its title and the way on (Taslak olarak kaydedilir) at the start of the line under it, so a narrow bar never cuts the instruction off.
+    expect(container.querySelector('.product-submit-sticky strong')!.textContent).toMatch(/^\d+ zorunlu alan eksik$/)
+    expect(container.querySelector('.product-submit-sticky p')!.textContent).toMatch(/^Taslak olarak kaydedilir · /)
     await act(async () => { create.form!.requestSubmit(create) })
     await settle(20)
     const post = writes().find(call => call.method === 'POST' && call.path === '/products')!

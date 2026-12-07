@@ -17,7 +17,9 @@ import { productImageFallbackUrls } from '../marketplace/product-image-lookups'
 import { questionDeadline, questionDeadlineLabel } from './question-time'
 import { visibleQuestionConversation, type QuestionConversation } from './question-conversation'
 import { DateRangePicker } from '../../shared/DateRangePicker'
-import { Modal } from '../../shared/components'
+import { Modal, UnsavedChangesGuard } from '../../shared/components'
+import { useUnsavedChangesGuard } from '../../shared/draft-edits'
+import { hasUnsentAnswer, readAnswerDrafts, writeAnswerDrafts, type AnswerDrafts } from './answer-drafts'
 import { MessageToast } from '../../shared/components/NoticeToast'
 import { RrImagePreview, RrModal } from '../../shared/ui/rr-components'
 import './questions-inbox.css'
@@ -199,7 +201,11 @@ export function QuestionsPage() {
   const [pageState, setPageState] = useState({ key: filterKey, page: 1 })
   const page = pageState.key === filterKey ? pageState.page : 1
   const setPage = (value: number | ((current: number) => number)) => setPageState({ key: filterKey, page: typeof value === 'function' ? value(page) : value })
-  const [answerDrafts, setAnswerDrafts] = useState<Record<string, string>>({})
+  // An answer typed and not sent stays per question in this tab (answer-drafts.ts): leaving the page and coming back finds it.
+  const [answerDrafts, setAnswerDrafts] = useState<AnswerDrafts>(readAnswerDrafts)
+  useEffect(() => writeAnswerDrafts(answerDrafts), [answerDrafts])
+  const unsentAnswer = hasUnsentAnswer(answerDrafts)
+  useUnsavedChangesGuard(unsentAnswer)
   // N11 and Pazarama answers cannot be taken back once sent; the panel's own dialog says why before sending.
   const [confirmAnswer, setConfirmAnswer] = useState<{ id: string; version: number; text: string; title: string; message: string } | null>(null)
   const [now, setNow] = useState(Date.now())
@@ -392,6 +398,7 @@ export function QuestionsPage() {
   })()
 
   return <section className="content rv-questions-page qi-page">
+    <UnsavedChangesGuard when={unsentAnswer} title="Gönderilmemiş Cevap" message="Yazdığınız cevap henüz gönderilmedi. Bu sekme açık kaldıkça taslak saklanır; soruya dönünce kaldığınız yerden devam edersiniz, sekmeyi kapatırsanız kaybolur." />
     <header className="qi-head rv-page-head"><div><p className="qi-crumb">Müşteri İletişimi</p><h1>Ürün Soruları</h1></div><div className="qi-acts"><Button variant="secondary" onClick={() => setTemplatesOpen(true)}><UiIcon name="list" size={16} />Hazır Cevaplar<span className="qi-count">{templates.isLoading ? '—' : templates.data?.length ?? 0}</span></Button><Button variant="secondary" onClick={() => sync.mutate({ kind })} loading={sync.isPending}><UiIcon name="refresh" size={16} /> Yenile</Button></div></header>
     <section className="rv-questions-sync qi-sync" aria-label="Soru aktarım durumu" ref={syncHeight.ref} style={syncHeight.style}>
       {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- tooltip trigger: focusable so keyboards can read the sync details */}
@@ -440,7 +447,7 @@ export function QuestionsPage() {
     <Modal open={confirmAnswer !== null} title={confirmAnswer?.title ?? ''} description={confirmAnswer?.message} className="qi-confirm-modal" onClose={() => setConfirmAnswer(null)} footer={<><Button variant="secondary" onClick={() => setConfirmAnswer(null)}>Vazgeç</Button><Button onClick={() => { if (confirmAnswer) sendAnswer.mutate({ id: confirmAnswer.id, version: confirmAnswer.version, text: confirmAnswer.text }); setConfirmAnswer(null) }}>Cevabı Gönder</Button></>}>
       <p className="qi-confirm-text">{confirmAnswer?.text}</p>
     </Modal>
-    {templatesOpen && <RrModal title="Hazır Cevaplar" desc={`${templates.data?.length ?? 0} kayıtlı cevap`} hint="Hazır cevaplar tüm pazaryerlerinde ortak kullanılır." size="xl" modalClass="qi-templates-modal" onClose={() => { setTemplatesOpen(false); setEditingTemplate(null); setTemplateTitle(''); setTemplateText('') }}>
+    {templatesOpen && <RrModal title="Hazır Cevaplar" overlayCloses={!templateTitle.trim() && !templateText.trim()} desc={`${templates.data?.length ?? 0} kayıtlı cevap`} hint="Hazır cevaplar tüm pazaryerlerinde ortak kullanılır." size="xl" modalClass="qi-templates-modal" onClose={() => { setTemplatesOpen(false); setEditingTemplate(null); setTemplateTitle(''); setTemplateText('') }}>
       <section className="rv-question-templates">
         <div className="rv-question-template-editor"><h3>{editingTemplate ? 'Hazır Cevabı Düzenle' : 'Yeni Hazır Cevap'}</h3><label>Başlık<input value={templateTitle} maxLength={120} onChange={event => setTemplateTitle(event.target.value)} placeholder="Örn. Ürün ölçü tablosu" /></label><label>Cevap Metni<textarea rows={4} maxLength={2000} value={templateText} onChange={event => setTemplateText(event.target.value)} placeholder="Müşteriye gönderilecek cevabı yazın" /><small>{templateText.length}/2000</small></label><div className="rv-question-template-actions"><button type="button" className="rr-btn" onClick={() => { setEditingTemplate(null); setTemplateTitle(''); setTemplateText('') }} disabled={!editingTemplate && !templateTitle && !templateText}>Temizle</button><button type="button" className="rr-btn rr-primary" onClick={() => saveTemplate.mutate()} disabled={!templateTitle.trim() || !templateText.trim() || saveTemplate.isPending} aria-busy={saveTemplate.isPending || undefined}>{editingTemplate ? 'Değişiklikleri Kaydet' : 'Hazır Cevabı Oluştur'}</button></div></div>
         <div className="rv-question-template-list"><header><h3>Kayıtlı Cevaplar</h3><span className="qi-count">{templates.data?.length ?? 0}</span></header>{templates.isLoading ? <LoadingState>Hazır cevaplar yükleniyor…</LoadingState> : templates.data?.length ? templates.data.map(item => <article className="rv-question-template-card" key={item.id}><div><strong>{item.title}</strong><p>{item.text}</p><small>Güncellendi: {formatDate(item.updatedAt)}</small></div><div><button type="button" className="rr-btn" onClick={() => { setEditingTemplate(item); setTemplateTitle(item.title); setTemplateText(item.text) }}>Düzenle</button><button type="button" className="rr-btn rr-danger" onClick={() => setDeletingTemplate(item)} disabled={deleteTemplate.isPending && deleteTemplate.variables?.id === item.id} aria-busy={(deleteTemplate.isPending && deleteTemplate.variables?.id === item.id) || undefined}>Sil</button></div></article>) : <EmptyState>Henüz hazır cevap oluşturulmadı.</EmptyState>}</div>

@@ -89,7 +89,7 @@ export function ProblemsList({ connectionId, onOpenJob, links }: { connectionId?
     {actions.error && <p className="rr-lead md-error" role="alert">{actions.error instanceof Error ? actions.error.message : 'İşlem yapılamadı.'}</p>}
     {canAct && undo && <p className="rr-lead md-undo" role="status">Eşleştirme kaldırıldı; bu varyanta gönderim yapılmaz. <button type="button" className="rr-btn rr-link" disabled={actions.pending} onClick={() => { actions.unlink.mutate({ ...undo, undo: true }); setUndo(null) }}>Geri Al</button></p>}
     <Body query={query} empty={!data?.items.length}>{data && <>
-      <div className="md-wrap"><table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th>Pazaryeri</th>}<th className="pb-th-kind">Tür</th><th>Sorun</th><th>Durum</th><th /></tr></thead><tbody>
+      <div className="md-wrap"><table className="md-tbl pb-tbl"><thead><tr>{!connectionId && <th scope="col">Pazaryeri</th>}<th scope="col" className="pb-th-kind">Tür</th><th scope="col">Sorun</th><th scope="col">Durum</th><th scope="col" /></tr></thead><tbody>
         {data.items.map(problem => <ProblemRow key={problem.id} problem={problem} showStore={!connectionId} canAct={canAct} pending={actions.pending} onOpenJob={onOpenJob}
           onAck={clear => actions.ack.mutate({ id: problem.id, clear })} onResolve={() => void confirmResolve(problem)} onUnlink={() => void confirmUnlink(problem)} onNoProblem={() => problem.connectionId && problem.subject && actions.noProblem.mutate({ connectionId: problem.connectionId, variantId: problem.subject })} />)}
       </tbody></table></div>

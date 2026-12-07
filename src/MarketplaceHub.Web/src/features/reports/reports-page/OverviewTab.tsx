@@ -452,14 +452,14 @@ function HeroCard({ card, onMore }: { card: HeroCardDef; onMore: OpenDetail }) {
       </span> : <span className="reports-hero-bar is-empty" aria-hidden="true" />}
       <span role="tooltip" id={`${tip}-hero`} className="reports-hover-tip"><TipText title={card.tipTitle} text={card.note} /></span>
     </div>
-    <ul className="reports-hero-rows">{card.rows.map(row => {
+    <ul className="reports-hero-rows">{card.rows.map((row, index) => {
       const open = row.onOpen ?? (row.detail ? () => onMore(row.detail!) : undefined)
-      return <li key={row.key} className="reports-tip-host">
-        <button type="button" className={`reports-hero-row${open ? '' : ' is-static'}`} onClick={open} aria-describedby={`${tip}-${row.key}`} aria-haspopup={row.onOpen ? 'dialog' : undefined}>
+      return <li key={`${index}-${row.key}`} className="reports-tip-host">
+        <button type="button" className={`reports-hero-row${open ? '' : ' is-static'}`} onClick={open} aria-describedby={`${tip}-row${index}`} aria-haspopup={row.onOpen ? 'dialog' : undefined}>
           <span className="reports-hero-row-label">{row.label}</span>
           <strong className={[row.tone ? `is-${row.tone}` : '', row.text ? 'is-text' : ''].filter(Boolean).join(' ') || undefined}>{noSource ? noValue : row.value}</strong>
         </button>
-        <span role="tooltip" id={`${tip}-${row.key}`} className="reports-hover-tip"><TipText title={row.label} text={row.note} /></span>
+        <span role="tooltip" id={`${tip}-row${index}`} className="reports-hover-tip"><TipText title={row.label} text={row.note} /></span>
       </li>
     })}</ul>
   </section>

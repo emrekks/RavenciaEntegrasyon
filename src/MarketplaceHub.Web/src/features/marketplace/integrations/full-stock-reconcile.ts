@@ -2,6 +2,7 @@
 // olsun"): the words and numbers the panel shows for a run, its schedule, its flow row on Veri Eşitleme and the confirmation
 // (FullStockReconcileService on the server computes them). Text only.
 import type { ApiAnswer } from '../../../shared/api/api-answer'
+import { formatIstanbul } from '../../../shared/format-date'
 
 export type FullStockOverview = ApiAnswer<'getConnectionsFullStockReconcile'>[number]
 export type FullStockRun = NonNullable<FullStockOverview['run']>
@@ -257,7 +258,7 @@ export function phaseText(run: Pick<FullStockRun, 'status' | 'processed' | 'plan
   switch (nightly.phase) {
     case 'READ': return nightly.readPages != null ? `Okunuyor · ${count(nightly.readPages)} sayfa` : 'Okunuyor'
     case 'SEND': return `Gönderiliyor · ${count(run.processed)}/${count(run.planned)}`
-    case 'VERIFY_WAIT': return nightly.verifyDueAt ? `Kanıt Bekleniyor · ${new Date(nightly.verifyDueAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : 'Kanıt Bekleniyor'
+    case 'VERIFY_WAIT': return nightly.verifyDueAt ? `Kanıt Bekleniyor · ${formatIstanbul(nightly.verifyDueAt, { hour: '2-digit', minute: '2-digit' })}` : 'Kanıt Bekleniyor'
     case 'VERIFY': return nightly.readPages != null ? `Kanıt Okunuyor · ${count(nightly.readPages)} sayfa` : 'Kanıt Okunuyor'
     default: return ''
   }
@@ -336,7 +337,7 @@ export const pttScheduleSentence = 'PttAVM stok değerini okutmadığı için sa
 /** True while the day's deep run and the hourly cycles use different methods (the window then shows two selects). */
 export const methodsDiffer = (frequency: string, mode: string, cycleMode: string) => subDaily(frequency) && mode !== cycleMode
 
-const stamp = (value: string) => new Date(value).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+const stamp = (value: string) => formatIstanbul(value, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 /** The last turn in one line: time · read · different · sent, or why it stopped or was skipped. */
 export function lastCycleLine(item: FullStockOverview): string {

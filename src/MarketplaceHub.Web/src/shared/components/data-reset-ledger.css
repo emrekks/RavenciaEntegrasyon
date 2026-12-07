@@ -11,7 +11,7 @@
 .drl-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; margin: 0; padding: 10px 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 7px; cursor: pointer; transition: background-color .12s; }
 .drl-row:hover { background: var(--rv-hover, var(--rv-color-surface-raised)); }
 .drl-row.is-locked { cursor: default; }
-.drl-row:has(input:focus-visible) { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.drl-row:has(input:focus-visible) { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 /* Round 16px checkbox: purple with a white tick when chosen. */
 html body .drl .drl-row > input.drl-cb { position: relative; display: block; box-sizing: border-box; width: 16px; min-width: 16px; max-width: 16px; height: 16px; min-height: 16px; margin: 0; padding: 0; opacity: 1; pointer-events: auto; appearance: none; -webkit-appearance: none; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border-strong); border-radius: 50%; box-shadow: none; cursor: pointer; }
 html body .drl .drl-row > input.drl-cb:checked { background: var(--rv-color-primary); border-color: var(--rv-color-primary); }

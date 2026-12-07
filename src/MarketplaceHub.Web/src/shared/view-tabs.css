@@ -13,7 +13,7 @@
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a).is-active .rv-view-tab-icon { color: var(--rv-color-primary-text); }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a)::after { display: none; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a).is-active::after { content: ""; display: block !important; position: absolute; top: auto; left: 8px; right: 8px; bottom: 0; width: auto; height: 2px; border-radius: 2px; background: var(--rv-color-primary); transform: none; }
-.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a):focus-visible { outline: 2px solid color-mix(in srgb, var(--rv-color-primary) 70%, transparent); outline-offset: -4px; border-radius: 7px !important; }
+.rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a):focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -4px; border-radius: 7px !important; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > a { text-decoration: none; }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a) .rv-tab-label > svg { display: block; width: 16px; height: 16px; flex: none; color: var(--rv-color-subtle); }
 .rv-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs.rv-view-tabs > :is(button, a).is-active .rv-tab-label > svg { color: var(--rv-color-primary-text); }

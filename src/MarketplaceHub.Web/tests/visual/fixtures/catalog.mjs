@@ -269,17 +269,17 @@ function instantNotifications({ match }) {
   return { state: 'UNSUPPORTED', endpoint: null, registeredAt: null, lastReceivedAt: null, receivedLast24Hours: 0, message: 'Bu platform anlık bildirim sunmuyor.', setup: null }
 }
 
-const syncPolicyTypes = [['ORDERS', 300, 'HEALTHY'], ['RETURNS', 900, 'HEALTHY'], ['QUESTIONS', 900, 'DEGRADED'], ['PRODUCTS', 3600, 'HEALTHY'], ['PRICE_INVENTORY', 600, 'HEALTHY'], ['ORDER_RECONCILE_SHORT', 1800, 'HEALTHY'], ['STOCK_RECONCILE_SHORT', 3600, 'HEALTHY']]
+const syncPolicyTypes = [['ORDERS', 300, 'HEALTHY'], ['RETURNS', 900, 'HEALTHY'], ['QUESTIONS', 900, 'DEGRADED'], ['PRODUCTS', 3600, 'HEALTHY'], ['PRICE_STOCK_WRITE', 600, 'HEALTHY'], ['ORDER_RECONCILE_SHORT', 1800, 'HEALTHY'], ['STOCK_RECONCILE_SHORT', 3600, 'HEALTHY']]
 function syncPolicies({ match }) {
   const connectionId = decodeURIComponent(match[1])
   return syncPolicyTypes.map(([resourceType, intervalSeconds, healthStatus], index) => ({
-    id: `sp-${connectionId}-${resourceType.toLowerCase()}`, resourceType, intervalSeconds, overlapSeconds: 120, jitterSeconds: 15, enabled: resourceType !== 'PRICE_INVENTORY', version: 3,
+    id: `sp-${connectionId}-${resourceType.toLowerCase()}`, resourceType, intervalSeconds, overlapSeconds: 120, jitterSeconds: 15, enabled: resourceType !== 'PRICE_STOCK_WRITE', version: 3,
     lastSuccessAt: `2026-10-20T09:${String(10 + index * 3).padStart(2, '0')}:00+03:00`, lastModifiedWatermark: '2026-10-20T09:00:00+03:00',
     lastCursorAdvancedAt: '2026-10-20T09:05:00+03:00', cursorStagnantSince: null, cursorProgressStatus: 'ADVANCING', healthStatus, recoveryGapStatus: 'NONE', recoveryGapDays: null,
     lastAttemptAt: `2026-10-20T09:${String(10 + index * 3).padStart(2, '0')}:00+03:00`, lastDurationMs: 1800 + index * 420, consecutiveFailureCount: healthStatus === 'DEGRADED' ? 2 : 0,
     lastRequestCount: 4 + index, lastReceivedCount: 30 - index * 4, lastChangedCount: 6 - index, lastInsertedCount: 3, lastUpdatedCount: 3, lastSkippedCount: 0, lastFailedCount: healthStatus === 'DEGRADED' ? 1 : 0,
     lastRetryCount: 0, lastRateLimitCount: 0, connectionBacklogCount: 2, connectionOldestBacklogAt: '2026-10-20T09:20:00+03:00', connectionManualReviewCount: 1, connectionDeadJobCount24h: 0,
-    requiresExternalWrites: resourceType === 'PRICE_INVENTORY'
+    requiresExternalWrites: resourceType === 'PRICE_STOCK_WRITE'
   }))
 }
 
