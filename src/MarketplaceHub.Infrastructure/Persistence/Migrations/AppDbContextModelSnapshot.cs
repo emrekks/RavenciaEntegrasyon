@@ -6601,6 +6601,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("JobId");
 
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("IX_price_stock_send_log_Submitted_CreatedAt_Id")
+                        .HasFilter("\"Result\" = 'SUBMITTED'");
+
                     b.HasIndex("TenantId", "CreatedAt", "Id")
                         .IsDescending(false, true, true);
 

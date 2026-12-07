@@ -242,16 +242,16 @@ diff --git a/deploy/scripts/readonly-entrypoint.sh b/deploy/scripts/readonly-ent
 index b56279266..57f4531d5 100755
 --- a/deploy/scripts/readonly-entrypoint.sh
 +++ b/deploy/scripts/readonly-entrypoint.sh
-@@ -13,7 +13,7 @@ set -Eeuo pipefail
- #                                              sets with sizes, CrowdSec simulation/alerts/decisions/metrics
- #   logs <service> <since> [<tail>|-] [<b64>]  docker logs, optionally filtered by a base64 extended regex
+@@ -16,7 +16,7 @@
+ #                                              docker logs, optionally filtered by a base64 extended regex
  #   errors <since>                             Error/Fatal lines of api and worker
--#   journal <service> <since> [<b64>]          journalctl CONTAINER_NAME=marketplacehub-<service>-1 -o cat
-+#   journal <service> <since> [<b64>]          journalctl of the service's containers (by name and Compose label) -o cat
+ #   journal <service> <since> [<b64>|-] [<max>]
+-#                                              journalctl CONTAINER_NAME=marketplacehub-<service>-1 -o cat
++#                                              journalctl of the service's containers (by name and Compose label) -o cat
+ #   logs and journal print the last <max> lines (default 400, at most 20000) of what matched.
  #   top-queries [<limit>]                      the slowest statements by total time from pg_stat_statements
  #                                              (says so when the extension is not installed; RUNBOOK §8)
- # <service> is api, worker, caddy or postgres; <since> is like 30m, 2h or 2026-11-03T09:00:00.
-@@ -46,6 +46,16 @@ pattern_arg() {
+@@ -50,6 +50,16 @@
    decoded="$(printf '%s' "$1" | base64 -d 2>/dev/null)" || fail "pattern must be base64"
    printf '%s' "$decoded"
  }
@@ -268,7 +268,7 @@ index b56279266..57f4531d5 100755
  filter() {
    if [[ -n "$1" ]]; then grep -E -i -- "$1" || true; else cat; fi
  }
-@@ -97,7 +107,7 @@ case "$verb" in
+@@ -110,7 +120,7 @@
      ;;
    images)
      (( ${#words[@]} == 1 )) || fail "usage: images"
@@ -276,15 +276,15 @@ index b56279266..57f4531d5 100755
 +    docker inspect -f '{{.Config.Image}}' "$(running_container caddy)" "$(running_container api)" "$(running_container worker)"
      ;;
    logs)
-     (( ${#words[@]} >= 3 && ${#words[@]} <= 5 )) || fail "usage: logs <service> <since> [<tail>|-] [<base64 regex>]"
-@@ -108,15 +118,18 @@ case "$verb" in
-     pattern="$(pattern_arg "${words[4]:-}")"
+     (( ${#words[@]} >= 3 && ${#words[@]} <= 6 )) || fail "usage: logs <service> <since> [<tail>|-] [<base64 regex>|-] [<max lines>]"
+@@ -122,15 +132,18 @@
+     max="$(max_arg "${words[5]:-}")"
      args=(--timestamps --since "$since")
      [[ "$tail_n" == - ]] || args+=(--tail "$tail_n")
--    docker logs "${args[@]}" "marketplacehub-$service-1" 2>&1 | filter "$pattern" | tail -n 400
+-    docker logs "${args[@]}" "marketplacehub-$service-1" 2>&1 | filter "$pattern" | tail -n "$max"
 +    service_containers "$service" | while read -r container; do
 +      docker logs "${args[@]}" "$container" 2>&1
-+    done | filter "$pattern" | tail -n 400
++    done | filter "$pattern" | tail -n "$max"
      ;;
    errors)
      (( ${#words[@]} == 2 )) || fail "usage: errors <since>"
@@ -299,18 +299,18 @@ index b56279266..57f4531d5 100755
      done
      ;;
    journal)
-@@ -125,7 +138,13 @@ case "$verb" in
-     since="$(since_arg "${words[2]}")"
+@@ -140,7 +153,13 @@
      pattern="$(pattern_arg "${words[3]:-}")"
+     max="$(max_arg "${words[4]:-}")"
      [[ "$since" =~ ^[0-9]+[smhd]$ ]] && since="-$since"
--    journalctl --no-pager -o cat --since "${since/T/ }" "CONTAINER_NAME=marketplacehub-$service-1" | filter "$pattern" | tail -n 400
+-    journalctl --no-pager -o cat --since "${since/T/ }" "CONTAINER_NAME=marketplacehub-$service-1" | filter "$pattern" | tail -n "$max"
 +    # Entries of every container the service had: the -1 name (entries from before the rollover), the current names and,
 +    # ORed in with "+", the Compose service field compose.production.yaml's journald "labels" option adds.
 +    fields=("CONTAINER_NAME=marketplacehub-$service-1")
 +    while read -r container; do
 +      [[ -z "$container" ]] || fields+=("CONTAINER_NAME=$container")
 +    done < <(service_containers "$service")
-+    journalctl --no-pager -o cat --since "${since/T/ }" "${fields[@]}" + "COM_DOCKER_COMPOSE_SERVICE=$service" | filter "$pattern" | tail -n 400
++    journalctl --no-pager -o cat --since "${since/T/ }" "${fields[@]}" + "COM_DOCKER_COMPOSE_SERVICE=$service" | filter "$pattern" | tail -n "$max"
      ;;
    host)
      (( ${#words[@]} == 1 || ${#words[@]} == 2 )) || fail "usage: host [<since>]"

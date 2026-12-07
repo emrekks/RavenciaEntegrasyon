@@ -170,8 +170,16 @@ internal sealed class ListingVerificationService(
         var startedAt = state.StartedAt!.Value;
         var now = timeProvider.GetUtcNow();
         var candidates = VerifiableVariantLinks(tenantId, connectionId);
-        var healthy = await candidates.CountAsync(cancellationToken);
-        var seen = await candidates.CountAsync(x => x.LastSeenAt >= startedAt, cancellationToken);
+        // Both counts in one pass (PRF-013). Counted apart, the "seen" count put LastSeenAt >= startedAt into the plan just
+        // after the scan had moved every LastSeenAt past the column's statistics: the planner expected almost no rows and
+        // the query took 3-4 s every night (00:42/00:44 UTC on live) instead of a few milliseconds. Here the condition only
+        // picks rows to count after the same joins as the plain count. Tagged so the statement is found in the slow log.
+        var counts = await candidates.TagWith("ListingVerification.FinishCounts")
+            .GroupBy(_ => 1)
+            .Select(group => new { Healthy = group.Count(), Seen = group.Count(x => x.LastSeenAt >= startedAt) })
+            .SingleOrDefaultAsync(cancellationToken);
+        var healthy = counts?.Healthy ?? 0;
+        var seen = counts?.Seen ?? 0;
         var listsVariants = ListingVerificationPolicy.ScanListsVariantCodes(platform);
         // PTT AVM's list cannot show variant codes, so its share of seen links proves nothing; its lookups decide alone.
         var complete = listsVariants ? MarketplaceVariantLinkHealth.FullScanCanMarkMissing(seen, healthy) : state.Received > 0;
