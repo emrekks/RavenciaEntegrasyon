@@ -612,12 +612,12 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
             await using (var db = fixture.CreateContext())
             {
                 var judged = await OrderReadStalls.JudgeAsync(db, tenant.Id, now, CancellationToken.None);
-                Assert.Equal([reEnabled.Id, flowOn.Id], judged.Select(x => x.ConnectionId).Order());
+                Assert.Equal(new[] { reEnabled.Id, flowOn.Id }.Order(), judged.Select(x => x.ConnectionId).Order());
                 Assert.All(judged, x => Assert.False(x.Stalled));
                 Assert.Equal(now.AddMinutes(-10).ToUnixTimeSeconds(), judged.Single(x => x.ConnectionId == reEnabled.Id).Since.ToUnixTimeSeconds());
                 // 31 minutes after the switch-on, still no read: now it is stalled.
                 var later = await OrderReadStalls.FindAsync(db, tenant.Id, now.AddMinutes(22), CancellationToken.None);
-                Assert.Equal([reEnabled.Id, flowOn.Id], later.Select(x => x.ConnectionId).Order());
+                Assert.Equal(new[] { reEnabled.Id, flowOn.Id }.Order(), later.Select(x => x.ConnectionId).Order());
             }
             await Sync();
             await using (var check = fixture.CreateContext())
