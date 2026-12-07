@@ -859,6 +859,19 @@ public static class PriceInventoryOutboxPolicy
 
     public static string RetiredDedupKey(string dedup, Guid jobId) => $"{dedup}{RetiredMarker}{jobId:N}";
 
+    // IND-001 (review of 7 Dec 2026): the send a poll's follow-up dispatch queues carries values a job may already have sent and
+    // succeeded with BEFORE the stale answer came (the newer send confirmed first); that job's key would swallow the follow-up
+    // and nothing would go. The follow-up is absorbed only by a job of the same values that is still queued or running, or that
+    // succeeded at or after the stale answer (it went after it); otherwise it gets a key of its own, named after the polled
+    // job, so the same follow-up queued twice is still one send.
+    public const string SupersededMarker = ":superseded:";
+
+    public static string SupersededSendDedupKey(string dedup, Guid polledJobId) => $"{dedup}{SupersededMarker}{polledJobId:N}";
+
+    public static bool AbsorbsFollowUp(JobStatus status, DateTimeOffset? completedAt, DateTimeOffset staleAnswerAt) =>
+        status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled
+        || status == JobStatus.Succeeded && completedAt is { } completed && completed >= staleAnswerAt;
+
     // Codes of a job that stopped before its request: the automatic send checks the same switches first.
     private static readonly string[] PreSendStopCodes = ["EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "CONNECTION_NOT_FOUND"];
 

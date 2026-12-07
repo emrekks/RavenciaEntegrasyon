@@ -49,17 +49,18 @@ internal sealed partial class PriceStockService
     }
 }
 
-// IND-007 (audit of 6 Dec 2026): a price/stock request carries absolute values, so an unclear one (its job ended dead with
-// PRICE_INVENTORY_OUTCOME_UNKNOWN, its ExternalEffect record open) says nothing any more once a later send of the same
-// offers was confirmed for every field it carried (the stock where it carried the stock, the price where it carried the
-// price; APPLIED, UNCHANGED or SUPERSEDED rows of the send log written after the unclear request went out). The record is
-// then closed as SUPERSEDED, as a superseded product publish is (PublicationJobSupersession), and the notice the effect sweep
-// raised when it closed it as unresolved is resolved. A record whose job may still run (queued, leased, retrying) is left
-// to that job; one whose job is gone (retention) is left to the sweep. Only records that share an offer with the
-// confirmed send just recorded are looked at.
+// IND-007 (audit of 6 Dec 2026, tightened on review of 7 Dec): a price/stock request carries absolute values, so an unclear
+// one (its jobs ended, its ExternalEffect record open or closed UNRESOLVED) says nothing any more once, for every line it
+// carried, a later request to the same address (offer and barcode) was APPLIED, or taken and SUPERSEDED, for every field the
+// line carried, and that later request was submitted after the unclear request's jobs had ended (after its last attempt: on
+// an asynchronous marketplace a request sent earlier may still be applied later, so a row confirmed between two attempts of
+// the unclear job does not count). UNCHANGED (a repeat refusal) proves no write and does not count. The record is then
+// closed as SUPERSEDED, as a superseded product publish is (PublicationJobSupersession), and the notice the effect sweep
+// raised when it closed it as unresolved is resolved. A record whose jobs may still run, or are gone (retention), is left to
+// the sweep. Only records that share an offer with the confirmed send just recorded are read.
 internal static class PriceInventoryEffectSupersession
 {
-    private static readonly string[] ConfirmedResults = [PriceStockSendResults.Applied, PriceStockSendResults.Unchanged, PriceStockSendResults.Superseded];
+    private static readonly string[] ConfirmedResults = [PriceStockSendResults.Applied, PriceStockSendResults.Superseded];
 
     public static async Task<int> SettleAsync(AppDbContext db, Guid tenantId, Guid connectionId, IReadOnlyCollection<Guid> confirmedOffers, TimeProvider clock, CancellationToken cancellationToken)
     {
@@ -74,28 +75,31 @@ internal static class PriceInventoryEffectSupersession
         var keys = records.Select(x => x.IdempotencyKey).ToArray();
         var jobs = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && keys.Contains(x.EffectIdempotencyKey))
-            .Select(x => new { x.Id, x.ConnectionId, x.EffectIdempotencyKey, x.Status, x.PayloadJson, x.CreatedAt })
+            .Select(x => new { x.Id, x.ConnectionId, x.EffectIdempotencyKey, x.Status, x.PayloadJson, x.CreatedAt, x.CompletedAt })
             .ToListAsync(cancellationToken);
         var settled = new List<ExternalEffectRecord>();
         foreach (var record in records)
         {
             var owners = jobs.Where(x => x.EffectIdempotencyKey == record.IdempotencyKey).ToList();
             if (owners.Count == 0 || owners.Any(x => x.ConnectionId != connectionId)) continue;
-            if (owners.Any(x => x.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled)) continue;
+            // Every job of the request must have ended (its last attempt is over): one queued, running or retrying may still send.
+            if (owners.Any(x => x.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled || x.CompletedAt is null)) continue;
             // Jobs sharing a key carried the same values (the key is the values' dedup key); the newest names them.
             var lines = PayloadLines(owners.OrderByDescending(x => x.CreatedAt).First().PayloadJson);
             if (lines.Count == 0 || !lines.Any(line => confirmedOffers.Contains(line.OfferId))) continue;
-            var sentAt = (record.SentAt ?? record.CreatedAt).ToUniversalTime();
+            var lastAttemptOver = owners.Max(x => x.CompletedAt!.Value);
+            var sentAt = record.SentAt ?? record.CreatedAt;
+            var after = (lastAttemptOver > sentAt ? lastAttemptOver : sentAt).ToUniversalTime();
             var ownerIds = owners.Select(x => x.Id).ToArray();
             var offerIds = lines.Select(line => line.OfferId).Distinct().ToArray();
             var later = await db.PriceStockSendLogs.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && offerIds.Contains(x.OfferId) && !ownerIds.Contains(x.JobId)
-                    && x.CreatedAt > sentAt && ConfirmedResults.Contains(x.Result))
-                .Select(x => new { x.OfferId, Stock = x.NewQuantity != null, Price = x.NewSalePrice != null })
+                    && x.CreatedAt > after && ConfirmedResults.Contains(x.Result))
+                .Select(x => new { x.OfferId, x.Barcode, Stock = x.NewQuantity != null, Price = x.NewSalePrice != null })
                 .ToListAsync(cancellationToken);
-            var stock = later.Where(x => x.Stock).Select(x => x.OfferId).ToHashSet();
-            var price = later.Where(x => x.Price).Select(x => x.OfferId).ToHashSet();
-            if (!lines.All(line => (line.QuantityOmitted || stock.Contains(line.OfferId)) && (line.PriceOmitted || price.Contains(line.OfferId)))) continue;
+            bool Covered(PriceInventoryPushLine line, bool stock) => later.Any(x => x.OfferId == line.OfferId
+                && string.Equals(x.Barcode, line.Barcode, StringComparison.Ordinal) && (stock ? x.Stock : x.Price));
+            if (!lines.All(line => (line.QuantityOmitted || Covered(line, stock: true)) && (line.PriceOmitted || Covered(line, stock: false)))) continue;
             now ??= clock.GetUtcNow().ToUniversalTime();
             record.CompletedAt ??= now;
             record.Outcome = ExternalEffectReconcilePolicy.SupersededOutcome;

@@ -204,9 +204,38 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.Equal(PriceStockSendTriggers.Automatic, PriceStockSendTriggers.FromSourceEvent(StockProjectionOutboxPolicy.SupersededSourceEvent(job)));
         var connection = Guid.NewGuid();
         var variant = Guid.NewGuid();
-        Assert.Equal(StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job));
+        Assert.Equal($"stock-superseded:{connection:N}:{variant:N}:j{job:N}", StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job));
         Assert.NotEqual(StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, Guid.NewGuid()));
         Assert.NotEqual(StockProjectionOutboxPolicy.DedupKey(connection, variant, 3), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job));
+    }
+
+    // Decision B (review of 7 Dec 2026): after the writes were switched on again the baseline cleared what was confirmed. A
+    // stale answer arriving then sets no mark back and asks for no follow-up: the value changed while the writes were off
+    // must not go by itself.
+    [Fact]
+    public void AStaleAnswerAfterTheBaseline_SetsNothingBack()
+    {
+        var offer = Offer(lastPriceHash: PriceHash, lastProjection: 3);
+        PriceInventorySendPolicy.ClearSent(offer);
+        var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, Line(quantity: 6), false, false, DateTimeOffset.UtcNow);
+        Assert.False(moved.Any);
+        Assert.Equal((PriceHash, (long?)3, 6m), (offer.LastPriceHash, offer.LastStockProjectionVersion, offer.LastSentQuantity));
+    }
+
+    // IND-001 (review of 7 Dec 2026): a follow-up's send is absorbed only by a job of the same values that is still on its
+    // way or that succeeded at or after the stale answer; one that succeeded before it does not swallow the follow-up.
+    [Fact]
+    public void AFollowUpSend_IsAbsorbedOnlyByASendStillOnItsWayOrOneAfterTheStaleAnswer()
+    {
+        var answer = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        Assert.False(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Succeeded, answer.AddSeconds(-1), answer));
+        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Succeeded, answer, answer));
+        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Pending, null, answer));
+        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Leased, null, answer));
+        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.RetryScheduled, null, answer));
+        Assert.False(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Dead, answer.AddMinutes(5), answer));
+        var job = Guid.NewGuid();
+        Assert.Equal($"price-inventory:x:superseded:{job:N}", PriceInventoryOutboxPolicy.SupersededSendDedupKey("price-inventory:x", job));
     }
 
     // Scan of 2 Dec 2026 (unverified item 4): the price mark must not depend on the machine's culture, or a server running

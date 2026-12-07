@@ -468,6 +468,11 @@ internal sealed partial class PriceStockService(
                 continue;
             }
             // Trendyol refuses a line it took with the same values within 15 minutes; values it last confirmed are held.
+            // Known limit (review of 7 Dec 2026, not changed): a line refused this way whose values are NOT the confirmed ones
+            // (A→B→A within 15 minutes, a little likelier since the IND-001 follow-up sends A again at once) is recorded as
+            // refused: the job ends PRICE_INVENTORY_REJECTED with a problem record and those same values are not sent again by
+            // themselves (RefusedValueCodes), only with a new value, the hourly check or the owner's send. A refusal of the
+            // whole request (the usual answer, TrendyolErrorMapper.RepeatRequest) instead waits out the window and goes again.
             var repeatOfConfirmed = found.Found && !found.Remote!.Succeeded && isTrendyol
                 && (TrendyolStockRules.IsRepeatRequestRefusal(found.Remote.ErrorCode) || TrendyolStockRules.IsRepeatRequestRefusal(found.Remote.Status))
                 && PriceInventorySendPolicy.MatchesLastSent(offer, line);
@@ -726,13 +731,14 @@ internal sealed partial class PriceStockService(
 
     internal async Task<JobExecutionResult> DispatchStockProjection(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
-        Guid variantId; string trigger;
+        Guid variantId; string trigger; string? sourceEventId;
         try
         {
             using var payload = JsonDocument.Parse(payloadJson);
             variantId = payload.RootElement.GetProperty("variantId").GetGuid();
             // The change that queued the dispatch names why the send goes (the send log's trigger).
-            trigger = PriceStockSendTriggers.FromSourceEvent(payload.RootElement.TryGetProperty("sourceEventId", out var source) && source.ValueKind == JsonValueKind.String ? source.GetString() : null);
+            sourceEventId = payload.RootElement.TryGetProperty("sourceEventId", out var source) && source.ValueKind == JsonValueKind.String ? source.GetString() : null;
+            trigger = PriceStockSendTriggers.FromSourceEvent(sourceEventId);
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return JobExecutionResult.Blocked("STOCK_PROJECTION_PAYLOAD_INVALID", "Stok projection işi geçersiz payload içeriyor."); }
         var (blocked, decision) = await StockProjectionGateAsync(tenantId, connectionId, cancellationToken);
@@ -740,8 +746,21 @@ internal sealed partial class PriceStockService(
         if (decision == StockProjectionDispatchDecision.Skip) return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.");
         if (!await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId && x.Status == "ACTIVE", cancellationToken)) return JobExecutionResult.Success();
         if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
-        try { return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken); }
+        var followUp = await FollowUpOfAsync(sourceEventId, jobId, cancellationToken);
+        try { return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken, followUp); }
         finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
+    }
+
+    // IND-001: a dispatch a poll queued for its stale answer (source "superseded:{polled job}"): the polled job and the
+    // moment of that answer (the dispatch was queued in the poll's own save, so its creation time is that moment).
+    private sealed record FollowUp(Guid PolledJobId, DateTimeOffset StaleAnswerAt);
+
+    private async Task<FollowUp?> FollowUpOfAsync(string? sourceEventId, Guid? jobId, CancellationToken cancellationToken)
+    {
+        if (jobId is not { } id || sourceEventId is null || !sourceEventId.StartsWith(StockProjectionOutboxPolicy.SupersededSourcePrefix, StringComparison.Ordinal)
+            || !Guid.TryParseExact(sourceEventId[StockProjectionOutboxPolicy.SupersededSourcePrefix.Length..], "N", out var polledJobId)) return null;
+        var queuedAt = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => (DateTimeOffset?)x.CreatedAt).SingleOrDefaultAsync(cancellationToken);
+        return queuedAt is { } at ? new(polledJobId, at) : null;
     }
 
     // Owner decision C: an automatic send waits (bounded) for an order read of the connection that started after the
@@ -789,7 +808,7 @@ internal sealed partial class PriceStockService(
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Price, cancellationToken)));
     }
 
-    private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken, FollowUp? followUp = null)
     {
         if (decision == StockProjectionDispatchDecision.HoldForPricePolicy)
         {
@@ -822,19 +841,33 @@ internal sealed partial class PriceStockService(
             // Already sent or not live on this connection: nothing to send now.
             return JobExecutionResult.Success();
         }
-        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, variantId, correlationId, trigger, cancellationToken);
+        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, variantId, correlationId, trigger, cancellationToken, followUp: followUp);
     }
 
     // One automatic PRICE_INVENTORY_SYNC job for a built draft (one variant's change or a reconcile batch). Offers the
     // build left out are reported; the offers it carries are fine again, so their offer issues close.
     // resendVariantIds: a PTT AVM family sent whole again after a send of its changed variants alone was not proven
     // (PttAvmPartialVariantPolicy); the job is rebuilt as a resend of those variants with the product's other cards.
-    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false)
+    // followUp: the send of a poll's follow-up dispatch (IND-001). A job of the same values absorbs it only while it is queued
+    // or running or when it succeeded at or after the stale answer; one that succeeded before it (the newer send confirmed
+    // first) does not, and the follow-up gets its own key named after the polled job (PriceInventoryOutboxPolicy.AbsorbsFollowUp).
+    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, FollowUp? followUp = null)
     {
         foreach (var invalid in draft.InvalidOffers)
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
         await ResolveOfferIssuesAsync(tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), cancellationToken);
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
+        if (followUp is not null)
+        {
+            var holder = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey == dedup)
+                .Select(x => new { x.Status, x.CompletedAt }).SingleOrDefaultAsync(cancellationToken);
+            if (holder is not null && PriceInventoryOutboxPolicy.AbsorbsFollowUp(holder.Status, holder.CompletedAt, followUp.StaleAnswerAt))
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return JobExecutionResult.Success();
+            }
+            dedup = PriceInventoryOutboxPolicy.SupersededSendDedupKey(dedup, followUp.PolledJobId);
+        }
         var now = timeProvider.GetUtcNow();
         // A failed job of the same values gives up its key in the same save as the new job (Q-1/K-1).
         var existing = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey == dedup, cancellationToken);
