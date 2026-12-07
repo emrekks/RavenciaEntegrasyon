@@ -745,7 +745,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.frontend_needed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # Measured locally 7 Dec 2026: design sweep 10.3 min, phone layers 11.8, phone sheets 4.8, the rest about 2.
+    timeout-minutes: 50
     continue-on-error: true
     steps:
       - name: Checkout
