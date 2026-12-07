@@ -859,18 +859,42 @@ public static class PriceInventoryOutboxPolicy
 
     public static string RetiredDedupKey(string dedup, Guid jobId) => $"{dedup}{RetiredMarker}{jobId:N}";
 
-    // IND-001 (review of 7 Dec 2026): the send a poll's follow-up dispatch queues carries values a job may already have sent and
+    // IND-001 (reviews of 7 Dec 2026): the send a poll's follow-up dispatch queues carries values a job may already have sent and
     // succeeded with BEFORE the stale answer came (the newer send confirmed first); that job's key would swallow the follow-up
-    // and nothing would go. The follow-up is absorbed only by a job of the same values that is still queued or running, or that
-    // succeeded at or after the stale answer (it went after it); otherwise it gets a key of its own, named after the polled
-    // job, so the same follow-up queued twice is still one send.
+    // and nothing would go. So the follow-up gets a key of its own, named after the polled job ({values}:superseded:{job}),
+    // and DecideFollowUp looks at every job of the same values (the values' own key and the other follow-ups of them).
     public const string SupersededMarker = ":superseded:";
 
     public static string SupersededSendDedupKey(string dedup, Guid polledJobId) => $"{dedup}{SupersededMarker}{polledJobId:N}";
 
-    public static bool AbsorbsFollowUp(JobStatus status, DateTimeOffset? completedAt, DateTimeOffset staleAnswerAt) =>
-        status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled
-        || status == JobStatus.Succeeded && completedAt is { } completed && completed >= staleAnswerAt;
+    // A job of the follow-up's values. SubmittedAt: when its request went (its first send-log row), null while it has not gone.
+    // CarriesEveryField: its lines carry every field the follow-up's lines carry (a price-only job of the same values does not
+    // carry the stock, and its rebuild at SUBMIT would end superseded).
+    public sealed record FollowUpHolder(JobStatus Status, string? LastErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset? SubmittedAt, bool CarriesEveryField);
+
+    public enum FollowUpSendDecision { Send, Absorbed, Withheld }
+
+    // Absorbed: a job of the same values carrying every field went after the stale answer (its request was submitted at or
+    // after it; the completion time is written later and says nothing of when it went), or is queued and has not gone yet.
+    // Withheld: a job of the same values ended without getting them through and the automatic send's own rule does not
+    // send them again yet (the marketplace refused these very values; any other failure for an hour): AutomaticSendMayRetire.
+    // Send otherwise.
+    public static FollowUpSendDecision DecideFollowUp(IEnumerable<FollowUpHolder> holders, DateTimeOffset staleAnswerAt, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(holders);
+        var withheld = false;
+        foreach (var holder in holders)
+        {
+            if (!HoldsDedupKey(holder.Status))
+            {
+                withheld |= !AutomaticSendMayRetire(holder.Status, holder.LastErrorCode, holder.CompletedAt, now);
+                continue;
+            }
+            if (!holder.CarriesEveryField) continue;
+            if (holder.SubmittedAt is { } submitted ? submitted >= staleAnswerAt : holder.Status != JobStatus.Succeeded) return FollowUpSendDecision.Absorbed;
+        }
+        return withheld ? FollowUpSendDecision.Withheld : FollowUpSendDecision.Send;
+    }
 
     // Codes of a job that stopped before its request: the automatic send checks the same switches first.
     private static readonly string[] PreSendStopCodes = ["EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "CONNECTION_NOT_FOUND"];

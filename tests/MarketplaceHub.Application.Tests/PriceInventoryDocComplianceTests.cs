@@ -222,18 +222,30 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.Equal((PriceHash, (long?)3, 6m), (offer.LastPriceHash, offer.LastStockProjectionVersion, offer.LastSentQuantity));
     }
 
-    // IND-001 (review of 7 Dec 2026): a follow-up's send is absorbed only by a job of the same values that is still on its
-    // way or that succeeded at or after the stale answer; one that succeeded before it does not swallow the follow-up.
+    // IND-001 (reviews of 7 Dec 2026): what decides a follow-up's send among the jobs of its values.
     [Fact]
-    public void AFollowUpSend_IsAbsorbedOnlyByASendStillOnItsWayOrOneAfterTheStaleAnswer()
+    public void AFollowUpSend_IsAbsorbedOnlyByASendThatWentAfterTheStaleAnswerOrHasNotGone_AndWithheldAfterARefusal()
     {
         var answer = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
-        Assert.False(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Succeeded, answer.AddSeconds(-1), answer));
-        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Succeeded, answer, answer));
-        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Pending, null, answer));
-        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Leased, null, answer));
-        Assert.True(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.RetryScheduled, null, answer));
-        Assert.False(PriceInventoryOutboxPolicy.AbsorbsFollowUp(JobStatus.Dead, answer.AddMinutes(5), answer));
+        var now = answer.AddMinutes(2);
+        PriceInventoryOutboxPolicy.FollowUpSendDecision Decide(params PriceInventoryOutboxPolicy.FollowUpHolder[] holders) => PriceInventoryOutboxPolicy.DecideFollowUp(holders, answer, now);
+        static PriceInventoryOutboxPolicy.FollowUpHolder H(JobStatus status, string? code, DateTimeOffset? completed, DateTimeOffset? submitted, bool carries) => new(status, code, completed, submitted, carries);
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide());
+        // Submitted before the stale answer: its completion written later (a race) does not make it a later send.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Succeeded, null, answer.AddMinutes(1), answer.AddSeconds(-5), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Absorbed, Decide(H(JobStatus.Succeeded, null, answer.AddMinutes(1), answer.AddSeconds(5), true)));
+        // In flight after the answer, or queued and not gone yet: absorbed, unless it leaves out a field the follow-up carries.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Absorbed, Decide(H(JobStatus.RetryScheduled, "PRICE_INVENTORY_BATCH_PENDING", null, answer.AddSeconds(5), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Absorbed, Decide(H(JobStatus.Pending, null, null, null, true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Pending, null, null, null, false)));
+        // A success that sent no request (settled without one) proves nothing.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Succeeded, null, answer, null, true)));
+        // The marketplace refused these very values: withheld, as the automatic send withholds them; a stop before the request
+        // (a switch that was off) or a cancellation does not withhold.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Withheld, Decide(H(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", answer.AddDays(-2), answer.AddDays(-2), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Withheld, Decide(H(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", answer.AddMinutes(-10), answer.AddMinutes(-30), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Blocked, "EXTERNAL_WRITE_POLICY_DISABLED", answer.AddMinutes(-1), null, true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Cancelled, null, answer.AddMinutes(-1), null, true)));
         var job = Guid.NewGuid();
         Assert.Equal($"price-inventory:x:superseded:{job:N}", PriceInventoryOutboxPolicy.SupersededSendDedupKey("price-inventory:x", job));
     }

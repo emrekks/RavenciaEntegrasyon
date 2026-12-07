@@ -451,11 +451,9 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(pushesBefore + 1, marketplace.Operations.Count);
     }
 
-    // (c) with the automatic writes switched off, or the connection passive, when J1's answer comes: no follow-up.
-    [PostgreSqlTheory]
-    [InlineData("writes-off")]
-    [InlineData("passive")]
-    public async Task NoFollowUpWhileTheWritesAreOffOrTheConnectionIsPassive(string state)
+    // (c) with the automatic writes switched off when J1's answer comes: no follow-up.
+    [PostgreSqlFact]
+    public async Task NoFollowUpWhileTheWritesAreOff()
     {
         using var culture = JobGolden.InvariantCulture();
         var seed = await SeedAsync("TRENDYOL");
@@ -463,12 +461,126 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         await ReverseOrderWithAnAutomaticNewerSendAsync(seed, marketplace, async () =>
         {
             await using var db = fixture.CreateContext();
-            if (state == "writes-off")
-                await db.ConnectionSyncPolicies.Where(x => x.ConnectionId == seed.Run.Connection.Id && x.ResourceType == MarketplaceExternalWritePolicies.Stock).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Enabled, false));
-            else
-                await db.PlatformConnections.Where(x => x.Id == seed.Run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "PASSIVE"));
+            await db.ConnectionSyncPolicies.Where(x => x.ConnectionId == seed.Run.Connection.Id && x.ResourceType == MarketplaceExternalWritePolicies.Stock).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Enabled, false));
         });
         Assert.Empty(await FollowUpsAsync(seed));
+    }
+
+    // The follow-up's own gate (StockProjectionOutbox.EnqueueSupersededAsync), run for real: an ACTIVE or VERIFIED connection
+    // with its automatic writes open gets one dispatch; a PASSIVE one, one with the writes off, or an inactive offer gets none.
+    [PostgreSqlTheory]
+    [InlineData("ACTIVE", true, true, true)]
+    [InlineData("VERIFIED", true, true, true)]
+    [InlineData("PASSIVE", true, true, false)]
+    [InlineData("ACTIVE", false, true, false)]
+    [InlineData("ACTIVE", true, false, false)]
+    public async Task TheFollowUpGate_QueuesOnlyForAnOperationalConnectionWithOpenWritesAndAnActiveOffer(string connectionStatus, bool writesOpen, bool offerActive, bool queued)
+    {
+        var seed = await SeedAsync("TRENDYOL");
+        await using (var db = fixture.CreateContext())
+        {
+            await db.PlatformConnections.Where(x => x.Id == seed.Run.Connection.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, connectionStatus));
+            if (!writesOpen) await db.ConnectionSyncPolicies.Where(x => x.ConnectionId == seed.Run.Connection.Id && x.ResourceType == MarketplaceExternalWritePolicies.Price).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Enabled, false));
+            if (!offerActive) await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, "PASSIVE"));
+        }
+        var polled = Guid.CreateVersion7();
+        await using (var db = fixture.CreateContext())
+        {
+            await StockProjectionOutbox.EnqueueSupersededAsync(db, seed.Run.Tenant.Id, seed.Run.Connection.Id, polled, [seed.VariantId], Start, CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(queued ? 1 : 0, (await FollowUpsAsync(seed)).Count);
+    }
+
+    // Review of 7 Dec 2026, item 1: J2 was submitted before the stale answer but its completion is written after it (the
+    // queue writes it after the handler). It must not count as a later send: the follow-up still goes.
+    [PostgreSqlFact]
+    public async Task ANewerSendSubmittedBeforeTheStaleAnswer_DoesNotAbsorbTheFollowUp_EvenIfItsCompletionIsWrittenLater()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        var (_, j2) = await ReverseOrderWithAnAutomaticNewerSendAsync(seed, marketplace);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == j2.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.CompletedAt, Start.AddDays(1)));
+        Assert.True((await RunOnceAsync(seed, marketplace, Assert.Single(await FollowUpsAsync(seed)).Id, "follow-up-dispatch")).Succeeded);
+        Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey.Contains(PriceInventoryOutboxPolicy.SupersededMarker, StringComparison.Ordinal));
+    }
+
+    // Item 2: a queued job of the same values that leaves the stock out (price only) does not absorb a follow-up that sends the
+    // stock (its rebuild at SUBMIT would end superseded, and the stock would wait for the catch-up scan).
+    [PostgreSqlFact]
+    public async Task AQueuedPriceOnlyJobOfTheSameValues_DoesNotAbsorbAStockFollowUp()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        var (j1, j2) = await ReverseOrderWithAnAutomaticNewerSendAsync(seed, marketplace);
+        // The price-only job holds the values' own key (J2 gave it up, as a retired job does).
+        var priceOnly = Assert.Single(Lines(j2)) with { QuantityOmitted = true };
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == j2.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.JobDedupKey, PriceInventoryOutboxPolicy.RetiredDedupKey(j2.JobDedupKey, j2.Id)));
+        await AddQueuedSendAsync(seed, priceOnly, j2.JobDedupKey);
+        Assert.True((await RunOnceAsync(seed, marketplace, Assert.Single(await FollowUpsAsync(seed)).Id, "follow-up-dispatch")).Succeeded);
+        var key = PriceInventoryOutboxPolicy.SupersededSendDedupKey(j2.JobDedupKey, j1);
+        var sent = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey == key);
+        Assert.Equal((4m, false), (Assert.Single(Lines(sent)).Quantity, Lines(sent)[0].QuantityOmitted));
+    }
+
+    // Item 3: the marketplace refused these very values (the newer job ended PRICE_INVENTORY_REJECTED): the follow-up does not
+    // send them once more, as the automatic send does not.
+    [PostgreSqlFact]
+    public async Task AFollowUpDoesNotSendValuesTheMarketplaceRefused()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        var (_, j2) = await ReverseOrderWithAnAutomaticNewerSendAsync(seed, marketplace);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == j2.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Blocked).SetProperty(x => x.LastErrorCode, "PRICE_INVENTORY_REJECTED"));
+        var sends = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count;
+        Assert.True((await RunOnceAsync(seed, marketplace, Assert.Single(await FollowUpsAsync(seed)).Id, "follow-up-dispatch")).Succeeded);
+        Assert.Equal(sends, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count);
+    }
+
+    // Item 4: three stale answers for one offer queue three follow-ups; the first one's send absorbs the others while it is
+    // queued and once it went after their stale answers: one request.
+    [PostgreSqlFact]
+    public async Task ThreeFollowUpsForTheSameValues_SendOneRequest()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        await ReverseOrderWithAnAutomaticNewerSendAsync(seed, marketplace);
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var polled in new[] { Guid.CreateVersion7(), Guid.CreateVersion7() })
+                await StockProjectionOutbox.EnqueueSupersededAsync(db, seed.Run.Tenant.Id, seed.Run.Connection.Id, polled, [seed.VariantId], seed.Run.Clock.GetUtcNow(), CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        var dispatches = await FollowUpsAsync(seed);
+        Assert.Equal(3, dispatches.Count);
+        var pushes = marketplace.Operations.Count;
+        Assert.True((await RunOnceAsync(seed, marketplace, dispatches[0].Id, "dispatch-1")).Succeeded);
+        Assert.True((await RunOnceAsync(seed, marketplace, dispatches[2].Id, "dispatch-3")).Succeeded);
+        var send = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey.Contains(PriceInventoryOutboxPolicy.SupersededMarker, StringComparison.Ordinal));
+        Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, send.Id, "send-submit")).Kind);
+        Assert.True((await RunOnceAsync(seed, marketplace, dispatches[1].Id, "dispatch-2")).Succeeded);
+        marketplace.Release(marketplace.Operations.Count);
+        Assert.True((await RunOnceAsync(seed, marketplace, send.Id, "send-poll")).Succeeded);
+        Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey.Contains(PriceInventoryOutboxPolicy.SupersededMarker, StringComparison.Ordinal));
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+        Assert.Equal((3L, 4m), ((await OfferAsync(seed)).LastStockProjectionVersion, (await OfferAsync(seed)).LastSentQuantity));
+    }
+
+    // A job queued by hand for the given line under the given key (another send of the same values, not gone yet).
+    private async Task AddQueuedSendAsync(Seed seed, PriceInventoryPushLine line, string dedupKey)
+    {
+        var id = Guid.CreateVersion7();
+        var payload = JsonSerializer.Serialize(new PriceInventoryJobPayload(id, seed.Run.Connection.Id, "SUBMIT", "h", "{}", [line], null, null, Automatic: true));
+        await using var db = fixture.CreateContext();
+        db.IntegrationJobs.Add(new IntegrationJob { Id = id, TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.PriceInventorySync, PayloadJson = payload, PayloadVersion = 1, PayloadHash = "h", JobDedupKey = dedupKey, EffectIdempotencyKey = dedupKey, Status = JobStatus.Pending, AvailableAt = Start.AddDays(1), CorrelationId = "t", CreatedAt = Start, Version = 1 });
+        await db.SaveChangesAsync();
     }
 
     // Decision B (review of 7 Dec 2026): J1 (6) waits; the writes go off, the stock becomes 4 meanwhile, the writes come on

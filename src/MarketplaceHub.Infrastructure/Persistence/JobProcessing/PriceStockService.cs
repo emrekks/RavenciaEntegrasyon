@@ -751,6 +751,34 @@ internal sealed partial class PriceStockService(
         finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
     }
 
+    // The jobs of the follow-up's values (their own key, and the other follow-ups of the same values), with when each request
+    // went and whether it carries every field the follow-up carries (PriceInventoryOutboxPolicy.DecideFollowUp).
+    private async Task<PriceInventoryOutboxPolicy.FollowUpSendDecision> FollowUpDecisionAsync(Guid tenantId, string dedup, IReadOnlyList<PriceInventoryPushLine> lines, FollowUp followUp, CancellationToken cancellationToken)
+    {
+        var prefix = dedup + PriceInventoryOutboxPolicy.SupersededMarker;
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && (x.JobDedupKey == dedup || x.JobDedupKey.StartsWith(prefix)))
+            .Select(x => new { x.Id, x.Status, x.LastErrorCode, x.CompletedAt, x.PayloadJson })
+            .ToListAsync(cancellationToken);
+        if (jobs.Count == 0) return PriceInventoryOutboxPolicy.FollowUpSendDecision.Send;
+        var ids = jobs.Select(x => x.Id).ToArray();
+        var submitted = await db.PriceStockSendLogs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.JobId))
+            .GroupBy(x => x.JobId).Select(group => new { JobId = group.Key, At = group.Min(x => x.CreatedAt) })
+            .ToDictionaryAsync(x => x.JobId, x => x.At, cancellationToken);
+        bool CarriesEveryField(string payloadJson)
+        {
+            IReadOnlyList<PriceInventoryPushLine> held;
+            try { held = JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson, JsonOptions)?.Lines ?? []; }
+            catch (JsonException) { return false; }
+            return lines.All(line => held.Any(other => other.OfferId == line.OfferId && string.Equals(other.Barcode, line.Barcode, StringComparison.Ordinal)
+                && (line.QuantityOmitted || !other.QuantityOmitted) && (line.PriceOmitted || !other.PriceOmitted)));
+        }
+        var holders = jobs.Select(x => new PriceInventoryOutboxPolicy.FollowUpHolder(x.Status, x.LastErrorCode, x.CompletedAt,
+            submitted.TryGetValue(x.Id, out var at) ? at : null, CarriesEveryField(x.PayloadJson)));
+        return PriceInventoryOutboxPolicy.DecideFollowUp(holders, followUp.StaleAnswerAt, timeProvider.GetUtcNow());
+    }
+
     // IND-001: a dispatch a poll queued for its stale answer (source "superseded:{polled job}"): the polled job and the
     // moment of that answer (the dispatch was queued in the poll's own save, so its creation time is that moment).
     private sealed record FollowUp(Guid PolledJobId, DateTimeOffset StaleAnswerAt);
@@ -848,9 +876,9 @@ internal sealed partial class PriceStockService(
     // build left out are reported; the offers it carries are fine again, so their offer issues close.
     // resendVariantIds: a PTT AVM family sent whole again after a send of its changed variants alone was not proven
     // (PttAvmPartialVariantPolicy); the job is rebuilt as a resend of those variants with the product's other cards.
-    // followUp: the send of a poll's follow-up dispatch (IND-001). A job of the same values absorbs it only while it is queued
-    // or running or when it succeeded at or after the stale answer; one that succeeded before it (the newer send confirmed
-    // first) does not, and the follow-up gets its own key named after the polled job (PriceInventoryOutboxPolicy.AbsorbsFollowUp).
+    // followUp: the send of a poll's follow-up dispatch (IND-001). Every job of the same values decides first
+    // (PriceInventoryOutboxPolicy.DecideFollowUp): one carrying every field that went after the stale answer or has not gone
+    // yet absorbs it; one that ended refused (or failed within the hour) withholds it; otherwise it goes under its own key.
     private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, FollowUp? followUp = null)
     {
         foreach (var invalid in draft.InvalidOffers)
@@ -859,9 +887,7 @@ internal sealed partial class PriceStockService(
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
         if (followUp is not null)
         {
-            var holder = await db.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey == dedup)
-                .Select(x => new { x.Status, x.CompletedAt }).SingleOrDefaultAsync(cancellationToken);
-            if (holder is not null && PriceInventoryOutboxPolicy.AbsorbsFollowUp(holder.Status, holder.CompletedAt, followUp.StaleAnswerAt))
+            if (await FollowUpDecisionAsync(tenantId, dedup, draft.Lines, followUp, cancellationToken) != PriceInventoryOutboxPolicy.FollowUpSendDecision.Send)
             {
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
