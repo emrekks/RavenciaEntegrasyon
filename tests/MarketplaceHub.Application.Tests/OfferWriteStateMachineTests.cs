@@ -161,6 +161,39 @@ public sealed class OfferWriteStateMachineTests
         Assert.Equal(OfferConfirmedStates.Confirmed, Applied(olderRefused, J2, 3, Q(5), Code, T0).Confirmed.State);
     }
 
+    // Review of 7 Dec 2026: J1 (6) is out, J2 has only claimed 5. J1 ending uncertain may still land after J2 goes, so J2's
+    // claim carries the overlap: J2 goes OVERLAPPED, its success is AMBIGUOUS and one proof send confirms 5. Before, the overlap
+    // was dropped and J2's success was confirmed although J1 could land after it.
+    [Fact]
+    public void An_older_send_ending_uncertain_while_the_newer_is_only_claimed_keeps_the_overlap_on_the_claim()
+    {
+        var (claimed, _) = Claim(Want(Send(Want(Synced(5), 6), J1), 5), Code, J2, T0);
+        var unknown = Unknown(claimed, J1, "PRICE_INVENTORY_OUTCOME_UNKNOWN");
+        Assert.False(unknown.OverlapPending);
+        Assert.Equal((J2, OfferInFlightPhases.Overlapped), (unknown.InFlight!.JobId, unknown.InFlight.Phase));
+        var sent = Submit(unknown, J2, unknown.DesiredVersion, Q(5), T0);
+        Assert.Equal(OfferInFlightPhases.Overlapped, sent.InFlight!.Phase);
+        var applied = Applied(sent, J2, sent.DesiredVersion, Q(5), Code, T0);
+        Assert.Equal(OfferConfirmedStates.Ambiguous, applied.Confirmed.State);
+        Assert.True(NeedsSend(applied, Code));
+        var proved = Applied(Send(applied, J3), J3, applied.DesiredVersion, Q(5), Code, T0);
+        Assert.Equal(OfferConfirmedStates.Confirmed, proved.Confirmed.State);
+    }
+
+    // Review of 7 Dec 2026: the older send ending without applying (refused) while the newer one is only claimed ends the
+    // overlap and leaves the claim a claim (it has not gone): its later send stands alone and its success is confirmed.
+    [Fact]
+    public void An_older_send_ending_refused_leaves_a_merely_claimed_newer_send_claimed()
+    {
+        var (claimed, _) = Claim(Want(Send(Want(Synced(5), 6), J1), 5), Code, J2, T0);
+        var ended = Rejected(claimed, J1, Q(6), "REFUSED");
+        Assert.False(ended.OverlapPending);
+        Assert.Equal((J2, OfferInFlightPhases.Claimed), (ended.InFlight!.JobId, ended.InFlight.Phase));
+        var sent = Submit(ended, J2, ended.DesiredVersion, Q(5), T0);
+        Assert.Equal(OfferInFlightPhases.Submitted, sent.InFlight!.Phase);
+        Assert.Equal(OfferConfirmedStates.Confirmed, Applied(sent, J2, sent.DesiredVersion, Q(5), Code, T0).Confirmed.State);
+    }
+
     [Fact]
     public void Scenario_A_a_value_equal_to_the_confirmed_one_is_due_while_another_value_is_in_flight()
     {

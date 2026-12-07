@@ -219,8 +219,9 @@ public static class OfferWriteStateMachine
     {
         if (lane.InFlight?.JobId == jobId) return lane with { InFlight = null };
         if (!lane.OverlapPending) return lane;
+        // A newer send that is only claimed stays claimed (it has not gone; review of 7 Dec 2026).
         if (lane.InFlight is { } newer)
-            return lane with { OverlapPending = false, InFlight = newer with { Phase = OfferInFlightPhases.Submitted } };
+            return lane with { OverlapPending = false, InFlight = newer.Phase == OfferInFlightPhases.Claimed ? newer : newer with { Phase = OfferInFlightPhases.Submitted } };
         var confirmed = lane.Confirmed.State == OfferConfirmedStates.Ambiguous ? lane.Confirmed with { State = OfferConfirmedStates.Confirmed } : lane.Confirmed;
         return lane with { OverlapPending = false, Confirmed = confirmed };
     }
@@ -228,12 +229,16 @@ public static class OfferWriteStateMachine
     // 6. SonuçBelirsiz (no line in the answer, the poll window passed, an unreadable status, an unclear last attempt): the
     // marketplace may hold the value or not, so the confirmed value cannot be trusted and the lane is due again. A newer
     // send in flight keeps its overlap (this one may still have landed after it).
+    // The older job of an overlap ending uncertain while the newer one is only claimed (review of 7 Dec 2026): the older send
+    // may still land after the newer one goes, so the claim carries the overlap with it (OVERLAPPED, its Submit keeps it) once
+    // OverlapPending, which waits for the older job's report, ends here.
     public static OfferLane Unknown(OfferLane lane, Guid jobId, string? errorCode)
     {
         var current = lane.InFlight?.JobId == jobId;
+        var claimAfterOlder = !current && lane.OverlapPending && lane.InFlight is { Phase: OfferInFlightPhases.Claimed } claim ? claim with { Phase = OfferInFlightPhases.Overlapped } : null;
         return lane with
         {
-            InFlight = current ? null : lane.InFlight,
+            InFlight = current ? null : claimAfterOlder ?? lane.InFlight,
             OverlapPending = current && lane.OverlapPending,
             Confirmed = lane.Confirmed with { State = OfferConfirmedStates.Unknown },
             LastResult = "UNKNOWN",
