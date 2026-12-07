@@ -198,6 +198,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // "Şimdi Gönder" change nothing of that and stay with the administrators.
             case "settings" when segments.Length > 3 && segments[3].Equals("offsite-backup", StringComparison.OrdinalIgnoreCase):
                 return last is "test" or "run" ? ElevatedRoles : OwnerRoles;
+            // "İki Adımlı Doğrulama Zorunlu" for the owner and administrators is the owner's switch (IND-002 b).
+            case "settings" when segments.Length == 4 && last == "security-policy":
+                return OwnerRoles;
             // The Hızlı Güncelle choice (fields and stores) is kept by whoever sends product updates.
             case "settings" when segments.Length == 4 && last == "platform-update":
                 return OperationalRoles;

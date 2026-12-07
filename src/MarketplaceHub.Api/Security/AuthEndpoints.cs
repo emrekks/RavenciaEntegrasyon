@@ -42,7 +42,7 @@ public static class AuthEndpoints
         return group;
     }
 
-    private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, TokenHasher hasher, TimeProvider time, NewSignInNotice notice)
     {
         // A body without the fields used to reach request.Email.Trim() and fail with 500.
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password)) return InvalidBody("E-posta ve parola zorunludur.");
@@ -92,12 +92,15 @@ public static class AuthEndpoints
             if (state != SessionState.MfaChallenge) return await TenantSelectionRequiredAsync(context, db, memberships);
         }
         var raw = TokenHasher.NewToken(); var sessionId = Guid.NewGuid();
-        AuthAudit.Record(db, context, AuthAudit.LoginSucceeded, user.Id, membership?.TenantId, $"state={SessionStateWire(state)}", now, sessionId);
+        // The device is recorded with every sign-in; a completed one from a device not seen before is announced (NewSignInNotice).
+        var device = SignInDevice.Of(context);
+        AuthAudit.Record(db, context, AuthAudit.LoginSucceeded, user.Id, membership?.TenantId, $"state={SessionStateWire(state)}; {NewSignInNotice.ReasonPart(device)}", now, sessionId);
         var newSession = new UserSession { Id = sessionId, UserId = user.Id, TenantId = membership?.TenantId, State = state, TokenHash = hasher.Hash(raw), SessionVersion = user.SessionVersion, IssuedAt = now, LastSeenAt = now, AbsoluteExpiresAt = SessionLifetime.AbsoluteExpiry(now, request.RememberMe) };
         newSession.ExpiresAt = SessionLifetime.IdleExpiry(newSession, now);
         db.UserSessions.Add(newSession);
         user.LastLoginAt = now; await db.SaveChangesAsync(context.RequestAborted);
         SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(newSession));
+        if (state != SessionState.MfaChallenge && membership is not null) await notice.AfterSignInAsync(db, user.Id, membership.TenantId, sessionId, DisplayName(user), device, now);
         return Results.Ok(new { state = SessionStateWire(state) });
     }
 
@@ -164,12 +167,16 @@ public static class AuthEndpoints
         return Results.Ok(new { state = SessionStateWire(session.State) });
     }
 
-    private static async Task<IResult> MeAsync(HttpContext context, AppDbContext db)
+    // twoFactorEnabled and mfaRequired feed the panel's reminder for an owner or administrator without an authenticator.
+    private static async Task<IResult> MeAsync(HttpContext context, AppDbContext db, IConfiguration configuration)
     {
         var session = CurrentSession(context); if (session is null) return ApiProblems.Of(context, "AUTHENTICATION_REQUIRED", "Oturum bulunamadı.", 401);
         var user = await db.Users.AsNoTracking().SingleAsync(x => x.Id == session.UserId, context.RequestAborted);
         Guid? activeTenantId = session.State == SessionState.Active && Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null;
-        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role = context.User.FindFirstValue(ClaimTypes.Role), state = SessionStateWire(session.State), tenantId = activeTenantId });
+        var role = context.User.FindFirstValue(ClaimTypes.Role);
+        var twoFactorEnabled = context.User.FindFirstValue(SessionAuthMiddleware.MfaClaim) == "enabled";
+        var mfaRequired = role is "OWNER" or "ADMINISTRATOR" && await TenantSecurityPolicy.RequiresMfaAsync(configuration, db, activeTenantId, context.RequestAborted);
+        return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, twoFactorEnabled, mfaRequired });
     }
 
     private static async Task<IResult> SecurityStatusAsync(HttpContext context, AppDbContext db)
@@ -255,7 +262,7 @@ public static class AuthEndpoints
         return Results.Ok(new { recoveryCodes = codes });
     }
 
-    private static async Task<IResult> MfaChallengeAsync(CodeRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> MfaChallengeAsync(CodeRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, NewSignInNotice notice)
     {
         var session = RequireSession(context, SessionState.MfaChallenge); if (session is null) return Forbidden(context);
         if (session.TenantId is Guid currentTenantId && !await HasActiveTenantMembershipAsync(db, session.UserId, currentTenantId, context.RequestAborted))
@@ -266,7 +273,7 @@ public static class AuthEndpoints
         if (await PasswordCheck.IsBlockedAsync(context, users, user, signedIn: true)) return await EndSessionAfterFailuresAsync(session, db, context, time, "network-blocked");
         // The second factor already passed in this session and only the workspace is still to be chosen (G8).
         if (session.TenantId is null && await db.AuditLogs.AsNoTracking().AnyAsync(x => x.Action == AuthAudit.MfaSucceeded && x.TargetId == session.Id.ToString("D"), context.RequestAborted))
-            return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher);
+            return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == session.UserId, context.RequestAborted);
         var accepted = false;
         if (request.RecoveryCode is { Length: > 0 })
@@ -289,14 +296,14 @@ public static class AuthEndpoints
         MfaAttemptPolicy.RegisterSuccess(session);
         await PasswordCheck.RegisterSuccessAsync(context, users, user);
         // Also the record FinishMfaSignInAsync's workspace step (and ChangePasswordAsync) looks for.
-        AuthAudit.Record(db, context, AuthAudit.MfaSucceeded, session.UserId, session.TenantId, request.RecoveryCode is { Length: > 0 } ? "recovery-code" : "totp", time.GetUtcNow(), session.Id);
-        return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher);
+        AuthAudit.Record(db, context, AuthAudit.MfaSucceeded, session.UserId, session.TenantId, $"{(request.RecoveryCode is { Length: > 0 } ? "recovery-code" : "totp")}; {NewSignInNotice.ReasonPart(SignInDevice.Of(context))}", time.GetUtcNow(), session.Id);
+        return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice);
     }
 
     // After the second factor: a session that started without a workspace (an account with several and an authenticator,
     // G8) takes the one requested, or the only one. With several and none chosen it stays at this step, the second
     // factor recorded as passed, and the answer lists the workspaces by name; the next request only names one.
-    private static async Task<IResult> FinishMfaSignInAsync(UserSession session, ApplicationUser user, Guid? requestedTenantId, AppDbContext db, HttpContext context, TimeProvider time, TokenHasher hasher)
+    private static async Task<IResult> FinishMfaSignInAsync(UserSession session, ApplicationUser user, Guid? requestedTenantId, AppDbContext db, HttpContext context, TimeProvider time, TokenHasher hasher, NewSignInNotice notice)
     {
         if (session.TenantId is null)
         {
@@ -318,8 +325,11 @@ public static class AuthEndpoints
         // the step, the half-signed-in cookie, signs nothing in.
         var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw);
         await db.SaveChangesAsync(context.RequestAborted); SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
+        if (session.TenantId is Guid signedInTenant) await notice.AfterSignInAsync(db, user.Id, signedInTenant, session.Id, DisplayName(user), SignInDevice.Of(context), time.GetUtcNow());
         return Results.Ok(new { state = SessionStateWire(session.State) });
     }
+
+    private static string DisplayName(ApplicationUser user) => string.IsNullOrWhiteSpace(user.DisplayName) ? user.Email ?? user.Id.ToString("D") : user.DisplayName;
 
     private static async Task<IResult> TenantSelectionRequiredAsync(HttpContext context, AppDbContext db, IReadOnlyList<TenantMembership> memberships)
     {

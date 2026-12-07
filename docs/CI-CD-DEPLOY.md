@@ -318,6 +318,8 @@ hesabı giriş yapabilir, okuyabilir ve MFA kurabilir (`/api/v1/auth/*` açık) 
 isteği (POST/PUT/PATCH/DELETE `/api/v1/*`) yapamaz: `403 MFA_ENROLLMENT_REQUIRED`. Webhook'lar
 (`/api/v1/hooks/*`) ve diğer roller etkilenmez. MFA durumu her istekte oturum sorgusundan okunur; TOTP
 kurulunca kısıt hemen kalkar. Bugün **kapalı** (`compose.production.yaml`, varsayılan `false`).
+Aynı kuralı sahip panelden de açabilir: Ayarlar › Güvenlik › Authenticator › "Sahip ve Yöneticiler İçin Zorunlu"
+(`iam.tenant_settings` `security-policy`; yalnız kendi TOTP'si etkin sahip açar). İkisinden biri açıksa kural işler.
 
 Açmak (yalnız sahip TOTP'yi kurduktan sonra):
 

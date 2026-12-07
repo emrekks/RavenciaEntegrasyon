@@ -25,7 +25,7 @@ internal static class UserManagementPolicy
 {
     internal sealed record Refusal(string Code, string Message);
 
-    internal static readonly Refusal NotAManager = new("PERMISSION_DENIED", "Kullanıcıları yalnız sahip ve yöneticiler yönetebilir.");
+    internal static readonly Refusal NotAManager = new("PERMISSION_DENIED", "Bu işlem için yeterli yetkiniz yok.");
     internal static readonly Refusal SelfChange = new("SELF_CHANGE_REFUSED", "Kendi hesabınızı buradan değiştiremezsiniz; Güvenlik ayarlarını kullanın.");
     internal static readonly Refusal OwnerProtected = new("OWNER_PROTECTED", "Sahip hesabını yalnız bir sahip değiştirebilir.");
     internal static readonly Refusal AdministratorProtected = new("ADMIN_PROTECTED", "Bir yöneticinin rolünü, durumunu, parolasını, iki adımlı doğrulamasını ve oturumlarını yalnız bir sahip değiştirebilir.");
