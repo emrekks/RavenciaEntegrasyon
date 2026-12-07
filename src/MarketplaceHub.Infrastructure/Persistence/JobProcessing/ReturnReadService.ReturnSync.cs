@@ -105,6 +105,7 @@ internal sealed partial class ReturnReadService
         // it looked at is the telemetry of the same "RETURNS" row, so one quota error meant a full re-read.)
         var state = ReadReturnSyncState(cursor, timeProvider.GetUtcNow(), overlap, ReadBoolean(payloadJson, "forceFull"));
         var pagesThisSlice = 0;
+        var finished = false;
         do
         {
             var storefront = TrendyolReadStorefronts.ReturnCodes[state.StoreFrontIndex];
@@ -182,6 +183,7 @@ internal sealed partial class ReturnReadService
                 cursor.LastModifiedWatermark = state.EndAt ?? timeProvider.GetUtcNow();
                 cursor.Version++;
                 await db.SaveChangesAsync(cancellationToken);
+                finished = true;
                 break;
             }
             cursor.OpaqueCursor = SerializeReturnSyncState(state);
@@ -192,8 +194,20 @@ internal sealed partial class ReturnReadService
             if (ReturnSyncSliceEnds(nextStorefront, pagesThisSlice))
                 throw new JobProcessingException(JobExecutionResult.Continue("İade okuması kaldığı sayfadan birkaç saniye içinde devam edecek."));
         } while (!cancellationToken.IsCancellationRequested);
-        await DateTrendyolReturnDecisionsAsync(tenantId, connectionId, correlationId, cancellationToken);
+        // A read stopped between pages keeps its saved page and its watermark, and is not a success (B14B-A03). A read that
+        // finished (its watermark written) stays a finished one even when the stop comes right after; the decision dates
+        // are then left to the next run.
+        ThrowIfReadStopped(finished, cancellationToken);
+        if (!cancellationToken.IsCancellationRequested)
+            await DateTrendyolReturnDecisionsAsync(tenantId, connectionId, correlationId, cancellationToken);
         return true;
+    }
+
+    // A paged read whose loop ended without reaching its end was stopped (timeout, shutdown): it throws, so the job is not
+    // a success. Only an unfinished read throws; a stop that arrives after the last page was stored changes nothing.
+    internal static void ThrowIfReadStopped(bool finished, CancellationToken cancellationToken)
+    {
+        if (!finished) throw new OperationCanceledException(cancellationToken);
     }
 
     internal const int ReturnSyncPagesPerSlice = 5;
@@ -254,8 +268,8 @@ internal sealed partial class ReturnReadService
         throw new JobProcessingException(JobExecutionResult.Blocked("SHOPIFY_RETURN_READ_CANCELLED", "Shopify iade okuması tamamlanmadan durduruldu; okunmayan sayfalar okunmuş sayılmadı ve sonraki okuma kaldığı sayfadan devam edecek."));
     }
 
-    // n11 lists claims by request date only, so a 45-day request window is re-read (every 30 minutes, see ReturnRereadPolicy) to
-    // pick up later status changes (approval, denial, refund) of recent claims.
+    // Pazarama (like n11) lists claims by request date only, so a 45-day request window is re-read (every 30 minutes, see
+    // ReturnRereadPolicy) to pick up later status changes (approval, denial, refund) of recent claims.
     private const int PazaramaReturnLookbackDays = 45;
     private const int PazaramaReturnInitialLookbackDays = 90;
     private const int PazaramaReturnWindowDays = 28;

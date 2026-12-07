@@ -27,7 +27,9 @@ Code: `Adapters/Shopify/` — `ShopifyHttpClient.cs` (+ the `ShopifyHttpClient.*
 
 ## Windows and paging
 - Cursor paging, `first` ≤ 250 (setting 100), filter `updated_at:>='…Z'` in UTC.
-- One query pages through at most 25,000 results — the code restarts after 200 pages.
+- One query pages through at most 25,000 results — the code restarts after 200 pages from the latest `updatedAt` seen,
+  only when that is later than the query's start (orders since 7 Dec 2026, `ShopifyOrderHistoryPolicy.Next`; returns
+  already did); otherwise it keeps paging with the cursor instead of reading the same 200 pages again.
 - Returns (RETURN_SYNC, read since 6 Nov 2026; before that no RETURNS policy existed for Shopify and no return was
   ever read): `orders(sortKey:UPDATED_AT)` with `updated_at:>=` and each order's `returns(first:20)`. Scheduled at
   the common return cadence (10 min at most, `ReturnCadencePolicy`, thins out while none is open) and queued full on

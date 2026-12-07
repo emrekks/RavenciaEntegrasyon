@@ -14,7 +14,7 @@ import { marketplacePlatformLabel } from '../marketplace/marketplace-platform-su
 import { ChoiceField, OpsFilterCard, SearchField } from './filter-fields'
 import { ExcelExportButton } from './job-list-paging'
 import {
-  colourIsLevel, colourOpenKey, everythingOpen, netDifference, rowResultLabel, secondaryVariantCode, sharedProductTitle, cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, rowsPurgedText, scopeText, valueText,
+  colourIsLevel, colourOpenKey, everythingOpen, netDifference, rowResultLabel, secondaryVariantCode, sharedProductTitle, cellText, comparisonFieldLabels, comparisonRowQuery, countParts, countText, differenceText, differingCells, fieldsText, orderedSections, quantityText, rowTone, directionTone, emptyComparisonFilters, isOpen, outcomeChips, progressText, queryString, resendProductIds, runTime, rowsPurgedText, sameRowsDroppedText, scopeText, valueText,
   type ComparisonColourGroup, type ComparisonCounts, type ComparisonFilters, type ComparisonGroups, type ComparisonOutcomeFilter, type ComparisonRow, type ComparisonRun
 } from './marketplace-comparison'
 import './marketplace-comparison-result.css'
@@ -89,6 +89,8 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
   })
   // The stock keeps its own columns (panel, marketplace, difference) and totals; every other field is a chip.
   const hasStock = run.fields.includes('STOCK')
+  // An hourly check's read keeps no "same" rows (PRF-011): a group's stock totals would miss them, so none is shown.
+  const showTotals = hasStock && !run.sameRowsDropped
   // The note reads under its row across the table (owner, 2 Dec 2026: it wrapped into four lines in its own column).
   const columns = hasStock ? 8 : 5
   const fieldOptions = [{ value: '', label: 'Tüm Alanlar' }, ...run.fields.map(field => ({ value: field, label: comparisonFieldLabels[field] ?? field }))]
@@ -105,7 +107,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
     {run.error && <div role="alert" className="jobs-reference-state jobs-reference-state-error">{run.error}</div>}
     <div className="mpc-chips" role="tablist" aria-label="Karşılaştırma sonucu">
       <button type="button" role="tab" aria-selected={filters.outcome === 'differences'} className={`mpc-chip${filters.outcome === 'differences' ? ' is-on' : ''}`} onClick={() => update({ outcome: 'differences' })}>Yalnız Farklılar</button>
-      {outcomeChips(run).map(chip => <button key={chip.value} type="button" role="tab" aria-selected={filters.outcome === chip.value} className={`mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`} title={chip.title} onClick={() => update({ outcome: chip.value as ComparisonOutcomeFilter })}>{chip.label} <b>{countText(chip.count)}</b></button>)}
+      {outcomeChips(run).map(chip => <button key={chip.value} type="button" role="tab" aria-selected={filters.outcome === chip.value} className={`mpc-chip is-${chip.tone}${filters.outcome === chip.value ? ' is-on' : ''}`} title={chip.title} disabled={chip.disabled} onClick={() => update({ outcome: chip.value as ComparisonOutcomeFilter })}>{chip.label} <b>{countText(chip.count)}</b></button>)}
     </div>
     <OpsFilterCard label="Karşılaştırma filtreleri" active={activeFilters} clearCount={(filters.direction ? 1 : 0) + (filters.field ? 1 : 0) + (searchText.trim() ? 1 : 0)} onClear={() => { setSearchText(''); update({ direction: '', field: '', search: '' }) }} onApply={() => update({ search: searchText })}>
       <SearchField label="Ürün Ara" ariaLabel="Karşılaştırmada ara" placeholder="Model kodu, stok kodu, barkod veya ürün adı" value={searchText} onChange={value => setSearchText(value.slice(0, 100))} onEnter={() => update({ search: searchText })} />
@@ -120,6 +122,7 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
         <ExcelExportButton path={`/marketplace-comparisons/${run.id}/export.xlsx`} query={comparisonRowQuery(filters)} fallbackName="pazaryeri-karsilastirma.xlsx" disabled={!data?.rowCount} />
       </div>
     </div>
+    {run.sameRowsDropped && <div role="status" className="jobs-reference-state">{sameRowsDroppedText}</div>}
     {data?.truncated && <div role="status" className="jobs-reference-state">Sonuç çok büyük; ilk 50.000 satır gruplandı. Excel ile ya da arama ile daraltın.</div>}
     {run.rowsPurged ? <div role="status" className="jobs-reference-state">{rowsPurgedText}</div> : groups.isLoading ? <Busy text="Sonuç yükleniyor…" /> : groups.isError && !data ? <RrError error={groups.error} onRetry={() => void groups.refetch()} /> : <>
       <div className="mpc-table-scroll"><table className="mpc-table mpc-grouped">
@@ -136,15 +139,15 @@ export function ComparisonResult({ run, onBack }: { run: ComparisonRun; onBack: 
                 <button type="button" className="mpc-toggle" aria-expanded={open}>
                   <UiIcon name={open ? 'chevronDown' : 'chevronRight'} size={14} />
                   <span className="mpc-model-name"><strong>{group.modelCode ?? 'Model kodu yok'}</strong>{shownTitle ? <span className="mpc-model-title" title={shownTitle}>{shownTitle}</span> : null}{group.colours.length === 1 && group.colours[0].colour ? <small>{group.colours[0].colour}</small> : null}{group.brand ? <small>{group.brand}</small> : null}</span>
-                  {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
+                  {showTotals && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(group.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(group.marketplaceTotal)}</b></span>}
                 </button>
               </td>
               {/* The summary sits under the "Sonuç" column; the totals below sit under their own number columns. */}
               <td className="mpc-head-result" colSpan={hasStock ? 1 : 3}>{unmatched ? <em className="mpc-unmatched-badge">Eşleşmeyen</em> : null}<CountsLine counts={group.counts} /></td>
-              {hasStock && <><TotalCells panel={group.panelTotal} marketplace={group.marketplaceTotal} unmatched={unmatched} /><td className="mpc-col-fill" colSpan={2} /></>}
+              {hasStock && <><TotalCells panel={group.panelTotal} marketplace={group.marketplaceTotal} unmatched={unmatched} shown={showTotals} /><td className="mpc-col-fill" colSpan={2} /></>}
             </tr>
             {open && group.colours.length > 0 && <>
-              {group.colours.map(colour => <ColourRows key={colour.key} colour={colour} modelTitle={modelTitle} level={colourIsLevel(group)} open={opened.has(colourOpenKey(group.key, colour.key))} onToggle={() => toggle(colourOpenKey(group.key, colour.key))} unmatched={unmatched} marketplaceName={marketplaceName} hasStock={hasStock} columns={columns} chosen={chosen} onPick={pick} />)}
+              {group.colours.map(colour => <ColourRows key={colour.key} colour={colour} modelTitle={modelTitle} level={colourIsLevel(group)} open={opened.has(colourOpenKey(group.key, colour.key))} onToggle={() => toggle(colourOpenKey(group.key, colour.key))} unmatched={unmatched} marketplaceName={marketplaceName} hasStock={hasStock} showTotals={showTotals} columns={columns} chosen={chosen} onPick={pick} />)}
               <tr className="mpc-spacer is-end" aria-hidden="true"><td colSpan={columns + 2} /></tr>
             </>}
             <tr className="mpc-model-gap" aria-hidden="true"><td colSpan={columns + 2} /></tr>
@@ -166,18 +169,19 @@ function CountsLine({ counts }: { counts: ComparisonCounts }) {
 
 // The three number cells of a header row, under the Panel Stok / <Pazaryeri> Stok / Fark columns of the rows below it
 // (owner, 2 Dec 2026): the totals sit on the same right edge as the sizes' figures; Fark is the net difference.
-function TotalCells({ panel, marketplace, unmatched }: { panel: number; marketplace: number; unmatched: boolean }) {
-  const net = unmatched ? null : netDifference(panel, marketplace)
+// shown false: the cells stay (the columns line up) but empty.
+function TotalCells({ panel, marketplace, unmatched, shown }: { panel: number; marketplace: number; unmatched: boolean; shown: boolean }) {
+  const net = unmatched || !shown ? null : netDifference(panel, marketplace)
   const tone = net == null || net === 0 ? 'muted' : net > 0 ? 'danger' : 'warning'
   return <>
-    <td className="is-num mpc-total-cell">{unmatched ? '' : quantityText(panel)}</td>
-    <td className="is-num mpc-total-cell">{quantityText(marketplace)}</td>
+    <td className="is-num mpc-total-cell">{unmatched || !shown ? '' : quantityText(panel)}</td>
+    <td className="is-num mpc-total-cell">{shown ? quantityText(marketplace) : ''}</td>
     <td className={`is-num mpc-total-cell mpc-diff is-${tone}`}>{net == null ? '' : differenceText(net)}</td>
   </>
 }
 
 // A colour is one block (head bar and, when open, its sizes) inside the open model, with its own frame and a gap above.
-function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, marketplaceName, hasStock, columns, chosen, onPick }: { colour: ComparisonColourGroup; modelTitle: string | null; level: boolean; open: boolean; onToggle: () => void; unmatched: boolean; marketplaceName: string; hasStock: boolean; columns: number; chosen: Record<string, ComparisonRow>; onPick: (row: ComparisonRow) => void }) {
+function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, marketplaceName, hasStock, showTotals, columns, chosen, onPick }: { colour: ComparisonColourGroup; modelTitle: string | null; level: boolean; open: boolean; onToggle: () => void; unmatched: boolean; marketplaceName: string; hasStock: boolean; showTotals: boolean; columns: number; chosen: Record<string, ComparisonRow>; onPick: (row: ComparisonRow) => void }) {
   // Rows picked inside a closed colour stay picked; the head says how many.
   const picked = colour.rows.reduce((count, row) => count + (chosen[row.id] ? 1 : 0), 0)
   // The product name reads once, in the model header; a colour names it only when it is another product card's name.
@@ -188,7 +192,7 @@ function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, mark
     <span className="mpc-colour-name"><strong>{colour.colour ?? ownTitle ?? 'Renk bilgisi yok'}</strong>{colour.colour && ownTitle ? <small title={ownTitle}>{ownTitle}</small> : null}</span>
     <CountsLine counts={colour.counts} />
     {picked > 0 && <span className="mpc-picked">{picked.toLocaleString('tr-TR')} seçili</span>}
-    {hasStock && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>}
+    {showTotals && <span className="mpc-totals">{unmatched ? null : <>Panel <b>{quantityText(colour.panelTotal)}</b> · </>}{marketplaceName} <b>{quantityText(colour.marketplaceTotal)}</b></span>}
   </>
   const lastRowId = colour.rows[colour.rows.length - 1]?.id
   return <>
@@ -201,7 +205,7 @@ function ColourRows({ colour, modelTitle, level, open, onToggle, unmatched, mark
           {head}
         </button> : <div className="mpc-toggle mpc-colour-toggle">{head}</div>}
       </td>
-      {hasStock && <><TotalCells panel={colour.panelTotal} marketplace={colour.marketplaceTotal} unmatched={unmatched} /><td className="mpc-edge-r mpc-col-fill" /></>}
+      {hasStock && <><TotalCells panel={colour.panelTotal} marketplace={colour.marketplaceTotal} unmatched={unmatched} shown={showTotals} /><td className="mpc-edge-r mpc-col-fill" /></>}
       <td className="mpc-gutter" />
     </tr>}
     {showRows && colour.rows.map(row => {

@@ -39,6 +39,11 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
 - Stream `GET order/sellers/{id}/orders/stream`: `lastModifiedStartDate`/`EndDate` epoch ms, max 14 days per request,
   data 3 months back, no dates = last 2 weeks. `size` ≤ 200 (default 50). Cursor `nextCursor`/`hasMore`; changing a
   filter mid-cursor is a 400. Initial lookback 3 months; hot sync overlaps 10 min.
+  Cursor lifetime is **unverified** (live order reconciliation has ~2 pages per 14-day window, 7 Dec 2026). A page
+  cursor refused with a 400 restarts its window from page 0 once per run (hot/recovery read `OrderSync`) or once per
+  window and storefront (ORDER_RECONCILIATION); a second refusal stops the reconciliation pass with
+  TRENDYOL_ORDER_RECONCILE_CURSOR_REFUSED, no coverage, and the next pass reads that window from page 0 (since 7 Dec
+  2026; before, every refusal restarted the window, slice after slice, spending the order quota the hot read shares).
 - V2 `GET order/sellers/{id}/v2/orders`: `startDate`, `endDate`, `orderNumber`, `shipmentPackageIds` (≤ 50), `page`,
   `size` (≤ 200). **Unverified:** 1 month back, ≤ 14 days per request, ≤ 10,000 records per query. An orderNumber
   that finds nothing is retried quoted.
@@ -47,6 +52,10 @@ Code: `Adapters/Trendyol/` — `TrendyolHttpClient.cs` (+ the `TrendyolHttpClien
   outside V2's month and the stream's 3 months nothing is asked: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW (unknown, not 404-gone).
 - Claims `GET order/sellers/{id}/claims`: dates filter the claim's lastModifiedDate; one cursor bucket per
   `claimItemStatus`; page 200 and 3-month depth **unverified**; no storeFrontCode sent (TR only).
+  `startDate`/`endDate` work on the claim's lastModifiedDate (offline docs `trendyol-api-son.md` getClaims parameter
+  table, ~6822). A 404 on a bucket's page 0 is an empty bucket (Stage answers so, d9f341625; the docs list no
+  WaitingFraudCheck status); a 404 on a later page fails the read with TRENDYOL_CLAIM_PAGE_NOT_FOUND (since 7 Dec 2026;
+  it used to end the bucket and the window counted as read). The docs do not say what a page past the end answers.
 - Finance `finance/che`: max 15-day window, page 500 or 1000, `supplierId` required.
 - A statement record carries both `debt` and `credit` (one of them 0.0), `id` and `transactionDate` (epoch ms).
   Source: official docs `trendyol-api-son.md:12410-12437`. A record without `id`, `transactionDate` or any readable
