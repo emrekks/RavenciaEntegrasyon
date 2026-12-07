@@ -8,7 +8,9 @@ main .rr.rr-unreadable-orders .rr-unreadable-reason { display: block; margin-top
 .rr-unreadable-time > span { color: var(--rr-subtle); }
 .rr-btn.rr-unreadable-link-warn { color: var(--rr-warn); }
 /* Fixed table layout (rr-tbl): the number-and-reason column takes the room the others leave. */
-@media (min-width: 761px) { main .rr.rr-unreadable-orders .rr-unreadable-tbl { min-width: 960px; } }
+/* A table only from 1025 px: up to 1024 px the rows are cards (rr-components.css) and a 960 px minimum there pushed the page 204 px sideways. Up to 1261 px the 960 px table scrolls inside its own box. */
+@media (min-width: 1025px) { main .rr.rr-unreadable-orders .rr-unreadable-tbl { min-width: 960px; } }
+@media (min-width: 1025px) and (max-width: 1261px) { main .rr.rr-unreadable-orders .rr-tblwrap { overflow-x: auto; overscroll-behavior-x: contain; } }
 .rr-unreadable-tbl .rr-uq-store { width: 170px; }
 .rr-unreadable-tbl .rr-uq-state { width: 130px; }
 .rr-unreadable-tbl .rr-uq-time { width: 160px; }
@@ -16,9 +18,3 @@ main .rr.rr-unreadable-orders .rr-unreadable-reason { display: block; margin-top
 .rr-unreadable-tbl .rr-uq-acts { width: 256px; }
 /* İadeler › Okunamayan İadeler (UnreadableReturnsPage) uses the same table; its action column holds "Görüldü" only. */
 .rr-unreadable-tbl .rr-uq-seen { width: 130px; }
-
-/* Phone (UI sweep, 6 Dec 2026): the "Siparişler" link of the heading keeps its look with a 28 px hit area. */
-@media (max-width: 760px) {
-  .app-shell.stitch-shell main .rr-ph .rr-crumb > a { position: relative; }
-  .app-shell.stitch-shell main .rr-ph .rr-crumb > a::before { content: ""; position: absolute; top: 50%; left: 0; width: 100%; height: 28px; transform: translateY(-50%); }
-}

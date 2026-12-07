@@ -17,6 +17,8 @@
 .qq-card small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .qq-section { display: grid; align-content: start; gap: 10px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; min-width: 0; }
+/* Phone: every framed block of the screen takes the shared 12 px padding, as the toolbar above them already does (phone-spacing.css). */
+@media (max-width: 760px) { .app-shell.stitch-shell main .jobs-reference-page :is(.qq-card, .qq-section) { padding: var(--m-pad, 12px); } }
 .qq-section h2 { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; }
 .qq-section .qq-sub { margin-top: -6px; }
 .qq-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
@@ -34,7 +36,7 @@
 /* The Hata number opens its window: it reads as the number (no 36px control box), underlined on hover and focus. */
 .app-shell.stitch-shell main .qq .qq-table .qq-fail-link { min-height: 0; height: auto; padding: 0; color: inherit; background: none; border: 0; border-radius: 3px; font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; text-underline-offset: 3px; }
 .app-shell.stitch-shell main .qq .qq-table .qq-fail-link:is(:hover, :focus-visible) { text-decoration: underline; }
-.app-shell.stitch-shell main .qq .qq-table .qq-fail-link:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.app-shell.stitch-shell main .qq .qq-table .qq-fail-link:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 .qq-usage { display: flex; align-items: center; gap: 10px; min-width: 150px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .qq-usage > span:last-child { color: var(--rv-color-ink); font-size: 12.5px; }
 

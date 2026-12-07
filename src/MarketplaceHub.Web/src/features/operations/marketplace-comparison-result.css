@@ -123,7 +123,7 @@
 .app-shell.stitch-shell main .jobs-reference-page .mpc-variant small { line-height: 1.2; }
 /* Toggle, names, counters, totals */
 .app-shell.stitch-shell main .jobs-reference-page .mpc-toggle { display: flex; align-items: center; justify-content: flex-start; gap: 10px 14px; box-sizing: border-box; width: 100%; min-height: 48px; height: 100%; padding: 0 10px; color: var(--rv-color-ink); background: none; border: 0; border-radius: 0; box-shadow: none; font: inherit; font-size: 13px; text-align: left; text-transform: none; cursor: pointer; }
-.app-shell.stitch-shell main .jobs-reference-page .mpc-toggle:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; }
+.app-shell.stitch-shell main .jobs-reference-page .mpc-toggle:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-colour-toggle { min-height: 44px; padding: 0 10px; }
 .app-shell.stitch-shell main .jobs-reference-page div.mpc-colour-toggle { cursor: default; }
 .app-shell.stitch-shell main .jobs-reference-page .mpc-model-name { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }

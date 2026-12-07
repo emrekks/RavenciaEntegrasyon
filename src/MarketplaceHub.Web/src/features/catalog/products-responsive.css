@@ -152,7 +152,7 @@
 .app-shell.stitch-shell main .marketplace-pricing-switch > input::before { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; background: var(--rv-color-subtle); border-radius: 50%; transition: transform .15s, background-color .15s; }
 .app-shell.stitch-shell main .marketplace-pricing-switch > input:checked { background: var(--rv-color-primary); border-color: var(--rv-color-primary); }
 .app-shell.stitch-shell main .marketplace-pricing-switch > input:checked::before { background: #fff; transform: translateX(16px); }
-.app-shell.stitch-shell main .marketplace-pricing-switch > input:focus-visible { outline: 2px solid color-mix(in srgb, var(--rv-color-primary) 70%, transparent); outline-offset: 2px; }
+.app-shell.stitch-shell main .marketplace-pricing-switch > input:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 
 /* Phones: product form fields are 36px like the pickers and the Beden Tablosu button beside them (they were 43px and
    stood 7px taller than their neighbours in the same row); the save bar sits in the page again instead of sticking. */

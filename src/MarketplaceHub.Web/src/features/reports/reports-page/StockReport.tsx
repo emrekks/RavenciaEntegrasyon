@@ -16,7 +16,7 @@ function bestSellerKpis(data: ReportSales): Kpi[] {
   const low = data.stock.bestSellers.filter(row => row.daysLeft !== null && row.daysLeft < 7).length
   const unknownStock = data.stock.bestSellers.filter(row => row.available === null).length
   return [
-      { key: 'low', label: "Kalan Günü 7'den Az", value: low, format: formatCount, note: `En çok satan ${formatCount(data.stock.bestSellers.length)} ürün içinde`, tip: 'Stoğu, dönemin satış hızıyla bir haftadan az yetecek çok satan ürünler.', tone: low > 0 ? 'warn' : undefined },
+      { key: 'lowDays', label: "Kalan Günü 7'den Az", value: low, format: formatCount, note: `En çok satan ${formatCount(data.stock.bestSellers.length)} ürün içinde`, tip: 'Stoğu, dönemin satış hızıyla bir haftadan az yetecek çok satan ürünler.', tone: low > 0 ? 'warn' : undefined },
       { key: 'out', label: 'Satıp Stoğu Biten', value: data.stock.soldOut.length, format: formatCount, note: 'Mevcut stoğu sıfır', tip: 'Dönemde satılıp ana depoda kullanılabilir stoğu kalmayan ürünler.', tone: data.stock.soldOut.length > 0 ? 'warn' : undefined },
       { key: 'unknown', label: 'Stoğu Bilinmeyen', value: unknownStock, format: formatCount, note: 'En çok satanlar içinde', tip: 'Panelde stok kaydı olmayan çok satan ürünler.' }
   ]

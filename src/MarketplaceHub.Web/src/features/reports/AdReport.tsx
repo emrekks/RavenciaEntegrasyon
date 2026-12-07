@@ -107,7 +107,7 @@ export function AdReportModal({ open, onClose, data }: { open: boolean; onClose:
         : <p className="reports-empty">{data ? 'Rapor yüklenmedi.' : 'Yükleniyor…'}</p>}
       <p className="reports-note">Cari hesaptaki Trendyol Reklamı (Reklam Bedeli) reklam bütçesi yükleme ve faturaların tarihine göredir; bu rapor ise tıklamalara harcanan tutarı gösterir. İkisi ayrı tutulur, toplanmaz.</p>
       {reports.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-ad-campaigns">
-        <thead><tr><th>Kampanya</th><th>Durum</th><th className="is-num">Harcanan</th><th className="is-num">Reklam Cirosu</th><th className="is-num">ROAS</th></tr></thead>
+        <thead><tr><th scope="col">Kampanya</th><th scope="col">Durum</th><th scope="col" className="is-num">Harcanan</th><th scope="col" className="is-num">Reklam Cirosu</th><th scope="col" className="is-num">ROAS</th></tr></thead>
         <tbody>{reports.flatMap(report => report.campaigns.map((campaign, index) => <tr key={`${report.id}-${index}`}>
           <td>{campaign.name}{reports.length > 1 && <small> · {report.storeName}</small>}</td><td>{campaign.status ?? '—'}</td>
           <td className="is-num">{campaign.spent === null ? '—' : formatTl(campaign.spent)}</td>

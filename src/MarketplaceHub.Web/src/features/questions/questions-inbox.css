@@ -320,7 +320,7 @@
 /* The product thumbnail is a button that opens the large picture; the header is kept compact around it. */
 .app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom { display: block; width: 40px; height: 56px; padding: 0; overflow: hidden; background: none; border: 0; border-radius: 7px; cursor: zoom-in; }
 .app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom > img { box-sizing: border-box; display: block; width: 100%; height: 100%; object-fit: cover; background: var(--rv-color-surface-raised); border: 1px solid var(--rv-color-border); border-radius: 7px; }
-.app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+.app-shell.stitch-shell main .qi-page .qi-product > .qi-product-zoom:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
 
 /* A transfer under way turns; it stands still for reduced motion. */
 .qi-page .qi-glyph.is-running { color: var(--rv-color-primary); animation: qi-glyph-turn 900ms linear infinite; }

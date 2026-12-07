@@ -91,6 +91,24 @@ describe('ManualResendDialog', () => {
     expect(field().value).toBe('')
   })
 
+  // UX-010: a click beside the window closes it while nothing is typed, but never throws away a typed order number.
+  it('keeps the window open on a click outside while an order number is typed', async () => {
+    const closed = vi.fn()
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    client.setQueryData(queryKeys.me(), { role: 'OWNER' })
+    await act(async () => { root.render(<QueryClientProvider client={client}><ManualResendDialog legacyCount={0} onClearLegacy={async () => undefined} onClose={closed} /></QueryClientProvider>) })
+    await settle(() => document.body.textContent?.includes('#1000000101') ?? false)
+    const outside = () => act(async () => { document.querySelector('.rr-overlay')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
+    await typeInto(field(), '1000000555')
+    await outside()
+    await new Promise(resolve => setTimeout(resolve, 250))
+    expect(closed).not.toHaveBeenCalled()
+    await typeInto(field(), '')
+    await outside()
+    await new Promise(resolve => setTimeout(resolve, 250))
+    expect(closed).toHaveBeenCalledTimes(1)
+  })
+
   it('says an unknown number is unknown and asks for a number before sending', async () => {
     const { hubApi } = await import('../../../shared/api')
     await open('ADMINISTRATOR')

@@ -111,7 +111,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       ? 'Oturum açılamadı.'
       : response.status === 429
         ? 'Çok fazla istek gönderildi. Kısa süre sonra yeniden deneyin.'
-        : problem.title ?? problem.code ?? `İşlem tamamlanamadı (${response.status}).`
+        : problemMessage(problem, response.status)
     throw new ApiRequestError(message, response.status, problem.code, problem.fieldErrors, problem.tenants)
   }
   if (response.status === 204) return undefined as T
@@ -119,6 +119,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export type ApiProblem = { type?: string; title?: string; code?: string; fieldErrors?: Record<string, string[]>; tenants?: TenantOption[] }
+
+// The server words every problem in Turkish (ApiErrorCatalog title); when a reply has no title the raw code is not shown on its own: "İşlem tamamlanamadı (KOD)".
+export function problemMessage(problem: ApiProblem, status: number) {
+  return problem.title ?? `İşlem tamamlanamadı (${problem.code ?? status}).`
+}
 
 export class ApiRequestError extends Error {
   constructor(message: string, public readonly status: number, public readonly code?: string, public readonly fieldErrors?: Record<string, string[]>, public readonly tenants?: TenantOption[]) {
@@ -224,7 +229,7 @@ export async function hubApi<T>(path: string, init?: HubRequestInit): Promise<T>
     if (!response.ok) {
       const problem = await response.json().catch(() => ({})) as ApiProblem
       if (isSignedOutProblem(response.status, problem.code)) onUnauthorized()
-      const message = response.status === 409 && problem.code === 'IDEMPOTENCY_IN_PROGRESS' ? stillRunningMessage : problem.title ?? problem.code ?? `İşlem tamamlanamadı (${response.status}).`
+      const message = response.status === 409 && problem.code === 'IDEMPOTENCY_IN_PROGRESS' ? stillRunningMessage : problemMessage(problem, response.status)
       throw new ApiRequestError(message, response.status, problem.code, problem.fieldErrors, problem.tenants)
     }
     if (response.status === 204) return undefined as T
@@ -250,7 +255,7 @@ export async function hubFile(path: string, init?: RequestInit): Promise<{ blob:
   if (!response.ok) {
     const problem = await response.json().catch(() => ({})) as ApiProblem
     if (isSignedOutProblem(response.status, problem.code)) onUnauthorized()
-    throw new ApiRequestError(problem.title ?? problem.code ?? `İşlem tamamlanamadı (${response.status}).`, response.status, problem.code, problem.fieldErrors, problem.tenants)
+    throw new ApiRequestError(problemMessage(problem, response.status), response.status, problem.code, problem.fieldErrors, problem.tenants)
   }
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const name = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1] ?? /filename="?([^";]+)"?/i.exec(disposition)?.[1] ?? null

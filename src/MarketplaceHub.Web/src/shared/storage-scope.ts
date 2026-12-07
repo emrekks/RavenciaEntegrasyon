@@ -31,6 +31,8 @@ export const personalStorageKeyPrefixes = [
   'rv-invitations-later',
   // sessionStorage: the two-factor reminder strip's earlier tab-only hide (now rv-mfa-reminder-hidden:, below); cleared.
   'rv-mfa-reminder-later',
+  // sessionStorage: the answers typed under a question and not sent yet (features/questions/answer-drafts.ts), per person, until sign-out.
+  'rv-answer-drafts',
   // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
   'ravencia.reset-marketplace-rows'
 ] as const

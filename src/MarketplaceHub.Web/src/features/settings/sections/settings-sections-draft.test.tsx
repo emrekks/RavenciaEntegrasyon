@@ -113,6 +113,17 @@ describe('Alarm Bildirimleri form copy', () => {
     expect(container.textContent).toContain('Test için önce değişiklikleri kaydedin.')
   })
 
+  // UX-010: a section with unsaved edits asks before the tab closes or reloads.
+  it('warns before the tab closes while the form holds an unsaved edit, and not before it does', async () => {
+    const leave = () => { const event = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(event); return event.defaultPrevented }
+    await render(<AlertEmailSettingsSection />)
+    expect(leave()).toBe(false)
+    input(sender(), 'yeni@gmail.com')
+    expect(leave()).toBe(true)
+    input(sender(), 'ravencia.alarm@gmail.com')
+    expect(leave()).toBe(false)
+  })
+
   it('keeps an edit across a refetch of the same version, and drops it for a newer version', async () => {
     await render(<AlertEmailSettingsSection />)
     input(sender(), 'yeni@gmail.com')
