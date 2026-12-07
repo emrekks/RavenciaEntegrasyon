@@ -117,7 +117,7 @@
   ],
   "NextCursor": "1",
   "HasMore": true,
-  "TotalCount": null,
+  "TotalCount": 4,
   "Issues": [
     {
       "Code": "RETURN_CLAIM_WITHOUT_ORDER",

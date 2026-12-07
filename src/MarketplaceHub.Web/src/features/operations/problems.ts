@@ -8,7 +8,7 @@ export type ProblemsPage = ApiAnswer<'getOperationalIssues'>
 export type Problem = ProblemsPage['items'][number]
 export type ProblemTab = 'open' | 'seen' | 'history'
 
-export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'INVOICE_READ_FAILING', 'RECONCILE_OPEN_DIFF'] as const
+export const PROBLEM_KINDS = ['JOB_FAILED', 'JOB_PARTIAL', 'LISTING_MISSING', 'OFFER_UNSENDABLE', 'SYNC_FAILING', 'READ_STALLED', 'INVOICE_READ_FAILING', 'RECONCILE_OPEN_DIFF'] as const
 /** "Diğer": the older writers' open records, listed on request and never counted. */
 export const OTHER_KIND = 'OTHER'
 const KIND_NAMES: Record<string, string> = {
@@ -17,6 +17,8 @@ const KIND_NAMES: Record<string, string> = {
   LISTING_MISSING: 'Bulunamayan İlan',
   OFFER_UNSENDABLE: 'Gönderilemeyen Teklif',
   SYNC_FAILING: 'Okuma Hatası',
+  // An active store's new-order read that has not completed for longer than its limit (nothing fails, nothing runs).
+  READ_STALLED: 'Duran Sipariş Okuması',
   // The order invoice check's orders it keeps failing to read: one record per store (the orders' own records are "Diğer").
   INVOICE_READ_FAILING: 'Okunamayan Fatura Durumu',
   // The nightly stock and price check's lines that did not close or were not proven: one record per store.
@@ -36,16 +38,23 @@ export function problemSubject(problem: Pick<Problem, 'kind' | 'subject' | 'prod
   if (problem.kind === 'JOB_FAILED' || problem.kind === 'JOB_PARTIAL') return problem.subject ? jobTitle(problem.subject) : 'Arka Plan İşi'
   if (problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE') return [problem.productTitle ?? 'Ürün', problem.variantLabel, problem.sku].filter(Boolean).join(' · ')
   if (problem.kind === 'SYNC_FAILING') return (problem.subject && SYNC_RESOURCES[problem.subject]) ?? 'Okuma'
+  if (problem.kind === 'READ_STALLED') return 'Sipariş Çekimi'
   if (problem.kind === 'INVOICE_READ_FAILING') return 'Sipariş Fatura Kontrolü'
   if (problem.kind === 'RECONCILE_OPEN_DIFF') return 'Stok ve Fiyat Kontrolü'
   return problem.kind === OTHER_KIND ? 'Operasyon Kaydı' : problem.subject ?? ''
 }
 
-/** How many and since when: "3 kez · 01.12.2026'den beri" (a reopened problem counts from its reopening). */
-export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 'firstSeenAt' | 'reopenedAt'>) {
+/** An open problem this many days old or older says how long it has waited (audit QA-005/QA-006, 6 Dec 2026). */
+export const PROBLEM_AGE_DAYS = 3
+
+/** How many and since when: "3 kez · 01.12.2026'den beri" (a reopened problem counts from its reopening); with `now`, an
+ * open one older than PROBLEM_AGE_DAYS adds "· 6 gündür açık". */
+export function problemSpan(problem: Pick<Problem, 'kind' | 'occurrenceCount' | 'firstSeenAt' | 'reopenedAt'> & { status?: string }, now?: number) {
   const since = problem.reopenedAt ?? problem.firstSeenAt
-  const count = problem.kind === 'SYNC_FAILING' ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez` : problem.kind === 'RECONCILE_OPEN_DIFF' ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif` : problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE' || problem.kind === OTHER_KIND ? null : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
-  return [count, `${formatDate(since)} tarihinden beri`].filter(Boolean).join(' · ')
+  const days = now !== undefined && problem.status !== undefined && problem.status !== 'Resolved' ? Math.floor((now - Date.parse(since)) / 86_400_000) : 0
+  const age = days >= PROBLEM_AGE_DAYS ? `${days.toLocaleString('tr-TR')} gündür açık` : null
+  const count = problem.kind === 'SYNC_FAILING' ? `art arda ${problem.occurrenceCount.toLocaleString('tr-TR')} kez` : problem.kind === 'RECONCILE_OPEN_DIFF' ? `${problem.occurrenceCount.toLocaleString('tr-TR')} teklif` : problem.kind === 'LISTING_MISSING' || problem.kind === 'OFFER_UNSENDABLE' || problem.kind === 'READ_STALLED' || problem.kind === OTHER_KIND ? null : `${problem.occurrenceCount.toLocaleString('tr-TR')} kez`
+  return [count, `${formatDate(since)} tarihinden beri`, age].filter(Boolean).join(' · ')
 }
 
 /** The row's state word: open (new or reopened), seen, or how it closed. */

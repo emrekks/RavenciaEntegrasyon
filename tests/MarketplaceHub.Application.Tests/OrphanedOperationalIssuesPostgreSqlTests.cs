@@ -250,7 +250,9 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                 $"listing-verify-observe:{deletedConnection.Id}",
                 $"pttavm-product-code:{deletedConnection.Id}:PZ-5",
                 // A connection id no connection row holds any more.
-                $"product-sync-import:{neverStored}:PZ-6"
+                $"product-sync-import:{neverStored}:PZ-6",
+                // QA-005: a stock shortfall notice whose order line is gone (its own test below covers a line that stays).
+                $"stock-order-consumption:{Guid.CreateVersion7():N}"
             ]);
             stays.AddRange(
             [
@@ -269,9 +271,8 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                 // Unreadable subjects: no uuid where the writer puts one; a 32-hex id on a connection that is not PttAVM.
                 "product-web-color-mapping:not-a-guid:also-not:x",
                 $"product-mapping-unmatched:{seed.N11.Id}:{goneVariant:N}",
-                // Order and stock issues are not catalog subjects.
-                $"order-line-variant-unmatched:{seed.Trendyol.Id:N}:LIVE9",
-                $"stock-order-consumption:{Guid.CreateVersion7():N}"
+                // Order issues are not catalog subjects.
+                $"order-line-variant-unmatched:{seed.Trendyol.Id:N}:LIVE9"
             ]);
             string Summary(string key) => key.StartsWith("product-mapping-unmatched:", StringComparison.Ordinal) && key.Contains(seed.Ptt.Id.ToString(), StringComparison.Ordinal) && !key.Contains(":ptt:", StringComparison.Ordinal) ? PttColourMissing : "test";
             setup.OperationalIssues.AddRange(closes.Concat(stays).Select(key => Issue(seed, key, CodeOf(key), Summary(key))));
@@ -315,7 +316,8 @@ public sealed class OrphanedOperationalIssuesPostgreSqlTests(PostgreSqlTenantIso
                 [("LISTING_VERIFY_OBSERVE", Gone)] = 1,
                 [("PRODUCT_BARCODE_CONFLICT", Gone)] = 1,
                 [("PRODUCT_IMPORT_FAILED", Gone)] = 2,
-                [("PTTAVM_PRODUCT_CODE_NOT_MODEL", Gone)] = 1
+                [("PTTAVM_PRODUCT_CODE_NOT_MODEL", Gone)] = 1,
+                [("STOCK_ORDER_CONSUMPTION_BLOCKED", Gone)] = 1
             };
             Assert.Equal(closes.Count, expected.Values.Sum());
             Assert.Equal(expected.OrderBy(x => x.Key).ToList(), counts.OrderBy(x => x.Key).ToList());

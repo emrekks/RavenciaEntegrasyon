@@ -1513,6 +1513,62 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
         }
     }
 
+    // ARC-006 (audit 6 Dec 2026): each refusal at the entry of an invoice job names itself (still Blocked, nothing sent);
+    // a refusal of a step whose answer its caller ignores (the stage probe) does not name the caller's later refusal.
+    [PostgreSqlFact]
+    public async Task InvoiceJobs_NameTheirEntryRefusals_AndAnIgnoredStepsRefusalDoesNotLeak()
+    {
+        var seed = NewSeed("audit-reject-codes");
+        var missing = Guid.CreateVersion7();
+        var bareOrder = NewOrder(seed.Tenant.Id, seed.Marketplace.Id, "audit-reject-bare-order");
+        var noPackage = NewInvoice(seed, bareOrder.Id, InvoiceStatus.Completed);
+        noPackage.PackageId = null;
+        var stage = NewConnection(seed.Tenant.Id, "TRENDYOL_EFATURAM", "Ravencia - Ravencia");
+        stage.Environment = "STAGE";
+        var probed = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Submitted);
+        probed.ProviderConnectionId = stage.Id;
+        probed.ExternalReference = null;
+        await SeedAsync(seed, db => { db.Orders.Add(bareOrder); db.Invoices.AddRange(noPackage, probed); db.PlatformConnections.Add(stage); });
+        try
+        {
+            async Task<JobExecutionResult> Run(Guid connectionId, string jobType, string payload)
+            {
+                await using var db = fixture.CreateContext();
+                return await NewProcessor(db, null).ProcessAsync(seed.Tenant.Id, connectionId, jobType, payload, "audit-reject", CancellationToken.None);
+            }
+            var invoicePayload = $$"""{"invoiceId":"{{missing}}"}""";
+            var expected = new (Guid Connection, string JobType, string Payload, string Code)[]
+            {
+                (seed.Marketplace.Id, InvoicingJobTypes.ConnectionTest, "{}", "INVOICE_PROVIDER_CONNECTION_NOT_FOUND"),
+                (seed.Provider.Id, InvoicingJobTypes.InvoiceReconcile, invoicePayload, "INVOICE_NOT_AT_PROVIDER"),
+                (seed.Provider.Id, InvoicingJobTypes.InvoiceDocumentFetch, invoicePayload, "INVOICE_NOT_AT_PROVIDER"),
+                (seed.Provider.Id, InvoicingJobTypes.InvoiceCancellation, invoicePayload, "INVOICE_NOT_CANCELLABLE"),
+                (seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, $$$"""{"invoiceId":"{{{missing}}}","oneTimeInvoiceDelivery":{"orderNumber":1}}""", "INVOICE_DELIVERY_PAYLOAD_INVALID"),
+                (seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, invoicePayload, "INVOICE_DELIVERY_INVOICE_NOT_FOUND"),
+                (seed.Marketplace.Id, InvoicingJobTypes.MarketplaceDelivery, $$"""{"invoiceId":"{{noPackage.Id}}"}""", "INVOICE_DELIVERY_NO_PACKAGE"),
+            };
+            foreach (var (connection, jobType, payload, code) in expected)
+            {
+                var result = await Run(connection, jobType, payload);
+                Assert.True((JobCompletionKind.Blocked, code) == (result.Kind, result.ErrorCode), $"{jobType}: {result.Kind} {result.ErrorCode}");
+                Assert.True(JobErrorMessages.Messages.ContainsKey(code), code);
+            }
+
+            // The stage probe's reconcile refuses (no provider reference) and its answer is not used; the probe then stops
+            // on the invoice not being accepted: its own generic refusal, not the reconcile's code.
+            var probe = await Run(stage.Id, InvoicingJobTypes.StageCapabilityProbe, $$"""{"invoiceId":"{{probed.Id}}"}""");
+            Assert.Equal((JobCompletionKind.Blocked, "F4_JOB_REJECTED"), (probe.Kind, probe.ErrorCode));
+            Assert.Contains(InvoicingJobTypes.StageCapabilityProbe, probe.ErrorSummary);
+            // An unknown type dies as the worker's router would.
+            var unknown = await Run(seed.Provider.Id, "NOT_AN_INVOICE_JOB", "{}");
+            Assert.Equal((JobCompletionKind.Dead, "UNSUPPORTED_JOB_TYPE"), (unknown.Kind, unknown.ErrorCode));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     private InvoicingBillingService NewBillingService(AppDbContext db, IInvoiceProviderPort? provider = null, IDictionary<string, string?>? configuration = null, IDataProtectionProvider? protection = null)
     {
         var dataProtection = protection ?? new EphemeralDataProtectionProvider();

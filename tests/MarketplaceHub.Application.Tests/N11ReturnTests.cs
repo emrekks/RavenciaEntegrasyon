@@ -59,6 +59,55 @@ public sealed class N11ReturnTests
         Assert.Equal("2", page.NextCursor);
     }
 
+    // The docs' second sample nests pagingData inside claimReturnList: its page count is read there too (before 6 Dec 2026
+    // the walk stopped after the first 20 claims).
+    [Fact]
+    public void APageCountInsideTheClaimListIsFollowed()
+    {
+        var nested = XElement.Parse($$"""
+            <ns3:ClaimReturnListResponse xmlns:ns3="http://www.n11.com/ws/schemas">
+              <result><status>success</status></result>
+              <claimReturnList>{{WaitingClaim}}<pagingData><currentPage>0</currentPage><pageSize>20</pageSize><totalCount>41</totalCount><pageCount>3</pageCount></pagingData></claimReturnList>
+            </ns3:ClaimReturnListResponse>
+            """);
+
+        var first = N11ReturnMapper.Page(nested, 0);
+        Assert.True(first.HasMore);
+        Assert.Equal("1", first.NextCursor);
+        Assert.False(N11ReturnMapper.Page(nested, 2).HasMore);
+    }
+
+    // No page count at all: a full page of 20 is followed by the next, a shorter one ends the walk.
+    [Fact]
+    public void WithoutAPageCountAFullPageIsFollowed()
+    {
+        static XElement Unpaged(int claims) => XElement.Parse($$"""
+            <ns3:ClaimReturnListResponse xmlns:ns3="http://www.n11.com/ws/schemas">
+              <result><status>success</status></result>
+              <claimReturnList>{{string.Concat(Enumerable.Range(1, claims).Select(i => WaitingClaim.Replace("98765", $"9{i:000}")))}}</claimReturnList>
+            </ns3:ClaimReturnListResponse>
+            """);
+
+        Assert.True(N11ReturnMapper.Page(Unpaged(20), 0).HasMore);
+        Assert.Null(N11ReturnMapper.Page(Unpaged(20), 0).TotalCount);
+        Assert.False(N11ReturnMapper.Page(Unpaged(19), 0).HasMore);
+        Assert.False(N11ReturnMapper.Page(Unpaged(0), 0).HasMore);
+        // With n11's page count the walk knows its length.
+        Assert.Equal(2, N11ReturnMapper.Page(ListResponse(WaitingClaim), 0).TotalCount);
+    }
+
+    // Review B4 (7 Dec 2026): without a page count, a page past the end that answers the previous page's claims again ends
+    // the walk normally; inside a known count, or on the first page, it does not (the repeated-page guard still applies).
+    [Theory]
+    [InlineData(1, null, "a,b", "a,b", true)]
+    [InlineData(3, null, "a,b", "a,b", true)]
+    [InlineData(1, null, "a,b", "c,d", false)]
+    [InlineData(1, 41, "a,b", "a,b", false)]
+    [InlineData(0, null, null, "a,b", false)]
+    [InlineData(1, null, null, null, false)]
+    public void AnN11PageRepeatingThePreviousOneEndsTheWalkOnlyWhenTheCountIsUnknown(int page, int? total, string? previous, string? key, bool ends) =>
+        Assert.Equal(ends, ReturnReadService.N11UnknownCountEnds(page, total, previous, key));
+
     [Fact]
     public void ListRequestUsesTurkeyDatesAndAllStates()
     {

@@ -33,7 +33,12 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             {
                 var resetLineId = await db.OrderLines.Where(x => x.TenantId == seed.Tenant.Id && x.OrderId == seed.ResetOrder.Id).Select(x => x.Id).SingleAsync();
                 resetShortfall = new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = $"stock-order-consumption:{resetLineId:N}", Code = "STOCK_ORDER_CONSUMPTION_BLOCKED", Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 };
-                otherShortfall = new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = $"stock-order-consumption:{Guid.CreateVersion7():N}", Code = "STOCK_ORDER_CONSUMPTION_BLOCKED", Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 };
+                // The other store's line, still short one unit (its shortfall marker on the stock it sold from): the orphan pass
+                // that follows the reset keeps it open (QA-005: only a gone line or a gone marker closes a shortfall notice).
+                var otherLine = new OrderLine { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, OrderId = seed.OtherOrder.Id, ExternalLineId = "fr-other-line", Sku = "FR-OTHER", TitleSnapshot = "Diğer", OrderedQuantity = 1m, UnitPrice = 40m, VatRate = 20m, RawStatus = "Created" };
+                db.OrderLines.Add(otherLine);
+                db.StockLedgerEntries.Add(new StockLedgerEntry { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, InventoryItemId = seed.PanelStock.Id, MovementType = OrderInventoryStockPolicy.ShortfallMovementType, QuantityDelta = 1m, SourceType = "ORDER_LINE", SourceId = otherLine.Id.ToString("D"), SourceEventId = "fr-other-shortfall", IdempotencyKey = $"fr-ledger:{Guid.NewGuid():N}", OccurredAt = fixture.Now, RecordedAt = fixture.Now, CorrelationId = "corr" });
+                otherShortfall = new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = $"stock-order-consumption:{otherLine.Id:N}", Code = "STOCK_ORDER_CONSUMPTION_BLOCKED", Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 1 };
                 // A problem record of each connection (Kind set): the reset deletes its own, the other connection keeps its.
                 OperationalIssue KindIssue(PlatformConnection connection) => new() { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, DedupeKey = OperationalIssueKeys.Sync(connection.Id, "ORDERS"), Kind = OperationalIssueKinds.SyncFailing, ConnectionId = connection.Id, Subject = "ORDERS", Code = OperationalIssueKinds.SyncFailing, Summary = "Test", Status = IssueStatus.Open, FirstSeenAt = fixture.Now, LastSeenAt = fixture.Now, OccurrenceCount = 3 };
                 db.OperationalIssues.AddRange(resetShortfall, otherShortfall, resetFinance, otherFinance, pendingPause, pendingResume, KindIssue(seed.Reset), KindIssue(seed.Other));
@@ -82,7 +87,7 @@ public sealed partial class PostgreSqlConnectionFullResetTests(PostgreSqlTenantI
             // The panel product's stock stays taken under the removed line's carry key.
             var carryKey = OrderInventoryStockPolicy.ResetCarryKey(seed.Reset.Id, seed.ResetOrder.ExternalOrderId, "fr-line");
             Assert.Equal(carryKey, (await verification.StockReservations.SingleAsync(x => x.TenantId == seed.Tenant.Id)).SourceId);
-            Assert.Equal(carryKey, (await verification.StockLedgerEntries.SingleAsync(x => x.TenantId == seed.Tenant.Id)).SourceId);
+            Assert.Equal(carryKey, (await verification.StockLedgerEntries.SingleAsync(x => x.TenantId == seed.Tenant.Id && x.MovementType != OrderInventoryStockPolicy.ShortfallMovementType)).SourceId);
             Assert.Equal(7m, (await verification.InventoryItems.SingleAsync(x => x.Id == seed.PanelStock.Id)).OnHand);
             // Problems about the store are closed; the other store's stay open.
             Assert.Equal(IssueStatus.Resolved, (await verification.OperationalIssues.SingleAsync(x => x.Id == seed.ResetIssue.Id)).Status);

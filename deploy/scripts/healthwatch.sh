@@ -64,6 +64,28 @@ probe() {
 problems=()
 probe /health/ready
 probe /health/queues
+
+# A stalled new-order read on an active store (/health/order-reads 503, OPS-010) is its own incident: one alert once it
+# has failed two runs in a row and one when it clears, never the hourly repeat below, so one store's long outage does not
+# keep the main check failing and a real queue jam (/health/queues) still stands out. Any other answer (the API down,
+# a release without the endpoint) is left to the checks above. The panel shows the store in İşlem Takibi > Sorunlar.
+order_reads_status="$(curl "${resolve[@]}" --connect-timeout 3 --max-time 10 --silent --output /dev/null --write-out '%{http_code}' "$site_address/health/order-reads" || true)"
+if [[ "$order_reads_status" == "503" ]]; then
+  order_reads_runs="$(( $(read_state order_reads_failing_runs 0) + 1 ))"
+  write_state order_reads_failing_runs "$order_reads_runs"
+  if (( order_reads_runs >= 2 )) && [[ "$(read_state order_reads_alerted false)" != true ]]; then
+    alert "New-order reads have stopped completing on at least one active store (/health/order-reads 503 for ~$(( order_reads_runs * 5 )) min); the store is listed in İşlem Takibi > Sorunlar (Duran Sipariş Okuması)."
+    write_state order_reads_alerted true
+  fi
+else
+  if [[ "$order_reads_status" == "200" && "$(read_state order_reads_alerted false)" == true ]]; then
+    alert "Recovered: new-order reads are completing again on every active store."
+  fi
+  if [[ "$order_reads_status" == "200" ]]; then
+    write_state order_reads_alerted false
+    write_state order_reads_failing_runs 0
+  fi
+fi
 worker_health="$(container_health worker)"
 [[ "$worker_health" == "healthy" ]] || problems+=("worker $worker_health")
 api_health="$(container_health api)"

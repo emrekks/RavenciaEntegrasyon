@@ -142,6 +142,11 @@ public sealed partial class MarketplaceJobProcessor
         ([.. WebhookIngestRunHandler.Types], RunBool(p => p.WebhookIngestHandler)),
         ([.. ActionJobRunHandler.Types], RunBool(p => p.ActionJobHandler)));
 
+    // The generic refusal of the bool path when the method named none: the job type is named, so the error screen tells
+    // which job refused (before 6 Dec 2026 the summary was the same English line for every type).
+    internal static JobExecutionResult BoolPathRejected(string jobType) =>
+        JobExecutionResult.Blocked("F3_JOB_REJECTED", $"{jobType}: iş, verisi ya da kaydın şu anki durumu nedeniyle çalıştırılmadı.");
+
     // The job types each table lists, for the test that every processor job type has a way to run.
     internal static IReadOnlyCollection<string> DirectDispatchJobTypes => [.. DirectJobDispatch.Keys];
 

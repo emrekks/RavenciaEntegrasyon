@@ -30,7 +30,7 @@ public static class OperationalIssueAlerts
     public const int DailyCap = JobFailureAlertPolicy.DailyCap;
     public static readonly TimeSpan Cooldown = TimeSpan.FromHours(24);
     public static readonly TimeSpan OfferWindow = TimeSpan.FromDays(2);
-    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff];
+    public static readonly string[] Kinds = [OperationalIssueKinds.SyncFailing, OperationalIssueKinds.ReadStalled, OperationalIssueKinds.ListingMissing, OperationalIssueKinds.OfferUnsendable, OperationalIssueKinds.InvoiceReadFailing, OperationalIssueKinds.ReconcileOpenDiff];
     private const int MaximumPerPass = 500;
     private static readonly JsonSerializerOptions PayloadJson = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull };
 
@@ -98,6 +98,13 @@ public static class OperationalIssueAlerts
             {
                 foreach (var issue in issues)
                     entries.Add(new Entry(group.Key.TenantId, [issue], Title(AttentionNoticePolicy.FailingTitle, [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Error, platformCode, store));
+                continue;
+            }
+            // A stalled new-order read (OPS-010): one entry per connection, rung when it opens.
+            if (group.Key.Kind == OperationalIssueKinds.ReadStalled)
+            {
+                foreach (var issue in issues)
+                    entries.Add(new Entry(group.Key.TenantId, [issue], Title("Sipariş Okuması Durdu", [issue]), NoticeTurkish.Capitalize(issue.Summary), PanelNotificationSeverities.Error, platformCode, store));
                 continue;
             }
             // The order invoice check's unreadable orders: one record per connection, rung when it opens and when an order
