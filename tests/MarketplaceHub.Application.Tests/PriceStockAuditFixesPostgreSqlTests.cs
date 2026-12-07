@@ -192,6 +192,55 @@ public sealed class PriceStockAuditFixesPostgreSqlTests(PostgreSqlTenantIsolatio
         await AssertItems();
     }
 
+    // QA-005 (audit 6 Dec 2026): a shortfall notice stays open while its line still carries the units stock could not give
+    // (the owner's rule of 30 Oct: only a count or a cancellation closes it). A line whose shortfall marker went with its
+    // deleted product, the stock taken over by a new baseline after the import (live 17 Nov 2026), closes in the daily pass;
+    // nothing else changes, no stock moves.
+    [PostgreSqlFact]
+    public async Task ShortfallNotice_StaysWhileTheLineIsShort_AndClosesWhenItsShortfallMarkerIsGone()
+    {
+        var tenant = NewTenant("shortfall-orphans");
+        var trendyol = NewConnection(tenant, "TRENDYOL");
+        var (product, shortVariant) = NewVariant(tenant, "SF-1");
+        var adopted = NewVariant(tenant, "SF-2", product.Id).Variant;
+        var shortItem = NewInventory(tenant, shortVariant, 0m);
+        var adoptedItem = NewInventory(tenant, adopted, 4m);
+        var order = NewOrder(tenant, trendyol, "DELIVERED");
+        var shortLine = NewLine(tenant, order, shortVariant, shipped: true);
+        var adoptedLine = NewLine(tenant, order, adopted, shipped: true);
+        OperationalIssue Notice(OrderLine line) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, DedupeKey = StockShortfallNotices.DedupeKey(line.Id), Code = StockShortfallNotices.IssueCode, Summary = "x", Status = IssueStatus.Open, FirstSeenAt = fixture.Now.AddDays(-20), LastSeenAt = fixture.Now.AddDays(-20), OccurrenceCount = 1 };
+        var shortfall = Baseline(tenant, shortItem, shortLine, 1m);
+        shortfall.MovementType = OrderInventoryStockPolicy.ShortfallMovementType;
+        shortfall.IdempotencyKey = $"order-stock-shortfall:{shortItem.Id:N}:{shortLine.Id:N}";
+        await using (var seed = fixture.CreateContext())
+        {
+            seed.Tenants.Add(tenant);
+            seed.PlatformConnections.Add(trendyol);
+            seed.Products.Add(product);
+            seed.ProductVariants.AddRange(shortVariant, adopted);
+            seed.InventoryItems.AddRange(shortItem, adoptedItem);
+            seed.Orders.Add(order);
+            seed.OrderLines.AddRange(shortLine, adoptedLine);
+            seed.StockLedgerEntries.AddRange(Baseline(tenant, shortItem, shortLine, 0m), shortfall, Baseline(tenant, adoptedItem, adoptedLine, 1m));
+            seed.OperationalIssues.AddRange(Notice(shortLine), Notice(adoptedLine));
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = fixture.CreateContext())
+        {
+            var resolved = await OrphanedOperationalIssues.ResolveAsync(db, tenant.Id, DateTimeOffset.UtcNow, 500, 5, OrphanedOperationalIssues.MaintenanceActor, CancellationToken.None);
+            Assert.Equal(1, resolved[(StockShortfallNotices.IssueCode, OrphanedOperationalIssues.ConditionCleared)]);
+            Assert.Single(resolved);
+        }
+        await using var check = fixture.CreateContext();
+        var notices = await check.OperationalIssues.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.DedupeKey);
+        Assert.Equal(IssueStatus.Open, notices[StockShortfallNotices.DedupeKey(shortLine.Id)].Status);
+        Assert.Equal(IssueStatus.Resolved, notices[StockShortfallNotices.DedupeKey(adoptedLine.Id)].Status);
+        // No stock moved.
+        var onHand = await check.InventoryItems.AsNoTracking().Where(x => x.TenantId == tenant.Id).ToDictionaryAsync(x => x.Id, x => x.OnHand);
+        Assert.Equal((0m, 4m), (onHand[shortItem.Id], onHand[adoptedItem.Id]));
+    }
+
     private static StockLedgerEntry Baseline(Tenant tenant, InventoryItem item, OrderLine line, decimal quantity) => new()
     {
         Id = Guid.CreateVersion7(),

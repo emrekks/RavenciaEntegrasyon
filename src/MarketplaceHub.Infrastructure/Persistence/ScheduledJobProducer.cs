@@ -1038,6 +1038,7 @@ public sealed class ScheduledJobProducer(AppDbContext db, TimeProvider timeProvi
                     OverlapSeconds = defaults.OverlapSeconds,
                     JitterSeconds = defaults.JitterSeconds,
                     Enabled = DefaultPolicyEnabled(connection.PlatformCode, defaults.ResourceType),
+                    EnabledAt = DefaultPolicyEnabled(connection.PlatformCode, defaults.ResourceType) ? timeProvider.GetUtcNow() : null,
                     Version = 1
                 });
             }

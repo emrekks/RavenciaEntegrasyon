@@ -141,6 +141,9 @@ public sealed class ConnectionSyncPolicy
     public int OverlapSeconds { get; set; }
     public int JitterSeconds { get; set; }
     public bool Enabled { get; set; }
+    // When the flow was last switched on (a user's save, or the scheduler creating it on); null for one switched on before
+    // 7 Dec 2026. OrderReadStallPolicy counts a stalled order read from it, not from an older last read.
+    public DateTimeOffset? EnabledAt { get; set; }
     // Set when a user saved the policy: the scheduler then never replaces its values with newer defaults.
     public bool UserDefined { get; set; }
     // Whether the read thins out while nothing happens (healthy notifications, no new question) and the interval it

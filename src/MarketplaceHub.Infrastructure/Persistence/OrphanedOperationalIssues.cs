@@ -67,6 +67,9 @@ public static class OrphanedOperationalIssues
         AND NOT EXISTS (SELECT 1 FROM sales.shipment_packages p WHERE p."TenantId" = i."TenantId" AND p."Id" = {TransitionPackage})
         """;
 
+    // stock-order-consumption:{line:N}: the order line (the key's second part, nothing after it).
+    private static readonly string ShortfallLine = $"""(CASE WHEN {Part(3)} = '' THEN {Uuid(Part(2))} END)""";
+
     private static string KeyStarts(params string[] prefixes) => "(" + string.Join(" OR ", prefixes.Select(prefix => $"""i."DedupeKey" LIKE '{prefix}%'""")) + ")";
 
     public const string MappingUnmatchedCode = "PRODUCT_MAPPING_UNMATCHED";
@@ -195,6 +198,25 @@ public static class OrphanedOperationalIssues
                        WHERE r."TenantId" = i."TenantId" AND r."PackageId" = {TransitionPackage}
                          AND r."CanonicalStatus" = '{PackageIngestionSafety.TransitionRejectedCanonicalStatus}' AND r."RawStatus" = left({TransitionRaw}, 96)),
                       i."LastSeenAt"), i."LastSeenAt"))
+            """),
+        // stock-order-consumption:{line:N} (StockShortfallNotices, audit QA-005, 6 Dec 2026): the line's shortfall is what the
+        // notice asks the owner to count. The owner's rule stands (30 Oct 2026: the missing units are never taken later; a
+        // count or a cancellation closes it). Two cases close it here, both read from stored rows: the order line is gone
+        // (an order delete or reset), or the line no longer carries any ORDER_STOCK_SHORTFALL units on any stock item, the
+        // marker the notice was raised with. That happens when the product was deleted (its stock item and ledger rows go
+        // with it) and imported again: the line's stock is taken over with a new baseline and no shortfall (live 17 Nov 2026,
+        // 22 of 37 open notices). Such a notice can never close by a count either, as a count closes the notices of the
+        // items holding the line's shortfall marker.
+        new("line-gone", StockShortfallNotices.IssueCode, SubjectGone, "kaydın sipariş satırı artık yok.", $"""
+            {KeyStarts("stock-order-consumption:")} AND {ShortfallLine} IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM sales.order_lines ol WHERE ol."TenantId" = i."TenantId" AND ol."Id" = {ShortfallLine})
+            """),
+        new("shortfall-gone", StockShortfallNotices.IssueCode, ConditionCleared, "sipariş satırında kayıtlı eksik birim artık yok (ürün silinip yeniden aktarıldı; stok yeni sayımla başladı).", $"""
+            {KeyStarts("stock-order-consumption:")} AND {ShortfallLine} IS NOT NULL
+            AND EXISTS (SELECT 1 FROM sales.order_lines ol WHERE ol."TenantId" = i."TenantId" AND ol."Id" = {ShortfallLine})
+            AND COALESCE((SELECT sum(l."QuantityDelta") FROM inventory.stock_ledger_entries l
+                WHERE l."TenantId" = i."TenantId" AND l."SourceType" = 'ORDER_LINE' AND l."SourceId" = CAST({ShortfallLine} AS text)
+                  AND l."MovementType" = '{OrderInventoryStockPolicy.ShortfallMovementType}'), 0) <= 0
             """),
         // stock-projection-offer-invalid:{connection:N}:{variant:N} whose variant and connection exist but the connection holds
         // no offer of the variant any more: the send it was left out of has no offer to carry (24 Nov 2026).

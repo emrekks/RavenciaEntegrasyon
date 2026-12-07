@@ -871,6 +871,8 @@ public sealed class MarketplaceConnectionService(AppDbContext db, CursorCodec cu
         }
         var switchedOn = command.Enabled && (isNew || !policy.Enabled);
         policy.IntervalSeconds = saved.Item1; policy.OverlapSeconds = saved.Item2; policy.JitterSeconds = saved.Item3; policy.Enabled = command.Enabled;
+        // The moment the flow was switched on (OrderReadStallPolicy counts a stalled read from it, review B1, 7 Dec 2026).
+        if (switchedOn) policy.EnabledAt = timeProvider.GetUtcNow();
         return ServiceResult<StagedSyncPolicy>.Ok(new(policy, connection, switchedOn, idleKind));
     }
 
