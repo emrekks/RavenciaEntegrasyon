@@ -89,9 +89,24 @@ public sealed class N11ReturnTests
             """);
 
         Assert.True(N11ReturnMapper.Page(Unpaged(20), 0).HasMore);
+        Assert.Null(N11ReturnMapper.Page(Unpaged(20), 0).TotalCount);
         Assert.False(N11ReturnMapper.Page(Unpaged(19), 0).HasMore);
         Assert.False(N11ReturnMapper.Page(Unpaged(0), 0).HasMore);
+        // With n11's page count the walk knows its length.
+        Assert.Equal(2, N11ReturnMapper.Page(ListResponse(WaitingClaim), 0).TotalCount);
     }
+
+    // Review B4 (7 Dec 2026): without a page count, a page past the end that answers the previous page's claims again ends
+    // the walk normally; inside a known count, or on the first page, it does not (the repeated-page guard still applies).
+    [Theory]
+    [InlineData(1, null, "a,b", "a,b", true)]
+    [InlineData(3, null, "a,b", "a,b", true)]
+    [InlineData(1, null, "a,b", "c,d", false)]
+    [InlineData(1, 41, "a,b", "a,b", false)]
+    [InlineData(0, null, null, "a,b", false)]
+    [InlineData(1, null, null, null, false)]
+    public void AnN11PageRepeatingThePreviousOneEndsTheWalkOnlyWhenTheCountIsUnknown(int page, int? total, string? previous, string? key, bool ends) =>
+        Assert.Equal(ends, ReturnReadService.N11UnknownCountEnds(page, total, previous, key));
 
     [Fact]
     public void ListRequestUsesTurkeyDatesAndAllStates()

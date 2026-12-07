@@ -372,8 +372,8 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
         {
             var key = OperationalIssueKeys.Stalled(stall.ConnectionId);
             live.Add((stall.TenantId, key));
-            var lastSuccessAt = stall.LastSuccessAt!.Value;
-            var summary = OrderReadStallPolicy.Summary(stall.PlatformCode, lastSuccessAt, now);
+            var since = stall.Since;
+            var summary = OrderReadStallPolicy.Summary(stall.PlatformCode, since, now);
             if (!issues.TryGetValue((stall.TenantId, key), out var issue))
             {
                 db.OperationalIssues.Add(new OperationalIssue
@@ -387,7 +387,7 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
                     Code = OperationalIssueKinds.ReadStalled,
                     Summary = summary,
                     Status = IssueStatus.Open,
-                    FirstSeenAt = lastSuccessAt + stall.Threshold,
+                    FirstSeenAt = since + stall.Threshold,
                     LastSeenAt = now,
                     OccurrenceCount = 1
                 });
@@ -397,9 +397,10 @@ public sealed class OperationalIssueSync(AppDbContext db, TimeProvider timeProvi
             Describe(issue, OperationalIssueKinds.ReadStalled, stall.ConnectionId, OrderReadStallPolicy.Resource);
             if (issue.Status == IssueStatus.Resolved)
             {
-                // An AUTO close meant the read was moving again, so any stall after it is a new one. A STALE or USER close of a
-                // stall no read has ended since stays closed; a read after that close and a new stall reopen it.
-                if (issue.ResolutionKind != OperationalIssueKinds.ResolvedAuto && issue.ResolvedAt is { } resolved && lastSuccessAt <= resolved) continue;
+                // A stall seen again after any close of the record reopens it: an AUTO close meant the read moved again, a STALE
+                // close meant the connection or its order flow was switched off, and the new count starts at its switch-on
+                // (review B6, 7 Dec 2026). Only an owner's USER close holds for the stall it closed.
+                if (issue.ResolutionKind == OperationalIssueKinds.ResolvedUser && issue.ResolvedAt is { } resolved && since <= resolved) continue;
                 IssueRecorder.Reopen(issue, now);
                 issue.OccurrenceCount = 0;
                 counts.Reopened++;

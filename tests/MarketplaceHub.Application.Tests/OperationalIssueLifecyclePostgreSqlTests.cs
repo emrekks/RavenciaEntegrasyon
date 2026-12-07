@@ -561,12 +561,83 @@ public sealed class OperationalIssueLifecyclePostgreSqlTests(PostgreSqlTenantIso
         var stale = await IssueAsync(tenant, key);
         Assert.Equal((IssueStatus.Resolved, OperationalIssueKinds.ResolvedStale), (stale.Status, stale.ResolutionKind));
 
+        // B6 (review 7 Dec 2026): the connection is switched on again (its activation import, done) and still does not read:
+        // counted from the switch-on, the STALE-closed record reopens once the limit has passed.
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id && x.ConnectionId == n11.Id).ExecuteUpdateAsync(x => x.SetProperty(p => p.Enabled, true));
+            db.IntegrationJobs.Add(Bootstrap(tenant, n11, JobStatus.Succeeded, now.AddMinutes(-40)));
+            await db.SaveChangesAsync();
+        }
+        await Sync();
+        var reopened = await IssueAsync(tenant, key);
+        Assert.Equal(IssueStatus.Open, reopened.Status);
+        Assert.NotNull(reopened.ReopenedAt);
+
         await using (var cleanup = fixture.CreateContext())
         {
             await cleanup.OperationalIssues.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.SyncCursors.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
             await cleanup.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
         }
+    }
+
+    // B1 (review 7 Dec 2026): a stall is counted from the last switch-on, never from PlatformConnection.DisabledAt (the moment
+    // it was switched OFF, kept after re-enabling). Monday's last read, switched on again on Friday ten minutes ago: not
+    // stalled. While its activation import is open its new-order reads wait (INITIAL_SYNC_PENDING): not judged at all. An
+    // order flow switched on ten minutes ago (EnabledAt) likewise.
+    [PostgreSqlFact]
+    public async Task A_connection_switched_on_again_is_counted_from_its_switch_on_and_not_judged_while_its_activation_import_runs()
+    {
+        var tenant = NewTenant("issue-stall-switch-on");
+        var reEnabled = NewConnection(tenant, "N11");
+        reEnabled.DisabledAt = fixture.Now.AddDays(-4);
+        var importing = NewConnection(tenant, "PAZARAMA");
+        var flowOn = NewConnection(tenant, "PTTAVM");
+        var now = fixture.Now;
+        await Seed(tenant, [reEnabled, importing, flowOn]);
+        await using (var db = fixture.CreateContext())
+        {
+            foreach (var connection in new[] { reEnabled, importing, flowOn })
+            {
+                db.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "ORDERS", IntervalSeconds = 120, OverlapSeconds = 600, Enabled = true, IdleBackoffEnabled = false, EnabledAt = connection == flowOn ? now.AddMinutes(-10) : null });
+                db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = "ORDERS_HOT", LastSuccessAt = now.AddDays(-4), Version = 1 });
+            }
+            db.IntegrationJobs.Add(Bootstrap(tenant, reEnabled, JobStatus.Succeeded, now.AddMinutes(-10)));
+            db.IntegrationJobs.Add(Bootstrap(tenant, importing, JobStatus.Leased, now.AddHours(-3)));
+            await db.SaveChangesAsync();
+        }
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var judged = await OrderReadStalls.JudgeAsync(db, tenant.Id, now, CancellationToken.None);
+                Assert.Equal([reEnabled.Id, flowOn.Id], judged.Select(x => x.ConnectionId).Order());
+                Assert.All(judged, x => Assert.False(x.Stalled));
+                Assert.Equal(now.AddMinutes(-10).ToUnixTimeSeconds(), judged.Single(x => x.ConnectionId == reEnabled.Id).Since.ToUnixTimeSeconds());
+                // 31 minutes after the switch-on, still no read: now it is stalled.
+                var later = await OrderReadStalls.FindAsync(db, tenant.Id, now.AddMinutes(22), CancellationToken.None);
+                Assert.Equal([reEnabled.Id, flowOn.Id], later.Select(x => x.ConnectionId).Order());
+            }
+            await Sync();
+            await using (var check = fixture.CreateContext())
+                Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id && x.Kind == OperationalIssueKinds.ReadStalled));
+        }
+        finally
+        {
+            await using var cleanup = fixture.CreateContext();
+            await cleanup.SyncCursors.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await cleanup.ConnectionSyncPolicies.Where(x => x.TenantId == tenant.Id).ExecuteDeleteAsync();
+        }
+    }
+
+    // An activation import job of the connection (its dedup key carries the activation-bootstrap prefix).
+    private static IntegrationJob Bootstrap(Tenant tenant, PlatformConnection connection, JobStatus status, DateTimeOffset createdAt)
+    {
+        var job = Job(tenant, connection, MarketplaceJobTypes.ForPlatform(connection.PlatformCode, MarketplaceJobTypes.OrderRecoverySync), status, createdAt.AddSeconds(5), null);
+        job.JobDedupKey = $"{MarketplaceJobTypes.ActivationBootstrapPrefix}{connection.Id:N}:{job.Id:N}";
+        if (status is JobStatus.Leased) { job.CompletedAt = null; job.LeaseExpiresAt = createdAt.AddHours(4); }
+        return job;
     }
 
     private async Task Sync()

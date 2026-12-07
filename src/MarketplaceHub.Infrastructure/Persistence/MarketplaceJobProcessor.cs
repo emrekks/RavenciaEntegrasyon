@@ -150,8 +150,9 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     return directResult;
                 }
                 var succeeded = BoolJobDispatch.TryGetValue(jobType, out var boolJob) && await boolJob(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
-                // ARC-006: a method that named its refusal (JobRunContext.Rejected) keeps its code; the rest stay F3.
-                var rejected = succeeded ? null : run.Rejection ?? BoolPathRejected(jobType);
+                // ARC-006: the refusals a bool method can name throw their own result (KUYRUK-9); what is left stays F3,
+                // its summary naming the job type.
+                var rejected = succeeded ? null : BoolPathRejected(jobType);
                 if (telemetryResource is not null)
                 {
                     if (succeeded) await RecordSyncCompletion(tenantId, connectionId.Value, telemetryResource, stopwatch.Elapsed, true, null, cancellationToken);

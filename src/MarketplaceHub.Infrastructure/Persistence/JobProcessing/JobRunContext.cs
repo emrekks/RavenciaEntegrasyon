@@ -23,16 +23,6 @@ internal sealed class JobRunContext
         db.ReconciliationCatches.Add(MarketplaceHub.Application.ReconciliationCatchPolicy.Create(source.Kind, source.JobType, source.Source, source.JobId, tenantId, connectionId, externalId, recordId, marketplaceCreatedAt, insertedAt));
     }
 
-    // ARC-006 (audit 6 Dec 2026): why a bool-path method answered false. Rejected sets it and returns false; the processor
-    // then ends the job Blocked with this code and summary instead of the generic F3_JOB_REJECTED (still Blocked, as before).
-    public MarketplaceHub.Application.JobExecutionResult? Rejection;
-
-    public bool Rejected(string code, string summary)
-    {
-        Rejection = MarketplaceHub.Application.JobExecutionResult.Blocked(code, summary);
-        return false;
-    }
-
     public int RequestCount;
     public int ReceivedCount;
     public int ChangedCount;

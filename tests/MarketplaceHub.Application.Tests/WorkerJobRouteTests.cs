@@ -57,9 +57,5 @@ public sealed class WorkerJobRouteTests
         Assert.Equal(JobCompletionKind.Blocked, generic.Kind);
         Assert.Equal("F3_JOB_REJECTED", generic.ErrorCode);
         Assert.Contains(MarketplaceJobTypes.ReferenceSync, generic.ErrorSummary);
-        var run = new MarketplaceHub.Infrastructure.Persistence.JobRunContext();
-        Assert.False(run.Rejected("REFERENCE_SCOPE_INVALID", "x"));
-        Assert.Equal("REFERENCE_SCOPE_INVALID", run.Rejection!.ErrorCode);
-        Assert.Equal(JobCompletionKind.Blocked, run.Rejection.Kind);
     }
 }

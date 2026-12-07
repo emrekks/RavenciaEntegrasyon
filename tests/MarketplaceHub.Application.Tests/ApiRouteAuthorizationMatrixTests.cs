@@ -416,6 +416,7 @@ public sealed class ApiRouteAuthorizationMatrixTests(ApiPipelineHost fixture) : 
         "POST   /api/v1/shipments/{id:guid}/label-capability-probes Elevated",
         "PATCH  /api/v1/variants/{id:guid}/default-prices Operations",
         "*      /health/live Open",
+        "*      /health/order-reads Open",
         "*      /health/queues Open",
         "*      /health/ready Open",
         "*      /hubs/operations Open",

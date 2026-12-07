@@ -23,14 +23,24 @@ public static class OrderReadStallPolicy
         return threshold < Minimum ? Minimum : threshold;
     }
 
-    // Stalled when the last completed read is older than the threshold, counted from the connection's last re-enabling when
-    // that is later (a connection off for a week is not stalled the minute it is back on). A connection whose hot read never
-    // completed is not judged: its first import has its own progress on screen.
-    public static bool IsStalled(DateTimeOffset? lastSuccessAt, DateTimeOffset? disabledAt, DateTimeOffset now, TimeSpan threshold) =>
-        lastSuccessAt is { } success && now - (disabledAt is { } off && off > success ? off : success) > threshold;
+    // Stalled when the last completed read is older than the threshold, counted from the moment the read was last turned on
+    // when that is later: the connection's activation (its newest activation import job, created when Aktifleştir switched it
+    // on) or the order flow's switch (ConnectionSyncPolicy.EnabledAt). A connection off for a week is not stalled the minute it
+    // is back on (review B1, 7 Dec 2026: PlatformConnection.DisabledAt is when it was switched OFF, kept after re-enabling,
+    // and was wrongly used here). A connection whose hot read never completed is not judged (its first import shows its own
+    // progress), and the caller skips one whose activation import is still running.
+    public static bool IsStalled(DateTimeOffset? lastSuccessAt, DateTimeOffset? activeSince, DateTimeOffset now, TimeSpan threshold) =>
+        lastSuccessAt is { } success && now - Since(success, activeSince) > threshold;
 
-    public static string Summary(string platformCode, DateTimeOffset lastSuccessAt, DateTimeOffset now) =>
-        $"{AttentionNoticePolicy.PlatformName(platformCode)} yeni sipariş okuması {Minutes(now - lastSuccessAt)} dakikadır tamamlanmadı; siparişler panele gelmiyor olabilir. İş Takibi'nde kuyruğu ve bağlantının okuma geçmişini kontrol edin.";
+    // The moment the stall is counted from: the later of the last completed read and the last switch-on.
+    public static DateTimeOffset Since(DateTimeOffset lastSuccessAt, DateTimeOffset? activeSince) =>
+        activeSince is { } on && on > lastSuccessAt ? on : lastSuccessAt;
+
+    public static DateTimeOffset? Later(DateTimeOffset? first, DateTimeOffset? second) =>
+        first is null ? second : second is null ? first : first > second ? first : second;
+
+    public static string Summary(string platformCode, DateTimeOffset since, DateTimeOffset now) =>
+        $"{AttentionNoticePolicy.PlatformName(platformCode)} yeni sipariş okuması {Minutes(now - since)} dakikadır tamamlanmadı; siparişler panele gelmiyor olabilir. İş Takibi'nde kuyruğu ve bağlantının okuma geçmişini kontrol edin.";
 
     private static long Minutes(TimeSpan span) => (long)Math.Floor(span.TotalMinutes);
 }

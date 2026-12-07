@@ -93,6 +93,9 @@ public sealed class ReturnQuarantineMappingTests
         var notAnObject = Assert.ThrowsAny<InvalidOperationException>(() => JsonDocument.Parse("[]").RootElement.GetProperty("status"));
         Assert.True(ReturnReadService.IsClaimRecordFault(notAnObject));
         Assert.True(ReturnReadService.IsClaimRecordFault(new OverflowException()));
+        // A field the record lacks, read with JsonElement.GetProperty: System.Text.Json's KeyNotFoundException, the record's shape.
+        var missingField = Assert.Throws<KeyNotFoundException>(() => JsonDocument.Parse("{}").RootElement.GetProperty("status"));
+        Assert.True(ReturnReadService.IsClaimRecordFault(missingField));
     }
 
     private static void OurMapperRejects() => throw new ArgumentException("bad mapping", "status");

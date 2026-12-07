@@ -144,10 +144,13 @@ public static class N11ReturnMapper
         // fixed 20), like the order pages (B-2: no page count is not "last page"); ReturnPageGuard caps the walk.
         var paging = response.Descendants().FirstOrDefault(x => x.Name.LocalName == "pagingData" && x.Elements().Any(child => child.Name.LocalName == "pageCount"));
         var rows = claims.Count + issues.Count;
-        var hasMore = rows > 0 && (int.TryParse(N11HttpClient.Child(paging, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var pageCount)
-            ? pageNumber + 1 < pageCount
-            : rows >= ClaimPageSize);
-        return new(claims, hasMore ? (pageNumber + 1).ToString(CultureInfo.InvariantCulture) : null, hasMore, null, issues);
+        var counted = int.TryParse(N11HttpClient.Child(paging, "pageCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var pageCount);
+        var hasMore = rows > 0 && (counted ? pageNumber + 1 < pageCount : rows >= ClaimPageSize);
+        // TotalCount says the walk follows n11's own page count (the claim total, or the pages times 20 when no total is
+        // given); null: the count is unknown, so a page that repeats the previous one is the end of the list (SyncN11Returns).
+        int? total = !counted ? null
+            : int.TryParse(N11HttpClient.Child(paging, "totalCount"), NumberStyles.None, CultureInfo.InvariantCulture, out var totalCount) ? totalCount : pageCount * ClaimPageSize;
+        return new(claims, hasMore ? (pageNumber + 1).ToString(CultureInfo.InvariantCulture) : null, hasMore, total, issues);
     }
 
     // ClaimReturnList pages are 20 claims, fixed by n11 (iade-talepleri-servisi).

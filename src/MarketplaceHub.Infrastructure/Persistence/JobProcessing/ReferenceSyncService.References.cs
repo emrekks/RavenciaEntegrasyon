@@ -19,8 +19,7 @@ internal sealed partial class ReferenceSyncService
     internal async Task<bool> SyncReferences(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         var (resourceType, parentExternalId) = ReferenceResource(payloadJson);
-        if (!await IsValidReferenceScope(tenantId, connectionId, resourceType, parentExternalId, cancellationToken))
-            return run.Rejected("REFERENCE_SCOPE_INVALID", $"Referans listesi okunmadı: {resourceType} kapsamı{(parentExternalId is null ? "" : $" ({parentExternalId})")} bu bağlantıda geçerli değil (bilinmeyen liste, yaprak olmayan ya da güncel olmayan kategori).");
+        if (!await IsValidReferenceScope(tenantId, connectionId, resourceType, parentExternalId, cancellationToken)) return false;
         if (resourceType == "BRANDS") return await SyncBrandReferences(tenantId, connectionId, correlationId, cancellationToken);
         var items = new List<RemoteReferenceItem>();
         var visitedCursors = new HashSet<string>(StringComparer.Ordinal);

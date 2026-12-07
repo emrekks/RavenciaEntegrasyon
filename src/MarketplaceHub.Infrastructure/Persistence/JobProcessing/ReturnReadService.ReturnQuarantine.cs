@@ -111,8 +111,10 @@ internal sealed partial class ReturnReadService
         if (source.StartsWith("Microsoft.EntityFrameworkCore", StringComparison.Ordinal) || source.StartsWith("Npgsql", StringComparison.Ordinal)) return false;
         return exception switch
         {
-            ObjectDisposedException or KeyNotFoundException => false,
-            InvalidOperationException or ArgumentException => exception.TargetSite?.DeclaringType?.Namespace?.StartsWith("System.Text.Json", StringComparison.Ordinal) == true,
+            ObjectDisposedException => false,
+            // JsonElement.GetProperty on a field the record lacks throws KeyNotFoundException from System.Text.Json: the
+            // record's shape (review B5). One from our own dictionaries is our bug.
+            InvalidOperationException or ArgumentException or KeyNotFoundException => exception.TargetSite?.DeclaringType?.Namespace?.StartsWith("System.Text.Json", StringComparison.Ordinal) == true,
             System.Text.Json.JsonException or FormatException or OverflowException => true,
             _ => false
         };

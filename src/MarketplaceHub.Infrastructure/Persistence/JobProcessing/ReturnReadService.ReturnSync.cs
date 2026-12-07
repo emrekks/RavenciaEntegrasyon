@@ -419,12 +419,19 @@ internal sealed partial class ReturnReadService
         var wideCursor = await Cursor(tenantId, connectionId, ReturnRereadPolicy.WideCursorResource, cancellationToken);
         var lookbackDays = ReturnRereadPolicy.LookbackDays(full, N11ReturnInitialLookbackDays, N11ReturnLookbackDays, wideCursor.LastSuccessAt, now);
         var window = new ReturnPollWindow(now.AddDays(-lookbackDays), now);
+        string? previousKey = null;
         var walk = await PagedReadLoop.RunAsync("0", ReturnPageGuard, async (cursor, _) =>
         {
             var page = int.Parse(cursor!, NumberStyles.None, CultureInfo.InvariantCulture);
             TrackRequest();
             var result = await returns.PollAsync(Context(tenantId, connectionId, correlationId, $"n11-return-sync:{page}"), window, new(page.ToString(CultureInfo.InvariantCulture), 100), cancellationToken);
             if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
+            var key = ReturnPageKey(result.Value!.Items);
+            // Without n11's page count the walk follows full pages (N11ReturnMapper.Page); a page past the end that answers
+            // the previous page's claims again means everything was read: the walk ends normally (review B4, 7 Dec 2026).
+            // Inside a known count the repeated-page guard still stops the read as a broken answer.
+            if (N11UnknownCountEnds(page, result.Value.TotalCount, previousKey, key)) return new PageStep(null, null);
+            previousKey = key;
             await RecordReturnPageIssuesAsync(tenantId, connectionId, "n11-return", result.Value!.Issues, cancellationToken);
             foreach (var claim in result.Value!.Items)
             {
@@ -444,6 +451,9 @@ internal sealed partial class ReturnReadService
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
+
+    internal static bool N11UnknownCountEnds(int page, int? totalCount, string? previousKey, string? key) =>
+        page > 0 && totalCount is null && key is not null && string.Equals(previousKey, key, StringComparison.Ordinal);
 
     // An n11 claim names the product (productId) but not the order line. Ensure the order is
     // stored, then point the claim at the order lines whose n11 snapshot carries that product.
