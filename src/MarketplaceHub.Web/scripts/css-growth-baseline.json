@@ -52,7 +52,7 @@
   "src/features/dashboard/dashboard-sade.css": {
     "important": 12,
     "rootBumps": 11,
-    "classRepeats": 428
+    "classRepeats": 433
   },
   "src/features/invoicing/invoice-filter-card.css": {
     "important": 1,
@@ -274,7 +274,7 @@
   "src/styles/components/rr-components.css": {
     "important": 74,
     "rootBumps": 158,
-    "classRepeats": 2163
+    "classRepeats": 2165
   },
   "src/styles/design-cleanup.css": {
     "important": 2,
