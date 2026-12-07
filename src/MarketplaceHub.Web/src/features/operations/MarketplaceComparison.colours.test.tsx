@@ -95,6 +95,22 @@ describe('Pazaryeri Karşılaştırması colour groups', () => {
     expect(container.querySelector('thead th:nth-last-child(2)')?.textContent).toBe('Farklı Alanlar (Panel → Pazaryeri)')
   })
 
+  // PRF-011: an hourly check's read keeps no "same" rows; the totals would miss them, so the cells stay empty, Aynı is
+  // counted but cannot be listed, and a line says why.
+  it('shows no stock totals and keeps Aynı off for a read that kept no same rows', async () => {
+    await openResult({ ...run, same: 3900, sameRowsDropped: true })
+    const head = container.querySelector('tr.mpc-model-head')!
+    expect(Array.from(head.querySelectorAll('td.mpc-total-cell')).map(cell => cell.textContent)).toEqual(['', '', ''])
+    expect(container.querySelector('.mpc-totals')).toBeNull()
+    expect(container.textContent).toContain('Aynı çıkan satırlar saklanmaz; yalnız sayısı tutulur.')
+    const same = Array.from(container.querySelectorAll<HTMLButtonElement>('.mpc-chip')).find(chip => chip.textContent?.startsWith('Aynı'))!
+    expect([same.disabled, same.textContent]).toEqual([true, 'Aynı 3.900'])
+    await click(container.querySelector('tbody.mpc-model .mpc-toggle')!)
+    expect(colourToggles()).toHaveLength(2)
+    expect(container.querySelector('.mpc-totals')).toBeNull()
+    expect(Array.from(container.querySelectorAll('tr.mpc-colour-head td.mpc-total-cell')).every(cell => cell.textContent === '')).toBe(true)
+  })
+
   it('spreads the empty state across every column, gutters included', async () => {
     await openResult(run, { models: [], unmatched: [], rowCount: 0, truncated: false })
     const columns = container.querySelectorAll('table.mpc-grouped colgroup col').length

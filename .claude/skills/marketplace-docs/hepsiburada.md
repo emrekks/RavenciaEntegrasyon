@@ -70,7 +70,9 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   to a day before it, at most 180 days (`FinanceGapPolicy`, the setting's own ceiling, not an API limit).
 - Claims `GET claims/merchantId/{m}/status/{Status}`: limit ≤ 100; `beginDate`, `endDate`, `statusBeginDate`,
   `statusEndDate`. Status must be PascalCase ("Wrong Claim Status" otherwise). First read 30 days; incremental passes
-  look back ≥ 2 days because the status filter misses claims; first pass each hour is full.
+  look back ≥ 2 days because the status filter misses claims; the first pass that starts in each clock hour is full,
+  decided by when the last complete pass started (the RETURNS watermark), not when its job ended (since 7 Dec 2026; a
+  pass straddling the hour used to push the full pass to the next hour, so a missed claim waited about two hours).
 - Order history first read: 1 month (the package feeds only cover a month). Catalog `page` from 0, `size` ≤ 100.
 
 ## Time

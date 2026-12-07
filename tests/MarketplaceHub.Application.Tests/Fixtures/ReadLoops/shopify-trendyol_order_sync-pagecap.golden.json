@@ -15,9 +15,9 @@
           "orders.Poll key=shopify-order-sync:4 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=4 limit=100"
         ],
         "Tail": [
-          "orders.Poll key=shopify-order-sync:197 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=197 limit=100",
-          "orders.Poll key=shopify-order-sync:198 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=198 limit=100",
-          "orders.Poll key=shopify-order-sync:199 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=199 limit=100"
+          "orders.Poll key=shopify-order-sync:4997 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=4997 limit=100",
+          "orders.Poll key=shopify-order-sync:4998 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=4998 limit=100",
+          "orders.Poll key=shopify-order-sync:4999 window=2026-08-16T09:00:02.000Z..2026-11-16T09:00:02.000Z storefront=- cursor=4999 limit=100"
         ]
       }
     }
@@ -27,7 +27,7 @@
       "ResourceType": "ORDERS_HOT",
       "Watermark": null,
       "LastSuccess": null,
-      "OpaqueCursor": "w:1786870802000:1794819602000:199:199",
+      "OpaqueCursor": "w:1786870802000:1794819602000:4999:4999",
       "Version": 5002
     }
   ],
