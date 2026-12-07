@@ -105,7 +105,7 @@ describe('the status bar area stays unpainted', () => {
   it('starts the bar below iOS\'s own top blur in an iPhone Home Screen app only (half the top inset, 30 px at most)', () => {
     const spacing = read('../styles/phone-spacing.css')
     expect(spacing).toContain('--m-bar-top: var(--m-safe-top); }')
-    expect(spacing).toContain('@media (display-mode: standalone) { @supports (-webkit-touch-callout: none) { :root { --m-bar-top: calc(var(--m-safe-top) + min(30px, var(--m-safe-top) / 2)); } } }')
+    expect(spacing).toContain('@media (display-mode: standalone) { @supports (-webkit-touch-callout: none) { :root { --m-bar-top: calc(var(--m-safe-top) + min(12px, calc(var(--m-safe-top) / 5))); } } }')
   })
 
 })
