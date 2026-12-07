@@ -153,6 +153,26 @@ bu kural ona engel olmaz).
   güncellemesi önerir; her PR Validate'ten geçer, hiçbiri otomatik birleşmez. PostgreSQL digest'i
   değişirse `ci.yml` servis imajı ve `deploy/backup/restore-drill.sh` elle eşitlenmelidir.
 
+### Dependabot gözden geçirme rutini (haftalık, ~15 dk; OPS-014, 7 Aralık 2026)
+PR'lar birikmesin diye her Pazartesi öğleden önce (öneriler 06:00'da açılır):
+1. `gh pr list --author app/dependabot --state open` — her PR'ın Validate sonucu ve yaşı. 4 haftadan eski PR kalmaz:
+   ya birleşir ya gerekçesiyle kapatılır (`gh pr close <n> --comment "<neden>"`).
+2. **Minor/patch grupları** (actions, `web-minor-patch`, `nuget-minor-patch`, dotnet/edge imajları): Validate yeşilse
+   ve değişiklik notunda kırıcı bir şey yoksa birleştirilir. Birleştirme normal ship yoludur: `main`'e giden her sha
+   önce Validate'ten geçer, Deploy onu izler; birden çok grup aynı gün tek ship'te toplanır.
+3. **Major sürümler** (ör. TypeScript 7, `ignore` altında olanlar) ve **güvenlik denetimine giren paketler**
+   (HtmlSanitizer, Npgsql, ASP.NET) ayrı bir dalda, kendi testleriyle ele alınır; PR doğrudan birleştirilmez.
+4. **PostgreSQL imajı** (compose PR'ı): yalnız minör/yama (18.x). Digest beş dosyada aynı olmalı: `deploy/compose/compose.yaml`
+   (üç servis), `.github/workflows/ci.yml` `backend-postgres` servisi, `deploy/backup/restore-drill.sh`,
+   `deploy/backup/restore-drill-pitr.sh` ve `deploy/backup/offsite-drill.sh`. Sıra: (a) dalda beş yerin hepsini yeni
+   digest'e çek; (b) Validate'in PostgreSQL şeritleri yeni imajla yeşil; (c) ship; deploy postgres konteynerini yeni
+   imajla yeniden yaratır (veri dizini aynı, minör sürümde dump/restore gerekmez); (d) aynı gün
+   `ravencia-restore-drill.service`'in bir sonraki koşusunu (ya da sahip onayıyla elle tetiklenen koşuyu) ve
+   `/prod-logs status` ile postgres'in `healthy` olduğunu doğrula. Geri dönüş: eski digest'e dönen commit'i ship et
+   (minör sürümler arası veri biçimi aynıdır). Açık bekleyen: 18.6 → 18.7 (PR #49, 30 Kasım) bu sırayla yapılacak;
+   bu belgeye yazıldığı gün sürüm değiştirilmedi.
+5. Haftalık Trivy taraması (`image-scan.yml`) kırmızıysa önce onun önerdiği güncelleme ele alınır.
+
 ## Anahtarı yenileme / kurulum
 
 ```bash
