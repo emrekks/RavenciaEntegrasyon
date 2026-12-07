@@ -123,6 +123,21 @@ internal sealed class OfferWriteShadow
     // Waits for the background folds started so far (tests, shutdown).
     internal Task DrainAsync() => Task.WhenAll(running.Keys.ToArray());
 
+    // COD-011 (audit of 6 Dec 2026): at shutdown (a deploy) the folds still waiting or running are given `bound` to finish;
+    // those that do not are cut with the process and counted here, so F1's criteria can see that the shadow missed them
+    // (before, they were lost without a trace). Returns how many were cut.
+    internal async Task<int> DrainAtShutdownAsync(TimeSpan bound)
+    {
+        var all = DrainAsync();
+        await Task.WhenAny(all, Task.Delay(bound));
+        var left = running.Keys.Count(task => !task.IsCompleted);
+        Interlocked.Add(ref cutAtShutdown, left);
+        return left;
+    }
+
+    private long cutAtShutdown;
+    public long CutAtShutdown => Interlocked.Read(ref cutAtShutdown);
+
     // ---- entry points (called after the caller's own save) ----
 
     // The desired values the builds of a run computed (event 1), the address they go to (event 11), what a lost send left in

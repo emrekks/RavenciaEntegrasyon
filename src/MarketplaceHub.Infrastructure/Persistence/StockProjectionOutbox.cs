@@ -55,6 +55,26 @@ internal static class StockProjectionOutbox
         await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
     }
 
+    // IND-001 (audit of 6 Dec 2026): a poll whose superseded answer moved an offer's mark back queues one dispatch per variant
+    // of its connection, in the poll's own save, under the same rules as a change: the offer ACTIVE, the connection ACTIVE or
+    // VERIFIED, its automatic price/stock writes open (decision A). The dispatch itself checks the switches and the order
+    // freshness gate again (decision C) and builds from the marks as they are then, so a value taken meanwhile goes nowhere.
+    public static async Task EnqueueSupersededAsync(AppDbContext db, Guid tenantId, Guid connectionId, Guid polledJobId, IReadOnlyCollection<Guid> variantIds, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (variantIds.Count == 0) return;
+        var operational = await db.PlatformConnections.AsNoTracking()
+            .AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && (x.Status == "ACTIVE" || x.Status == "VERIFIED"), cancellationToken);
+        if (!operational || !await AutomaticPriceStockWrites.IsOpenAsync(db, tenantId, connectionId, cancellationToken)) return;
+        var ids = variantIds.Distinct().ToArray();
+        var active = await db.ChannelOffers.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && ids.Contains(x.VariantId) && x.Status == "ACTIVE")
+            .Select(x => x.VariantId).Distinct().ToListAsync(cancellationToken);
+        var targets = active.Order()
+            .Select(variantId => new StockProjectionTarget(connectionId, variantId, StockProjectionOutboxPolicy.SupersededSourceEvent(polledJobId), StockProjectionOutboxPolicy.SupersededDedupKey(connectionId, variantId, polledJobId)))
+            .ToList();
+        await AddDispatchesAsync(db, tenantId, targets, now, cancellationToken);
+    }
+
     private static async Task AddDispatchesAsync(AppDbContext db, Guid tenantId, IReadOnlyList<StockProjectionTarget> targets, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (targets.Count == 0) return;
