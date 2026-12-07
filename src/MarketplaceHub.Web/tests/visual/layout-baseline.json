@@ -1,8 +1,6 @@
 {
-  "count": 4,
+  "count": 2,
   "keys": [
-    "invoices|1085|dark|K2|button.invoice-reference-product-summary \"2 adet · 3 çeşit\"",
-    "invoices|1085|light|K2|button.invoice-reference-product-summary \"2 adet · 3 çeşit\"",
     "reports-payouts|1085|dark|K9|div.is-warn \"Vadesi Geçmiş Bekleyen ₺18.236 ₺18.236 Ödeme bek\"",
     "reports-payouts|1085|light|K9|div.is-warn \"Vadesi Geçmiş Bekleyen ₺18.236 ₺18.236 Ödeme bek\""
   ]
