@@ -3,7 +3,8 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Me } from '../shared/api'
-import { isSetupScreen, MfaReminder, mfaSetupHref, needsMfaReminder } from './MfaReminder'
+import { clearPersonalStorage } from '../shared/storage-scope'
+import { isSetupScreen, MfaReminder, mfaReminderHiddenKey, mfaSetupHref, needsMfaReminder } from './MfaReminder'
 
 const me = (overrides: Partial<Me> = {}): Me => ({ id: 'u1', email: 'sahip@example.com', displayName: 'Sahip', role: 'OWNER', state: 'ACTIVE', tenantId: 't1', twoFactorEnabled: false, mfaRequired: false, ...overrides })
 
@@ -15,6 +16,7 @@ const strip = () => container.querySelector('.rv-mfa-reminder')
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   sessionStorage.clear()
+  localStorage.clear()
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -33,29 +35,30 @@ describe('MfaReminder', () => {
     expect(needsMfaReminder(me({ twoFactorEnabled: undefined }))).toBe(false)
   })
 
-  it('links to the Authenticator setup and hides for this tab only', () => {
+  it('links to the Authenticator setup and hides for good, for this user only', () => {
     render(me())
     expect(strip()?.textContent).toContain('İki Adımlı Doğrulama Kapalı')
     expect(container.querySelector('a')?.getAttribute('href')).toBe(mfaSetupHref)
-    const later = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Bu Oturumda Gizle')!
-    act(() => later.click())
+    const hide = Array.from(container.querySelectorAll('button')).find(item => item.textContent === 'Gizle')!
+    act(() => hide.click())
     expect(strip()).toBeNull()
-    expect(Object.keys(sessionStorage).some(key => key.startsWith('rv-mfa-reminder-later'))).toBe(true)
-    // A new mount in the same tab stays hidden; a new tab (empty sessionStorage) shows it again.
-    act(() => root.unmount()); root = createRoot(container)
-    render(me())
-    expect(strip()).toBeNull()
+    expect(localStorage.getItem(mfaReminderHiddenKey('u1'))).toBe('1')
+    // A new tab or a new sign-in (sessionStorage and the personal keys cleared) keeps it hidden.
     sessionStorage.clear()
+    clearPersonalStorage()
     act(() => root.unmount()); root = createRoot(container)
     render(me())
+    expect(strip()).toBeNull()
+    // Another user on the same browser still sees their own.
+    act(() => root.unmount()); root = createRoot(container)
+    render(me({ id: 'u2', role: 'ADMINISTRATOR' }))
     expect(strip()).not.toBeNull()
   })
-
   it('cannot be hidden while the second factor is required', () => {
     sessionStorage.clear()
     render(me({ mfaRequired: true }))
     expect(strip()?.textContent).toContain('İki Adımlı Doğrulama Zorunlu')
-    expect(Array.from(container.querySelectorAll('button')).some(item => item.textContent === 'Bu Oturumda Gizle')).toBe(false)
+    expect(Array.from(container.querySelectorAll('button')).some(item => item.textContent === 'Gizle')).toBe(false)
   })
 
   it('stays away on the Authenticator screen, which shows the setup itself', () => {
