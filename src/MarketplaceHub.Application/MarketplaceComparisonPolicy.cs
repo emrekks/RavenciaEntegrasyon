@@ -317,7 +317,7 @@ public sealed record MarketplaceComparisonRunView(
     // The retention in force: the runs a connection keeps, and how many of them keep their rows.
     int RetentionRunsKept = 0,
     int RetentionRowsKept = 0,
-    // An hourly check's read keeps only the rows that differ or could not be read (PRF-011): its "same" rows are counted
+    // An hourly check's read keeps no "same" rows (PRF-011; every other result stays listed): they are counted
     // (Same) but not listed, and a group's stock totals would miss them.
     bool SameRowsDropped = false);
 

@@ -2,7 +2,10 @@ using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
@@ -188,21 +191,36 @@ internal static class FullStockReconcileHourly
 
     private static readonly FullStockReconcileRuns.Plan EmptyPlan = new([], [], [], []);
 
-    // PRF-011: an hourly read wrote a row for every listing (~3,400 a connection, ~366,000 "same" rows a day on live, 7 Dec
-    // 2026). Its "same" rows serve only the read itself (its second listings, "Pazaryerinde Yok", the counts) and this
-    // cycle's plan: the difference set (a candidate without a row is NO_ROW, never "same") and K9's judgement of the previous
-    // cycle by this read. Once the plan is saved (the phase is past READ, so it is never planned again), nothing reads them:
-    // the next cycle judges by its own read, the lines carry what K2-K5 look back at, and the sends go by the plan. They go
-    // now; their count stays on the read (Same) and the run (SameCount). The deep run's read keeps every row (a SHADOW
-    // night's proof reads it again for its gate). MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows = true keeps them
-    // as before.
-    internal static async Task DropSameRowsAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, Guid comparisonId, CancellationToken cancellationToken)
+    // PRF-011: an hourly read writes a row for every listing (~3,400 a connection on live, 7 Dec 2026); the retention kept
+    // the rows of a connection's last 3 reads (~48,000 "same" rows, ~26 MB, about a third of the table). Its "same" rows
+    // serve only the read itself (its second listings, "Pazaryerinde Yok", the counts) and this cycle's plan: the
+    // difference set (a candidate without a row is NO_ROW, never "same") and K9's judgement of the previous cycle by this
+    // read. Once the plan is saved (the phase is past READ and the plan was claimed, so it is never planned again), nothing
+    // reads them: the next cycle judges by its own read, the lines carry what K2-K5 look back at, and the sends go by the
+    // plan. They go now; their count stays on the read (Same) and the run (SameCount). The rows are still written, so the
+    // insert volume is unchanged; what lasts is the smaller table. The deep run's read keeps every row (a SHADOW night's
+    // proof reads it again for its gate). MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows = true keeps them as before.
+    // Best effort: the plan is saved and goes on whatever happens here. The delete runs under its own short time limit, not
+    // the job's token (a shutdown does not turn a saved plan into a failed turn; the turn stops at its next step as it did
+    // before); a failure (a lock, a timeout, a deadlock with a reset) is logged and the retention removes the rows later.
+    internal static readonly TimeSpan DropSameRowsTimeLimit = TimeSpan.FromSeconds(10);
+
+    internal static async Task DropSameRowsAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, Guid comparisonId)
     {
         if (run.Cycle != FullStockReconcileCycles.Hourly || run.Phase is null or FullStockReconcilePhases.Read
             || configuration.GetValue("MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows", false)) return;
-        await db.MarketplaceComparisonRows
-            .Where(x => x.TenantId == run.TenantId && x.RunId == comparisonId && x.Outcome == MarketplaceComparisonOutcomes.Same)
-            .ExecuteDeleteAsync(cancellationToken);
+        try
+        {
+            using var limit = new CancellationTokenSource(DropSameRowsTimeLimit);
+            await db.MarketplaceComparisonRows
+                .Where(x => x.TenantId == run.TenantId && x.RunId == comparisonId && x.Outcome == MarketplaceComparisonOutcomes.Same)
+                .ExecuteDeleteAsync(limit.Token);
+        }
+        catch (Exception exception)
+        {
+            (db.GetService<ILoggerFactory>() ?? NullLoggerFactory.Instance).CreateLogger(typeof(FullStockReconcileHourly))
+                .LogWarning(exception, "Hourly check {RunId}: the read's same rows were not removed; the plan goes on and the retention removes them later", run.Id);
+        }
     }
 
     private static bool IsHepsiburada(PlatformConnection connection) => string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
