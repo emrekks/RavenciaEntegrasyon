@@ -122,8 +122,11 @@ npm run check:layout-allow                                       # the exception
   selectors and tolerances (±1 px); `layout-scenarios.mjs` the screens.
 - Each finding is one line with its measurement; `.out/layout/` gets a cut-out picture with the element framed in
   magenta, a full-page picture, `report.json` and `report.md`. A selector that finds nothing is a finding too.
-- `layout-selftest.mjs` rebuilds four bugs found on the live panel inside a real page; every run fails when a rule
-  stops catching one. Fix the CSS rather than loosening a rule; `layout-allow.mjs` takes only the owner's dated words.
+- `layout-selftest.mjs` rebuilds four bugs found on the live panel inside a real page (a status ring, a table, a window,
+  a table wrapper, phone buttons), plus a good and a bad sample of three rules that once judged wrongly: K3 on a
+  segment control's items inside their 36 px bar, K6 on a phone sheet's three-button footer, K11 on an API Sağlığı
+  card; every run fails when a rule stops catching a bad sample or fires on a good one. Fix the CSS rather than
+  loosening a rule; `layout-allow.mjs` takes only the owner's dated words.
 
 ## Design-rule sweep
 
@@ -147,6 +150,10 @@ npm run check:design-allow                                           # the backl
   `design-sweep-rules.mjs` are the panel's own (6 Dec 2026); change them only with the design.
 - Every finding of a size, radius, font, padding or gap names the declaration that sets it (`file:line selector { … }`),
   found with the static cascade of `cascade.mjs` matched against the element inside the page.
+- `design-selftest.mjs` is the sweep's own test (run first by every sweep; `--self-test-only` runs it alone,
+  `--no-self-test` skips it): a good and a bad sample of D3 (font-size: 0 is not a size), D9 (a workbench's side column is
+  not a card) and D12 (a reply template's name is the owner's text); the sweep fails when a rule misses a bad sample or
+  fires on a good one.
 - `design-sweep-allow.mjs` is the page packages' backlog: one key per rule, route, width, page or layer and element,
   written by `--write-allow` (full sweep only). A finding outside it fails the run; the list and its baseline
   (`scripts/design-sweep-allow-baseline.json`) may only shrink. Fix the CSS, then write the list again.
