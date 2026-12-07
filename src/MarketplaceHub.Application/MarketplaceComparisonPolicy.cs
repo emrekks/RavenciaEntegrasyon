@@ -316,7 +316,10 @@ public sealed record MarketplaceComparisonRunView(
     MarketplaceComparisonPreviousRun? Previous = null,
     // The retention in force: the runs a connection keeps, and how many of them keep their rows.
     int RetentionRunsKept = 0,
-    int RetentionRowsKept = 0);
+    int RetentionRowsKept = 0,
+    // An hourly check's read keeps only the rows that differ or could not be read (PRF-011): its "same" rows are counted
+    // (Same) but not listed, and a group's stock totals would miss them.
+    bool SameRowsDropped = false);
 
 public sealed record MarketplaceComparisonPreviousRun(Guid Id, DateTimeOffset CreatedAt, int Same, int Different, int Skipped, int Unmatched, int? Missing, int Unreadable, int PassiveOffer, int SecondListing, int NotApproved);
 

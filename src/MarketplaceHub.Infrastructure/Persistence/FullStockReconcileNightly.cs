@@ -239,8 +239,14 @@ internal static class FullStockReconcileNightly
 
     private static async Task<JobExecutionResult?> PlanFromReadAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, MarketplaceComparisonRun comparison, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        // An hourly cycle decides by its own rules (plan of 5 Dec 2026, K2-K7); the deep run goes on below, unchanged.
-        if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, cancellationToken);
+        // An hourly cycle decides by its own rules (plan of 5 Dec 2026, K2-K7); the deep run goes on below, unchanged. Once
+        // its plan is saved, its read keeps only the rows that differ or could not be read (PRF-011).
+        if (run.Cycle == FullStockReconcileCycles.Hourly)
+        {
+            var planned = await FullStockReconcileHourly.PlanAsync(db, configuration, run, connection, comparison, now, cancellationToken);
+            await FullStockReconcileHourly.DropSameRowsAsync(db, configuration, run, comparison.Id, cancellationToken);
+            return planned;
+        }
         var tenantId = run.TenantId;
         // The plan, its lines and SEND are one save; lines left by a run cut before DONE (an empty DIFF set) are written again.
         if (await db.FullStockReconcileLines.AnyAsync(x => x.TenantId == tenantId && x.RunId == run.Id, cancellationToken))

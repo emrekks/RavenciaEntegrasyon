@@ -16,6 +16,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 //   DIFF sends the variants decided "send" through the normal plan (the nightly price rules unchanged) and reads no proof;
 //   SHADOW ("Saatlik Gölge") sends nothing and records what it would have sent.
 // Only lines of variants the read found different or unknown are written (no "same" lines); the decisions are their outcomes.
+// Once the plan is saved, the read's own "same" rows go too (DropSameRowsAsync, PRF-011).
 internal static class FullStockReconcileHourly
 {
     // How many earlier trusted reads K5's streak and K2's previous cycle look at.
@@ -186,6 +187,23 @@ internal static class FullStockReconcileHourly
     }
 
     private static readonly FullStockReconcileRuns.Plan EmptyPlan = new([], [], [], []);
+
+    // PRF-011: an hourly read wrote a row for every listing (~3,400 a connection, ~366,000 "same" rows a day on live, 7 Dec
+    // 2026). Its "same" rows serve only the read itself (its second listings, "Pazaryerinde Yok", the counts) and this
+    // cycle's plan: the difference set (a candidate without a row is NO_ROW, never "same") and K9's judgement of the previous
+    // cycle by this read. Once the plan is saved (the phase is past READ, so it is never planned again), nothing reads them:
+    // the next cycle judges by its own read, the lines carry what K2-K5 look back at, and the sends go by the plan. They go
+    // now; their count stays on the read (Same) and the run (SameCount). The deep run's read keeps every row (a SHADOW
+    // night's proof reads it again for its gate). MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows = true keeps them
+    // as before.
+    internal static async Task DropSameRowsAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, Guid comparisonId, CancellationToken cancellationToken)
+    {
+        if (run.Cycle != FullStockReconcileCycles.Hourly || run.Phase is null or FullStockReconcilePhases.Read
+            || configuration.GetValue("MarketplaceSync:FullStockReconcile:Hourly:KeepSameRows", false)) return;
+        await db.MarketplaceComparisonRows
+            .Where(x => x.TenantId == run.TenantId && x.RunId == comparisonId && x.Outcome == MarketplaceComparisonOutcomes.Same)
+            .ExecuteDeleteAsync(cancellationToken);
+    }
 
     private static bool IsHepsiburada(PlatformConnection connection) => string.Equals(connection.PlatformCode, "HEPSIBURADA", StringComparison.OrdinalIgnoreCase);
 

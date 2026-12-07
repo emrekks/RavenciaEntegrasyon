@@ -298,6 +298,12 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Select(x => new MarketplaceComparisonPreviousRun(x.Id, x.CreatedAt, x.Same, x.Different, x.Skipped, x.Unmatched, x.Missing, x.Unreadable, x.PassiveOffer, x.SecondListing, x.NotApproved))
             .FirstOrDefault();
+        // PRF-011: a completed read with "same" results and its rows still there, none of them "same" (an hourly check's read
+        // once its cycle planned, FullStockReconcileHourly.DropSameRowsAsync).
+        var sameCounted = runs.Where(x => x.Purpose == MarketplaceComparisonPurposes.NightlyRead && x.Status == MarketplaceComparisonStatuses.Completed && x.Same > 0 && x.RowsPurgedAt == null).Select(x => x.Id).ToArray();
+        var sameStored = sameCounted.Length == 0 ? [] : (await db.MarketplaceComparisonRows.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && sameCounted.Contains(x.RunId) && x.Outcome == MarketplaceComparisonOutcomes.Same)
+            .Select(x => x.RunId).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         return runs.Select(x =>
         {
             names.TryGetValue(x.ConnectionId, out var connection);
@@ -308,7 +314,7 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
                 x.Fields.Split(',', StringSplitOptions.RemoveEmptyEntries), status, MarketplaceComparisonPolicy.StatusLabel(status), x.JobId, x.PagesRead, x.TotalListings, x.ListingsRead,
                 x.Same, x.Different, x.Unmatched, dead ? null : x.Missing, x.Unreadable, x.Skipped, x.PassiveOffer, x.SecondListing, x.NotApproved, dead ? DeadRunError : x.Error,
                 MarketplaceComparisonJob.ScopeOf(x)?.Length ?? 0, x.CancelRequested, x.CreatedAt, x.StartedAt, x.CompletedAt,
-                x.RowsPurgedAt is not null, PreviousOf(x), retention.RunsKept, retention.RowsKeptRuns);
+                x.RowsPurgedAt is not null, PreviousOf(x), retention.RunsKept, retention.RowsKeptRuns, sameCounted.Contains(x.Id) && !sameStored.Contains(x.Id));
         }).ToList();
     }
 
