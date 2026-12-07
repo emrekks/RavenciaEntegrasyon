@@ -185,55 +185,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.ConfigureManualResendModels();
     }
 
-    public override int SaveChanges(bool acceptAllChangesOnSuccess)
-    {
-        ResetReaddressedOfferMarks(); TrackSyncCursorProgress(); ApplyIntegrationJobMetadata(); OrderBuyerTypes.Apply(ChangeTracker); OrderCustomerSearchNames.Apply(ChangeTracker); AppendDataChangeOutboxEvents(); GuardAppendOnlyAudit();
-        var returnClaims = ReturnCardColumns.GuardAsync(this, () => ReturnCardColumns.BeforeSaveAsync(this, CancellationToken.None), []).GetAwaiter().GetResult();
-        var models = ProductModelLinks.Capture(this);
-        // KATALOG-10: the product list's cached rule check of the tenants whose cards or variants this save writes.
-        var catalogTenants = CatalogListGenerations.Bump(ChangeTracker);
-        // The bell's invoice problem notices of the sale invoices this save moves (InvoiceProblemNotices).
-        var invoiceProblems = CaptureInvoiceProblems();
-        // KATALOG-14 phase D5a: the save, its model links and the model's values in one transaction (SaveChangesAsync).
-        var reported = ModelMirrorReport.Count;
-        using var owned = models is not null && Database.CurrentTransaction is null ? Database.BeginTransaction() : null;
-        if (owned is not null) OwnsModelLinkTransaction = true;
-        try
-        {
-            int saved;
-            // KATALOG-14 phase D5b review 3: the models the save gives a field to are locked before any card row is written.
-            if (models is not null) ProductModelLinks.LockPendingModelsAsync(this, models, CancellationToken.None).GetAwaiter().GetResult();
-            // KATALOG-14 D5 step B1: a new card is inserted with its model (ProductModelLinks.GiveNewCardsModels).
-            if (models is not null) ProductModelLinks.GiveNewCardsModels(this, models, _timeProvider.GetUtcNow());
-            _saving = true;
-            try { saved = base.SaveChanges(acceptAllChangesOnSuccess && owned is null); }
-            finally { _saving = false; }
-            CatalogListGenerations.Bump(catalogTenants);
-            ReturnCardColumns.GuardAsync(this, async () => { await ReturnCardColumns.AfterSaveAsync(this, returnClaims, CancellationToken.None); return 0; }, 0).GetAwaiter().GetResult();
-            if (models is not null) LinkProductModelsAsync(models).GetAwaiter().GetResult();
-            if (owned is not null)
-            {
-                OwnsModelLinkTransaction = false;
-                owned.Commit();
-                if (acceptAllChangesOnSuccess) ChangeTracker.AcceptAllChanges();
-            }
-            if (models is not null) ProductModelLinks.SettleFreshModelsAsync(this, models, CancellationToken.None).GetAwaiter().GetResult();
-            RefreshDeferredModelValuesAsync().GetAwaiter().GetResult();
-            if (invoiceProblems is not null) AfterInvoiceSaveAsync(invoiceProblems).GetAwaiter().GetResult();
-            ForgetGivenModelFields();
-            return saved;
-        }
-        catch
-        {
-            if (models is not null) ProductModelLinks.ForgetFreshModels(this, models);
-            ForgetModelMirrorReport(reported);
-            throw;
-        }
-        finally
-        {
-            OwnsModelLinkTransaction = false;
-        }
-    }
+    // ARC-002 / COD-001 (audit 6 Dec 2026): the synchronous save runs the one save path below instead of a hand-kept copy
+    // of it (the application calls it nowhere). Nothing here runs under a synchronization context (ASP.NET Core, the
+    // worker, tests), so blocking on it cannot deadlock.
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        SaveChangesAsync(acceptAllChangesOnSuccess, CancellationToken.None).GetAwaiter().GetResult();
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
@@ -301,7 +257,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     private List<InvoiceProblemNotices.Change>? CaptureInvoiceProblems()
     {
         try { return InvoiceProblemNotices.Capture(ChangeTracker); }
-        catch (Exception) { return null; }
+        catch (Exception exception)
+        {
+            // The save goes on without its notices, as before; the failure is logged (ARC-002 / COD-001).
+            InvoiceProblemNotices.LogFailure(this, InvoiceProblemNotices.CaptureStep, exception);
+            return null;
+        }
     }
 
     private async Task AfterInvoiceSaveAsync(List<InvoiceProblemNotices.Change> changes)
@@ -595,13 +556,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     }
 
     // K-3: offers of a variant link that now points elsewhere are unsent again (ChannelOfferSendMarks).
-    private void ResetReaddressedOfferMarks()
-    {
-        var targets = ChannelOfferSendMarks.ReaddressedTargets(ChangeTracker);
-        if (targets.Count == 0) return;
-        ChannelOfferSendMarks.ResetLoaded(this, ChannelOfferSendMarks.Candidates(this, targets).ToList(), targets);
-    }
-
     private async Task ResetReaddressedOfferMarksAsync(CancellationToken cancellationToken)
     {
         var targets = ChannelOfferSendMarks.ReaddressedTargets(ChangeTracker);

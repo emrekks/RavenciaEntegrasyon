@@ -1239,6 +1239,66 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         }
     }
 
+    // ARC-002 / COD-001 (audit 6 Dec 2026): a notice that cannot be written still never fails the invoice save it reports
+    // on (as before), and the failure is now logged as a warning instead of vanishing.
+    [PostgreSqlFact]
+    public async Task ANoticeThatCannotBeWrittenIsLoggedAndTheInvoiceSaveStands()
+    {
+        var seed = await SeedAsync("IPN-L", InvoiceStatus.Accepted);
+        var logs = new InvoiceProblemNoticeFailureLogTests.CapturedLogs();
+        try
+        {
+            InvoiceProblemNotices.ResetFailureLogs();
+            await using (var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(ConnectionString)
+                .UseLoggerFactory(logs.Factory).AddInterceptors(new RefuseNoticeInsert()).Options))
+            {
+                var invoice = await db.Invoices.SingleAsync(x => x.Id == seed.InvoiceId);
+                invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; invoice.Version++;
+                await db.SaveChangesAsync();
+            }
+            await using (var read = fixture.CreateContext())
+                Assert.Equal(InvoiceStatus.MarketplaceFailed, (await read.Invoices.AsNoTracking().SingleAsync(x => x.Id == seed.InvoiceId)).Status);
+            Assert.Empty(await NoticesAsync(seed.TenantId));
+            var warning = Assert.Single(logs.Warnings);
+            Assert.Contains($"step {InvoiceProblemNotices.WriteStep} failed", warning.Message, StringComparison.Ordinal);
+            Assert.IsType<InvalidOperationException>(warning.Exception);
+        }
+        finally { await DeleteAsync(seed.TenantId); }
+    }
+
+    // The synchronous save runs the same save path, notices included (it was a hand-kept copy of it).
+    [PostgreSqlFact]
+    public async Task ASynchronousSaveAnnouncesAsTheAsynchronousOneDoes()
+    {
+        var seed = await SeedAsync("IPN-S", InvoiceStatus.Accepted);
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var invoice = await db.Invoices.SingleAsync(x => x.Id == seed.InvoiceId);
+                invoice.Status = InvoiceStatus.MarketplaceFailed; invoice.LastErrorCode = "REMOTE_INVOICE_REJECTED"; invoice.Version++;
+                db.SaveChanges();
+            }
+            await using (var read = fixture.CreateContext())
+                Assert.Equal(1, await read.IntegrationOutboxEvents.CountAsync(x => x.TenantId == seed.TenantId && x.AggregateId == seed.InvoiceId));
+            Assert.Equal($"invoice-problem:{seed.InvoiceId:N}:delivery-failed:1", Assert.Single(await NoticesAsync(seed.TenantId)).ClientKey);
+        }
+        finally { await DeleteAsync(seed.TenantId); }
+    }
+
+    private static string ConnectionString => Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION")
+        ?? "Host=localhost;Port=5432;Database=marketplacehub;Username=marketplacehub;Password=development-only";
+
+    // The notification row's insert fails as a broken notice write would; every other statement runs.
+    private sealed class RefuseNoticeInsert : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+    {
+        public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> NonQueryExecutingAsync(System.Data.Common.DbCommand command,
+            Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default) =>
+            command.CommandText.Contains("INSERT INTO ops.panel_notifications", StringComparison.Ordinal)
+                ? throw new InvalidOperationException("notice write refused by the test")
+                : base.NonQueryExecutingAsync(command, eventData, result, cancellationToken);
+    }
+
     private sealed record Seed(Guid TenantId, Guid MarketplaceId, Guid ProviderId, Guid ProfileId, Guid PolicyId, Guid InvoiceId, string OrderNumber);
 
     private InvoicingBillingService Billing(AppDbContext db)

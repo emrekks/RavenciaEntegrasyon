@@ -1,8 +1,11 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Logging;
 using State = MarketplaceHub.Application.InvoiceProblemNoticePolicy.State;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -18,7 +21,8 @@ public static class InvoiceProblemNoticeScope
 // (committed: right away outside a transaction, after the caller's commit inside one, never after a rollback) the moves
 // into a problem state are written as notices and the notices a stored state proves settled are closed.
 // It writes the notification center's rows alone (ops.panel_notifications): never an invoice, delivery, job or retry row,
-// and any failure here is swallowed so the invoice flow it reports on can never fail because of it.
+// and any failure here is swallowed so the invoice flow it reports on can never fail because of it. A swallowed failure is
+// logged (ARC-002 / COD-001, audit 6 Dec 2026): a warning, at most one a minute for each step (LogFailure).
 internal static class InvoiceProblemNotices
 {
     private const string Savepoint = "invoice_problem_notice";
@@ -226,7 +230,12 @@ internal static class InvoiceProblemNotices
             var kinds = await InvoiceNoInvoiceDueReader.OrderKindsAsync(db, tenantId, [orderId], CancellationToken.None);
             return kinds.GetValueOrDefault(orderId) != NoInvoiceDueKind.None;
         }
-        catch (Exception) { return false; }
+        catch (Exception exception)
+        {
+            // As before, the order is taken as needing its invoice: the refusal still rings the bell.
+            LogFailure(db, NoInvoiceDueStep, exception);
+            return false;
+        }
     }
 
     // A refusal's notice closed because its order needs no invoice (any more): the stored mark of the last classification the
@@ -306,15 +315,41 @@ internal static class InvoiceProblemNotices
             await write();
             if (transaction is not null) await transaction.ReleaseSavepointAsync(Savepoint, CancellationToken.None);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
+            LogFailure(db, WriteStep, exception);
             if (transaction is not null)
             {
                 try { await transaction.RollbackToSavepointAsync(Savepoint, CancellationToken.None); }
-                catch (Exception) { /* the transaction is the caller's; its own outcome decides */ }
+                // The transaction is the caller's; its own outcome decides.
+                catch (Exception rollback) { LogFailure(db, SavepointStep, rollback); }
             }
         }
     }
+
+    // The steps whose failure is swallowed (the invoice flow never fails because of a notice) and logged.
+    internal const string CaptureStep = "capture";
+    internal const string NoInvoiceDueStep = "no-invoice-due-read";
+    internal const string WriteStep = "write";
+    internal const string SavepointStep = "savepoint-rollback";
+    private static readonly ConcurrentDictionary<string, RateLimitedLog> FailureLogs = new(StringComparer.Ordinal);
+
+    // A notice that could not be captured or written: a warning, at most one a minute for each step (OfferWriteShadow's
+    // pattern); the next warning of a step counts its failures not logged in between. Never throws.
+    internal static void LogFailure(AppDbContext db, string step, Exception exception)
+    {
+        try
+        {
+            if (!FailureLogs.GetOrAdd(step, _ => new RateLimitedLog(TimeSpan.FromMinutes(1))).TryEnter(Environment.TickCount64, out var unlogged)) return;
+            db.GetService<ILoggerFactory>().CreateLogger(typeof(InvoiceProblemNotices)).LogWarning(exception,
+                "Invoice problem notice step {Step} failed and was skipped; the invoice flow is not affected, the bell may miss this notice ({Unlogged} more failures of this step since its last warning)",
+                step, unlogged);
+        }
+        catch (Exception) { /* logging never fails the save it reports on */ }
+    }
+
+    // Tests: the next failure of every step is logged again.
+    internal static void ResetFailureLogs() => FailureLogs.Clear();
 
     private static async Task RecordOneAsync(AppDbContext db, Change change)
     {
