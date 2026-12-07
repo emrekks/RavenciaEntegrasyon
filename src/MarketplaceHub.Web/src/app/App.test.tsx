@@ -10,7 +10,7 @@ vi.mock('@microsoft/signalr', () => {
     withUrl() { return this }
     withAutomaticReconnect() { return this }
     configureLogging() { return this }
-    build() { return { state: 'Disconnected', start: async () => {}, stop: async () => {}, on() {}, onreconnected() {}, onclose() {} } }
+    build() { return { state: 'Disconnected', start: async () => {}, stop: async () => {}, on() {}, onreconnecting() {}, onreconnected() {}, onclose() {} } }
   }
   return { HttpError, HubConnectionBuilder, LogLevel: { Warning: 3 } }
 })
@@ -26,6 +26,7 @@ import { App } from './App'
 import { confirmQuerySnapshotScope, forgetPreviousSession, querySnapshotKey, restoreQuerySnapshot, saveQuerySnapshot } from '../shared/query-snapshot'
 import { setStorageScope } from '../shared/storage-scope'
 import { appendNotification } from '../shared/notifications'
+import { setRealtimeConnected } from '../shared/realtime-connection'
 
 type Reply = { status: number; body?: unknown }
 const server = vi.hoisted(() => ({ me: [] as Reply[], calls: [] as Array<{ url: string; method: string; body?: string }>, hub: (_url: string): Reply => ({ status: 200, body: {} }) }))
@@ -345,12 +346,29 @@ describe('the menu badges (4 Dec 2026: the menu lagged behind the page)', () => 
     const { host, client } = mount('/dashboard')
     await waitFor(() => shell(host))
     await waitFor(() => client.getQueryCache().find({ queryKey: ['dashboard-bootstrap'] })?.observers.length)
+    const interval = (root: string) => {
+      const query = client.getQueryCache().find({ queryKey: [root], exact: false })!
+      const value = query.observers[0].options.refetchInterval
+      return typeof value === 'function' ? value(query) : value
+    }
     for (const root of ['dashboard-bootstrap', 'invoice-workspace-summary']) {
       const options = client.getQueryCache().find({ queryKey: [root] })!.observers[0].options
-      expect(options.refetchInterval).toBe(30_000)
+      // Every 30 s without the realtime channel; every 2 minutes as a backup while it is up (PRF-002).
+      setRealtimeConnected(false)
+      expect(interval(root)).toBe(30_000)
+      setRealtimeConnected(true)
+      expect(interval(root)).toBe(120_000)
+      setRealtimeConnected(false)
       expect(options.refetchIntervalInBackground).toBe(false)
       expect(options.refetchOnWindowFocus).toBe(true)
     }
+    // The bell: every minute without the channel, every 5 minutes with it (its unchanged list comes back 304).
+    expect(interval('new-order-notices')).toBe(60_000)
+    setRealtimeConnected(true)
+    expect(interval('new-order-notices')).toBe(300_000)
+    // The problem counts have no realtime announcement: they keep their minute either way.
+    expect(interval('operational-issues')).toBe(60_000)
+    setRealtimeConnected(false)
   })
 })
 

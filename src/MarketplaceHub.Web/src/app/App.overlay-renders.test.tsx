@@ -10,7 +10,7 @@ vi.mock('@microsoft/signalr', () => {
     withUrl() { return this }
     withAutomaticReconnect() { return this }
     configureLogging() { return this }
-    build() { return { state: 'Disconnected', start: async () => {}, stop: async () => {}, on() {}, onreconnected() {}, onclose() {} } }
+    build() { return { state: 'Disconnected', start: async () => {}, stop: async () => {}, on() {}, onreconnecting() {}, onreconnected() {}, onclose() {} } }
   }
   return { HttpError, HubConnectionBuilder, LogLevel: { Warning: 3 } }
 })
