@@ -285,7 +285,7 @@
 .app-shell.stitch-shell main .ss-page .ss-seg2 button:hover { color: var(--rv-color-ink); background: none; }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button.is-on { color: var(--ss-violet); background: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-fill), transparent); border-color: color-mix(in srgb, var(--rv-color-primary) var(--rv-select-line), transparent); }
 .app-shell.stitch-shell main .ss-page .ss-seg2 button.is-on small { color: var(--ss-violet); opacity: .8; }
-.ss-page .ss-dz-work { display: grid; grid-template-columns: 236px minmax(0, 1fr) 264px; min-height: 560px; }
+.ss-page .ss-dz-work { display: grid; grid-template-columns: 300px minmax(0, 1fr) 264px; min-height: 560px; }
 .ss-page :is(.ss-dz-lib, .ss-dz-insp) { display: flex; flex-direction: column; min-width: 0; background: var(--rv-color-surface); }
 .ss-page .ss-dz-lib { border-right: 1px solid var(--rv-color-border); }
 .ss-page .ss-dz-insp { border-left: 1px solid var(--rv-color-border); }

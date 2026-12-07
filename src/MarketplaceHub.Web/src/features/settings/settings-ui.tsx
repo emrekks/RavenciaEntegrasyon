@@ -1,6 +1,7 @@
 import { type ReactNode } from 'react'
 import { ApiRequestError } from '../../shared/api'
-import { FieldHelp, StickyActionBar, TitleHint } from '../../shared/components'
+import { FieldHelp, StickyActionBar, TitleHint, UnsavedChangesGuard } from '../../shared/components'
+import { useUnsavedChangesGuard } from '../../shared/draft-edits'
 import { uiGlyph16, type UiIconName } from '../../shared/components/UiIcon'
 import { formatIstanbul } from '../../shared/format-date'
 
@@ -79,7 +80,9 @@ export function SettingsPaneHead({ section, description, actions }: { section: S
 }
 
 export function SettingsBar({ title, copy, hint, dirty = false, children }: { title: string; copy?: ReactNode; hint?: ReactNode; dirty?: boolean; children: ReactNode }) {
-  return <StickyActionBar label={title} className="ss-bar" info={copy ? { end: <span className={dirty ? 'is-dirty' : undefined}>{copy}</span> } : undefined} lead={<div className="ss-bar-copy"><strong>{title}{hint ? <TitleHint label={title}>{hint}</TitleHint> : null}</strong>{copy ? <span className={dirty ? 'is-dirty' : undefined} title={typeof copy === 'string' ? copy : undefined}>{copy}</span> : null}</div>}><div className="ss-bar-actions">{children}</div></StickyActionBar>
+  // An unsaved section holds the menu, the links and a closing tab back with a question (UX-010; a tab of this page is the same path and is not asked about).
+  useUnsavedChangesGuard(dirty)
+  return <><UnsavedChangesGuard when={dirty} title="Kaydedilmemiş Ayarlar" message={`${title} bölümünde kaydedilmemiş değişiklikler var. Sayfadan çıkarsanız bu değişiklikler kaybolur.`} /><StickyActionBar label={title} className="ss-bar" info={copy ? { end: <span className={dirty ? 'is-dirty' : undefined}>{copy}</span> } : undefined} lead={<div className="ss-bar-copy"><strong>{title}{hint ? <TitleHint label={title}>{hint}</TitleHint> : null}</strong>{copy ? <span className={dirty ? 'is-dirty' : undefined} title={typeof copy === 'string' ? copy : undefined}>{copy}</span> : null}</div>}><div className="ss-bar-actions">{children}</div></StickyActionBar></>
 }
 
 export function SettingsSwitch({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {

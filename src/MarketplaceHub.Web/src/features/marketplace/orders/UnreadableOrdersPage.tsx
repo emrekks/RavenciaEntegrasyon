@@ -12,7 +12,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { formatDateTime } from '../../../shared/format-date'
-import { EmptyState, errorText } from '../../../shared/components'
+import { EmptyState, errorText, useBackTarget } from '../../../shared/components'
 import { NoticeToast } from '../../../shared/components/NoticeToast'
 import { RrBadge, RrError, RrIcon, RrLoading, RrLogo } from '../../../shared/ui/rr-components'
 import { isElevatedRole } from '../../elevated-role'
@@ -30,6 +30,7 @@ const tone = (status: string): 'bad' | 'ok' | 'warn' | 'info' =>
 
 export function UnreadableOrdersPage() {
   const client = useQueryClient()
+  const shellBack = useBackTarget({ to: '/orders', label: 'Siparişler' })
   const [includeResolved, setIncludeResolved] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const canAct = isElevatedRole(client.getQueryData<Me>(queryKeys.me())?.role)
@@ -54,7 +55,7 @@ export function UnreadableOrdersPage() {
   const items = query.data?.items ?? []
   const unseen = items.filter(item => item.status !== 'RESOLVED' && !item.seenAt).map(item => item.id)
   return <section className="content f3 rr rr-unreadable-orders">
-    <div className="rr-ph"><div><div className="rr-crumb"><Link to="/orders">Siparişler</Link></div><h1>Okunamayan Siparişler</h1></div><div className="rr-acts">
+    <div className="rr-ph"><div>{!shellBack && <Link to="/orders" className="rr-btn rr-link"><RrIcon name="left" /> Siparişler</Link>}<h1>Okunamayan Siparişler</h1></div><div className="rr-acts">
       <button type="button" className="rr-btn" aria-pressed={includeResolved} onClick={() => setIncludeResolved(value => !value)}><RrIcon name="filter" />{includeResolved ? 'Çözülenleri Gizle' : 'Çözülenleri Göster'}</button>
       {canAct && <button type="button" className="rr-btn" disabled={!unseen.length || seen.isPending} onClick={() => seen.mutate(unseen)}><RrIcon name="check" />Tümünü Görüldü Say</button>}
     </div></div>

@@ -456,10 +456,10 @@
   .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge { flex-wrap: wrap; padding-block: 3px; }
   /* Two lines at most at 375px (they were three): the badge flows as text so its "›" follows the figures, and the band
      card is 5px inside so "Tüm Varyantlarını" fits beside its switch. */
-  .app-shell.stitch-shell main .commission-tariffs .commission-ruler > .commission-choice.commission-choice { padding-inline: 5px; }
-  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge.unit-profit-badge { display: block; padding-inline: 6px; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-ruler > .commission-choice.commission-choice { padding-inline: 4px; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge.unit-profit-badge { display: block; padding-inline: 4px; font-size: 11px; white-space: nowrap; }
   .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .unit-profit-badge > span { display: inline; margin-left: 3px; }
-  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .commission-switch.commission-switch { gap: 5px; font-size: 11px; }
+  .app-shell.stitch-shell main .commission-tariffs .commission-ruler .commission-choice .commission-switch.commission-switch { gap: 5px; font-size: 10.5px; white-space: nowrap; }
 }
 
 /* Owner, 8 Nov 2026: "iç gapleri düzenle, çok sıkışık". Desktop plan table: band cards 12 px inside with 6 px between

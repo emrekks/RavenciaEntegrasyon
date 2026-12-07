@@ -5744,6 +5744,8 @@ html[data-rv-shipment-feedback="info"] .app-shell.stitch-shell main .content.f3 
   background: color-mix(in srgb, var(--rv-color-surface) 88%, var(--rv-color-primary-soft));
 }
 .app-shell.stitch-shell main .invoice-detail-summary > div { min-height: 0; padding: 8px 10px; }
+/* Cards take their content height: the status card with its error reason no longer pulls the card beside it 30-36 px taller than its content (owner rule, 8 Nov). */
+.app-shell.stitch-shell main .invoice-detail-summary { align-items: start; }
 .app-shell.stitch-shell main .invoice-reference-platform-heading { justify-content: flex-start; gap: 9px; }
 .app-shell.stitch-shell main .invoice-reference-platform-heading > strong { margin-right: auto; }
 .app-shell.stitch-shell main .invoice-reference-order:has(> .invoice-reference-select) { padding-left: 34px; }

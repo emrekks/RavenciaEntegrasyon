@@ -43,7 +43,7 @@
 .app-shell.stitch-shell main .jobs-reference-page .pal-source { display: grid; gap: 2px; min-width: 0; max-width: 240px; }
 .app-shell.stitch-shell main .jobs-reference-page .pal-source a { display: inline-flex; align-items: center; gap: 4px; width: max-content; max-width: 100%; color: var(--rv-color-primary); font-weight: 500; text-decoration: none; }
 .app-shell.stitch-shell main .jobs-reference-page .pal-source a:hover { text-decoration: underline; }
-.app-shell.stitch-shell main .jobs-reference-page .pal-source > span { white-space: nowrap; }
+.app-shell.stitch-shell main .jobs-reference-page .pal-source > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .pal-source small { overflow: hidden; color: var(--rv-color-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .pal-actor { max-width: 160px; overflow: hidden; color: var(--rv-color-muted); text-overflow: ellipsis; white-space: nowrap; }
 .app-shell.stitch-shell main .jobs-reference-page .pal-muted { color: var(--rv-color-subtle); }

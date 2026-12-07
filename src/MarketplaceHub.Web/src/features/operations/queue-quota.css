@@ -17,6 +17,8 @@
 .qq-card small { overflow: hidden; color: var(--rv-color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 
 .qq-section { display: grid; align-content: start; gap: 10px; padding: 14px 16px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; min-width: 0; }
+/* Phone: every framed block of the screen takes the shared 12 px padding, as the toolbar above them already does (phone-spacing.css). */
+@media (max-width: 760px) { .app-shell.stitch-shell main .jobs-reference-page :is(.qq-card, .qq-section) { padding: var(--m-pad, 12px); } }
 .qq-section h2 { margin: 0; color: var(--rv-color-ink); font-size: 15px; font-weight: 600; }
 .qq-section .qq-sub { margin-top: -6px; }
 .qq-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
