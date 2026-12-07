@@ -156,7 +156,9 @@ public static class PanelFactoryResetInventory
         D("integration.job_read_summaries", Jobs), D("integration.job_variant_results", Jobs),
         D("integration.job_acknowledgements", Jobs, "İşlem Takibi'nin \"Görüldü\" işaretleri; işleriyle gider"),
         D("integration.failure_acknowledgements", Jobs,"Entegrasyon Durumu'nun \"Görüldü\" işaretleri; işler gidince anlamları kalmaz"),
-        D("integration.external_effect_records", Jobs), D("integration.reconciliation_runs", Jobs), D("integration.reconciliation_differences", Jobs), D("integration.reconciliation_catches", Jobs),
+        D("integration.external_effect_records", Jobs), D("integration.reconciliation_catches", Jobs),
+        // ARC-016 (audit 6 Dec 2026): never written, always empty on live; the next release drops them, so no reset reads them.
+        K("integration.reconciliation_runs", "kullanılmayan eski tablo; sonraki sürüm kaldırır"), K("integration.reconciliation_differences", "kullanılmayan eski tablo; sonraki sürüm kaldırır"),
         D("integration.full_stock_reconcile_runs", Jobs, "stok ve fiyat kontrolü çalıştırmaları"), D("integration.full_stock_reconcile_lines", Jobs, "gecelik kontrolün fark ve kanıt satırları"),
         D("integration.offer_write_shadow_diffs", Jobs, "teklif yazma modelinin gölge ölçümü (14 gün)"),
         D("integration.sync_cursors", Jobs, "eşitleme imleçleri: yeniden çekim baştan başlar"),

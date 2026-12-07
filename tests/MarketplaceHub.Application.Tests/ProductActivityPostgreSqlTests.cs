@@ -97,6 +97,10 @@ public sealed class ProductActivityPostgreSqlTests(PostgreSqlTenantIsolationFixt
         // A search by the variant's code finds its rows and the card-wide status change of its product.
         Assert.Equal(5, (await service.PageAsync(seed.Tenant.Id, new ProductActivityQuery(Search: seed.Sku, IncludeInitialPrices: true), CancellationToken.None)).Value!.Items.Count);
         Assert.Empty((await service.PageAsync(seed.Tenant.Id, new ProductActivityQuery(Search: "yok-boyle-bir-kod"), CancellationToken.None)).Value!.Items);
+        // The card title ignores case the Turkish way (TurkishSearchText), in the lookup and in the statement alike.
+        foreach (var term in new[] { $"HAREKET IŞIKLI BLUZ {seed.ProductTitle.Split(' ')[^1].ToUpperInvariant()}", "hareket işikli", "IŞIKLI" })
+            Assert.Equal(5, (await service.PageAsync(seed.Tenant.Id, new ProductActivityQuery(Search: term, IncludeInitialPrices: true), CancellationToken.None)).Value!.Items.Count);
+        Assert.Empty((await service.PageAsync(seed.Tenant.Id, new ProductActivityQuery(Search: "isikli"), CancellationToken.None)).Value!.Items);
         // Another tenant sees nothing.
         Assert.Empty((await service.PageAsync(Guid.CreateVersion7(), new ProductActivityQuery(IncludeInitialPrices: true), CancellationToken.None)).Value!.Items);
 
@@ -176,7 +180,7 @@ public sealed class ProductActivityPostgreSqlTests(PostgreSqlTenantIsolationFixt
             ApiVersion = "V2",
             SettingsJson = "{}"
         };
-        var title = $"Hareket Bluz {tag}";
+        var title = $"Hareket Işıklı Bluz {tag}";
         var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = title, Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
         var sku = $"ACT-{tag}";
         var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ProductId = product.Id, Sku = sku, SkuNormalized = sku, OptionSignature = "Renk: Siyah | Beden: M", DefaultListPrice = 150m, DefaultSalePrice = 100m, CreatedAt = now, UpdatedAt = now };

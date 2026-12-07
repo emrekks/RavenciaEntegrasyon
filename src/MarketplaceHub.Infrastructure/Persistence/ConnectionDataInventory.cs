@@ -4,7 +4,7 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // (OperationalDataMaintenanceService.RunFullResetAsync). Removed: the connection's operational records, issued invoices
 // included (30 Oct 2026 owner decision: the invoices stay in E-Faturam, the removed platform's data goes). Kept: the
 // connection's settings, which a reset of its data does not touch. A table that gains a connection column must be
-// placed in one of the two lists (ConnectionDataInventoryTests).
+// placed in one of the lists (ConnectionDataInventoryTests).
 public static class ConnectionDataInventory
 {
     public static readonly IReadOnlyList<string> Removed =
@@ -23,7 +23,7 @@ public static class ConnectionDataInventory
         "catalog.product_change_entries",
         "inventory.channel_offers", "inventory.channel_inventory_observations", "inventory.offer_write_states",
         "catalog.marketplace_comparison_runs",
-        "integration.jobs", "integration.external_effect_records", "integration.reconciliation_runs", "integration.reconciliation_catches", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs", "integration.full_stock_reconcile_lines",
+        "integration.jobs", "integration.external_effect_records", "integration.reconciliation_catches", "integration.price_stock_send_log", "integration.full_stock_reconcile_runs", "integration.full_stock_reconcile_lines",
         "integration.offer_write_shadow_diffs",
         "integration.sync_cursors", "integration.connection_backoffs", "integration.failure_acknowledgements",
         "integration.reference_snapshots", "integration.reference_items",
@@ -40,4 +40,8 @@ public static class ConnectionDataInventory
         "inventory.connection_location_mappings", "inventory.connection_inventory_policies",
         "sales.cargo_provider_mappings",
     ];
+
+    // ARC-016 (audit 6 Dec 2026): tables nothing writes or reads any more (always empty on live); the next release drops
+    // them. A reset no longer touches them, so the drop never meets a reset of this release.
+    public static readonly IReadOnlyList<string> Unused = ["integration.reconciliation_runs"];
 }

@@ -237,10 +237,10 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var input = await ProfitInputAsync(tenantId, allowed, current, timezone, cancellationToken);
         var all = ReportOrderProfit.Build(input, ReportBuilder.Facts(input).Orders);
 
-        var term = query.Search?.Trim();
+        var term = TurkishSearchText.Bounded(query.Search);
         if (!string.IsNullOrEmpty(term))
             all = all.Where(order => order.OrderNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || order.Lines.Any(line => line.Title.Contains(term, StringComparison.OrdinalIgnoreCase) || line.Sku.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || order.Lines.Any(line => TurkishSearchText.Contains(line.Title, term) || line.Sku.Contains(term, StringComparison.OrdinalIgnoreCase)
                     || (line.Barcode?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false))).ToList();
         // An order whose value is unknown goes last either way.
         Func<ReportOrderProfitView, decimal?> key = query.Sort switch
