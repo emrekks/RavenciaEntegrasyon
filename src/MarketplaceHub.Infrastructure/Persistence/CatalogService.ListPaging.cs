@@ -2,6 +2,7 @@ using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -55,6 +56,9 @@ public sealed partial class CatalogService
         if (countCache.Get(key) is bool cached) return cached;
         var generation = CatalogListGenerations.Of(tenantId);
         var matches = await FamilyIdMatchesModelCodeRuleAsync(tenantId, cancellationToken);
+        // PRF-015: the product list then groups the whole filtered catalog in memory. Said once per check (at most every
+        // 15 s per tenant), so the logs show whether the fallback runs on live at all.
+        if (!matches) logger?.LogWarning("Product list falls back to in-memory model grouping for tenant {TenantId}: a card's stored model link does not follow the model-code rule.", tenantId);
         // A save during the check moved the generation: the answer is not kept.
         if (generation == CatalogListGenerations.Of(tenantId))
             countCache.Set(key, matches, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = FamilyRuleCacheLifetime, Size = 1 });

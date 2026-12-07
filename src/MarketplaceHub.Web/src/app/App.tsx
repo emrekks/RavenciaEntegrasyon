@@ -43,7 +43,8 @@ import { phoneShellQuery } from '../shared/phone-shell'
 import { shouldResetScroll } from './page-scroll'
 import { BackTargetContext, backLabel, type BackTarget } from '../shared/components'
 import { BottomDock, DockContext, FullScreenMenu, menuPendingTotal, useBackNavigation, useDockHostState, useExitPresence, useMenuHistory, useNotificationHistory, type MenuEntry, type MenuGroup } from './BottomDock'
-import { menuBadgeRefetchMs, useMenuBadgeRefresh } from './menu-badge-refresh'
+import { menuBadgeRefetchInterval, useMenuBadgeRefresh } from './menu-badge-refresh'
+import { pollUnlessRealtime, realtimeBellBackupPollMs } from '../shared/realtime-connection'
 import { problemCountsQuery } from '../features/operations/problem-counts'
 
 // Loaded ahead (when the page is idle, or when the pointer reaches the bell) so the first open does not wait for it.
@@ -141,8 +142,8 @@ function Shell({ me }: { me: Me }) {
     window.addEventListener('pageshow', onReturn)
     return () => { document.removeEventListener('visibilitychange', onReturn); window.removeEventListener('pageshow', onReturn) }
   }, [])
-  const navigationSummary = useQuery({ queryKey: queryKeys.dashboardBootstrap(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getDashboardBootstrap'>>('/dashboard/bootstrap', { signal }), staleTime: 30_000, refetchInterval: menuBadgeRefetchMs, refetchIntervalInBackground: false, refetchOnWindowFocus: true })
-  const invoiceWorkspaceSummary = useQuery({ queryKey: queryKeys.invoiceWorkspaceSummary(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getInvoiceWorkspaceSummary'>>('/invoice-workspace/summary', { signal }), staleTime: 30_000, refetchInterval: menuBadgeRefetchMs, refetchIntervalInBackground: false, refetchOnWindowFocus: true })
+  const navigationSummary = useQuery({ queryKey: queryKeys.dashboardBootstrap(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getDashboardBootstrap'>>('/dashboard/bootstrap', { signal }), staleTime: 30_000, refetchInterval: menuBadgeRefetchInterval, refetchIntervalInBackground: false, refetchOnWindowFocus: true })
+  const invoiceWorkspaceSummary = useQuery({ queryKey: queryKeys.invoiceWorkspaceSummary(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getInvoiceWorkspaceSummary'>>('/invoice-workspace/summary', { signal }), staleTime: 30_000, refetchInterval: menuBadgeRefetchInterval, refetchIntervalInBackground: false, refetchOnWindowFocus: true })
   // The badges also read again when their page just read, and after every mutation (menu-badge-refresh.ts).
   useMenuBadgeRefresh()
   // The menu counts poll only while the tab is on screen, and say they are automatic (hubPoll) so the server does not count
@@ -150,12 +151,14 @@ function Shell({ me }: { me: Me }) {
   // The same query as the overview's Bekleyen Siparişler card: the badge and the card always say the same number.
   const orderSummary = useQuery(pendingOrdersQuery)
   const problemCounts = useQuery(problemCountsQuery)
-  const questionWaitingSummary = useQuery({ queryKey: queryKeys.questions('navigation-waiting'), queryFn: ({ signal }) => hubPoll<{ totalCount: number }>(questionWaitingSummaryPath, { signal }), staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: true })
+  const questionWaitingSummary = useQuery({ queryKey: queryKeys.questions('navigation-waiting'), queryFn: ({ signal }) => hubPoll<{ totalCount: number }>(questionWaitingSummaryPath, { signal }), staleTime: 30_000, refetchInterval: pollUnlessRealtime(60_000), refetchOnWindowFocus: true })
   // Background states for the notification center (reads failing again and again, approvals that ran out of time).
   const attentionNotices = useQuery({ queryKey: queryKeys.jobs('attention'), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getJobsAttention'>>('/jobs/attention', { signal }), staleTime: 60_000, refetchInterval: 300_000, refetchOnWindowFocus: true })
   useEffect(() => { if (Array.isArray(attentionNotices.data)) syncAttentionNotices(attentionNotices.data) }, [attentionNotices.data])
   // New orders the server recorded for the bell (one per store and read); an order change announced in real time looks again.
-  const newOrderNotices = useQuery({ queryKey: queryKeys.newOrderNotices(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getNotificationsNewOrders'>>('/notifications/new-orders', { signal }), staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: true })
+  // The answer carries a version stamp: an unchanged list comes back 304 without its body (PRF-001). The problem counts and
+  // the attention notices keep their own polls: no realtime announcement refreshes them.
+  const newOrderNotices = useQuery({ queryKey: queryKeys.newOrderNotices(), queryFn: ({ signal }) => hubPoll<ApiAnswer<'getNotificationsNewOrders'>>('/notifications/new-orders', { signal }), staleTime: 30_000, refetchInterval: pollUnlessRealtime(60_000, realtimeBellBackupPollMs), refetchOnWindowFocus: true })
   useEffect(() => { if (Array.isArray(newOrderNotices.data)) syncNewOrderNotices(newOrderNotices.data) }, [newOrderNotices.data])
   const [sidebarPinned, setSidebarPinned] = useState(() => readStoredItem('ravencia.sidebarPinned') !== 'false')
   const [sidebarHoverExpanded, setSidebarHoverExpanded] = useState(false)

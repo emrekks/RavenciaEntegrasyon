@@ -1,6 +1,7 @@
 import type { ApiAnswer } from './api/api-answer'
 import { hubPoll } from './api'
 import { queryKeys } from './api/query-keys'
+import { pollUnlessRealtime } from './realtime-connection'
 
 export type OrderNavigationSummary = {
   new: number
@@ -19,6 +20,8 @@ export type OrderNavigationSummary = {
 // and says it is automatic, so an open tab still reaches the idle sign-out.
 // A screen that mounts it reads it again, unless another screen read it a moment ago (W2, scan 2026-11-15: the shell's
 // badge read it and the lazily loaded overview, mounting a moment later, read the same answer again).
+// Every 15 s while the realtime channel is down; while it is up an order change refreshes it at once and the poll is a
+// backup every 2 minutes (shared/realtime-connection.ts).
 const pendingOrdersFreshMs = 5_000
 export const pendingOrdersQuery = {
   queryKey: queryKeys.orders('summary', 'pending'),
@@ -26,7 +29,7 @@ export const pendingOrdersQuery = {
   staleTime: 30_000,
   refetchOnMount: (query: { state: { dataUpdatedAt: number } }) => Date.now() - query.state.dataUpdatedAt < pendingOrdersFreshMs ? false : 'always' as const,
   refetchOnWindowFocus: true,
-  refetchInterval: 15_000,
+  refetchInterval: pollUnlessRealtime(15_000),
   refetchIntervalInBackground: false,
 }
 

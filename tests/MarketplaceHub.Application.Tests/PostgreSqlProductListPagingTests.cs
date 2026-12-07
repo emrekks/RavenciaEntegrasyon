@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Xunit;
 
 namespace MarketplaceHub.Application.Tests;
@@ -434,6 +435,13 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         await ModelLinkTestStates.PutOnOwnModelAsync(db, seed.TenantId, gri.Id);
         Assert.False(await service.FamilyIdMatchesModelCodeRuleAsync(seed.TenantId, CancellationToken.None));
         await AssertSameListsAsync(db, seed.TenantId);
+        // PRF-015: the fallback says so in the log (once per check), so live shows whether it ever runs.
+        var log = new RecordingLogger();
+        var logged = new CatalogService(db, codec, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()), logger: log);
+        Assert.False(await logged.FamilyIdMatchesModelCodeRuleCachedAsync(seed.TenantId, CancellationToken.None));
+        Assert.False(await logged.FamilyIdMatchesModelCodeRuleCachedAsync(seed.TenantId, CancellationToken.None));
+        Assert.Single(log.Warnings);
+        Assert.Contains(seed.TenantId.ToString(), log.Warnings[0]);
 
         // Relinked (the scan): the SQL path again. KENE01 gets a second Lavian card; the code is still ambiguous, but the
         // Lavian cards are the code's model and the Ravencia card keeps its own, so the two Lavian cards are one row in SQL
@@ -556,5 +564,16 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         var summary = await service.ProductSummaryAsync(tenantId, CancellationToken.None);
         Assert.Equal(low.Length, summary.LowStockCount);
         Assert.Equal(JsonSerializer.Serialize(await service.ProductSummaryInMemoryAsync(tenantId, CancellationToken.None)), JsonSerializer.Serialize(summary));
+    }
+
+    private sealed class RecordingLogger : ILogger<CatalogService>
+    {
+        public List<string> Warnings { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning) Warnings.Add(formatter(state, exception));
+        }
     }
 }

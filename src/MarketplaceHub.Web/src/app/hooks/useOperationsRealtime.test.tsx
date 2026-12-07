@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, flush, render } from '../../test/render'
 
@@ -11,7 +11,7 @@ vi.mock('@microsoft/signalr', () => {
     withAutomaticReconnect() { return this }
     configureLogging() { return this }
     build() {
-      const connection = { state: 'Disconnected', start: vi.fn(() => hub.startResult?.() ?? Promise.resolve()), stop: vi.fn(async () => {}), on: vi.fn(), onreconnected: vi.fn(), onclose: vi.fn() }
+      const connection = { state: 'Disconnected', start: vi.fn(() => hub.startResult?.() ?? Promise.resolve()), stop: vi.fn(async () => {}), on: vi.fn(), onreconnecting: vi.fn(), onreconnected: vi.fn(), onclose: vi.fn() }
       hub.connections.push(connection)
       return connection
     }
@@ -21,7 +21,9 @@ vi.mock('@microsoft/signalr', () => {
 
 import { HttpError } from '@microsoft/signalr'
 import { setUnauthorizedHandler } from '../../shared/api/client'
-import { newOrderNoticeDelayMs, realtimeRetryDelayMs, useOperationsRealtime } from './useOperationsRealtime'
+import { newOrderNoticeDelayMs, realtimeBackedPollKeys, realtimeRetryDelayMs, useOperationsRealtime } from './useOperationsRealtime'
+import { isRealtimeConnected, setRealtimeConnected } from '../../shared/realtime-connection'
+import { pendingOrdersQuery } from '../../shared/order-navigation-count'
 import { realtimeReconnectQueryKeys } from '../realtime-query-keys'
 
 function Probe({ enabled }: { enabled: boolean }) { useOperationsRealtime(enabled); return null }
@@ -152,5 +154,57 @@ describe('operations realtime connection', () => {
     await flush()
     expect(hub.connections).toHaveLength(2)
     expect(hub.connections[1].start).toHaveBeenCalledTimes(1)
+  })
+})
+
+// PRF-002: while the connection is up the menu counts and the bell poll only as a backup; when it drops they are read at
+// once and go back to their own short intervals, so a count is never older than it was with the short polls alone.
+describe('the backup polls follow the connection', () => {
+  afterEach(() => setRealtimeConnected(false))
+
+  it('says the connection is up once it started, and reads the counts again at once when it drops', async () => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    const client = new QueryClient()
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    render(view(true, client))
+    await flush()
+    expect(isRealtimeConnected()).toBe(true)
+    expect(invalidate).not.toHaveBeenCalled()
+    const connection = hub.connections[0] as unknown as { onreconnecting: ReturnType<typeof vi.fn>; onreconnected: ReturnType<typeof vi.fn> }
+    ;(connection.onreconnecting.mock.calls[0][0] as () => void)()
+    expect(isRealtimeConnected()).toBe(false)
+    const refreshed = invalidate.mock.calls.map(([filters]) => (filters?.queryKey as string[]).join('/'))
+    expect(refreshed).toEqual(realtimeBackedPollKeys.map(key => key.join('/')))
+    for (const [filters] of invalidate.mock.calls) expect(filters?.refetchType).toBe('active')
+    ;(connection.onreconnected.mock.calls[0][0] as () => void)()
+    expect(isRealtimeConnected()).toBe(true)
+  })
+
+  it('backs up the orders badge every 2 minutes while connected and every 15 s again from the moment it drops', async () => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+    const client = new QueryClient()
+    let reads = 0
+    const observer = new QueryObserver(client, { ...pendingOrdersQuery, queryFn: async () => ({ new: ++reads, processing: 0 }) })
+    const stop = observer.subscribe(() => {})
+    render(view(true, client))
+    await flush()
+    await vi.advanceTimersByTimeAsync(16_000)
+    const connectedReads = reads
+    // Connected: no poll for two minutes (an order change would refresh it through its announcement).
+    await vi.advanceTimersByTimeAsync(100_000)
+    expect(reads).toBe(connectedReads)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(reads).toBe(connectedReads + 1)
+    // The connection drops: read at once, then every 15 s.
+    const connection = hub.connections[0] as unknown as { onreconnecting: ReturnType<typeof vi.fn> }
+    ;(connection.onreconnecting.mock.calls[0][0] as () => void)()
+    await flush()
+    expect(reads).toBe(connectedReads + 2)
+    await vi.advanceTimersByTimeAsync(15_100)
+    expect(reads).toBe(connectedReads + 3)
+    // The menu badge and the overview card read the one query: both always hold the same number.
+    const card = new QueryObserver(client, { ...pendingOrdersQuery, queryFn: async () => ({ new: -1, processing: 0 }) })
+    expect(card.getCurrentResult().data).toEqual(observer.getCurrentResult().data)
+    stop()
   })
 })

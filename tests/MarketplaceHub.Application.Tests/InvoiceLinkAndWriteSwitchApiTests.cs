@@ -152,9 +152,13 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 await db.ShipmentPackages.Where(x => x.Id == packageId).ExecuteUpdateAsync(u => u.SetProperty(x => x.MarketplaceInvoiceUrl, link));
             }
-            // The roles that open invoice documents still get the link.
+            // The roles that open invoice documents still get the link, from the order's detail; the list (compressed, PRF-006)
+            // carries no link for any role, only that the order has one.
             using var adminOrders = await admin.GetAsync("/api/v1/orders?limit=100");
-            Assert.Contains(link, await adminOrders.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            var adminOrdersText = await adminOrders.Content.ReadAsStringAsync();
+            Assert.DoesNotContain(link, adminOrdersText, StringComparison.Ordinal);
+            Assert.DoesNotContain("/public/manual-invoice-documents/", adminOrdersText, StringComparison.Ordinal);
+            Assert.True(OrderRow(adminOrdersText, orderId).GetProperty("hasInvoiceDocumentLink").GetBoolean());
             using var adminDetail = await admin.GetAsync($"/api/v1/orders/{orderId:D}");
             Assert.Contains(link, await adminDetail.Content.ReadAsStringAsync(), StringComparison.Ordinal);
             using var adminWorkspace = await admin.GetAsync("/api/v1/invoice-workspace/page?pageSize=100&tab=all");
@@ -165,7 +169,11 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
         using (operations)
         {
             using var operationsOrders = await operations.GetAsync("/api/v1/orders?limit=100");
-            Assert.Contains(link, await operationsOrders.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            var operationsOrdersText = await operationsOrders.Content.ReadAsStringAsync();
+            Assert.DoesNotContain(link, operationsOrdersText, StringComparison.Ordinal);
+            Assert.True(OrderRow(operationsOrdersText, orderId).GetProperty("hasInvoiceDocumentLink").GetBoolean());
+            using var operationsDetail = await operations.GetAsync($"/api/v1/orders/{orderId:D}");
+            Assert.Contains(link, await operationsDetail.Content.ReadAsStringAsync(), StringComparison.Ordinal);
         }
 
         var (readOnly, _) = await SignInAsync(host, fixture, MembershipRole.ReadOnly);
@@ -191,6 +199,10 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
                 Assert.DoesNotContain(link, text, StringComparison.Ordinal);
                 Assert.DoesNotContain("/public/manual-invoice-documents/", text, StringComparison.Ordinal);
             }
+            // Not even told that a link exists: the list offers READONLY no "Faturayı Gör", and the detail it would read has none.
+            Assert.False(OrderRow(ordersText, orderId).GetProperty("hasInvoiceDocumentLink").GetBoolean());
+            using var detailJson = JsonDocument.Parse(detailText);
+            Assert.True(!detailJson.RootElement.TryGetProperty("invoiceDocumentUrl", out var detailLink) || detailLink.ValueKind == JsonValueKind.Null);
         }
     }
 
@@ -253,6 +265,12 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             Assert.Contains("05559876543", await db.Orders.Where(x => x.Id == orderId).Select(x => x.CustomerSnapshotJson).SingleAsync(), StringComparison.Ordinal);
         }
+    }
+
+    private static JsonElement OrderRow(string pageJson, Guid orderId)
+    {
+        using var page = JsonDocument.Parse(pageJson);
+        return page.RootElement.GetProperty("items").EnumerateArray().Single(item => item.GetProperty("id").GetGuid() == orderId).Clone();
     }
 
     [PostgreSqlFact]

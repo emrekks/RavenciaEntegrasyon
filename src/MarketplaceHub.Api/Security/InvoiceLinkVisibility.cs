@@ -10,7 +10,7 @@ public static class InvoiceLinkVisibility
     public static PageResult<OrderListView> ForRole(PageResult<OrderListView> page, string? role) =>
         RoleAuthorizationMiddleware.CanOpenInvoiceDocuments(role)
             ? page
-            : page with { Items = page.Items.Select(item => item with { InvoiceDocumentUrl = null }).ToList() };
+            : page with { Items = page.Items.Select(item => item with { HasInvoiceDocumentLink = false }).ToList() };
 
     public static ServiceResult<OrderDetailView> ForRole(ServiceResult<OrderDetailView> result, string? role) =>
         RoleAuthorizationMiddleware.CanOpenInvoiceDocuments(role) || result.Value is null

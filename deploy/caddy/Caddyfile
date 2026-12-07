@@ -22,7 +22,7 @@ http://127.0.0.1:8081 {
   @compressible_catalog {
     method GET
     header Sec-Fetch-Site same-origin
-    path_regexp ^/api/v1/(products(/[0-9a-fA-F-]{36})?|catalog/(attributes|categories/[0-9a-fA-F-]{36}/attribute-requirements)|mappings/attribute-values/batch|reference-data/categories(/[A-Za-z0-9._-]{1,128}/(attribute-values|attributes(/[A-Za-z0-9._-]{1,256}/values)?))?|reports/(sales|order-profitability|stock|payouts(/lines)?|ad-report|price-assumptions)|jobs/(page|counts)|dashboard/performance|connections/[0-9a-fA-F-]{36}/commission-tariffs/[0-9a-fA-F-]{36}/rows)$
+    path_regexp ^/api/v1/(products(/[0-9a-fA-F-]{36})?|catalog/(attributes|categories/[0-9a-fA-F-]{36}/attribute-requirements)|mappings/attribute-values/batch|reference-data/categories(/[A-Za-z0-9._-]{1,128}/(attribute-values|attributes(/[A-Za-z0-9._-]{1,256}/values)?))?|reports/(sales|order-profitability|stock|payouts(/lines)?|ad-report|price-assumptions)|orders|returns|notifications/new-orders|jobs/(page|counts)|dashboard/performance|connections/[0-9a-fA-F-]{36}/commission-tariffs/[0-9a-fA-F-]{36}/rows)$
   }
   encode @compressible_catalog zstd gzip
   header {

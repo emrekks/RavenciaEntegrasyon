@@ -40622,6 +40622,7 @@
           "productQuantity",
           "grossAmount",
           "discountAmount",
+          "hasInvoiceDocumentLink",
           "unreadableLineCount",
           "amountMayBeIncomplete"
         ],
@@ -40776,11 +40777,9 @@
             ],
             "format": "uuid"
           },
-          "invoiceDocumentUrl": {
-            "type": [
-              "null",
-              "string"
-            ]
+          "hasInvoiceDocumentLink": {
+            "type": "boolean",
+            "default": false
           },
           "platformInfo": {
             "type": [
