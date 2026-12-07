@@ -869,7 +869,8 @@ public static class PriceInventoryOutboxPolicy
 
     // A job of the follow-up's values. SubmittedAt: when its request went (its first send-log row), null while it has not gone.
     // CarriesEveryField: its lines carry every field the follow-up's lines carry (a price-only job of the same values does not
-    // carry the stock, and its rebuild at SUBMIT would end superseded).
+    // carry the stock, and its rebuild at SUBMIT would end superseded; nor does a line whose price Trendyol refused carry the
+    // stock of a stock-only follow-up: CarriesEveryField).
     // IsFollowUp: the job is another follow-up of the same values (its key carries SupersededMarker).
     public sealed record FollowUpHolder(JobStatus Status, string? LastErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset? SubmittedAt, bool CarriesEveryField, bool IsFollowUp = false);
 
@@ -883,6 +884,22 @@ public static class PriceInventoryOutboxPolicy
     // price-only job does not hold back the stock; review of 7 Dec 2026). Another follow-up withholds only when the marketplace
     // refused the values: its other failures are seen by nobody once the hour passes (the catch-up scan looks at the values'
     // own key), so they do not hold a new stale answer's follow-up back. Send otherwise.
+    // Whether a job's lines (held) carry every field the given lines carry, for the same offer and barcode (a price-only job of
+    // the same values does not carry the stock). priceRefusedOffers: the offers of the job's lines Trendyol refused for their
+    // price alone (TrendyolPriceRefusal; it wrote that line's stock neither). Such a line carried no stock the marketplace
+    // judged, so it does not carry the stock of a line that now goes without the price (owner decision of 27 Nov 2026: the
+    // stock still goes; review of 7 Dec 2026, YAZMA-B: the same values' key held the stock-only send back for good). A line
+    // that carries the price again is carried as before: the refused price is not sent again by the automatic send.
+    public static bool CarriesEveryField(IReadOnlyList<PriceInventoryPushLine> held, IReadOnlyCollection<Guid> priceRefusedOffers, IReadOnlyList<PriceInventoryPushLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(priceRefusedOffers);
+        ArgumentNullException.ThrowIfNull(lines);
+        return lines.All(line => held.Any(other => other.OfferId == line.OfferId && string.Equals(other.Barcode, line.Barcode, StringComparison.Ordinal)
+            && (line.QuantityOmitted || !other.QuantityOmitted && !(line.PriceOmitted && !other.PriceOmitted && priceRefusedOffers.Contains(other.OfferId)))
+            && (line.PriceOmitted || !other.PriceOmitted)));
+    }
+
     public static FollowUpSendDecision DecideFollowUp(IEnumerable<FollowUpHolder> holders, DateTimeOffset staleAnswerAt, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(holders);

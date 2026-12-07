@@ -766,20 +766,30 @@ internal sealed partial class PriceStockService(
             .Where(x => x.TenantId == tenantId && ids.Contains(x.JobId))
             .GroupBy(x => x.JobId).Select(group => new { JobId = group.Key, At = group.Min(x => x.CreatedAt) })
             .ToDictionaryAsync(x => x.JobId, x => x.At, cancellationToken);
+        var priceRefused = await PriceRefusedOffersAsync(tenantId, ids, cancellationToken);
         var holders = jobs.Select(x => new PriceInventoryOutboxPolicy.FollowUpHolder(x.Status, x.LastErrorCode, x.CompletedAt,
-            submitted.TryGetValue(x.Id, out var at) ? at : null, CarriesEveryField(x.PayloadJson, lines), x.JobDedupKey.StartsWith(prefix, StringComparison.Ordinal)));
+            submitted.TryGetValue(x.Id, out var at) ? at : null, CarriesEveryField(x.PayloadJson, priceRefused.GetValueOrDefault(x.Id, []), lines), x.JobDedupKey.StartsWith(prefix, StringComparison.Ordinal)));
         return PriceInventoryOutboxPolicy.DecideFollowUp(holders, followUp.StaleAnswerAt, timeProvider.GetUtcNow());
     }
 
-    // Whether a job's lines carry every field the given lines carry, for the same offer and barcode (a price-only job of the
-    // same values does not carry the stock).
-    private static bool CarriesEveryField(string payloadJson, IReadOnlyList<PriceInventoryPushLine> lines)
+    // Whether a job's lines carry every field the given lines carry (PriceInventoryOutboxPolicy.CarriesEveryField).
+    private static bool CarriesEveryField(string payloadJson, IReadOnlyCollection<Guid> priceRefusedOffers, IReadOnlyList<PriceInventoryPushLine> lines)
     {
         IReadOnlyList<PriceInventoryPushLine> held;
         try { held = JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson, JsonOptions)?.Lines ?? []; }
         catch (JsonException) { return false; }
-        return lines.All(line => held.Any(other => other.OfferId == line.OfferId && string.Equals(other.Barcode, line.Barcode, StringComparison.Ordinal)
-            && (line.QuantityOmitted || !other.QuantityOmitted) && (line.PriceOmitted || !other.PriceOmitted)));
+        return PriceInventoryOutboxPolicy.CarriesEveryField(held, priceRefusedOffers, lines);
+    }
+
+    // The offers of the given jobs' lines Trendyol refused for their price alone, by job: the poll's send-log row of such a line
+    // is REJECTED with TrendyolPriceRefusal.Code (written on Trendyol only, for a line that carried a price).
+    private async Task<Dictionary<Guid, HashSet<Guid>>> PriceRefusedOffersAsync(Guid tenantId, Guid[] jobIds, CancellationToken cancellationToken)
+    {
+        var rows = await db.PriceStockSendLogs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && jobIds.Contains(x.JobId) && x.Result == PriceStockSendResults.Rejected && x.ErrorCode == TrendyolPriceRefusal.Code)
+            .Select(x => new { x.JobId, x.OfferId })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(x => x.JobId).ToDictionary(group => group.Key, group => group.Select(x => x.OfferId).ToHashSet());
     }
 
     // IND-001: a dispatch a poll queued for its stale answer (source "superseded:{polled job}"): the polled job and the
@@ -904,8 +914,11 @@ internal sealed partial class PriceStockService(
         {
             // A failed job that left out a field this send carries (a refused price-only job beside a stock-only send of the same
             // values: the key does not name the omitted fields) said nothing of that field: it gives up its key (review of 7 Dec
-            // 2026; before, the stock waited for a new value). A job still queued or done keeps the key as before.
-            var failedWithoutAField = !PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status) && !CarriesEveryField(existing.PayloadJson, draft.Lines);
+            // 2026; before, the stock waited for a new value). So did a line Trendyol refused for its price alone, beside this
+            // send's line of the same values without that price (YAZMA-B): its stock was not written either. A job still queued
+            // or done keeps the key as before.
+            var failedWithoutAField = !PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status)
+                && !CarriesEveryField(existing.PayloadJson, (await PriceRefusedOffersAsync(tenantId, [existing.Id], cancellationToken)).GetValueOrDefault(existing.Id, []), draft.Lines);
             if (!failedWithoutAField && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
             {
                 await db.SaveChangesAsync(cancellationToken);

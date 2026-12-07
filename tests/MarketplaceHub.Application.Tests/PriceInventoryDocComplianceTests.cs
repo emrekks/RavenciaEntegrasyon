@@ -257,6 +257,38 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.Equal($"price-inventory:x:superseded:{job:N}", PriceInventoryOutboxPolicy.SupersededSendDedupKey("price-inventory:x", job));
     }
 
+    // YAZMA-B (review of 7 Dec 2026): which job of the same values speaks for a new send's fields. A line Trendyol refused for
+    // its price alone wrote no stock either, so it does not carry the stock of the same values' line sent without that price;
+    // it still carries a line that sends the refused price again, and every other refusal stays as it was.
+    [Fact]
+    public void CarriesEveryField_ALinePriceRefusedCarriesNoStockOfALineWithoutThePrice()
+    {
+        var full = Line(quantity: 4);
+        var stockOnly = full with { PriceOmitted = true, PriceHeld = true };
+        var priceOnly = full with { QuantityOmitted = true };
+        HashSet<Guid> none = [];
+        HashSet<Guid> refused = [full.OfferId];
+        bool Carries(PriceInventoryPushLine held, IReadOnlyCollection<Guid> priceRefused, PriceInventoryPushLine line) =>
+            PriceInventoryOutboxPolicy.CarriesEveryField([held], priceRefused, [line]);
+
+        // The case: price and stock refused for the price; the stock goes alone with the same values.
+        Assert.False(Carries(full, refused, stockOnly));
+        // Unchanged: refused otherwise (not a price refusal), the stock-only line is carried and held back as before.
+        Assert.True(Carries(full, none, stockOnly));
+        // Unchanged: the same refused price sent again (with or without the stock) is carried, so it is not sent again by itself.
+        Assert.True(Carries(full, refused, full));
+        Assert.True(Carries(full, refused, priceOnly));
+        // Unchanged: a price-only job never carried the stock; a stock-only job carried it whatever its refusal said.
+        Assert.False(Carries(priceOnly, none, stockOnly));
+        Assert.True(Carries(stockOnly, refused, stockOnly));
+        // Another offer's price refusal says nothing of this line.
+        Assert.True(Carries(full, [Guid.NewGuid()], stockOnly));
+        // A batch: one line refused for its price is enough for the stock-only batch of the same values to go.
+        var other = Line(quantity: 7, barcode: "8680000000002");
+        Assert.False(PriceInventoryOutboxPolicy.CarriesEveryField([full, other], refused, [stockOnly, other]));
+        Assert.True(PriceInventoryOutboxPolicy.CarriesEveryField([full, other], none, [stockOnly with { PriceOmitted = false, PriceHeld = false }, other]));
+    }
+
     // Scan of 2 Dec 2026 (unverified item 4): the price mark must not depend on the machine's culture, or a server running
     // tr-TR (decimal comma) would see every Trendyol, Hepsiburada and Shopify mark as changed and send everything again.
     [Fact]
