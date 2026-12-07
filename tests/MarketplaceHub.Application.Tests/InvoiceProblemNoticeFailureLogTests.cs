@@ -1,0 +1,133 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Xunit;
+using State = MarketplaceHub.Application.InvoiceProblemNoticePolicy.State;
+
+namespace MarketplaceHub.Application.Tests;
+
+// ARC-002 / COD-001 (audit 6 Dec 2026): the bell's invoice problem notices swallowed every failure without a trace. They
+// still never fail the invoice flow, but each swallowed failure is now a warning, at most one a minute for each step; and
+// the synchronous SaveChanges runs the one save path instead of a hand-kept copy of it. No database is needed here: the
+// connection is refused before it opens. The warnings are rate-limited process-wide: the class runs in the collection of
+// the PostgreSQL notice tests that break a notice on purpose, never beside them.
+[Collection("postgres-integration")]
+public sealed class InvoiceProblemNoticeFailureLogTests
+{
+    [Fact]
+    public void ARepeatedFailureIsLoggedOnceAMinuteAndTheNextWarningCountsTheOnesBetween()
+    {
+        var log = new RateLimitedLog(TimeSpan.FromMinutes(1));
+        Assert.True(log.TryEnter(1_000, out var unlogged));
+        Assert.Equal(0, unlogged);
+        Assert.False(log.TryEnter(2_000, out _));
+        Assert.False(log.TryEnter(60_999, out _));
+        Assert.True(log.TryEnter(61_000, out unlogged));
+        Assert.Equal(2, unlogged);
+        Assert.False(log.TryEnter(61_001, out _));
+        Assert.True(log.TryEnter(200_000, out unlogged));
+        Assert.Equal(1, unlogged);
+    }
+
+    // The notice of a refusal "no invoice needed" (the order read fails) and its write (the database refuses): the call
+    // returns as before, and each failing step leaves one warning; the same steps failing again within the minute do not.
+    [Fact]
+    public async Task ANoticeStepThatFailsIsLoggedAndTheCallStillReturns()
+    {
+        InvoiceProblemNotices.ResetFailureLogs();
+        var logs = new CapturedLogs();
+        await using var db = RefusedContext(logs);
+        var change = new InvoiceProblemNotices.Change(Guid.CreateVersion7(), Guid.CreateVersion7(), Guid.CreateVersion7(), State.CreationRefused,
+            InvoiceStatus.Rejected, InvoiceNoInvoiceDuePolicy.CancelledCode, null, [], EnteredProblem: true);
+
+        await InvoiceProblemNotices.RecordAsync(db, [change]);
+
+        Assert.Equal([InvoiceProblemNotices.NoInvoiceDueStep, InvoiceProblemNotices.WriteStep],
+            logs.Warnings.Select(x => StepOf(x.Message)).ToArray());
+        Assert.All(logs.Warnings, x => Assert.IsType<InvalidOperationException>(x.Exception));
+
+        await InvoiceProblemNotices.RecordAsync(db, [change]);
+        Assert.Equal(2, logs.Warnings.Count);
+    }
+
+    // Before: SaveChanges(bool) was its own copy of the save (EF's synchronous save, its synchronous interceptors). Now it
+    // runs SaveChangesAsync: the hooks run (the job's metadata is filled in) and the save reaches EF's asynchronous path.
+    [Fact]
+    public void TheSynchronousSaveRunsTheAsynchronousSavePath()
+    {
+        var seen = new ConcurrentQueue<string>();
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=never-opened")
+            .AddInterceptors(new StopAtSave(seen)).Options);
+        var job = new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = Guid.CreateVersion7(), JobType = "PRODUCT_SYNC", PayloadJson = "{}", PayloadHash = "h", JobDedupKey = "d", EffectIdempotencyKey = "e", CorrelationId = "c" };
+        db.IntegrationJobs.Add(job);
+
+        Assert.Equal("stopped", Assert.Throws<SaveStopped>(() => db.SaveChanges()).Message);
+        Assert.Equal(["async"], seen.ToArray());
+        Assert.Equal("products", job.ResourceType);
+    }
+
+    private static string StepOf(string message) =>
+        message.Split(' ')[message.Split(' ').ToList().IndexOf("step") + 1];
+
+    private static AppDbContext RefusedContext(CapturedLogs logs) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql("Host=localhost;Database=never-opened")
+            .UseLoggerFactory(logs.Factory).AddInterceptors(new RefuseConnection()).Options);
+
+    private sealed class RefuseConnection : DbConnectionInterceptor
+    {
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(DbConnection connection, ConnectionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default) =>
+            throw new InvalidOperationException("connection refused by the test");
+
+        public override InterceptionResult ConnectionOpening(DbConnection connection, ConnectionEventData eventData, InterceptionResult result) =>
+            throw new InvalidOperationException("connection refused by the test");
+    }
+
+    private sealed class SaveStopped() : Exception("stopped");
+
+    private sealed class StopAtSave(ConcurrentQueue<string> seen) : SaveChangesInterceptor
+    {
+        public override InterceptionResult<int> SavingChanges(DbContextEventData eventData, InterceptionResult<int> result)
+        {
+            seen.Enqueue("sync");
+            throw new SaveStopped();
+        }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            seen.Enqueue("async");
+            throw new SaveStopped();
+        }
+    }
+
+    // The warnings InvoiceProblemNotices writes (EF's own log lines are left out).
+    internal sealed class CapturedLogs
+    {
+        private readonly ConcurrentQueue<(string Message, Exception? Exception)> warnings = new();
+
+        public CapturedLogs() => Factory = LoggerFactory.Create(builder => builder.SetMinimumLevel(LogLevel.Trace).AddProvider(new Provider(warnings)));
+
+        public ILoggerFactory Factory { get; }
+
+        public List<(string Message, Exception? Exception)> Warnings => [.. warnings];
+
+        private sealed class Provider(ConcurrentQueue<(string, Exception?)> warnings) : ILoggerProvider
+        {
+            public ILogger CreateLogger(string categoryName) => new Logger(categoryName == typeof(InvoiceProblemNotices).FullName ? warnings : null);
+            public void Dispose() { }
+        }
+
+        private sealed class Logger(ConcurrentQueue<(string, Exception?)>? warnings) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => warnings is not null;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                if (warnings is not null && logLevel == LogLevel.Warning) warnings.Enqueue((formatter(state, exception), exception));
+            }
+        }
+    }
+}
