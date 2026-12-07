@@ -8,7 +8,7 @@
     "rootBumps": 0
   },
   "src/features/catalog/products-sade.css": {
-    "important": 43,
+    "important": 50,
     "rootBumps": 16
   },
   "src/features/catalog/publish-platform-issues.css": {
@@ -110,8 +110,8 @@
   },
   "src/styles/audit-products.css": {
     "important": 2,
-    "rootBumps": 124,
-    "lines": 155
+    "rootBumps": 137,
+    "lines": 161
   },
   "src/styles/components/rr-components.css": {
     "important": 74,
@@ -129,8 +129,8 @@
   },
   "src/styles/design-step2.css": {
     "important": 4,
-    "rootBumps": 148,
-    "lines": 120
+    "rootBumps": 152,
+    "lines": 121
   },
   "src/styles/design-step3-navigation.css": {
     "important": 53,
@@ -176,7 +176,7 @@
     "rootBumps": 36
   },
   "src/styles/tablet-catalog.css": {
-    "important": 10,
+    "important": 17,
     "rootBumps": 0
   },
   "src/styles/tablet-ops.css": {

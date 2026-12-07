@@ -15,19 +15,14 @@
   /* The list is the phone's product card, two to a row (the stacked label/value card was 392px tall per product). */
   html body .app-shell.stitch-shell main .rr.rr-products > .rr-panel { padding-inline: 0; background: none; border: 0; box-shadow: none; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-panel-h { padding: 0 0 10px; }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-tblwrap { overflow: visible; border: 0; container: rr-plist / inline-size; }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-tblwrap { overflow: visible; border: 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl { display: block; width: 100%; min-width: 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > thead { display: none; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-pager { padding: 12px 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr {
-    position: relative; display: grid; grid-template-columns: auto auto minmax(0, 1fr); grid-template-areas: "p p p" "pr st v" "pl pl s" "a a a";
-    gap: 8px 0; margin: 0; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 14px;
-  }
-  /* two cards to a row: a card under 300 px (the container is under 612 px) puts the status chip on its own line */
-  @container rr-plist (max-width: 611px) {
-    html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr { grid-template-areas: "p p p" "pr st v" "pl pl pl" "s s s" "a a a"; }
-    html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td[data-l="Durum"] { justify-self: start; }
+    position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "p p p" "pr st v" "pl pl s" "a a a";
+    gap: 10px 0; margin: 0; padding: 12px; background: var(--rr-surface); border: 1px solid var(--rr-line); border-radius: 14px;
   }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr:has(> td[colspan]) { display: block; grid-column: 1 / -1; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr.rr-sel { border-color: color-mix(in srgb, var(--rr-primary) 70%, transparent); background: color-mix(in srgb, var(--rr-primary-soft) 45%, var(--rr-surface)); }
@@ -40,11 +35,14 @@
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td[data-l="Platform Durumu"] { grid-area: pl; align-self: center; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td[data-l="Durum"] { grid-area: s; align-self: center; justify-self: end; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td[data-l="İşlemler"] { grid-area: a; }
-  /* price, stock and variants are one line of text: "₺799,00 · 17 adet · 11 seçenek" (owner, 6 Dec 2026) */
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td:is([data-l="Fiyat"], [data-l="Stok"], [data-l="Varyant"]) { display: flex; align-items: baseline; min-width: 0; white-space: nowrap; }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td:is([data-l="Fiyat"], [data-l="Stok"])::after { content: "·"; margin-inline: 6px; color: var(--rr-subtle); }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td:is([data-l="Fiyat"], [data-l="Varyant"]) small { display: none; }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl :is(.rr-qbtn, .rr-varcell) { display: flex; align-items: baseline; gap: 4px; justify-items: start; padding: 0; text-align: left; }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td:is([data-l="Fiyat"], [data-l="Stok"], [data-l="Varyant"]) {
+    display: grid; align-content: start; gap: 2px; padding: 8px 10px !important; background: var(--rr-bg) !important;
+    border-top: 1px solid var(--rr-line) !important; border-bottom: 1px solid var(--rr-line) !important;
+  }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td:is([data-l="Fiyat"], [data-l="Stok"], [data-l="Varyant"])::before { display: block !important; margin: 0; color: var(--rr-subtle); font-size: 11.5px; font-weight: 500; content: attr(data-l); }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td[data-l="Fiyat"] { border-left: 1px solid var(--rr-line) !important; border-radius: 12px 0 0 12px; }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl > tbody > tr > td[data-l="Varyant"] { border-right: 1px solid var(--rr-line) !important; border-radius: 0 12px 12px 0; }
+  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl :is(.rr-qbtn, .rr-varcell) { justify-items: start; padding: 0; text-align: left; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-qbtn.rr-qbtn { min-height: 0; margin: 0; padding: 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-qbtn.rr-qbtn:hover { background: none; border-color: transparent; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-pmarks { justify-content: flex-start; flex-wrap: nowrap; }
@@ -57,7 +55,6 @@
   /* the variant stock table opens inside its card at the card's width */
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl :is(td.rr-mid, .rr-vhover) { position: static; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover { display: block; }
-  html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl :is(.rr-qbtn.rr-qbtn, .rr-vhover) { padding: 9px 0; margin: -9px 0; }
   html body .app-shell.stitch-shell main .rr.rr-products .rr-ptbl.rr-ptbl .rr-vhover > .rr-vtip { top: auto; right: 12px; left: 12px; width: auto; max-width: none; max-height: min(75dvh, 520px); margin-top: 6px; transform: none; }
 
   /* Summary cards: five in one row from 900px (as on desktop), three over two below it. */
