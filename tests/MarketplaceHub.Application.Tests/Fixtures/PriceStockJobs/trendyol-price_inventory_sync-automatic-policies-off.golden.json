@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "EXTERNAL_WRITE_POLICY_DISABLED",
-        "ErrorSummary": "Fiyat dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.",
+        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#3>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

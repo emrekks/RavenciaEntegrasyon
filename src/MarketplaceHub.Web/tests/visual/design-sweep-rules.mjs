@@ -310,6 +310,10 @@ export function auditDesign(cfg) {
         if (!first || !/\p{L}/u.test(first)) return
         if (index > 0 && (minor.has(lower(word.replace(/[),.;:'"»”’\]]+$/, ''))) || /\d/.test(words[index - 1]))) return
         if (/^(e-|n11|iOS|iPhone|iPad|kg|px)/.test(word)) return
+        // Technical identifiers are written as they are (a model id such as "claude-sonnet-4-5", a code with a digit), and
+        // a unit in brackets is a unit, not a word ("Sticker Genişliği (mm)") (UX audit 6 Dec 2026, 06-ux §3.2).
+        if (/\d/.test(word) || /^[a-z0-9]+(?:[-_.][a-z0-9]+)+$/.test(word)) return
+        if (raw.startsWith('(') && /^(mm|cm|m|km|g|gr|kg|ml|lt|sn|dk|sa|px|desi|adet)\)?[),.;:]*$/.test(word)) return
         if (first !== upper(first) && first === lower(first)) bad.push(raw)
       })
       if (bad.length) add('D12', el, `"${short(text)}": küçük harfle başlayan ${bad.map(word => `"${word}"`).join(', ')}`, { value: bad.join(' '), expected: 'Title Case' })

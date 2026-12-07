@@ -64,6 +64,9 @@ public sealed class JobAttempt
     public int AttemptNumber { get; set; }
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+    // False for a waiting check too (a retry with a JobWaitingPolicy code: a batch still processing, an approval pending).
+    // Every job screen and count reads such an attempt through JobWaitingPolicy as a check, not a failure (PRF-010, audit of
+    // 6 Dec 2026): a raw count of Succeeded = false is not a failure count.
     public bool Succeeded { get; set; }
     public string? ErrorCode { get; set; }
     public string? ErrorSummary { get; set; }

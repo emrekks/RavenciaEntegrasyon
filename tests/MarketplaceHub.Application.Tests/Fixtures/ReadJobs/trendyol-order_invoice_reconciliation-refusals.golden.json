@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE",
-        "ErrorSummary": "Fatura durumu kontrolünde 3 siparişten 1 tanesi pazaryerinden okunamadı; okunanlar kaydedildi, okunamayanlar sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
+        "ErrorSummary": "<message:ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE#3>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -65,7 +65,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "İade kaydından oluşturulan kısmi sipariş Trendyol'dan tamamlanamadı; otomatik taramada tekrar denenecek. golden: NETWORK_TIMEOUT",
+          "Summary": "<message:NETWORK_TIMEOUT#2>",
           "TenantId": "tenant"
         },
         {
@@ -90,7 +90,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": "ORDER_INVOICE_RECONCILIATION",
-          "Summary": "1 siparişin pazaryeri fatura durumu okunamıyor; panel her kontrolde yeniden dener, okuma düzelince bu kayıt kendiliğinden kapanır. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
+          "Summary": "<message:ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE#4>",
           "TenantId": "tenant"
         },
         {
@@ -115,7 +115,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Paket fatura durumu Trendyol'dan doğrulanamadı; sonraki otomatik taramada tekrar denenecek. golden: REMOTE_5XX",
+          "Summary": "<message:REMOTE_5XX#3>",
           "TenantId": "tenant"
         }
       ]

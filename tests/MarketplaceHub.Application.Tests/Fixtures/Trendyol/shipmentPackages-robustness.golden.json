@@ -133,31 +133,31 @@
     {
       "Code": "ORDER_PACKAGE_LINE_VAT_RATE_INFERRED",
       "Identity": "3330900001:4765900002",
-      "Message": "Sipariş paketi 3330900001 satırında KDV oranı yoktu; paketin diğer satırlarındaki %20 kullanıldı. Oran Trendyol'dan gelmeden bu siparişe fatura kesilmez.",
+      "Message": "<message:ORDER_PACKAGE_LINE_VAT_RATE_INFERRED>",
       "RereadOrderId": null
     },
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "3330900002",
-      "Message": "Sipariş paketi 3330900002 (sipariş 10900000002) içeri alınmadı: siparişin kendi tarihi (orderDate) yok; değişiklik tarihi sipariş tarihi sayılmaz, sipariş yeniden okunacak.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#7>",
       "RereadOrderId": "10900000002"
     },
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "3330900003",
-      "Message": "Sipariş paketi 3330900003 (sipariş 10900000003) içeri alınmadı: siparişin kendi tarihi (orderDate) yok; değişiklik tarihi sipariş tarihi sayılmaz, sipariş yeniden okunacak.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#8>",
       "RereadOrderId": "10900000003"
     },
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "3330900004",
-      "Message": "Sipariş paketi 3330900004 (sipariş 10900000004) içeri alınmadı: para birimi (currencyCode) okunamadı (yok); sipariş yeniden okunacak.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#9>",
       "RereadOrderId": "10900000004"
     },
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "10900000005",
-      "Message": "Sipariş paketi içeri alınmadı: paket kimliği ve sipariş numarası zorunludur.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#10>",
       "RereadOrderId": "10900000005"
     }
   ],

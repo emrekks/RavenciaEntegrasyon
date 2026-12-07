@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "EXTERNAL_WRITES_DISABLED",
-        "ErrorSummary": "Dış yazma kapalı olduğu için fiyat-stok gönderimi çalıştırılmadı.",
+        "ErrorSummary": "<message:EXTERNAL_WRITES_DISABLED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "COMMON_LABEL_PAYLOAD_INVALID",
-        "ErrorSummary": "Ortak etiket işi payload sözleşmesini sağlamıyor.",
+        "ErrorSummary": "<message:COMMON_LABEL_PAYLOAD_INVALID>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

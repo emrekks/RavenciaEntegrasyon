@@ -142,7 +142,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Paket aksiyonu kabul edildi ancak anlık order read-back tamamlanamadı; planlı sync kesinleştirecek.",
+          "Summary": "<message:SHIPMENT_ACTION_READBACK_PENDING>",
           "TenantId": "tenant"
         }
       ]

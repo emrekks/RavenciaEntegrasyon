@@ -101,6 +101,16 @@ internal sealed partial class PriceStockService(
         shadowJobId = Guid.Empty;
     }
 
+    // Every build of this service reads the job's clock (COD-007: PTT AVM's partial-send window), so the build at queueing and
+    // the rebuild at SUBMIT judge the same moment the same way.
+    private PriceInventoryComposer Composer(OfferWriteObservations? observations) => new(db, observations, timeProvider);
+
+    // COD-004: the request a SUBMIT sends is rebuilt from the job's payload in one place, with every option the payload
+    // carries, so the four SUBMIT paths (the check, the guard's re-check, PTT AVM's whole fallback and its partial build)
+    // cannot drift apart. resend: the variants to resend as the payload or the guard left them.
+    private Task<ServiceResult<PriceInventoryDraft>> RebuildAsync(PriceInventoryComposer composer, Guid tenantId, Guid connectionId, PriceInventoryJobPayload payload, IReadOnlyCollection<Guid>? resend, CancellationToken cancellationToken) =>
+        composer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+
     internal async Task<JobExecutionResult> SyncPriceInventory(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, CancellationToken cancellationToken)
     {
         JobExecutionResult result;
@@ -153,10 +163,10 @@ internal sealed partial class PriceStockService(
             // order placed before it is taken off the panel stock before the absolute number goes out.
             var resend = payload.ResendVariantIds is { Count: > 0 } resendIds ? resendIds : null;
             if (resend is not null && await OrderFreshnessWaitAsync(tenantId, connectionId, job.Id, cancellationToken) is { } orderWait) return orderWait;
-            var jobComposer = new PriceInventoryComposer(db, ShadowRebuild);
+            var jobComposer = Composer(ShadowRebuild);
             var current = hepsiburadaStageManual
                 ? await jobComposer.BuildHepsiburadaStageAsync(tenantId, connectionId, cancellationToken, payload.VariantId)
-                : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+                : await RebuildAsync(jobComposer, tenantId, connectionId, payload, resend, cancellationToken);
             // A scheduled full reconciliation batch checks its prices again at the moment it is sent: a price edited since the
             // round that would be a first-ever price or beyond the bound is held (PTT AVM: its product stays out).
             if (payload.GuardPrices && resend is not null && current.Succeeded && current.Value!.Lines.Count > 0)
@@ -177,10 +187,10 @@ internal sealed partial class PriceStockService(
                     payload = payload with { ResendVariantIds = resend, GuardHeldVariantIds = [.. (payload.GuardHeldVariantIds ?? []).Union(guardHeld)] };
                     job.PayloadJson = JsonSerializer.Serialize(payload); job.PayloadHash = Hash(job.PayloadJson);
                     await db.SaveChangesAsync(cancellationToken);
-                    jobComposer = new PriceInventoryComposer(db, ShadowRebuild);
+                    jobComposer = Composer(ShadowRebuild);
                     current = resend.Count == 0
                         ? ServiceResult<PriceInventoryDraft>.Fail("NO_EXTERNAL_CHANGES", "Fiyatı onay bekleyen ürünler gönderilmedi.", 422)
-                        : await jobComposer.BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+                        : await RebuildAsync(jobComposer, tenantId, connectionId, payload, resend, cancellationToken);
                 }
             }
             await RecordListingPendingAsync(tenantId, connectionId, jobComposer.ListingPendingSkus, payload.VariantId is null && payload.ProductId is null && resend is null, cancellationToken);
@@ -212,7 +222,7 @@ internal sealed partial class PriceStockService(
                     payload = payload with { PttAvmPartialAllowed = [], PttAvmChecks = null };
                     // A lease an earlier attempt of this job took is given back: nothing of this request is checked now.
                     await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
-                    var whole = await new PriceInventoryComposer(db, ShadowRebuild).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+                    var whole = await RebuildAsync(Composer(ShadowRebuild), tenantId, connectionId, payload, resend, cancellationToken);
                     if (!whole.Succeeded) return whole.Error!.Code == "NO_EXTERNAL_CHANGES" ? JobExecutionResult.Success() : JobExecutionResult.Blocked(whole.Error.Code, whole.Error.Message);
                     draft = whole.Value!;
                 }
@@ -232,7 +242,7 @@ internal sealed partial class PriceStockService(
                 if (partialOnly is not null)
                 {
                     payload = payload with { PttAvmPartialAllowed = partialOnly };
-                    var rebuilt = await new PriceInventoryComposer(db, ShadowRebuild).BuildAsync(tenantId, connectionId, cancellationToken, payload.VariantId, payload.ProductId, payload.Automatic, payload.HoldPrice, payload.HoldStock, resend, payload.ResendRideAlong, payload.ResendPrice, payload.PriceHeldVariantIds, payload.PttAvmPartialAllowed, payload.HoldFirstPrices, payload.ResendFulfilledPrice);
+                    var rebuilt = await RebuildAsync(Composer(ShadowRebuild), tenantId, connectionId, payload, resend, cancellationToken);
                     if (!rebuilt.Succeeded)
                     {
                         await ReleasePttAvmCheckLeaseAsync(tenantId, connectionId, job.Id, cancellationToken);
@@ -376,6 +386,8 @@ internal sealed partial class PriceStockService(
         if (string.Equals(platformCode, "PAZARAMA", StringComparison.OrdinalIgnoreCase))
             return await RecordPazaramaPriceInventory(tenantId, connectionId, job.Id, payload, offers, lineByBarcode, sendLog, StockCurrent, PriceCurrent, cancellationToken);
         var success = 0; var failed = 0; var superseded = 0; var uncertain = 0; var notSent = 0;
+        var movedMarks = new List<MovedMark>();
+        var confirmedOffers = new HashSet<Guid>();
         var unknownCodes = new Dictionary<Guid, string>();
         var confirmedCodes = new List<Guid>();
         var succeededVariants = new HashSet<Guid>();
@@ -456,6 +468,11 @@ internal sealed partial class PriceStockService(
                 continue;
             }
             // Trendyol refuses a line it took with the same values within 15 minutes; values it last confirmed are held.
+            // Known limit (review of 7 Dec 2026, not changed): a line refused this way whose values are NOT the confirmed ones
+            // (A→B→A within 15 minutes, a little likelier since the IND-001 follow-up sends A again at once) is recorded as
+            // refused: the job ends PRICE_INVENTORY_REJECTED with a problem record and those same values are not sent again by
+            // themselves (RefusedValueCodes), only with a new value, the hourly check or the owner's send. A refusal of the
+            // whole request (the usual answer, TrendyolErrorMapper.RepeatRequest) instead waits out the window and goes again.
             var repeatOfConfirmed = found.Found && !found.Remote!.Succeeded && isTrendyol
                 && (TrendyolStockRules.IsRepeatRequestRefusal(found.Remote.ErrorCode) || TrendyolStockRules.IsRepeatRequestRefusal(found.Remote.Status))
                 && PriceInventorySendPolicy.MatchesLastSent(offer, line);
@@ -474,10 +491,13 @@ internal sealed partial class PriceStockService(
                 // A part held back by the user's pick was not sent: its mark stays, so a later send still carries it.
                 if (priceCurrent && !line.PriceHeld) offer.LastPriceHash = line.PriceHash;
                 if (stockCurrent && !line.StockHeld) offer.LastStockProjectionVersion = line.ProjectionVersion;
-                // Trendyol settles a value equal to the confirmed one without a request, so a stale line taken here may leave
-                // a newer mark naming a value Trendyol does not hold (FS-1); its mark is set back.
-                if (isTrendyol) PriceInventorySendPolicy.RecordSentSuperseded(offer, line, stockCurrent, priceCurrent, payload.SubmittedAt ?? timeProvider.GetUtcNow());
-                else PriceInventorySendPolicy.RecordSent(offer, line, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+                // A stale line taken here may leave a newer mark naming a value the marketplace does not hold: Trendyol settles
+                // a value equal to the confirmed one without a request (FS-1), and on every marketplace a newer send may have
+                // been confirmed before this older answer came (COD-003). Its mark is set back, and the follow-up send is
+                // queued below when nothing else will send the current value (IND-001).
+                var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, line, stockCurrent, priceCurrent, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+                if (moved.Any) movedMarks.Add(new(line.OfferId, line.VariantId, moved));
+                confirmedOffers.Add(line.OfferId);
                 offer.Version++; success++;
                 succeededVariants.Add(line.VariantId);
                 // Trendyol took a price for the row: a refused price it held back before (TrendyolPriceRefusal) is no
@@ -513,7 +533,9 @@ internal sealed partial class PriceStockService(
                 failed++; await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:{SafeCode(found.Remote!.ErrorCode)}", SafeCode(found.Remote.ErrorCode) ?? "PRICE_INVENTORY_LINE_REJECTED", $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
+        await QueueSupersededFollowUpsAsync(tenantId, connectionId, job.Id, platformCode, movedMarks, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
         {
             await RecordPushedVariantLinkHealth(tenantId, connectionId, unknownCodes, confirmedCodes, payload.SubmittedAt, cancellationToken);
@@ -582,6 +604,8 @@ internal sealed partial class PriceStockService(
         // carries one part per piece, so each barcode is judged by the part that carried it.
         var outcomeOf = MarketplaceHub.Infrastructure.Adapters.Pazarama.PazaramaBatchMapper.LineOutcomes(payload.ExternalOperationId!, payload.PayloadJson);
         var success = 0; var failed = 0; var superseded = 0; var uncertain = 0;
+        var movedMarks = new List<MovedMark>();
+        var confirmedOffers = new HashSet<Guid>();
         var unknownCodes = new Dictionary<Guid, string>();
         var confirmedCodes = new List<Guid>();
         foreach (var line in payload.Lines)
@@ -609,7 +633,13 @@ internal sealed partial class PriceStockService(
             if (stockOk && stockStill) offer.LastStockProjectionVersion = line.ProjectionVersion;
             if (priceOk || stockOk) offer.Version++;
             var taken = line with { PriceOmitted = line.PriceOmitted || !priceOk, QuantityOmitted = line.QuantityOmitted || !stockOk };
-            if (!taken.PriceOmitted || !taken.QuantityOmitted) PriceInventorySendPolicy.RecordSent(offer, taken, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+            // COD-003: an older answer that came after a newer one sets the moved mark back, as on the other marketplaces.
+            if (!taken.PriceOmitted || !taken.QuantityOmitted)
+            {
+                var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, taken, stockStill, priceStill, payload.SubmittedAt ?? timeProvider.GetUtcNow());
+                if (moved.Any) movedMarks.Add(new(line.OfferId, line.VariantId, moved));
+                confirmedOffers.Add(line.OfferId);
+            }
             // Only Pazarama's own answer for the barcode speaks for the code, as on the other marketplaces. Its error code
             // only names the request that refused (PAZARAMA_PRICE_REJECTED, …), so Pazarama's message alone is judged.
             if (priceOk && stockOk && remote is { Succeeded: true }) confirmedCodes.Add(line.VariantId);
@@ -636,7 +666,9 @@ internal sealed partial class PriceStockService(
             await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:{issueCode}", issueCode, refusal, cancellationToken);
             sendLog.Settle(line, PriceStockSendResults.Rejected, issueCode, refusal);
         }
+        await QueueSupersededFollowUpsAsync(tenantId, connectionId, jobId, "PAZARAMA", movedMarks, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
         if (unknownCodes.Count > 0 || confirmedCodes.Count > 0)
         {
             await RecordPushedVariantLinkHealth(tenantId, connectionId, unknownCodes, confirmedCodes, payload.SubmittedAt, cancellationToken);
@@ -699,13 +731,14 @@ internal sealed partial class PriceStockService(
 
     internal async Task<JobExecutionResult> DispatchStockProjection(Guid tenantId, Guid connectionId, string payloadJson, string correlationId, Guid? jobId, CancellationToken cancellationToken)
     {
-        Guid variantId; string trigger;
+        Guid variantId; string trigger; string? sourceEventId;
         try
         {
             using var payload = JsonDocument.Parse(payloadJson);
             variantId = payload.RootElement.GetProperty("variantId").GetGuid();
             // The change that queued the dispatch names why the send goes (the send log's trigger).
-            trigger = PriceStockSendTriggers.FromSourceEvent(payload.RootElement.TryGetProperty("sourceEventId", out var source) && source.ValueKind == JsonValueKind.String ? source.GetString() : null);
+            sourceEventId = payload.RootElement.TryGetProperty("sourceEventId", out var source) && source.ValueKind == JsonValueKind.String ? source.GetString() : null;
+            trigger = PriceStockSendTriggers.FromSourceEvent(sourceEventId);
         }
         catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return JobExecutionResult.Blocked("STOCK_PROJECTION_PAYLOAD_INVALID", "Stok projection işi geçersiz payload içeriyor."); }
         var (blocked, decision) = await StockProjectionGateAsync(tenantId, connectionId, cancellationToken);
@@ -713,8 +746,52 @@ internal sealed partial class PriceStockService(
         if (decision == StockProjectionDispatchDecision.Skip) return JobExecutionResult.SuccessWithNote("AUTOMATIC_WRITES_OFF", "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.");
         if (!await db.ChannelOffers.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.VariantId == variantId && x.Status == "ACTIVE", cancellationToken)) return JobExecutionResult.Success();
         if (decision == StockProjectionDispatchDecision.Dispatch && await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
-        try { return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken); }
+        var followUp = await FollowUpOfAsync(sourceEventId, jobId, cancellationToken);
+        try { return await DispatchStockProjectionVariant(tenantId, connectionId, variantId, decision, correlationId, trigger, cancellationToken, followUp); }
         finally { await RecordShadowAsync(tenantId, connectionId, cancellationToken); }
+    }
+
+    // The jobs of the follow-up's values (their own key, and the other follow-ups of the same values), with when each request
+    // went and whether it carries every field the follow-up carries (PriceInventoryOutboxPolicy.DecideFollowUp).
+    private async Task<PriceInventoryOutboxPolicy.FollowUpSendDecision> FollowUpDecisionAsync(Guid tenantId, string dedup, IReadOnlyList<PriceInventoryPushLine> lines, FollowUp followUp, CancellationToken cancellationToken)
+    {
+        var prefix = dedup + PriceInventoryOutboxPolicy.SupersededMarker;
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && (x.JobDedupKey == dedup || x.JobDedupKey.StartsWith(prefix)))
+            .Select(x => new { x.Id, x.Status, x.LastErrorCode, x.CompletedAt, x.PayloadJson, x.JobDedupKey })
+            .ToListAsync(cancellationToken);
+        if (jobs.Count == 0) return PriceInventoryOutboxPolicy.FollowUpSendDecision.Send;
+        var ids = jobs.Select(x => x.Id).ToArray();
+        var submitted = await db.PriceStockSendLogs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && ids.Contains(x.JobId))
+            .GroupBy(x => x.JobId).Select(group => new { JobId = group.Key, At = group.Min(x => x.CreatedAt) })
+            .ToDictionaryAsync(x => x.JobId, x => x.At, cancellationToken);
+        var holders = jobs.Select(x => new PriceInventoryOutboxPolicy.FollowUpHolder(x.Status, x.LastErrorCode, x.CompletedAt,
+            submitted.TryGetValue(x.Id, out var at) ? at : null, CarriesEveryField(x.PayloadJson, lines), x.JobDedupKey.StartsWith(prefix, StringComparison.Ordinal)));
+        return PriceInventoryOutboxPolicy.DecideFollowUp(holders, followUp.StaleAnswerAt, timeProvider.GetUtcNow());
+    }
+
+    // Whether a job's lines carry every field the given lines carry, for the same offer and barcode (a price-only job of the
+    // same values does not carry the stock).
+    private static bool CarriesEveryField(string payloadJson, IReadOnlyList<PriceInventoryPushLine> lines)
+    {
+        IReadOnlyList<PriceInventoryPushLine> held;
+        try { held = JsonSerializer.Deserialize<PriceInventoryJobPayload>(payloadJson, JsonOptions)?.Lines ?? []; }
+        catch (JsonException) { return false; }
+        return lines.All(line => held.Any(other => other.OfferId == line.OfferId && string.Equals(other.Barcode, line.Barcode, StringComparison.Ordinal)
+            && (line.QuantityOmitted || !other.QuantityOmitted) && (line.PriceOmitted || !other.PriceOmitted)));
+    }
+
+    // IND-001: a dispatch a poll queued for its stale answer (source "superseded:{polled job}"): the polled job and the
+    // moment of that answer (the dispatch was queued in the poll's own save, so its creation time is that moment).
+    private sealed record FollowUp(Guid PolledJobId, DateTimeOffset StaleAnswerAt);
+
+    private async Task<FollowUp?> FollowUpOfAsync(string? sourceEventId, Guid? jobId, CancellationToken cancellationToken)
+    {
+        if (jobId is not { } id || sourceEventId is null || !sourceEventId.StartsWith(StockProjectionOutboxPolicy.SupersededSourcePrefix, StringComparison.Ordinal)
+            || !Guid.TryParseExact(sourceEventId[StockProjectionOutboxPolicy.SupersededSourcePrefix.Length..], "N", out var polledJobId)) return null;
+        var queuedAt = await db.IntegrationJobs.AsNoTracking().Where(x => x.Id == id).Select(x => (DateTimeOffset?)x.CreatedAt).SingleOrDefaultAsync(cancellationToken);
+        return queuedAt is { } at ? new(polledJobId, at) : null;
     }
 
     // Owner decision C: an automatic send waits (bounded) for an order read of the connection that started after the
@@ -762,7 +839,7 @@ internal sealed partial class PriceStockService(
             await StrictWritePolicyEnabledAsync(tenantId, connectionId, MarketplaceExternalWritePolicies.Price, cancellationToken)));
     }
 
-    private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken)
+    private async Task<JobExecutionResult> DispatchStockProjectionVariant(Guid tenantId, Guid connectionId, Guid variantId, StockProjectionDispatchDecision decision, string correlationId, string trigger, CancellationToken cancellationToken, FollowUp? followUp = null)
     {
         if (decision == StockProjectionDispatchDecision.HoldForPricePolicy)
         {
@@ -772,7 +849,7 @@ internal sealed partial class PriceStockService(
             await db.SaveChangesAsync(cancellationToken);
             return JobExecutionResult.Success();
         }
-        var composer = new PriceInventoryComposer(db, ShadowObservations);
+        var composer = Composer(ShadowObservations);
         var build = await composer.BuildAsync(tenantId, connectionId, cancellationToken, variantId, automatic: true);
         if (!build.Succeeded)
         {
@@ -795,25 +872,41 @@ internal sealed partial class PriceStockService(
             // Already sent or not live on this connection: nothing to send now.
             return JobExecutionResult.Success();
         }
-        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, variantId, correlationId, trigger, cancellationToken);
+        return await QueueAutomaticPushAsync(tenantId, connectionId, build.Value!, variantId, correlationId, trigger, cancellationToken, followUp: followUp);
     }
 
     // One automatic PRICE_INVENTORY_SYNC job for a built draft (one variant's change or a reconcile batch). Offers the
     // build left out are reported; the offers it carries are fine again, so their offer issues close.
     // resendVariantIds: a PTT AVM family sent whole again after a send of its changed variants alone was not proven
     // (PttAvmPartialVariantPolicy); the job is rebuilt as a resend of those variants with the product's other cards.
-    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false)
+    // followUp: the send of a poll's follow-up dispatch (IND-001). Every job of the same values decides first
+    // (PriceInventoryOutboxPolicy.DecideFollowUp): one carrying every field that went after the stale answer or has not gone
+    // yet absorbs it; one that ended refused (or failed within the hour) withholds it; otherwise it goes under its own key.
+    private async Task<JobExecutionResult> QueueAutomaticPushAsync(Guid tenantId, Guid connectionId, PriceInventoryDraft draft, Guid? variantId, string correlationId, string trigger, CancellationToken cancellationToken, IReadOnlyList<Guid>? resendVariantIds = null, IReadOnlyList<string>? pttAvmPartialAllowed = null, bool holdFirstPrices = false, FollowUp? followUp = null)
     {
         foreach (var invalid in draft.InvalidOffers)
             await RecordOfferIssue(tenantId, connectionId, invalid.VariantId, invalid.Code, invalid.Message, cancellationToken);
         await ResolveOfferIssuesAsync(tenantId, connectionId, draft.Lines.Select(line => line.VariantId).Distinct().ToArray(), cancellationToken);
         var dedup = PriceInventoryOutboxPolicy.DedupKey(connectionId, draft.Lines);
+        if (followUp is not null)
+        {
+            if (await FollowUpDecisionAsync(tenantId, dedup, draft.Lines, followUp, cancellationToken) != PriceInventoryOutboxPolicy.FollowUpSendDecision.Send)
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                return JobExecutionResult.Success();
+            }
+            dedup = PriceInventoryOutboxPolicy.SupersededSendDedupKey(dedup, followUp.PolledJobId);
+        }
         var now = timeProvider.GetUtcNow();
         // A failed job of the same values gives up its key in the same save as the new job (Q-1/K-1).
         var existing = await db.IntegrationJobs.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey == dedup, cancellationToken);
         if (existing is not null)
         {
-            if (!PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
+            // A failed job that left out a field this send carries (a refused price-only job beside a stock-only send of the same
+            // values: the key does not name the omitted fields) said nothing of that field: it gives up its key (review of 7 Dec
+            // 2026; before, the stock waited for a new value). A job still queued or done keeps the key as before.
+            var failedWithoutAField = !PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status) && !CarriesEveryField(existing.PayloadJson, draft.Lines);
+            if (!failedWithoutAField && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
             {
                 await db.SaveChangesAsync(cancellationToken);
                 return JobExecutionResult.Success();
@@ -873,7 +966,7 @@ internal sealed partial class PriceStockService(
             return JobExecutionResult.SuccessWithNote("PRICE_INVENTORY_PUSH_IN_FLIGHT", "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.");
         if (await OrderFreshnessWaitAsync(tenantId, connectionId, jobId, cancellationToken) is { } wait) return wait;
 
-        var composer = new PriceInventoryComposer(db, ShadowObservations);
+        var composer = Composer(ShadowObservations);
         // "Bekleyen Stok ve Fiyat Gönderimi" never sends a first-ever price by itself (plan of 2 Dec 2026, §9.4): such a price is
         // held (its stock goes alone) and goes with the owner or the next panel event, never from this pass. PTT AVM holds none
         // (owner, 3 Dec 2026: it takes no stock without its price; stock safety first). The catch-up pass sends PTT AVM

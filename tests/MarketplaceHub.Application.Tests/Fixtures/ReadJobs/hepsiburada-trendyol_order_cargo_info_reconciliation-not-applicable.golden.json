@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "CARGO_INFO_NOT_APPLICABLE",
-        "ErrorSummary": "Kargo bilgisi kontrolü yalnız Trendyol mağazalarında yapılır; bu mağazada yapılacak bir şey yok.",
+        "ErrorSummary": "<message:CARGO_INFO_NOT_APPLICABLE>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "CARGO_INFO_NOT_APPLICABLE",
-        "ErrorSummary": "Kargo bilgisi kontrolü yalnız Trendyol mağazalarında yapılır; bu mağazada yapılacak bir şey yok.",
+        "ErrorSummary": "<message:CARGO_INFO_NOT_APPLICABLE>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "COMMON_LABEL_READ_PENDING",
-        "ErrorSummary": "Hepsiburada paket etiketi salt okunur API’den alınıyor.",
+        "ErrorSummary": "<message:COMMON_LABEL_READ_PENDING>",
         "RetryAfter": "00:00:01",
         "RemoteRequestId": null,
         "RefundAttempt": false,

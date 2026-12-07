@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_BATCH_PENDING",
-        "ErrorSummary": "N11 ürün güncelleme görevinin sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#2>",
         "RetryAfter": "00:02:00",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
-        "ErrorSummary": "N11 ürün güncellemesinin sonraki batch fazı hazırlanıyor.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#1>",
         "RetryAfter": "00:00:01",
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
-        "ErrorSummary": "Boş ürün güncelleme fazı atlandı.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#2>",
         "RetryAfter": "00:00:01",
         "RemoteRequestId": null,
         "RefundAttempt": false,

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "EFFECT_RECONCILE_PAYLOAD_INVALID",
-        "ErrorSummary": "Doğrulanacak işlem kaydı belirtilmemiş.",
+        "ErrorSummary": "<message:EFFECT_RECONCILE_PAYLOAD_INVALID>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
-        "ErrorSummary": "Boş ürün güncelleme fazı atlandı.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#2>",
         "RetryAfter": "00:00:01",
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_BATCH_PENDING",
-        "ErrorSummary": "Trendyol ürün güncelleme batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#3>",
         "RetryAfter": "00:02:00",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -40,7 +40,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
-        "ErrorSummary": "Trendyol ürün güncellemesinin sonraki batch fazı hazırlanıyor.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#3>",
         "RetryAfter": "00:00:01",
         "RemoteRequestId": null,
         "RefundAttempt": false,

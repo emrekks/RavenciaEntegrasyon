@@ -86,7 +86,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "İade aksiyonu daha önce kabul edildi ancak read-back tamamlanamadı; planlı return sync kesinleştirecek.",
+          "Summary": "<message:RETURN_ACTION_READBACK_PENDING>",
           "TenantId": "tenant"
         }
       ]

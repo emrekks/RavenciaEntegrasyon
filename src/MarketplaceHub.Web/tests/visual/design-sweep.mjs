@@ -20,6 +20,7 @@ import { routes } from './routes.mjs'
 import { auditConfig, auditLayout, ruleNames } from './layout-rules.mjs'
 import { auditDesign, designConfig, designRuleNames, designSeverity, PHONE_MAX_WIDTH } from './design-sweep-rules.mjs'
 import { collect, wins, workingTree } from './cascade.mjs'
+import { settle } from './settle.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
@@ -163,7 +164,6 @@ function describeMarks(marks) {
   const ellipsis = el => [el, ...el.querySelectorAll('*')].some(node => getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth + 1)
   return Object.fromEntries(marks.map(mark => { const el = document.querySelector(`[data-layout-mark~="${mark}"]`); return [mark, el ? { sig: sigOf(el), path: pathOf(el), ellipsis: ellipsis(el) } : null] }))
 }
-const settle = page => page.evaluate(async () => { await document.fonts.ready; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))) })
 
 const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))

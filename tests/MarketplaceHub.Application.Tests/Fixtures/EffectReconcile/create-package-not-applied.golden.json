@@ -45,7 +45,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazaryerine gönderilen işlem uygulanmamış görünüyor; panelden yeniden deneyebilirsiniz.",
+          "Summary": "<message:EXTERNAL_EFFECT_NOT_APPLIED>",
           "TenantId": "tenant"
         }
       ]

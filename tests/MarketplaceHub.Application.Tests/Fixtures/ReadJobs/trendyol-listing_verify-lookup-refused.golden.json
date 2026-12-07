@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "LISTING_VERIFY_COMPLETED",
-        "ErrorSummary": "Trendyol doğrulama taraması: 2 ürün okundu, bağlı 2 koddan 1 tanesi görüldü; 1 kod ilk kez görülmedi, 0 kod bulunamadı işaretlendi, 2 kod tekil sorguya alındı (1 tanesi bulunamadı kodun yeniden sorgusu).",
+        "ErrorSummary": "<message:LISTING_VERIFY_COMPLETED#2>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

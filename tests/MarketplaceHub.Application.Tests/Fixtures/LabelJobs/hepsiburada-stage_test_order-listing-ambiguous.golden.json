@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "HEPSIBURADA_STAGE_LISTING_AMBIGUOUS",
-        "ErrorSummary": "Test sipariş barkodu için tek bir Hepsiburada hbSku eşleşmesi bulunamadı.",
+        "ErrorSummary": "<message:HEPSIBURADA_STAGE_LISTING_AMBIGUOUS>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

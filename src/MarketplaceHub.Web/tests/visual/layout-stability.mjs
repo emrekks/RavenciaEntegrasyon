@@ -1,6 +1,8 @@
 // K15 durumlar arası sabitlik: Hızlı Stok / Hızlı Fiyat penceresi düzenleme → onay → kaydediliyor → kaydedildi / hata
 // durumlarından geçerken alt çubuk, iki düğme, ilk giriş kutusu, gövde ve pencere dikdörtgenleri ve kaydırma konumu
 // değişmez (≤ 0,5 px); düğme sırası da aynı kalır. Kayıt isteği tutulur ki "Kaydediliyor…" ölçülsün.
+import { settle } from './settle.mjs'
+
 export const stabilityTolerance = 0.5
 export const stabilityCases = [
   { name: 'stock', button: '.rr-qbtn[title="Stoğu hızlı düzenle"]' },
@@ -33,7 +35,7 @@ const measureParts = page => page.evaluate(selectors => {
 export async function runStability(page, { shots, tag, name, button, hold }) {
   const states = []
   const take = async label => {
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await settle(page)
     states.push({ label, ...(await measureParts(page)) })
     if (shots) await page.screenshot({ path: `${shots}/${tag}-${name}-${label}.png` })
   }
@@ -82,6 +84,30 @@ export function judgeStability(states, name) {
     if (state.body && Math.abs(state.body.scrollTop - base.body.scrollTop) > stabilityTolerance) findings.push(`${name} gövde kaydırma konumu: ${state.label} ${state.body.scrollTop} ≠ ${base.body.scrollTop}`)
   }
   return { findings, worst }
+}
+
+/**
+ * K17 (rendered twin of quick-edit-scroll.test.ts, QA-009): the quick edit window scrolls once, by its body. Nothing inside
+ * the body is a scroll box of its own, caps its height or keeps the wheel (a wheel over the colour list was swallowed at its
+ * end, so the second section could not be reached), and nothing sticks. Runs inside the page with the window open.
+ */
+export function singleScrollCheck() {
+  const body = document.querySelector('.rr-modal.rr-qe-modal > .rr-m-body')
+  if (!body) return ['pencere gövdesi bulunamadı']
+  const out = []
+  for (const el of body.querySelectorAll('*')) {
+    // The save notice is a fixed-height message box that scrolls its own long text by design: it keeps the window from
+    // jumping between states (K15). Only the editing area (the colour list and its rows) is held to one scroll.
+    if (el.closest('.rr-qe-notice')) continue
+    const s = getComputedStyle(el)
+    const name = `${el.tagName.toLowerCase()}${typeof el.className === 'string' && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : ''}`
+    // A row that scrolls sideways on purpose (the phone's pill heads) is not a second vertical scroll.
+    if (/(auto|scroll)/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1) out.push(`${name} kendi içinde dikey kayıyor (${el.scrollHeight} > ${el.clientHeight} px)`)
+    if (/(auto|scroll)/.test(s.overflowY) && s.maxHeight !== 'none') out.push(`${name} yüksekliği sınırlı bir kaydırma kutusu (max-height ${s.maxHeight})`)
+    if (s.overscrollBehaviorY !== 'auto' && /(auto|scroll)/.test(s.overflowY)) out.push(`${name} tekerleği tutuyor (overscroll-behavior ${s.overscrollBehaviorY})`)
+    if (s.position === 'sticky') out.push(`${name} yapışkan (position: sticky); yalnız pencere alt çubuğu sabit kalır`)
+  }
+  return [...new Set(out)]
 }
 
 /** Holds the next write request of the window until release() and answers it as ok (204) or as a refusal (500). */

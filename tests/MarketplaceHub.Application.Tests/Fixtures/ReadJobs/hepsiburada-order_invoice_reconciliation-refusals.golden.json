@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "ORDER_INVOICE_RECONCILIATION_FAILED",
-        "ErrorSummary": "Fatura durumu kontrolünde 3 siparişin hiçbiri pazaryerinden okunamadı; sonraki taramada yeniden denenecek. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
+        "ErrorSummary": "<message:ORDER_INVOICE_RECONCILIATION_FAILED#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -69,7 +69,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": "ORDER_INVOICE_RECONCILIATION",
-          "Summary": "3 siparişin pazaryeri fatura durumu okunamıyor; panel her kontrolde yeniden dener, okuma düzelince bu kayıt kendiliğinden kapanır. Ayrıntı siparişlerin kendi sorun kayıtlarında.",
+          "Summary": "<message:ORDER_INVOICE_RECONCILIATION_PARTIAL_FAILURE#1>",
           "TenantId": "tenant"
         },
         {
@@ -94,7 +94,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Siparişin pazaryeri fatura durumu yenilenemedi; sonraki otomatik taramada tekrar denenecek. golden: REMOTE_5XX",
+          "Summary": "<message:REMOTE_5XX#1>",
           "TenantId": "tenant"
         },
         {
@@ -119,7 +119,7 @@
           "ResolvedAt": "T+00:01:29",
           "Status": "Open",
           "Subject": null,
-          "Summary": "Hepsiburada faturasız sipariş listesi okunamadı (HTTP 503): golden: REMOTE_5XX Eksik alanlı siparişlerin durumu değiştirilmedi.",
+          "Summary": "<message:REMOTE_5XX#2>",
           "TenantId": "tenant"
         },
         {
@@ -144,7 +144,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Siparişin pazaryeri fatura durumu yenilenemedi; sonraki otomatik taramada tekrar denenecek. golden: REMOTE_ORDER_NOT_FOUND",
+          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#2>",
           "TenantId": "tenant"
         },
         {
@@ -169,7 +169,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Siparişin pazaryeri fatura durumu yenilenemedi; sonraki otomatik taramada tekrar denenecek. golden: REMOTE_ORDER_NOT_FOUND",
+          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#2>",
           "TenantId": "tenant"
         }
       ]

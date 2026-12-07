@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_BATCH_PENDING",
-        "ErrorSummary": "PttAVM ürün güncellemesinin sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_BATCH_PENDING#4>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,

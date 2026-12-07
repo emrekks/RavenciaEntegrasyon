@@ -180,9 +180,81 @@ public sealed class PriceInventoryDocComplianceTests
     {
         var offer = Offer(lastPriceHash: "PRICE-V3", lastProjection: 3);
 
-        PriceInventorySendPolicy.RecordSentSuperseded(offer, Line(), false, false, DateTimeOffset.UtcNow);
+        var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, Line(), false, false, DateTimeOffset.UtcNow);
 
         Assert.Equal(("PRICE-V3", (long?)3), (offer.LastPriceHash, offer.LastStockProjectionVersion));
+        Assert.False(moved.Any);
+        Assert.False(PriceInventorySendPolicy.NeedsCompensation(moved, otherSendInFlight: false));
+    }
+
+    // IND-001 / COD-003 (audit of 6 Dec 2026): RecordSentSuperseded says which marks it set back, and only those queue the
+    // follow-up dispatch, never while another send of the offer still waits for its answer.
+    [Fact]
+    public void AStaleAnswerThatSetsAMarkBack_AsksForOneFollowUp_UnlessAnotherSendIsOnItsWay()
+    {
+        var stock = PriceInventorySendPolicy.RecordSentSuperseded(Offer(lastPriceHash: PriceHash, lastProjection: 3), Line(quantity: 6, priceOmitted: true), false, true, DateTimeOffset.UtcNow);
+        Assert.Equal(new PriceInventorySendPolicy.SentFields(true, false), stock);
+        var price = PriceInventorySendPolicy.RecordSentSuperseded(Offer(lastPriceHash: "PRICE-V3", lastProjection: 2), Line(sale: 110m, quantityOmitted: true), true, false, DateTimeOffset.UtcNow);
+        Assert.Equal(new PriceInventorySendPolicy.SentFields(false, true), price);
+        Assert.True(PriceInventorySendPolicy.NeedsCompensation(stock, otherSendInFlight: false));
+        Assert.True(PriceInventorySendPolicy.NeedsCompensation(price, otherSendInFlight: false));
+        Assert.False(PriceInventorySendPolicy.NeedsCompensation(stock, otherSendInFlight: true));
+        // The follow-up is the system's own automatic send in the send log, and one per polled job and variant.
+        var job = Guid.NewGuid();
+        Assert.Equal(PriceStockSendTriggers.Automatic, PriceStockSendTriggers.FromSourceEvent(StockProjectionOutboxPolicy.SupersededSourceEvent(job)));
+        var connection = Guid.NewGuid();
+        var variant = Guid.NewGuid();
+        Assert.Equal($"stock-superseded:{connection:N}:{variant:N}:j{job:N}", StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job));
+        Assert.NotEqual(StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, Guid.NewGuid()));
+        Assert.NotEqual(StockProjectionOutboxPolicy.DedupKey(connection, variant, 3), StockProjectionOutboxPolicy.SupersededDedupKey(connection, variant, job));
+    }
+
+    // Decision B (review of 7 Dec 2026): after the writes were switched on again the baseline cleared what was confirmed. A
+    // stale answer arriving then sets no mark back and asks for no follow-up: the value changed while the writes were off
+    // must not go by itself.
+    [Fact]
+    public void AStaleAnswerAfterTheBaseline_SetsNothingBack()
+    {
+        var offer = Offer(lastPriceHash: PriceHash, lastProjection: 3);
+        PriceInventorySendPolicy.ClearSent(offer);
+        var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, Line(quantity: 6), false, false, DateTimeOffset.UtcNow);
+        Assert.False(moved.Any);
+        Assert.Equal((PriceHash, (long?)3, 6m), (offer.LastPriceHash, offer.LastStockProjectionVersion, offer.LastSentQuantity));
+    }
+
+    // IND-001 (reviews of 7 Dec 2026): what decides a follow-up's send among the jobs of its values.
+    [Fact]
+    public void AFollowUpSend_IsAbsorbedOnlyByASendThatWentAfterTheStaleAnswerOrHasNotGone_AndWithheldAfterARefusal()
+    {
+        var answer = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var now = answer.AddMinutes(2);
+        PriceInventoryOutboxPolicy.FollowUpSendDecision Decide(params PriceInventoryOutboxPolicy.FollowUpHolder[] holders) => PriceInventoryOutboxPolicy.DecideFollowUp(holders, answer, now);
+        static PriceInventoryOutboxPolicy.FollowUpHolder H(JobStatus status, string? code, DateTimeOffset? completed, DateTimeOffset? submitted, bool carries) => new(status, code, completed, submitted, carries);
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide());
+        // Submitted before the stale answer: its completion written later (a race) does not make it a later send.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Succeeded, null, answer.AddMinutes(1), answer.AddSeconds(-5), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Absorbed, Decide(H(JobStatus.Succeeded, null, answer.AddMinutes(1), answer.AddSeconds(5), true)));
+        // In flight after the answer, or queued and not gone yet: absorbed, unless it leaves out a field the follow-up carries.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Absorbed, Decide(H(JobStatus.RetryScheduled, "PRICE_INVENTORY_BATCH_PENDING", null, answer.AddSeconds(5), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Absorbed, Decide(H(JobStatus.Pending, null, null, null, true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Pending, null, null, null, false)));
+        // A success that sent no request (settled without one) proves nothing.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Succeeded, null, answer, null, true)));
+        // The marketplace refused these very values: withheld, as the automatic send withholds them; a stop before the request
+        // (a switch that was off) or a cancellation does not withhold.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Withheld, Decide(H(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", answer.AddDays(-2), answer.AddDays(-2), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Withheld, Decide(H(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", answer.AddMinutes(-10), answer.AddMinutes(-30), true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Blocked, "EXTERNAL_WRITE_POLICY_DISABLED", answer.AddMinutes(-1), null, true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Cancelled, null, answer.AddMinutes(-1), null, true)));
+        // Review round 3: a refused or failed job that left out a field the follow-up carries (price-only beside a stock
+        // follow-up) holds nothing back.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", answer.AddMinutes(-1), answer.AddMinutes(-2), false)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", answer.AddMinutes(-10), answer.AddMinutes(-30), false)));
+        // Another follow-up of the same values withholds only when the marketplace refused them.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(new PriceInventoryOutboxPolicy.FollowUpHolder(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", answer.AddMinutes(-10), answer.AddMinutes(-30), true, IsFollowUp: true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Withheld, Decide(new PriceInventoryOutboxPolicy.FollowUpHolder(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", answer.AddMinutes(-10), answer.AddMinutes(-30), true, IsFollowUp: true)));
+        var job = Guid.NewGuid();
+        Assert.Equal($"price-inventory:x:superseded:{job:N}", PriceInventoryOutboxPolicy.SupersededSendDedupKey("price-inventory:x", job));
     }
 
     // Scan of 2 Dec 2026 (unverified item 4): the price mark must not depend on the machine's culture, or a server running

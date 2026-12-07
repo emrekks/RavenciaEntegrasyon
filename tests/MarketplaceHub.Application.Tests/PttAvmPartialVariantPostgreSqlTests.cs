@@ -126,6 +126,25 @@ public sealed class PttAvmPartialVariantPostgreSqlTests(PostgreSqlTenantIsolatio
         AssertWhole(await BuildAsync(full, resend: [full.Small]), 120m);
     }
 
+    // COD-007 (audit of 6 Dec 2026): whether partial sends are paused is judged by the clock the build is given (the job's),
+    // not the machine's: the same pause sends the family whole before its end and partially after it.
+    [PostgreSqlFact]
+    public async Task APartialSendPause_IsJudgedByTheBuildsClock()
+    {
+        var pausedUntil = new DateTimeOffset(2030, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        var seeded = await SeedAsync("clock", (db, s) => db.SyncCursors.Add(new SyncCursor { Id = Guid.CreateVersion7(), TenantId = s.TenantId, ConnectionId = s.ConnectionId, ResourceType = PttAvmPartialVariantPolicy.StateResource, OpaqueCursor = new PttAvmPartialVariantState(PausedUntil: pausedUntil).ToJson(), Version = 1 }));
+        async Task<PriceInventoryDraft> BuildAtAsync(DateTimeOffset now)
+        {
+            await using var db = fixture.CreateContext();
+            var build = await new PriceInventoryComposer(db, timeProvider: new FrozenClock(now)).BuildAsync(seeded.TenantId, seeded.ConnectionId, CancellationToken.None, automatic: true);
+            Assert.True(build.Succeeded, build.Error?.Message);
+            return build.Value!;
+        }
+
+        AssertWhole(await BuildAtAsync(pausedUntil.AddMinutes(-1)), 120m);
+        Assert.Single((await BuildAtAsync(pausedUntil.AddMinutes(1))).PttAvmPartial!);
+    }
+
     [PostgreSqlFact]
     public async Task AConnectionFoundUnsafe_SendsEveryFamilyWhole()
     {

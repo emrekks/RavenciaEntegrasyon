@@ -521,6 +521,31 @@ public sealed class OfferWriteShadowPostgreSqlTests(PostgreSqlTenantIsolationFix
         Assert.Equal(5m, (await StateAsync(seed)).StockDesired);
     }
 
+    // COD-011: a fold still held up when the worker stops is cut after the shutdown bound and counted (F1's criteria read the
+    // count); one that finishes within the bound is not.
+    [PostgreSqlFact]
+    public async Task AtShutdownAFoldThatDoesNotFinishInTimeIsCountedAsCut()
+    {
+        var seed = await SeedAsync();
+        using var hold = new ManualResetEventSlim(false);
+        var background = new OfferWriteShadow(true, null, TimeSpan.FromSeconds(10), background: true)
+        {
+            ConnectionFactory = _ =>
+            {
+                hold.Wait(TimeSpan.FromSeconds(20));
+                return new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
+            }
+        };
+        await using (var db = fixture.CreateContext())
+            await background.RecordDesiredAsync(db, await ObserveAsync(seed, decision: false), CancellationToken.None);
+        Assert.Equal(1, await background.DrainAtShutdownAsync(TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(1L, background.CutAtShutdown);
+        hold.Set();
+        await background.DrainAsync();
+        Assert.Equal(0, await background.DrainAtShutdownAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal((1L, 0L), (background.CutAtShutdown, background.Failures));
+    }
+
     [PostgreSqlFact]
     public async Task SeedingGoesOnPastAFailingBatch()
     {

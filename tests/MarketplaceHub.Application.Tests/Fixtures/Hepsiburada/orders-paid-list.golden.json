@@ -167,7 +167,7 @@
       "refusal": {
         "Code": "ORDER_PACKAGE_INVALID",
         "Identity": "4000000004",
-        "Message": "Hepsiburada siparişi 4000000004 içeri alınmadı: sipariş tarihi (orderDate) yok; sipariş yeniden okunacak.",
+        "Message": "<message:ORDER_PACKAGE_INVALID#1>",
         "RereadOrderId": "4000000004"
       }
     },
@@ -176,7 +176,7 @@
       "refusal": {
         "Code": "ORDER_PACKAGE_INVALID",
         "Identity": "00000000-0000-4000-8000-0000000000c5",
-        "Message": "Hepsiburada ödemesi tamamlanmış sipariş satırı içeri alınmadı: sipariş numarası (orderNumber) yok.",
+        "Message": "<message:ORDER_PACKAGE_INVALID#2>",
         "RereadOrderId": null
       }
     }

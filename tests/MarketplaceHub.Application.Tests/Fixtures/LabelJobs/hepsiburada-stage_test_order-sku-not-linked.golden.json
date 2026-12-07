@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "HEPSIBURADA_STAGE_SKU_NOT_LINKED",
-        "ErrorSummary": "Test siparişi için seçilen hbSku artık bu Stage bağlantısında ACTIVE teklife bağlı değil.",
+        "ErrorSummary": "<message:HEPSIBURADA_STAGE_SKU_NOT_LINKED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

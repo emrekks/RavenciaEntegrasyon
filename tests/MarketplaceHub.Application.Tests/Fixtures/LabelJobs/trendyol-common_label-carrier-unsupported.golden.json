@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "COMMON_LABEL_CARRIER_UNSUPPORTED",
-        "ErrorSummary": "Ortak etiket yalnız Trendyol öder Aras Kargo veya TEX gönderilerinde kullanılabilir.",
+        "ErrorSummary": "<message:COMMON_LABEL_CARRIER_UNSUPPORTED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
