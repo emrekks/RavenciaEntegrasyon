@@ -49,15 +49,17 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
         if (days.Error is not null) return await FailAsync(request, days.Error, now, tally.Telemetry(1), cancellationToken);
 
         // The days read before, by the day their lines are due; a recent one is read again.
-        var read = await ReadDaysAsync(request, cancellationToken);
+        var statuses = await ReadDaysAsync(request, cancellationToken);
+        var read = statuses.Keys.ToHashSet(StringComparer.Ordinal);
         var recent = today.AddDays(-Setting("RereadDays", 7, 0, 30));
-        var plan = PlanDays(days.Days, read, recent, Setting("DaysPerRun", 10, 1, 60));
+        var plan = PlanDays(days.Days, read, recent, Setting("DaysPerRun", 10, 1, 60), statuses);
         var olderStored = 0;
         foreach (var day in plan.Recent.Concat(plan.Older))
         {
             var stored = await ReadDayAsync(request, context, day, days.Days.FirstOrDefault(x => x.SettlementDate == day)?.Status, now, tally, cancellationToken);
             if (stored.Error is not null) return await FailAsync(request, stored.Error, now, tally.Telemetry(1), cancellationToken);
-            if (day < recent && stored.Lines > 0) olderStored++;
+            // Only an unread older day carries the run on (a day read again for its remittance or status never does).
+            if (plan.Older.Contains(day) && stored.Lines > 0) olderStored++;
         }
         // Only unread older days carry a run on, and only while a slice stores one of them: a day that answers without
         // lines stays unread, and continuing on it would read the same days forever.
@@ -172,12 +174,14 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
         return (days, PageCap("hakediş günleri"));
     }
 
-    private async Task<HashSet<string>> ReadDaysAsync(JobRequest request, CancellationToken cancellationToken) =>
+    // The days read before (by the key after the last ':' of their lines' ids) with the status their lines were stored with.
+    private async Task<Dictionary<string, string?>> ReadDaysAsync(JobRequest request, CancellationToken cancellationToken) =>
         (await db.MarketplaceFinanceTransactions.AsNoTracking()
             .Where(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.Source == Source)
-            .Select(x => x.ExternalId)
+            .Select(x => new { x.ExternalId, x.TransactionType })
             .ToListAsync(cancellationToken))
-        .Select(id => id[(id.LastIndexOf(':') + 1)..]).ToHashSet(StringComparer.Ordinal);
+        .GroupBy(x => x.ExternalId[(x.ExternalId.LastIndexOf(':') + 1)..], StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => group.Select(x => x.TransactionType).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)), StringComparer.Ordinal);
 
     // Reads one settlement day's lines and stores them in one save. Lines: how many lines n11 gave for the day.
     private async Task<(int Lines, AdapterError? Error)> ReadDayAsync(JobRequest request, AdapterContext context, DateOnly day, string? status, DateTimeOffset now, Tally tally, CancellationToken cancellationToken)
@@ -283,11 +287,23 @@ public sealed class N11SettlementSyncJobHandler(AppDbContext db, IN11SettlementP
     // they were read once, perRun of them a slice, newest first. Before 6 Nov 2026 both shared one perRun list sorted
     // newest first, so ten or more recent and coming days filled every slice, the run continued on the same days
     // forever and no older day was ever read.
-    internal static SettlementDayPlan PlanDays(IEnumerable<RemoteSettlementDay> days, IReadOnlySet<string> read, DateOnly recent, int perRun)
+    // B14A-02 (7 Dec 2026): a day is also read on every run while its remittance day is recent or to come, and a day read
+    // before is read once more when n11 lists it with another status than its lines were stored with. n11 remitted the
+    // settlement day 26 Nov 2026 on 3 Dec (22 Oct on 30 Oct): measured from the settlement day alone it left the recent
+    // days before it was paid and stayed Wait_Remittance. A status n11 does not list (or none stored) decides nothing.
+    // `statuses`: the stored status of each day read before, by its key.
+    internal static SettlementDayPlan PlanDays(IEnumerable<RemoteSettlementDay> days, IReadOnlySet<string> read, DateOnly recent, int perRun,
+        IReadOnlyDictionary<string, string?>? statuses = null)
     {
-        var listed = days.Where(x => x.SettlementDate is not null).Select(x => x.SettlementDate!.Value).Distinct().OrderByDescending(x => x).ToList();
-        var older = listed.Where(day => day < recent && !read.Contains(Key(day))).ToList();
-        return new(listed.Where(day => day >= recent).ToList(), older.Take(perRun).ToList(), older.Count > perRun);
+        var listed = days.Where(x => x.SettlementDate is not null).GroupBy(x => x.SettlementDate!.Value)
+            .Select(group => (Day: group.Key, Remitted: group.Max(x => x.RemittanceDate), Status: group.Select(x => x.Status).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))))
+            .OrderByDescending(x => x.Day).ToList();
+        bool StatusChanged((DateOnly Day, DateOnly? Remitted, string? Status) day) =>
+            day.Status is { } listedStatus && statuses is not null && statuses.TryGetValue(Key(day.Day), out var stored) && !string.IsNullOrWhiteSpace(stored)
+            && !string.Equals(stored.Trim(), listedStatus.Trim(), StringComparison.OrdinalIgnoreCase);
+        bool Refresh((DateOnly Day, DateOnly? Remitted, string? Status) day) => day.Day >= recent || day.Remitted >= recent || StatusChanged(day);
+        var older = listed.Where(day => !Refresh(day) && !read.Contains(Key(day.Day))).Select(day => day.Day).ToList();
+        return new(listed.Where(Refresh).Select(day => day.Day).ToList(), older.Take(perRun).ToList(), older.Count > perRun);
     }
 
     // A day's lines by the id each is stored under. A sale and a return of the same order item on one day are two records

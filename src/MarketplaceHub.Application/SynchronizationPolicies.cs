@@ -200,10 +200,12 @@ public static class HepsiburadaReturnHistoryPolicy
         return sinceLast < floor ? sinceLast : floor;
     }
 
-    // The first pass of each clock hour is a full one (every status over the whole history), so a claim the
-    // incremental passes miss reaches the panel within the hour.
-    public static bool FullPassDue(DateTimeOffset? lastSuccessAt, DateTimeOffset now) =>
-        lastSuccessAt is not { } last || Hour(last) != Hour(now);
+    // The first pass that starts in each clock hour is a full one (every status over the whole history), so a claim the
+    // incremental passes miss reaches the panel within the hour. It is decided by when the last complete pass started
+    // (its anchor, kept as the RETURNS watermark), not when its job ended (B14B-A02, 7 Dec 2026): a pass from 10:59:50 to
+    // 11:00:04 made every pass of 11:xx incremental, so a claim the status filter missed waited until 12:0x.
+    public static bool FullPassDue(DateTimeOffset? lastPassStartedAt, DateTimeOffset now) =>
+        lastPassStartedAt is not { } last || Hour(last) != Hour(now);
 
     private static DateTimeOffset Hour(DateTimeOffset value)
     {

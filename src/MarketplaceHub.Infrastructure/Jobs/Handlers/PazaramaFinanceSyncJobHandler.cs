@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -81,11 +82,29 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             // Movements without a code, an amount, an allowance or a date are not stored; they are named in issues.
             skipped.AddRange(result.Value!.Skipped);
             received += result.Value.Skipped.Count;
-            foreach (var movement in result.Value.Transactions)
+            var keys = Keys(result.Value.Transactions);
+            var reserved = keys.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+            var own = stored.Where(x => x.OrderNumber == order.OrderNumber).ToList();
+            var matched = new HashSet<Guid>();
+            // Exact keys first, so a row is never taken from the movement it belongs to.
+            var rows = keys.Select(x => own.FirstOrDefault(row => row.ExternalId == x.Key)).ToArray();
+            foreach (var row in rows.OfType<MarketplaceFinanceTransaction>()) matched.Add(row.Id);
+            for (var index = 0; index < result.Value.Transactions.Count; index++)
             {
+                var movement = result.Value.Transactions[index];
+                var (key, single) = keys[index];
                 received++;
                 storedCodes.Add(movement.TransactionCode);
-                var row = stored.FirstOrDefault(x => x.ExternalId == movement.TransactionCode);
+                var row = rows[index];
+                // A row of this order stored under another key of the same code and kind (the code carried one movement
+                // of a kind and now carries more, or fewer, or a trxId appeared) is this movement's, renamed: never a
+                // stale double beside it. The closest by day and amount is taken.
+                if (row is null && Adoptable(own, matched, reserved, single, movement) is { } earlier)
+                {
+                    earlier.ExternalId = key;
+                    row = earlier;
+                }
+                if (row is not null) matched.Add(row.Id);
                 if (row is null)
                 {
                     row = new MarketplaceFinanceTransaction
@@ -95,7 +114,7 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
                         ConnectionId = request.ConnectionId,
                         PlatformCode = "PAZARAMA",
                         Source = Source,
-                        ExternalId = Short(movement.TransactionCode, 128)!,
+                        ExternalId = key,
                         RequestedType = RequestedType,
                         Category = MarketplaceFinanceCategories.Sale,
                         RawJson = "{}",
@@ -104,15 +123,25 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
                     db.MarketplaceFinanceTransactions.Add(row);
                     stored.Add(row);
                     inserted++;
-                    request.Reads?.Add("FINANCE", new JobReadRecord(movement.TransactionCode, order.OrderNumber, movement.Status, JobReadOutcomes.New));
+                    request.Reads?.Add("FINANCE", new JobReadRecord(key, order.OrderNumber, movement.Status, JobReadOutcomes.New));
                 }
                 else
                 {
                     updated++;
-                    request.Reads?.Add("FINANCE", new JobReadRecord(movement.TransactionCode, order.OrderNumber, movement.Status,
+                    request.Reads?.Add("FINANCE", new JobReadRecord(key, order.OrderNumber, movement.Status,
                         row.RawJson == JsonSerializer.Serialize(movement) ? JobReadOutcomes.Unchanged : JobReadOutcomes.Updated));
                 }
                 Fill(row, movement, order.OrderNumber, now);
+            }
+            // The rows of the order this complete answer no longer lists (nor names as incomplete) are marked: they leave the
+            // totals until Pazarama lists them again (NotListed). An answer without any movement says nothing of the order.
+            if (result.Value.Transactions.Count + result.Value.Skipped.Count == 0) continue;
+            var incomplete = result.Value.Skipped.Where(x => x.Key is not null).Select(x => CodeOf(x.Key)).ToHashSet(StringComparer.Ordinal);
+            foreach (var row in own.Where(x => !matched.Contains(x.Id) && !incomplete.Contains(CodeOf(x.ExternalId)) && x.TransactionSubType != NotListed))
+            {
+                row.TransactionSubType = NotListed;
+                row.UpdatedAt = now;
+                updated++;
             }
         }
         await FinanceRecordIssues.RecordAsync(db, request.TenantId, request.ConnectionId, "Pazarama", skipped, storedCodes, now, cancellationToken);
@@ -125,6 +154,8 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             issue.LastSeenAt = now;
             issue.ResolvedAt = now;
         }
+        await db.SaveChangesAsync(cancellationToken);
+        await RecordNotListedAsync(request.TenantId, request.ConnectionId, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         // A widened run is a slice while orders of the gap (older than the fixed window) are still unread and this slice
         // stored movements for some: the last success stays where it was, so the next slice keeps the wide range. An order
@@ -168,6 +199,99 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
     internal static bool OrderOnly(AdapterError error) =>
         error.Class is AdapterErrorClass.NotFound or AdapterErrorClass.Validation or AdapterErrorClass.ContractViolation or AdapterErrorClass.BusinessConflict;
 
+    // The id a movement is stored under. Pazarama sends a sale and its refund under one trxCode (live 23 Nov-7 Dec 2026:
+    // orders 674544454 and 739518832 listed "Satış" +725 and "İade" −725 with the same code; the refund, read last, was
+    // written over the sale and the sale's allowance was lost). A refund (a negative amount, filed RETURN by Fill) is
+    // kept under "{code}:RETURN", as n11's return lines are (N11SettlementSyncJobHandler.ExternalId); a sale keeps the
+    // bare code, so a row a refund overwrote turns back into its sale on the next read and the refund is added beside it.
+    internal static string Key(RemoteFinanceTransaction movement) =>
+        movement.Amount < 0 ? $"{Short(movement.TransactionCode, 120)}:RETURN" : Short(movement.TransactionCode, 128)!;
+
+    // The keys of one order's movements, in their order, each with the single key of its kind (Key). A code with one sale
+    // and at most one refund keeps those keys: every row stored so far (one movement of a kind per code) keeps its id.
+    // When Pazarama lists two or more movements of one kind under one code (two partial refunds, instalments), each gets
+    // "{single}:{part}": its trxId when it sent one of its own (not the code itself), else its Istanbul transaction day
+    // and instalment number ("20261106-0"); movements alike in all of these are numbered in a fixed order (date,
+    // instalment, amount, allowance, then the answer's order: only a movement identical in all of them moves), "#2"...
+    // The row stored under the single key while the code had one such movement is renamed into the group by the handler.
+    internal static List<(string Key, string Single)> Keys(IReadOnlyList<RemoteFinanceTransaction> movements)
+    {
+        var keys = new (string Key, string Single)[movements.Count];
+        foreach (var group in movements.Select((movement, index) => (Movement: movement, Index: index)).GroupBy(x => (x.Movement.TransactionCode, Refund: x.Movement.Amount < 0)))
+        {
+            var single = Key(group.First().Movement);
+            if (group.Count() == 1)
+            {
+                keys[group.First().Index] = (single, single);
+                continue;
+            }
+            var stem = group.Key.Refund ? $"{Short(group.Key.TransactionCode, 60)}:RETURN" : Short(group.Key.TransactionCode, 60)!;
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (movement, index) in group.OrderBy(x => x.Movement.TransactionDate).ThenBy(x => x.Movement.Installments).ThenBy(x => x.Movement.Amount)
+                         .ThenBy(x => x.Movement.Allowance).ThenBy(x => x.Index))
+            {
+                var part = !string.IsNullOrWhiteSpace(movement.MovementId) && !string.Equals(movement.MovementId.Trim(), group.Key.TransactionCode, StringComparison.Ordinal)
+                    ? Short(movement.MovementId.Trim(), 50)!
+                    : $"{movement.TransactionDate.ToOffset(TurkeyTime.Offset):yyyyMMdd}-{movement.Installments.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                var key = $"{stem}:{part}";
+                for (var number = 2; !used.Add(key); number++) key = $"{stem}:{part}#{number.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                keys[index] = (key, single);
+            }
+        }
+        return [.. keys];
+    }
+
+    // The code a stored id starts with (codes carry no ':'), cut as Keys cuts it.
+    internal static string CodeOf(string externalId) => Short(externalId.Split(':')[0], 60)!;
+
+    // Whether a stored id is a refund's: "{code}:RETURN…", or a bare code holding a refund (stored before 7 Dec 2026).
+    private static bool RefundRow(MarketplaceFinanceTransaction row) =>
+        row.ExternalId.Contains(":RETURN", StringComparison.Ordinal) || !row.ExternalId.Contains(':', StringComparison.Ordinal) && row.Category == MarketplaceFinanceCategories.Return;
+
+    // A row of the order, not taken by another movement of this answer nor stored under one of its keys, of the same code
+    // and kind as the movement: the one stored for it under another key. The closest first: same day and amount, same
+    // amount, same day, then the oldest. Null when there is none.
+    internal static MarketplaceFinanceTransaction? Adoptable(IEnumerable<MarketplaceFinanceTransaction> own, IReadOnlySet<Guid> matched, IReadOnlySet<string> reserved, string single, RemoteFinanceTransaction movement)
+    {
+        var code = CodeOf(single);
+        var refund = movement.Amount < 0;
+        var amount = Math.Abs(movement.Amount);
+        var day = movement.TransactionDate.ToUniversalTime();
+        return own.Where(row => !matched.Contains(row.Id) && !reserved.Contains(row.ExternalId) && CodeOf(row.ExternalId) == code && RefundRow(row) == refund)
+            .OrderByDescending(row => (row.Credit + row.Debt == amount ? 2 : 0) + (row.TransactionDate == day ? 1 : 0))
+            .ThenBy(row => row.FirstSeenAt).ThenBy(row => row.ExternalId, StringComparer.Ordinal)
+            .FirstOrDefault();
+    }
+
+    // A stored movement the latest complete answer for its order no longer lists (B14A-01 review, 7 Dec 2026): it may
+    // have been withdrawn or replaced, or Pazarama may list it again; that is not known. It is neither deleted nor counted:
+    // it leaves the Hakediş balance, its payout days and cargo debts (PayoutBuilder.Counts) and makes the order's real
+    // commission unknown in the reports (estimated instead), and PAZARAMA_FINANCE_MOVEMENT_NOT_LISTED names it. Listed
+    // again (by its key or adopted), Fill clears the mark and it counts as before.
+    internal const string NotListed = "NOT_LISTED";
+    internal const string NotListedCode = "PAZARAMA_FINANCE_MOVEMENT_NOT_LISTED";
+
+    internal static string NotListedKey(Guid connectionId) => $"pazarama-finance-not-listed:{connectionId:N}";
+
+    private async Task RecordNotListedAsync(Guid tenantId, Guid connectionId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var rows = await db.MarketplaceFinanceTransactions.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.Source == Source && x.TransactionSubType == NotListed)
+            .OrderBy(x => x.OrderNumber).ThenBy(x => x.ExternalId)
+            .Select(x => new { x.OrderNumber, x.ExternalId, x.TransactionType, x.SellerRevenue })
+            .ToListAsync(cancellationToken);
+        if (rows.Count == 0)
+        {
+            await ResolveIssueAsync(tenantId, NotListedKey(connectionId), now, cancellationToken);
+            return;
+        }
+        var lira = System.Globalization.CultureInfo.GetCultureInfo("tr-TR");
+        var named = string.Join(", ", rows.Take(10).Select(x => $"sipariş {x.OrderNumber} {x.TransactionType} ({x.ExternalId}, hakediş {(x.SellerRevenue ?? 0m).ToString("N2", lira)} TL)"));
+        await UpsertIssueAsync(tenantId, NotListedKey(connectionId),
+            $"Pazarama {rows.Count} finans hareketini artık listelemiyor: {named}{(rows.Count > 10 ? " ve diğerleri" : "")}. Bu hareketler silinmedi; hakediş bakiyesine, ödeme günlerine ve sipariş komisyonuna katılmıyor. Pazarama yeniden listelerse kendiliğinden geri gelir; Pazarama panelinden kontrol edin.",
+            now, cancellationToken, NotListedCode);
+    }
+
     // A sale credits the seller and a refund debits it; the commission is kept as the cost to the seller (Pazarama
     // sends it negative on a sale, positive when a refund gives it back), as the payout takes it off; null when the
     // movement did not send it (the reports then estimate the order's commission).
@@ -183,6 +307,8 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
         row.SellerRevenue = movement.Allowance;
         row.PaymentDate = movement.TransferredDate?.ToUniversalTime();
         row.RawJson = JsonSerializer.Serialize(movement);
+        // Listed: whatever a former answer left out, it counts again.
+        row.TransactionSubType = null;
         row.UpdatedAt = now;
     }
 
@@ -190,8 +316,8 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
 
     // ISLEYICI-12 point 5: issues go through the shared IssueRecorder, as before cut to 1,000 characters, a resolve
     // stamping ResolvedAt and LastSeenAt.
-    private Task UpsertIssueAsync(Guid tenantId, string key, string summary, DateTimeOffset now, CancellationToken cancellationToken) =>
-        new IssueRecorder(db).RecordAsync(tenantId, key, FailureCode, Short(summary, 1000)!, now, cancellationToken);
+    private Task UpsertIssueAsync(Guid tenantId, string key, string summary, DateTimeOffset now, CancellationToken cancellationToken, string code = FailureCode) =>
+        new IssueRecorder(db).RecordAsync(tenantId, key, code, Short(summary, 1000)!, now, cancellationToken);
 
     private Task ResolveIssueAsync(Guid tenantId, string key, DateTimeOffset now, CancellationToken cancellationToken) =>
         new IssueRecorder(db).ResolveAsync(tenantId, key, now, cancellationToken, IssueResolveStamps.ResolvedAt | IssueResolveStamps.LastSeenAt);

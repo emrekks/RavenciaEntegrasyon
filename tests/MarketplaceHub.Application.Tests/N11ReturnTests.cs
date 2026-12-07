@@ -96,6 +96,25 @@ public sealed class N11ReturnTests
         Assert.Equal(2, N11ReturnMapper.Page(ListResponse(WaitingClaim), 0).TotalCount);
     }
 
+    // B14B-A01: a full page whose 20 rows all lack a claim or order number is still a full page: the rows go to the issue
+    // list and the walk goes on (it used to count only readable claims, so such a page ended the read).
+    [Fact]
+    public void AFullPageOfUnreadableRowsIsStillFollowed()
+    {
+        var unreadable = string.Concat(Enumerable.Range(1, 20).Select(i => $"<claimReturn><claimReturnId>8{i:000}</claimReturnId><status>REQUESTED</status></claimReturn>"));
+        var page = N11ReturnMapper.Page(XElement.Parse($$"""
+            <ns3:ClaimReturnListResponse xmlns:ns3="http://www.n11.com/ws/schemas">
+              <result><status>success</status></result>
+              <claimReturnList>{{unreadable}}</claimReturnList>
+            </ns3:ClaimReturnListResponse>
+            """), 0);
+
+        Assert.Empty(page.Items);
+        Assert.Equal(20, page.Issues!.Count);
+        Assert.True(page.HasMore);
+        Assert.Equal("1", page.NextCursor);
+    }
+
     // Review B4 (7 Dec 2026): without a page count, a page past the end that answers the previous page's claims again ends
     // the walk normally; inside a known count, or on the first page, it does not (the repeated-page guard still applies).
     [Theory]
