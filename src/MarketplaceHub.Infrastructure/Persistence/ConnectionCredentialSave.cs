@@ -117,13 +117,7 @@ public sealed class ConnectionCredentialSave(AppDbContext db, IMarketplaceConnec
 
     private static string PlatformName(string platformCode) => platformCode switch
     {
-        "TRENDYOL" => "Trendyol",
-        "HEPSIBURADA" => "Hepsiburada",
-        "N11" => "N11",
-        "PAZARAMA" => "Pazarama",
-        "PTTAVM" => "PttAVM",
-        "SHOPIFY" => "Shopify",
-        "TRENDYOL_EFATURAM" => "Trendyol E-Faturam",
-        _ => "Pazaryeri"
+        MarketplaceDisplayNames.EFaturamCode => "Trendyol E-Faturam",
+        _ => MarketplaceDisplayNames.Of(platformCode, "Pazaryeri")
     };
 }
