@@ -1006,6 +1006,49 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(pushes + 1, marketplace.Operations.Count);
     }
 
+    // Second review of YAZMA-B, item 1: the stock-only follow-up wrote 4 and succeeded. The owner keeps 1 as safety stock (3 is
+    // sent), then 0 again: the line of 4 is built again under H's key. A follow-up that succeeded does not stand for those values
+    // (before, H's key stayed held and Trendyol kept 3 while the panel said 4): 4 goes, once.
+    [PostgreSqlFact]
+    public async Task Trendyol_ASafetyStockRoundTripAfterASucceededFollowUp_SendsTheStockAgain()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        var (_, send) = await StockOnlyFollowUpBesideAPriceRefusalAsync(seed, marketplace);
+        var key = await CatchUpKeyAsync(seed);
+        Assert.True((await SendToEndAsync(seed, marketplace, send.Id, "follow-up")).Succeeded);
+
+        await SetSafetyStockAsync(seed, 1m);
+        await RunCatchUpAsync(seed, marketplace, "catch-up-safety-1");
+        var three = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => Lines(x) is [{ Quantity: 3m }]);
+        Assert.True((await SendToEndAsync(seed, marketplace, three.Id, "three")).Succeeded);
+        await SetSafetyStockAsync(seed, 0m);
+        Assert.Equal(key, await CatchUpKeyAsync(seed));
+        var pushes = marketplace.Operations.Count;
+        await RunCatchUpAsync(seed, marketplace, "catch-up-safety-0");
+        var four = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey == key);
+        Assert.True((await SendToEndAsync(seed, marketplace, four.Id, "four")).Succeeded);
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+        var item = System.Text.Json.Nodes.JsonNode.Parse(marketplace.Bodies[^1])!["items"]!.AsArray().Single()!;
+        Assert.Equal((4, (System.Text.Json.Nodes.JsonNode?)null), (item["quantity"]!.GetValue<int>(), item["salePrice"]));
+        Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
+
+        await RunCatchUpAsync(seed, marketplace, "catch-up-after");
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+    }
+
+    // The owner's safety stock edit, through the panel's own service (it clears the stock mark and queues the variant's dispatch).
+    private async Task SetSafetyStockAsync(Seed seed, decimal safetyStock)
+    {
+        await using var db = fixture.CreateContext(new FrozenClock(seed.Run.Clock.GetUtcNow()));
+        var offer = await db.ChannelOffers.AsNoTracking().SingleAsync(x => x.Id == seed.OfferId);
+        var service = new InventoryService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), new FrozenClock(seed.Run.Clock.GetUtcNow()), new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var result = await service.UpdateOfferAsync(seed.Run.Tenant.Id, Guid.NewGuid(), offer.Id, offer.Version,
+            new UpdateChannelOfferCommand(offer.ListPrice, offer.SalePrice, offer.Currency, offer.VatRate, offer.VatInclusion, offer.RoundingMode, safetyStock, offer.Status, "güvenlik stoğu"), CancellationToken.None);
+        Assert.True(result.Succeeded, result.Error?.Code);
+    }
+
     // J1 carries 6 and waits; the price becomes 110 and an order makes the stock 4; the dispatch's H (4 at 110) is refused for
     // its price; J1's stale answer sets the stock mark back and queues the follow-up dispatch, run here: its send (queued, not
     // run) carries the stock 4 without the price, under {H's key}:superseded:{J1}. Returns the dispatch and that send.

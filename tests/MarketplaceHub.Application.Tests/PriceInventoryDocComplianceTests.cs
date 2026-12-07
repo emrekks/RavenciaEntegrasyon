@@ -297,11 +297,13 @@ public sealed class PriceInventoryDocComplianceTests
     {
         static PriceInventoryOutboxPolicy.FollowUpHolder F(JobStatus status, string? code = null, bool carries = true) => new(status, code, null, null, carries, IsFollowUp: true);
         Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([]));
-        foreach (var status in new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Succeeded })
+        foreach (var status in new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled })
         {
             Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(status)]));
             Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(status, carries: false)]));
         }
+        // Second review: a follow-up that succeeded does not stand (a safety stock round trip needs the values sent again).
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Succeeded)]));
         Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED")]));
         Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE")]));
         Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", carries: false)]));

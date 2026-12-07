@@ -899,12 +899,15 @@ public static class PriceInventoryOutboxPolicy
 
     // Review of YAZMA-B (7 Dec 2026): a failed job whose key the automatic send would take over because it carried no field of
     // the new send (a price-refused line beside a stock-only send) does not give it up while a follow-up of the same values
-    // ({values}:superseded:{job}) carrying every field stands for them: queued, running or done (the same request would go
-    // twice), or refused by the marketplace (those very values would go once more). Same key, same values: nothing newer waits.
+    // ({values}:superseded:{job}) carrying every field stands for them: queued or running (the same request would go twice), or
+    // refused by the marketplace (those very values would go once more). A follow-up that succeeded does not stand: the line is
+    // built again only when its mark says the values are not on the marketplace (a safety stock edit and back, second review
+    // of 7 Dec 2026), and then they must go.
     public static bool FollowUpStandsForTheValues(IEnumerable<FollowUpHolder> followUps)
     {
         ArgumentNullException.ThrowIfNull(followUps);
-        return followUps.Any(followUp => followUp.CarriesEveryField && (HoldsDedupKey(followUp.Status) || RefusedValues(followUp.LastErrorCode)));
+        return followUps.Any(followUp => followUp.CarriesEveryField
+            && (followUp.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled || !HoldsDedupKey(followUp.Status) && RefusedValues(followUp.LastErrorCode)));
     }
 
     // Absorbed: a job of the same values carrying every field went after the stale answer (its request was submitted at or
