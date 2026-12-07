@@ -192,6 +192,8 @@ internal sealed partial class ReturnReadService
             if (ReturnSyncSliceEnds(nextStorefront, pagesThisSlice))
                 throw new JobProcessingException(JobExecutionResult.Continue("İade okuması kaldığı sayfadan birkaç saniye içinde devam edecek."));
         } while (!cancellationToken.IsCancellationRequested);
+        // A read stopped between pages keeps its saved page and its watermark, and is not a success (B14B-A03).
+        cancellationToken.ThrowIfCancellationRequested();
         await DateTrendyolReturnDecisionsAsync(tenantId, connectionId, correlationId, cancellationToken);
         return true;
     }
@@ -254,8 +256,8 @@ internal sealed partial class ReturnReadService
         throw new JobProcessingException(JobExecutionResult.Blocked("SHOPIFY_RETURN_READ_CANCELLED", "Shopify iade okuması tamamlanmadan durduruldu; okunmayan sayfalar okunmuş sayılmadı ve sonraki okuma kaldığı sayfadan devam edecek."));
     }
 
-    // n11 lists claims by request date only, so a 45-day request window is re-read (every 30 minutes, see ReturnRereadPolicy) to
-    // pick up later status changes (approval, denial, refund) of recent claims.
+    // Pazarama (like n11) lists claims by request date only, so a 45-day request window is re-read (every 30 minutes, see
+    // ReturnRereadPolicy) to pick up later status changes (approval, denial, refund) of recent claims.
     private const int PazaramaReturnLookbackDays = 45;
     private const int PazaramaReturnInitialLookbackDays = 90;
     private const int PazaramaReturnWindowDays = 28;

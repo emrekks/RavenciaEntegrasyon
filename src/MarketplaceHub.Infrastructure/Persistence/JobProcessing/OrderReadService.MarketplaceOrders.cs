@@ -63,9 +63,7 @@ internal sealed partial class OrderReadService
             if (result.Value.HasMore)
             {
                 if (string.IsNullOrWhiteSpace(result.Value.NextCursor)) throw new InvalidOperationException("Shopify sipariş sayfası hasMore=true ancak nextCursor boş döndü.");
-                window = window.Pages + 1 >= ShopifyOrderHistoryPolicy.PagesBeforeRestart && latestSeen is { } restartFrom
-                    ? window with { From = restartFrom, Pages = 0, Cursor = null }
-                    : window with { Pages = window.Pages + 1, Cursor = result.Value.NextCursor };
+                window = ShopifyOrderHistoryPolicy.Next(window, result.Value.NextCursor, latestSeen);
                 cursor.OpaqueCursor = ShopifyOrderHistoryPolicy.Encode(window);
                 cursor.Version++;
                 await db.SaveChangesAsync(cancellationToken);
@@ -81,9 +79,10 @@ internal sealed partial class OrderReadService
                 baselineCursor.Version++;
             }
             await db.SaveChangesAsync(cancellationToken);
-            break;
+            return true;
         } while (!cancellationToken.IsCancellationRequested);
-        return true;
+        // A read stopped between pages keeps its saved page and its watermark, and is not a success (B14B-A03).
+        throw new OperationCanceledException(cancellationToken);
     }
 
     // Pazarama order pages: at most this many in one window (100 orders a page; a 28-day window of 50,000 orders), and a

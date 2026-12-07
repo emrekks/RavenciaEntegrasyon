@@ -177,7 +177,12 @@ public sealed partial class TrendyolHttpClient
             var response = responses[index];
             var bucket = buckets[index];
             rateLimit = response.RateLimit ?? rateLimit;
-            if (response.Error?.HttpStatus == (int)HttpStatusCode.NotFound) continue;
+            // A 404 on a bucket's first page is an empty bucket (Stage answers so, d9f341625). On a later page it is not "end of
+            // the list": the page before said there was more (B14B-A08, 7 Dec 2026). It fails the read, so the saved pages are
+            // asked again and the watermark does not move; it used to end the bucket and the window counted as read.
+            if (response.Error?.HttpStatus == (int)HttpStatusCode.NotFound && bucket.Page == 0) continue;
+            if (response.Error?.HttpStatus == (int)HttpStatusCode.NotFound)
+                return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Failure(ClaimPageNotFound(bucket.Status, bucket.Page, response.Error), response.RateLimit);
             if (!response.IsSuccess) return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Failure(response.Error!, response.RateLimit);
             try
             {
@@ -218,6 +223,11 @@ public sealed partial class TrendyolHttpClient
             .GroupBy(issue => issue.Identity, StringComparer.OrdinalIgnoreCase).Select(group => group.First()).ToList();
         return AdapterResult<AdapterPageResult<RemoteReturnClaim>>.Success(new(uniqueClaims, nextCursor, nextCursor is not null, Issues: uniqueIssues.Count > 0 ? uniqueIssues : null), rateLimit);
     }
+
+    internal static AdapterError ClaimPageNotFound(string status, int page, AdapterError notFound) =>
+        new(AdapterErrorClass.NotFound, "TRENDYOL_CLAIM_PAGE_NOT_FOUND",
+            $"Trendyol iade listesinin {status} grubunda {(page + 1).ToString(CultureInfo.InvariantCulture)}. sayfa bulunamadı (404), oysa önceki sayfa devamı olduğunu söyledi; okuma bu dönem için tamamlanmış sayılmadı ve aynı sayfadan yeniden denenecek.",
+            (int)HttpStatusCode.NotFound, notFound.RetryAfter, notFound.RemoteRequestId);
 
     // Trendyol documents 5 MB per evidence file; the decimal megabyte is the safe reading.
     internal const long MaxClaimEvidenceBytes = 5_000_000;
