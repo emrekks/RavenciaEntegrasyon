@@ -40,7 +40,7 @@ function ProductReadRecords({ jobId, sentence }: { jobId: string; sentence: stri
       ? <p className="publication-job-note">{search || problemsOnly ? 'Aramayla ve süzgeçle eşleşen kayıt bulunamadı.' : 'Pazaryerinden bu çalışmada kayıt gelmedi.'}</p>
       : <>
         <div className="publication-job-variants-scroll"><table>
-          <thead><tr><th>Model Kodu</th><th>Barkod</th><th>Varyant</th><th>Sonuç</th><th>Neden</th></tr></thead>
+          <thead><tr><th scope="col">Model Kodu</th><th scope="col">Barkod</th><th scope="col">Varyant</th><th scope="col">Sonuç</th><th scope="col">Neden</th></tr></thead>
           <tbody>{data.items.map((record, index) => { const outcome = readOutcome(record.result); return <tr key={`${record.modelCode}-${index}`}>
             <td>{record.modelCode}</td>
             <td>{record.firstBarcode ?? '—'}{(record.barcodeCount ?? 0) > 1 ? <small className="publication-job-more"> +{((record.barcodeCount ?? 1) - 1).toLocaleString('tr-TR')}</small> : null}</td>
@@ -80,7 +80,7 @@ export function JobReadRecords({ jobId, read, recordsKept }: { jobId: string; re
       ? <p className="publication-job-note">Pazaryerinden bu çalışmada kayıt gelmedi.</p>
       : <div className="publication-job-variants-scroll">
         <table>
-          <thead><tr><th>{headings.reference}</th><th>{headings.secondary}</th><th>Durum</th><th>Sonuç</th><th>Neden</th></tr></thead>
+          <thead><tr><th scope="col">{headings.reference}</th><th scope="col">{headings.secondary}</th><th scope="col">Durum</th><th scope="col">Sonuç</th><th scope="col">Neden</th></tr></thead>
           <tbody>{shown.map((record, index) => {
             const outcome = readOutcome(record.o)
             return <tr key={`${record.r}-${index}`}>

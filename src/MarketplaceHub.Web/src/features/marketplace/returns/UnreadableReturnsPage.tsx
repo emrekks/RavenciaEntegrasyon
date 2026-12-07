@@ -11,7 +11,7 @@ import type { ApiAnswer } from '../../../shared/api/api-answer'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { newIdempotencyKey } from '../../../shared/idempotency'
 import { formatDateTime } from '../../../shared/format-date'
-import { EmptyState, errorText } from '../../../shared/components'
+import { EmptyState, errorText, useBackTarget } from '../../../shared/components'
 import { NoticeToast } from '../../../shared/components/NoticeToast'
 import { RrBadge, RrError, RrIcon, RrLoading, RrLogo } from '../../../shared/ui/rr-components'
 import { isElevatedRole } from '../../elevated-role'
@@ -24,6 +24,7 @@ export const unreadableReturnsPath = '/returns/unreadable'
 
 export function UnreadableReturnsPage() {
   const client = useQueryClient()
+  const shellBack = useBackTarget({ to: '/returns', label: 'İadeler' })
   const [includeResolved, setIncludeResolved] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const canAct = isElevatedRole(client.getQueryData<Me>(queryKeys.me())?.role)
@@ -39,7 +40,7 @@ export function UnreadableReturnsPage() {
   const items = query.data?.items ?? []
   const unseen = items.filter(item => item.status !== 'RESOLVED' && !item.seenAt).map(item => item.id)
   return <section className="content f3 rr rr-unreadable-orders">
-    <div className="rr-ph"><div><div className="rr-crumb"><Link to="/returns">İadeler</Link></div><h1>Okunamayan İadeler</h1></div><div className="rr-acts">
+    <div className="rr-ph"><div>{!shellBack && <Link to="/returns" className="rr-btn rr-link"><RrIcon name="left" /> İadeler</Link>}<h1>Okunamayan İadeler</h1></div><div className="rr-acts">
       <button type="button" className="rr-btn" aria-pressed={includeResolved} onClick={() => setIncludeResolved(value => !value)}><RrIcon name="filter" />{includeResolved ? 'Çözülenleri Gizle' : 'Çözülenleri Göster'}</button>
       {canAct && <button type="button" className="rr-btn" disabled={!unseen.length || seen.isPending} onClick={() => seen.mutate(unseen)}><RrIcon name="check" />Tümünü Görüldü Say</button>}
     </div></div>
@@ -48,7 +49,7 @@ export function UnreadableReturnsPage() {
       ? <EmptyState title="Okunamayan İade Yok" icon="check">Pazaryerlerinden gelen bütün iade talepleri panele alındı.</EmptyState>
       : <table className="rr-tbl rr-unreadable-tbl">
         <colgroup><col className="rr-uq-store" /><col /><col className="rr-uq-state" /><col className="rr-uq-time" /><col className="rr-uq-tries" /><col className="rr-uq-seen" /></colgroup>
-        <thead><tr><th>Mağaza</th><th>Talep No ve Neden</th><th>Durum</th><th>Görülme</th><th>Deneme</th><th aria-label="İşlemler" /></tr></thead>
+        <thead><tr><th scope="col">Mağaza</th><th scope="col">Talep No ve Neden</th><th scope="col">Durum</th><th scope="col">Görülme</th><th scope="col">Deneme</th><th scope="col" aria-label="İşlemler" /></tr></thead>
         <tbody>{items.map(item => <tr key={item.id}>
           <td data-l="Mağaza"><span className="rr-unreadable-store"><RrLogo code={item.platformCode} /><span>{item.storeName ?? item.platformCode}</span></span></td>
           <td data-l="Talep No"><b className="rr-num">{item.returnClaimId ? <Link to={`/returns/${item.returnClaimId}`}>{item.externalClaimId}</Link> : item.externalClaimId}</b><small className="rr-unreadable-reason" title={item.reasonCode}>{item.reason}</small></td>

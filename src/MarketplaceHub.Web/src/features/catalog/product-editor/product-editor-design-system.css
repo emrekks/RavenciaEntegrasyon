@@ -23,7 +23,7 @@
 .app-shell.stitch-shell main .variant-table-row.is-dragging .variant-row-lead { cursor: grabbing; }
 .app-shell.stitch-shell main .variant-table-row.is-dragging .variant-row-number > b { opacity: 0; }
 .app-shell.stitch-shell main .variant-table-row.is-dragging .variant-row-number > .variant-row-grip { opacity: 1; }
-.app-shell.stitch-shell main .variant-row-lead:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: -2px; border-radius: 8px; }
+.app-shell.stitch-shell main .variant-row-lead:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: -2px; border-radius: 8px; }
 @media (prefers-reduced-motion: reduce) {
   .app-shell.stitch-shell main .variant-row-number, .app-shell.stitch-shell main .variant-row-number > b, .app-shell.stitch-shell main .variant-row-number > .variant-row-grip { transition: none; }
 }
@@ -178,7 +178,7 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
   .media-preview-strip .media-add-tile .ui-icon { width: 22px; height: 22px; }
   .media-preview-strip .media-add-tile span { font-size: 11px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
   .media-preview-strip .media-add-tile:hover:not(:disabled), .media-preview-strip .media-add-tile.is-file-over { color: var(--rv-color-primary); border-color: var(--rv-color-primary); background: color-mix(in srgb, var(--rv-color-primary) 8%, transparent); }
-  .media-preview-strip .media-add-tile:focus-visible { outline: 2px solid var(--rv-color-primary); outline-offset: 2px; }
+  .media-preview-strip .media-add-tile:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 2px; }
   .media-preview-strip .media-add-tile:disabled { cursor: not-allowed; opacity: .5; }
 }
 
@@ -307,7 +307,7 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
   .marketplace-code-input { box-sizing: border-box; width: 100%; min-width: 180px; height: 36px; padding: 0 12px; color: var(--rv-color-ink); background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 7px; font-size: var(--rv-font-size-sm); transition: border-color 120ms ease; }
   .marketplace-code-input::placeholder { color: var(--rv-color-subtle); }
   .marketplace-code-input:hover:not(:disabled) { border-color: var(--rv-color-border-strong); }
-  .marketplace-code-input:focus-visible { border-color: var(--rv-color-primary); outline: 2px solid color-mix(in srgb, var(--rv-color-primary) 35%, transparent); outline-offset: 1px; }
+  .marketplace-code-input:focus-visible { border-color: var(--rv-color-primary); outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
   .marketplace-code-input.is-changed { border-color: var(--rv-color-primary); }
   @media (max-width: 560px) { .marketplace-code-row { grid-template-columns: minmax(0, 1fr); } }
   @media (prefers-reduced-motion: reduce) { .marketplace-code-row, .marketplace-codes-table tbody tr, .marketplace-code-input { transition: none; } }
@@ -909,7 +909,7 @@ html body .app-shell.stitch-shell main .product-add-page .variant-option-cell > 
 /* The variant row's status light (VariantStatusDot): a 10px round light in a 16px button before the option text; green
    no problem, red a problem, grey nothing known. Its card is the shared field-help tip. */
 :root .app-shell.stitch-shell main .variant-option-cell > button.variant-status-dot { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; min-width: 0; min-height: 0; margin: 0; padding: 0; background: none; border: 0; border-radius: 50%; box-shadow: none; cursor: default; }
-:root .app-shell.stitch-shell main .variant-option-cell > button.variant-status-dot:focus-visible { outline: 2px solid color-mix(in srgb, var(--rv-color-primary) 70%, transparent); outline-offset: 1px; }
+:root .app-shell.stitch-shell main .variant-option-cell > button.variant-status-dot:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 .variant-status-dot > .variant-status-dot-light { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--rv-color-muted); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-muted) 22%, transparent); }
 .variant-status-dot.is-ok > .variant-status-dot-light { background: var(--rv-color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-accent) 24%, transparent); }
 .variant-status-dot.is-pending > .variant-status-dot-light { background: var(--rv-color-info); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rv-color-info) 24%, transparent); }
@@ -1143,6 +1143,12 @@ html body .app-shell .publication-job-modal > footer > :is(a, button) { box-sizi
   .app-shell.stitch-shell main :is(.product-submit-sticky, .publish-selection-footer).rv-action-bar > div:first-child > :is(p, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-shell.stitch-shell main :is(.product-submit-sticky, .publish-selection-footer).rv-action-bar > :is(.product-submit-actions, button, .publish-selection-warning) { flex: none; flex-wrap: nowrap; }
   .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar button { white-space: nowrap; }
+}
+/* Narrow tablet (UX-006): the three buttons leave the text box ~130 px at 800 px, so the title ("1 zorunlu alan eksik") may take its two
+   lines instead of ending in an ellipsis, and the summary line under it, which has no room, is left to the wider screens. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar > div:first-child > strong { overflow: visible; text-overflow: clip; white-space: normal; line-height: 1.25; }
+  .app-shell.stitch-shell main .product-submit-sticky.rv-action-bar > div:first-child > p:not(.product-submit-family-media-note) { display: none; }
 }
 /* On a narrow tablet column the buttons take their short names (Taslak, Yayınla) so the text box keeps room. */
 @media (min-width: 761px) and (max-width: 1180px) {

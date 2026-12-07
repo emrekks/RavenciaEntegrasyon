@@ -147,7 +147,7 @@ export function PriceStockSendLog({ platformOptions, onOpenJob, kept }: { platfo
     </div>
     {list.isLoading ? <Busy text="Gönderim kayıtları yükleniyor…" /> : list.isError && !list.data ? <div role="alert" className="jobs-reference-state jobs-reference-state-error">Gönderim kayıtları alınamadı.{list.error instanceof Error && list.error.message ? ` ${list.error.message}` : ''}</div> : <>
       <div className="psl-table-scroll"><table className="psl-table">
-        <thead><tr><th scope="col" aria-sort={oldestFirst ? 'ascending' : 'descending'}><button type="button" className="psl-sort is-on" onClick={() => setOldestFirst(current => !current)} title={oldestFirst ? 'Yeniden eskiye sırala' : 'Eskiden yeniye sırala'}>Zaman<span aria-hidden="true">{oldestFirst ? '↑' : '↓'}</span></button></th><th>Platform</th><th>Ürün</th><th>Stok</th><th>Fiyat</th><th>Tetikleyen</th><th>Sonuç</th><th><span className="sr-only">İş</span></th></tr></thead>
+        <thead><tr><th scope="col" aria-sort={oldestFirst ? 'ascending' : 'descending'}><button type="button" className="psl-sort is-on" onClick={() => setOldestFirst(current => !current)} title={oldestFirst ? 'Yeniden eskiye sırala' : 'Eskiden yeniye sırala'}>Zaman<span aria-hidden="true">{oldestFirst ? '↑' : '↓'}</span></button></th><th scope="col">Platform</th><th scope="col">Ürün</th><th scope="col">Stok</th><th scope="col">Fiyat</th><th scope="col">Tetikleyen</th><th scope="col">Sonuç</th><th scope="col"><span className="sr-only">İş</span></th></tr></thead>
         <tbody>
           {rows.map(entry => {
             const sale = priceChange(entry.previousSalePrice, entry.newSalePrice, entry.currency)

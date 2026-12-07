@@ -44,7 +44,7 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
       {data.totalCount === 0 ? <p className="rr-lead md-empty">Bu aralıkta başarısız deneme yok.</p> : <>
         <section className="qf-part" aria-labelledby="qf-groups">
           <h3 id="qf-groups">Sebeplere Göre</h3>
-          <div className="md-wrap"><table className="md-tbl qf-tbl qf-groups"><thead><tr><th>Sebep</th><th className="qf-num">Adet</th><th>İlk Görülme</th><th>Son Görülme</th></tr></thead><tbody>
+          <div className="md-wrap"><table className="md-tbl qf-tbl qf-groups"><thead><tr><th scope="col">Sebep</th><th scope="col" className="qf-num">Adet</th><th scope="col">İlk Görülme</th><th scope="col">Son Görülme</th></tr></thead><tbody>
             {data.groups.map(group => <tr key={`${group.errorCode ?? ''}|${group.reason ?? ''}`}>
               <td className="qf-reason"><span>{failureReason(group.reason, group.errorCode)}</span>{group.errorCode ? <small className="qf-code">{group.errorCode}</small> : null}{group.transient ? <small className="qf-hint">{transientHint}</small> : null}</td>
               <td className="qf-num" data-label="Adet"><b>{count(group.count)}</b></td>
@@ -56,7 +56,7 @@ export function QueueFailuresDialog({ jobType, hours, onClose, onOpenJob }: { jo
         </section>
         <section className="qf-part" aria-labelledby="qf-attempts">
           <h3 id="qf-attempts">Başarısız Denemeler</h3>
-          <div className="md-wrap"><table className="md-tbl qf-tbl qf-attempts"><thead><tr><th>Zaman</th><th>Mağaza</th><th className="qf-num">Deneme</th><th>Sebep</th><th>Sonuç</th><th /></tr></thead><tbody>
+          <div className="md-wrap"><table className="md-tbl qf-tbl qf-attempts"><thead><tr><th scope="col">Zaman</th><th scope="col">Mağaza</th><th scope="col" className="qf-num">Deneme</th><th scope="col">Sebep</th><th scope="col">Sonuç</th><th scope="col" /></tr></thead><tbody>
             {data.items.map(item => {
               const outcome = failureOutcome(item.jobStatus)
               return <tr key={item.attemptId}>

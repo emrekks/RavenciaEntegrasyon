@@ -95,7 +95,7 @@
   border: 1px solid var(--rv-color-border-strong);
   border-radius: 7px;
 }
-.missing-value-mapping-item input[type='search']:focus-visible { outline: 2px solid color-mix(in srgb, var(--rv-color-primary) 55%, transparent); outline-offset: 1px; }
+.missing-value-mapping-item input[type='search']:focus-visible { outline: 2px solid var(--rv-focus-ring); outline-offset: 1px; }
 
 .missing-value-mapping-candidates { display: flex; flex-wrap: wrap; gap: 6px; max-height: 180px; overflow-y: auto; }
 .missing-value-mapping-candidates button {

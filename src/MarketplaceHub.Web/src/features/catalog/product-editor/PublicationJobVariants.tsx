@@ -62,7 +62,7 @@ export function PublicationJobVariants({ results, approvalCheck }: { results: Jo
     {results.source === 'CARD_STATE' && <p className="publication-job-note">Bu iş sonuçlarını kaydetmeden önce çalıştı; durumlar kartın bu yayına ait kayıtlı durumundan okundu.</p>}
     <div className="publication-job-variants-scroll">
       <table>
-        <thead><tr><th>Barkod</th><th>Stok Kodu</th><th>Seçenek</th><th>Durum</th><th>Neden</th></tr></thead>
+        <thead><tr><th scope="col">Barkod</th><th scope="col">Stok Kodu</th><th scope="col">Seçenek</th><th scope="col">Durum</th><th scope="col">Neden</th></tr></thead>
         <tbody>{shown.map((item, index) => <tr key={`${item.barcode ?? item.stockCode ?? ''}-${index}`}>
           <td>{item.barcode ?? '—'}</td>
           <td>{item.stockCode ?? '—'}</td>

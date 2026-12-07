@@ -352,7 +352,7 @@
   .app-shell.stitch-shell main .invoices-page .invoice-reference-amount > small { order: -1; }
 }
 /* The product summary is a button: it opens the package's products on a click and shows that it can be tapped. */
-.app-shell.stitch-shell main .invoices-page .invoice-reference-product-summary { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; height: auto; margin: 0; padding: 1px 6px; color: var(--rv-color-primary); font: inherit; text-transform: none; background: color-mix(in srgb, var(--rv-color-primary) 8%, transparent); border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; }
+.app-shell.stitch-shell main .invoices-page .invoice-reference-product-summary { display: inline-flex; align-items: center; gap: 3px; min-height: 28px; height: auto; margin: 0; padding: 1px 4px; color: var(--rv-color-primary); font: inherit; text-transform: none; background: color-mix(in srgb, var(--rv-color-primary) 8%, transparent); border: 0; border-radius: 7px; box-shadow: none; cursor: pointer; }
 .app-shell.stitch-shell main .invoices-page .invoice-reference-product-summary > small { color: inherit; font-weight: 500; }
 .app-shell.stitch-shell main .invoices-page .invoice-reference-product-summary > svg { transition: rotate .18s ease; }
 .app-shell.stitch-shell main .invoices-page .invoice-reference-product-summary[aria-expanded="true"] { background: color-mix(in srgb, var(--rv-color-primary) 16%, transparent); }
