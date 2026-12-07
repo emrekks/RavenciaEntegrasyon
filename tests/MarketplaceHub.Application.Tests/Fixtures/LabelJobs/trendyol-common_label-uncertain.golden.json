@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-        "ErrorSummary": "Ortak etiket oluşturma çağrısının sonucu kesinleştirilemedi.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#4>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-        "ErrorSummary": "Önceki ortak etiket oluşturma çağrısının sonucu kesinleştirilemedi.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#5>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

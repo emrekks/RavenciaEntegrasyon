@@ -65,7 +65,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "İade kaydından oluşturulan kısmi sipariş Trendyol'dan tamamlanamadı; otomatik taramada tekrar denenecek. golden: RATE_LIMITED",
+          "Summary": "<message:RATE_LIMITED>",
           "TenantId": "tenant"
         },
         {
@@ -90,7 +90,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Paket fatura durumu Trendyol'dan doğrulanamadı. golden: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW",
+          "Summary": "<message:TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW>",
           "TenantId": "tenant"
         },
         {
@@ -115,7 +115,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Paket fatura durumu Trendyol'dan doğrulanamadı. golden: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW",
+          "Summary": "<message:TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW>",
           "TenantId": "tenant"
         },
         {
@@ -140,7 +140,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Paket fatura durumu Trendyol'dan doğrulanamadı. golden: TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW",
+          "Summary": "<message:TRENDYOL_PACKAGE_OUT_OF_READ_WINDOW>",
           "TenantId": "tenant"
         }
       ]

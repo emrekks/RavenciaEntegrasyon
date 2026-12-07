@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_FAMILY_ORDER_WAIT",
-        "ErrorSummary": "Model ailesinin diğer renk kartlarının kuyruğa alınması bekleniyor; renkler Pazarama'ya ürünler sayfasındaki sırayla gönderilecek.",
+        "ErrorSummary": "<message:PRODUCT_FAMILY_ORDER_WAIT>",
         "RetryAfter": "00:00:08",
         "RemoteRequestId": null,
         "RefundAttempt": true,

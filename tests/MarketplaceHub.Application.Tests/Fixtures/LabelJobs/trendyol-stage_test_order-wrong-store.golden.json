@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "STAGE_TEST_ORDER_SCOPE_REQUIRED",
-        "ErrorSummary": "Stage test siparişi yalnız desteklenen Stage bağlantılarında kullanılabilir.",
+        "ErrorSummary": "<message:STAGE_TEST_ORDER_SCOPE_REQUIRED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

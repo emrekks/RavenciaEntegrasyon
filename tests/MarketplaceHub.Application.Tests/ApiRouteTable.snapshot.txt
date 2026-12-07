@@ -394,6 +394,7 @@ POST   /api/v1/shipments/{id:guid}/instant-process | gate=Operations | sameOrigi
 POST   /api/v1/shipments/{id:guid}/label-capability-probes | gate=Elevated | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=400 IDEMPOTENCY_KEY_REQUIRED | ownerIfMatch=400 IDEMPOTENCY_KEY_REQUIRED
 PATCH  /api/v1/variants/{id:guid}/default-prices | gate=Operations | sameOrigin=no | anon=401 AUTHENTICATION_REQUIRED | owner=428 PRECONDITION_REQUIRED | ownerIfMatch=422 VALIDATION_FAILED
 *      /health/live | gate=Open | sameOrigin=no
+*      /health/order-reads | gate=Open | sameOrigin=no
 *      /health/queues | gate=Open | sameOrigin=no
 *      /health/ready | gate=Open | sameOrigin=no
 *      /hubs/operations | gate=Open | sameOrigin=no

@@ -64,7 +64,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "İade kaydından oluşturulan kısmi sipariş Trendyol'dan tamamlanamadı; otomatik taramada tekrar denenecek. golden: REMOTE_ORDER_NOT_FOUND",
+          "Summary": "<message:REMOTE_ORDER_NOT_FOUND#3>",
           "TenantId": "tenant"
         }
       ]

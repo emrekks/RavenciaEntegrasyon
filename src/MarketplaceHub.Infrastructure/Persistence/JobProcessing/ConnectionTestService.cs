@@ -68,7 +68,7 @@ internal sealed class ConnectionTestService(AppDbContext db, IConnectionPort con
             connection.Version++;
             await db.SaveChangesAsync(cancellationToken);
             throw JobProcessingException.FromAdapter(new AdapterError(AdapterErrorClass.NotSupported, connection.LastErrorCode,
-                $"{(connection.PlatformCode switch { "N11" => "N11", "PAZARAMA" => "Pazarama", "PTTAVM" => "PttAVM", _ => "Hepsiburada" })} bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.", null, null, null));
+                $"{(connection.PlatformCode is "N11" or "PAZARAMA" or "PTTAVM" ? MarketplaceDisplayNames.Of(connection.PlatformCode)! : "Hepsiburada")} bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.", null, null, null));
         }
         if (connection.PlatformCode == "SHOPIFY" && discovery.Value is not null
             && !new[] { MarketplaceCapabilities.ProductRead, MarketplaceCapabilities.OrderRead }.All(code => discovery.Value.Any(item => item.Code == code && item.SupportLevel == "SUPPORTED")))

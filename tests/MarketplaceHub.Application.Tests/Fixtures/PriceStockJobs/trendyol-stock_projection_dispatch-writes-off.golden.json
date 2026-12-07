@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "AUTOMATIC_WRITES_OFF",
-        "ErrorSummary": "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.",
+        "ErrorSummary": "<message:AUTOMATIC_WRITES_OFF#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "AUTOMATIC_WRITES_OFF",
-        "ErrorSummary": "Otomatik fiyat-stok yazması kapalı; pazaryerine gönderilmedi.",
+        "ErrorSummary": "<message:AUTOMATIC_WRITES_OFF#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

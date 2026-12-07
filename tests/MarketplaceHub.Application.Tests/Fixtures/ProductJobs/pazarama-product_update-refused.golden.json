@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_UPDATE_NEXT_PHASE",
-        "ErrorSummary": "Boş ürün güncelleme fazı atlandı.",
+        "ErrorSummary": "<message:PRODUCT_UPDATE_NEXT_PHASE#2>",
         "RetryAfter": "00:00:01",
         "RemoteRequestId": null,
         "RefundAttempt": false,

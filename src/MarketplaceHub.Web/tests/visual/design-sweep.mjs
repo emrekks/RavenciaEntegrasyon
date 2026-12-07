@@ -8,6 +8,7 @@
 //   node tests/visual/design-sweep.mjs --no-build --report <folder>   + bulgular.json, page and window pictures, crops
 //   node tests/visual/design-sweep.mjs --no-build --write-allow       record today's findings as the page packages' backlog
 //   npm run check:design-allow                                         the backlog may only shrink (scripts/design-sweep-allow-baseline.json)
+//   node tests/visual/design-sweep.mjs --no-build --self-test-only     the rules' own test alone (design-selftest.mjs); every sweep runs it first, --no-self-test skips it
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -19,7 +20,9 @@ import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
 import { auditConfig, auditLayout, ruleNames } from './layout-rules.mjs'
 import { auditDesign, designConfig, designRuleNames, designSeverity, PHONE_MAX_WIDTH } from './design-sweep-rules.mjs'
+import { designSelfTestHtml, judgeDesignSelfTest } from './design-selftest.mjs'
 import { collect, wins, workingTree } from './cascade.mjs'
+import { settle } from './settle.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
@@ -163,7 +166,6 @@ function describeMarks(marks) {
   const ellipsis = el => [el, ...el.querySelectorAll('*')].some(node => getComputedStyle(node).textOverflow === 'ellipsis' && node.scrollWidth > node.clientWidth + 1)
   return Object.fromEntries(marks.map(mark => { const el = document.querySelector(`[data-layout-mark~="${mark}"]`); return [mark, el ? { sig: sigOf(el), path: pathOf(el), ellipsis: ellipsis(el) } : null] }))
 }
-const settle = page => page.evaluate(async () => { await document.fonts.ready; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))) })
 
 const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
 const server = await startStaticServer(resolve(root, option('dist') ?? 'dist'))
@@ -183,7 +185,8 @@ async function newPage(width, height) {
   const unhandled = new Set()
   await installApiMock(page, { unhandled })
   await page.addInitScript(() => { try { localStorage.setItem('ravencia.visualTheme', 'dark') } catch { /* no storage */ } })
-  page.on('dialog', dialog => dialog.dismiss())
+  // A "leave with unsaved changes?" question (beforeunload) is accepted so the next load opens; any other dialog is dismissed.
+  page.on('dialog', dialog => dialog.type() === 'beforeunload' ? dialog.accept() : dialog.dismiss())
   return { context, page, phone, unhandled }
 }
 async function load(page, path) {
@@ -259,6 +262,21 @@ async function cropWorst(page, list, base) {
   for (const [index, finding] of worst.entries()) finding.crop = await crop(page, finding, `${base}-${finding.rule}-${index + 1}.jpg`)
 }
 
+// The rules' own test (design-selftest.mjs): a bad and a good sample of every rule that once judged wrongly, in a real page.
+async function selfTest() {
+  const { context, page } = await newPage(1262, 800)
+  try {
+    await load(page, '/orders')
+    await page.evaluate(html => document.querySelector('.app-shell main section.content')?.insertAdjacentHTML('afterbegin', html), designSelfTestHtml)
+    await settle(page)
+    const { findings: measured } = await page.evaluate(auditDesign, designConfig({ scope: '.dt-fixture' }))
+    const located = await page.evaluate(list => list.map(finding => ({ rule: finding.rule, msg: finding.msg, case: finding.mark ? document.querySelector(`[data-sweep-mark~="${finding.mark}"]`)?.closest('[data-case]')?.dataset.case ?? null : null })), measured)
+    const failures = judgeDesignSelfTest(located)
+    if (failures.length) failures.push(...located.map(finding => `  (öz-test bulgusu) ${finding.case ?? '-'} ${finding.rule}: ${finding.msg}`))
+    return failures
+  } finally { await context.close() }
+}
+
 const queue = routes.filter(([name]) => !only || only.includes(name)).flatMap(route => sizes.map(size => ({ route, size })))
 async function job({ route: [name, path], size: [width, height] }) {
   const { context, page, phone, unhandled } = await newPage(width, height)
@@ -326,9 +344,14 @@ async function job({ route: [name, path], size: [width, height] }) {
   } finally { await context.close(); captures.push(capture) }
   process.stdout.write(`. ${name}@${width} (${capture.layers.length} katman)\n`)
 }
+let selfTestFailures = []
 try {
+  if (!flag('no-self-test')) selfTestFailures = await selfTest()
+  if (flag('self-test-only')) queue.length = 0
   await Promise.all(Array.from({ length: workers }, async () => { for (let next = queue.shift(); next; next = queue.shift()) await job(next) }))
 } finally { await browser.close(); await server.close() }
+for (const line of selfTestFailures) console.log(line.startsWith('  ') ? line : `ÖZ-TEST ${line}`)
+if (flag('self-test-only')) { console.log(`tasarım öz-testi ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'}`); process.exit(selfTestFailures.length ? 1 : 0) }
 
 const allNames = { ...ruleNames, ...designRuleNames, D0: 'denetim hatası' }
 const keyOf = finding => `${finding.rule}|${finding.route}|${finding.width}|${finding.where === 'page' ? 'page' : `layer:${slug(finding.where.slice(6))}`}|${finding.sig ?? finding.msg.slice(0, 40)}`
@@ -351,4 +374,4 @@ if (flag('write-allow')) {
 const perRule = Object.entries(byRule).sort().map(([rule, count]) => `${rule} ${count}`).join(', ')
 for (const finding of open.slice(0, Number(option('print') ?? 60))) console.log(`${finding.route}@${finding.width} ${finding.where === 'page' ? '' : `[${finding.opener}] `}${finding.rule} ${allNames[finding.rule] ?? ''}  ${finding.path ?? finding.sig ?? ''}: ${finding.msg}${finding.count > 1 ? ` (×${finding.count})` : ''}${finding.source ? `  ← ${finding.source}` : ''}`)
 console.log(`tasarım taraması: ${captures.length} çekim, ${captures.reduce((sum, capture) => sum + capture.layers.length, 0)} katman, ${seconds} sn; bulgu ${findings.length} (${perRule}); yeni (istisnada olmayan) ${open.length}${unreachable.length ? `; açılamayan ${unreachable.length}` : ''} → ${resolve(outDir, 'bulgular.json')}`)
-process.exitCode = open.length && !flag('write-allow') ? 1 : 0
+process.exitCode = (open.length && !flag('write-allow')) || selfTestFailures.length ? 1 : 0

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "STAGE_LABEL_FRESH_FIXTURE_REQUIRED",
-        "ErrorSummary": "LABEL_WRITE canary yalnız en son oluşturulan auditli Stage Test Order paketi üzerinde çalışır.",
+        "ErrorSummary": "<message:STAGE_LABEL_FRESH_FIXTURE_REQUIRED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

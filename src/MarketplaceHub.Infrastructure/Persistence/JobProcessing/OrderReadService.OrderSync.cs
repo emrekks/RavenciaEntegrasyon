@@ -232,7 +232,18 @@ internal sealed partial class OrderReadService
                 // Some seller accounts do not expose every international storefront. A
                 // rejected optional storefront must not prevent TR or another storefront
                 // from being imported and persisted.
-                NoteStorefront(storefront, TrendyolStorefrontPolicy.Rejected(storefront, storefrontActivity.GetValueOrDefault(storefront), now));
+                var rejected = TrendyolStorefrontPolicy.Rejected(storefront, storefrontActivity.GetValueOrDefault(storefront), now);
+                NoteStorefront(storefront, rejected);
+                if (!TrendyolStorefrontPolicy.SkipsRejectedStorefront(rejected, now))
+                {
+                    // IND-005: a storefront that sells refused once: the run is retried from the saved position (this
+                    // storefront of this window), the watermark stays; three refusals in a row skip it as before.
+                    await db.SaveChangesAsync(cancellationToken);
+                    TrackResultFailure(result.Error);
+                    throw new JobProcessingException(JobExecutionResult.Retry("TRENDYOL_STOREFRONT_REFUSED_ONCE",
+                        $"Trendyol {storefront} vitrini sipariş okumasını reddetti ({result.Error?.HttpStatus}); bu dönem okunmuş sayılmadı, okuma yeniden denenecek ({rejected.ConsecutiveRejections}/{TrendyolStorefrontPolicy.RejectionsBeforeSkip}).",
+                        TimeSpan.FromMinutes(1), result.Error?.RemoteRequestId));
+                }
                 if (state.StoreFrontIndex + 1 < storefronts.Count)
                 {
                     state = state with { StoreFrontIndex = state.StoreFrontIndex + 1, NextCursor = null };

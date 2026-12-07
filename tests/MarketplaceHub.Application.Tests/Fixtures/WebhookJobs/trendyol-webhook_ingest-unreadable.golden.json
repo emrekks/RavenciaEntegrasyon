@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "WEBHOOK_BODY_UNREADABLE",
-        "ErrorSummary": "Pazaryeri bildiriminin içeriği okunamadı; bildirim işlenmedi. Değişiklik planlı okumayla gelecek.",
+        "ErrorSummary": "<message:WEBHOOK_BODY_UNREADABLE>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "WEBHOOK_BODY_UNREADABLE",
-        "ErrorSummary": "Pazaryeri bildiriminin içeriği okunamadı; bildirim işlenmedi. Değişiklik planlı okumayla gelecek.",
+        "ErrorSummary": "<message:WEBHOOK_BODY_UNREADABLE>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

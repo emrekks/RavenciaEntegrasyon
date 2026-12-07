@@ -2,9 +2,14 @@
 // mocked API at every width and theme, waits until it is still, measures it once with the rules of layout-rules.mjs and
 // reports every finding as one line that says the measurement. On a finding it writes, under tests/visual/.out/layout/,
 // a cut-out picture of the element framed in magenta, a full-page picture, report.json and report.md.
-//   npm run test:layout                                   build, self-test, every screen × 1440/1085/375 × dark/light
+//   npm run test:layout                                   build, self-test, every screen × 1440/1085/375 × dark/light,
+//                                                         and × 1024/800 (tablet, report only: never fails the run)
 //   npm run test:layout -- --only orders,returns --widths 1085 --themes dark --no-build
-// Exit code 1 when a finding is not in layout-allow.mjs or the self-test fails (CI runs it in report-only mode for now).
+//   npm run test:layout -- --no-build --baseline          fail only on a finding missing from layout-baseline.json (CI)
+//   npm run test:layout -- --no-build --write-baseline    shrink layout-baseline.json to the findings that still occur
+//   --cpu-throttle 6, --freeze-animations                 stress modes: the result must not change
+// Exit code 1 when a finding is not in layout-allow.mjs (with --baseline: not in layout-allow.mjs nor the baseline) or
+// the self-test fails.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
@@ -14,21 +19,25 @@ import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { auditConfig, auditLayout, ruleNames, PHONE_MAX_WIDTH } from './layout-rules.mjs'
-import { layoutScenarios, layoutThemes, layoutWidths } from './layout-scenarios.mjs'
+import { integrationCardsCheck, layoutScenarios, layoutThemes, layoutWidths, tabletWidths } from './layout-scenarios.mjs'
 import { layoutAllow } from './layout-allow.mjs'
 import { judgeSelfTest, selfTestHtml } from './layout-selftest.mjs'
 import { longProductList, pagerAudit, pagerPath, pagerReady } from './layout-pager.mjs'
-import { installWriteHold, judgeStability, runStability, stabilityCases } from './layout-stability.mjs'
+import { installWriteHold, judgeStability, runStability, singleScrollCheck, stabilityCases } from './layout-stability.mjs'
+import { settle } from './settle.mjs'
+import { compareWithBaseline, nextBaseline, readBaseline, writeBaseline } from './layout-baseline.mjs'
 
 const argv = process.argv.slice(2)
 const option = name => { const index = argv.indexOf(`--${name}`); return index >= 0 && argv[index + 1] && !argv[index + 1].startsWith('--') ? argv[index + 1] : null }
 const flag = name => argv.includes(`--${name}`)
 const root = resolve(import.meta.dirname, '../..')
 const outDir = resolve(import.meta.dirname, '.out/layout')
+const baselineFile = resolve(import.meta.dirname, 'layout-baseline.json')
 const only = option('only')?.split(',')
 const widths = (option('widths') ?? layoutWidths.join(',')).split(',').map(Number)
 const themes = (option('themes') ?? layoutThemes.join(',')).split(',')
 const workers = Number(option('workers') ?? 4)
+const cpuThrottle = Number(option('cpu-throttle') ?? 1)
 const cropsPerRun = 6
 const started = Date.now()
 
@@ -49,6 +58,14 @@ async function openPage({ path, width, theme, ready = [], overrides = [] }) {
   const context = await browser.newContext({ viewport: { width, height: width < 768 ? 812 : 900 }, locale: 'tr-TR', timezoneId: 'Europe/Istanbul', reducedMotion: 'reduce', ...(phone ? { hasTouch: true, isMobile: true } : {}) })
   await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
   const page = await context.newPage()
+  // Stress modes that prove the result does not depend on the machine's speed: --cpu-throttle 6 (a CPU six times slower)
+  // and --freeze-animations (every animation's clock stopped at its start: what a runner that measures in the very
+  // frame a window opens sees; settle() must still measure the finished state).
+  if (cpuThrottle > 1 || flag('freeze-animations')) {
+    const cdp = await context.newCDPSession(page)
+    if (cpuThrottle > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle })
+    if (flag('freeze-animations')) { await cdp.send('Animation.enable'); await cdp.send('Animation.setPlaybackRate', { playbackRate: 0 }) }
+  }
   await page.clock.setFixedTime(frozenNow)
   const unhandled = new Set()
   await installApiMock(page, { unhandled, overrides })
@@ -70,8 +87,6 @@ async function openPage({ path, width, theme, ready = [], overrides = [] }) {
   return { context, page, problems, unhandled }
 }
 
-// Fonts loaded and two frames drawn since the last change: the layout the user sees.
-const settle = page => page.evaluate(async () => { await document.fonts.ready; await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))) })
 
 const slug = text => text.replace(/[^a-z0-9-]+/gi, '-')
 async function pictures(page, run, findings) {
@@ -130,18 +145,25 @@ async function selfTestPage(width, inject) {
     await settle(page)
     const findings = await page.evaluate(auditLayout, auditConfig({ scope: '.lt-fixture' }))
     const located = await page.evaluate(list => list.map(finding => ({ ...finding, case: finding.mark ? document.querySelector(`[data-layout-mark~="${finding.mark}"]`)?.closest('[data-case]')?.dataset.case ?? null : null })), findings)
+    // Case 9 is a scenario check (Entegrasyon Durumu cards), not a selector rule: card 1 is the good sample, card 2 the bad one.
+    if (width <= PHONE_MAX_WIDTH) for (const msg of await page.evaluate(integrationCardsCheck)) located.push({ rule: 'K11', el: null, mark: null, msg, case: ['9-good', '9-bad'][Number(msg.match(/^kart (\d+)/)?.[1]) - 1] ?? null })
     if (judgeSelfTest(located).length) await page.screenshot({ path: resolve(outDir, `self-test-${width}.png`), fullPage: true }).catch(() => undefined)
     return located
   } finally { await context.close() }
 }
 
 const runs = []
+// A screen's widths: its own list (or the default), plus the tablet widths in report mode unless it is a phone-only screen.
+const screenWidths = scenario => {
+  const own = scenario.widths ?? layoutWidths
+  return own.every(width => width <= PHONE_MAX_WIDTH) ? own : [...new Set([...own, ...tabletWidths])]
+}
 const queue = layoutScenarios
   .filter(scenario => !only || only.includes(scenario.name))
-  .flatMap(scenario => (scenario.widths ?? widths).filter(width => !option('widths') && scenario.widths ? true : widths.includes(width)).flatMap(width => themes.map(theme => ({ scenario, width, theme }))))
+  .flatMap(scenario => screenWidths(scenario).filter(width => !option('widths') || widths.includes(width)).flatMap(width => themes.map(theme => ({ scenario, width, theme }))))
 
 async function measure({ scenario, width, theme }) {
-  const run = { screen: scenario.name, path: scenario.path, width, theme, findings: [] }
+  const run = { screen: scenario.name, path: scenario.path, width, theme, advisory: tabletWidths.includes(width), findings: [] }
   const { context, page, problems, unhandled } = await openPage({ path: scenario.path, width, theme, ready: scenario.ready })
   try {
     for (const request of unhandled) if (request.startsWith('GET ')) problems.push(`fixture yok: ${request}`)
@@ -187,8 +209,10 @@ async function stability({ width, theme }, spec) {
     const hold = await installWriteHold(page)
     const states = await runStability(page, { shots: outDir, tag: `k15-${width}-${theme}`, name: spec.name, button: spec.button, hold })
     const { findings, worst } = judgeStability(states, spec.name)
+    const scrolls = await page.evaluate(singleScrollCheck)
     stabilityOut.push(`${spec.name}@${width}: ${states.length} durum, en büyük fark ${worst.toFixed(2)} px`)
-    run.findings = [...problems.map(msg => ({ rule: 'K13', el: null, mark: null, msg, allowed: null, count: 1 })), ...findings.map(msg => ({ rule: 'K15', el: null, mark: null, msg, allowed: null, count: 1 }))]
+    run.findings = [...problems.map(msg => ({ rule: 'K13', el: null, mark: null, msg, allowed: null, count: 1 })), ...findings.map(msg => ({ rule: 'K15', el: null, mark: null, msg, allowed: null, count: 1 })),
+      ...scrolls.map(msg => ({ rule: 'K17', el: null, mark: null, msg: `${spec.name}: ${msg}`, allowed: null, count: 1 }))]
   } catch (error) {
     run.findings.push({ rule: 'K13', el: null, mark: null, msg: `ölçülemedi: ${String(error.message).split('\n')[0]}`, allowed: null })
   } finally { await context.close() }
@@ -219,27 +243,52 @@ try {
 
 const order = new Map([...layoutScenarios.map((scenario, index) => [scenario.name, index]), ['durumlar-arasi-sabitlik-stock', 99], ['durumlar-arasi-sabitlik-price', 100], ['sayfalama', 101]])
 runs.sort((a, b) => order.get(a.screen) - order.get(b.screen) || b.width - a.width || a.theme.localeCompare(b.theme))
-const open = runs.flatMap(run => run.findings.filter(finding => finding.allowed === null).map(finding => ({ ...finding, screen: run.screen, width: run.width, theme: run.theme })))
+const located = run => run.findings.filter(finding => finding.allowed === null).map(finding => ({ ...finding, screen: run.screen, width: run.width, theme: run.theme }))
+// Gating findings (the desktop and phone widths) and the tablet widths' findings, which are reported only (tabletWidths).
+const open = runs.filter(run => !run.advisory).flatMap(located)
+const tablet = runs.filter(run => run.advisory).flatMap(located)
 const allowed = runs.reduce((sum, run) => sum + run.findings.filter(finding => finding.allowed !== null).length, 0)
-const byRule = Object.fromEntries(Object.keys(ruleNames).map(rule => [rule, open.filter(finding => finding.rule === rule).length]).filter(([, count]) => count))
+const countByRule = list => Object.fromEntries(Object.keys(ruleNames).map(rule => [rule, list.filter(finding => finding.rule === rule).length]).filter(([, count]) => count))
+const byRule = countByRule(open)
 const seconds = ((Date.now() - started) / 1000).toFixed(1)
 const out = file => relative(root, resolve(outDir, file)).replace(/\\/g, '/')
+const ruleList = counts => Object.entries(counts).map(([rule, count]) => `${rule} ${count}`).join(', ')
+
+// --baseline (CI): only a finding missing from layout-baseline.json fails the run. A partial run (--only, --widths,
+// --themes) never rewrites the baseline: it did not measure everything the baseline records.
+const partial = Boolean(only || option('widths') || option('themes'))
+const baselineKeys = readBaseline(baselineFile)
+const useBaseline = flag('baseline') || flag('write-baseline')
+if (useBaseline && baselineKeys === null && !flag('write-baseline')) { console.error(`Taban dosyası yok: ${relative(root, baselineFile)} (bir kez --write-baseline ile yazın).`); process.exitCode = 2 }
+const { fresh, known, gone } = compareWithBaseline(open, baselineKeys ?? [])
+if (flag('write-baseline')) {
+  if (partial) { console.error('Taban yalnız tam koşudan yazılır (--only, --widths, --themes olmadan).'); process.exitCode = 2 }
+  else if (selfTestFailures.length) { console.error('Öz-test geçmeden taban yazılmaz.'); process.exitCode = 2 }
+  else { const keys = nextBaseline(open, baselineKeys); writeBaseline(baselineFile, keys); console.log(`Düzen tabanı yazıldı: ${keys.length} bulgu${baselineKeys ? ` (önceki ${baselineKeys.length})` : ''}.`) }
+}
+const tag = finding => !useBaseline ? '' : fresh.includes(finding) ? 'YENİ ' : 'bilinen '
 
 for (const line of selfTestFailures) console.log(line.startsWith('  ') ? line : `ÖZ-TEST ${line}`)
-for (const f of open) console.log(`${f.screen}@${f.width} ${f.theme} ${f.rule} ${ruleNames[f.rule]}  ${f.el ? `${f.el}: ` : ''}${f.msg}${f.count > 1 ? ` (×${f.count})` : ''}${f.picture ? `  → ${out(f.picture)}` : ''}`)
+for (const f of open) console.log(`${tag(f)}${f.screen}@${f.width} ${f.theme} ${f.rule} ${ruleNames[f.rule]}  ${f.el ? `${f.el}: ` : ''}${f.msg}${f.count > 1 ? ` (×${f.count})` : ''}${f.picture ? `  → ${out(f.picture)}` : ''}`)
+for (const f of tablet) console.log(`tablet (rapor) ${f.screen}@${f.width} ${f.theme} ${f.rule} ${ruleNames[f.rule]}  ${f.el ? `${f.el}: ` : ''}${f.msg}${f.count > 1 ? ` (×${f.count})` : ''}`)
+if (useBaseline && gone.length && !partial) console.log(`Tabanda olup artık oluşmayan ${gone.length} bulgu (düzeldi; tabanı küçültün: npm run test:layout -- --no-build --write-baseline):\n${gone.map(key => `  ${key}`).join('\n')}`)
 
-writeFileSync(resolve(outDir, 'report.json'), `${JSON.stringify({ seconds: Number(seconds), selfTest: { passed: !selfTestFailures.length, failures: selfTestFailures }, totals: { open: open.length, allowed, byRule }, runs }, null, 2)}\n`)
+writeFileSync(resolve(outDir, 'report.json'), `${JSON.stringify({ seconds: Number(seconds), selfTest: { passed: !selfTestFailures.length, failures: selfTestFailures }, totals: { open: open.length, allowed, byRule, tablet: tablet.length, tabletByRule: countByRule(tablet), ...(useBaseline ? { fresh: fresh.length, known: known.length, gone: gone.length } : {}) }, runs }, null, 2)}\n`)
 const cell = text => String(text ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
+const table = (list, marks) => ['| Ekran | Genişlik | Tema | Kural | Öğe | Ölçü | Görüntü |', '|---|---|---|---|---|---|---|',
+  ...list.map(f => `| ${marks ? tag(f) : ''}${f.screen} | ${f.width} | ${f.theme} | ${f.rule} | ${cell(f.el)} | ${cell(f.msg)}${f.count > 1 ? ` (×${f.count})` : ''} | ${f.picture ? `[${f.picture}](${f.picture})` : ''} |`)]
 writeFileSync(resolve(outDir, 'report.md'), [
   '# Düzen denetimi', '',
-  `${runs.length} çekim, ${seconds} sn. Açık bulgu: ${open.length}${allowed ? `, izinli: ${allowed}` : ''}. Öz-test: ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'}.`, '',
+  `${runs.length} çekim, ${seconds} sn. Açık bulgu: ${open.length}${useBaseline ? ` (yeni ${fresh.length}, tabanda ${known.length})` : ''}${allowed ? `, izinli: ${allowed}` : ''}; tablet (yalnız rapor): ${tablet.length}. Öz-test: ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'}.`, '',
   ...(Object.keys(byRule).length ? ['| Kural | Bulgu |', '|---|---|', ...Object.entries(byRule).map(([rule, count]) => `| ${rule} ${ruleNames[rule]} | ${count} |`), ''] : []),
   ...(selfTestFailures.length ? ['## Öz-test', '', ...selfTestFailures.map(line => `- ${cell(line.trim())}`), ''] : []),
-  ...(open.length ? ['## Bulgular', '', '| Ekran | Genişlik | Tema | Kural | Öğe | Ölçü | Görüntü |', '|---|---|---|---|---|---|---|',
-    ...open.map(f => `| ${f.screen} | ${f.width} | ${f.theme} | ${f.rule} | ${cell(f.el)} | ${cell(f.msg)}${f.count > 1 ? ` (×${f.count})` : ''} | ${f.picture ? `[${f.picture}](${f.picture})` : ''} |`)] : []),
+  ...(open.length ? ['## Bulgular', '', ...table(open, true), ''] : []),
+  ...(tablet.length ? [`## Tablet genişlikleri (${tabletWidths.join(', ')} px, yalnız rapor)`, '', ...table(tablet, false), ''] : []),
+  ...(useBaseline && gone.length && !partial ? ['## Tabanda olup artık oluşmayanlar', '', ...gone.map(key => `- ${cell(key)}`), ''] : []),
   '',
 ].join('\n'))
 
 for (const line of stabilityOut.sort()) console.log(`sabitlik ${line}`)
-console.log(`düzen: ${runs.length} çekim, ${seconds} sn; açık bulgu ${open.length}${Object.keys(byRule).length ? ` (${Object.entries(byRule).map(([rule, count]) => `${rule} ${count}`).join(', ')})` : ''}${allowed ? `, izinli ${allowed}` : ''}; öz-test ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'} → ${out('report.md')}`)
-process.exitCode = open.length || selfTestFailures.length ? 1 : 0
+console.log(`düzen: ${runs.length} çekim, ${seconds} sn; açık bulgu ${open.length}${Object.keys(byRule).length ? ` (${ruleList(byRule)})` : ''}${useBaseline ? `, yeni ${fresh.length} / tabanda ${known.length}${partial ? '' : ` / düzelen ${gone.length}`}` : ''}${allowed ? `, izinli ${allowed}` : ''}; tablet (rapor) ${tablet.length}${tablet.length ? ` (${ruleList(countByRule(tablet))})` : ''}; öz-test ${selfTestFailures.length ? 'BAŞARISIZ' : 'geçti'} → ${out('report.md')}`)
+const failing = flag('write-baseline') ? 0 : useBaseline ? fresh.length : open.length
+process.exitCode = process.exitCode || (failing || selfTestFailures.length ? 1 : 0)

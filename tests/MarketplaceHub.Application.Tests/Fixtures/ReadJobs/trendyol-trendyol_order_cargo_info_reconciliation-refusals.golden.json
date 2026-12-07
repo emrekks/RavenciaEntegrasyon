@@ -65,7 +65,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Trendyol kargo bilgileri yenilenemedi; sonraki takipte tekrar denenecek. golden: REMOTE_5XX",
+          "Summary": "<message:REMOTE_5XX#4>",
           "TenantId": "tenant"
         }
       ]

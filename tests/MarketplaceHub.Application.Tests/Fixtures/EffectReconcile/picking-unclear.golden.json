@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": true,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": true,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": true,
@@ -60,7 +60,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": true,
@@ -78,7 +78,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": true,
@@ -96,7 +96,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": true,
@@ -114,7 +114,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "SLICE_CONTINUES",
-        "ErrorSummary": "İşlemin sonucu pazaryerinden kısa süre içinde yeniden okunacak.",
+        "ErrorSummary": "<message:SLICE_CONTINUES#2>",
         "RetryAfter": "00:00:30",
         "RemoteRequestId": null,
         "RefundAttempt": true,

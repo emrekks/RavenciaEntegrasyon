@@ -117,12 +117,12 @@
   ],
   "NextCursor": "1",
   "HasMore": true,
-  "TotalCount": null,
+  "TotalCount": 4,
   "Issues": [
     {
       "Code": "RETURN_CLAIM_WITHOUT_ORDER",
       "Identity": "unknown",
-      "Message": "N11 iadesi atlandı: iade veya sipariş numarası yok.",
+      "Message": "<message:RETURN_CLAIM_WITHOUT_ORDER>",
       "RereadOrderId": null
     }
   ],

@@ -93,6 +93,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-STOCK_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,
@@ -210,7 +211,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Stok değişikliği pazaryerine gönderilmedi: fiyat-stok isteği fiyatı da taşıdığı için fiyat dış yazma akışı da açık olmalı. Fiyat akışı açıldığında stok kontrol taramasıyla gönderilir.",
+          "Summary": "<message:STOCK_WRITE_HELD_PRICE_POLICY_DISABLED>",
           "TenantId": "tenant"
         }
       ]

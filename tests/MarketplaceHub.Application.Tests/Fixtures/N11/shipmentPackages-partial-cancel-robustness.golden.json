@@ -320,13 +320,13 @@
     {
       "Code": "ORDER_PACKAGE_INVALID",
       "Identity": "112999000000003",
-      "Message": "N11 sipariş paketi 205400000003 içeri alınmadı: siparişin tarihi yok (paket geçmişinde oluşturulma tarihi okunamadı); değişiklik tarihi sipariş tarihi sayılmaz, sipariş yeniden okunacak.",
+      "Message": "<message:ORDER_PACKAGE_INVALID#3>",
       "RereadOrderId": "205400000003"
     },
     {
       "Code": "ORDER_PACKAGE_LINE_INVALID",
       "Identity": "112999000000004",
-      "Message": "N11 sipariş paketi 112999000000004 kargo için alındı ancak bir ürün satırı okunamadı: satır kimliği, adet veya fiyat okunamadı. Satır bilinmiyor; bu siparişe fatura kesilmez ve sipariş yeniden okunacak.",
+      "Message": "<message:ORDER_PACKAGE_LINE_INVALID#1>",
       "RereadOrderId": null
     }
   ],

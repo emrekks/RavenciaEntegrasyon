@@ -12,7 +12,7 @@ namespace MarketplaceHub.Application.Tests.Contracts;
 // the writers to the model, shows every byte that changes. Two models: "same" (three colours holding one name with
 // their colour word and one description) and "differs" (two colours, the second with a name and description of its
 // own, as 85 live models do). Ids and times are replaced by stable tokens; the golden is written only with
-// MARKETPLACEHUB_UPDATE_GOLDENS=1 (ContractFixture).
+// MARKETPLACEHUB_UPDATE_GOLDENS naming it (ContractFixture, GoldenUpdatePolicy).
 [Collection("postgres-integration")]
 public sealed partial class ModelComposerGoldenPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {

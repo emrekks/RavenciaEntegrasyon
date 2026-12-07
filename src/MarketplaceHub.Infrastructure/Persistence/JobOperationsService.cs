@@ -1394,16 +1394,7 @@ public sealed partial class JobOperationsService(AppDbContext db, TimeProvider t
     {
         if (jobType.Contains("EFATURAM", StringComparison.OrdinalIgnoreCase) || string.Equals(platformCode, "TRENDYOL_EFATURAM", StringComparison.OrdinalIgnoreCase)) return "E-Faturam";
         var code = platformCode?.ToUpperInvariant() ?? (jobType.IndexOf('_') is > 0 and var cut ? jobType[..cut].ToUpperInvariant() : "");
-        return code switch
-        {
-            "TRENDYOL" => "Trendyol",
-            "HEPSIBURADA" => "Hepsiburada",
-            "SHOPIFY" => "Shopify",
-            "N11" => "N11",
-            "PAZARAMA" => "Pazarama",
-            "PTTAVM" => "PttAVM",
-            _ => "Ravencia",
-        };
+        return MarketplaceDisplayNames.Of(code, "Ravencia");
     }
 
     // What tells two jobs of one type apart: a round of "Stok ve Fiyat Kontrolü" from the stock retry pass (both

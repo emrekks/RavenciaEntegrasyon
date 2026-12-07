@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-        "ErrorSummary": "İade aksiyonunun uzak tarafta uygulanıp uygulanmadığı kesinleştirilemedi.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "NETWORK_TIMEOUT",
-        "ErrorSummary": "İade kararı manuel inceleme bekliyor.",
+        "ErrorSummary": "<message:NETWORK_TIMEOUT#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

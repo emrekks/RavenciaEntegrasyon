@@ -17,6 +17,11 @@ const budgets = [
 const headroom = bytes => Math.max(Math.ceil(bytes * 0.1), 4 * 1024)
 // No chunk outside the main ones and the vendor libraries may be larger than this, a new one included.
 const largestChunkMaximumBytes = 350 * 1024
+// An absolute ceiling for all JavaScript together (QA-010 / PRF-008, 7 Dec 2026: 3410 KiB used of a 3666 KiB budget).
+// The recorded baseline moves with --write-baseline, so without a fixed ceiling every re-recording would raise the
+// budget by another 10 %; neither the check nor --write-baseline goes past this number. Raising it is a code change
+// reviewed on its own (split or lazy-load the largest chunks first: ProductEditorPages, MappingPages, ReportsPage, world-map).
+const totalJsCeilingBytes = 3666 * 1024
 
 const kib = bytes => `${(bytes / 1024).toFixed(1)} KiB`
 const assets = readdirSync(assetsDirectory).map(name => ({ name, bytes: statSync(join(assetsDirectory, name)).size }))
@@ -43,7 +48,9 @@ for (const asset of code.filter(asset => isPageChunk(asset.name))) (chunks[stem(
 for (const sizes of Object.values(chunks)) sizes.sort((a, b) => b - a)
 const totalJs = code.filter(asset => asset.name.endsWith('.js')).reduce((sum, asset) => sum + asset.bytes, 0)
 
-if (process.argv.includes('--write-baseline')) {
+if (process.argv.includes('--write-baseline') && totalJs > totalJsCeilingBytes) {
+  failures.push(`Toplam JavaScript mutlak tavanın üstünde: ${kib(totalJs)} > ${kib(totalJsCeilingBytes)}; taban yazılmadı.`)
+} else if (process.argv.includes('--write-baseline')) {
   const sorted = Object.fromEntries(Object.entries(chunks).sort(([a], [b]) => a.localeCompare(b)))
   writeFileSync(baselineFile, `${JSON.stringify({ totalJs, chunks: sorted }, null, 2)}\n`)
   console.log(`Parça tabanı yazıldı: ${Object.keys(sorted).length} ad, toplam JavaScript ${kib(totalJs)}.`)
@@ -57,7 +64,7 @@ if (process.argv.includes('--write-baseline')) {
       if (bytes > limit) failures.push(`${name} bütçeyi aşıyor: ${kib(bytes)} > ${kib(limit)}${base === undefined ? ' (yeni parça)' : ` (taban ${kib(base)})`}.`)
     })
   }
-  const totalLimit = baseline.totalJs + Math.ceil(baseline.totalJs * 0.1)
+  const totalLimit = Math.min(baseline.totalJs + Math.ceil(baseline.totalJs * 0.1), totalJsCeilingBytes)
   console.log(`toplam JavaScript: ${kib(totalJs)} / ${kib(totalLimit)}`)
   if (totalJs > totalLimit) failures.push(`Toplam JavaScript bütçeyi aşıyor: ${kib(totalJs)} > ${kib(totalLimit)}.`)
   const largest = Object.entries(chunks).flatMap(([name, sizes]) => sizes.map(bytes => ({ name, bytes }))).sort((a, b) => b.bytes - a.bytes).slice(0, 5)

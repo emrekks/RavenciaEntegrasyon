@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "LISTING_VERIFY_COMPLETED",
-        "ErrorSummary": "Shopify doğrulama taraması: 2 ürün okundu, bağlı 2 koddan 1 tanesi görüldü; 1 kod ilk kez görülmedi, 0 kod bulunamadı işaretlendi, 2 kod tekil sorguya alındı (1 tanesi bulunamadı kodun yeniden sorgusu).",
+        "ErrorSummary": "<message:LISTING_VERIFY_COMPLETED#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -25,7 +25,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "LISTING_LOOKUP_COMPLETED",
-        "ErrorSummary": "Tekil sorgu: 1 kod bulundu, 1 kod bulunamadı, 0 kod belirsiz kaldı.",
+        "ErrorSummary": "<message:LISTING_LOOKUP_COMPLETED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -44,7 +44,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "LISTING_LOOKUP_COMPLETED",
-        "ErrorSummary": "Tekil sorgu: 1 kod bulundu, 1 kod bulunamadı, 0 kod belirsiz kaldı.",
+        "ErrorSummary": "<message:LISTING_LOOKUP_COMPLETED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -205,7 +205,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Shopify: 1 ürün pazaryerinde bulunamadı.",
+          "Summary": "<message:LISTING_NOT_FOUND#1>",
           "TenantId": "tenant"
         }
       ]

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:20",
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "PRICE_INVENTORY_PARTIAL_FAILURE",
-        "ErrorSummary": "Pazar yeri fiyat-stok batch kısmi başarısızlıkla tamamlandı.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_PARTIAL_FAILURE>",
         "RetryAfter": null,
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -115,6 +115,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-MANUAL_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,
@@ -426,7 +427,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazar yeri fiyat-stok satırı reddedildi: 869200000002 — Ürün bulunamadı.",
+          "Summary": "<message:TRENDYOL_BARCODE_NOT_FOUND#1>",
           "TenantId": "tenant"
         }
       ]
@@ -491,7 +492,7 @@
           "CreatedAt": "T+00:00:05",
           "Currency": "TRY",
           "ErrorCode": "TRENDYOL_BARCODE_NOT_FOUND",
-          "ErrorMessage": "Ürün bulunamadı",
+          "ErrorMessage": "<message:TRENDYOL_BARCODE_NOT_FOUND#2>",
           "ExternalRequestId": "batch-golden-1",
           "Id": "id5",
           "JobId": "job",

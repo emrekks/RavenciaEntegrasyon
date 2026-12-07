@@ -1258,6 +1258,18 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
             if (reaped > 0) logger.LogWarning("Lease reaper recovered {Count} expired job leases", reaped);
         }, exception => logger.LogError(exception, "Lease reaper pass failed"), stoppingToken, "lease-reaper");
 
+    // The hourly job retention pass's steps, in the order they run (MaintenanceSteps; each its own try). The send log repair
+    // is tolerated: as before 6 Dec 2026 its failure is logged under its name and does not fail the pass (it is a repair of
+    // display rows, settled again next hour); every other step's failure fails the pass after the last step.
+    internal static readonly IReadOnlyList<string> JobRetentionSteps =
+    [
+        "jobs", "webhook-inbox", "quota-usage", "effect-records", "send-log", "send-log-repair", "offer-write-shadow",
+        "reconciliation-catches", "return-quarantine", "panel-notifications", "realtime-outbox", "comparisons", "reference-lists",
+        "audit-logs", "ai-usage-logs", "channel-price-history", "product-change-entries", "order-status-history"
+    ];
+
+    internal static readonly IReadOnlySet<string> TolerantJobRetentionSteps = new HashSet<string>(StringComparer.Ordinal) { "send-log-repair" };
+
     // Hourly purge of old finished jobs and processed webhook inbox rows so the queue tables stop growing forever.
     private Task RunJobRetentionAsync(CancellationToken stoppingToken)
     {
@@ -1288,50 +1300,54 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var retention = scope.ServiceProvider.GetRequiredService<JobRetentionService>();
-            var deleted = await retention.PurgeAsync(succeededRetention, failedRetention, guardRetention, maximumBatches: 25, token);
-            if (deleted > 0) logger.LogInformation("Job retention removed {Count} finished jobs", deleted);
-            var inbox = await retention.PurgeInboxAsync(inboxRetention, inboxReceivedRetention, maximumBatches: 25, token);
-            if (inbox > 0) logger.LogInformation("Job retention removed {Count} webhook inbox rows", inbox);
-            var usage = await retention.PurgeRateLimitUsageAsync(maximumBatches: 25, token);
-            if (usage > 0) logger.LogInformation("Job retention removed {Count} old quota usage rows", usage);
-            var effects = await retention.PurgeCompletedEffectRecordsAsync(effectRecordRetention, maximumBatches: 25, token);
-            if (effects > 0) logger.LogInformation("Job retention removed {Count} settled marketplace action records", effects);
-            var sendLog = await retention.PurgePriceStockSendLogAsync(PriceStockSendLogPolicy.Retention, maximumBatches: 25, token);
-            if (sendLog > 0) logger.LogInformation("Job retention removed {Count} old price/stock send log rows", sendLog);
-            // The repair is its own step: a failure here is logged and never stops the cleanups below.
-            try
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // ARC-008: every cleanup is its own step; a failing one is logged and the rest of the pass still runs.
+            Func<Task> Purge(Func<Task<int>> purge, string message) => async () =>
             {
-                var unsettled = await retention.SettleUnfinishedPriceStockSendLogsAsync(maximumBatches: 10, token);
-                if (unsettled.Count > 0) logger.LogWarning("Send log repair settled {Count} price/stock send log row(s) of finished jobs a poll left open: {Results}", unsettled.Values.Sum(), string.Join(", ", unsettled.Select(x => $"{x.Key}={x.Value}")));
-            }
-            catch (Exception exception) when (exception is not OperationCanceledException)
-            {
-                logger.LogError(exception, "Send log repair failed; the rest of the job retention pass goes on");
-            }
-            var shadowDiffs = await retention.PurgeOfferWriteShadowDiffsAsync(JobRetentionService.OfferWriteShadowDiffRetention, maximumBatches: 25, token);
-            if (shadowDiffs > 0) logger.LogInformation("Job retention removed {Count} offer write shadow measurement rows older than 14 days", shadowDiffs);
-            var catches = await retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token);
-            if (catches > 0) logger.LogInformation("Job retention removed {Count} reconciliation catch rows older than 180 days", catches);
-            var quarantine = await retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token);
-            if (quarantine > 0) logger.LogInformation("Job retention removed {Count} return quarantine rows resolved over 90 days ago", quarantine);
-            var notifications = await retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token);
-            if (notifications > 0) logger.LogInformation("Job retention removed {Count} notification center rows older than a week", notifications);
-            // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).
-            var comparisons = await MarketplaceComparisonRetention.ApplyAsync(scope.ServiceProvider.GetRequiredService<AppDbContext>(), MarketplaceComparisonRetention.Read(configuration), TimeProvider.System.GetUtcNow(), null, null, token, MarketplaceComparisonRetention.ReadNightly(configuration));
-            if (comparisons.Removed + comparisons.RowsPurged > 0) logger.LogInformation("Comparison retention removed {Runs} old comparison run(s) and the detail rows of {Purged}", comparisons.Removed, comparisons.RowsPurged);
-            var references = await retention.PurgeStaleReferenceSnapshotsAsync(maximumBatches: 50, token);
-            if (references > 0) logger.LogInformation("Job retention removed {Count} rows of old marketplace reference lists", references);
-            async Task PurgeHistoryAsync(HistoryRetentionPolicy.Table table, TimeSpan? period, Func<TimeSpan, Task<int>> purge)
+                var removed = await purge();
+                if (removed > 0) logger.LogInformation(message, removed);
+            };
+            Func<Task> PurgeHistory(HistoryRetentionPolicy.Table table, TimeSpan? period, Func<TimeSpan, Task<int>> purge) => async () =>
             {
                 if (period is null) return;
                 var removed = await purge(period.Value);
                 if (removed > 0) logger.LogInformation("History retention removed {Count} rows of {Table} older than {Days} days", removed, table.Name, period.Value.TotalDays);
-            }
-            await PurgeHistoryAsync(HistoryRetentionPolicy.AuditLogs, auditRetention, period => retention.PurgeAuditLogsAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.AiUsageLogs, aiUsageRetention, period => retention.PurgeAiUsageLogsAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.ChannelPriceHistory, priceHistoryRetention, period => retention.PurgeChannelPriceHistoryAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.ProductChangeEntries, productChangeRetention, period => retention.PurgeProductChangeEntriesAsync(period, maximumBatches: 25, token));
-            await PurgeHistoryAsync(HistoryRetentionPolicy.OrderStatusHistory, orderStatusRetention, period => retention.PurgeOrderStatusHistoryAsync(period, maximumBatches: 25, token));
+            };
+            var actions = new Dictionary<string, Func<Task>>(StringComparer.Ordinal)
+            {
+                ["jobs"] = Purge(() => retention.PurgeAsync(succeededRetention, failedRetention, guardRetention, maximumBatches: 25, token), "Job retention removed {Count} finished jobs"),
+                ["webhook-inbox"] = Purge(() => retention.PurgeInboxAsync(inboxRetention, inboxReceivedRetention, maximumBatches: 25, token), "Job retention removed {Count} webhook inbox rows"),
+                ["quota-usage"] = Purge(() => retention.PurgeRateLimitUsageAsync(maximumBatches: 25, token), "Job retention removed {Count} old quota usage rows"),
+                ["effect-records"] = Purge(() => retention.PurgeCompletedEffectRecordsAsync(effectRecordRetention, maximumBatches: 25, token), "Job retention removed {Count} settled marketplace action records"),
+                ["send-log"] = Purge(() => retention.PurgePriceStockSendLogAsync(PriceStockSendLogPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} old price/stock send log rows"),
+                ["send-log-repair"] = async () =>
+                {
+                    var unsettled = await retention.SettleUnfinishedPriceStockSendLogsAsync(maximumBatches: 10, token);
+                    if (unsettled.Count > 0) logger.LogWarning("Send log repair settled {Count} price/stock send log row(s) of finished jobs a poll left open: {Results}", unsettled.Values.Sum(), string.Join(", ", unsettled.Select(x => $"{x.Key}={x.Value}")));
+                },
+                ["offer-write-shadow"] = Purge(() => retention.PurgeOfferWriteShadowDiffsAsync(JobRetentionService.OfferWriteShadowDiffRetention, maximumBatches: 25, token), "Job retention removed {Count} offer write shadow measurement rows older than 14 days"),
+                ["reconciliation-catches"] = Purge(() => retention.PurgeReconciliationCatchesAsync(ReconciliationCatchPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} reconciliation catch rows older than 180 days"),
+                ["return-quarantine"] = Purge(() => retention.PurgeResolvedReturnQuarantineAsync(ReturnQuarantinePolicy.ResolvedRetention, maximumBatches: 25, token), "Job retention removed {Count} return quarantine rows resolved over 90 days ago"),
+                ["panel-notifications"] = Purge(() => retention.PurgePanelNotificationsAsync(PanelNotificationPolicy.Retention, maximumBatches: 25, token), "Job retention removed {Count} notification center rows older than a week"),
+                // ARC-017: the realtime outbox's published rows (3 days) go here, in the worker, instead of in the API process.
+                ["realtime-outbox"] = Purge(() => retention.PurgePublishedOutboxEventsAsync(maximumBatches: 25, token), "Job retention removed {Count} published realtime outbox events older than 3 days"),
+                // Pazaryeri Karşılaştırması history: also when no run ended lately (the 30-day rule).
+                ["comparisons"] = async () =>
+                {
+                    var comparisons = await MarketplaceComparisonRetention.ApplyAsync(db, MarketplaceComparisonRetention.Read(configuration), TimeProvider.System.GetUtcNow(), null, null, token, MarketplaceComparisonRetention.ReadNightly(configuration));
+                    if (comparisons.Removed + comparisons.RowsPurged > 0) logger.LogInformation("Comparison retention removed {Runs} old comparison run(s) and the detail rows of {Purged}", comparisons.Removed, comparisons.RowsPurged);
+                },
+                ["reference-lists"] = Purge(() => retention.PurgeStaleReferenceSnapshotsAsync(maximumBatches: 50, token), "Job retention removed {Count} rows of old marketplace reference lists"),
+                ["audit-logs"] = PurgeHistory(HistoryRetentionPolicy.AuditLogs, auditRetention, period => retention.PurgeAuditLogsAsync(period, maximumBatches: 25, token)),
+                ["ai-usage-logs"] = PurgeHistory(HistoryRetentionPolicy.AiUsageLogs, aiUsageRetention, period => retention.PurgeAiUsageLogsAsync(period, maximumBatches: 25, token)),
+                ["channel-price-history"] = PurgeHistory(HistoryRetentionPolicy.ChannelPriceHistory, priceHistoryRetention, period => retention.PurgeChannelPriceHistoryAsync(period, maximumBatches: 25, token)),
+                ["product-change-entries"] = PurgeHistory(HistoryRetentionPolicy.ProductChangeEntries, productChangeRetention, period => retention.PurgeProductChangeEntriesAsync(period, maximumBatches: 25, token)),
+                ["order-status-history"] = PurgeHistory(HistoryRetentionPolicy.OrderStatusHistory, orderStatusRetention, period => retention.PurgeOrderStatusHistoryAsync(period, maximumBatches: 25, token)),
+            };
+            await MaintenanceSteps.RunEachAsync(logger, "Job retention",
+                [.. JobRetentionSteps.Select(step => new MaintenanceStep(step, actions[step], Tolerated: TolerantJobRetentionSteps.Contains(step)))],
+                // Nothing a failed step left tracked rides along with the next step's save.
+                () => db.ChangeTracker.Clear(), token);
         }, exception => logger.LogError(exception, "Job retention pass failed"), stoppingToken, "job-retention");
     }
 
@@ -1548,38 +1564,44 @@ public sealed class Worker(IServiceScopeFactory scopeFactory, ILogger<Worker> lo
         }
     }
 
+    // Which runner takes a job type (one place, tested over every known type in WorkerJobRouteTests); null: none.
+    internal enum JobRoute { Import, FactoryReset, ProductMedia, Marketplace, Invoicing }
+
+    internal static JobRoute? RouteOf(string jobType) => jobType switch
+    {
+        "IMPORT_PREVIEW" or "IMPORT_APPLY" => JobRoute.Import,
+        PanelJobTypes.FactoryReset => JobRoute.FactoryReset,
+        _ when ProductMediaJobTypes.IsProductMediaJob(jobType) => JobRoute.ProductMedia,
+        _ when MarketplaceJobTypes.IsMarketplaceProcessorJob(jobType) => JobRoute.Marketplace,
+        _ when InvoicingJobTypes.IsInvoicingJob(jobType) => JobRoute.Invoicing,
+        _ => null
+    };
+
     private static async Task<JobExecutionResult> DispatchAsync(IServiceProvider services, LeasedJob job, CancellationToken cancellationToken)
     {
-        if (job.JobType is "IMPORT_PREVIEW" or "IMPORT_APPLY")
+        switch (RouteOf(job.JobType))
         {
-            var payload = JsonSerializer.Deserialize<ImportJobPayload>(job.PayloadJson);
-            if (payload is null) return JobExecutionResult.Blocked("INVALID_IMPORT_PAYLOAD", "Import job payload could not be parsed.");
-            var processor = services.GetRequiredService<IImportJobProcessor>();
-            var succeeded = await processor.ProcessAsync(job.TenantId, payload.SessionId, payload.Operation, cancellationToken);
-            return succeeded ? JobExecutionResult.Success() : JobExecutionResult.Blocked("IMPORT_JOB_REJECTED", "Import operation was rejected by its current state or validation rules.");
+            case JobRoute.Import:
+                {
+                    var payload = JsonSerializer.Deserialize<ImportJobPayload>(job.PayloadJson);
+                    if (payload is null) return JobExecutionResult.Blocked("INVALID_IMPORT_PAYLOAD", "Import job payload could not be parsed.");
+                    var processor = services.GetRequiredService<IImportJobProcessor>();
+                    var succeeded = await processor.ProcessAsync(job.TenantId, payload.SessionId, payload.Operation, cancellationToken);
+                    return succeeded ? JobExecutionResult.Success() : JobExecutionResult.Blocked("IMPORT_JOB_REJECTED", "Import operation was rejected by its current state or validation rules.");
+                }
+            // Paneli Tamamen Sıfırla: the tenant's own job, not tied to a connection.
+            case JobRoute.FactoryReset:
+                return await services.GetRequiredService<IPanelFactoryResetService>().RunAsync(job.TenantId, job.Id, job.PayloadJson, cancellationToken);
+            // The picture archive: the tenant's own background jobs, not tied to a connection.
+            case JobRoute.ProductMedia:
+                return await services.GetRequiredService<MarketplaceHub.Infrastructure.Files.ProductMediaArchiveJobRunner>().RunAsync(job.TenantId, job.Id, job.JobType, cancellationToken);
+            case JobRoute.Marketplace:
+                return await services.GetRequiredService<IMarketplaceJobProcessor>().ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken, job.Id);
+            case JobRoute.Invoicing:
+                return await services.GetRequiredService<IInvoicingJobProcessor>().ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken);
+            default:
+                return JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {job.JobType}");
         }
-
-        // Paneli Tamamen Sıfırla: the tenant's own job, not tied to a connection.
-        if (job.JobType == PanelJobTypes.FactoryReset)
-            return await services.GetRequiredService<IPanelFactoryResetService>().RunAsync(job.TenantId, job.Id, job.PayloadJson, cancellationToken);
-
-        // The picture archive: the tenant's own background jobs, not tied to a connection.
-        if (ProductMediaJobTypes.IsProductMediaJob(job.JobType))
-            return await services.GetRequiredService<MarketplaceHub.Infrastructure.Files.ProductMediaArchiveJobRunner>().RunAsync(job.TenantId, job.Id, job.JobType, cancellationToken);
-
-        if (MarketplaceJobTypes.IsMarketplaceProcessorJob(job.JobType))
-        {
-            var processor = services.GetRequiredService<IMarketplaceJobProcessor>();
-            return await processor.ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken, job.Id);
-        }
-
-        if (job.JobType is InvoicingJobTypes.ConnectionTest or InvoicingJobTypes.InvoiceSubmit or InvoicingJobTypes.InvoiceReconcile or InvoicingJobTypes.InvoiceDocumentFetch or InvoicingJobTypes.MarketplaceDelivery or InvoicingJobTypes.ManualOrderInvoiceDelivery or InvoicingJobTypes.InvoiceCancellation or InvoicingJobTypes.InvoiceDueScan or InvoicingJobTypes.StageCapabilityProbe)
-        {
-            var processor = services.GetRequiredService<IInvoicingJobProcessor>();
-            return await processor.ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, cancellationToken);
-        }
-
-        return JobExecutionResult.Dead("UNSUPPORTED_JOB_TYPE", $"Unsupported job type: {job.JobType}");
     }
 
     internal static JobExecutionResult ExceptionResult(Exception exception) => exception switch

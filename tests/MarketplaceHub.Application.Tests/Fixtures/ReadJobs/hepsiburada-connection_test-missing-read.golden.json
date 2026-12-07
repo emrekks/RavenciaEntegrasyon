@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "HEPSIBURADA_REQUIRED_READ_CAPABILITY",
-        "ErrorSummary": "Hepsiburada bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.",
+        "ErrorSummary": "<message:HEPSIBURADA_REQUIRED_READ_CAPABILITY>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -25,7 +25,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "HEPSIBURADA_REQUIRED_READ_CAPABILITY",
-        "ErrorSummary": "Hepsiburada bağlantısı etkinleştirilemez: ürün ve sipariş okuma yeteneklerinin ikisi de doğrulanmalıdır.",
+        "ErrorSummary": "<message:HEPSIBURADA_REQUIRED_READ_CAPABILITY>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

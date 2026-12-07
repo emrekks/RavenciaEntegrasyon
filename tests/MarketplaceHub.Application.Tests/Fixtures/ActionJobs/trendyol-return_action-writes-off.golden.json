@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "EXTERNAL_WRITE_POLICY_DISABLED",
-        "ErrorSummary": "İade dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.",
+        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "EXTERNAL_WRITE_POLICY_DISABLED",
-        "ErrorSummary": "İade dış yazma akışı kapalı; pazar yeri isteği gönderilmedi.",
+        "ErrorSummary": "<message:EXTERNAL_WRITE_POLICY_DISABLED#1>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

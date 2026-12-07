@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Succeeded",
         "ErrorCode": "PRICE_INVENTORY_PUSH_IN_FLIGHT",
-        "ErrorSummary": "Bağlantının önceki fiyat-stok gönderimi sürüyor; bekleyen gönderim bir sonraki turda devam edecek.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_PUSH_IN_FLIGHT>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -93,6 +93,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-PRICE_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,
@@ -108,6 +109,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-STOCK_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,
@@ -327,14 +329,14 @@
           "DismissedAt": null,
           "Href": "/integrations?baglanti=connection&sekme=akis&ac=tam-uzlastirma",
           "Id": "id2",
-          "Message": "2 teklifin fiyatı ilk gönderim için onayınızı bekliyor. Bekleyen Stok ve Fiyat Gönderimi bu fiyatları kendiliğinden göndermez, yalnız stokları gönderir; fiyat, bedenin bir sonraki panel değişikliğinde ya da elle gönderimde gider.",
-          "Payload": "{\"id\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"message\":\"2 teklifin fiyat\\u0131 ilk g\\u00F6nderim i\\u00E7in onay\\u0131n\\u0131z\\u0131 bekliyor. Bekleyen Stok ve Fiyat G\\u00F6nderimi bu fiyatlar\\u0131 kendili\\u011Finden g\\u00F6ndermez, yaln\\u0131z stoklar\\u0131 g\\u00F6nderir; fiyat, bedenin bir sonraki panel de\\u011Fi\\u015Fikli\\u011Finde ya da elle g\\u00F6nderimde gider.\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"Fiyat Onay\\u0131n\\u0131z\\u0131 Bekliyor\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
+          "Message": "<message:job-alert:fullstock:connection:first-price:<held-set>#2>",
+          "Payload": "{\"id\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"message\":\"<message:job-alert:fullstock:connection:first-price:<held-set>#2>\",\"kind\":\"warning\",\"createdAt\":\"2030-01-01T09:00:03+00:00\",\"read\":false,\"title\":\"<message:job-alert:fullstock:connection:first-price:<held-set>#1>\",\"operation\":\"Stok ve Fiyat Kontrol\\u00FC\",\"href\":\"/integrations?baglanti=connection\\u0026sekme=akis\\u0026ac=tam-uzlastirma\",\"actionLabel\":\"Ba\\u011Flant\\u0131ya Git\",\"platformCode\":\"TRENDYOL\",\"connectionId\":\"connection\",\"storeName\":\"TRENDYOL\",\"groupKey\":\"job-alert:fullstock:connection:first-price:<held-set>\",\"recorded\":true,\"source\":\"Otomatik\"}",
           "PlatformCode": "TRENDYOL",
           "ReadAt": null,
           "Severity": "WARNING",
           "StoreName": "TRENDYOL",
           "TenantId": "tenant",
-          "Title": "Fiyat Onayınızı Bekliyor",
+          "Title": "<message:job-alert:fullstock:connection:first-price:<held-set>#1>",
           "UpdatedAt": "T+00:00:03",
           "UserId": null
         }

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRICE_INVENTORY_BATCH_PENDING",
-        "ErrorSummary": "Fiyat-stok batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_BATCH_PENDING>",
         "RetryAfter": "00:00:20",
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "PRICE_INVENTORY_LINES_UNCONFIRMED",
-        "ErrorSummary": "Pazar yeri fiyat-stok sonucu 1 satırı adlandırmadı; bu satırların sonucu belirsiz ve gönderilmiş sayılmadı.",
+        "ErrorSummary": "<message:PRICE_INVENTORY_LINES_UNCONFIRMED>",
         "RetryAfter": null,
         "RemoteRequestId": "batch-golden-1",
         "RefundAttempt": false,
@@ -115,6 +115,7 @@
         {
           "ConnectionId": "connection",
           "Enabled": true,
+          "EnabledAt": null,
           "Id": "policy-MANUAL_WRITE",
           "IdleBackoffEnabled": true,
           "IdleIntervalSeconds": null,
@@ -372,7 +373,7 @@
           "ResolvedAt": null,
           "Status": "Open",
           "Subject": null,
-          "Summary": "Pazar yeri fiyat-stok sonucu 869200000002 için satır vermedi; 869200000002 için sonuç belirsiz, gönderilmiş sayılmadı.",
+          "Summary": "<message:PRICE_INVENTORY_LINE_UNCONFIRMED>",
           "TenantId": "tenant"
         }
       ]
@@ -437,7 +438,7 @@
           "CreatedAt": "T+00:00:05",
           "Currency": "TRY",
           "ErrorCode": "PRICE_INVENTORY_LINE_UNCONFIRMED",
-          "ErrorMessage": "Pazar yeri fiyat-stok sonucu 869200000002 için satır vermedi; 869200000002 için sonuç belirsiz, gönderilmiş sayılmadı.",
+          "ErrorMessage": "<message:PRICE_INVENTORY_LINE_UNCONFIRMED>",
           "ExternalRequestId": "batch-golden-1",
           "Id": "id4",
           "JobId": "job",

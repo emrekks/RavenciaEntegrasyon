@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_BATCH_PENDING",
-        "ErrorSummary": "Trendyol create batch sonucu bekleniyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#10>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,

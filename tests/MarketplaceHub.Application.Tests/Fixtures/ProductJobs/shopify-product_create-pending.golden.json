@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_BATCH_PENDING",
-        "ErrorSummary": "Shopify ürün ve Online Store yayın sonucu kaydediliyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#7>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_BATCH_PENDING",
-        "ErrorSummary": "Shopify ürün yayın işlemi sürüyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#9>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -42,7 +42,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_BATCH_PENDING",
-        "ErrorSummary": "Shopify ürün yayın işlemi sürüyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#9>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,
@@ -60,7 +60,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "PRODUCT_BATCH_PENDING",
-        "ErrorSummary": "Shopify ürün yayın işlemi sürüyor.",
+        "ErrorSummary": "<message:PRODUCT_BATCH_PENDING#9>",
         "RetryAfter": "00:00:15",
         "RemoteRequestId": "product-op-1",
         "RefundAttempt": false,

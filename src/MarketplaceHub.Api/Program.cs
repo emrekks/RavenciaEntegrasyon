@@ -80,9 +80,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 });
 builder.Services.AddSingleton<PostgresHealthCheck>();
 builder.Services.AddSingleton<JobQueueHealthCheck>();
+builder.Services.AddSingleton<OrderReadHealthCheck>();
 builder.Services.AddHealthChecks()
     .AddCheck<PostgresHealthCheck>("postgres", tags: ["ready"])
-    .AddCheck<JobQueueHealthCheck>("job-queue", tags: ["ready", "queues"]);
+    .AddCheck<JobQueueHealthCheck>("job-queue", tags: ["ready", "queues"])
+    .AddCheck<OrderReadHealthCheck>("order-reads", tags: ["order-reads"]);
 builder.Services.AddHttpClient(PublicNetwork.ClientName, client =>
 {
     client.Timeout = TimeSpan.FromSeconds(12);
@@ -140,7 +142,7 @@ app.UseForwardedHeaders();
 // probe /health/ready from the host itself.
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/health/queues") && !FetchMetadata.IsFromServerNetwork(context))
+    if ((context.Request.Path.StartsWithSegments("/health/queues") || context.Request.Path.StartsWithSegments("/health/order-reads")) && !FetchMetadata.IsFromServerNetwork(context))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;
@@ -195,6 +197,17 @@ app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.Health
 app.MapHealthChecks("/health/queues", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
 {
     Predicate = check => check.Tags.Contains("queues"),
+    ResultStatusCodes =
+    {
+        [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy] = StatusCodes.Status200OK,
+        [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
+        [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
+    }
+});
+// Monitoring endpoint (OPS-010): a stalled new-order read is 503 here, on its own, so /health/queues stays a pure queue signal.
+app.MapHealthChecks("/health/order-reads", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("order-reads"),
     ResultStatusCodes =
     {
         [Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus.Healthy] = StatusCodes.Status200OK,

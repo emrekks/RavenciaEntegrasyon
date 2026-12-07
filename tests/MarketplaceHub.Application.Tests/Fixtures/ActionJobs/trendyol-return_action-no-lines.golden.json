@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "RETURN_LINES_REQUIRED",
-        "ErrorSummary": "İade kararında seçili ürün satırı kalmadı; pazaryerine bir şey gönderilmedi. Satırları seçip kararı yeniden verin.",
+        "ErrorSummary": "<message:RETURN_LINES_REQUIRED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -22,7 +22,7 @@
       "Result": {
         "Kind": "Blocked",
         "ErrorCode": "RETURN_LINES_REQUIRED",
-        "ErrorSummary": "İade kararında seçili ürün satırı kalmadı; pazaryerine bir şey gönderilmedi. Satırları seçip kararı yeniden verin.",
+        "ErrorSummary": "<message:RETURN_LINES_REQUIRED>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

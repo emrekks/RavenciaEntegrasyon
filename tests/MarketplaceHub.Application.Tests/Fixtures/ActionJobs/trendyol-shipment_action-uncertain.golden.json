@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-        "ErrorSummary": "Paket aksiyonunun uzak tarafta uygulanıp uygulanmadığı kesinleştirilemedi.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#2>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "EXTERNAL_EFFECT_AMBIGUOUS",
-        "ErrorSummary": "Önceki paket aksiyonunun sonucu kesinleştirilemedi; tekrar gönderim engellendi.",
+        "ErrorSummary": "<message:EXTERNAL_EFFECT_AMBIGUOUS#3>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,

@@ -6,7 +6,7 @@
       "Result": {
         "Kind": "Retry",
         "ErrorCode": "COMMON_LABEL_PENDING",
-        "ErrorSummary": "Trendyol ortak etiket hazırlanıyor.",
+        "ErrorSummary": "<message:COMMON_LABEL_PENDING#1>",
         "RetryAfter": "00:00:10",
         "RemoteRequestId": null,
         "RefundAttempt": false,
@@ -24,7 +24,7 @@
       "Result": {
         "Kind": "ManualReview",
         "ErrorCode": "COMMON_LABEL_CONTRACT_INVALID",
-        "ErrorSummary": "Ortak etiket biçimi istenen biçimle eşleşmeli ve içerik 5 MiB altında olmalıdır.",
+        "ErrorSummary": "<message:COMMON_LABEL_CONTRACT_INVALID>",
         "RetryAfter": null,
         "RemoteRequestId": null,
         "RefundAttempt": false,
