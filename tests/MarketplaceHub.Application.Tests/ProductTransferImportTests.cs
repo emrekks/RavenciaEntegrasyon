@@ -736,55 +736,80 @@ public sealed class ProductTransferPostgreSqlTests(PostgreSqlTenantIsolationFixt
     }
 
     // SEC-003: a store price moved past the nightly check's guard (here 400 -> 600, +50 %) is written only when the user
-    // confirmed the preview's warning; refused, nothing at all is written. Confirmed, the apply writes what it always did.
+    // confirmed the preview's warning; refused, nothing at all is written or queued. Confirmed, the apply writes and queues
+    // exactly what a file under the guard does (here 400 -> 440 on a twin offer): one send of the new price version.
     [PostgreSqlFact]
     public async Task ALargePriceChange_IsAppliedOnlyWhenConfirmed_AndThenWritesTheSameAsBefore()
     {
         var now = DateTimeOffset.UtcNow;
         var tenant = new Tenant { Id = Guid.CreateVersion7(), Code = $"transfer-guard-{Guid.NewGuid():N}", DisplayName = "transfer", Status = RecordStatus.Active, Timezone = "Europe/Istanbul", CreatedAt = now, UpdatedAt = now, Version = 1 };
         var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenant.Id, Title = "Aktarım Ürünü", Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
-        var variant = Variant(tenant, product, "GUARD-1", "8690000250001", cost: 5m, desi: 1m, now);
-        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "STAGE", DisplayName = "N11", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "VERIFIED", ApiVersion = "V1" };
-        var offer = new ChannelOffer { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 500m, SalePrice = 400m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" };
+        var large = Variant(tenant, product, "GUARD-1", "8690000250001", cost: 5m, desi: 1m, now);
+        var small = Variant(tenant, product, "GUARD-2", "8690000250002", cost: 5m, desi: 1m, now);
+        // Automatic price and stock sends open, so a price change queues its send (StockProjectionOutbox).
+        var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "N11", Environment = "STAGE", DisplayName = "N11", ExternalStoreId = $"s-{Guid.NewGuid():N}"[..12], Status = "VERIFIED", ApiVersion = "V1", SettingsJson = """{"ExternalWritesEnabled":true}""" };
+        ChannelOffer Offer(ProductVariant variant) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, VariantId = variant.Id, ListPrice = 500m, SalePrice = 400m, Currency = "TRY", VatRate = 10m, VatInclusion = "INCLUDED", RoundingMode = "HALF_EVEN", Status = "ACTIVE" };
+        var largeOffer = Offer(large);
+        var smallOffer = Offer(small);
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
             seed.Products.Add(product);
-            seed.ProductVariants.Add(variant);
+            seed.ProductVariants.AddRange(large, small);
             seed.PlatformConnections.Add(connection);
-            seed.ChannelOffers.Add(offer);
+            seed.ChannelOffers.AddRange(largeOffer, smallOffer);
+            foreach (var policy in new[] { MarketplaceExternalWritePolicies.Price, MarketplaceExternalWritePolicies.Stock })
+                seed.ConnectionSyncPolicies.Add(new ConnectionSyncPolicy { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, ResourceType = policy, IntervalSeconds = 0, Enabled = true });
             await seed.SaveChangesAsync();
         }
 
-        var csv = "Stok Kodu;N11 Satış Fiyatı;N11 Liste Fiyatı\r\nGUARD-1;600;600\r\n";
-        await using (var db = fixture.CreateContext())
+        async Task<ServiceResult<ProductTransferApplyResult>> ApplyAsync(string csv, bool confirm, bool expectGuard)
         {
+            await using var db = fixture.CreateContext();
             var service = new ProductTransferService(db, fixture.TimeProvider);
             var preview = await service.PreviewAsync(tenant.Id, "urunler.csv", new MemoryStream(Encoding.UTF8.GetBytes(csv)), [ProductTransferFields.Prices], CancellationToken.None);
             Assert.True(preview.Succeeded, preview.Error?.Message);
-            Assert.Equal((true, 1, 0.5), (preview.Value!.PriceGuardTripped, preview.Value.PriceGuardChanges, preview.Value.PriceGuardLargestShare));
-            var refused = await service.ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes), "transfer-guard", CancellationToken.None);
-            Assert.Equal((ProductTransferPriceGuard.GuardCode, 409), (refused.Error!.Code, refused.Error.Status));
-            Assert.Contains("%50", refused.Error.Message, StringComparison.Ordinal);
-            Assert.False(db.ChangeTracker.HasChanges());
+            Assert.Equal(expectGuard, preview.Value!.PriceGuardTripped);
+            var result = await service.ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value.Changes, ConfirmLargePriceChange: confirm), $"transfer-guard-{Guid.NewGuid():N}", CancellationToken.None);
+            if (!result.Succeeded) Assert.False(db.ChangeTracker.HasChanges());
+            return result;
         }
+        // The sends queued for one offer, with the offer's own id taken out so two offers compare.
+        async Task<List<string>> SendsAsync(ChannelOffer offer)
+        {
+            await using var check = fixture.CreateContext();
+            var jobs = await check.IntegrationJobs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.PayloadJson.Contains(offer.VariantId.ToString())).ToListAsync();
+            var events = await check.IntegrationOutboxEvents.AsNoTracking().Where(x => x.TenantId == tenant.Id).Select(x => x.AggregateId).ToListAsync();
+            return [.. jobs.Select(job => $"{job.JobType}|{job.ConnectionId == connection.Id}|{job.Status}|{job.Priority}|{job.PayloadJson.Replace(offer.Id.ToString("N"), "OFFER").Replace(offer.VariantId.ToString(), "VARIANT")}|events:{events.Count(id => id == job.Id)}")];
+        }
+
+        var largeCsv = "Stok Kodu;N11 Satış Fiyatı;N11 Liste Fiyatı\r\nGUARD-1;600;600\r\n";
+        var refused = await ApplyAsync(largeCsv, confirm: false, expectGuard: true);
+        Assert.Equal((ProductTransferPriceGuard.GuardCode, 409), (refused.Error!.Code, refused.Error.Status));
+        Assert.Contains("%50", refused.Error.Message, StringComparison.Ordinal);
         await using (var check = fixture.CreateContext())
         {
-            Assert.Equal((400m, 500m), await check.ChannelOffers.AsNoTracking().Where(x => x.Id == offer.Id).Select(x => ValueTuple.Create(x.SalePrice, x.ListPrice)).SingleAsync());
-            Assert.Equal(0, await check.ChannelPriceHistory.CountAsync(x => x.OfferId == offer.Id));
+            Assert.Equal((400m, 500m), await check.ChannelOffers.AsNoTracking().Where(x => x.Id == largeOffer.Id).Select(x => ValueTuple.Create(x.SalePrice, x.ListPrice)).SingleAsync());
+            Assert.Equal(0, await check.ChannelPriceHistory.CountAsync(x => x.OfferId == largeOffer.Id));
         }
-        await using (var db = fixture.CreateContext())
-        {
-            var service = new ProductTransferService(db, fixture.TimeProvider);
-            var preview = await service.PreviewAsync(tenant.Id, "urunler.csv", new MemoryStream(Encoding.UTF8.GetBytes(csv)), [ProductTransferFields.Prices], CancellationToken.None);
-            var applied = await service.ApplyAsync(tenant.Id, Guid.CreateVersion7(), new ApplyProductTransferCommand(preview.Value!.Changes, ConfirmLargePriceChange: true), "transfer-guard-2", CancellationToken.None);
-            Assert.True(applied.Succeeded, applied.Error?.Message);
-            Assert.Equal(1, applied.Value!.PricesUpdated);
-        }
-        await using var stored = fixture.CreateContext();
-        Assert.Equal((600m, 600m), await stored.ChannelOffers.AsNoTracking().Where(x => x.Id == offer.Id).Select(x => ValueTuple.Create(x.SalePrice, x.ListPrice)).SingleAsync());
-    }
+        Assert.Empty(await SendsAsync(largeOffer));
 
+        var confirmed = await ApplyAsync(largeCsv, confirm: true, expectGuard: true);
+        Assert.True(confirmed.Succeeded, confirmed.Error?.Message);
+        var underGuard = await ApplyAsync("Stok Kodu;N11 Satış Fiyatı;N11 Liste Fiyatı\r\nGUARD-2;440;500\r\n", confirm: false, expectGuard: false);
+        Assert.True(underGuard.Succeeded, underGuard.Error?.Message);
+        Assert.Equal(underGuard.Value, confirmed.Value);
+
+        await using (var stored = fixture.CreateContext())
+        {
+            Assert.Equal((600m, 600m), await stored.ChannelOffers.AsNoTracking().Where(x => x.Id == largeOffer.Id).Select(x => ValueTuple.Create(x.SalePrice, x.ListPrice)).SingleAsync());
+            Assert.Equal(1, await stored.ChannelPriceHistory.CountAsync(x => x.OfferId == largeOffer.Id));
+            Assert.Equal(1, await stored.ChannelPriceHistory.CountAsync(x => x.OfferId == smallOffer.Id));
+        }
+        var largeSends = await SendsAsync(largeOffer);
+        Assert.Single(largeSends);
+        Assert.Equal(await SendsAsync(smallOffer), largeSends);
+    }
     [PostgreSqlFact]
     public async Task ProductInformation_PanelPriceAndVat_AreWrittenToThePanelOnly()
     {

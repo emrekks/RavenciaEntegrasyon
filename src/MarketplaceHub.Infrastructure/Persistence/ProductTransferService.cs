@@ -9,8 +9,10 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // The products page's export and import: every listed variant to a workbook, and the fields the seller picks back from
 // it (ProductTransferContracts lists the fields). Cost and desi change the variant only. Stock is set the way the
 // product editor sets it (ledger entry, projection to the stores with external writes on). A store price changes the
-// existing offer and its price history, as the editor's price matrix does. Title, brand, barcode, model code, panel price
-// and VAT are panel writes that queue nothing for a marketplace; a brand is found or opened by name (PanelBrandByName,
+// existing offer and its price history, as the editor's price matrix does. A panel price reprices the offers that follow
+// it (PanelPriceOffers.RepriceFollowersAsync, queued like a store price) and is what a linked variant without an offer is
+// sent with (owner, 18 Nov 2026). Title, brand, barcode, model code and VAT are panel writes that queue nothing for a
+// marketplace; a brand is found or opened by name (PanelBrandByName,
 // the rule every import shares) and written to every colour card of the model, as Toplu Değer Ata writes it. The product's version is left alone for cost, desi, stock
 // and store prices, since a version bump would read as a local content edit and keep later marketplace imports from
 // refreshing the product's title and description; a title, code, panel price or VAT change bumps it as the editor does.
@@ -138,7 +140,7 @@ public sealed class ProductTransferService(AppDbContext db, TimeProvider timePro
             new object?[] { "Varyant, Kategori ve Durum sütunları yalnız bilgi içindir; değiştirmeniz hiçbir şeyi değiştirmez. Stok Kodu satırın eşleştirme anahtarıdır ve değiştirilemez." },
             new object?[] { "Açıklama da modele aittir. HTML yazılabilir; editördeki gibi temizlenir, en fazla 60.000 karakter olur ve boş olamaz. Boş hücre açıklamayı değiştirmez, silmez." },
             new object?[] { "Ürün Adı, Açıklama, KDV Oranı, Desi ve Marka modele aittir (aynı marka ve model kodlu bütün renkler ve bedenler): bir satırdaki değişiklik modelin bütün renklerine ve bedenlerine uygulanır (ad, her rengin kendi renk adıyla). Yalnız bir satırı değiştirmeniz yeterlidir; eski değeri taşıyan diğer satırlar değişmemiş sayılır, aynı modelin satırlarına iki farklı yeni değer yazılırsa o modelin satırları reddedilir. Barkod tek bir varyantta olabilir ve silinemez; barkodu değiştirirken satır yalnız Stok Kodu ile eşleştirilir. Model kodunu silmek için - yazın; satışa açık ya da kapalı üründe model kodu ve desi zorunludur, yalnız taslakta silinebilir." },
-            new object?[] { "Panel Satış Fiyatı ve Panel Liste Fiyatı ürünün panel ana fiyatıdır; liste fiyatı satış fiyatından küçük olamaz. Panel fiyatı ve KDV panele kaydedilir, pazaryerine fiyat göndermez." },
+            new object?[] { "Panel Satış Fiyatı ve Panel Liste Fiyatı ürünün panel ana fiyatıdır; liste fiyatı satış fiyatından küçük olamaz. Panel fiyatı değişince Özel Fiyat seçili olmayan mağaza fiyatları da ona göre güncellenir ve otomatik gönderimi açık mağazalara gider; fiyat kaydı olmayan bağlı varyant da pazaryerine panel fiyatıyla gönderilir. KDV yalnız panele kaydedilir." },
             new object?[] { "Maliyet: 1 adetin Türk lirası maliyeti, ürün kartındaki \"Maliyet\" alanıyla aynı değer. Kâr raporu bu değeri, müşterinin ödediği KDV dahil satış tutarından düşer. 0 maliyet girilmemiş sayılır: kayıtlı maliyeti siler, kâr hesaplanmaz ve varyant eksik maliyet listesinde kalır." },
             new object?[] { $"Desi: kargo hacim ağırlığı. Raporlar kargo ücretini, pazaryeri kargo tutarı gelmediğinde bu değerle tahmin eder. 0'dan büyük ve en fazla {ProductDesi.MaximumText} olmalıdır." },
             new object?[] { "Stok: ana depodaki eldeki stok, tam sayı. Ürün sayfasındaki stok değişikliği gibi kaydedilir: stok gönderimi açık mağazalara yeni stok gönderilir." },

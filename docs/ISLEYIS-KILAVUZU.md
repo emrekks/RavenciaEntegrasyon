@@ -1196,6 +1196,9 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
   %30'dan fazla (ya da ilk kez) değiştiriyorsa önizleme "Fiyat değişikliği beklenenden fazla" der ve **Büyük Fiyat
   Değişikliğini Onaylıyorum** işaretlenmeden kaydetmez; sunucu da kayıtlı fiyatlarla yeniden ölçer ve onaysız isteği 409
   `PRODUCT_TRANSFER_PRICE_GUARD` ile hiçbir şey yazmadan reddeder. Onaylanan dosya önceki gibi yazılır ve gönderilir.
+  Koruma tek istek başına ve yalnız fiyatlara bakar: dosyayı parçalara bölmek onu aşar, stok değişikliği hiç ölçülmez;
+  bu yüzden pazaryerine ulaşan bu alanlar ayrıca yalnız sahip ve yöneticilere açıktır. Panel fiyatı değişince Özel Fiyat
+  seçili olmayan mağaza fiyatları da güncellenip gönderilir; fiyat kaydı olmayan bağlı varyant panel fiyatıyla gider.
 - **Model genelindeki alanlar**: Ürün Adı, Açıklama, KDV Oranı, Desi ve Marka modelindir (3.1). Değişen değer modele ve bütün
   renklerine yazılır; sonuç "Model İçindeki N Renge Uygulandı" der. Karşılaştırma yalnız o alanı **değiştiren** satırlar
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları

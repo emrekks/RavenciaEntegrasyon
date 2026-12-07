@@ -191,7 +191,8 @@ public sealed record ApplyProductTransferCommand(IReadOnlyList<ProductTransferCh
 // these. Cost, desi, title, description, barcode, model code and VAT stay the catalogue roles' work.
 // The price guard is the nightly check's (FullStockReconcilePolicy: more than 50 prices, or one by more than 30 %): a file
 // past it is applied only with ConfirmLargePriceChange, after the preview showed the warning. It never changes what a
-// confirmed apply writes or sends.
+// confirmed apply writes or sends. Its scope is one request and prices only: a file split into several uploads passes it
+// and stock changes are not measured, which is why these fields also take the elevated role.
 public static class ProductTransferPriceGuard
 {
     public static bool NeedsElevatedRole(ApplyProductTransferCommand command) =>
