@@ -258,34 +258,35 @@ internal sealed partial class ReturnQueryService
         }
 
         var search = options.Search?.Trim();
-        var searchCustomer = search is not null && SearchesCustomerSnapshot(search);
-        var customerPattern = CustomerSnapshotSearchPattern(search ?? string.Empty);
+        var customerPattern = search is not null && SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchPattern(search) : null;
+        var customerNeedle = search is not null && SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchNeedle(search) : null;
         if (!string.IsNullOrWhiteSpace(search))
         {
             // The page's own search ignores case the Turkish way; this database pre-filter must
             // never be narrower than it.
             // The reason and the product title are folded the Turkish way on both sides (TurkishSearchText).
             var (asTyped, folded) = SearchPatterns(search);
-            var reasonCodeMatches = db.ReturnClaims.Where(TurkishSearchText.FoldedILike<ReturnClaim>(claim => claim.ReasonCode, folded, LikeEscape));
-            var reasonTextMatches = db.ReturnClaims.Where(TurkishSearchText.FoldedILike<ReturnClaim>(claim => claim.ReasonText, folded, LikeEscape));
-            var titleMatches = db.OrderLines.Where(TurkishSearchText.FoldedILike<OrderLine>(line => line.TitleSnapshot, folded, LikeEscape));
+            // The kept customer name (Order.CustomerSearchName: the name the card shows, from any of the three snapshots) by
+            // the page search's own rule (ReturnSearchText), and the raw customer snapshot (names and places).
+            var namePattern = ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search));
             query = query.Where(claim => EF.Functions.ILike(claim.ExternalClaimId, asTyped, LikeEscape)
-                || reasonCodeMatches.Any(match => match.TenantId == claim.TenantId && match.Id == claim.Id)
-                || reasonTextMatches.Any(match => match.TenantId == claim.TenantId && match.Id == claim.Id)
+                || (claim.ReasonCode != null && EF.Functions.ILike(TurkishSearchText.Folded(claim.ReasonCode)!, folded, LikeEscape))
+                || (claim.ReasonText != null && EF.Functions.ILike(TurkishSearchText.Folded(claim.ReasonText)!, folded, LikeEscape))
                 || db.Orders.Any(order => order.TenantId == claim.TenantId && order.Id == claim.OrderId
-                    && (EF.Functions.ILike(order.OrderNumber, asTyped, LikeEscape) || (searchCustomer && Regex.IsMatch(order.CustomerSnapshotJson, customerPattern, RegexOptions.IgnoreCase))))
+                    && (EF.Functions.ILike(order.OrderNumber, asTyped, LikeEscape) || (customerPattern != null && customerNeedle != null && Regex.IsMatch(order.CustomerSnapshotJson, customerNeedle) && Regex.IsMatch(order.CustomerSnapshotJson, customerPattern))
+                        || (namePattern != null && order.CustomerSearchName != null && Regex.IsMatch(order.CustomerSearchName, namePattern))))
                 || db.ReturnLines.Any(returnLine => returnLine.TenantId == claim.TenantId && returnLine.ClaimId == claim.Id
-                    && (titleMatches.Any(line => line.TenantId == returnLine.TenantId && line.Id == returnLine.OrderLineId)
-                        || db.OrderLines.Any(line => line.TenantId == returnLine.TenantId && line.Id == returnLine.OrderLineId
-                            && ((line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)) || EF.Functions.ILike(line.Sku, asTyped, LikeEscape))))));
+                    && db.OrderLines.Any(line => line.TenantId == returnLine.TenantId && line.Id == returnLine.OrderLineId
+                        && (EF.Functions.ILike(TurkishSearchText.Folded(line.TitleSnapshot)!, folded, LikeEscape) || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)) || EF.Functions.ILike(line.Sku, asTyped, LikeEscape)))));
         }
 
         var customer = options.Customer?.Trim();
         if (!string.IsNullOrWhiteSpace(customer))
         {
             var customerFilterPattern = CustomerSnapshotSearchPattern(customer);
+            var customerFilterNeedle = CustomerSnapshotSearchNeedle(customer);
             var customerNumber = SearchPatterns(customer).AsTyped;
-            query = query.Where(x => db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId && (Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern, RegexOptions.IgnoreCase) || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
+            query = query.Where(x => db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId && ((customerFilterPattern != null && customerFilterNeedle != null && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterNeedle) && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern)) || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
         }
         var orderNumber = options.OrderNumber?.Trim();
         if (!string.IsNullOrWhiteSpace(orderNumber))

@@ -115,13 +115,14 @@ public sealed class PriceStockSendLogService(AppDbContext db) : IPriceStockSendL
     private async Task<List<Guid>> SearchVariantIdsAsync(Guid tenantId, string term, CancellationToken cancellationToken)
     {
         var pattern = $"%{CatalogService.EscapeLike(term)}%";
+        var folded = TurkishSearchText.LikePattern(term);
         var byProduct = await (from variant in db.ProductVariants.AsNoTracking()
                                join product in EffectiveCatalog.Products(db) on new { variant.TenantId, variant.ProductId } equals new { product.TenantId, ProductId = product.Id }
                                where variant.TenantId == tenantId
                                    && (EF.Functions.ILike(variant.Sku, pattern, LikeEscape)
                                        || (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, LikeEscape))
                                        || (variant.ModelCode != null && EF.Functions.ILike(variant.ModelCode, pattern, LikeEscape))
-                                       || EF.Functions.ILike(product.Title, pattern, LikeEscape))
+                                       || EF.Functions.ILike(TurkishSearchText.Folded(product.Title)!, folded, LikeEscape))
                                select variant.Id)
             .Take(MaximumSearchVariants)
             .ToListAsync(cancellationToken);

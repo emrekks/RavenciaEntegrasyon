@@ -58,7 +58,7 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
         finally { await CleanAsync(seed); }
     }
 
-    // A search term is matched once per summary (the customer-snapshot pattern, ~*, ran over every order once per tab),
+    // A search term is matched once per summary (the customer-snapshot pattern, ~ since 7 Dec 2026 and ~* before, ran over every order once per tab),
     // and every counter stays its list's total under the same search, the filtered cards' figures included.
     [PostgreSqlFact]
     public async Task ASearchIsMatchedOnce_AndTheCountersStayTheListTotals()
@@ -72,7 +72,7 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
                 await using var db = Context(capture);
                 var service = Service(db);
                 var summary = await service.OrderSummaryAsync(seed.TenantId, query, CancellationToken.None);
-                Assert.Single(capture.Commands, command => command.Contains("~*", StringComparison.Ordinal));
+                Assert.Single(capture.Commands, command => command.Contains("\"CustomerSnapshotJson\" ~", StringComparison.Ordinal));
                 await AssertCountersAreListTotals(service, seed.TenantId, query, summary);
                 // The cards' store figures under the same search are the tab lists' orders per store.
                 var expected = await ExpectedCardsAsync(service, seed.TenantId, query);
@@ -95,7 +95,7 @@ public sealed class OrderSummaryQueryShapePostgreSqlTests(PostgreSqlTenantIsolat
             await using var db = Context(capture);
             var service = Service(db);
             var summary = await service.OrderSummaryAsync(seed.TenantId, query, CancellationToken.None, Tabs, allowCached: true);
-            Assert.Single(capture.Commands, command => command.Contains("~*", StringComparison.Ordinal));
+            Assert.Single(capture.Commands, command => command.Contains("\"CustomerSnapshotJson\" ~", StringComparison.Ordinal));
             await AssertCountersAreListTotals(service, seed.TenantId, query, summary);
             Assert.True(summary.Late > 0);
         }

@@ -82,32 +82,25 @@ internal sealed partial class OrderQueryService
 
     internal const string LikeEscape = "\\";
 
-    // "%term%" for ILIKE as typed, and Turkish-folded (TurkishSearchText.Fold) for a column folded the
-    // same way (TurkishSearchText.FoldedILike), with the LIKE wildcards of the term escaped (a "%" in
-    // the term is a percent sign).
-    internal static (string AsTyped, string Folded) SearchPatterns(string term)
-    {
-        static string Pattern(string value) => "%" + value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
-        return (Pattern(term), Pattern(TurkishSearchText.Fold(term)));
-    }
+    // "%term%" for ILIKE as typed, and Turkish-folded for a TurkishSearchText.Folded column, with the LIKE
+    // wildcards of the term escaped (a "%" in the term is a percent sign).
+    internal static (string AsTyped, string Folded) SearchPatterns(string term) =>
+        ("%" + TurkishSearchText.EscapeLike(term) + "%", TurkishSearchText.LikePattern(term));
 
-    // A PostgreSQL (and .NET) regular expression that finds the term in a customer snapshot value
-    // whose key is not an e-mail field ("email", "customerEmail", ...): a list search matches names
-    // and places, never e-mail addresses. It is matched case-insensitively (~*), and the term's
-    // Turkish lower and upper forms are alternatives, so "ışık" finds "IŞIK" and "istanbul" "İSTANBUL".
-    internal static string CustomerSnapshotSearchPattern(string term)
-    {
-        static string Escape(string value)
-        {
-            var escaped = new StringBuilder(value.Length * 2);
-            foreach (var ch in value)
-            {
-                if (char.IsAsciiLetterOrDigit(ch) || ch == '_' || ch > 127) escaped.Append(ch);
-                else escaped.Append('\\').Append(ch);
-            }
-            return escaped.ToString();
-        }
-        var variants = new[] { term, term.ToLower(TurkishCulture), term.ToUpper(TurkishCulture) }.Distinct(StringComparer.Ordinal).Select(Escape);
-        return "\"(?![A-Za-z0-9_]*[Mm][Aa][Ii][Ll]\")[A-Za-z0-9_]*\"\\s*:\\s*\"[^\"]*(?:" + string.Join('|', variants) + ")";
-    }
+    // A PostgreSQL (and .NET) regular expression, matched case-sensitively (~), that finds the term in a
+    // customer snapshot value whose key is not an e-mail field ("email", "customerEmail", ...): a list
+    // search matches names and places, never e-mail addresses. The term is folded the panel's way
+    // (TurkishSearchText.Key) and each of its letters matches every letter that folds to it, written
+    // as itself or as the JSON \uXXXX escape the stored snapshots use for every non-ASCII letter
+    // (ReturnSearchText.JsonSearchPattern): "çağlayan" finds "ÇAĞLAYAN" stored escaped ("\u00C7A\u011ELAYAN"),
+    // "istanbul" finds "İSTANBUL", "ışık" finds "IŞIK". Null when the term cannot match a snapshot.
+    internal static string? CustomerSnapshotSearchPattern(string term) =>
+        CustomerSnapshotSearchNeedle(term) is { } needle
+            ? "\"(?![A-Za-z0-9_]*[Mm][Aa][Ii][Ll]\")[A-Za-z0-9_]*\"\\s*:\\s*\"" + ReturnSearchText.JsonValuePrefix + needle
+            : null;
+
+    // The term alone, anywhere in the snapshot: a looser match the database checks first, so the keyed pattern (its
+    // look-ahead is what costs) runs only on the few snapshots that hold the term at all (live, 7 Dec 2026: 79 ms
+    // instead of 520 ms over 2 536 orders; the old pattern took 202 ms and found nothing escaped).
+    internal static string? CustomerSnapshotSearchNeedle(string term) => ReturnSearchText.JsonSearchPattern(ReturnSearchText.Needle(term));
 }

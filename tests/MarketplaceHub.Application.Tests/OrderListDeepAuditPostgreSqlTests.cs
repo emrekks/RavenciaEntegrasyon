@@ -350,6 +350,13 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
                 var page = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: term), CancellationToken.None);
                 Assert.True(page.TotalCount == expected, $"{term}: {page.TotalCount}");
             }
+            // The buyer in any case and i letter, from the escaped snapshot and the invoice address alike (7 Dec 2026: "çağlayan"
+            // found no "ÇAĞLAYAN"); a different letter is not the same, and an e-mail is never searched.
+            foreach (var (term, expected) in new[] { ("çağlayan", 1), ("ÇAĞLAYAN", 1), ("Çağlayan", 1), ("şükrü çağ", 1), ("istanbul", 1), ("İSTANBUL", 1), ("ilknur", 1), ("İLKNUR", 1), ("ILKNUR", 1), ("güldoğan", 1), ("caglayan", 0), ("gizli", 0) })
+            {
+                var page = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: term), CancellationToken.None);
+                Assert.True(page.TotalCount == expected, $"{term}: {page.TotalCount}");
+            }
             var percent = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: "%"), CancellationToken.None);
             Assert.Equal(0, percent.TotalCount);
 
@@ -645,6 +652,10 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         AddOrder("review", "MANUAL_REVIEW", "Kalem", ("review", ShipmentPackageStatus.ManualReview, "Weird"));
         AddOrder("und", "UNDELIVERED", "Defter", ("und", ShipmentPackageStatus.Undelivered, "UnDelivered"));
         AddOrder("cnl", "CANCELLED", "Silgi", ("cnl", ShipmentPackageStatus.Cancelled, "Cancelled"));
+        // Buyers as the live snapshots are stored (System.Text.Json's default writer escapes every non-ASCII letter): one in
+        // the customer snapshot, one only in the invoice address (the name the list shows, Order.CustomerSearchName).
+        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-a").CustomerSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "ŞÜKRÜ", customerLastName = "ÇAĞLAYAN", city = "İSTANBUL", customerEmail = "gizli@example.com" });
+        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-b").InvoiceAddressSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { firstName = "İlknur", lastName = "GÜLDOĞAN" });
         await db.SaveChangesAsync();
         return tenant.Id;
     }

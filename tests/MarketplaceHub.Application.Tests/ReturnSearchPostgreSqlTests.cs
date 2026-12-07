@@ -147,7 +147,7 @@ public sealed class ReturnSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture
                     var actual = await service.ReturnQueries.BuildReturnSummaryAsync(tenantId, options, ReturnQueryService.ReturnTabs.ToDictionary(x => x, _ => 0, StringComparer.Ordinal), CancellationToken.None);
                     Assert.Equal(System.Text.Json.JsonSerializer.Serialize(expected), System.Text.Json.JsonSerializer.Serialize(actual));
                 }
-            foreach (var (term, what) in new[] { ("Kırmızı kazak%_", "a line"), ("ORD-77001", "the order number"), ("Şükrü", "the customer"), ("Çağlayan", "the customer"), ("SKU-ONLY-9", "a line's SKU") })
+            foreach (var (term, what) in new[] { ("Kırmızı kazak%_", "a line"), ("ORD-77001", "the order number"), ("Şükrü", "the customer"), ("Çağlayan", "the customer"), ("çağlayan", "the customer"), ("ÇAĞLAYAN", "the customer"), ("şükrü çağ", "the customer"), ("istanbul", "the customer"), ("İSTANBUL", "the customer"), ("ıstanbul", "the customer"), ("gülşen", "the invoice address name"), ("ÖZTÜRK", "the invoice address name"), ("SKU-ONLY-9", "a line's SKU") })
                 Assert.True((await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, new ReturnListQuery(Search: term), CancellationToken.None)).TotalCount > 0, $"'{term}' finds no claim by {what}");
             output.WriteLine($"{compared} pages compared");
 
@@ -201,7 +201,10 @@ public sealed class ReturnSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol Mağaza", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1" };
         string[] customers =
         [
-            """{"customerFirstName":"Şükrü","customerLastName":"Çağlayan"}""", """{"customerFirstName":"IŞIK","customerLastName":"İSTANBUL"}""", """{"customerFirstName":"ışık"}""",
+            // The first two as the live snapshots are stored: System.Text.Json's default writer escapes every non-ASCII letter
+            // ("\u015E\u00FCkr\u00FC"), which the customer search never found before 7 Dec 2026; the others unescaped.
+            System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "Şükrü", customerLastName = "ÇAĞLAYAN" }),
+            System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "IŞIK", customerLastName = "İSTANBUL" }), """{"customerFirstName":"ışık"}""",
             """{"customerFirstName":"Ayşe","customerLastName":"Yılmaz"}""", "{}"
         ];
         string[] titles = ["Ürün", "ÜRÜN İPEK", "Kırmızı Kazak%_", "beden_küçük", "Işıklı Lamba", "Σίσυφος", "Kelvin"];

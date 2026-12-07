@@ -61,6 +61,10 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal("bell-a", Assert.Single(errors.Items).ClientKey);
         var search = await Page(tenant, user, new(Search: "fatura"));
         Assert.Equal("bell-b", Assert.Single(search.Items).ClientKey);
+        // Case is ignored the Turkish way (TurkishSearchText): the four i letters are one, every capital finds its small letter.
+        foreach (var term in new[] { "ÜRÜN GÖNDERİLEMEDİ", "ürün gönderılemedı", "Ürün GÖNDERILEMEDI" })
+            Assert.Equal("bell-a", Assert.Single((await Page(tenant, user, new(Search: term))).Items).ClientKey);
+        Assert.Empty((await Page(tenant, user, new(Search: "urun gonder"))).Items);
         await using var check = fixture.CreateContext();
         Assert.Equal(new PanelNotificationSummary(2, 0, 1), await Service(check).SummaryAsync(tenant, user, CancellationToken.None));
     }

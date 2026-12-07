@@ -321,8 +321,9 @@ public sealed class MarketplaceComparisonService(AppDbContext db, TimeProvider t
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var pattern = $"%{EscapeLike(query.Search.Trim())}%";
+            var folded = TurkishSearchText.LikePattern(query.Search.Trim());
             rows = rows.Where(x => x.Sku != null && EF.Functions.ILike(x.Sku, pattern, "\\") || x.ModelCode != null && EF.Functions.ILike(x.ModelCode, pattern, "\\")
-                || x.Barcode != null && EF.Functions.ILike(x.Barcode, pattern, "\\") || x.Title != null && EF.Functions.ILike(x.Title, pattern, "\\"));
+                || x.Barcode != null && EF.Functions.ILike(x.Barcode, pattern, "\\") || x.Title != null && EF.Functions.ILike(TurkishSearchText.Folded(x.Title)!, folded, "\\"));
         }
         return rows;
     }

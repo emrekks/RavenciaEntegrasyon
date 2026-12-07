@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
@@ -16,10 +15,8 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // outside a bracket expression, so no character of a value or term is ever special.
 internal static class ReturnSearchText
 {
-    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
-
-    // The page search's folding of a value (MatchesReturnSearch).
-    internal static string Fold(string value) => TurkishSearchText.Fold(value.ToLower(Turkish));
+    // The page search's folding of a value (MatchesReturnSearch): the panel's search key (TurkishSearchText.Key).
+    internal static string Fold(string value) => TurkishSearchText.Key(value);
 
     // The folded term the page search looks for.
     internal static string Needle(string term) => Fold(term.Trim());
@@ -71,6 +68,51 @@ internal static class ReturnSearchText
         }
         return pattern.ToString();
     }
+
+    // The search as a regular expression over the raw text of a JSON string value (a customer snapshot), to be put after
+    // the value's opening quote and JsonValuePrefix: like SearchPattern, but each code point may also stand as a JSON escape.
+    // System.Text.Json's default writer escapes every non-ASCII letter (a backslash, "u" and four hex digits), so a stored
+    // snapshot holds "Ç" as "\u00C7" (2 519 of 2 536 live orders, 7 Dec 2026), which no pattern of the letters
+    // themselves ever found. The value before the term is read whole character or whole escape at a time (JsonValuePrefix),
+    // so the term never starts inside an escape ("7" or "e" in "\u00E7"). Read alike by PostgreSQL and .NET: a BMP code
+    // point as \uXXXX, a supplementary one as itself (never special), its escape as its UTF-16 units with the hex digits in
+    // either case. Null when the needle cannot be sent (empty, a NUL, a lone surrogate) or no code point folds to it.
+    internal static string? JsonSearchPattern(string needle)
+    {
+        if (needle.Length == 0 || needle.Contains('\0')) return null;
+        var pattern = new StringBuilder();
+        var at = 0;
+        while (at < needle.Length)
+        {
+            if (Rune.DecodeFromUtf16(needle.AsSpan(at), out var rune, out var used) != System.Buffers.OperationStatus.Done) return null;
+            var codes = FoldingTo(rune.Value);
+            if (codes.Count == 0) return null;
+            // A quote or a backslash never stands raw inside a JSON string: only its escapes.
+            pattern.Append("(?:").AppendJoin('|', codes.Where(code => code is not ('"' or '\\')).Select(Literal).Concat(codes.Select(JsonEscape))).Append(')');
+            at += used;
+        }
+        return pattern.ToString();
+
+        static string Literal(int code) => code <= 0xFFFF ? $"\\u{code:X4}" : char.ConvertFromUtf32(code);
+        static string JsonEscape(int code) => (code switch
+        {
+            // JSON's two-character escapes ("\"", "\\", "\/", "\b", "\f", "\n", "\r", "\t") stand beside the \u form.
+            '"' => "\\\\\\u0022|",
+            '\\' => "\\\\\\\\|",
+            '/' => "\\\\/|",
+            '\b' => "\\\\b|",
+            '\f' => "\\\\f|",
+            '\n' => "\\\\n|",
+            '\r' => "\\\\r|",
+            '\t' => "\\\\t|",
+            _ => ""
+        }) + string.Concat(char.ConvertFromUtf32(code).Select(unit =>
+            "\\\\u" + string.Concat($"{(int)unit:X4}".Select(digit => char.IsAsciiLetter(digit) ? $"[{digit}{char.ToLowerInvariant(digit)}]" : digit.ToString()))));
+    }
+
+    // The start of a JSON string value up to any point between two of its characters: raw characters other than a quote
+    // or a backslash, and whole escapes.
+    internal const string JsonValuePrefix = """(?:[^"\\]|\\u[0-9A-Fa-f]{4}|\\[^u])*""";
 
     // A pattern no database text matches: it finds only a NUL, which PostgreSQL text never holds.
     internal const string NeverMatches = "[^\\u0001-\\U0010FFFF]";
