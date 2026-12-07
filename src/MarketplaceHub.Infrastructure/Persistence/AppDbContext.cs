@@ -996,6 +996,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             entity.HasIndex(x => new { x.TenantId, x.VariantId, x.CreatedAt, x.Id }).IsDescending(false, false, true, true);
             entity.HasIndex(x => new { x.TenantId, x.ConnectionId, x.CreatedAt, x.Id }).IsDescending(false, false, true, true);
             entity.HasIndex(x => x.JobId);
+            // The hourly repair pass looks for rows still SUBMITTED across every tenant (PriceStockSendLogRepair); almost
+            // none are, so this nearly empty partial index keeps that look off the whole table (PRF-004).
+            entity.HasIndex(x => new { x.CreatedAt, x.Id }).HasFilter("\"Result\" = 'SUBMITTED'").HasDatabaseName("IX_price_stock_send_log_Submitted_CreatedAt_Id");
             entity.HasOne<Tenant>().WithMany().HasForeignKey(x => x.TenantId).OnDelete(DeleteBehavior.Restrict);
         });
         // Offer write model, phase F0 (plan of 5 Dec 2026): one row per offer, gone with it (ON DELETE CASCADE, so the raw
