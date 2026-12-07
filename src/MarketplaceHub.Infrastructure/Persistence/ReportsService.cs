@@ -237,7 +237,7 @@ public sealed class ReportsService(AppDbContext db, TimeProvider timeProvider, R
         var input = await ProfitInputAsync(tenantId, allowed, current, timezone, cancellationToken);
         var all = ReportOrderProfit.Build(input, ReportBuilder.Facts(input).Orders);
 
-        var term = query.Search?.Trim();
+        var term = TurkishSearchText.Bounded(query.Search);
         if (!string.IsNullOrEmpty(term))
             all = all.Where(order => order.OrderNumber.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || order.Lines.Any(line => TurkishSearchText.Contains(line.Title, term) || line.Sku.Contains(term, StringComparison.OrdinalIgnoreCase)

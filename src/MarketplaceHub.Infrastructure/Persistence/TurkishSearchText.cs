@@ -14,11 +14,37 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 internal static class TurkishSearchText
 {
     private static readonly (string From, string To)[] Map =
-        [("İ", "i"), ("I", "i"), ("ı", "i"), ("Ş", "ş"), ("Ğ", "ğ"), ("Ü", "ü"), ("Ö", "ö"), ("Ç", "ç")];
+        [
+            ("İ", "i"), ("I", "i"), ("ı", "i"), ("Î", "i"), ("î", "i"),
+            // An i with a combining dot above (U+0307), as a lower-cased "İ" comes from some systems, is an i.
+            ("i\u0307", "i"),
+            // The circumflex is optional in Turkish spelling: "kar" finds "kâr", "hala" finds "hâlâ".
+            ("Â", "a"), ("â", "a"), ("Û", "u"), ("û", "u"),
+            ("Ş", "ş"), ("Ğ", "ğ"), ("Ü", "ü"), ("Ö", "ö"), ("Ç", "ç"),
+            // A C-locale database lowers ASCII letters only.
+            ("É", "é")
+        ];
 
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     internal const string LikeEscape = "\\";
+
+    // The longest term a list search reads (the commission tariff's 120): a longer one is searched by its first 120
+    // characters. Every pattern is built from the bounded term, so a list, its counters and its summary read the same term,
+    // and a pasted page of text can no longer make PostgreSQL refuse the expression ("regular expression is too complex")
+    // or run it for seconds.
+    internal const int MaximumTermLength = 120;
+
+    // The term trimmed and cut to MaximumTermLength, never through a surrogate pair; null stays null.
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(term))]
+    public static string? Bounded(string? term)
+    {
+        if (term is null) return null;
+        term = term.Trim();
+        if (term.Length <= MaximumTermLength) return term;
+        var length = char.IsHighSurrogate(term[MaximumTermLength - 1]) ? MaximumTermLength - 1 : MaximumTermLength;
+        return term[..length].TrimEnd();
+    }
 
     // The term folded like the column (Folded in SQL).
     public static string Fold(string value)
@@ -28,7 +54,7 @@ internal static class TurkishSearchText
     }
 
     // "%term%" for ILIKE against a Folded column: the term folded, its LIKE wildcards escaped (a "%" typed is a percent sign).
-    public static string LikePattern(string term) => "%" + EscapeLike(Fold(term)) + "%";
+    public static string LikePattern(string term) => "%" + EscapeLike(Fold(Bounded(term))) + "%";
 
     internal static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal);
@@ -37,7 +63,7 @@ internal static class TurkishSearchText
     public static string Key(string value) => Fold(value.ToLower(Turkish));
 
     // Whether the value holds the term under the rule (the term as given: callers trim it).
-    public static bool Contains(string? value, string term) => value is not null && Key(value).Contains(Key(term), StringComparison.Ordinal);
+    public static bool Contains(string? value, string term) => value is not null && Key(value).Contains(Key(Bounded(term)), StringComparison.Ordinal);
 
     // The column folded like Fold. In a query it is SQL (MapFolded: nested replace() calls); outside one it folds in memory.
     public static string? Folded(string? value) => value is null ? null : Fold(value);

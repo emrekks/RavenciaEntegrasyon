@@ -3678,6 +3678,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     {
         // K23: "%" and "_" typed by the user are literal characters, not wildcards. The title ignores case the Turkish way
         // (TurkishSearchText): "istanbul" finds "İSTANBUL", "ışık" finds "IŞIK"; the codes are matched as typed.
+        search = TurkishSearchText.Bounded(search);
         var pattern = $"%{EscapeLike(search)}%";
         var folded = TurkishSearchText.LikePattern(search);
         return query.Where(product =>

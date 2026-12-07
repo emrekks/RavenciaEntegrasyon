@@ -19,7 +19,8 @@ internal static class ReturnSearchText
     internal static string Fold(string value) => TurkishSearchText.Key(value);
 
     // The folded term the page search looks for.
-    internal static string Needle(string term) => Fold(term.Trim());
+    // Bounded first (TurkishSearchText.Bounded): every pattern and in-memory check of a search reads the same term.
+    internal static string Needle(string term) => Fold(TurkishSearchText.Bounded(term));
 
     // Each folded code point with the code points that fold to it, when that is not only itself. Built once from every
     // code point; a code point whose fold is not one code point would break the rule above and stops the build.
@@ -63,7 +64,11 @@ internal static class ReturnSearchText
             var codes = FoldingTo(rune.Value);
             // A needle code point no value code point folds to: the needle can match nothing.
             if (codes.Count == 0) return NeverMatches;
+            // A combining dot above right after an i belongs to that i (the fold drops it): the needle's own dot never takes it.
+            if (rune.Value == 0x307) pattern.Append("(?<!").Append(Class(FoldingTo('i'))).Append(')');
             pattern.Append(Class(codes));
+            // An i may carry a combining dot above, which the fold drops (TurkishSearchText).
+            if (rune.Value == 'i') pattern.Append("\\u0307?");
             at += used;
         }
         return pattern.ToString();
@@ -87,8 +92,10 @@ internal static class ReturnSearchText
             if (Rune.DecodeFromUtf16(needle.AsSpan(at), out var rune, out var used) != System.Buffers.OperationStatus.Done) return null;
             var codes = FoldingTo(rune.Value);
             if (codes.Count == 0) return null;
+            if (rune.Value == 0x307) pattern.Append("(?<!").Append(Class(FoldingTo('i'))).Append('|').AppendJoin('|', FoldingTo('i').Select(JsonEscape)).Append(')');
             // A quote or a backslash never stands raw inside a JSON string: only its escapes.
             pattern.Append("(?:").AppendJoin('|', codes.Where(code => code is not ('"' or '\\')).Select(Literal).Concat(codes.Select(JsonEscape))).Append(')');
+            if (rune.Value == 'i') pattern.Append("(?:\\u0307|\\\\u0307)?");
             at += used;
         }
         return pattern.ToString();

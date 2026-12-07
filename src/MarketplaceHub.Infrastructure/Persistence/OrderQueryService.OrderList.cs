@@ -480,7 +480,8 @@ internal sealed partial class OrderQueryService
             query = query.Where(WithManualShopifyStatus(HasCurrentManualShopifyStatus(tenantId), order => manualStatuses.Contains(order.DerivedStatus), marketplaceRule));
         }
 
-        var search = options.Search?.Trim();
+        // Bounded once (TurkishSearchText.Bounded): the list, its counters and summary read the same term.
+        var search = TurkishSearchText.Bounded(options.Search);
         if (!string.IsNullOrWhiteSpace(search))
         {
             // The customer snapshot holds identity, tax and phone numbers: a

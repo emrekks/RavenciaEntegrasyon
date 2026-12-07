@@ -44,6 +44,38 @@ public sealed class TurkishSearchTextTests
     [InlineData("ĞÜŞİÖÇ ğüşıöç", "ğüşiöç ĞÜŞIÖÇ")]
     public void Names_in_any_case_are_found(string value, string term) => Assert.True(TurkishSearchText.Contains(value, term));
 
+    // The circumflex is optional ("kar" finds "kâr"), É is é on a C-locale database too, and an i written with a combining
+    // dot above (as some systems lower-case "İ") is an i.
+    [Theory]
+    [InlineData("KÂR", "kar")]
+    [InlineData("hâlâ", "HALA")]
+    [InlineData("İKTİSADÎ", "iktisadi")]
+    [InlineData("Û", "u")]
+    [InlineData("CAFÉ", "café")]
+    [InlineData("COMBINING_DOT_ISTANBUL", "istanbul")]
+    [InlineData("istanbul", "COMBINING_DOT_ISTANBUL")]
+    public void Circumflex_e_acute_and_the_combining_dot(string value, string term)
+    {
+        static string Dotted(string text) => text.Replace("COMBINING_DOT_ISTANBUL", "i" + (char)0x307 + "stanbul", StringComparison.Ordinal);
+        Assert.True(TurkishSearchText.Contains(Dotted(value), Dotted(term)));
+    }
+
+    // A pasted page is read by its first MaximumTermLength characters, never cut through a surrogate pair.
+    [Fact]
+    public void A_term_is_bounded()
+    {
+        Assert.Null(TurkishSearchText.Bounded(null));
+        Assert.Equal("ışık", TurkishSearchText.Bounded("  ışık  "));
+        Assert.Equal(new string('i', TurkishSearchText.MaximumTermLength), TurkishSearchText.Bounded(new string('i', 5000)));
+        var pair = new string('a', TurkishSearchText.MaximumTermLength - 1) + "😀";
+        Assert.Equal(new string('a', TurkishSearchText.MaximumTermLength - 1), TurkishSearchText.Bounded(pair + "tail"));
+        Assert.Equal("ab", TurkishSearchText.Bounded("ab" + new string(' ', 200) + "x"));
+        // Every pattern reads the bounded term: a 5 000-letter term makes a pattern of the bounded one.
+        Assert.Equal(MarketplaceSalesService.CustomerSnapshotSearchPattern(new string('i', TurkishSearchText.MaximumTermLength)), MarketplaceSalesService.CustomerSnapshotSearchPattern(new string('i', 5000)));
+        Assert.Equal(TurkishSearchText.LikePattern(new string('ç', TurkishSearchText.MaximumTermLength)), TurkishSearchText.LikePattern(new string('Ç', 5000)));
+        Assert.True(TurkishSearchText.Contains("x" + new string('i', 200), new string('İ', 5000)));
+    }
+
     [Theory]
     [InlineData("CAGLAYAN", "çağlayan")]
     [InlineData("Sukru", "şükrü")]
@@ -57,7 +89,9 @@ public sealed class TurkishSearchTextTests
         Assert.Equal("%i\\%ş\\_\\\\ç%", TurkishSearchText.LikePattern("İ%Ş_\\Ç"));
         // The ASCII letters are left to ILIKE.
         Assert.Equal("%çAğLAYAN%", TurkishSearchText.LikePattern("ÇAĞLAYAN"));
-        Assert.Equal("replace(replace(replace(replace(replace(replace(replace(replace(x, 'İ', 'i'), 'I', 'i'), 'ı', 'i'), 'Ş', 'ş'), 'Ğ', 'ğ'), 'Ü', 'ü'), 'Ö', 'ö'), 'Ç', 'ç')", TurkishSearchText.FoldedSql("x"));
+        var sql = TurkishSearchText.FoldedSql("x");
+        Assert.StartsWith(string.Concat(Enumerable.Repeat("replace(", 16)) + "x, 'İ', 'i')", sql, StringComparison.Ordinal);
+        Assert.EndsWith(", 'Ç', 'ç'), 'É', 'é')", sql, StringComparison.Ordinal);
     }
 
     private static readonly string[] StoredNames = ["ŞÜKRÜ ÇAĞLAYAN", "Şükrü Çağlayan", "şükrü çağlayan", "İSTANBUL", "IŞIK", "Işıklı", "ĞÖÜ Öztürk", "Kelvin K"];

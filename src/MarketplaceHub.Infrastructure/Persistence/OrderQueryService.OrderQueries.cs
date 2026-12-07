@@ -78,14 +78,14 @@ internal sealed partial class OrderQueryService
         return query.ExcludeStaleUnpackaged(db, tenantId, timeProvider.GetUtcNow(), keepManualResends);
     }
 
-    internal static bool SearchesCustomerSnapshot(string term) => term.Any(char.IsLetter);
+    internal static bool SearchesCustomerSnapshot(string term) => TurkishSearchText.Bounded(term).Any(char.IsLetter);
 
     internal const string LikeEscape = "\\";
 
     // "%term%" for ILIKE as typed, and Turkish-folded for a TurkishSearchText.Folded column, with the LIKE
     // wildcards of the term escaped (a "%" in the term is a percent sign).
     internal static (string AsTyped, string Folded) SearchPatterns(string term) =>
-        ("%" + TurkishSearchText.EscapeLike(term) + "%", TurkishSearchText.LikePattern(term));
+        ("%" + TurkishSearchText.EscapeLike(TurkishSearchText.Bounded(term)) + "%", TurkishSearchText.LikePattern(term));
 
     // A PostgreSQL (and .NET) regular expression, matched case-sensitively (~), that finds the term in a
     // customer snapshot value whose key is not an e-mail field ("email", "customerEmail", ...): a list

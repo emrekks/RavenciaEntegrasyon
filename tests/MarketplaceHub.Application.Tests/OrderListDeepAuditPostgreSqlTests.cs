@@ -620,6 +620,36 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // A term of thousands of characters is read by its first TurkishSearchText.MaximumTermLength, in the list, its
+    // counters and its summary alike: they answer at once and agree (each letter grows into 4-8 alternatives of the
+    // customer pattern: 3 500 "i" made PostgreSQL refuse the expression and the API answer 500).
+    [PostgreSqlFact]
+    public async Task AHugeSearchTermIsBounded_AndTheListAndCountersAgree()
+    {
+        var tenantId = await SeedAsync("ol-long");
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewService(db);
+            // A product title longer than the bound: a term that starts with it and goes on for pages finds it.
+            var longTitle = "IŞIKLI " + new string('ç', 130);
+            await db.OrderLines.Where(x => x.TenantId == tenantId && x.Sku == "SKU-a").ExecuteUpdateAsync(set => set.SetProperty(x => x.TitleSnapshot, longTitle));
+            foreach (var (term, expected) in new[] { (new string('i', 5000), 0), (new string('İ', 2500) + new string('ı', 2500), 0), ("ışıklı " + new string('Ç', 4993), 1), ("ŞÜKRÜ" + new string(' ', 4990) + "zz", 1) })
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var page = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: term), CancellationToken.None);
+                var summary = await service.OrderSummaryAsync(tenantId, new OrderListQuery(Search: term), CancellationToken.None);
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{term.Length} characters: {watch.Elapsed}");
+                Assert.True(page.TotalCount == expected, $"{term[..10]}: {page.TotalCount}");
+                Assert.Equal(page.TotalCount, summary.All);
+            }
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     private MarketplaceSalesService NewService(AppDbContext db) =>
         new(db, new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider);
 

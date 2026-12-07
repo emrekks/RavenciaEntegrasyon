@@ -17,7 +17,7 @@ namespace MarketplaceHub.Application.Tests;
 public sealed class TurkishListSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture fixture, ITestOutputHelper output) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     private static readonly string[] Pieces =
-        ["İ", "I", "ı", "i", "Ş", "ş", "Ğ", "ğ", "Ü", "ü", "Ö", "ö", "Ç", "ç", "a", "A", "k", "K", "z", "Z", "s", "S", "g", "G", "u", "U", "o", "O", "c", "C", "0", "7", " ", "%", "_", "\\", "-"];
+        ["İ", "I", "ı", "i", "Ş", "ş", "Ğ", "ğ", "Ü", "ü", "Ö", "ö", "Ç", "ç", "Â", "â", "Î", "î", "Û", "û", "É", "é", "i\u0307", "I\u0307", "\u0307", "a", "A", "k", "K", "z", "Z", "s", "S", "g", "G", "u", "U", "o", "O", "c", "C", "0", "7", " ", "%", "_", "\\", "-"];
 
     private static (List<string> Values, List<string> Terms) RandomPairs(int seed, int count)
     {
@@ -65,6 +65,34 @@ public sealed class TurkishListSearchPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal(values.Count, index);
         Assert.True(hits > 1000, $"{hits} hits");
         output.WriteLine($"{index} pairs, {hits} hits");
+    }
+
+    // The Returns search's regular expression (ReturnSearchText.SearchPattern: the claim, order line and kept customer name
+    // columns) equals the in-memory rule over the same letters, the circumflex and the combining dot above included.
+    [PostgreSqlFact]
+    public async Task The_returns_search_pattern_equals_the_in_memory_rule()
+    {
+        var (values, terms) = RandomPairs(20261209, 6000);
+        var patterns = terms.Select(term => ReturnSearchText.SearchPattern(ReturnSearchText.Needle(term))).ToList();
+        var kept = Enumerable.Range(0, values.Count).Where(index => patterns[index] is not null).ToList();
+        await using var connection = new NpgsqlConnection(Environment.GetEnvironmentVariable("MARKETPLACEHUB_TEST_CONNECTION"));
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT v ~ ('(?p)' || p) FROM unnest(@values, @patterns) WITH ORDINALITY AS t(v, p, n) ORDER BY n", connection);
+        command.Parameters.AddWithValue("values", kept.Select(index => values[index]).ToArray());
+        command.Parameters.AddWithValue("patterns", kept.Select(index => patterns[index]!).ToArray());
+        var hits = 0;
+        var at = 0;
+        await using (var reader = await command.ExecuteReaderAsync())
+            while (await reader.ReadAsync())
+            {
+                var index = kept[at++];
+                var expected = TurkishSearchText.Contains(values[index], terms[index]);
+                Assert.True(expected == reader.GetBoolean(0), $"'{values[index]}' / '{terms[index]}': {expected} expected");
+                if (expected) hits++;
+            }
+        Assert.Equal(kept.Count, at);
+        Assert.True(hits > 1000, $"{hits} hits");
+        output.WriteLine($"{at} pairs, {hits} hits");
     }
 
     // The customer snapshot pattern on PostgreSQL, sent as the provider sends Regex.IsMatch, over snapshots written by

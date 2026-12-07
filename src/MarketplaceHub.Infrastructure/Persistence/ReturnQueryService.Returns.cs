@@ -257,7 +257,8 @@ internal sealed partial class ReturnQueryService
             };
         }
 
-        var search = options.Search?.Trim();
+        // Bounded once (TurkishSearchText.Bounded): the list, its counters and summary read the same term.
+        var search = TurkishSearchText.Bounded(options.Search);
         var customerPattern = search is not null && SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchPattern(search) : null;
         var customerNeedle = search is not null && SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchNeedle(search) : null;
         if (!string.IsNullOrWhiteSpace(search))
@@ -280,11 +281,13 @@ internal sealed partial class ReturnQueryService
                         && (EF.Functions.ILike(TurkishSearchText.Folded(line.TitleSnapshot)!, folded, LikeEscape) || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)) || EF.Functions.ILike(line.Sku, asTyped, LikeEscape)))));
         }
 
-        var customer = options.Customer?.Trim();
+        var customer = TurkishSearchText.Bounded(options.Customer);
         if (!string.IsNullOrWhiteSpace(customer))
         {
-            var customerFilterPattern = CustomerSnapshotSearchPattern(customer);
-            var customerFilterNeedle = CustomerSnapshotSearchNeedle(customer);
+            // As the list search (OrderListPrivacyTests): a term without letters (a phone or identity number fragment) is
+            // never matched against the customer snapshot, only against the order number.
+            var customerFilterPattern = SearchesCustomerSnapshot(customer) ? CustomerSnapshotSearchPattern(customer) : null;
+            var customerFilterNeedle = SearchesCustomerSnapshot(customer) ? CustomerSnapshotSearchNeedle(customer) : null;
             var customerNumber = SearchPatterns(customer).AsTyped;
             query = query.Where(x => db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId && ((customerFilterPattern != null && customerFilterNeedle != null && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterNeedle) && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern)) || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
         }
