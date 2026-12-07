@@ -122,38 +122,29 @@ public sealed partial class PlatformSwitchArchitectureTests
     // Trendyol or Hepsiburada), and a switch that is fixed or removed is taken off here.
     private static readonly Dictionary<string, (int Count, string Why)> NonThrowing = new(StringComparer.Ordinal)
     {
-        ["src/MarketplaceHub.Application/AttentionNoticeContracts.cs"] = (1, Display),
         ["src/MarketplaceHub.Application/ConnectionDataResetPolicy.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Application/FullStockReconcileContracts.cs"] = (5, Shared + " Batch size, gap, batches per hour, start time; PriceNote is display text."),
-        ["src/MarketplaceHub.Application/InvoiceIssuePolicy.cs"] = (2, "PlatformName: " + Display + " VatRatePaths: " + Neutral),
+        ["src/MarketplaceHub.Application/InvoiceIssuePolicy.cs"] = (1, "VatRatePaths: " + Neutral),
         ["src/MarketplaceHub.Application/InvoicingContracts.cs"] = (2, "ModeFor: " + Neutral + " The other is a message."),
-        ["src/MarketplaceHub.Application/ListingVerificationPolicy.cs"] = (2, Neutral + " / " + Display),
+        ["src/MarketplaceHub.Application/ListingVerificationPolicy.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Application/MarketplaceComparisonPolicy.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Application/MarketplaceContracts.cs"] = (2, "ForPlatform: " + Shared + " SupportedBy: " + Neutral),
+        ["src/MarketplaceHub.Application/MarketplaceDisplayNames.cs"] = (1, "The one table of display names: " + Neutral + " Each caller supplies its own fallback text."),
         ["src/MarketplaceHub.Application/MarketplaceInvoiceLinkPolicy.cs"] = (1, Display),
         ["src/MarketplaceHub.Application/OrderLineVariantMatching.cs"] = (1, "A statement with all six marketplaces and no default: an unknown code adds no extra key (fail-closed)."),
         ["src/MarketplaceHub.Application/ReactivationCatchUpContracts.cs"] = (3, Shared + " The third: " + Neutral),
         ["src/MarketplaceHub.Application/SynchronizationPolicies.cs"] = (2, Neutral + " / " + Shared),
         ["src/MarketplaceHub.Infrastructure/Adapters/N11/N11Products.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Infrastructure/Adapters/TrendyolEFaturam/Contracts/TrendyolEFaturamCanonicalPayload.cs"] = (1, Neutral + " It records EFATURAM_MARKETPLACE_PAYMENT_INFO_UNSUPPORTED."),
-        ["src/MarketplaceHub.Infrastructure/Adapters/UnreadableOrderLines.cs"] = (1, Display),
         ["src/MarketplaceHub.Infrastructure/MarketplaceWebhookVerifier.cs"] = (1, Neutral + " A NotSupported failure."),
-        ["src/MarketplaceHub.Infrastructure/Persistence/ConnectionCredentialSave.cs"] = (1, Display),
-        ["src/MarketplaceHub.Infrastructure/Persistence/InstantNotificationService.cs"] = (1, Display + " Webhooks exist only on Trendyol, Shopify and Hepsiburada."),
-        ["src/MarketplaceHub.Infrastructure/Persistence/JobOperationsService.cs"] = (1, Display),
-        ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/CatalogImportService.CatalogStructure.cs"] = (1, Display),
-        ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ConnectionTestService.cs"] = (1, Display + " Its caller has already limited the code to four marketplaces."),
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/MarketplaceComparisonJob.cs"] = (1, Shared),
-        ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/OrderIngestionService.OrderLineAllocation.cs"] = (1, Display),
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ProductJobService.ProductCreate.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ReturnIngestionService.ReturnIngestion.cs"] = (1, Neutral),
-        ["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/VariantLinkBookkeeping.cs"] = (1, Display),
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceConnectionService.cs"] = (5, "Credential payload, hint and capability list: the default is the e-invoice provider, the only connection that is not a marketplace. The other two: " + Neutral),
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceModelLinks.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceQuestionService.cs"] = (1, Shared + " An unknown code is then refused by the port router before any call."),
         ["src/MarketplaceHub.Infrastructure/Persistence/MarketplaceWebhookService.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Infrastructure/Persistence/OfferDesiredValues.cs"] = (1, Shared + " Standard covers Trendyol, Hepsiburada and Shopify."),
-        ["src/MarketplaceHub.Infrastructure/Persistence/OperationalDataMaintenanceService.cs"] = (1, Display + " Webhooks exist only on Trendyol, Shopify and Hepsiburada."),
         ["src/MarketplaceHub.Infrastructure/Persistence/OrphanedOperationalIssues.cs"] = (1, Neutral),
         ["src/MarketplaceHub.Infrastructure/Persistence/PanelStockExpectation.cs"] = (1, Shared + " The standard rule covers Hepsiburada and Shopify."),
         ["src/MarketplaceHub.Infrastructure/Persistence/ReportBuilder.cs"] = (1, Neutral),
@@ -193,7 +184,5 @@ public sealed partial class PlatformSwitchArchitectureTests
         Assert.Contains(all["src/MarketplaceHub.Infrastructure/MarketplacePortRouter.cs"], hit => hit.Default == "throws");
         Assert.Contains(all["src/MarketplaceHub.Infrastructure/Persistence/PanelStockExpectation.cs"], hit => hit.Default == "value");
         Assert.Contains(all["src/MarketplaceHub.Application/OrderLineVariantMatching.cs"], hit => hit.Default == "none");
-        // A switch written inside an interpolated string's hole.
-        Assert.Single(all["src/MarketplaceHub.Infrastructure/Persistence/JobProcessing/ConnectionTestService.cs"]);
     }
 }
