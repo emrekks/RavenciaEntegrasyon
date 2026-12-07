@@ -132,7 +132,7 @@ internal sealed partial class ReturnQueryService
     internal static bool MatchesReturnSearch(ReturnListView view, IReadOnlyCollection<Guid> lineIds, string term, bool personal = true)
     {
         static string Fold(string value) => TurkishSearchText.Fold(value.ToLower(TurkishCulture));
-        var needle = Fold(term.Trim());
+        var needle = ReturnSearchText.Needle(term);
         if (needle.Length == 0) return true;
         var lines = (view.Lines ?? []).Where(line => lineIds.Contains(line.Id));
         return new[] { personal ? view.CustomerName : null, view.OrderNumber, view.ExternalClaimId, view.PrimaryBarcode, view.ReasonText, view.ReasonCode }

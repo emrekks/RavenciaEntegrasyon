@@ -147,7 +147,7 @@ public sealed class ReturnSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture
                     var actual = await service.ReturnQueries.BuildReturnSummaryAsync(tenantId, options, ReturnQueryService.ReturnTabs.ToDictionary(x => x, _ => 0, StringComparer.Ordinal), CancellationToken.None);
                     Assert.Equal(System.Text.Json.JsonSerializer.Serialize(expected), System.Text.Json.JsonSerializer.Serialize(actual));
                 }
-            foreach (var (term, what) in new[] { ("Kırmızı kazak%_", "a line"), ("ORD-77001", "the order number"), ("Şükrü", "the customer"), ("Çağlayan", "the customer"), ("SKU-ONLY-9", "a line's SKU") })
+            foreach (var (term, what) in new[] { ("Kırmızı kazak%_", "a line"), ("ORD-77001", "the order number"), ("Şükrü", "the customer"), ("Çağlayan", "the customer"), ("çağlayan", "the customer"), ("ÇAĞLAYAN", "the customer"), ("şükrü çağ", "the customer"), ("istanbul", "the customer"), ("İSTANBUL", "the customer"), ("ıstanbul", "the customer"), ("gülşen", "the invoice address name"), ("ÖZTÜRK", "the invoice address name"), ("SKU-ONLY-9", "a line's SKU") })
                 Assert.True((await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, new ReturnListQuery(Search: term), CancellationToken.None)).TotalCount > 0, $"'{term}' finds no claim by {what}");
             output.WriteLine($"{compared} pages compared");
 
@@ -217,6 +217,48 @@ public sealed class ReturnSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture
         }
     }
 
+    // A term of thousands of characters (a pasted page) is read by its first TurkishSearchText.MaximumTermLength: the page
+    // and the summary answer at once and agree (each letter used to grow into 4-8 alternatives: 3 500 "i" made PostgreSQL
+    // refuse the expression, 2 500 took seconds). The Customer filter never reads digits in the snapshot (a phone or an
+    // identity number fragment), only the order number, as the list search.
+    [PostgreSqlFact]
+    public async Task A_huge_term_is_bounded_and_the_customer_filter_reads_no_numbers_in_the_snapshot()
+    {
+        var tenantId = await SeedAsync();
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewService(db);
+            var counts = ReturnQueryService.ReturnTabs.ToDictionary(x => x, _ => 0, StringComparer.Ordinal);
+            foreach (var term in new[] { new string('i', 5000), new string('İ', 2500) + new string('ı', 2500), "Çağlayan" + new string(' ', 10) + new string('x', 4990), "ORD-77001" + new string('é', 4991) })
+                foreach (var options in new[] { new ReturnListQuery(Search: term), new ReturnListQuery(Customer: term) })
+                {
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    var page = await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, options, CancellationToken.None);
+                    var summary = await service.ReturnQueries.BuildReturnSummaryAsync(tenantId, options, counts.ToDictionary(), CancellationToken.None);
+                    var bounded = options with { Search = TurkishSearchText.Bounded(options.Search), Customer = TurkishSearchText.Bounded(options.Customer) };
+                    var same = await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, bounded, CancellationToken.None);
+                    Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{term.Length} characters: {watch.Elapsed}");
+                    Assert.Equal(page.TotalCount, summary.UnfilteredCount);
+                    Assert.Equal(same.TotalCount, page.TotalCount);
+                }
+            // The bounded term keeps its matches: a name and an order number followed by a page of padding.
+            Assert.True((await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, new ReturnListQuery(Search: "ÇAĞLAYAN" + new string(' ', 4990) + "x"), CancellationToken.None)).TotalCount > 0);
+
+            // A phone number in the snapshot: the Customer filter finds it by no fragment; the order number still finds.
+            await db.Orders.Where(x => x.TenantId == tenantId && x.OrderNumber == "ORD-77001")
+                .ExecuteUpdateAsync(set => set.SetProperty(x => x.CustomerSnapshotJson, """{"customerFirstName":"Telefonlu","phone":"5559876543","identityNumber":"12345678901"}"""));
+            foreach (var digits in new[] { "5559876", "9876543", "12345678901" })
+                Assert.Equal(0, (await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, new ReturnListQuery(Customer: digits), CancellationToken.None)).TotalCount);
+            Assert.True((await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, new ReturnListQuery(Customer: "77001"), CancellationToken.None)).TotalCount > 0);
+            Assert.True((await service.ReturnQueries.ReturnCardPageAsync(tenantId, 50, 1, null, new ReturnListQuery(Customer: "telefonlu"), CancellationToken.None)).TotalCount > 0);
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     private static readonly string[] Terms =
     [
         "a", "IŞIK", "ışık", "işık", "ISIK", "isik", "İSTANBUL", "istanbul", "1003", "77001", "  ord-77001  ", "\tORD-77001　", "kırmızı kazak", "Kırmızı kazak%_", "%", "_", "%_", "\\",
@@ -237,7 +279,10 @@ public sealed class ReturnSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture
         var connection = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = tenant.Id, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION", DisplayName = "Trendyol Mağaza", ExternalStoreId = $"store-{Guid.NewGuid():N}", Status = "ACTIVE", ApiVersion = "V1" };
         string[] customers =
         [
-            """{"customerFirstName":"Şükrü","customerLastName":"Çağlayan"}""", """{"customerFirstName":"IŞIK","customerLastName":"İSTANBUL"}""", """{"customerFirstName":"ışık"}""",
+            // The first two as the live snapshots are stored: System.Text.Json's default writer escapes every non-ASCII letter
+            // ("\u015E\u00FCkr\u00FC"), which the customer search never found before 7 Dec 2026; the others unescaped.
+            System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "Şükrü", customerLastName = "ÇAĞLAYAN" }),
+            System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "IŞIK", customerLastName = "İSTANBUL" }), """{"customerFirstName":"ışık"}""",
             """{"customerFirstName":"Ayşe","customerLastName":"Yılmaz"}""", "{}"
         ];
         string[] titles = ["Ürün", "ÜRÜN İPEK", "Kırmızı Kazak%_", "beden_küçük", "Işıklı Lamba", "Σίσυφος", "Kelvin"];

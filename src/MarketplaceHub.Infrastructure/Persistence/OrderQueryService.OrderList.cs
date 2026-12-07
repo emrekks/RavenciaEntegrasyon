@@ -480,25 +480,29 @@ internal sealed partial class OrderQueryService
             query = query.Where(WithManualShopifyStatus(HasCurrentManualShopifyStatus(tenantId), order => manualStatuses.Contains(order.DerivedStatus), marketplaceRule));
         }
 
-        var search = options.Search?.Trim();
+        // Bounded once (TurkishSearchText.Bounded): the list, its counters and summary read the same term.
+        var search = TurkishSearchText.Bounded(options.Search);
         if (!string.IsNullOrWhiteSpace(search))
         {
             // The customer snapshot holds identity, tax and phone numbers: a
             // term without letters (a number) is only matched against order,
             // product and barcode fields, never against the snapshot.
             // Nor against its e-mail fields: the list no longer shows the e-mail.
-            // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all.
+            // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all: neither the snapshot nor the
+            // kept customer name below.
             var searchCustomer = options.SearchPersonalData && SearchesCustomerSnapshot(search);
-            var customerPattern = CustomerSnapshotSearchPattern(search);
+            var customerPattern = searchCustomer ? CustomerSnapshotSearchPattern(search) : null;
+            var customerNeedle = searchCustomer ? CustomerSnapshotSearchNeedle(search) : null;
             // Case-insensitive, the Turkish way too: the product title and the term are both folded
             // (TurkishSearchText), so "ışık" finds "Işıklı" on the en_US database.
             var (asTyped, folded) = SearchPatterns(search);
-            var titleMatches = db.OrderLines.Where(TurkishSearchText.FoldedILike<OrderLine>(line => line.TitleSnapshot, folded, LikeEscape));
+            // The customer name the list shows (Order.CustomerSearchName, from any of the three snapshots), by the same rule.
+            var namePattern = options.SearchPersonalData ? ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search)) : null;
             query = query.Where(x => EF.Functions.ILike(x.OrderNumber, asTyped, LikeEscape) || EF.Functions.ILike(x.ExternalOrderId, asTyped, LikeEscape)
-                || (searchCustomer && Regex.IsMatch(x.CustomerSnapshotJson, customerPattern, RegexOptions.IgnoreCase))
-                || titleMatches.Any(line => line.TenantId == x.TenantId && line.OrderId == x.Id)
+                || (customerPattern != null && customerNeedle != null && Regex.IsMatch(x.CustomerSnapshotJson, customerNeedle) && Regex.IsMatch(x.CustomerSnapshotJson, customerPattern))
+                || (namePattern != null && x.CustomerSearchName != null && Regex.IsMatch(x.CustomerSearchName, namePattern))
                 || db.OrderLines.Any(line => line.TenantId == x.TenantId && line.OrderId == x.Id
-                    && (EF.Functions.ILike(line.Sku, asTyped, LikeEscape) || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)))));
+                    && (EF.Functions.ILike(TurkishSearchText.Folded(line.TitleSnapshot)!, folded, LikeEscape) || EF.Functions.ILike(line.Sku, asTyped, LikeEscape) || (line.Barcode != null && EF.Functions.ILike(line.Barcode, asTyped, LikeEscape)))));
         }
 
         var platforms = options.Platforms?.Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim().ToUpperInvariant()).Distinct().ToArray() ?? [];

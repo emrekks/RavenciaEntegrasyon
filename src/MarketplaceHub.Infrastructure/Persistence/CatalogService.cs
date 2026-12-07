@@ -3676,10 +3676,13 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     // colours and sizes, as the unfiltered list shows it), so these cards name the models, never the cards shown.
     private IQueryable<CatalogCard> ProductSearchMatches(IQueryable<CatalogCard> query, Guid tenantId, string search)
     {
-        // K23: "%" and "_" typed by the user are literal characters, not wildcards.
+        // K23: "%" and "_" typed by the user are literal characters, not wildcards. The title ignores case the Turkish way
+        // (TurkishSearchText): "istanbul" finds "İSTANBUL", "ışık" finds "IŞIK"; the codes are matched as typed.
+        search = TurkishSearchText.Bounded(search);
         var pattern = $"%{EscapeLike(search)}%";
+        var folded = TurkishSearchText.LikePattern(search);
         return query.Where(product =>
-            EF.Functions.ILike(product.Title, pattern, LikeEscape) ||
+            EF.Functions.ILike(TurkishSearchText.Folded(product.Title)!, folded, LikeEscape) ||
             db.ProductVariants.Any(variant => variant.TenantId == tenantId && variant.ProductId == product.Id &&
                 (EF.Functions.ILike(variant.Sku, pattern, LikeEscape) ||
                  (variant.Barcode != null && EF.Functions.ILike(variant.Barcode, pattern, LikeEscape)) ||

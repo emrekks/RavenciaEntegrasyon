@@ -150,6 +150,9 @@ public sealed class PriceStockSendLogPostgreSqlTests(PostgreSqlTenantIsolationFi
 
         var titled = Assert.Single(byTitle.Value!.Items);
         Assert.Equal((seed.Lines[1].VariantId, $"Ürün 2 {seed.Tag}", "Hepsiburada"), (titled.VariantId, titled.ProductTitle, titled.StoreName));
+        // The title ignores case the Turkish way (TurkishSearchText): "ÜRÜN" finds "Ürün".
+        var upper = await service.PageAsync(seed.Tenant.Id, new PriceStockSendLogQuery(Search: $"ÜRÜN 2 {seed.Tag.ToUpperInvariant()}"), CancellationToken.None);
+        Assert.Equal(seed.Lines[1].VariantId, Assert.Single(upper.Value!.Items).VariantId);
         Assert.Equal(seed.Lines[0].VariantId, Assert.Single(refused.Value!.Items).VariantId);
         Assert.True(first.Value.HasMore);
         Assert.False(second.Value!.HasMore);
