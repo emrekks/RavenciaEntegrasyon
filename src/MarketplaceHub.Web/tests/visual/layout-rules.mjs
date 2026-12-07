@@ -285,9 +285,17 @@ export function auditLayout(cfg) {
   })
 
   const controls = matching(cfg.controls).filter(el => !(el.matches('button, a') && !hasBox(el)))
+  // A segment item: one of two or more sibling buttons that sit inside their parent's own 36 px bar (a framed box), smaller
+  // than it. The bar is the control the 36 px rule measures; its items are the choices inside it (Dashboard's Dönem segment).
+  const segmentItem = el => {
+    const bar = el.parentElement
+    if (!bar || !el.matches('button') || !hasBox(bar) || bar.querySelectorAll(':scope > button').length < 2) return false
+    const barHeight = bar.getBoundingClientRect().height
+    return Math.abs(barHeight - cfg.controlHeight) <= tol && el.getBoundingClientRect().height < barHeight - tol
+  }
   run('K3', () => {
     for (const el of controls) {
-      if (el.closest(cfg.controlExempt)) continue
+      if (el.closest(cfg.controlExempt) || segmentItem(el)) continue
       const h = el.getBoundingClientRect().height
       if (phone && Math.abs(h - cfg.controlHeight) > tol && Math.abs(h - cfg.touch) > tol) add('K3', el, `telefonda kontrol yüksekliği ${h.toFixed(1)} px; ${cfg.controlHeight} ya da ${cfg.touch} px olmalı`)
       if (!phone && Math.abs(h - cfg.controlHeight) > tol) add('K3', el, `kontrol yüksekliği ${h.toFixed(1)} px ≠ ${cfg.controlHeight} px`)

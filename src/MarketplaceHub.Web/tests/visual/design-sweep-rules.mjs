@@ -44,6 +44,8 @@ export function designConfig({ scope = null, layer = false, trigger = null, phon
     k4: 'button, a.rr-btn, select, .rr-trigger, input, .rr-metrics > *, .invoice-reference-metrics > *, .rr-panel, .rr-fcard, .rr-modal, .mpc-card, .status-ring, .mpc-status, .rv-badge, [class*="badge"], [class*="chip"], [class*="-tag"]',
     controls: 'button, a.rr-btn, a[role="button"], select, .rr-trigger, [role="combobox"], input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not([type="file"]):not([type="color"])',
     controlExempt: '.rv-topbar, .rv-dock-layer, .rv-tabs, [role="tab"], .rr-metrics, .invoice-reference-metrics, textarea, .rv-sidebar, .app-sidebar, nav.sidebar, [role="slider"]',
+    /** D12: text the owner typed himself (names of reply templates): written as he wants, never judged. */
+    userText: '.rv-question-bubbles',
     titled: 'button, [role="tab"], th, label, legend, [role="option"], [role="menuitem"], .rr-trigger, summary',
   }
 }
@@ -141,6 +143,7 @@ export function auditDesign(cfg) {
       const s = css(el)
       if (s.display === 'contents') continue
       const size = px(s.fontSize)
+      if (size === 0) continue // text hidden on purpose (font-size: 0: a phone card shows an icon or a pseudo-element instead), not a size
       tally(stats.fonts, size, sigOf(el))
       if (!near(size, cfg.fontScale)) add('D3', el, `yazı boyu ${size} px ölçek dışında`, { prop: 'font-size', value: size, expected: 'ölçek' })
       if (el.parentElement && typeof el.className === 'string' && el.className.trim()) {
@@ -241,10 +244,17 @@ export function auditDesign(cfg) {
     }
   })
 
+  // A card stands on its own: a frame on at least three sides, or rounded corners. A side column of a workbench (a surface
+  // divided from its neighbour by one border, like the label designer's library and inspector) takes the workbench's height by design.
+  const stands = el => {
+    const s = css(el)
+    const sides = ['Top', 'Right', 'Bottom', 'Left'].filter(side => px(s[`border${side}Width`]) > 0 && s[`border${side}Style`] !== 'none' && alpha(s[`border${side}Color`]) > 0).length
+    return sides >= 3 || ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].some(corner => px(s[`border${corner}Radius`].split(' ')[0]) > 0)
+  }
   run('D9', () => {
     for (const card of cards) {
       const parent = card.parentElement
-      if (!parent || !/(flex|grid)/.test(css(parent).display) || /(auto|scroll)/.test(css(card).overflowY)) continue
+      if (!parent || !/(flex|grid)/.test(css(parent).display) || /(auto|scroll)/.test(css(card).overflowY) || !stands(card)) continue
       const deadOf = el => {
         const s = css(el)
         const kids = [...el.children].filter(kid => kid instanceof HTMLElement && shown(kid) && inFlow(kid))
@@ -298,7 +308,7 @@ export function auditDesign(cfg) {
     const upper = c => c.toLocaleUpperCase('tr-TR')
     const lower = c => c.toLocaleLowerCase('tr-TR')
     for (const el of all.filter(node => node.matches(cfg.titled))) {
-      if (el.closest('td, .rv-topbar input, [contenteditable]')) continue
+      if (el.closest(`td, .rv-topbar input, [contenteditable], ${cfg.userText}`)) continue // text the owner wrote (a reply template's name) is not a label
       if (el.matches('label') && el.querySelector('input[type="checkbox"], input[type="radio"]') && (el.innerText ?? '').length > 30) continue
       const text = (el.innerText ?? '').split('\n').map(line => line.trim()).filter(Boolean)[0] ?? ''
       const words = text.split(/\s+/).filter(Boolean)
