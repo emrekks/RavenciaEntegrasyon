@@ -48,6 +48,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<OrderQuarantineEntry> OrderQuarantine => Set<OrderQuarantineEntry>();
     public DbSet<ReturnQuarantineEntry> ReturnQuarantine => Set<ReturnQuarantineEntry>();
     public DbSet<PanelNotification> PanelNotifications => Set<PanelNotification>();
+    // ARC-016 (audit 6 Dec 2026): FeatureFlags, ReconciliationRuns and ReconciliationDifferences are read and written by
+    // nothing (UnusedTablesTests); the next release drops their tables.
     public DbSet<FeatureFlag> FeatureFlags => Set<FeatureFlag>();
     public DbSet<FileAsset> FileAssets => Set<FileAsset>();
     public DbSet<FileAssetArchive> FileAssetArchives => Set<FileAssetArchive>();
