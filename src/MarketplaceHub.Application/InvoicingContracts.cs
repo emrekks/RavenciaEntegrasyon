@@ -13,6 +13,13 @@ public static class InvoicingJobTypes
     public const string InvoiceCancellation = "INVOICE_CANCELLATION";
     public const string InvoiceDueScan = "INVOICE_DUE_SCAN";
     public const string StageCapabilityProbe = "EFATURAM_STAGE_CAPABILITY_PROBE";
+
+    // Every job type InvoicingJobProcessor runs: the worker routes exactly these to it (ARC-006, 6 Dec 2026: the worker kept
+    // its own hand-written copy of this list, so a type added in one place only would have died UNSUPPORTED_JOB_TYPE).
+    public static readonly IReadOnlyList<string> All =
+        [ConnectionTest, InvoiceSubmit, InvoiceReconcile, InvoiceDocumentFetch, MarketplaceDelivery, ManualOrderInvoiceDelivery, InvoiceCancellation, InvoiceDueScan, StageCapabilityProbe];
+
+    public static bool IsInvoicingJob(string jobType) => All.Contains(jobType, StringComparer.Ordinal);
 }
 
 public static class InvoicingCapabilities

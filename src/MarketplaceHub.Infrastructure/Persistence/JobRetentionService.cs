@@ -317,6 +317,21 @@ public sealed class JobRetentionService(AppDbContext db, TimeProvider timeProvid
         return deleted;
     }
 
+    // Published realtime outbox events older than OperationsRealtimeOutboxRetention.RetentionPeriod (3 days), one batch of
+    // 1,000 per transaction, at most maximumBatches a pass. Unpublished or failed events stay until delivered.
+    public async Task<int> PurgePublishedOutboxEventsAsync(int maximumBatches, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+        var deleted = 0;
+        for (var batch = 0; batch < maximumBatches; batch++)
+        {
+            var count = await OperationsRealtimeOutboxRetention.DeleteExpiredPublishedBatchAsync(db, now, cancellationToken);
+            deleted += count;
+            if (count < OperationsRealtimeOutboxRetention.BatchSize) break;
+        }
+        return deleted;
+    }
+
     // Settles the send log rows still "Gönderildi · Yanıt Bekleniyor" whose job is over (PriceStockSendLogRepair): only what
     // stored data proves, otherwise UNKNOWN. Writes nothing but those rows; at most maximumBatches x 200 open rows per pass.
     // Returns the rows settled per result.
