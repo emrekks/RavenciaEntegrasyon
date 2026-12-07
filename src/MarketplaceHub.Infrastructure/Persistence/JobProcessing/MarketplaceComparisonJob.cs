@@ -148,9 +148,7 @@ internal sealed class MarketplaceComparisonJob(
         var liveListings = listings.Count(item => !item.Product.IsPendingApproval);
         // One key on both sides: trimmed and upper-cased, in SQL as in memory.
         var codes = listings.SelectMany(item => Codes(item.Variant)).Distinct(StringComparer.Ordinal).ToArray();
-        var links = codes.Length == 0 ? [] : await db.MarketplaceVariantLinks.AsNoTracking()
-            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
-                && (codes.Contains(x.ExternalId.Trim().ToUpper()) || x.ExternalSku != null && codes.Contains(x.ExternalSku.Trim().ToUpper()) || x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode.Trim().ToUpper())))
+        var links = codes.Length == 0 ? [] : await LinksByCode(db, tenantId, connectionId, codes)
             .Select(x => new LinkCodes(x.VariantId, x.ExternalId, x.ExternalSku, x.ExternalBarcode, x.FulfilledByMarketplace, x.HealthStatus))
             .ToListAsync(cancellationToken);
         var pttModels = connection.PlatformCode == "PTTAVM" ? await PttModelVariantsAsync(tenantId, connectionId, listings.Select(item => item.Product), cancellationToken) : new Dictionary<string, IReadOnlyList<(Guid Id, string? ModelCode, string? OptionSignature)>>();
@@ -332,6 +330,13 @@ internal sealed class MarketplaceComparisonJob(
         // A listing awaiting approval is not counted as read (it is not on sale).
         return liveListings;
     }
+
+    // The connection's links carrying one of the codes (trimmed, upper-cased). The three keys are written as
+    // upper(btrim(column)) in SQL, the expressions the PerformanceAuditIndexes migration indexes (PRF-016).
+    internal static IQueryable<MarketplaceVariantLink> LinksByCode(AppDbContext db, Guid tenantId, Guid connectionId, string[] codes) =>
+        db.MarketplaceVariantLinks.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId
+                && (codes.Contains(x.ExternalId.Trim().ToUpper()) || x.ExternalSku != null && codes.Contains(x.ExternalSku.Trim().ToUpper()) || x.ExternalBarcode != null && codes.Contains(x.ExternalBarcode.Trim().ToUpper())));
 
     private async Task<List<(RemoteCatalogProduct Product, RemoteCatalogVariant Variant)>> NotReadBeforeAsync(Guid tenantId, Guid runId, List<(RemoteCatalogProduct Product, RemoteCatalogVariant Variant)> listings, CancellationToken cancellationToken)
     {

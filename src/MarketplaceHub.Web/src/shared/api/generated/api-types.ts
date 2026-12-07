@@ -2793,7 +2793,7 @@ export type OrderListView = {
   lines?: null | OrderLineView[]
   packages?: null | ShipmentView[]
   invoiceId?: null | string
-  invoiceDocumentUrl?: null | string
+  hasInvoiceDocumentLink: boolean
   platformInfo?: null | OrderInfoItem[]
   shippedAt?: null | string
   labelPrintedAt?: null | string

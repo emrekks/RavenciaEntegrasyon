@@ -4,6 +4,7 @@ import { RealtimeInvalidationThrottle } from './realtime-query-keys'
 import { queryKeys } from '../shared/api/query-keys'
 import { pendingOrdersQuery } from '../shared/order-navigation-count'
 import { problemCountsQuery } from '../features/operations/problem-counts'
+import { pollUnlessRealtime } from '../shared/realtime-connection'
 
 // The menu badges and what each one reads. One rule for all of them: when the page that shows the same thing has just
 // read it again, or any change a person made went through (a mutation), the badge reads again too, so it never lags
@@ -17,8 +18,10 @@ export const menuBadgeKeys = {
 } as const
 const allBadgeKeys: readonly (readonly string[])[] = Object.values(menuBadgeKeys)
 
-// How often the badges read again while the tab is on screen (the orders badge keeps its own 15 s, see pendingOrdersQuery).
+// How often the badges read again while the tab is on screen and the realtime channel is down (the orders badge keeps
+// its own 15 s, see pendingOrdersQuery); while it is up, every 2 minutes as a backup (shared/realtime-connection.ts).
 export const menuBadgeRefetchMs = 30_000
+export const menuBadgeRefetchInterval = pollUnlessRealtime(menuBadgeRefetchMs)
 // A badge is read again at most this often because of a page or a mutation: the first at once, one more at the end.
 export const menuBadgeRefreshThrottleMs = 3_000
 // A page that read within this long of its badge's own read says nothing the badge does not (both opened together).

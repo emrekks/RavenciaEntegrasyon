@@ -1681,7 +1681,9 @@ public sealed record OrderListView(
     IReadOnlyList<OrderLineView>? Lines = null,
     IReadOnlyList<ShipmentView>? Packages = null,
     Guid? InvoiceId = null,
-    string? InvoiceDocumentUrl = null,
+    // Whether the order has the marketplace's own invoice link. The link itself is a bearer secret and only GET
+    // /orders/{id} carries it, so the list holds no secret and can be compressed (PRF-006).
+    bool HasInvoiceDocumentLink = false,
     IReadOnlyList<OrderInfoItem>? PlatformInfo = null,
     // When the order first reached the carrier (its first "shipped" status); null when not seen.
     DateTimeOffset? ShippedAt = null,
