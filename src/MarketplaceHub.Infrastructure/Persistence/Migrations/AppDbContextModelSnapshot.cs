@@ -1545,6 +1545,9 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Enabled")
                         .HasColumnType("boolean");
 
+                    b.Property<DateTimeOffset?>("EnabledAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IdleBackoffEnabled")
                         .HasColumnType("boolean");
 
