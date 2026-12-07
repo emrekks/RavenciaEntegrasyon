@@ -246,6 +246,13 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Withheld, Decide(H(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", answer.AddMinutes(-10), answer.AddMinutes(-30), true)));
         Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Blocked, "EXTERNAL_WRITE_POLICY_DISABLED", answer.AddMinutes(-1), null, true)));
         Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Cancelled, null, answer.AddMinutes(-1), null, true)));
+        // Review round 3: a refused or failed job that left out a field the follow-up carries (price-only beside a stock
+        // follow-up) holds nothing back.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", answer.AddMinutes(-1), answer.AddMinutes(-2), false)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(H(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", answer.AddMinutes(-10), answer.AddMinutes(-30), false)));
+        // Another follow-up of the same values withholds only when the marketplace refused them.
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Send, Decide(new PriceInventoryOutboxPolicy.FollowUpHolder(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN", answer.AddMinutes(-10), answer.AddMinutes(-30), true, IsFollowUp: true)));
+        Assert.Equal(PriceInventoryOutboxPolicy.FollowUpSendDecision.Withheld, Decide(new PriceInventoryOutboxPolicy.FollowUpHolder(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", answer.AddMinutes(-10), answer.AddMinutes(-30), true, IsFollowUp: true)));
         var job = Guid.NewGuid();
         Assert.Equal($"price-inventory:x:superseded:{job:N}", PriceInventoryOutboxPolicy.SupersededSendDedupKey("price-inventory:x", job));
     }

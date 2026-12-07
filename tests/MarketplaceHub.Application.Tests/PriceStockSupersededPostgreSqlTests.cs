@@ -60,6 +60,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
     private sealed class Marketplace
     {
         private readonly HashSet<string> released = new(StringComparer.Ordinal);
+        // Operations whose line Trendyol refuses for its price (the reason given).
+        public Dictionary<string, string> RefusedForPrice { get; } = new(StringComparer.Ordinal);
         public List<string> Operations { get; } = [];
         public List<string> Bodies { get; } = [];
         // The next push is refused with Trendyol's 15-minute repeat answer (the request was not taken).
@@ -97,6 +99,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
             {
                 var id = (string)args[0]!;
                 if (!released.Contains(id)) return AdapterResult<RemoteOperationStatus>.Success(new(id, "IN_PROGRESS", []));
+                if (RefusedForPrice.TryGetValue(id, out var reason))
+                    return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", [new(Barcode, false, null, "TRENDYOL_LINE_REJECTED", false, "FAILED", [reason])]));
                 // PTT AVM answers per product (the code its import linked), the others per barcode.
                 IReadOnlyList<RemoteOperationLine> lines = platform == "HEPSIBURADA" ? [] : [new(platform == "PTTAVM" ? "SP-MODEL" : Barcode, true, null, null, false)];
                 return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", lines));
@@ -571,6 +575,79 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey.Contains(PriceInventoryOutboxPolicy.SupersededMarker, StringComparison.Ordinal));
         Assert.Equal(pushes + 1, marketplace.Operations.Count);
         Assert.Equal((3L, 4m), ((await OfferAsync(seed)).LastStockProjectionVersion, (await OfferAsync(seed)).LastSentQuantity));
+    }
+
+    // Review round 3 (Trendyol): J1 carries 6 and waits; the stock comes back to the confirmed 5 and the dispatch settles it; the
+    // price becomes 110 and its price-only send H is refused for its price (PRICE_INVENTORY_REJECTED); J1's stale answer comes.
+    // The stock 5 (without the refused price) has the same values' key as H, but H never carried the stock: neither the
+    // follow-up nor the 15-minute catch-up scan may be held back by H's refusal. Before, both stopped on H's key for good.
+    [PostgreSqlTheory]
+    [InlineData("follow-up")]
+    [InlineData("catch-up")]
+    public async Task ARefusedPriceOnlyJobOfTheSameValues_DoesNotHoldBackTheStock(string path)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        await SendConfirmedAsync(seed, marketplace, "j0");
+        await SetStockAsync(seed, 6m, 2);
+        var j1 = await QueueManualSendAsync(seed);
+        await RunOnceAsync(seed, marketplace, j1, "j1-submit");
+        var j1Operation = marketplace.Operations.Count;
+        await SetStockAsync(seed, 5m, 3);
+        await RunDispatchAsync(seed, marketplace, "order");
+        Assert.Equal(3L, (await OfferAsync(seed)).LastStockProjectionVersion);
+        await using (var db = fixture.CreateContext())
+            await db.ChannelOffers.Where(x => x.Id == seed.OfferId).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.SalePrice, 110m).SetProperty(x => x.PriceVersion, x => x.PriceVersion + 1));
+        await RunDispatchAsync(seed, marketplace, "price");
+        var h = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey.StartsWith("price-inventory:", StringComparison.Ordinal) && Lines(x).Single().QuantityOmitted);
+        Assert.Equal(JobCompletionKind.Retry, (await RunOnceAsync(seed, marketplace, h.Id, "h-submit")).Kind);
+        marketplace.RefusedForPrice[marketplace.Operations[^1]] = "Fiyat bilgisi geçersiz";
+        marketplace.Release(marketplace.Operations.Count);
+        var refused = await RunOnceAsync(seed, marketplace, h.Id, "h-poll");
+        Assert.Equal("PRICE_INVENTORY_REJECTED", refused.ErrorCode);
+        await using (var db = fixture.CreateContext())
+            await db.IntegrationJobs.Where(x => x.Id == h.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Blocked).SetProperty(x => x.LastErrorCode, refused.ErrorCode).SetProperty(x => x.CompletedAt, seed.Run.Clock.GetUtcNow()));
+        marketplace.Release(j1Operation);
+        Assert.True((await RunOnceAsync(seed, marketplace, j1, "j1-poll")).Succeeded);
+        await MarkAsync(seed, j1, JobStatus.Succeeded);
+        Assert.Null((await OfferAsync(seed)).LastStockProjectionVersion);
+
+        if (path == "follow-up")
+            Assert.True((await RunOnceAsync(seed, marketplace, Assert.Single(await FollowUpsAsync(seed)).Id, "follow-up-dispatch")).Succeeded);
+        else
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                db.IntegrationJobs.Add(new IntegrationJob { Id = Guid.CreateVersion7(), TenantId = seed.Run.Tenant.Id, ConnectionId = seed.Run.Connection.Id, JobType = MarketplaceJobTypes.StockReconciliation, PayloadJson = "{}", PayloadVersion = 1, PayloadHash = "h", JobDedupKey = $"scheduled:stock-reconcile-short:{Guid.NewGuid():N}", EffectIdempotencyKey = $"e-{Guid.NewGuid():N}", Status = JobStatus.Pending, AvailableAt = Start, CorrelationId = "t", CreatedAt = Start, Version = 1 });
+                await db.SaveChangesAsync();
+            }
+            Assert.True((await RunOnceAsync(seed, marketplace, (await JobsAsync(seed, MarketplaceJobTypes.StockReconciliation)).Single().Id, "catch-up")).Succeeded);
+        }
+        var stock = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.Id != h.Id && x.CreatedAt > h.CreatedAt);
+        var line = Assert.Single(Lines(stock));
+        Assert.Equal((5m, false, true), (line.Quantity, line.QuantityOmitted, line.PriceOmitted));
+    }
+
+    // Review round 3, recommendation: an earlier follow-up of the same values that ended unclear (dead) does not hold back the
+    // follow-up of a later stale answer (nobody would send them once its hour passed); only a refusal of the values does.
+    [PostgreSqlFact]
+    public async Task AnUnclearDeadFollowUp_DoesNotHoldBackTheNextFollowUp()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        await ReverseOrderWithAnAutomaticNewerSendAsync(seed, marketplace);
+        Assert.True((await RunOnceAsync(seed, marketplace, Assert.Single(await FollowUpsAsync(seed)).Id, "dispatch-1")).Succeeded);
+        var first = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey.Contains(PriceInventoryOutboxPolicy.SupersededMarker, StringComparison.Ordinal));
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(x => x.Id == first.Id).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, JobStatus.Dead).SetProperty(x => x.LastErrorCode, "PRICE_INVENTORY_OUTCOME_UNKNOWN").SetProperty(x => x.CompletedAt, seed.Run.Clock.GetUtcNow()));
+            await StockProjectionOutbox.EnqueueSupersededAsync(db, seed.Run.Tenant.Id, seed.Run.Connection.Id, Guid.CreateVersion7(), [seed.VariantId], seed.Run.Clock.GetUtcNow(), CancellationToken.None);
+            await db.SaveChangesAsync();
+        }
+        Assert.True((await RunOnceAsync(seed, marketplace, (await FollowUpsAsync(seed))[1].Id, "dispatch-2")).Succeeded);
+        Assert.Equal(2, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count(x => x.JobDedupKey.Contains(PriceInventoryOutboxPolicy.SupersededMarker, StringComparison.Ordinal)));
     }
 
     // A job queued by hand for the given line under the given key (another send of the same values, not gone yet).

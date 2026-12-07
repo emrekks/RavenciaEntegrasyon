@@ -870,15 +870,19 @@ public static class PriceInventoryOutboxPolicy
     // A job of the follow-up's values. SubmittedAt: when its request went (its first send-log row), null while it has not gone.
     // CarriesEveryField: its lines carry every field the follow-up's lines carry (a price-only job of the same values does not
     // carry the stock, and its rebuild at SUBMIT would end superseded).
-    public sealed record FollowUpHolder(JobStatus Status, string? LastErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset? SubmittedAt, bool CarriesEveryField);
+    // IsFollowUp: the job is another follow-up of the same values (its key carries SupersededMarker).
+    public sealed record FollowUpHolder(JobStatus Status, string? LastErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset? SubmittedAt, bool CarriesEveryField, bool IsFollowUp = false);
 
     public enum FollowUpSendDecision { Send, Absorbed, Withheld }
 
     // Absorbed: a job of the same values carrying every field went after the stale answer (its request was submitted at or
     // after it; the completion time is written later and says nothing of when it went), or is queued and has not gone yet.
-    // Withheld: a job of the same values ended without getting them through and the automatic send's own rule does not
-    // send them again yet (the marketplace refused these very values; any other failure for an hour): AutomaticSendMayRetire.
-    // Send otherwise.
+    // Withheld: a job of the same values carrying every field the follow-up carries ended without getting them through and
+    // the automatic send's own rule does not send them again yet (the marketplace refused these very values; any other
+    // failure for an hour: AutomaticSendMayRetire). A job that left a field out says nothing of that field (a refused
+    // price-only job does not hold back the stock; review of 7 Dec 2026). Another follow-up withholds only when the marketplace
+    // refused the values: its other failures are seen by nobody once the hour passes (the catch-up scan looks at the values'
+    // own key), so they do not hold a new stale answer's follow-up back. Send otherwise.
     public static FollowUpSendDecision DecideFollowUp(IEnumerable<FollowUpHolder> holders, DateTimeOffset staleAnswerAt, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(holders);
@@ -887,7 +891,8 @@ public static class PriceInventoryOutboxPolicy
         {
             if (!HoldsDedupKey(holder.Status))
             {
-                withheld |= !AutomaticSendMayRetire(holder.Status, holder.LastErrorCode, holder.CompletedAt, now);
+                if (holder.CarriesEveryField)
+                    withheld |= holder.IsFollowUp ? RefusedValues(holder.LastErrorCode) : !AutomaticSendMayRetire(holder.Status, holder.LastErrorCode, holder.CompletedAt, now);
                 continue;
             }
             if (!holder.CarriesEveryField) continue;
@@ -901,6 +906,8 @@ public static class PriceInventoryOutboxPolicy
 
     // The marketplace answered and refused these very values; sent again they would be refused again.
     private static readonly string[] RefusedValueCodes = ["PRICE_INVENTORY_REJECTED", "PRICE_INVENTORY_PARTIAL_FAILURE"];
+
+    public static bool RefusedValues(string? lastErrorCode) => RefusedValueCodes.Contains(lastErrorCode, StringComparer.Ordinal);
 
     public static readonly TimeSpan AutomaticResendAfter = TimeSpan.FromHours(1);
 
