@@ -106,16 +106,7 @@ public static class ListingVerificationPolicy
         };
     }
 
-    public static string PlatformName(string? platformCode) => platformCode switch
-    {
-        "HEPSIBURADA" => "Hepsiburada",
-        "SHOPIFY" => "Shopify",
-        "TRENDYOL" => "Trendyol",
-        "PTTAVM" => "PttAVM",
-        "N11" => "N11",
-        "PAZARAMA" => "Pazarama",
-        _ => platformCode ?? "Pazaryeri"
-    };
+    public static string PlatformName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode) ?? platformCode ?? "Pazaryeri";
 
     // "Trendyol: 3 ürün pazaryerinde bulunamadı." — the one summary a run leaves when codes newly broke.
     public static string NotFoundSummary(string? platformCode, int products, int variants) =>

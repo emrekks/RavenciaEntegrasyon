@@ -32,14 +32,5 @@ internal static class UnreadableOrderLines
     public static string PackageIssueSummary(string? platformCode, string orderNumber, string externalPackageId, int count) =>
         $"{MarketplaceName(platformCode)} siparişi {orderNumber}, paket {externalPackageId}: {count} ürün satırı okunamadı (Okunamayan Ürün Satırı). Paket kargo için alındı, satır bilinmiyor; satır gelene kadar siparişe fatura kesilmez ve sipariş yeniden okunuyor.";
 
-    public static string MarketplaceName(string? platformCode) => platformCode switch
-    {
-        "TRENDYOL" => "Trendyol",
-        "HEPSIBURADA" => "Hepsiburada",
-        "N11" => "N11",
-        "PAZARAMA" => "Pazarama",
-        "PTTAVM" => "PttAVM",
-        "SHOPIFY" => "Shopify",
-        _ => "Pazaryeri"
-    };
+    public static string MarketplaceName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode, "Pazaryeri");
 }
