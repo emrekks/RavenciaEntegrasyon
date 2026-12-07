@@ -866,12 +866,7 @@ public sealed class InstantNotificationService(
         return listed.Count < ids.Length || listed.Any(webhook => webhook.Status != "ACTIVE") ? "PASSIVE" : "ACTIVE";
     }
 
-    private static string PlatformName(string platformCode) => platformCode switch
-    {
-        "SHOPIFY" => "Shopify",
-        "HEPSIBURADA" => "Hepsiburada",
-        _ => "Trendyol"
-    };
+    private static string PlatformName(string platformCode) => platformCode is "SHOPIFY" or "HEPSIBURADA" ? MarketplaceDisplayNames.Of(platformCode)! : "Trendyol";
 
     // The receiving address must be HTTPS and, for Trendyol, must not name Trendyol, Dolap or localhost.
     internal string? PublicBaseUrl()
