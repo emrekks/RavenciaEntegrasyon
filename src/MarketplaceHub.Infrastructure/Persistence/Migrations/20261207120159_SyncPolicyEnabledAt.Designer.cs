@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261207004335_SyncPolicyEnabledAt")]
+    [Migration("20261207120159_SyncPolicyEnabledAt")]
     partial class SyncPolicyEnabledAt
     {
         /// <inheritdoc />
@@ -6603,6 +6603,10 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("JobId");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("IX_price_stock_send_log_Submitted_CreatedAt_Id")
+                        .HasFilter("\"Result\" = 'SUBMITTED'");
 
                     b.HasIndex("TenantId", "CreatedAt", "Id")
                         .IsDescending(false, true, true);
