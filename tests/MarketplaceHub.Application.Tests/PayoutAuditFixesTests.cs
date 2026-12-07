@@ -256,4 +256,91 @@ public sealed class PayoutAuditFixesTests
         // Listed, it is paid as before.
         Assert.Equal(PayoutBuilder.Paid, PayoutBuilder.Status(Assert.Single(PayoutBuilder.Stage([row], new HashSet<(Guid, string)> { (Store, "PO-NOT-LISTED") }, Today)), Today));
     }
+
+    private static RemoteFinanceTransaction Movement(string code, decimal amount, DateTimeOffset date, int installment = 0, string? trxId = null) =>
+        new(code, amount < 0 ? "İade" : "Satış", amount, 0m, amount * 0.8m, 0m, 0m, 0m, 0m, installment, date, null, trxId);
+
+    // Review follow-up of B14A-01: two movements of one kind under one code (two partial refunds, instalments) each get a
+    // key of their own; a code with one sale and one refund keeps the keys every stored row has.
+    [Fact]
+    public void Pazarama_movements_sharing_a_code_and_a_kind_get_keys_of_their_own()
+    {
+        var day = new DateTimeOffset(2026, 11, 5, 21, 0, 0, TimeSpan.Zero);
+        // The live shape: one sale and one refund.
+        Assert.Equal([("C", "C"), ("C:RETURN", "C:RETURN")], PazaramaFinanceSyncJobHandler.Keys([Movement("C", 725m, day), Movement("C", -725m, day.AddDays(6))]));
+
+        // Two partial refunds on different days, the sale apart.
+        var refunds = PazaramaFinanceSyncJobHandler.Keys([Movement("C", 725m, day), Movement("C", -300m, day.AddDays(9)), Movement("C", -200m, day.AddDays(3))]);
+        Assert.Equal([("C", "C"), ("C:RETURN:20261115-0", "C:RETURN"), ("C:RETURN:20261109-0", "C:RETURN")], refunds);
+
+        // Instalments of one sale on one day.
+        Assert.Equal(["C:20261106-1", "C:20261106-2"], PazaramaFinanceSyncJobHandler.Keys([Movement("C", 100m, day, 2), Movement("C", 100m, day, 1)]).Select(x => x.Key).Reverse());
+
+        // Two refunds alike in every field: numbered; with their own trxId: by it, whatever their order.
+        Assert.Equal(["C:RETURN:20261106-0", "C:RETURN:20261106-0#2"], PazaramaFinanceSyncJobHandler.Keys([Movement("C", -50m, day), Movement("C", -50m, day)]).Select(x => x.Key));
+        Assert.Equal(["C:RETURN:t-2", "C:RETURN:t-1"], PazaramaFinanceSyncJobHandler.Keys([Movement("C", -50m, day, trxId: "t-2"), Movement("C", -50m, day, trxId: "t-1")]).Select(x => x.Key));
+        // A trxId that is the code itself (Pazarama sent no trxCode) tells nothing.
+        Assert.Equal(["C:RETURN:20261106-0", "C:RETURN:20261109-0"], PazaramaFinanceSyncJobHandler.Keys([Movement("C", -50m, day, trxId: "C"), Movement("C", -50m, day.AddDays(3), trxId: "C")]).Select(x => x.Key));
+    }
+
+    // Review follow-up of B14A-11: a night whose fee invoices stand beside Avrupa cargo invoices and none of them matches
+    // parcels × the fee per parcel (a changed tariff) is named; a night with one match, or with no Avrupa cargo, is not.
+    [Fact]
+    public void A_night_whose_avrupa_fee_invoices_match_no_cargo_invoice_is_named()
+    {
+        var evening = PayoutBuilder.DayStart(Today).AddMinutes(31);
+        var parcels = new Dictionary<(Guid, string), int> { [(Store, "K-BG")] = 2, [(Store, "K-GR")] = 3, [(Store, "K-OLD")] = 2 };
+        var rows = new List<PayoutRow>
+        {
+            // Tonight: the fee went up to 14.00 a parcel, nothing matches.
+            Invoice("K-BG", "Kargo Fatura", MarketplaceFinanceCategories.Cargo, 196.68m, evening, PayoutBuilder.Europe),
+            Invoice("K-GR", "Kargo Fatura", MarketplaceFinanceCategories.Cargo, 295.02m, evening, PayoutBuilder.Europe),
+            Invoice("F-2", "Platform Hizmet Bedeli", MarketplaceFinanceCategories.ServiceFee, 28.00m, evening.AddMinutes(6)),
+            Invoice("F-3", "Platform Hizmet Bedeli", MarketplaceFinanceCategories.ServiceFee, 42.00m, evening.AddMinutes(8)),
+            // Four nights ago: matched.
+            Invoice("K-OLD", "Kargo Fatura", MarketplaceFinanceCategories.Cargo, 196.68m, evening.AddDays(-4), PayoutBuilder.Europe),
+            Invoice("F-OLD", "Platform Hizmet Bedeli", MarketplaceFinanceCategories.ServiceFee, 26.38m, evening.AddDays(-4)),
+            // Two nights ago: a fee with no Avrupa cargo beside it (a Türkiye night) says nothing.
+            Invoice("F-TR", "Platform Hizmet Bedeli", MarketplaceFinanceCategories.ServiceFee, 705.06m, evening.AddDays(-2))
+        };
+
+        Assert.Equal([Today], PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(rows, parcels)));
+        // At the fee the code knows, nothing is named.
+        rows[2] = rows[2] with { Debt = 26.38m };
+        Assert.Empty(PayoutBuilder.UnmatchedFeeNights(PayoutBuilder.WithServiceFeeRegions(rows, parcels)));
+    }
+
+    // Review question on B14A-02: what the Hakediş shows today (7 Dec 2026) for n11's 3 Dec payout. The live rows: day
+    // 26 Nov still Wait_Remittance (remitted 3 Dec, 379.20), days 1 and 2 Dec Success (694.72 and 479.69, remitted 3 Dec).
+    // A waiting line is due the Thursday on or after its remittance day (3 Dec) and, its day passed, reads paid by the date
+    // rule (Status: "Wait_Remittance" carries neither "waiting" nor "bekl"): the paid day already shows 1,553.61, the
+    // re-read only turns the stored word into Success.
+    [Fact]
+    public void The_n11_payout_of_3_december_already_counts_the_line_still_stored_waiting()
+    {
+        var store = Guid.CreateVersion7();
+        var stores = new Dictionary<Guid, PayoutStore> { [store] = new(store, "N11", "n11", false) };
+        PayoutRow Line(string id, string status, decimal net) => new()
+        {
+            ConnectionId = store,
+            PlatformCode = "N11",
+            Source = N11SettlementSyncJobHandler.Source,
+            ExternalId = id,
+            RequestedType = N11SettlementSyncJobHandler.RequestedType,
+            TransactionType = status,
+            Category = MarketplaceFinanceCategories.Sale,
+            TransactionDate = PayoutBuilder.DayStart(new DateOnly(2026, 10, 25)),
+            Credit = net,
+            SellerRevenue = net,
+            PaymentDate = PayoutBuilder.DayStart(new DateOnly(2026, 12, 3))
+        };
+        PayoutRow[] rows = [Line("1:20261126", "Wait_Remittance", 379.20m), Line("2:20261201", "Success", 694.72m), Line("3:20261201", "Success", 0m), Line("4:20261202", "Success", 479.69m)];
+
+        var view = PayoutBuilder.Build(rows, [], stores, Today, 90, []);
+
+        var paid = Assert.Single(view.Past, group => group.Kind == "PAID_DAY");
+        Assert.Equal((new DateOnly(2026, 12, 3), 1553.61m), (paid.Day, paid.Amount));
+        Assert.Equal(0m, view.Unknown);
+        Assert.Equal(PayoutBuilder.Paid, PayoutBuilder.Status(rows[0], Today));
+    }
 }

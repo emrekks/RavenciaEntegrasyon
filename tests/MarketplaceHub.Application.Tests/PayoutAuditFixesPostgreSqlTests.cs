@@ -84,6 +84,67 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
+    // Review follow-up of B14A-01: an order whose one partial refund was stored under "{code}:RETURN" gets a second partial
+    // refund under the same code. The stored refund is renamed into the pair (same row), the new one is added: three rows,
+    // never a stale fourth; a further read changes nothing.
+    [PostgreSqlFact]
+    public async Task A_second_pazarama_partial_refund_under_one_code_renames_the_stored_one_and_adds_itself()
+    {
+        var (tenant, connection) = await SeedAsync("PAZARAMA", "pzr-partial");
+        try
+        {
+            Guid storedRefund;
+            await using (var seed = fixture.CreateContext())
+            {
+                seed.Orders.Add(NewOrder(tenant.Id, connection.Id, "674544454", Now.AddDays(-37), "DELIVERED"));
+                var row = new MarketplaceFinanceTransaction
+                {
+                    Id = Guid.CreateVersion7(),
+                    TenantId = tenant.Id,
+                    ConnectionId = connection.Id,
+                    PlatformCode = "PAZARAMA",
+                    Source = PazaramaFinanceSyncJobHandler.Source,
+                    ExternalId = $"{Code}:RETURN",
+                    RequestedType = PazaramaFinanceSyncJobHandler.RequestedType,
+                    Category = MarketplaceFinanceCategories.Return,
+                    OrderNumber = "674544454",
+                    TransactionDate = new DateTimeOffset(2026, 11, 5, 21, 0, 0, TimeSpan.Zero),
+                    Debt = 300m,
+                    SellerRevenue = -250m,
+                    RawJson = "{}",
+                    FirstSeenAt = Now.AddDays(-20),
+                    UpdatedAt = Now.AddDays(-1)
+                };
+                storedRefund = row.Id;
+                seed.MarketplaceFinanceTransactions.Add(row);
+                await seed.SaveChangesAsync();
+            }
+            var port = new PazaramaPort { Answer = """
+                {"data":{"transactionList":[
+                  {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":725,"commissionAmount":-104.39,"allowanceAmount":493.41,"status":"Satış","transactionDate":"2026-10-31T00:00:00","transferredDate":"2026-12-14T00:00:00"},
+                  {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":-300,"commissionAmount":43.2,"allowanceAmount":-250,"status":"İade","transactionDate":"2026-11-06T00:00:00","transferredDate":"2026-12-14T00:00:00"},
+                  {"orderId":674544454,"trxCode":"26304OYNJ07139258","amount":-200,"commissionAmount":28.8,"allowanceAmount":-170,"status":"İade","transactionDate":"2026-11-12T00:00:00","transferredDate":"2026-12-24T00:00:00"}]},
+                 "success":true}
+                """ };
+
+            var first = await RunPazaramaAsync(tenant.Id, connection.Id, port);
+            Assert.True(first.Result.Succeeded, first.Result.ErrorSummary);
+            var rows = await PazaramaRowsAsync(tenant.Id);
+            Assert.Equal([Code, $"{Code}:RETURN:20261106-0", $"{Code}:RETURN:20261112-0"], rows.Select(x => x.ExternalId));
+            Assert.Equal(storedRefund, rows[1].Id);
+            Assert.Equal([493.41m, -250m, -170m], rows.Select(x => x.SellerRevenue!.Value));
+
+            var second = await RunPazaramaAsync(tenant.Id, connection.Id, port);
+            Assert.True(second.Result.Succeeded, second.Result.ErrorSummary);
+            Assert.Equal(0, second.Telemetry.Inserted);
+            Assert.Equal(rows.Select(x => (x.Id, x.ExternalId, x.RawJson)), (await PazaramaRowsAsync(tenant.Id)).Select(x => (x.Id, x.ExternalId, x.RawJson)));
+        }
+        finally
+        {
+            await CleanAsync(tenant.Id);
+        }
+    }
+
     // B14A-02: live, n11 remitted the settlement day 26 Nov 2026 on 3 Dec; the day was stored Wait_Remittance on 3 Dec
     // and, older than the seven recent days by its settlement day, never read again. Today 7 Dec it is read again.
     [PostgreSqlFact]
@@ -139,8 +200,9 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         }
     }
 
-    // B14A-14: a stored WillBePaid record Hepsiburada no longer lists (neither WillBePaid nor Paid) inside the window a
-    // complete run read is named in an issue, left as it is; listed again (paid), the issue is resolved.
+    // B14A-14: a stored WillBePaid record Hepsiburada no longer lists (neither WillBePaid nor Paid) is named in an issue,
+    // left as it is. The issue stays open after the record's due day has left the window read (review follow-up: before,
+    // it closed by itself while the record stayed in the balance as overdue); listed again (paid), it is resolved.
     [PostgreSqlFact]
     public async Task A_hepsiburada_will_be_paid_record_no_longer_listed_is_named_and_kept()
     {
@@ -152,8 +214,8 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
                 seed.MarketplaceFinanceTransactions.AddRange(
                     HepsiburadaRow(tenant.Id, connection.Id, "HB-DROP", Now.AddDays(8)),
                     HepsiburadaRow(tenant.Id, connection.Id, "HB-KEPT", Now.AddDays(8)),
-                    // Outside the window read: says nothing.
-                    HepsiburadaRow(tenant.Id, connection.Id, "HB-OLD", Now.AddDays(-150)));
+                    // Due after the window read (90 days ahead): not asked for, says nothing.
+                    HepsiburadaRow(tenant.Id, connection.Id, "HB-LATER", Now.AddDays(120)));
                 await seed.SaveChangesAsync();
             }
             var port = new HepsiburadaPort { WillBePaid = ["HB-KEPT"] };
@@ -166,10 +228,20 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
                 Assert.Equal((IssueStatus.Open, HepsiburadaFinanceSyncJobHandler.DroppedCode), (issue.Status, issue.Code));
                 Assert.Contains("HB-DROP", issue.Summary, StringComparison.Ordinal);
                 Assert.DoesNotContain("HB-KEPT", issue.Summary, StringComparison.Ordinal);
-                Assert.DoesNotContain("HB-OLD", issue.Summary, StringComparison.Ordinal);
+                Assert.DoesNotContain("HB-LATER", issue.Summary, StringComparison.Ordinal);
                 // Nothing is deleted or changed: unknown stays unknown.
                 var dropped = await db.MarketplaceFinanceTransactions.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.ExternalId == "HB-DROP");
                 Assert.Equal(("WillBePaid", 100m, Now.AddDays(-30)), (dropped.TransactionSubType, dropped.Credit, dropped.UpdatedAt));
+            }
+
+            // 80 days on, its due day lies before the 60-day window: still named, still open.
+            var later = await RunHepsiburadaAsync(tenant.Id, connection.Id, port, Now.AddDays(80));
+            Assert.True(later.Result.Succeeded, later.Result.ErrorSummary);
+            await using (var db = fixture.CreateContext())
+            {
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == HepsiburadaFinanceSyncJobHandler.DroppedKey(connection.Id));
+                Assert.Equal(IssueStatus.Open, issue.Status);
+                Assert.Contains("HB-DROP", issue.Summary, StringComparison.Ordinal);
             }
 
             port.Paid = ["HB-DROP"];
@@ -337,10 +409,10 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
         return await db.MarketplaceFinanceTransactions.AsNoTracking().Where(x => x.TenantId == tenantId).OrderBy(x => x.ExternalId).ToListAsync();
     }
 
-    private async Task<JobOutcome> RunHepsiburadaAsync(Guid tenantId, Guid connectionId, HepsiburadaPort port)
+    private async Task<JobOutcome> RunHepsiburadaAsync(Guid tenantId, Guid connectionId, HepsiburadaPort port, DateTimeOffset? at = null)
     {
         await using var db = fixture.CreateContext();
-        return await new HepsiburadaFinanceSyncJobHandler(db, port, new FixedClock(Now), new ConfigurationBuilder().Build())
+        return await new HepsiburadaFinanceSyncJobHandler(db, port, new FixedClock(at ?? Now), new ConfigurationBuilder().Build())
             .HandleAsync(new JobRequest(tenantId, connectionId, MarketplaceJobTypes.HepsiburadaFinanceSync, "{}", "test", null), CancellationToken.None);
     }
 
@@ -352,9 +424,11 @@ public sealed class PayoutAuditFixesPostgreSqlTests(PostgreSqlTenantIsolationFix
     // Pazarama answers the returned order with its sale and its refund under one trxCode, as live.
     private sealed class PazaramaPort : IOrderFinancePort
     {
+        public string Answer { get; set; } = PayoutAuditFixesTests.ReturnedOrderAnswer;
+
         public Task<AdapterResult<RemoteOrderFinance>> GetOrderFinanceAsync(AdapterContext context, string orderNumber, DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
         {
-            using var document = JsonDocument.Parse(PayoutAuditFixesTests.ReturnedOrderAnswer);
+            using var document = JsonDocument.Parse(Answer);
             return Task.FromResult(AdapterResult<RemoteOrderFinance>.Success(PazaramaFinanceMapper.Finance(document.RootElement, long.Parse(orderNumber, System.Globalization.CultureInfo.InvariantCulture))));
         }
     }

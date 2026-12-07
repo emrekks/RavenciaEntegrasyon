@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -81,12 +82,22 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             // Movements without a code, an amount, an allowance or a date are not stored; they are named in issues.
             skipped.AddRange(result.Value!.Skipped);
             received += result.Value.Skipped.Count;
-            foreach (var movement in result.Value.Transactions)
+            var keys = Keys(result.Value.Transactions);
+            for (var index = 0; index < result.Value.Transactions.Count; index++)
             {
+                var movement = result.Value.Transactions[index];
+                var (key, single) = keys[index];
                 received++;
                 storedCodes.Add(movement.TransactionCode);
-                var key = Key(movement);
                 var row = stored.FirstOrDefault(x => x.ExternalId == key);
+                // A code that now carries a second movement of the same kind: the row stored while it had one (under the
+                // single key) becomes one of them, renamed, never a stale double beside them.
+                if (row is null && key != single && !keys.Any(x => x.Single == single && stored.Any(s => s.ExternalId == x.Key))
+                    && stored.FirstOrDefault(x => x.ExternalId == single && x.OrderNumber == order.OrderNumber) is { } legacy)
+                {
+                    legacy.ExternalId = key;
+                    row = legacy;
+                }
                 if (row is null)
                 {
                     row = new MarketplaceFinanceTransaction
@@ -176,6 +187,40 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
     // bare code, so a row a refund overwrote turns back into its sale on the next read and the refund is added beside it.
     internal static string Key(RemoteFinanceTransaction movement) =>
         movement.Amount < 0 ? $"{Short(movement.TransactionCode, 120)}:RETURN" : Short(movement.TransactionCode, 128)!;
+
+    // The keys of one order's movements, in their order, each with the single key of its kind (Key). A code with one sale
+    // and at most one refund keeps those keys: every row stored so far (one movement of a kind per code) keeps its id.
+    // When Pazarama lists two or more movements of one kind under one code (two partial refunds, instalments), each gets
+    // "{single}:{part}": its trxId when it sent one of its own (not the code itself), else its Istanbul transaction day
+    // and instalment number ("20261106-0"); movements alike in all of these are numbered in a fixed order (date,
+    // instalment, amount, allowance, then the answer's order: only a movement identical in all of them moves), "#2"...
+    // The row stored under the single key while the code had one such movement is renamed into the group by the handler.
+    internal static List<(string Key, string Single)> Keys(IReadOnlyList<RemoteFinanceTransaction> movements)
+    {
+        var keys = new (string Key, string Single)[movements.Count];
+        foreach (var group in movements.Select((movement, index) => (Movement: movement, Index: index)).GroupBy(x => (x.Movement.TransactionCode, Refund: x.Movement.Amount < 0)))
+        {
+            var single = Key(group.First().Movement);
+            if (group.Count() == 1)
+            {
+                keys[group.First().Index] = (single, single);
+                continue;
+            }
+            var stem = group.Key.Refund ? $"{Short(group.Key.TransactionCode, 60)}:RETURN" : Short(group.Key.TransactionCode, 60)!;
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (movement, index) in group.OrderBy(x => x.Movement.TransactionDate).ThenBy(x => x.Movement.Installments).ThenBy(x => x.Movement.Amount)
+                         .ThenBy(x => x.Movement.Allowance).ThenBy(x => x.Index))
+            {
+                var part = !string.IsNullOrWhiteSpace(movement.MovementId) && !string.Equals(movement.MovementId.Trim(), group.Key.TransactionCode, StringComparison.Ordinal)
+                    ? Short(movement.MovementId.Trim(), 50)!
+                    : $"{movement.TransactionDate.ToOffset(TurkeyTime.Offset):yyyyMMdd}-{movement.Installments.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                var key = $"{stem}:{part}";
+                for (var number = 2; !used.Add(key); number++) key = $"{stem}:{part}#{number.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+                keys[index] = (key, single);
+            }
+        }
+        return [.. keys];
+    }
 
     // A sale credits the seller and a refund debits it; the commission is kept as the cost to the seller (Pazarama
     // sends it negative on a sale, positive when a refund gives it back), as the payout takes it off; null when the

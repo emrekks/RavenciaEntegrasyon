@@ -103,8 +103,30 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
         if (windows.Count > 0 && rejected.Count == 0) await ResolveIssueAsync(request.TenantId, RejectedKey(request.ConnectionId), now, cancellationToken);
         else if (windows.Count > 0) await UpsertIssueAsync(request.TenantId, RejectedKey(request.ConnectionId), RejectedTypesCode,
             $"Trendyol şu finans kayıt türlerini kabul etmedi; bu türlerin kayıtları okunamadı: {string.Join(", ", rejected)}.", now, cancellationToken);
+        await CheckFeeRegionsAsync(request, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         return new(JobExecutionResult.Success(), telemetry.ToTelemetry());
+    }
+
+    internal const string FeeRegionCode = "TRENDYOL_FEE_REGION_UNMATCHED";
+
+    internal static string FeeRegionKey(Guid connectionId) => $"trendyol-fee-region:{connectionId:N}";
+
+    // B14A-11 follow-up (7 Dec 2026): the Hakediş places an Avrupa parcel's platform fee invoice by parcels × the fee per
+    // parcel (PayoutBuilder.WithServiceFeeRegions). A changed fee would stop that match without a word, so a night of the
+    // last FeeRegionDays whose open fee invoices stand beside Avrupa cargo invoices and none matches opens one issue; it is
+    // resolved by the first run that finds no such night.
+    private async Task CheckFeeRegionsAsync(JobRequest request, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var nights = await new PayoutsService(db, timeProvider).UnmatchedFeeNightsAsync(request.TenantId, request.ConnectionId, now.AddDays(-Setting("FeeRegionDays", 14, 1, 90)), cancellationToken);
+        if (nights.Count == 0)
+        {
+            await ResolveIssueAsync(request.TenantId, FeeRegionKey(request.ConnectionId), now, cancellationToken);
+            return;
+        }
+        var days = string.Join(", ", nights.Select(day => day.ToString("d MMMM", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))));
+        await UpsertIssueAsync(request.TenantId, FeeRegionKey(request.ConnectionId), FeeRegionCode,
+            $"Trendyol'un {days} gecesi kestiği Avrupa kargo faturalarının yanındaki platform hizmet bedeli faturalarından hiçbiri koli sayısı × {ReportCosts.PlatformServiceFeePerOrder.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))} TL tutmadı; bu faturalar Hakediş'te Türkiye-Körfez'de duruyor. Koli başı hizmet bedeli değişmiş olabilir.", now, cancellationToken);
     }
 
     // Every statement query, one type each: settlements, other financials, the platform service fee among the deduction

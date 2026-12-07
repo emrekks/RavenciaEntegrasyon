@@ -113,7 +113,7 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
         // A record skipped in one window and stored in another (read again complete) is not reported.
         var incomplete = skipped.Where(x => !records.ContainsKey(x.Key)).ToList();
         await FinanceRecordIssues.RecordAsync(db, request.TenantId, request.ConnectionId, "Hepsiburada", incomplete, records.Keys, now, cancellationToken);
-        await RecordDroppedAsync(request, records.Keys.Concat(skipped.Select(x => x.Key)).ToHashSet(StringComparer.Ordinal), back, willBePaidEnd, now, cancellationToken);
+        await RecordDroppedAsync(request, records.Keys.Concat(skipped.Select(x => x.Key)).ToHashSet(StringComparer.Ordinal), willBePaidEnd, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await ResolveIssueAsync(request.TenantId, FailureKey(request.ConnectionId), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -166,18 +166,19 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
 
     internal static string DroppedKey(Guid connectionId) => $"hepsiburada-finance-dropped:{connectionId:N}";
 
-    // B14A-14 (7 Dec 2026): a stored record still waiting (WillBePaid) whose due day lies inside the window this complete
-    // run read, yet which came back neither as WillBePaid nor as Paid: Hepsiburada no longer lists it. What became of it is
-    // not known (unknown stays unknown), so the record is neither deleted nor changed and stays in the balance; an issue
-    // names it for the owner to check in Hepsiburada's panel, and is resolved once no such record is left. A day at each
-    // end of the window is left out (the window's edges are Hepsiburada's calendar days).
-    private async Task RecordDroppedAsync(JobRequest request, IReadOnlySet<string> listed, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, CancellationToken cancellationToken)
+    // B14A-14 (7 Dec 2026): a stored record still waiting (WillBePaid), due before the end of the window this complete run
+    // read, that came back neither as WillBePaid nor as Paid: Hepsiburada no longer lists it, or it fell due before the
+    // window and was never seen paid. What became of it is not known (unknown stays unknown), so the record is neither
+    // deleted nor changed and stays in the balance (overdue once past its day); an issue names it for the owner to check
+    // in Hepsiburada's panel. There is no lower bound: the issue stays open while such a record is still WillBePaid, also
+    // after its due day has left the window, and is resolved once none is left (it was listed again, or turned Paid). The
+    // window's last day is left out (its edge is Hepsiburada's calendar day).
+    private async Task RecordDroppedAsync(JobRequest request, IReadOnlySet<string> listed, DateTimeOffset to, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var start = from.AddDays(1).ToUniversalTime();
         var end = to.AddDays(-1).ToUniversalTime();
         var waiting = await db.MarketplaceFinanceTransactions.AsNoTracking()
             .Where(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.Source == Source && x.TransactionSubType == WillBePaid
-                && x.PaymentDate != null && x.PaymentDate >= start && x.PaymentDate <= end)
+                && x.PaymentDate != null && x.PaymentDate <= end)
             .Select(x => new { x.ExternalId, x.OrderNumber })
             .ToListAsync(cancellationToken);
         var dropped = waiting.Where(x => !listed.Contains(x.ExternalId)).OrderBy(x => x.ExternalId, StringComparer.Ordinal).ToList();
@@ -188,7 +189,7 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
         }
         var named = string.Join(", ", dropped.Take(10).Select(x => x.OrderNumber is null ? x.ExternalId : $"{x.ExternalId} (sipariş {x.OrderNumber})"));
         await new IssueRecorder(db).RecordAsync(request.TenantId, DroppedKey(request.ConnectionId), DroppedCode,
-            Short($"Hepsiburada ödenecek (WillBePaid) {dropped.Count} muhasebe kaydını artık listelemiyor: {named}{(dropped.Count > 10 ? " ve diğerleri" : "")}. Kayıtlar silinmedi ve hakediş bakiyesinde duruyor; Hepsiburada panelinden kontrol edin.", 1000)!,
+            Short($"Hepsiburada ödenecek (WillBePaid) {dropped.Count} muhasebe kaydını artık listelemiyor ve ödendiğini de bildirmedi: {named}{(dropped.Count > 10 ? " ve diğerleri" : "")}. Kayıtlar silinmedi ve hakediş bakiyesinde duruyor; Hepsiburada panelinden kontrol edin.", 1000)!,
             now, cancellationToken);
     }
 

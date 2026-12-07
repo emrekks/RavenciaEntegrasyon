@@ -75,7 +75,7 @@ public static class PazaramaFinanceMapper
                     }
                     transactions.Add(new(code, Text(row, "status") ?? "", amount.Value, Number(row, "commissionAmount"),
                         allowance.Value, Number(row, "couponDiscount") ?? 0, Number(row, "integrationAmount") ?? 0, Number(row, "merchantCargoDebt") ?? 0,
-                        Number(row, "stoppageAmount") ?? 0, (int)(Number(row, "installmentNumber") ?? 0), date.Value, Instant(Text(row, "transferredDate"))));
+                        Number(row, "stoppageAmount") ?? 0, (int)(Number(row, "installmentNumber") ?? 0), date.Value, Instant(Text(row, "transferredDate")), Text(row, "trxId")));
                 }
             }
             if (data.TryGetProperty("commissionInvoiceDetails", out var details))

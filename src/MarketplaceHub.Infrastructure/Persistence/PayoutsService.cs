@@ -124,6 +124,19 @@ public sealed class PayoutsService(AppDbContext db, TimeProvider timeProvider) :
         return extra.Count == 0 ? placed : [.. placed.Take(rows.Count)];
     }
 
+    // The Istanbul nights since `since` on which a store's open platform fee invoices stand beside Avrupa cargo invoices yet
+    // none of them was placed by its cargo (PayoutBuilder.UnmatchedFeeNights): the Trendyol finance read names them, as a
+    // changed fee per parcel would stop the match without a word.
+    internal async Task<List<DateOnly>> UnmatchedFeeNightsAsync(Guid tenantId, Guid connectionId, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var from = since.ToUniversalTime();
+        var rows = await Rows(tenantId, [connectionId])
+            .Where(x => x.PlatformCode == "TRENDYOL" && x.PaymentOrderId == null && x.Source == TrendyolFinanceRequestContract.OtherFinancials
+                && (x.Category == MarketplaceFinanceCategories.Cargo || x.Category == MarketplaceFinanceCategories.ServiceFee) && x.TransactionDate >= from)
+            .ToListAsync(cancellationToken);
+        return PayoutBuilder.UnmatchedFeeNights(await WithCargoRegionsAsync(tenantId, rows, cancellationToken));
+    }
+
     // What the Trendyol payout days to come need for their estimated deductions (PayoutBuilder.Estimate): each store's cargo
     // tariff, the orders whose cargo is billed already and the VAT rate of the products their open records sold.
     private async Task<PayoutForecast> ForecastAsync(Guid tenantId, IReadOnlyDictionary<Guid, PayoutStore> stores, IReadOnlyList<PayoutRow> rows, CancellationToken cancellationToken)
@@ -465,6 +478,16 @@ internal static class PayoutBuilder
         }).ToList();
     }
 
+    // The Istanbul nights on which open platform fee invoices stand beside an Avrupa cargo invoice (its region known) and
+    // WithServiceFeeRegions placed none of them: every night read so far (29 Nov - 6 Dec 2026) placed at least one, so such
+    // a night most likely means the fee per parcel (ReportCosts) changed. Rows: as WithServiceFeeRegions returned them.
+    internal static List<DateOnly> UnmatchedFeeNights(IEnumerable<PayoutRow> rows) =>
+        rows.Where(row => row.PlatformCode == "TRENDYOL" && row.PaymentOrderId is null && row.Source == TrendyolFinanceRequestContract.OtherFinancials)
+            .GroupBy(row => (row.ConnectionId, Day: Day(row.TransactionDate)))
+            .Where(night => night.Any(row => row.Category == MarketplaceFinanceCategories.Cargo && row.RegionOverride == Europe)
+                && night.Any(IsOpenServiceFee) && !night.Any(row => IsOpenServiceFee(row) && row.RegionOverride is not null))
+            .Select(night => night.Key.Day).Distinct().Order().ToList();
+
     // An open Trendyol platform service fee invoice (not the international fee): one WithServiceFeeRegions may place.
     internal static bool IsOpenServiceFee(PayoutRow row) =>
         row.PlatformCode == "TRENDYOL" && row.PaymentOrderId is null && row.Source == TrendyolFinanceRequestContract.OtherFinancials
@@ -678,11 +701,13 @@ internal static class PayoutBuilder
         : row.PlatformCode == "TRENDYOL" && region == Europe ? EuropePayoutDay(row, due, lastPaid)
         : due;
 
-    // The Avrupa payout that takes a record due on a day. B14A-10 (7 Dec 2026): Avrupa pays early on its payout day
-    // (23 Nov 2026 at 06:05 Istanbul), so a record due later that day may wait for the next one: 18 records due 23 Nov
-    // 14:16-23:58 (net 5,514.70) were not in that day's payout 79153977 and read overdue. A record due on a payout day
-    // whose payout has been read since (LastPaid) without taking it is expected on the next payout day; a record due
-    // before that day and left out stays overdue.
+    // The Avrupa payout that takes a record due on a day. B14A-10 (7 Dec 2026): Avrupa's payout takes only part of the
+    // records due on its own day, and not by the hour (the payouts are made ~06:00 Istanbul, yet 78384221 of 26 Oct took
+    // a record due 15:17 and 79153977 of 23 Nov one due 22:37): of the 7 records due 26 Oct, 2 were in the 26 Oct payout
+    // and the other 5 (due 16:07-20:27) were paid by the next one, 23 Nov; of those due 23 Nov, 8 were in 79153977 and 18
+    // (net 5,514.70) were left out and read overdue. Inferred from that one precedent (26 Oct), a record due on a payout
+    // day whose payout has been read since (LastPaid) without taking it is expected on the next payout day; the screen
+    // marks the day as estimated (PAYOUT_DAY). A record due before that day and left out stays overdue.
     private static DateOnly EuropePayoutDay(PayoutRow row, DateOnly due, IReadOnlyDictionary<(Guid, string), DateOnly>? lastPaid)
     {
         var day = EuropePayoutDayOnOrAfter(due);

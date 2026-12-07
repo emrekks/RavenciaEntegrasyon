@@ -274,6 +274,84 @@ public sealed class TrendyolFinanceSyncPostgreSqlTests(PostgreSqlTenantIsolation
         }
     }
 
+    // B14A-11 review follow-up: an evening whose platform fee invoice stands beside an Avrupa cargo invoice and does not
+    // make parcels × the fee per parcel (a changed tariff) opens one issue; the next run that finds none resolves it.
+    [PostgreSqlFact]
+    public async Task An_avrupa_fee_invoice_matching_no_cargo_invoice_opens_an_issue_that_closes_by_itself()
+    {
+        var (tenantId, connectionId) = await SeedAsync("fin-fee-region");
+        try
+        {
+            var billed = Now.AddDays(-5);
+            MarketplaceFinanceTransaction Row(string id, string source, string type, string category, decimal debt, string? order = null) => new()
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = tenantId,
+                ConnectionId = connectionId,
+                PlatformCode = "TRENDYOL",
+                Source = source,
+                ExternalId = id,
+                InvoiceNumber = source == TrendyolFinanceRequestContract.OtherFinancials ? id : null,
+                RequestedType = source == TrendyolFinanceRequestContract.OtherFinancials ? TrendyolFinanceCategorizer.DeductionInvoices : type,
+                TransactionType = type,
+                Category = category,
+                TransactionDate = source == TrendyolFinanceRequestContract.OtherFinancials ? billed : billed.AddDays(-20),
+                OrderNumber = order,
+                Debt = debt,
+                Credit = source == TrendyolFinanceRequestContract.Settlements ? 100m : 0m,
+                PaymentOrderId = source == TrendyolFinanceRequestContract.Settlements ? "CEE-OLD" : null,
+                PaymentDate = billed.AddDays(-1),
+                Country = source == TrendyolFinanceRequestContract.Settlements ? "Bulgaristan" : "Türkiye",
+                Affiliate = "TRENDYOLTR",
+                RawJson = "{}",
+                FirstSeenAt = Now,
+                UpdatedAt = Now
+            };
+            Guid fee;
+            await using (var seed = fixture.CreateContext())
+            {
+                var feeRow = Row("F-2", TrendyolFinanceRequestContract.OtherFinancials, "Platform Hizmet Bedeli", MarketplaceFinanceCategories.ServiceFee, 28.00m);
+                fee = feeRow.Id;
+                seed.MarketplaceFinanceTransactions.AddRange(
+                    Row("S-EU-1", TrendyolFinanceRequestContract.Settlements, "Sale", MarketplaceFinanceCategories.Sale, 0m, "EU-1"),
+                    Row("S-EU-2", TrendyolFinanceRequestContract.Settlements, "Sale", MarketplaceFinanceCategories.Sale, 0m, "EU-2"),
+                    Row("K-BG", TrendyolFinanceRequestContract.OtherFinancials, "Kargo Fatura", MarketplaceFinanceCategories.Cargo, 196.68m),
+                    feeRow);
+                seed.MarketplaceCargoInvoiceItems.AddRange(
+                    new MarketplaceCargoInvoiceItem { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, InvoiceSerialNumber = "K-BG", LineNo = 1, OrderNumber = "EU-1", Amount = 98.34m, RawJson = "{}", FetchedAt = billed },
+                    new MarketplaceCargoInvoiceItem { Id = Guid.CreateVersion7(), TenantId = tenantId, ConnectionId = connectionId, InvoiceSerialNumber = "K-BG", LineNo = 2, OrderNumber = "EU-2", Amount = 98.34m, RawJson = "{}", FetchedAt = billed });
+                await seed.SaveChangesAsync();
+            }
+
+            var port = new FakeFinancePort();
+            JobOutcome outcome;
+            var slices = 0;
+            do
+            {
+                outcome = await RunAsync(tenantId, connectionId, port, Now);
+                slices++;
+            }
+            while (outcome.Result.Continues && slices < 10);
+            Assert.True(outcome.Result.Succeeded, outcome.Result.ErrorSummary);
+            await using (var db = fixture.CreateContext())
+            {
+                var issue = await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.DedupeKey == TrendyolFinanceSyncJobHandler.FeeRegionKey(connectionId));
+                Assert.Equal((IssueStatus.Open, TrendyolFinanceSyncJobHandler.FeeRegionCode), (issue.Status, issue.Code));
+                Assert.Contains("13,19", issue.Summary, StringComparison.Ordinal);
+                // The fee at the known tariff: the next run finds every night matched.
+                await db.MarketplaceFinanceTransactions.Where(x => x.Id == fee).ExecuteUpdateAsync(x => x.SetProperty(row => row.Debt, 26.38m));
+            }
+            outcome = await RunAsync(tenantId, connectionId, port, Now.AddMinutes(10));
+            Assert.True(outcome.Result.Succeeded, outcome.Result.ErrorSummary);
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(IssueStatus.Resolved, (await db.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.DedupeKey == TrendyolFinanceSyncJobHandler.FeeRegionKey(connectionId))).Status);
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     private async Task<JobOutcome> RunAsync(
 Guid tenantId, Guid connectionId, FakeFinancePort port, DateTimeOffset now)
     {

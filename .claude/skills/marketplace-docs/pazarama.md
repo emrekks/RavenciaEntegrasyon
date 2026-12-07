@@ -96,6 +96,9 @@ Code: `Adapters/Pazarama/` — `PazaramaHttpClient.cs`, `PazaramaOrders.cs`, `Pa
   7 Dec 2026 the refund was written over the sale (both under the bare code) and the sale's allowance (~493.41 each)
   was lost from the Hakediş. Since then a refund (negative `amount`) is stored as `{code}:RETURN`, the sale keeps the
   bare code (`PazaramaFinanceSyncJobHandler.Key`, B14A-01); the next read of an order restores an overwritten sale.
+  Two or more movements of one kind under one code (partial refunds, instalments; `installmentNumber` is sent) get
+  `{single}:{trxId}` when `trxId` differs from the code, else `{single}:{yyyyMMdd Istanbul}-{installment}` (`#2`… for
+  identical ones); the row stored under the single key is renamed into the group, not doubled (`Keys`).
 
 ## Time
 Turkey time without offset; finance dates sent in Turkey time with milliseconds.

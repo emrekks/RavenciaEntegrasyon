@@ -146,7 +146,8 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   of the 60-day read goes on (before 5 Nov 2026 one such record failed the whole job).
 - A stored WillBePaid record that a complete read lists neither as WillBePaid nor as Paid (its due day inside the
   window) is not deleted or changed (its fate is unknown); a HEPSIBURADA_FINANCE_RECORD_DROPPED issue names it and is
-  resolved when none is left (7 Dec 2026, B14A-14; none seen live so far).
+  resolved when none is left (7 Dec 2026, B14A-14; none seen live so far). No lower bound on the due day: the issue stays
+  open after the record's due day leaves the 60-day window, while it is still WillBePaid.
 - Commission record types: `Commission` (the order's commission invoice), `CommissionRefund` and
   `CommissionInvoiceRefund` (given back on a return), `CommissionCorrection` (paid back for a VAT difference on a
   commission invoice), `OverseasCommissionRefund`. Each record carries `orderNumber` and `packageNumber`. Source:
