@@ -881,7 +881,7 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
 
     // (2) No loop: the released stock-only send is refused as well (the line carried no price, so this is not a price
     // refusal). Its own refusal holds those values: the catch-up scan and a dispatch send nothing more, also hours later.
-    // At most one extra request per price refusal.
+    // One line: one extra request per price refusal (a mixed batch: at most two, PriceInventoryOutboxPolicy.CarriesEveryField).
     [PostgreSqlFact]
     public async Task Trendyol_AStockOnlySendRefusedAgain_IsNotSentAgainByItself()
     {
@@ -946,6 +946,71 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         using var culture = JobGolden.InvariantCulture();
         var seed = await SeedAsync("TRENDYOL");
         var marketplace = new Marketplace("TRENDYOL");
+        var (dispatch, send) = await StockOnlyFollowUpBesideAPriceRefusalAsync(seed, marketplace);
+        var pushes = marketplace.Operations.Count;
+        Assert.True((await SendToEndAsync(seed, marketplace, send.Id, "follow-up")).Succeeded);
+        Assert.Equal((3L, 4m), ((await OfferAsync(seed)).LastStockProjectionVersion, (await OfferAsync(seed)).LastSentQuantity));
+
+        var count = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count;
+        await RunCatchUpAsync(seed, marketplace, "catch-up");
+        Assert.True((await RunOnceAsync(seed, marketplace, dispatch.Id, "follow-up-dispatch-again")).Succeeded);
+        Assert.Equal(count, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count);
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+    }
+
+    // Review of YAZMA-B, item 1: the stock-only follow-up is refused itself (not for a price: it carried none). The catch-up scan
+    // and a dispatch then find H under the values' own key; H's price refusal no longer gives the key up while the refused
+    // follow-up stands for those values, so they do not go once more (before: one more request with the refused values).
+    [PostgreSqlFact]
+    public async Task Trendyol_ARefusedStockOnlyFollowUp_KeepsThePriceRefusedJobsKey()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        var (_, send) = await StockOnlyFollowUpBesideAPriceRefusalAsync(seed, marketplace);
+        Assert.Equal("PRICE_INVENTORY_REJECTED", (await SendToEndAsync(seed, marketplace, send.Id, "follow-up", "Stok bilgisi geçersiz.")).ErrorCode);
+        var key = await CatchUpKeyAsync(seed);
+        var h = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Single(x => x.JobDedupKey == key);
+        var pushes = marketplace.Operations.Count;
+        var count = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count;
+
+        await RunCatchUpAsync(seed, marketplace, "catch-up");
+        await RunDispatchAsync(seed, marketplace, "dispatch");
+        seed.Run.Clock.Advance(TimeSpan.FromHours(2));
+        await RunCatchUpAsync(seed, marketplace, "catch-up-later");
+        Assert.Equal(count, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count);
+        Assert.Equal(h.JobDedupKey, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Single(x => x.Id == h.Id).JobDedupKey);
+        Assert.Equal(pushes, marketplace.Operations.Count);
+    }
+
+    // Review of YAZMA-B, item 2: while the stock-only follow-up is still queued, a dispatch of the variant with nothing new builds
+    // the same values: it does not take H's key over and open a second job of them. The follow-up then goes alone, once.
+    [PostgreSqlFact]
+    public async Task Trendyol_AQueuedStockOnlyFollowUp_IsNotDoubledByADispatchOfTheSameValues()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("TRENDYOL");
+        var marketplace = new Marketplace("TRENDYOL");
+        var (_, send) = await StockOnlyFollowUpBesideAPriceRefusalAsync(seed, marketplace);
+        var key = await CatchUpKeyAsync(seed);
+        var count = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count;
+        await RunDispatchAsync(seed, marketplace, "dispatch-while-queued");
+        Assert.Equal(count, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count);
+        Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey == key);
+
+        var pushes = marketplace.Operations.Count;
+        Assert.True((await SendToEndAsync(seed, marketplace, send.Id, "follow-up")).Succeeded);
+        await RunDispatchAsync(seed, marketplace, "dispatch-after");
+        await RunCatchUpAsync(seed, marketplace, "catch-up-after");
+        Assert.Equal(count, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count);
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+    }
+
+    // J1 carries 6 and waits; the price becomes 110 and an order makes the stock 4; the dispatch's H (4 at 110) is refused for
+    // its price; J1's stale answer sets the stock mark back and queues the follow-up dispatch, run here: its send (queued, not
+    // run) carries the stock 4 without the price, under {H's key}:superseded:{J1}. Returns the dispatch and that send.
+    private async Task<(IntegrationJob Dispatch, IntegrationJob Send)> StockOnlyFollowUpBesideAPriceRefusalAsync(Seed seed, Marketplace marketplace)
+    {
         await SendConfirmedAsync(seed, marketplace, "j0");
         await SetStockAsync(seed, 6m, 2);
         var j1 = await QueueManualSendAsync(seed);
@@ -963,18 +1028,11 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         await MarkAsync(seed, j1, JobStatus.Succeeded);
         Assert.Null((await OfferAsync(seed)).LastStockProjectionVersion);
 
-        var pushes = marketplace.Operations.Count;
         var dispatch = Assert.Single(await FollowUpsAsync(seed));
         Assert.True((await RunOnceAsync(seed, marketplace, dispatch.Id, "follow-up-dispatch")).Succeeded);
         var send = Assert.Single(await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync), x => x.JobDedupKey == PriceInventoryOutboxPolicy.SupersededSendDedupKey(h.JobDedupKey, j1));
         Assert.Equal((4m, false, true), (Assert.Single(Lines(send)).Quantity, Lines(send)[0].QuantityOmitted, Lines(send)[0].PriceOmitted));
-        Assert.True((await SendToEndAsync(seed, marketplace, send.Id, "follow-up")).Succeeded);
-        Assert.Equal((3L, 4m), ((await OfferAsync(seed)).LastStockProjectionVersion, (await OfferAsync(seed)).LastSentQuantity));
-
-        var count = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count;
-        await RunCatchUpAsync(seed, marketplace, "catch-up");
-        Assert.True((await RunOnceAsync(seed, marketplace, dispatch.Id, "follow-up-dispatch-again")).Succeeded);
-        Assert.Equal(count, (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Count);
-        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+        Assert.Equal(h.JobDedupKey, await CatchUpKeyAsync(seed));
+        return (dispatch, send);
     }
 }

@@ -781,6 +781,20 @@ internal sealed partial class PriceStockService(
         return PriceInventoryOutboxPolicy.CarriesEveryField(held, priceRefusedOffers, lines);
     }
 
+    // The follow-ups of the values' key ({dedup}:superseded:{job}), each with whether it carries every field of the given lines.
+    private async Task<IReadOnlyList<PriceInventoryOutboxPolicy.FollowUpHolder>> FollowUpsOfTheValuesAsync(Guid tenantId, string dedup, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken)
+    {
+        var prefix = dedup + PriceInventoryOutboxPolicy.SupersededMarker;
+        var jobs = await db.IntegrationJobs.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.JobType == MarketplaceJobTypes.PriceInventorySync && x.JobDedupKey.StartsWith(prefix))
+            .Select(x => new { x.Id, x.Status, x.LastErrorCode, x.CompletedAt, x.PayloadJson })
+            .ToListAsync(cancellationToken);
+        if (jobs.Count == 0) return [];
+        var priceRefused = await PriceRefusedOffersAsync(tenantId, jobs.Select(x => x.Id).ToArray(), cancellationToken);
+        return jobs.Select(x => new PriceInventoryOutboxPolicy.FollowUpHolder(x.Status, x.LastErrorCode, x.CompletedAt, null,
+            CarriesEveryField(x.PayloadJson, priceRefused.GetValueOrDefault(x.Id, []), lines), IsFollowUp: true)).ToList();
+    }
+
     // The offers of the given jobs' lines Trendyol refused for their price alone, by job: the poll's send-log row of such a line
     // is REJECTED with TrendyolPriceRefusal.Code (written on Trendyol only, for a line that carried a price).
     private async Task<Dictionary<Guid, HashSet<Guid>>> PriceRefusedOffersAsync(Guid tenantId, Guid[] jobIds, CancellationToken cancellationToken)
@@ -916,9 +930,11 @@ internal sealed partial class PriceStockService(
             // values: the key does not name the omitted fields) said nothing of that field: it gives up its key (review of 7 Dec
             // 2026; before, the stock waited for a new value). So did a line Trendyol refused for its price alone, beside this
             // send's line of the same values without that price (YAZMA-B): its stock was not written either. A job still queued
-            // or done keeps the key as before.
+            // or done keeps the key as before. Outside a follow-up's own send (DecideFollowUp judged those), the key is not given
+            // up while a follow-up of the same values stands for them (FollowUpStandsForTheValues): queued, running, done or refused.
             var failedWithoutAField = !PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status)
-                && !CarriesEveryField(existing.PayloadJson, (await PriceRefusedOffersAsync(tenantId, [existing.Id], cancellationToken)).GetValueOrDefault(existing.Id, []), draft.Lines);
+                && !CarriesEveryField(existing.PayloadJson, (await PriceRefusedOffersAsync(tenantId, [existing.Id], cancellationToken)).GetValueOrDefault(existing.Id, []), draft.Lines)
+                && (followUp is not null || !PriceInventoryOutboxPolicy.FollowUpStandsForTheValues(await FollowUpsOfTheValuesAsync(tenantId, dedup, draft.Lines, cancellationToken)));
             if (!failedWithoutAField && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
             {
                 await db.SaveChangesAsync(cancellationToken);

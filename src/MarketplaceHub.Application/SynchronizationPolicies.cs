@@ -877,20 +877,16 @@ public static class PriceInventoryOutboxPolicy
 
     public enum FollowUpSendDecision { Send, Absorbed, Withheld }
 
-    // Absorbed: a job of the same values carrying every field went after the stale answer (its request was submitted at or
-    // after it; the completion time is written later and says nothing of when it went), or is queued and has not gone yet.
-    // Withheld: a job of the same values carrying every field the follow-up carries ended without getting them through and
-    // the automatic send's own rule does not send them again yet (the marketplace refused these very values; any other
-    // failure for an hour: AutomaticSendMayRetire). A job that left a field out says nothing of that field (a refused
-    // price-only job does not hold back the stock; review of 7 Dec 2026). Another follow-up withholds only when the marketplace
-    // refused the values: its other failures are seen by nobody once the hour passes (the catch-up scan looks at the values'
-    // own key), so they do not hold a new stale answer's follow-up back. Send otherwise.
     // Whether a job's lines (held) carry every field the given lines carry, for the same offer and barcode (a price-only job of
     // the same values does not carry the stock). priceRefusedOffers: the offers of the job's lines Trendyol refused for their
     // price alone (TrendyolPriceRefusal; it wrote that line's stock neither). Such a line carried no stock the marketplace
     // judged, so it does not carry the stock of a line that now goes without the price (owner decision of 27 Nov 2026: the
     // stock still goes; review of 7 Dec 2026, YAZMA-B: the same values' key held the stock-only send back for good). A line
     // that carries the price again is carried as before: the refused price is not sent again by the automatic send.
+    // Bound (deterministic refusals): such a job gives its key up once, for one request of the same values without the
+    // refused prices. In a batch whose other lines were refused for other reasons those lines go again in that request; if
+    // it is only partly taken, the still-refused lines go once more under a new key of the smaller batch (the batch-key rule
+    // every partly refused batch has), so at most two extra requests carry a refused line, then its own refusal holds it.
     public static bool CarriesEveryField(IReadOnlyList<PriceInventoryPushLine> held, IReadOnlyCollection<Guid> priceRefusedOffers, IReadOnlyList<PriceInventoryPushLine> lines)
     {
         ArgumentNullException.ThrowIfNull(held);
@@ -901,6 +897,24 @@ public static class PriceInventoryOutboxPolicy
             && (line.PriceOmitted || !other.PriceOmitted)));
     }
 
+    // Review of YAZMA-B (7 Dec 2026): a failed job whose key the automatic send would take over because it carried no field of
+    // the new send (a price-refused line beside a stock-only send) does not give it up while a follow-up of the same values
+    // ({values}:superseded:{job}) carrying every field stands for them: queued, running or done (the same request would go
+    // twice), or refused by the marketplace (those very values would go once more). Same key, same values: nothing newer waits.
+    public static bool FollowUpStandsForTheValues(IEnumerable<FollowUpHolder> followUps)
+    {
+        ArgumentNullException.ThrowIfNull(followUps);
+        return followUps.Any(followUp => followUp.CarriesEveryField && (HoldsDedupKey(followUp.Status) || RefusedValues(followUp.LastErrorCode)));
+    }
+
+    // Absorbed: a job of the same values carrying every field went after the stale answer (its request was submitted at or
+    // after it; the completion time is written later and says nothing of when it went), or is queued and has not gone yet.
+    // Withheld: a job of the same values carrying every field the follow-up carries ended without getting them through and
+    // the automatic send's own rule does not send them again yet (the marketplace refused these very values; any other
+    // failure for an hour: AutomaticSendMayRetire). A job that left a field out says nothing of that field (a refused
+    // price-only job does not hold back the stock; review of 7 Dec 2026). Another follow-up withholds only when the marketplace
+    // refused the values: its other failures are seen by nobody once the hour passes (the catch-up scan looks at the values'
+    // own key), so they do not hold a new stale answer's follow-up back. Send otherwise.
     public static FollowUpSendDecision DecideFollowUp(IEnumerable<FollowUpHolder> holders, DateTimeOffset staleAnswerAt, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(holders);

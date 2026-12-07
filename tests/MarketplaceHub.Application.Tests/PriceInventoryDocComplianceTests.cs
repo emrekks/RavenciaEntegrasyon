@@ -289,6 +289,25 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.True(PriceInventoryOutboxPolicy.CarriesEveryField([full, other], none, [stockOnly with { PriceOmitted = false, PriceHeld = false }, other]));
     }
 
+    // Review of YAZMA-B: a follow-up of the same values carrying every field keeps the price-refused job's key where it is while
+    // it is queued, running or done, or after the marketplace refused those values; any other end, or a follow-up that left a
+    // field out, does not.
+    [Fact]
+    public void FollowUpStandsForTheValues_WhileQueuedRunningDoneOrRefused()
+    {
+        static PriceInventoryOutboxPolicy.FollowUpHolder F(JobStatus status, string? code = null, bool carries = true) => new(status, code, null, null, carries, IsFollowUp: true);
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([]));
+        foreach (var status in new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled, JobStatus.Succeeded })
+        {
+            Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(status)]));
+            Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(status, carries: false)]));
+        }
+        Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED")]));
+        Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE")]));
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", carries: false)]));
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN"), F(JobStatus.Cancelled), F(JobStatus.Blocked, "EXTERNAL_WRITES_DISABLED")]));
+    }
+
     // Scan of 2 Dec 2026 (unverified item 4): the price mark must not depend on the machine's culture, or a server running
     // tr-TR (decimal comma) would see every Trendyol, Hepsiburada and Shopify mark as changed and send everything again.
     [Fact]
