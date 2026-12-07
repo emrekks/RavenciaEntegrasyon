@@ -114,10 +114,11 @@ assert_not_contains "$production_text" "*production_secrets" "worker does not in
 assert_eq "0" "$(find "$repository_root/docs/patches" -name 'VERITABANI-DAGITIM-1-*' 2>/dev/null | wc -l | tr -d ' ')" "the old switch patch is gone (it is applied)"
 
 # lib.sh resolve_migrate_connection: which file the deploy scripts hand to Compose.
+# lib.sh reads repository_root: a local of resolve() points it at the scratch repository and leaves the test's own alone.
 resolve() {
+  # shellcheck disable=SC2034
+  local repository_root="$work/repo"
   (
-    # shellcheck disable=SC2034
-    repository_root="$work/repo"
     # shellcheck disable=SC2034
     sudo_cmd=()
     # shellcheck source=deploy/scripts/lib.sh

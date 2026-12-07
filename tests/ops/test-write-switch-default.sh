@@ -20,7 +20,9 @@ assert_contains "$(cat "$repository_root/deploy/scripts/initialize-deployment.sh
 # Every script that creates or recreates api/worker passes both switches to Compose.
 for script in fast-deploy.sh rollback.sh deploy.sh; do
   text="$(cat "$repository_root/deploy/scripts/$script")"
+  # shellcheck disable=SC2016
   assert_contains "$text" '"MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled"' "$script passes the external write switch"
+  # shellcheck disable=SC2016
   assert_contains "$text" '"MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled"' "$script passes the invoice delivery switch"
   assert_not_contains "$text" "read_env_or MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED" "$script reads it through read_write_switch"
 done
