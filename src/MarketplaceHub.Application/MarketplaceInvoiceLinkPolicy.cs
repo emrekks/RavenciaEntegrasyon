@@ -54,12 +54,8 @@ public static class MarketplaceInvoiceLinkPolicy
 
     private static string MarketplaceName(string? platformCode) => platformCode?.ToUpperInvariant() switch
     {
-        "TRENDYOL" => "Trendyol",
-        "HEPSIBURADA" => "Hepsiburada",
+        // This text spells n11 the way the marketplace does; every other name is the shared one.
         "N11" => "n11",
-        "PAZARAMA" => "Pazarama",
-        "PTTAVM" => "PttAVM",
-        "SHOPIFY" => "Shopify",
-        _ => platformCode ?? "pazaryeri"
+        var code => MarketplaceDisplayNames.Of(code) ?? platformCode ?? "pazaryeri"
     };
 }

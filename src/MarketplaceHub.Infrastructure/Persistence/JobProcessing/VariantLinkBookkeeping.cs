@@ -156,16 +156,7 @@ internal sealed class VariantLinkBookkeeping(
         if (missing > 0) await db.SaveChangesAsync(cancellationToken);
     }
 
-    internal static string MarketplacePlatformName(string? platformCode) => platformCode switch
-    {
-        "HEPSIBURADA" => "Hepsiburada",
-        "SHOPIFY" => "Shopify",
-        "TRENDYOL" => "Trendyol",
-        "PTTAVM" => "PttAVM",
-        "N11" => "N11",
-        "PAZARAMA" => "Pazarama",
-        _ => platformCode ?? "Pazaryeri"
-    };
+    internal static string MarketplacePlatformName(string? platformCode) => MarketplaceDisplayNames.Of(platformCode) ?? platformCode ?? "Pazaryeri";
 
     // Every link the import read keeps the marketplace's own barcode and stock code, whichever code paired it with
     // the panel variant: price, stock and order reads address the marketplace by them, not by the panel's codes.
