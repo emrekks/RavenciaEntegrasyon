@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -1499,9 +1500,6 @@ public sealed partial class InvoicingBillingService(
                     selectedPackage.CargoProviderExternalId,
                     selectedPackage.StatusOccurredAt)))
                 return ServiceResult<InvoiceDetailView>.Fail("INVOICE_DELIVERY_PACKAGE_REQUIRED", "E-Arşiv için gönderim tarihi ve E-Faturam kataloğunda doğrulanmış kargo firması gerekli. Sipariş paketini yeniden eşitleyin.", 422);
-            // B14A-09: the date the snapshot below freezes; none for a package that has not shipped.
-            if (await FiscalSentAtAsync(db, tenantId, selectedPackage!.Id, selectedPackage.Status, selectedPackage.StatusOccurredAt, cancellationToken) is null)
-                return ServiceResult<InvoiceDetailView>.Fail(PackageNotShippedCode, PackageNotShippedMessage, 422);
         }
         if (command.OriginalInvoiceId is null && activePackagesForOrder.Any(item => item.ConnectionId != order.ConnectionId))
             return ServiceResult<InvoiceDetailView>.Fail("INVOICE_PACKAGE_CONNECTION_MISMATCH", "Sipariş paketleri farklı pazaryeri bağlantılarına bağlı; yeni mali fatura kesilmedi.", 409);
@@ -1669,7 +1667,7 @@ public sealed partial class InvoicingBillingService(
             FiscalDeliveryPackage = selectedPackage is null ? null : new InvoiceFiscalDeliveryPackageSnapshot(
                 selectedPackage.ExternalPackageId,
                 selectedPackage.CargoProviderExternalId,
-                await FiscalSentAtAsync(db, tenantId, selectedPackage.Id, selectedPackage.Status, selectedPackage.StatusOccurredAt, cancellationToken))
+                await FiscalSentAtAsync(db, tenantId, selectedPackage.Id, selectedPackage.StatusOccurredAt, cancellationToken))
         });
         db.InvoicePartySnapshots.Add(Snapshot(invoice, "RECEIVER", receiverJson, now));
         try
@@ -1792,17 +1790,18 @@ public sealed partial class InvoicingBillingService(
             {
                 var package = await db.ShipmentPackages.AsNoTracking()
                     .Where(x => x.TenantId == tenantId && x.Id == packageId)
-                    .Select(x => new { x.ExternalPackageId, x.CargoProviderExternalId, x.Status, x.StatusOccurredAt })
+                    .Select(x => new { x.ExternalPackageId, x.CargoProviderExternalId, x.StatusOccurredAt })
                     .SingleOrDefaultAsync(cancellationToken);
                 if (package is not null)
                     deliveryPackage = new(package.ExternalPackageId, package.CargoProviderExternalId,
-                        await FiscalSentAtAsync(db, tenantId, packageId, package.Status, package.StatusOccurredAt, cancellationToken));
+                        await FiscalSentAtAsync(db, tenantId, packageId, package.StatusOccurredAt, cancellationToken));
             }
 
             if (deliveryPackage is null)
                 failures.Add("EFATURAM_INTERNET_SALE_PACKAGE_REQUIRED");
+            // B14A-09: a frozen package without a readable sent date is that, not an unknown carrier.
             else if (deliveryPackage.StatusOccurredAt is null)
-                failures.Add(PackageNotShippedCode);
+                failures.Add(DeliveryPackageSnapshotInvalidCode);
             else if (!IsValidFiscalDeliveryPackage(deliveryPackage))
                 failures.Add("EFATURAM_CARRIER_CATALOG_MISS");
         }
@@ -2198,32 +2197,44 @@ public sealed partial class InvoicingBillingService(
     internal static bool CanRetryLocalPayloadFailure(InvoiceStatus status, string? lastErrorCode, string? externalReference) =>
         status == InvoiceStatus.Rejected
         && lastErrorCode is "EFATURAM_FISCAL_PAYLOAD_INVALID" or "EFATURAM_REQUEST_REJECTED" or "EFATURAM_APPLICATION_NOT_ACTIVE"
-            // B14A-04: the provider refused the request for lack of credit; nothing was created.
+            // B14A-04: the provider refused the request for lack of credit; resent only by the owner, under the same UUID.
             or InvoiceSubmissionOutcomePolicy.InsufficientCreditCode
         && string.IsNullOrWhiteSpace(externalReference);
 
-    // The e-Archive's sent date (deliveryInfo.sentAt, "Taşıma tarihi", required whenever deliveryInfo is sent, and
-    // deliveryInfo is required on internet-sale e-Archives since 1 Jul 2024: efaturam-api-son.md:89, :656-660): when the
-    // package was handed to the carrier, its first "shipped" status as the reports read it (scan C-11).
-    // B14A-09 (audit 6 Dec 2026): a package whose current status says it is still with the seller (new, processing, on
-    // hold, ready to ship, awaiting payment) and that has no recorded shipped status was never handed to a carrier: it
-    // has no sent date, null, and no e-Archive is drafted or sent for it until it ships (unknown stays unknown; the
-    // schema has no way to send an internet-sale e-Archive without a date). Any other package without a recorded shipped
-    // status (shipped, delivered, undelivered, returning, returned; or cancelled / in review, which do not say whether it
-    // shipped, e.g. the owner's "Yine de Kes" for a cancelled order) keeps the time of its latest status, as before.
-    internal static async Task<DateTimeOffset?> FiscalSentAtAsync(AppDbContext db, Guid tenantId, Guid packageId, ShipmentPackageStatus status, DateTimeOffset statusOccurredAt, CancellationToken cancellationToken) =>
+    // An attempt that may have created the invoice under its UUID: its result was never read (UNKNOWN, STARTED), the owner
+    // only stated the provider shows none (a statement, not a provider answer), or the provider refused it for lack of
+    // credit, a 409 the documentation lists without saying whether an invoice was created (B14A-04). Such an attempt keeps
+    // the invoice's UUID (no redraft, ProviderRefusedEveryAttemptAsync) and its issue date (B14A-06, InvoiceIssueDatePolicy).
+    internal static readonly Expression<Func<InvoiceSubmissionAttempt, bool>> MayHaveIssued = x =>
+        x.Outcome != "FAILED" || x.ErrorCode == OperatorConfirmedNoRemoteInvoiceCode || x.ErrorCode == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode;
+
+    // The e-Archive's sent date (deliveryInfo.sentAt): when the package was handed to the carrier, its first "shipped"
+    // status as the reports read it (scan C-11). Without a recorded shipped status it stays the time of the package's
+    // latest status, as before; no shipped time is guessed.
+    internal static async Task<DateTimeOffset> FiscalSentAtAsync(AppDbContext db, Guid tenantId, Guid packageId, DateTimeOffset statusOccurredAt, CancellationToken cancellationToken) =>
+        (await FiscalSentAtWithSourceAsync(db, tenantId, packageId, statusOccurredAt, cancellationToken)).At;
+
+    // The same date, and whether it is a recorded "shipped" status (false: the latest status time stands in for it).
+    internal static async Task<(DateTimeOffset At, bool Shipped)> FiscalSentAtWithSourceAsync(AppDbContext db, Guid tenantId, Guid packageId, DateTimeOffset statusOccurredAt, CancellationToken cancellationToken) =>
         await db.OrderStatusHistory.AsNoTracking()
             .Where(history => history.TenantId == tenantId && history.PackageId == packageId && history.CanonicalStatus == "SHIPPED")
-            .MinAsync(history => (DateTimeOffset?)history.OccurredAt, cancellationToken)
-        ?? (IsStillWithTheSeller(status) ? null : statusOccurredAt);
+            .MinAsync(history => (DateTimeOffset?)history.OccurredAt, cancellationToken) is { } shipped
+            ? (shipped, true)
+            : (statusOccurredAt, false);
 
-    internal static bool IsStillWithTheSeller(ShipmentPackageStatus status) =>
-        status is ShipmentPackageStatus.New or ShipmentPackageStatus.Processing or ShipmentPackageStatus.OnHold
-            or ShipmentPackageStatus.ReadyToShip or ShipmentPackageStatus.PaymentPending;
+    // B14A-09 (audit 6 Dec 2026): what the preview says when the sent date is not a recorded "shipped" status, so the
+    // owner sees which time the e-Archive will carry. Invoicing before shipment stays allowed (owner's call).
+    internal static string FiscalSentAtNote(ShipmentPackageStatus status, DateTimeOffset at)
+    {
+        var day = EfaturamTurkeyTime.Day(at).ToString("dd.MM.yyyy", CultureInfo.InvariantCulture);
+        return status is ShipmentPackageStatus.New or ShipmentPackageStatus.Processing or ShipmentPackageStatus.OnHold
+                or ShipmentPackageStatus.ReadyToShip or ShipmentPackageStatus.PaymentPending
+            ? $"Paket henüz kargoya verilmedi; gönderim tarihi olarak paketin son durum tarihi ({day}) kullanılacak."
+            : $"Paketin kargoya veriliş kaydı yok; gönderim tarihi olarak paketin son durum tarihi ({day}) kullanılacak.";
+    }
 
-    // B14A-09: an e-Archive for a package that has not been handed to the carrier yet.
-    internal const string PackageNotShippedCode = "INVOICE_PACKAGE_NOT_SHIPPED";
-    internal const string PackageNotShippedMessage = "Paket henüz kargoya verilmedi; E-Arşiv’in zorunlu gönderim (taşıma) tarihi bilinmiyor ve tahmin edilmedi. Fatura, paket kargoya verildikten sonra kesilebilir.";
+    // B14A-09: a frozen e-Archive package whose sent date cannot be read.
+    internal const string DeliveryPackageSnapshotInvalidCode = "INVOICE_DELIVERY_PACKAGE_SNAPSHOT_INVALID";
 
     internal static bool IsValidFiscalDeliveryPackage(InvoiceFiscalDeliveryPackageSnapshot? package) =>
         package is not null

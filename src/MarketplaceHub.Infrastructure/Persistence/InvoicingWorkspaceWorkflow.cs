@@ -414,6 +414,7 @@ public sealed partial class InvoicingBillingService
             ?? InvoiceWorkspaceCustomerName(order.CustomerSnapshotJson, order.InvoiceAddressSnapshotJson, order.ShipmentAddressSnapshotJson);
         string? deliveryCarrierName = null;
         DateTimeOffset? deliverySentAt = null;
+        string? deliverySentAtNote = null;
         string? deliveryBlockedReason = null;
         if (existing is null && invoiceType == "EARSIVFATURA")
         {
@@ -422,12 +423,13 @@ public sealed partial class InvoicingBillingService
                     package.CargoProviderExternalId,
                     package.StatusOccurredAt)))
                 deliveryBlockedReason = "E-Arşiv için gönderim tarihi ve E-Faturam kataloğunda doğrulanmış kargo firması gerekli. Sipariş paketini yeniden eşitleyin.";
-            // B14A-09: the preview shows (and blocks on) the sent date the draft will freeze, not the package's last status time.
-            else if (await FiscalSentAtAsync(db, tenantId, package.Id, package.Status, package.StatusOccurredAt, cancellationToken) is not { } fiscalSentAt)
-                deliveryBlockedReason = PackageNotShippedMessage;
             else
             {
+                // B14A-09: the preview shows the sent date the draft will freeze (not the package's last status time), and
+                // says so when it is not a recorded "shipped" status.
+                var (fiscalSentAt, shipped) = await FiscalSentAtWithSourceAsync(db, tenantId, package.Id, package.StatusOccurredAt, cancellationToken);
                 deliverySentAt = fiscalSentAt;
+                if (!shipped) deliverySentAtNote = FiscalSentAtNote(package.Status, fiscalSentAt);
                 TrendyolCarrierCatalog.TryResolve(package.CargoProviderExternalId ?? string.Empty, out var carrier);
                 deliveryCarrierName = carrier.Name;
             }
@@ -569,7 +571,8 @@ public sealed partial class InvoicingBillingService
             plan.ReturnedLines.Select(line => new InvoiceWorkspacePreviewReturnedLine(line.Description, line.Sku, line.ActiveQuantity, line.ReturnedQuantity)).ToArray(),
             noInvoiceDueAcknowledged ? InvoiceNoInvoiceDuePolicy.Wire(wholeSale ? NoInvoiceDueKind.Cancelled : NoInvoiceDueKind.Returned) : null,
             noInvoiceDueAcknowledged,
-            wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken));
+            wholeSale && await SplitChildPendingAsync(tenantId, order.Id, cancellationToken),
+            deliverySentAtNote);
         return ServiceResult<InvoiceWorkspacePreviewItem>.Ok(view);
     }
 
@@ -622,8 +625,10 @@ public sealed partial class InvoicingBillingService
     private async Task<bool> ProviderRefusedEveryAttemptAsync(Guid tenantId, Invoice invoice, CancellationToken cancellationToken) =>
         string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(invoice.EttnUuid) && string.IsNullOrWhiteSpace(invoice.InvoiceNumber)
         && invoice.LastErrorCode != OperatorConfirmedNoRemoteInvoiceCode
-        && !await db.InvoiceSubmissionAttempts.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id
-            && (x.Outcome != "FAILED" || x.ErrorCode == OperatorConfirmedNoRemoteInvoiceCode), cancellationToken);
+        // B14A-04: an insufficient-credit refusal counts as possibly issued too (MayHaveIssued), so it never opens a
+        // redraft under a new UUID.
+        && !await db.InvoiceSubmissionAttempts.AsNoTracking().Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
+            .AnyAsync(MayHaveIssued, cancellationToken);
 
     // Sets a never-sent draft aside so the order's one fiscal slot can take a draft built from the order as it is now.
     // Its frozen lines and receiver stay for audit (they are immutable); it leaves the sale slot like a replaced
@@ -819,9 +824,9 @@ public sealed partial class InvoicingBillingService
             return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", $"Faturanın sağlayıcıdaki durumu okunamadı ({remote.Error!.Code}); iptal doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         if (string.Equals(remote.Value!.CanonicalStatus, "CANCELLED", StringComparison.Ordinal)) return (null, false);
         if (invoice.Status == InvoiceStatus.Rejected)
-            return InvoiceProviderRejectionPolicy.AllowsReissue(remote.Value.CanonicalStatus, remote.Value.RawStatus)
+            return InvoiceProviderRejectionPolicy.AllowsReissue(remote.Value.CanonicalStatus, remote.Value.RawStatus, remote.Value.GibStatus)
                 ? (null, true)
-                : (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.NotReissuableCode, InvoiceProviderRejectionPolicy.NotReissuableMessage(remote.Value.RawStatus), 409), false);
+                : (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.NotReissuableCode, InvoiceProviderRejectionPolicy.NotReissuableMessage(remote.Value.RawStatus, remote.Value.GibStatus), 409), false);
         return (ServiceResult<bool>.Fail("INVOICE_NOT_CANCELLED_AT_PROVIDER", "E-Faturam bu faturayı iptal edilmiş göstermiyor. Portalda iptal tamamlanmadan yeni fatura kesilemez.", 409), false);
     }
 
@@ -862,6 +867,9 @@ public sealed partial class InvoicingBillingService
             attempt.ErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
             attempt.CompletedAt = now;
         }
+        // B14A-06: the send was stopped because an earlier attempt of another day may have issued the invoice with its date.
+        // The owner now states the portal shows none: the old date goes, and the next send is dated when it is sent.
+        if (invoice.LastErrorCode == InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode) invoice.IssuedAt = null;
         invoice.Status = InvoiceStatus.ManualReview;
         invoice.LastErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
         invoice.UpdatedAt = now;

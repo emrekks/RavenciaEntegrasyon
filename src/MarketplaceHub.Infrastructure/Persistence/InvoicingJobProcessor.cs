@@ -196,7 +196,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             var shipmentAddressSnapshotJson = SnapshotText(snapshotRoot, "ShipmentAddressSnapshotJson", order.ShipmentAddressSnapshotJson);
             var fiscalDeliveryPackage = InvoicingBillingService.ReadFiscalDeliveryPackage(snapshotRoot)
                 ?? (package is null ? null : new InvoiceFiscalDeliveryPackageSnapshot(package.ExternalPackageId, package.CargoProviderExternalId,
-                    await InvoicingBillingService.FiscalSentAtAsync(db, tenantId, package.Id, package.Status, package.StatusOccurredAt, cancellationToken)));
+                    await InvoicingBillingService.FiscalSentAtAsync(db, tenantId, package.Id, package.StatusOccurredAt, cancellationToken)));
             if (invoice.InvoiceType == "EARSIVFATURA"
                 && !InvoicingBillingService.IsValidFiscalDeliveryPackage(fiscalDeliveryPackage))
             {
@@ -295,14 +295,16 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             if (await InvoicePreIssueCheck.CheckAsync(db, invoice, cancellationToken) is { } preIssueRefusal)
                 await BlockFiscalSubmission(invoice, preIssueRefusal.Code, preIssueRefusal.Message, cancellationToken);
             // Stamped after the marketplace reads, right before the request: the provider prints this as the invoice date and time.
-            // B14A-06: an earlier attempt of this invoice whose result was never a definite refusal (unknown, or confirmed
-            // absent by the owner) may have created the invoice under the same UUID, dated with the stamp it carried. The
-            // stamp is then kept, so whichever attempt created the invoice, its document and the date the panel sends to
-            // the marketplace agree (the same predicate as InvoicingWorkspaceWorkflow.ProviderRefusedEveryAttemptAsync).
+            // B14A-06: an earlier attempt that may have created the invoice under the same UUID (MayHaveIssued) dated it with
+            // its own stamp. Same Istanbul day: that stamp is kept. Older: nothing is sent, neither backdated nor with a second
+            // date; the owner checks the provider portal (InvoiceIssueDatePolicy).
             var earlierAttemptMayHaveIssued = await db.InvoiceSubmissionAttempts.AsNoTracking()
-                .AnyAsync(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id
-                    && (x.Outcome != "FAILED" || x.ErrorCode == InvoicingBillingService.OperatorConfirmedNoRemoteInvoiceCode), cancellationToken);
-            StampIssueTime(invoice, timeProvider.GetUtcNow(), earlierAttemptMayHaveIssued);
+                .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
+                .AnyAsync(InvoicingBillingService.MayHaveIssued, cancellationToken);
+            var issueNow = timeProvider.GetUtcNow();
+            if (InvoiceIssueDatePolicy.NeedsOwnerReview(earlierAttemptMayHaveIssued, invoice.IssuedAt, issueNow))
+                await BlockFiscalSubmission(invoice, InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode, InvoiceIssueDatePolicy.ReviewMessage(invoice.IssuedAt!.Value), cancellationToken);
+            StampIssueTime(invoice, issueNow, earlierAttemptMayHaveIssued);
             // The invoice UUID is chosen here, before the request, and kept on the attempt: a lost answer is settled by
             // reading this UUID at the provider, never by sending the invoice again.
             var providerUuid = InvoiceProviderIdentityPolicy.UuidFor(invoice.Id).ToString("D");
@@ -412,12 +414,11 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
 
     // The invoice date is the moment it is actually sent: nothing has reached the provider yet, so a date
     // left from the draft or an earlier refused try is replaced. Once the provider holds it, it never changes; nor while an
-    // earlier attempt may have created it (earlierAttemptMayHaveIssued, B14A-06): every attempt under that UUID then
-    // carries the same date.
+    // earlier attempt of the same Istanbul day may have created it (B14A-06; an older one is stopped before this).
     internal static void StampIssueTime(Invoice invoice, DateTimeOffset now, bool earlierAttemptMayHaveIssued = false)
     {
         if (!string.IsNullOrWhiteSpace(invoice.ExternalReference)) return;
-        if (earlierAttemptMayHaveIssued && invoice.IssuedAt is not null) return;
+        if (InvoiceIssueDatePolicy.KeepsEarlierStamp(earlierAttemptMayHaveIssued, invoice.IssuedAt, now)) return;
         invoice.IssuedAt = now;
         invoice.UpdatedAt = now;
     }
@@ -660,6 +661,19 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                 invoice.Version++;
                 await db.SaveChangesAsync(cancellationToken);
                 throw new JobProcessingException(JobExecutionResult.Retry("INVOICE_CANCELLATION_REMOTE_PENDING", "E-Arşiv iptal isteği henüz nihai duruma ulaşmadı.", TimeSpan.FromMinutes(2)));
+            case "ACCEPTED" when invoice.Status == InvoiceStatus.Rejected:
+                // B14A-05: the panel holds this invoice as refused (and may have opened a new one in its place), but the
+                // provider now reads it as accepted: two valid invoices may exist. Never silent: it goes to the owner's
+                // review with a notice, also when the record already left the order's sale slot.
+                invoice.Status = InvoiceStatus.ManualReview;
+                invoice.LastErrorCode = InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode;
+                invoice.UpdatedAt = timeProvider.GetUtcNow();
+                invoice.Version++;
+                await db.SaveChangesAsync(cancellationToken);
+                await InvoiceProblemNotices.RecordAsync(db, [new InvoiceProblemNotices.Change(tenantId, invoice.Id, invoice.OrderId, InvoiceProblemNoticePolicy.State.ReviewRequired,
+                    invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, [], EnteredProblem: true)]);
+                throw new JobProcessingException(JobExecutionResult.ManualReview(InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode,
+                    "E-Faturam daha önce reddettiği bu faturayı şimdi geçerli gösteriyor; sipariş için iki geçerli fatura olabilir. Fatura incelemenize alındı."));
             case "ACCEPTED" when invoice.Status is not (InvoiceStatus.Submitted or InvoiceStatus.UnknownResult or InvoiceStatus.Accepted):
                 // The provider still says accepted, but the invoice is already past acceptance (on its way to or on the
                 // marketplace, or failed there): a reconcile never sends it back to Accepted. Only the number and ETTN

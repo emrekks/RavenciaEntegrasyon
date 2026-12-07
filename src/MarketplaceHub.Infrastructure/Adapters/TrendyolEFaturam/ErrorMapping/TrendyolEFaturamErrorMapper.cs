@@ -39,14 +39,15 @@ internal static class TrendyolEFaturamErrorMapper
         };
 
     // The answer to an invoice creation request (createEArchive / createOutgoingEInvoice). A 409 is an unknown outcome
-    // (InvoiceSubmissionOutcomePolicy) except the documented InsufficientCreditProblem, which refuses the request: no
-    // invoice was created by it (B14A-04). It becomes a definite refusal the owner can send again once credit is loaded.
+    // (InvoiceSubmissionOutcomePolicy) except the documented InsufficientCreditProblem, read as the provider's refusal of
+    // the request (B14A-04; the docs do not say whether an invoice was created, see InvoiceSubmissionOutcomePolicy.InsufficientCreditCode).
+    // The owner sends it again, under the same UUID, once credit is loaded.
     // Any other 409, including invoice-id-already-exists and invoice-cant-be-used (the UUID is already taken, so an
     // invoice may exist), and a 409 without that exact problem type, is left as it is.
     public static AdapterError ForSubmission(AdapterError error) =>
         error is { HttpStatus: 409, RemoteRequestId: TrendyolEFaturamProblemDetails.InsufficientCreditReference }
             ? new(AdapterErrorClass.Validation, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode,
-                "E-Faturam kontör bakiyesi yetersiz olduğu için faturayı oluşturmadı; fatura kesilmedi. Kontör yükledikten sonra faturayı Faturalar sayfasından yeniden gönderin.",
+                "E-Faturam fatura isteğini kontör bakiyesi yetersiz diyerek reddetti. Kontör yükledikten sonra faturayı Faturalar sayfasından aynı kimlikle yeniden gönderin.",
                 409, null, error.RemoteRequestId)
             : error;
 

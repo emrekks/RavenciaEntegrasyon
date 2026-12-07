@@ -350,6 +350,13 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
                 var page = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: term), CancellationToken.None);
                 Assert.True(page.TotalCount == expected, $"{term}: {page.TotalCount}");
             }
+            // The buyer in any case and i letter, from the escaped snapshot and the invoice address alike (7 Dec 2026: "çağlayan"
+            // found no "ÇAĞLAYAN"); a different letter is not the same, and an e-mail is never searched.
+            foreach (var (term, expected) in new[] { ("çağlayan", 1), ("ÇAĞLAYAN", 1), ("Çağlayan", 1), ("şükrü çağ", 1), ("istanbul", 1), ("İSTANBUL", 1), ("ilknur", 1), ("İLKNUR", 1), ("ILKNUR", 1), ("güldoğan", 1), ("caglayan", 0), ("gizli", 0) })
+            {
+                var page = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: term), CancellationToken.None);
+                Assert.True(page.TotalCount == expected, $"{term}: {page.TotalCount}");
+            }
             var percent = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: "%"), CancellationToken.None);
             Assert.Equal(0, percent.TotalCount);
 
@@ -613,6 +620,36 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         }
     }
 
+    // A term of thousands of characters is read by its first TurkishSearchText.MaximumTermLength, in the list, its
+    // counters and its summary alike: they answer at once and agree (each letter grows into 4-8 alternatives of the
+    // customer pattern: 3 500 "i" made PostgreSQL refuse the expression and the API answer 500).
+    [PostgreSqlFact]
+    public async Task AHugeSearchTermIsBounded_AndTheListAndCountersAgree()
+    {
+        var tenantId = await SeedAsync("ol-long");
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewService(db);
+            // A product title longer than the bound: a term that starts with it and goes on for pages finds it.
+            var longTitle = "IŞIKLI " + new string('ç', 130);
+            await db.OrderLines.Where(x => x.TenantId == tenantId && x.Sku == "SKU-a").ExecuteUpdateAsync(set => set.SetProperty(x => x.TitleSnapshot, longTitle));
+            foreach (var (term, expected) in new[] { (new string('i', 5000), 0), (new string('İ', 2500) + new string('ı', 2500), 0), ("ışıklı " + new string('Ç', 4993), 1), ("ŞÜKRÜ" + new string(' ', 4990) + "zz", 1) })
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                var page = await service.OrdersAsync(tenantId, 50, 1, null, new OrderListQuery(Search: term), CancellationToken.None);
+                var summary = await service.OrderSummaryAsync(tenantId, new OrderListQuery(Search: term), CancellationToken.None);
+                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{term.Length} characters: {watch.Elapsed}");
+                Assert.True(page.TotalCount == expected, $"{term[..10]}: {page.TotalCount}");
+                Assert.Equal(page.TotalCount, summary.All);
+            }
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     private MarketplaceSalesService NewService(AppDbContext db) =>
         new(db, new CursorCodec(new EphemeralDataProtectionProvider(), fixture.TimeProvider), new ConfigurationBuilder().Build(), null!, null!, null!, null!, fixture.TimeProvider);
 
@@ -645,6 +682,10 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         AddOrder("review", "MANUAL_REVIEW", "Kalem", ("review", ShipmentPackageStatus.ManualReview, "Weird"));
         AddOrder("und", "UNDELIVERED", "Defter", ("und", ShipmentPackageStatus.Undelivered, "UnDelivered"));
         AddOrder("cnl", "CANCELLED", "Silgi", ("cnl", ShipmentPackageStatus.Cancelled, "Cancelled"));
+        // Buyers as the live snapshots are stored (System.Text.Json's default writer escapes every non-ASCII letter): one in
+        // the customer snapshot, one only in the invoice address (the name the list shows, Order.CustomerSearchName).
+        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-a").CustomerSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { customerFirstName = "ŞÜKRÜ", customerLastName = "ÇAĞLAYAN", city = "İSTANBUL", customerEmail = "gizli@example.com" });
+        db.Orders.Local.Single(x => x.OrderNumber == $"{code}-b").InvoiceAddressSnapshotJson = System.Text.Json.JsonSerializer.Serialize(new { firstName = "İlknur", lastName = "GÜLDOĞAN" });
         await db.SaveChangesAsync();
         return tenant.Id;
     }
@@ -661,40 +702,28 @@ public sealed class OrderListDeepAuditPostgreSqlTests(PostgreSqlTenantIsolationF
         ShipmentPackage Package(string id) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, ConnectionId = connection.Id, OrderId = order.Id, ExternalPackageId = id, Status = ShipmentPackageStatus.Delivered, RawStatus = "Delivered", StatusOccurredAt = now.AddHours(-1), MarketplaceInvoiceStatus = MarketplaceInvoiceStatus.Unknown, CreatedAt = now, UpdatedAt = now, Version = 1 };
         var shipped = Package("ol-sent-shipped");
         var unknown = Package("ol-sent-unknown");
-        // B14A-09 (audit 6 Dec 2026): a package still with the seller has no sent date; none is made up from its status time.
-        var waiting = Package("ol-sent-waiting");
-        waiting.Status = ShipmentPackageStatus.ReadyToShip;
-        waiting.RawStatus = "Picking";
         OrderStatusHistory History(ShipmentPackage package, string status, DateTimeOffset at) => new() { Id = Guid.CreateVersion7(), TenantId = tenant.Id, OrderId = order.Id, PackageId = package.Id, CanonicalStatus = status, RawStatus = status, SourceEventId = $"ol-sent:{Guid.NewGuid():N}", OccurredAt = at, RecordedAt = at };
         await using (var seed = fixture.CreateContext())
         {
             seed.Tenants.Add(tenant);
             seed.PlatformConnections.Add(connection);
             seed.Orders.Add(order);
-            seed.ShipmentPackages.AddRange(shipped, unknown, waiting);
+            seed.ShipmentPackages.AddRange(shipped, unknown);
             seed.OrderStatusHistory.AddRange(
                 History(shipped, "PROCESSING", now.AddDays(-4)),
                 History(shipped, "SHIPPED", now.AddDays(-3)),
                 History(shipped, "SHIPPED", now.AddDays(-2)),
                 History(shipped, "DELIVERED", now.AddHours(-1)),
-                History(unknown, "DELIVERED", now.AddHours(-1)),
-                History(waiting, "READY_TO_SHIP", now.AddHours(-1)));
+                History(unknown, "DELIVERED", now.AddHours(-1)));
             await seed.SaveChangesAsync();
         }
         try
         {
             await using var db = fixture.CreateContext();
-            var sentAt = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, shipped.Id, shipped.Status, shipped.StatusOccurredAt, CancellationToken.None);
-            Assert.NotNull(sentAt);
-            Assert.True(Math.Abs((sentAt.Value - now.AddDays(-3)).TotalMilliseconds) < 1, $"sentAt {sentAt:O}");
-            var fallback = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, unknown.Id, unknown.Status, unknown.StatusOccurredAt, CancellationToken.None);
+            var sentAt = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, shipped.Id, shipped.StatusOccurredAt, CancellationToken.None);
+            Assert.True(Math.Abs((sentAt - now.AddDays(-3)).TotalMilliseconds) < 1, $"sentAt {sentAt:O}");
+            var fallback = await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, unknown.Id, unknown.StatusOccurredAt, CancellationToken.None);
             Assert.Equal(unknown.StatusOccurredAt, fallback);
-            Assert.Null(await InvoicingBillingService.FiscalSentAtAsync(db, tenant.Id, waiting.Id, waiting.Status, waiting.StatusOccurredAt, CancellationToken.None));
-            // Only a status that says the parcel is still with the seller has no sent date; the others (after the hand-over,
-            // or cancelled / in review, which do not say) keep the recorded status time.
-            Assert.All(Enum.GetValues<ShipmentPackageStatus>(), status => Assert.Equal(
-                status is ShipmentPackageStatus.New or ShipmentPackageStatus.Processing or ShipmentPackageStatus.OnHold or ShipmentPackageStatus.ReadyToShip or ShipmentPackageStatus.PaymentPending,
-                InvoicingBillingService.IsStillWithTheSeller(status)));
         }
         finally
         {

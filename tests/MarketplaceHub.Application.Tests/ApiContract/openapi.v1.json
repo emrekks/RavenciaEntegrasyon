@@ -35143,6 +35143,12 @@
           "noInvoiceDueMayBeTemporary": {
             "type": "boolean",
             "default": false
+          },
+          "deliverySentAtNote": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

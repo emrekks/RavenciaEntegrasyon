@@ -65,12 +65,27 @@ public sealed class InvoicePathAuditDec6Tests
             // Stopped for the owner: never retried by the job, the reason in Turkish, the resend open in the workspace.
             Assert.Equal(JobCompletionKind.Blocked, JobExecutionResult.FromAdapterError(error).Kind);
             Assert.Contains("kontör", error.SafeMessage, StringComparison.Ordinal);
-            Assert.Contains("kesilmedi", InvoiceProblemNoticePolicy.Reason(error.Code), StringComparison.Ordinal);
+            Assert.Contains("reddetti", InvoiceProblemNoticePolicy.Reason(error.Code), StringComparison.Ordinal);
             Assert.True(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.Rejected, error.Code, null));
             // Not once the provider holds a reference.
             Assert.False(InvoicingBillingService.CanRetryPreProviderFailure(InvoiceStatus.Rejected, error.Code, "remote-1"));
         }
     }
+
+    // B14A-04 (after review): the docs do not say an insufficient-credit 409 created nothing, so its attempt counts as
+    // possibly issued: it never lets a changed order be redrafted under a new UUID (ProviderRefusedEveryAttemptAsync) and
+    // keeps the issue-date rule (B14A-06). Only a definite refusal of the request's content does not count.
+    [Theory]
+    [InlineData("FAILED", InvoiceSubmissionOutcomePolicy.InsufficientCreditCode, true)]
+    [InlineData("FAILED", "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE", true)]
+    [InlineData("UNKNOWN", "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN", true)]
+    [InlineData("STARTED", null, true)]
+    [InlineData("SUCCEEDED", null, true)]
+    [InlineData("FAILED", "EFATURAM_REQUEST_REJECTED", false)]
+    [InlineData("FAILED", "EFATURAM_FISCAL_PAYLOAD_INVALID", false)]
+    [InlineData("FAILED", "EFATURAM_RATE_LIMITED", false)]
+    public void AnAttemptCountsAsPossiblyIssuedUnlessTheProviderRefusedItsContent(string outcome, string? errorCode, bool mayHaveIssued) =>
+        Assert.Equal(mayHaveIssued, InvoicingBillingService.MayHaveIssued.Compile()(new InvoiceSubmissionAttempt { Outcome = outcome, ErrorCode = errorCode, RequestHash = "h" }));
 
     // B14A-04: the mapping is the creation's only; a 409 on another call (cancel, status read) keeps its own meaning.
     [Fact]
@@ -92,14 +107,35 @@ public sealed class InvoicePathAuditDec6Tests
     [InlineData("ACCEPTED", "405", false)]
     [InlineData("CANCELLED", "305", false)]
     [InlineData("PENDING", "10", false)]
-    public void OnlyAFaultyDocumentOpensANewInvoiceInPlaceOfARefusedOne(string canonical, string? raw, bool allowed) =>
-        Assert.Equal(allowed, InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw));
-
-    // B14A-06: while an earlier attempt may have created the invoice, every attempt under its UUID carries the same date.
-    [Fact]
-    public void TheIssueDateIsKeptWhileAnEarlierAttemptMayHaveIssuedTheInvoice()
+    public void OnlyAFaultyDocumentOpensANewInvoiceInPlaceOfARefusedOne(string canonical, string? raw, bool allowed)
     {
-        var firstStamp = DateTimeOffset.Parse("2026-12-01T09:00:00Z");
+        Assert.Equal(allowed, InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw));
+        // (After review) never for an e-Archive the read shows reported to the tax authority.
+        Assert.False(InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw, "REPORTED"));
+        Assert.Equal(allowed, InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw, "READY_TO_BE_REPORTED"));
+    }
+
+    // B14A-06 (after review): an earlier attempt's stamp is kept only on the same Istanbul day; an older one stops the send
+    // for the owner (neither backdated nor dated twice). The Istanbul day turns at 21:00 UTC.
+    [Theory]
+    [InlineData("2026-12-03T06:00:00Z", "2026-12-03T20:59:00Z", true, false)]
+    [InlineData("2026-12-03T06:00:00Z", "2026-12-03T21:00:00Z", false, true)]
+    [InlineData("2026-12-01T09:00:00Z", "2026-12-03T10:00:00Z", false, true)]
+    public void AnEarlierStampIsKeptOnlyOnTheSameIstanbulDay(string stamp, string now, bool keeps, bool review)
+    {
+        var (at, current) = (DateTimeOffset.Parse(stamp), DateTimeOffset.Parse(now));
+        Assert.Equal((keeps, review), (InvoiceIssueDatePolicy.KeepsEarlierStamp(true, at, current), InvoiceIssueDatePolicy.NeedsOwnerReview(true, at, current)));
+        // Without an attempt that may have issued it, never: the send is dated when it goes.
+        Assert.Equal((false, false), (InvoiceIssueDatePolicy.KeepsEarlierStamp(false, at, current), InvoiceIssueDatePolicy.NeedsOwnerReview(false, at, current)));
+        Assert.Equal((false, false), (InvoiceIssueDatePolicy.KeepsEarlierStamp(true, null, current), InvoiceIssueDatePolicy.NeedsOwnerReview(true, null, current)));
+        if (review) Assert.Contains("Sağlayıcıda Fatura Yok", InvoiceIssueDatePolicy.ReviewMessage(at), StringComparison.Ordinal);
+    }
+
+    // B14A-06: on the same Istanbul day every attempt under the UUID carries the same date.
+    [Fact]
+    public void TheIssueDateIsKeptWhileAnEarlierAttemptOfTheSameDayMayHaveIssuedTheInvoice()
+    {
+        var firstStamp = DateTimeOffset.Parse("2026-12-03T06:00:00Z");
         var resentAt = DateTimeOffset.Parse("2026-12-03T10:00:00Z");
         var invoice = new Invoice { Status = InvoiceStatus.Submitting, IssuedAt = firstStamp, InvoiceType = "EARSIVFATURA", SequencePurpose = "SALE", Currency = "TRY", Note = "", IdempotencyKey = "b14a06" };
 

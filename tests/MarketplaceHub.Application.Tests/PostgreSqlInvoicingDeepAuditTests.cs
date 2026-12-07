@@ -428,18 +428,26 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
         }
     }
 
-    // B14A-06 (audit 6 Dec 2026): an earlier attempt that may have created the invoice under the same UUID (its result
-    // unknown, or confirmed absent by the owner) dated it with its own stamp. The resend keeps that date, so whichever
-    // attempt created the invoice, the document and the date sent to the marketplace agree. After a definite refusal
-    // nothing exists and the resend is dated when it is sent, as before.
+    // B14A-06 (audit 6 Dec 2026, after review): an earlier attempt that may have created the invoice under the same UUID
+    // (result unknown, owner-confirmed absent, or an insufficient-credit refusal) dated it with its own stamp.
+    // - Same Istanbul day: the resend keeps that stamp (document and marketplace date agree whichever attempt created it).
+    // - An older day: nothing is sent, neither backdated nor with a second date; the invoice waits for the owner with the
+    //   reason. His "Sağlayıcıda Fatura Yok" clears the old stamp, and the resend he then starts is dated today: no
+    //   backdated invoice, and no loop that keeps sending an old date.
+    // After a definite refusal nothing exists and the resend is dated when it is sent, as before.
     [PostgreSqlTheory]
-    [InlineData("UNKNOWN", "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN", true)]
-    [InlineData("FAILED", "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE", true)]
-    [InlineData("FAILED", "EFATURAM_REQUEST_REJECTED", false)]
-    public async Task B14A06_AResendKeepsTheIssueDateOfAnEarlierAttemptThatMayHaveIssuedTheInvoice(string outcome, string errorCode, bool keepsFirstDate)
+    [InlineData("UNKNOWN", "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN", true, "keep")]
+    [InlineData("UNKNOWN", "INVOICE_SUBMISSION_TRANSPORT_UNKNOWN", false, "review")]
+    [InlineData("FAILED", "OPERATOR_CONFIRMED_NO_REMOTE_INVOICE", false, "review")]
+    [InlineData("FAILED", "EFATURAM_INSUFFICIENT_CREDIT", false, "review")]
+    [InlineData("FAILED", "EFATURAM_REQUEST_REJECTED", false, "restamp")]
+    public async Task B14A06_AResendUnderAPossiblyUsedUuidIsNeverBackdatedNorDatedTwice(string outcome, string errorCode, bool sameDay, string expected)
     {
-        var seed = NewUnsentSeed($"b14a06-{errorCode.ToLowerInvariant()[..12]}");
-        var firstStamp = fixture.Now.AddDays(-2);
+        var seed = NewUnsentSeed($"b14a06-{expected}-{errorCode.ToLowerInvariant()[..12]}");
+        seed.Provider.SettingsJson = JsonSerializer.Serialize(new { ExternalWritesEnabled = true });
+        var now = DateTimeOffset.UtcNow;
+        var istanbulMidnight = new DateTimeOffset(now.ToOffset(TimeSpan.FromHours(3)).Date, TimeSpan.FromHours(3));
+        var firstStamp = sameDay ? (now.AddMinutes(-1) > istanbulMidnight ? now.AddMinutes(-1) : istanbulMidnight) : now.AddDays(-2);
         seed.Invoice.IssuedAt = firstStamp;
         var uuid = InvoiceProviderIdentityPolicy.UuidFor(seed.Invoice.Id).ToString("D");
         await SeedAsync(seed, db => db.InvoiceSubmissionAttempts.Add(new InvoiceSubmissionAttempt
@@ -458,24 +466,55 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
         try
         {
             var accepted = new ScriptedProvider { SubmitResult = AdapterResult<InvoiceSubmissionResult>.Success(new(uuid, NextInvoiceNumber(), uuid, "10", "req-b14a06")) };
-            var before = DateTimeOffset.UtcNow;
+            JobExecutionResult result;
             await using (var db = fixture.CreateContext())
-                Assert.True((await NewProcessor(db, UnverifiedRead(), provider: accepted).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "b14a06", CancellationToken.None)).Succeeded);
+                result = await NewProcessor(db, UnverifiedRead(), provider: accepted).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "b14a06", CancellationToken.None);
 
+            if (expected == "review")
+            {
+                Assert.Equal((JobCompletionKind.Blocked, InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode), (result.Kind, result.ErrorCode));
+                Assert.Equal(0, accepted.SubmitCalls);
+                long version;
+                await using (var db = fixture.CreateContext())
+                {
+                    var stopped = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+                    Assert.Equal((InvoiceStatus.ManualReview, InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode), (stopped.Status, stopped.LastErrorCode));
+                    Assert.True(Math.Abs((stopped.IssuedAt!.Value - firstStamp).TotalMilliseconds) < 1);
+                    // Not resendable without the owner's statement.
+                    Assert.False(InvoicingBillingService.CanRetryPreProviderFailure(stopped.Status, stopped.LastErrorCode, stopped.ExternalReference));
+                }
+                await AgeInvoiceAsync(seed);
+                await using (var db = fixture.CreateContext())
+                {
+                    var confirmed = await NewBillingService(db, OpenWrites).ConfirmNoRemoteInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a06-confirm", CancellationToken.None);
+                    Assert.True(confirmed.Succeeded, confirmed.Error?.Message);
+                }
+                await using (var db = fixture.CreateContext())
+                {
+                    var cleared = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
+                    Assert.Null(cleared.IssuedAt);
+                    version = cleared.Version;
+                }
+                await using (var db = fixture.CreateContext())
+                {
+                    var queued = await NewBillingService(db, OpenWrites).EnqueueSubmitAsync(seed.Tenant.Id, seed.Invoice.Id, version, "b14a06-resend", "b14a06-resend", CancellationToken.None);
+                    Assert.True(queued.Succeeded, queued.Error?.Message);
+                }
+                await using (var db = fixture.CreateContext())
+                    Assert.True((await NewProcessor(db, UnverifiedRead(), provider: accepted).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceSubmit, InvoicePayload(seed), "b14a06-again", CancellationToken.None)).Succeeded);
+            }
+            else
+                Assert.True(result.Succeeded, result.ErrorCode);
+
+            Assert.Equal(1, accepted.SubmitCalls);
             await using var verification = fixture.CreateContext();
             var issuedAt = (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id)).IssuedAt!.Value;
             using var sent = JsonDocument.Parse(accepted.LastPayload!);
             var sentIssuedAt = DateTimeOffset.Parse(sent.RootElement.GetProperty("IssuedAt").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
-            if (keepsFirstDate)
-            {
-                Assert.True(Math.Abs((issuedAt - firstStamp).TotalMilliseconds) < 1, $"issuedAt {issuedAt:O}");
-                Assert.True(Math.Abs((sentIssuedAt - firstStamp).TotalMilliseconds) < 1, $"sent {sentIssuedAt:O}");
-            }
-            else
-            {
-                Assert.True(issuedAt >= before.AddSeconds(-1), $"issuedAt {issuedAt:O}");
-                Assert.True(Math.Abs((sentIssuedAt - issuedAt).TotalMilliseconds) < 1, $"sent {sentIssuedAt:O}");
-            }
+            Assert.True(Math.Abs((sentIssuedAt - issuedAt).TotalMilliseconds) < 1, $"sent {sentIssuedAt:O}, stored {issuedAt:O}");
+            if (expected == "keep") Assert.True(Math.Abs((issuedAt - firstStamp).TotalMilliseconds) < 1, $"issuedAt {issuedAt:O}");
+            // Never the old day: what goes out is dated today.
+            else Assert.True(issuedAt >= now.AddSeconds(-1), $"issuedAt {issuedAt:O}");
         }
         finally
         {

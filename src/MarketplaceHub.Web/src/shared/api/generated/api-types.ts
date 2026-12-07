@@ -1603,6 +1603,7 @@ export type InvoiceWorkspacePreviewItem = {
   noInvoiceDue?: null | string
   noInvoiceDueAcknowledged: boolean
   noInvoiceDueMayBeTemporary: boolean
+  deliverySentAtNote?: null | string
 }
 
 export type InvoiceWorkspacePreviewLine = {

@@ -497,7 +497,10 @@ public sealed record InvoiceWorkspacePreviewItem(
     bool NoInvoiceDueAcknowledged = false,
     // The order looks cancelled only because a package was split (its marketplace status says "split parent") and the new
     // package is not read yet: the state may be temporary, and the warning says so.
-    bool NoInvoiceDueMayBeTemporary = false);
+    bool NoInvoiceDueMayBeTemporary = false,
+    // B14A-09: why DeliverySentAt is not a recorded "shipped" status (the package was not handed over yet, or no such record
+    // was read) and which time stands in for it; null when it is the first "shipped" status.
+    string? DeliverySentAtNote = null);
 // A line of the order whose returned units the sale invoice leaves out: Quantity units ordered, ReturnedQuantity back.
 public sealed record InvoiceWorkspacePreviewReturnedLine(string Description, string? Sku, decimal Quantity, decimal ReturnedQuantity);
 public sealed record InvoiceWorkspaceConfirmResult(IReadOnlyList<InvoiceWorkspaceConfirmItemResult> Items);

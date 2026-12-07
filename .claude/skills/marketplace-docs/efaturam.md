@@ -40,23 +40,30 @@ The direct API documentation has no endpoint for an account's own credit, and ou
 partner ones with. Checked 1 Nov 2026; ask entegrasyon@trendyolefaturam.com before building a credit display. An
 insufficient balance surfaces only as 409 `…/gateway/insufficient-credit` on invoice creation.
 Since the 6 Dec 2026 audit (B14A-04) that one 409 type on a creation request (from `api.trendyol.com` or a bare path) is
-a definite refusal: `EFATURAM_INSUFFICIENT_CREDIT`, invoice Rejected, the owner resends with the same UUID after loading
-credit (`TrendyolEFaturamErrorMapper.ForSubmission`). Every other 409 of the creation endpoints stays "outcome unknown":
-the docs list their types and titles only (`efaturam-api-son.md:447-460`, `:1034-1049`, `:1910-1926`) and never say
-whether an invoice was created; `invoice-id-already-exists` / `invoice-cant-be-used` mean the UUID is taken.
+read as the provider's refusal: `EFATURAM_INSUFFICIENT_CREDIT`, invoice Rejected, nothing retried or read by itself, the
+owner resends with the same UUID after loading credit (`TrendyolEFaturamErrorMapper.ForSubmission`). The docs list the
+type and title only ("Credit insufficient", `:460`, `:1047`, `:1293`, `:1924`) and do not say whether an invoice was
+created (`:3741-3752` is the partner guide's credit setup, not about this answer). So the attempt still counts as possibly
+issued (`InvoicingBillingService.MayHaveIssued`): never a redraft under a new UUID, its issue date kept. Open question for
+entegrasyon@trendyolefaturam.com: after a 409 insufficient-credit to createEArchive / createOutgoingEInvoice, is it
+guaranteed that no invoice exists under the invoiceUuid sent? Every other 409 of the creation endpoints stays "outcome
+unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `:1910-1926`); `invoice-id-already-exists`
+/ `invoice-cant-be-used` mean the UUID is taken.
 
 ## Invoice status codes and what the panel does with them (`efaturam-api-son.md:3516-3530`)
-- 29 Döküman Hatası and 405 Hatalı: REJECTED, no valid document. Since 6 Dec 2026 (B14A-05) the owner can close such a
-  Rejected invoice and invoice the order anew ("Sağlayıcı Reddetti, Yeni Fatura Kes", the replace-cancelled-invoice
-  endpoint), only after a fresh status read still answers 29 or 405 (`InvoiceProviderRejectionPolicy`). 105 (the buyer
-  rejected an issued commercial invoice) does not open it.
+- 29 Döküman Hatası and 405 Hatalı: REJECTED. Since 6 Dec 2026 (B14A-05) the owner can close such a Rejected invoice and
+  invoice the order anew ("Sağlayıcı Reddetti, Yeni Fatura Kes", the replace-cancelled-invoice endpoint), only after a
+  fresh status read still answers 29 or 405 and not gibStatus REPORTED (`InvoiceProviderRejectionPolicy`). 105 (the buyer
+  rejected an issued commercial invoice) does not open it. Whether 29 / 405 are final is not documented (open with the
+  provider); a later read of a Rejected record answering ACCEPTED puts it in the owner's review with a notice
+  (`REMOTE_REJECTED_NOW_ACCEPTED`).
 - The status reads (`getEArchiveStatus` / `getOutgoingEInvoiceStatus`) answer only `status`, `gibStatus(Code)` and
-  `invoiceUuid` (`:1094-1110`, `:1972-1988`): no issue date. A resend under the same UUID therefore keeps the date of an
-  earlier attempt that may have created the invoice (B14A-06, `InvoicingJobProcessor.StampIssueTime`).
+  `invoiceUuid` (`:1094-1110`, `:1972-1988`): no issue date. A resend under a UUID an earlier attempt may have used keeps
+  that attempt's date on the same Istanbul day; an older date stops the send for the owner, whose "Sağlayıcıda Fatura Yok"
+  then clears it (B14A-06, `InvoiceIssueDatePolicy`).
 - `deliveryInfo` is required on internet-sale e-Archives since 1 Jul 2024 (`:89`) and its `sentAt` ("Taşıma tarihi") is
-  required within it (`:656-660`). The panel sends the package's first SHIPPED time; without one, the package's latest
-  status time; a package whose status says it is still with the seller (New, Processing, OnHold, ReadyToShip,
-  PaymentPending) gets no e-Archive (B14A-09, `FiscalSentAtAsync`).
+  required within it (`:656-660`). The panel sends the package's first SHIPPED time, else the package's latest status
+  time; invoicing before shipment stays allowed and the preview says which time is used (B14A-09, `FiscalSentAtNote`).
 
 ## Permanent document URL and the marketplace invoice link (investigated 17 Nov 2026)
 - `POST api/invoice/documents/download/permanent-url` ("getPermanentDocumentDownloadUrl", `efaturam-api-son.md:3280-3351`)
