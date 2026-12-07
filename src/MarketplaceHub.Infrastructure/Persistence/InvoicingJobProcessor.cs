@@ -311,12 +311,19 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
             // B14A-06: an earlier attempt that may have created the invoice under the same UUID (MayHaveIssued) dated it with
             // its own stamp. Same Istanbul day: that stamp is kept. Older: nothing is sent, neither backdated nor with a second
             // date; the owner checks the provider portal (InvoiceIssueDatePolicy).
-            var earlierAttemptMayHaveIssued = await db.InvoiceSubmissionAttempts.AsNoTracking()
+            var possiblyIssuingCodes = await db.InvoiceSubmissionAttempts.AsNoTracking()
                 .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id)
-                .AnyAsync(InvoicingBillingService.MayHaveIssued, cancellationToken);
+                .Where(InvoicingBillingService.MayHaveIssued)
+                .Select(x => x.ErrorCode)
+                .ToListAsync(cancellationToken);
+            var earlierAttemptMayHaveIssued = possiblyIssuingCodes.Count > 0;
             var issueNow = timeProvider.GetUtcNow();
             if (InvoiceIssueDatePolicy.NeedsOwnerReview(earlierAttemptMayHaveIssued, invoice.IssuedAt, issueNow))
-                await BlockFiscalSubmission(invoice, InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode, InvoiceIssueDatePolicy.ReviewMessage(invoice.IssuedAt!.Value), cancellationToken);
+            {
+                // An insufficient-credit refusal is an answer, not a lost one: its own sentence (second review).
+                var creditRefusalOnly = possiblyIssuingCodes.All(code => code == InvoiceSubmissionOutcomePolicy.InsufficientCreditCode);
+                await BlockFiscalSubmission(invoice, InvoiceIssueDatePolicy.ReviewCode(creditRefusalOnly), InvoiceIssueDatePolicy.ReviewMessage(invoice.IssuedAt!.Value, creditRefusalOnly), cancellationToken);
+            }
             StampIssueTime(invoice, issueNow, earlierAttemptMayHaveIssued);
             // The invoice UUID is chosen here, before the request, and kept on the attempt: a lost answer is settled by
             // reading this UUID at the provider, never by sending the invoice again.
@@ -565,6 +572,22 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         invoice.InvoiceNumber ??= result.Value!.InvoiceNumber;
         invoice.UpdatedAt = now;
         invoice.Version++;
+        // B14A-06 (second review): an earlier attempt of another day may have been the one that created it (the owner's
+        // "no invoice at the provider" was wrong), so the document may carry that day's date while the panel holds the
+        // last stamp. No read answers the issue date (getEArchiveStatus / getOutgoingEInvoiceStatus: status, gibStatus,
+        // invoiceUuid only), so the date stays unverified: the invoice goes to the owner, nothing goes to the marketplace.
+        var earlierStarts = await db.InvoiceSubmissionAttempts.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.InvoiceId == invoice.Id && x.Id != attempt.Id)
+            .Where(InvoicingBillingService.MayHaveIssued)
+            .Select(x => x.StartedAt)
+            .ToListAsync(cancellationToken);
+        if (invoice.IssuedAt is { } stamp && earlierStarts.Any(started => !InvoiceIssueDatePolicy.SameDay(started, stamp)))
+        {
+            invoice.Status = InvoiceStatus.ManualReview;
+            invoice.LastErrorCode = InvoiceIssueDatePolicy.IssueDateUnverifiedCode;
+            await db.SaveChangesAsync(cancellationToken);
+            throw new JobProcessingException(JobExecutionResult.ManualReview(InvoiceIssueDatePolicy.IssueDateUnverifiedCode, InvoiceIssueDatePolicy.IssueDateUnverifiedMessage));
+        }
         await db.SaveChangesAsync(cancellationToken);
         return await Reconcile(tenantId, connectionId, payloadJson, correlationId, cancellationToken);
     }
@@ -674,10 +697,17 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                 invoice.Version++;
                 await db.SaveChangesAsync(cancellationToken);
                 throw new JobProcessingException(JobExecutionResult.Retry("INVOICE_CANCELLATION_REMOTE_PENDING", "E-Arşiv iptal isteği henüz nihai duruma ulaşmadı.", TimeSpan.FromMinutes(2)));
-            case "ACCEPTED" when invoice.Status == InvoiceStatus.Rejected:
-                // B14A-05: the panel holds this invoice as refused (and may have opened a new one in its place), but the
-                // provider now reads it as accepted: two valid invoices may exist. Never silent: it goes to the owner's
-                // review with a notice, also when the record already left the order's sale slot.
+            case "ACCEPTED" when invoice.Status == InvoiceStatus.Rejected && invoice.SequencePurpose == "SALE":
+                // B14A-05 (second review): the order's one invoice, refused earlier and never replaced, is now accepted:
+                // it continues as an accepted invoice (document, then marketplace delivery).
+                invoice.Status = InvoiceStatus.Accepted;
+                invoice.LastErrorCode = null;
+                await EnqueueAutomaticJob(tenantId, connectionId, invoice.Id, InvoicingJobTypes.InvoiceDocumentFetch, "after-acceptance", correlationId, cancellationToken);
+                break;
+            case not ("REJECTED" or "CANCELLED") when invoice.Status == InvoiceStatus.Rejected && invoice.SequencePurpose != "SALE":
+                // B14A-05: the provider now reads a refused invoice the owner replaced as anything but refused or cancelled
+                // (accepted, or back in processing): two valid invoices may exist. Never silent: it goes to the owner's
+                // review with a notice, though the record left the order's sale slot (the bell watches sale invoices only).
                 invoice.Status = InvoiceStatus.ManualReview;
                 invoice.LastErrorCode = InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode;
                 invoice.UpdatedAt = timeProvider.GetUtcNow();
@@ -686,7 +716,7 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
                 await InvoiceProblemNotices.RecordAsync(db, [new InvoiceProblemNotices.Change(tenantId, invoice.Id, invoice.OrderId, InvoiceProblemNoticePolicy.State.ReviewRequired,
                     invoice.Status, invoice.LastErrorCode, invoice.ExternalReference, [], EnteredProblem: true)]);
                 throw new JobProcessingException(JobExecutionResult.ManualReview(InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode,
-                    "E-Faturam daha önce reddettiği bu faturayı şimdi geçerli gösteriyor; sipariş için iki geçerli fatura olabilir. Fatura incelemenize alındı."));
+                    $"E-Faturam daha önce reddettiği ve yerine yenisi kesilen bu faturayı şimdi {remote.CanonicalStatus} ({remote.RawStatus}) gösteriyor; sipariş için iki geçerli fatura olabilir. Fatura incelemenize alındı."));
             case "ACCEPTED" when invoice.Status is not (InvoiceStatus.Submitted or InvoiceStatus.UnknownResult or InvoiceStatus.Accepted):
                 // The provider still says accepted, but the invoice is already past acceptance (on its way to or on the
                 // marketplace, or failed there): a reconcile never sends it back to Accepted. Only the number and ETTN
@@ -2450,10 +2480,42 @@ public sealed class InvoicingJobProcessor(AppDbContext db, IInvoiceProviderPort 
         await InvoiceAdjustmentTracking.FlagAdjustmentsAsync(db, tenantId, now, cancellationToken);
         await QueuePendingMarketplaceDeliveryRecovery(tenantId, now, cancellationToken);
         await QueueDeliveryRetries(tenantId, now, cancellationToken);
+        await QueueRejectedReplacementWatch(tenantId, now, cancellationToken);
         await CloseDeliveryJobsSettledElsewhere(tenantId, now, cancellationToken);
         // Catch-up for the cancel paths: stopped delivery jobs of an invoice cancelled for good close here too.
         await InvoiceDeliveryJobHygiene.CloseStoppedJobsOfCancelledInvoicesAsync(db, tenantId, null, now, "invoice-due-scan", cancellationToken);
         await db.SaveChangesAsync(cancellationToken); return true;
+    }
+
+    // B14A-05 (second review): a refused invoice (29 / 405) the owner replaced is read once a day (one INVOICE_RECONCILE
+    // per Istanbul day, a status read only, never a write) for InvoiceProviderRejectionPolicy.RejectedReplacementWatch
+    // after its replacement, then no more. A read that is neither refused nor cancelled raises the owner's alarm
+    // (Reconcile, RejectedNowAcceptedCode) and ends the watch, as a cancelled read does.
+    private async Task QueueRejectedReplacementWatch(Guid tenantId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var candidates = await db.Invoices.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.Status == InvoiceStatus.Rejected && x.SequencePurpose == "REPLACED" && x.ExternalReference != null
+                && (x.LastErrorCode == "REMOTE_STATUS_29" || x.LastErrorCode == "REMOTE_STATUS_405"))
+            .Select(x => new { x.Id, x.ProviderConnectionId })
+            .ToListAsync(cancellationToken);
+        if (candidates.Count == 0) return;
+        var targets = candidates.Select(x => x.Id.ToString("D")).ToList();
+        var replacedAt = (await db.AuditLogs.AsNoTracking()
+                .Where(log => log.TenantId == tenantId && log.Action == InvoiceProviderRejectionPolicy.ReplacedAuditAction && log.TargetId != null && targets.Contains(log.TargetId))
+                .Select(log => new { log.TargetId, log.CreatedAt })
+                .ToListAsync(cancellationToken))
+            .GroupBy(log => log.TargetId!)
+            .ToDictionary(group => group.Key, group => group.Min(log => log.CreatedAt));
+        var day = now.ToOffset(TurkeyClock.Offset).ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+        foreach (var candidate in candidates)
+        {
+            if (!replacedAt.TryGetValue(candidate.Id.ToString("D"), out var at) || now - at > InvoiceProviderRejectionPolicy.RejectedReplacementWatch) continue;
+            var dedup = $"{InvoicingJobTypes.InvoiceReconcile}:{candidate.Id}:rejected-watch:{day}";
+            if (await Jobs.JobEnqueuer.KeyTakenAsync(db, tenantId, InvoicingJobTypes.InvoiceReconcile, dedup, cancellationToken)) continue;
+            Jobs.JobEnqueuer.Add(db, new IntegrationJobRequest(tenantId, candidate.ProviderConnectionId, InvoicingJobTypes.InvoiceReconcile,
+                JsonSerializer.Serialize(new { invoiceId = candidate.Id }), dedup, $"rejected-watch:{candidate.Id:N}:{day}", now)
+            { Priority = JobPriorityPolicy.For(InvoicingJobTypes.InvoiceReconcile, userInitiated: false) });
+        }
     }
 
     public const string DeliverySettledElsewhereCode = "INVOICE_DELIVERY_CONFIRMED_BY_ANOTHER_JOB";

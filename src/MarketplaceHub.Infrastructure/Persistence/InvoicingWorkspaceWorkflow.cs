@@ -787,7 +787,7 @@ public sealed partial class InvoicingBillingService
         invoice.UpdatedAt = now;
         invoice.Version++;
         db.AuditLogs.Add(providerRejected
-            ? new AuditLog { TenantId = tenantId, Action = "INVOICE_REPLACED_AFTER_PROVIDER_REJECTION", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"provider-rejected:{invoice.LastErrorCode}:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now }
+            ? new AuditLog { TenantId = tenantId, Action = InvoiceProviderRejectionPolicy.ReplacedAuditAction, TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"provider-rejected:{invoice.LastErrorCode}:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now }
             : new AuditLog { TenantId = tenantId, Action = "INVOICE_REPLACED_AFTER_PROVIDER_CANCELLATION", TargetType = "Invoice", TargetId = invoice.Id.ToString("D"), Reason = $"operator-cancelled-in-provider-portal:{invoice.InvoiceNumber}", CorrelationId = correlationId, CreatedAt = now });
         await InvoiceAdjustmentTracking.MarkLinkRevocationRequiredAsync(db, invoice, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -824,9 +824,20 @@ public sealed partial class InvoicingBillingService
             return (ServiceResult<bool>.Fail("INVOICE_PROVIDER_STATUS_UNAVAILABLE", $"Faturanın sağlayıcıdaki durumu okunamadı ({remote.Error!.Code}); iptal doğrulanamadığı için kayıt değiştirilmedi.", 409), false);
         if (string.Equals(remote.Value!.CanonicalStatus, "CANCELLED", StringComparison.Ordinal)) return (null, false);
         if (invoice.Status == InvoiceStatus.Rejected)
-            return InvoiceProviderRejectionPolicy.AllowsReissue(remote.Value.CanonicalStatus, remote.Value.RawStatus, remote.Value.GibStatus)
-                ? (null, true)
-                : (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.NotReissuableCode, InvoiceProviderRejectionPolicy.NotReissuableMessage(remote.Value.RawStatus, remote.Value.GibStatus), 409), false);
+        {
+            if (InvoiceProviderRejectionPolicy.AllowsReissue(remote.Value.CanonicalStatus, remote.Value.RawStatus, remote.Value.GibStatus, invoice.InvoiceType))
+                return (null, true);
+            // B14A-05 (second review): the order's one refused invoice reads as accepted now (this record is still the
+            // order's sale invoice, so it is the only one): no new invoice, and a status read is queued that takes it on
+            // the accepted path (Reconcile), never silently left refused.
+            if (string.Equals(remote.Value.CanonicalStatus, "ACCEPTED", StringComparison.Ordinal))
+            {
+                await AddJob(invoice, InvoicingJobTypes.InvoiceReconcile, $"rejected-read-accepted:{now:yyyyMMddHHmmss}", correlationId, cancellationToken);
+                return (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode, InvoiceProviderRejectionPolicy.NowAcceptedRefusal, 409), false);
+            }
+            return (ServiceResult<bool>.Fail(InvoiceProviderRejectionPolicy.NotReissuableCode,
+                InvoiceProviderRejectionPolicy.NotReissuableMessage(remote.Value.RawStatus, remote.Value.GibStatus, invoice.InvoiceType), 409), false);
+        }
         return (ServiceResult<bool>.Fail("INVOICE_NOT_CANCELLED_AT_PROVIDER", "E-Faturam bu faturayı iptal edilmiş göstermiyor. Portalda iptal tamamlanmadan yeni fatura kesilemez.", 409), false);
     }
 
@@ -867,9 +878,10 @@ public sealed partial class InvoicingBillingService
             attempt.ErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
             attempt.CompletedAt = now;
         }
-        // B14A-06: the send was stopped because an earlier attempt of another day may have issued the invoice with its date.
-        // The owner now states the portal shows none: the old date goes, and the next send is dated when it is sent.
-        if (invoice.LastErrorCode == InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode) invoice.IssuedAt = null;
+        // B14A-06: the owner states the portal shows no invoice under the UUID. A stamp of an earlier day goes (whether or
+        // not the send already stopped for it), and the next send is dated when it is sent. Should an earlier attempt have
+        // issued it after all, the read that then finds it holds the invoice for the owner (IssueDateUnverifiedCode).
+        if (invoice.IssuedAt is { } stamp && InvoiceIssueDatePolicy.IsEarlierDay(stamp, now)) invoice.IssuedAt = null;
         invoice.Status = InvoiceStatus.ManualReview;
         invoice.LastErrorCode = OperatorConfirmedNoRemoteInvoiceCode;
         invoice.UpdatedAt = now;

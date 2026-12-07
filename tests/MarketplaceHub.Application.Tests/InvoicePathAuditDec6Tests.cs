@@ -109,10 +109,35 @@ public sealed class InvoicePathAuditDec6Tests
     [InlineData("PENDING", "10", false)]
     public void OnlyAFaultyDocumentOpensANewInvoiceInPlaceOfARefusedOne(string canonical, string? raw, bool allowed)
     {
-        Assert.Equal(allowed, InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw));
-        // (After review) never for an e-Archive the read shows reported to the tax authority.
-        Assert.False(InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw, "REPORTED"));
-        Assert.Equal(allowed, InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw, "READY_TO_BE_REPORTED"));
+        // An e-Invoice is decided on its status (its read carries no gibStatus).
+        Assert.Equal(allowed, InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw, null, "TEMELFATURA"));
+        // (Second review) an e-Archive never: every documented gibStatus (REPORTED, READY_TO_BE_REPORTED,
+        // efaturam-api-son.md:365) puts the document with the tax authority, and a missing or other value is unknown.
+        foreach (var gibStatus in new[] { "REPORTED", "READY_TO_BE_REPORTED", null, "", "SOMETHING_ELSE" })
+            Assert.False(InvoiceProviderRejectionPolicy.AllowsReissue(canonical, raw, gibStatus, "EARSIVFATURA"));
+        if (raw?.Trim() is "29" or "405")
+        {
+            Assert.Contains("raporlanmış", InvoiceProviderRejectionPolicy.NotReissuableMessage(raw, "REPORTED", "EARSIVFATURA"), StringComparison.Ordinal);
+            Assert.Contains("raporlanmak üzere", InvoiceProviderRejectionPolicy.NotReissuableMessage(raw, "READY_TO_BE_REPORTED", "EARSIVFATURA"), StringComparison.Ordinal);
+            Assert.Contains("bildirmedi", InvoiceProviderRejectionPolicy.NotReissuableMessage(raw, null, "EARSIVFATURA"), StringComparison.Ordinal);
+        }
+    }
+
+    // B14A-06 (second review): an insufficient-credit refusal of an earlier day gets its own sentence, not "sonuç kesinleşmedi".
+    [Fact]
+    public void TheDateReviewSaysWhatTheEarlierAttemptWas()
+    {
+        var at = DateTimeOffset.Parse("2026-12-01T09:00:00Z");
+        Assert.Equal((InvoiceIssueDatePolicy.EarlierCreditRefusalDateReviewCode, InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode),
+            (InvoiceIssueDatePolicy.ReviewCode(creditRefusalOnly: true), InvoiceIssueDatePolicy.ReviewCode(creditRefusalOnly: false)));
+        var credit = InvoiceIssueDatePolicy.ReviewMessage(at, creditRefusalOnly: true);
+        Assert.Contains("kontör yetersiz diyerek reddetti", credit, StringComparison.Ordinal);
+        Assert.DoesNotContain("kesinleşmedi", credit, StringComparison.Ordinal);
+        Assert.Contains("kesinleşmedi", InvoiceIssueDatePolicy.ReviewMessage(at), StringComparison.Ordinal);
+        Assert.Contains("01.12.2026", credit, StringComparison.Ordinal);
+        // A stamp of an earlier Istanbul day (the day turns at 21:00 UTC), never of today.
+        Assert.True(InvoiceIssueDatePolicy.IsEarlierDay(DateTimeOffset.Parse("2026-12-03T20:59:00Z"), DateTimeOffset.Parse("2026-12-03T21:00:00Z")));
+        Assert.False(InvoiceIssueDatePolicy.IsEarlierDay(DateTimeOffset.Parse("2026-12-03T06:00:00Z"), DateTimeOffset.Parse("2026-12-03T20:59:00Z")));
     }
 
     // B14A-06 (after review): an earlier attempt's stamp is kept only on the same Istanbul day; an older one stops the send

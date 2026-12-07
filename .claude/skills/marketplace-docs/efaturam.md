@@ -53,14 +53,18 @@ unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `
 ## Invoice status codes and what the panel does with them (`efaturam-api-son.md:3516-3530`)
 - 29 Döküman Hatası and 405 Hatalı: REJECTED. Since 6 Dec 2026 (B14A-05) the owner can close such a Rejected invoice and
   invoice the order anew ("Sağlayıcı Reddetti, Yeni Fatura Kes", the replace-cancelled-invoice endpoint), only after a
-  fresh status read still answers 29 or 405 and not gibStatus REPORTED (`InvoiceProviderRejectionPolicy`). 105 (the buyer
-  rejected an issued commercial invoice) does not open it. Whether 29 / 405 are final is not documented (open with the
-  provider); a later read of a Rejected record answering ACCEPTED puts it in the owner's review with a notice
-  (`REMOTE_REJECTED_NOW_ACCEPTED`).
+  fresh status read still answers 29 or 405 (`InvoiceProviderRejectionPolicy`); e-Invoices only in practice: for an
+  e-Archive every documented gibStatus (REPORTED, READY_TO_BE_REPORTED, `:365`) and a missing one refuses it. 105 (the
+  buyer rejected an issued commercial invoice) does not open it. Whether 29 / 405 are final is not documented (open with
+  the provider): a replaced record is read once a day for 30 days by the invoice scan (`QueueRejectedReplacementWatch`,
+  status reads only); a read that is neither refused nor cancelled puts it in the owner's review with a notice
+  (`REMOTE_REJECTED_NOW_ACCEPTED`). A never-replaced refused invoice read as accepted simply continues as accepted.
 - The status reads (`getEArchiveStatus` / `getOutgoingEInvoiceStatus`) answer only `status`, `gibStatus(Code)` and
   `invoiceUuid` (`:1094-1110`, `:1972-1988`): no issue date. A resend under a UUID an earlier attempt may have used keeps
   that attempt's date on the same Istanbul day; an older date stops the send for the owner, whose "Sağlayıcıda Fatura Yok"
-  then clears it (B14A-06, `InvoiceIssueDatePolicy`).
+  clears any stamp of an earlier day (B14A-06, `InvoiceIssueDatePolicy`). No read returns an outgoing invoice's issue
+  date (the create answers carry `issuedAt`, `:380`, but a lost or 409 answer has none; `getSentReply`'s issuedAt is a
+  reply's): an invoice found by a read after such a resend is held for the owner (`INVOICE_ISSUE_DATE_UNVERIFIED`).
 - `deliveryInfo` is required on internet-sale e-Archives since 1 Jul 2024 (`:89`) and its `sentAt` ("Taşıma tarihi") is
   required within it (`:656-660`). The panel sends the package's first SHIPPED time, else the package's latest status
   time; invoicing before shipment stays allowed and the preview says which time is used (B14A-09, `FiscalSentAtNote`).

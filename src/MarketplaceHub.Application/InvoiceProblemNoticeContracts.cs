@@ -264,6 +264,8 @@ public static class InvoiceProblemNoticePolicy
         ["EFATURAM_APPLICATION_NOT_ACTIVE"] = "E-Faturam fatura uygulaması bu hesap için aktif değil.",
         [InvoiceSubmissionOutcomePolicy.InsufficientCreditCode] = "E-Faturam isteği kontör bakiyesi yetersiz diyerek reddetti.",
         [InvoiceIssueDatePolicy.EarlierAttemptDateReviewCode] = "Önceki gönderimin sonucu kesinleşmedi; fatura o günün tarihiyle E-Faturam’da kesilmiş olabilir. Fatura bugünün tarihiyle yeniden gönderilmedi; E-Faturam portalında kontrol edin.",
+        [InvoiceIssueDatePolicy.EarlierCreditRefusalDateReviewCode] = "Önceki gönderimi E-Faturam kontör yetersiz diyerek reddetti; belgeler faturanın hiç oluşmadığını söylemiyor. Fatura bugünün tarihiyle yeniden gönderilmedi; E-Faturam portalında kontrol edin.",
+        [InvoiceIssueDatePolicy.IssueDateUnverifiedCode] = "Fatura E-Faturam’da bulundu ama başka bir günde yapılmış önceki bir gönderimle kesilmiş olabilir; fatura tarihi doğrulanamadığı için pazaryerine gönderilmedi.",
         [InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode] = "E-Faturam daha önce reddettiği bu faturayı şimdi geçerli gösteriyor; sipariş için iki geçerli fatura olabilir. E-Faturam portalında kontrol edin.",
         ["INVOICE_DELIVERY_PACKAGE_SNAPSHOT_INVALID"] = "E-Arşiv için kayıtlı kargo firması veya gönderim tarihi okunamadı; fatura gönderilmedi.",
         ["EFATURAM_AUTHENTICATION_FAILED"] = "E-Faturam kimlik doğrulamasını kabul etmedi.",
