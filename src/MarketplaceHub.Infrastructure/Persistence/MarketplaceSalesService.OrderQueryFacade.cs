@@ -36,7 +36,8 @@ public sealed partial class MarketplaceSalesService
     internal static string[] ManualShopifyStatusesForOrderTab(string status) => OrderQueryService.ManualShopifyStatusesForOrderTab(status);
     internal static bool SearchesCustomerSnapshot(string term) => OrderQueryService.SearchesCustomerSnapshot(term);
     internal static (string AsTyped, string Folded) SearchPatterns(string term) => OrderQueryService.SearchPatterns(term);
-    internal static string CustomerSnapshotSearchPattern(string term) => OrderQueryService.CustomerSnapshotSearchPattern(term);
+    internal static string? CustomerSnapshotSearchPattern(string term) => OrderQueryService.CustomerSnapshotSearchPattern(term);
+    internal static string? CustomerSnapshotSearchNeedle(string term) => OrderQueryService.CustomerSnapshotSearchNeedle(term);
     internal static readonly string[] OrderSummaryTabs = OrderQueryService.OrderSummaryTabs;
     internal static readonly TimeSpan OrderSummaryCacheLifetime = OrderQueryService.OrderSummaryCacheLifetime;
     internal static IReadOnlyDictionary<string, int> MicroExportCountryCounts(IEnumerable<(string InvoiceAddressJson, string? StoreFrontCode)> orders) => OrderQueryService.MicroExportCountryCounts(orders);

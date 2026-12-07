@@ -78,10 +78,8 @@ public sealed class MarketplaceQuestionService(AppDbContext db, IQuestionPort po
             // Like the order search: case-insensitive, the Turkish way for the texts ("kargo" finds "Kargo", "ışık"
             // finds "Işıklı"), and a "%" or "_" in the term is the character itself (SIPARIS-STOK-7).
             var (asTyped, folded) = MarketplaceSalesService.SearchPatterns(query.Search.Trim());
-            var textMatches = db.MarketplaceQuestions.Where(TurkishSearchText.FoldedILike<MarketplaceQuestion>(question => question.QuestionText, folded, LikeEscape));
-            var productNameMatches = db.MarketplaceQuestions.Where(TurkishSearchText.FoldedILike<MarketplaceQuestion>(question => question.ProductName, folded, LikeEscape));
-            rows = rows.Where(row => textMatches.Any(match => match.TenantId == row.Question.TenantId && match.Id == row.Question.Id)
-                || productNameMatches.Any(match => match.TenantId == row.Question.TenantId && match.Id == row.Question.Id)
+            rows = rows.Where(row => EF.Functions.ILike(TurkishSearchText.Folded(row.Question.QuestionText)!, folded, LikeEscape)
+                || (row.Question.ProductName != null && EF.Functions.ILike(TurkishSearchText.Folded(row.Question.ProductName)!, folded, LikeEscape))
                 || (row.Question.ProductSku != null && EF.Functions.ILike(row.Question.ProductSku, asTyped, LikeEscape))
                 || (row.Question.ExternalOrderNumber != null && EF.Functions.ILike(row.Question.ExternalOrderNumber, asTyped, LikeEscape))
                 || EF.Functions.ILike(row.Question.ExternalQuestionId, asTyped, LikeEscape));

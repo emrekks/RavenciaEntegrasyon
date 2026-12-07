@@ -24,7 +24,6 @@ public sealed partial class InvoicingBillingService(
     IInvoiceMarketplacePort? marketplace = null) : IInvoicingBillingService
 {
     private const int WorkspaceCandidateScanBatchSize = 100_000;
-    private static readonly CultureInfo WorkspaceSearchCulture = CultureInfo.GetCultureInfo("tr-TR");
     private readonly IDataProtector _taxProtector = dataProtection.CreateProtector("MarketplaceHub.InvoiceTaxIdentity.v1");
     private readonly IDataProtector _partyProtector = dataProtection.CreateProtector("MarketplaceHub.InvoicePartySnapshot.v1");
 
@@ -341,7 +340,8 @@ public sealed partial class InvoicingBillingService(
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var search = request.Search?.Trim();
         if (search?.Length > 200) search = search[..200];
-        var searchKey = string.IsNullOrWhiteSpace(search) ? null : search.ToLower(WorkspaceSearchCulture);
+        // The panel's search key (TurkishSearchText.Key): Turkish case and the four i letters folded alike.
+        var searchKey = string.IsNullOrWhiteSpace(search) ? null : TurkishSearchText.Key(search);
 
         var workspaceConnections = await ReadWorkspaceConnectionsAsync(tenantId, cancellationToken);
         if (workspaceConnections.Count == 0) return EmptyWorkspacePage(requestedPage, pageSize);
@@ -855,7 +855,7 @@ public sealed partial class InvoicingBillingService(
         var dateMatch = (!from.HasValue || candidate.Order.OrderedAt >= from.Value)
             && (!to.HasValue || candidate.Order.OrderedAt <= to.Value);
         var searchMatch = searchKey is null || new[] { candidate.Order.OrderNumber, candidate.CustomerName, candidate.InvoiceNumber, candidate.Package.CargoTrackingNumber }
-            .Any(value => value?.ToLower(WorkspaceSearchCulture).Contains(searchKey, StringComparison.Ordinal) == true);
+            .Any(value => value is not null && TurkishSearchText.Key(value).Contains(searchKey, StringComparison.Ordinal));
         return platformMatch && shipmentMatch && cargoMatch && invoiceMatch && actionMatch && dateMatch && searchMatch;
     }
 
