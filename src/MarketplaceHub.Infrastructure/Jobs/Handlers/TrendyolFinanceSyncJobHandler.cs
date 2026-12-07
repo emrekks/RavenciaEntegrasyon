@@ -204,7 +204,12 @@ public sealed class TrendyolFinanceSyncJobHandler(AppDbContext db, ITrendyolFina
                     var result = await finance.GetPayoutRecordsAsync(context, query.Source, query.Type, query.SubType, payout.ExternalId, page, cancellationToken);
                     if (!result.IsSuccess)
                     {
-                        if (page == 0 && result.Error!.Class == AdapterErrorClass.Validation && result.Error.HttpStatus == 400) { pagesEnded = true; break; }
+                        // B14A-12 (7 Dec 2026): as in the window read, a first-page 400 says "no records of this type" only for
+                        // a type the connection has no record of; for a type read before it is this payout's failure, held
+                        // back below. Before, the payout was written as read without that type's records, which then never
+                        // got the payout's id and turned overdue.
+                        if (page == 0 && result.Error!.Class == AdapterErrorClass.Validation && result.Error.HttpStatus == 400
+                            && !await HasRecordsOfTypeAsync(request, query.Type, cancellationToken)) { pagesEnded = true; break; }
                         if (OfThePayout(result.Error!))
                         {
                             await HoldBackPayoutAsync(request, payout.ExternalId, result.Error!, now, cancellationToken);

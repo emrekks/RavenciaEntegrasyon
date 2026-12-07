@@ -85,7 +85,8 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
             {
                 received++;
                 storedCodes.Add(movement.TransactionCode);
-                var row = stored.FirstOrDefault(x => x.ExternalId == movement.TransactionCode);
+                var key = Key(movement);
+                var row = stored.FirstOrDefault(x => x.ExternalId == key);
                 if (row is null)
                 {
                     row = new MarketplaceFinanceTransaction
@@ -95,7 +96,7 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
                         ConnectionId = request.ConnectionId,
                         PlatformCode = "PAZARAMA",
                         Source = Source,
-                        ExternalId = Short(movement.TransactionCode, 128)!,
+                        ExternalId = key,
                         RequestedType = RequestedType,
                         Category = MarketplaceFinanceCategories.Sale,
                         RawJson = "{}",
@@ -104,12 +105,12 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
                     db.MarketplaceFinanceTransactions.Add(row);
                     stored.Add(row);
                     inserted++;
-                    request.Reads?.Add("FINANCE", new JobReadRecord(movement.TransactionCode, order.OrderNumber, movement.Status, JobReadOutcomes.New));
+                    request.Reads?.Add("FINANCE", new JobReadRecord(key, order.OrderNumber, movement.Status, JobReadOutcomes.New));
                 }
                 else
                 {
                     updated++;
-                    request.Reads?.Add("FINANCE", new JobReadRecord(movement.TransactionCode, order.OrderNumber, movement.Status,
+                    request.Reads?.Add("FINANCE", new JobReadRecord(key, order.OrderNumber, movement.Status,
                         row.RawJson == JsonSerializer.Serialize(movement) ? JobReadOutcomes.Unchanged : JobReadOutcomes.Updated));
                 }
                 Fill(row, movement, order.OrderNumber, now);
@@ -167,6 +168,14 @@ public sealed class PazaramaFinanceSyncJobHandler(AppDbContext db, IOrderFinance
     // network, server or credential failure does, as the next order would meet it too.
     internal static bool OrderOnly(AdapterError error) =>
         error.Class is AdapterErrorClass.NotFound or AdapterErrorClass.Validation or AdapterErrorClass.ContractViolation or AdapterErrorClass.BusinessConflict;
+
+    // The id a movement is stored under. Pazarama sends a sale and its refund under one trxCode (live 23 Nov-7 Dec 2026:
+    // orders 674544454 and 739518832 listed "Satış" +725 and "İade" −725 with the same code; the refund, read last, was
+    // written over the sale and the sale's allowance was lost). A refund (a negative amount, filed RETURN by Fill) is
+    // kept under "{code}:RETURN", as n11's return lines are (N11SettlementSyncJobHandler.ExternalId); a sale keeps the
+    // bare code, so a row a refund overwrote turns back into its sale on the next read and the refund is added beside it.
+    internal static string Key(RemoteFinanceTransaction movement) =>
+        movement.Amount < 0 ? $"{Short(movement.TransactionCode, 120)}:RETURN" : Short(movement.TransactionCode, 128)!;
 
     // A sale credits the seller and a refund debits it; the commission is kept as the cost to the seller (Pazarama
     // sends it negative on a sale, positive when a refund gives it back), as the payout takes it off; null when the

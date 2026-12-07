@@ -178,6 +178,9 @@ public sealed class TrendyolFinanceSyncPostgreSqlTests(PostgreSqlTenantIsolation
     [InlineData("NOT_FOUND")]
     [InlineData("CONTRACT")]
     [InlineData("PAGE_CAP")]
+    // B14A-12 (7 Dec 2026): a first-page 400 for a type the connection has records of (here every type of the payout,
+    // its sales among them) is the payout's failure; before, the payout was written as read without those records.
+    [InlineData("BAD_REQUEST")]
     public async Task A_payout_that_keeps_failing_is_held_back_and_the_older_one_is_read(string failure)
     {
         var (tenantId, connectionId) = await SeedAsync("fin-payout-held");
@@ -240,6 +243,37 @@ public sealed class TrendyolFinanceSyncPostgreSqlTests(PostgreSqlTenantIsolation
         }
     }
 
+    // B14A-12: a first-page 400 for a type the connection has no record of still says "no records of that type": the
+    // payout is read with its other records, as before.
+    [PostgreSqlFact]
+    public async Task A_payout_read_skips_a_type_refused_that_the_connection_has_no_record_of()
+    {
+        var (tenantId, connectionId) = await SeedAsync("fin-payout-400");
+        try
+        {
+            var port = new FakeFinancePort { BadRequestType = "Return" };
+            JobOutcome outcome;
+            var slices = 0;
+            do
+            {
+                outcome = await RunAsync(tenantId, connectionId, port, Now);
+                slices++;
+            }
+            while (outcome.Result.Continues && slices < 10);
+            Assert.True(outcome.Result.Succeeded, outcome.Result.ErrorSummary);
+
+            await using var db = fixture.CreateContext();
+            var payout = await db.MarketplacePayoutOrders.AsNoTracking().SingleAsync(x => x.TenantId == tenantId);
+            Assert.Equal(Now, payout.LinesReadAt);
+            Assert.Equal("PO-1", (await db.MarketplaceFinanceTransactions.AsNoTracking().SingleAsync(x => x.TenantId == tenantId && x.ExternalId == $"sale-{Now.AddDays(-2):yyyyMMdd}")).PaymentOrderId);
+            Assert.False(await db.OperationalIssues.AnyAsync(x => x.TenantId == tenantId && x.DedupeKey == TrendyolFinanceSyncJobHandler.PayoutLinesKey(connectionId, "PO-1")));
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     private async Task<JobOutcome> RunAsync(
 Guid tenantId, Guid connectionId, FakeFinancePort port, DateTimeOffset now)
     {
@@ -291,6 +325,11 @@ Guid tenantId, Guid connectionId, FakeFinancePort port, DateTimeOffset now)
         // that never end), and how often it was asked (first pages only).
         public string? FailRecordsOf { get; init; }
         public string FailRecordsWith { get; init; } = "NOT_FOUND";
+        // A type every payout read answers with a first-page 400 (B14A-12).
+        public string? BadRequestType { get; init; }
+
+        private static AdapterResult<RemoteStatementPage> BadRequest() =>
+            AdapterResult<RemoteStatementPage>.Failure(new(AdapterErrorClass.Validation, "BAD_REQUEST", "İstek geçersiz.", 400, null, null));
         public int FailedRecordReads { get; private set; }
 
         public Task<AdapterResult<RemoteStatementPage>> GetSettlementsAsync(AdapterContext context, string transactionType, DateTimeOffset start, DateTimeOffset end, int page, CancellationToken cancellationToken)
@@ -342,11 +381,13 @@ Guid tenantId, Guid connectionId, FakeFinancePort port, DateTimeOffset now)
                 return Task.FromResult(FailRecordsWith switch
                 {
                     "CONTRACT" => AdapterResult<RemoteStatementPage>.Failure(new(AdapterErrorClass.ContractViolation, "CONTRACT_VIOLATION", "Yanıt beklenen biçimde değil.", 200, null, null)),
+                    "BAD_REQUEST" => BadRequest(),
                     "PAGE_CAP" => AdapterResult<RemoteStatementPage>.Success(new([new($"cap-{page}", source, transactionType, null, "Satış", PaidDay, null, null, null, null,
                         1m, 0m, null, null, null, paymentOrderId, null, $$"""{"id":"cap-{{page}}"}""")], page, int.MaxValue, int.MaxValue)),
                     _ => AdapterResult<RemoteStatementPage>.Failure(new(AdapterErrorClass.NotFound, "NOT_FOUND", "Kayıt bulunamadı.", 404, null, null))
                 });
             }
+            if (transactionType == BadRequestType) return Task.FromResult(BadRequest());
             PayoutReadAskedSubType |= transactionSubType is not null;
             payoutsRead = true;
             RemoteStatementRecord[] items = (source, transactionType) switch

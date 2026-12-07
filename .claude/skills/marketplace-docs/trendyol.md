@@ -346,6 +346,8 @@ purpose (`TurkeyTime.cs`).
 - Finance: a 400 on the first page of a type is a refusal of the type only if the connection has no record of that
   type yet; for a type read before it fails the window, which is read again (before 6 Nov 2026 the window was
   written as read without it). Live, 6 Nov 2026: all twelve types read so far have records, RejectedTypes empty.
+  The payout read (by `paymentOrderId`) follows the same rule since 7 Dec 2026: a first-page 400 for a type read before
+  holds the payout back for a day behind its issue instead of writing it read without that type (B14A-12).
 - Order and claim pages always carry `content` (an empty list when nothing matches); a 200 without it is a contract
   error, never "no orders" (`TrendyolJsonMapper.RequiredContent`, report item 15, 5 Nov 2026).
 - Exception, claims: since 5 Nov 2026 22:43 (live, main store) an empty `claimItemStatus` bucket of getClaims can answer
@@ -377,6 +379,13 @@ purpose (`TurkeyTime.cs`).
   the first Türkiye payout after its billing left out (55 of them Aug-Nov 2026: Avrupa parcels' cargo and platform fee
   invoices with no parcel list, some "Yurtdışı Operasyon Iade Bedeli") was paid by the next Avrupa payout. Source:
   `sales.marketplace_payout_orders` and their records, 11 Nov 2026 (`PayoutBuilder.EuropePayoutDayOnOrAfter`).
+  The payout is made early on its day (23 Nov 2026 at 06:05 Istanbul, 79153977) and left out 18 settlements due later
+  that day (14:16-23:58, net 5,514.70) while taking 8 others of the same day: once that payout is read, a record due on
+  the payout day it did not take is expected on the next Avrupa payout (`PayoutBuilder.EuropePayoutDay`, B14A-10).
+- An Avrupa or Azerbaycan cargo invoice billed on the Türkiye account comes with one platform service fee invoice of
+  its own the same evening: parcels × 13.19 (live 29 Nov, 2 Dec, 6 Dec 2026: 2/7/4/5/3/11 parcels and 26.38, 92.33,
+  52.76, 65.95, 39.57, 145.09). The fee names no parcel; the Hakediş places it in the region of the cargo invoice whose
+  parcel count makes its amount, never when two regions match (`PayoutBuilder.WithServiceFeeRegions`, B14A-11).
 - "Yurtdışı Operasyon Iade Bedeli" (micro-export return operations) is billed every Tuesday (03:05 Istanbul), with
   no order or region on it; most weeks the Thursday Türkiye payout takes it, some weeks the Avrupa payout. The
   11 Nov 2026 Ödeme Özeti left the three billed 10 Nov (192.20, 276.46, 685.78 = 1,154.44) out of its 12/11

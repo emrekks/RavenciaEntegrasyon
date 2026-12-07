@@ -14,6 +14,8 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
 {
     internal const string Source = "HEPSIBURADA_TRANSACTIONS";
     internal const string FailureCode = "HEPSIBURADA_FINANCE_SYNC_FAILED";
+    internal const string DroppedCode = "HEPSIBURADA_FINANCE_RECORD_DROPPED";
+    private const string WillBePaid = "WillBePaid";
     // A guard against a paging answer that never ends: 300 pages of 100.
     internal const int MaximumPages = 300;
     // ISLEYICI-7 (16 Nov 2026): a window that reaches MaximumPages with pages left fails the run with its own code; before,
@@ -45,7 +47,8 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
         var requests = 0;
         var records = new Dictionary<string, RemoteFinanceRecord>(StringComparer.Ordinal);
         var skipped = new List<RemoteSkippedFinanceRecord>();
-        foreach (var (status, byDueDate, start, end) in new[] { ("WillBePaid", true, back, now.AddDays(Setting("AheadDays", 90, 1, 365))), ("Paid", false, back, now.AddDays(1)) })
+        var willBePaidEnd = now.AddDays(Setting("AheadDays", 90, 1, 365));
+        foreach (var (status, byDueDate, start, end) in new[] { (WillBePaid, true, back, willBePaidEnd), ("Paid", false, back, now.AddDays(1)) })
         {
             // A month at most per query, as the guide's example asks: consecutive windows of WindowDays calendar days.
             for (var from = start; from < end; from = from.AddDays(WindowDays))
@@ -110,6 +113,7 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
         // A record skipped in one window and stored in another (read again complete) is not reported.
         var incomplete = skipped.Where(x => !records.ContainsKey(x.Key)).ToList();
         await FinanceRecordIssues.RecordAsync(db, request.TenantId, request.ConnectionId, "Hepsiburada", incomplete, records.Keys, now, cancellationToken);
+        await RecordDroppedAsync(request, records.Keys.Concat(skipped.Select(x => x.Key)).ToHashSet(StringComparer.Ordinal), back, willBePaidEnd, now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await ResolveIssueAsync(request.TenantId, FailureKey(request.ConnectionId), now, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
@@ -159,6 +163,34 @@ public sealed class HepsiburadaFinanceSyncJobHandler(AppDbContext db, IHepsibura
     };
 
     internal static string FailureKey(Guid connectionId) => $"hepsiburada-finance:{connectionId:N}";
+
+    internal static string DroppedKey(Guid connectionId) => $"hepsiburada-finance-dropped:{connectionId:N}";
+
+    // B14A-14 (7 Dec 2026): a stored record still waiting (WillBePaid) whose due day lies inside the window this complete
+    // run read, yet which came back neither as WillBePaid nor as Paid: Hepsiburada no longer lists it. What became of it is
+    // not known (unknown stays unknown), so the record is neither deleted nor changed and stays in the balance; an issue
+    // names it for the owner to check in Hepsiburada's panel, and is resolved once no such record is left. A day at each
+    // end of the window is left out (the window's edges are Hepsiburada's calendar days).
+    private async Task RecordDroppedAsync(JobRequest request, IReadOnlySet<string> listed, DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var start = from.AddDays(1).ToUniversalTime();
+        var end = to.AddDays(-1).ToUniversalTime();
+        var waiting = await db.MarketplaceFinanceTransactions.AsNoTracking()
+            .Where(x => x.TenantId == request.TenantId && x.ConnectionId == request.ConnectionId && x.Source == Source && x.TransactionSubType == WillBePaid
+                && x.PaymentDate != null && x.PaymentDate >= start && x.PaymentDate <= end)
+            .Select(x => new { x.ExternalId, x.OrderNumber })
+            .ToListAsync(cancellationToken);
+        var dropped = waiting.Where(x => !listed.Contains(x.ExternalId)).OrderBy(x => x.ExternalId, StringComparer.Ordinal).ToList();
+        if (dropped.Count == 0)
+        {
+            await new IssueRecorder(db).ResolveAsync(request.TenantId, DroppedKey(request.ConnectionId), now, cancellationToken, IssueResolveStamps.ResolvedAt | IssueResolveStamps.LastSeenAt);
+            return;
+        }
+        var named = string.Join(", ", dropped.Take(10).Select(x => x.OrderNumber is null ? x.ExternalId : $"{x.ExternalId} (sipariş {x.OrderNumber})"));
+        await new IssueRecorder(db).RecordAsync(request.TenantId, DroppedKey(request.ConnectionId), DroppedCode,
+            Short($"Hepsiburada ödenecek (WillBePaid) {dropped.Count} muhasebe kaydını artık listelemiyor: {named}{(dropped.Count > 10 ? " ve diğerleri" : "")}. Kayıtlar silinmedi ve hakediş bakiyesinde duruyor; Hepsiburada panelinden kontrol edin.", 1000)!,
+            now, cancellationToken);
+    }
 
     // The last completed finance read of the connection (the FINANCE cursor the job processor keeps; this run's own
     // completion is recorded after it returns). Shared with the Pazarama and n11 finance reads.
