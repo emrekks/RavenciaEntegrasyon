@@ -14,6 +14,9 @@ Reply to the user in Turkish: answers, summaries, closing reports and tool descr
 - Web (in `src/MarketplaceHub.Web`): `npm run typecheck` (it is `tsc -b`; `tsc -p .` misses project references),
   `npx vitest run <dir>`, `npm run lint`, `npm run build`, `npm run check:bundle`.
 - Run the tests again after merging `origin/main`: another session's commits can break a test that passed before.
+- PostgreSQL tests are skipped without `MARKETPLACEHUB_TEST_CONNECTION`; run those of the classes you touched with
+  `bash .claude/scripts/test-pg.sh <ClassName> [...]` (or `--filter "<expr>"`): a throwaway cluster from the installed
+  PostgreSQL binaries on a free 127.0.0.1 port, deleted afterwards; no Docker, never the system service.
 - In a worktree run `bash .claude/scripts/link-web-deps.sh` instead of `npm ci`: it links `node_modules` (a junction)
   to a shared install of the same lockfile. Delete such a worktree with `git worktree remove` or `rm -rf`, never
   PowerShell `Remove-Item -Recurse` (it follows the junction).
