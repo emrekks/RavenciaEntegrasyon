@@ -1280,7 +1280,7 @@ public sealed class InvoiceProblemNoticePostgreSqlTests(PostgreSqlTenantIsolatio
                 db.SaveChanges();
             }
             await using (var read = fixture.CreateContext())
-                Assert.Equal(1, await read.IntegrationOutboxEvents.CountAsync(x => x.TenantId == seed.TenantId && x.AggregateId == seed.InvoiceId));
+                Assert.Equal(1, await read.IntegrationOutboxEvents.CountAsync(x => x.TenantId == seed.TenantId && x.AggregateId == seed.InvoiceId && x.OperationType == "updated"));
             Assert.Equal($"invoice-problem:{seed.InvoiceId:N}:delivery-failed:1", Assert.Single(await NoticesAsync(seed.TenantId)).ClientKey);
         }
         finally { await DeleteAsync(seed.TenantId); }
