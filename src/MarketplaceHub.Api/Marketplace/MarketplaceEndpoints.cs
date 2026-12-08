@@ -406,9 +406,9 @@ public static partial class MarketplaceEndpoints
         {
             // A known address (a closed definition's, or an old or wrong token of a known connection) is shown on its webhook
             // panel and logged, masked: the address's first 8 characters, never the token. The body stays unread; an address
-            // that names nothing leaves no trace (Caddy skips the hooks in its access log). The record is kept on every call
-            // (its writes are held to once a minute by their own conditions), so wrong-token calls cannot hide the calls to a
-            // closed definition; only the log line is held to once a minute per address and reason.
+            // that names nothing leaves no trace (Caddy skips the hooks in its access log). Only a call to a closed definition
+            // (its token matches) leaves a record, its writes held to once a minute by their own conditions; a wrong token
+            // leaves the log line alone (B14B-W01), held to once a minute per address and reason.
             if (await NoteRouteRefusedSafelyAsync(connectionPublicId, routeToken, http, service) is { } refusal
                 && http.RequestServices.GetService<IMemoryCache>() is var cache && cache?.TryGetValue((RefusalThrottle, connectionPublicId, refusal), out _) != true)
             {

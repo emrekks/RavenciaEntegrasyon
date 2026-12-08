@@ -5770,9 +5770,9 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         }
     }
 
-    // A random address (no connection, no definition) costs the two lookups it did before refusals were kept, and no write.
+    // A random address (no connection, no definition) costs one lookup (two before B14B-W01) and no write.
     [PostgreSqlFact]
-    public async Task Webhooks_ARefusedAddressThatNamesNothingCostsTwoQueriesAndNoWrite()
+    public async Task Webhooks_ARefusedAddressThatNamesNothingCostsOneQueryAndNoWrite()
     {
         var counter = new CommandCounter();
         await using var db = fixture.CreateContextWith(counter);
@@ -5780,8 +5780,47 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
 
         Assert.Null(await receiver.NoteRouteRefusedAsync(Guid.NewGuid(), "random-token", CancellationToken.None));
 
-        Assert.Equal(2, counter.Count);
+        Assert.Equal(1, counter.Count);
         Assert.Equal(0, counter.Writes);
+    }
+
+    // B14B-W01: a connection's public id is no secret. A caller with a token no definition of it has (open or closed) gets
+    // the mismatch code for the endpoint's log line and leaves no record, however often it calls: before, each call kept
+    // "adres eski ya da hatalı" open on the webhook panel. A call with a closed definition's token is still recorded
+    // (InstantNotifications_CallsToAClosedMovedDefinitionLeaveARefusalAndAWarningThatCloses above).
+    [PostgreSqlFact]
+    public async Task Webhooks_AWrongTokenForAKnownAddressLeavesNoRecordAndWritesNothing()
+    {
+        var tenant = NewTenant("wrong-token");
+        var connection = NewQuestionConnection(tenant);
+        connection.PlatformCode = "TRENDYOL";
+        await using (var seedDb = fixture.CreateContext())
+        {
+            seedDb.Tenants.Add(tenant);
+            seedDb.PlatformConnections.Add(connection);
+            await seedDb.SaveChangesAsync();
+        }
+        try
+        {
+            var counter = new CommandCounter();
+            await using var db = fixture.CreateContextWith(counter);
+            var receiver = new MarketplaceWebhookService(db, new TokenHasher(new byte[32]), new MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaWebhookVerifier(db, new EphemeralDataProtectionProvider()), fixture.TimeProvider);
+
+            for (var call = 0; call < 3; call++)
+                Assert.Equal(MarketplaceWebhookService.RouteTokenMismatchCode, await receiver.NoteRouteRefusedAsync(connection.PublicId, $"guessed-{call}", CancellationToken.None));
+
+            // Two lookups a call (the address, then the closed definitions), never a write.
+            Assert.Equal(6, counter.Count);
+            Assert.Equal(0, counter.Writes);
+            await using var check = fixture.CreateContext();
+            Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id));
+        }
+        finally
+        {
+            await using var cleanupDb = fixture.CreateContext();
+            await cleanupDb.OperationalIssues.Where(row => row.TenantId == tenant.Id).ExecuteDeleteAsync();
+            await DeleteInvoiceTestTenantAsync(tenant.Id);
+        }
     }
 
     private sealed class CommandCounter : DbCommandInterceptor

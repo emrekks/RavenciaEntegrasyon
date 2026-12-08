@@ -60,6 +60,12 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
             await NoteRejectedAsync(connection, MerchantMismatchCode, $"başka bir satıcının ({foreignSupplier}) bildirimi geldi ve işlenmedi; bu adres o satıcı için Trendyol'da tanımlıysa oradan kaldırın", cancellationToken);
             return ServiceResult<bool>.Ok(false);
         }
+        // B14B-W02: a Trendyol body names when its packages last changed (lastModifiedDate). One whose newest package is
+        // older than TrendyolDeliveryMaxAge is no delivery Trendyol still makes (it retries every 5 minutes, then sets the
+        // webhook passive) but a replay, perhaps after the inbox row that deduplicated it was purged (30 days): answered 200
+        // and dropped. The order stream still reads the package. A body without the field is taken as before.
+        if (connection.PlatformCode == "TRENDYOL" && IsStaleTrendyolDelivery(envelope.RawJson, timeProvider.GetUtcNow()))
+            return ServiceResult<bool>.Ok(false);
         if (connection.PlatformCode == "SHOPIFY")
         {
             var shopDomain = headers.FirstOrDefault(x => string.Equals(x.Key, "X-Shopify-Shop-Domain", StringComparison.OrdinalIgnoreCase)).Value;
@@ -147,11 +153,17 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
     // match a closed row) marks that row and opens a warning: 19-23 Nov 2026 Hepsiburada called a closed definition moved
     // from a deleted connection for four days and nothing showed it. Any other address of a receiving connection is an
     // old or wrong token. An address that names nothing leaves no trace.
+    // B14B-W01 (review 7 Dec 2026): the connection's public id is no secret (it is in the address the marketplace was
+    // given), so a wrong token proves nothing about who calls. It is answered with its code for the endpoint's log line
+    // (held to one a minute per address) and leaves no record: a stranger with a random token could otherwise keep "adres
+    // eski ya da hatalı" open on the webhook panel. A token that matches a closed definition's hash is a secret someone
+    // was given, and keeps its record (CALLS_REJECTED). A renewed or closed definition keeps its row, so an old address the
+    // marketplace still calls is that case.
     public async Task<string?> NoteRouteRefusedAsync(Guid connectionPublicId, string routeToken, CancellationToken cancellationToken)
     {
-        // The receiving connection first: an address that names none (random junk) costs the two lookups it always did
-        // and stops here. Every closed definition the next lookup can match belongs to an address this one names.
-        if (await ReceivingConnectionAsync(connectionPublicId, cancellationToken) is not { } connection) return null;
+        // The receiving connection first: an address that names none (random junk) costs this one lookup and stops here.
+        // Every closed definition the next lookup can match belongs to an address this one names.
+        if (!await ReceivingConnectionAsync(connectionPublicId, cancellationToken)) return null;
         if (await ClosedDefinitionAsync(connectionPublicId, routeToken, cancellationToken) is { } closed)
         {
             var now = timeProvider.GetUtcNow();
@@ -166,7 +178,6 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
             await NoteRejectedAsync(closed.Connection, CallsRejectedCode, reason, cancellationToken, issueCode: CallsRejectedCode);
             return CallsRejectedCode;
         }
-        await NoteRouteTokenMismatchAsync(connection, cancellationToken);
         return RouteTokenMismatchCode;
     }
 
@@ -183,22 +194,18 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         return match is null ? null : (match.Connection, match.Id);
     }
 
-    // The receiving connection an address names: by its own public id, else the one a definition moved to it (in any
-    // state) carries in its address.
-    private async Task<PlatformConnection?> ReceivingConnectionAsync(Guid connectionPublicId, CancellationToken cancellationToken)
-    {
-        var receiving = db.PlatformConnections.AsNoTracking().Where(x => (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA") && AnsweringConnectionStatuses.Contains(x.Status));
-        return await receiving.SingleOrDefaultAsync(x => x.PublicId == connectionPublicId, cancellationToken)
-            ?? await receiving.Where(x => db.WebhookSubscriptions.Any(item => item.TenantId == x.TenantId && item.ConnectionId == x.Id && item.RoutePublicId == connectionPublicId)).FirstOrDefaultAsync(cancellationToken);
-    }
+    // Whether an address names a receiving connection: by its own public id, or by the one a definition moved to it (in
+    // any state) carries in its address. One lookup.
+    private Task<bool> ReceivingConnectionAsync(Guid connectionPublicId, CancellationToken cancellationToken) =>
+        db.PlatformConnections.AsNoTracking()
+            .AnyAsync(x => (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA") && AnsweringConnectionStatuses.Contains(x.Status)
+                && (x.PublicId == connectionPublicId || db.WebhookSubscriptions.Any(item => item.TenantId == x.TenantId && item.ConnectionId == x.Id && item.RoutePublicId == connectionPublicId)), cancellationToken);
 
+    // A known address with a token no definition has (logged by the endpoint, never recorded: B14B-W01).
     internal const string RouteTokenMismatchCode = "WEBHOOK_ROUTE_TOKEN_MISMATCH";
     // The marketplace calls the address of a definition the panel closed; the warning closes once the definition is open
     // again (Önceki Tanımı Geri Yükle) or after a day without calls (InstantNotificationService's hourly upkeep).
     internal const string CallsRejectedCode = "WEBHOOK_CALLS_REJECTED";
-
-    private Task NoteRouteTokenMismatchAsync(PlatformConnection connection, CancellationToken cancellationToken) =>
-        NoteRejectedAsync(connection, RouteTokenMismatchCode, "adres eski ya da hatalı (abonelik yenilendiyse pazaryerindeki adresi güncelleyin)", cancellationToken);
 
     // A refused delivery for a known connection (old address, wrong password, a body that does not verify) leaves an
     // operational issue, so a marketplace that calls and is turned away is told apart from one that never calls; the
@@ -242,6 +249,14 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         if (eventAt is { } value && receivedAt is { } received && (value - received).Duration() > TimeSpan.FromDays(1)) return null;
         return eventAt;
     }
+
+    // Far past Trendyol's own retries (minutes) and well inside the inbox's processed retention (Worker:JobRetention:InboxDays,
+    // 30 days), so a delivery Trendyol really makes is never dropped and a replayed one is dropped before its dedup row goes.
+    // Hepsiburada's bodies carry no moment of their own (EventTime): their replay protection stays the deduplication.
+    internal static readonly TimeSpan TrendyolDeliveryMaxAge = TimeSpan.FromDays(7);
+
+    internal static bool IsStaleTrendyolDelivery(string rawJson, DateTimeOffset receivedAt) =>
+        TrendyolLastModified(rawJson) is { } modified && receivedAt - modified > TrendyolDeliveryMaxAge;
 
     private static DateTimeOffset? TrendyolLastModified(string pageJson)
     {
