@@ -42,7 +42,7 @@ public static class AuthEndpoints
         return group;
     }
 
-    private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, TokenHasher hasher, TimeProvider time, NewSignInNotice notice)
+    private static async Task<IResult> LoginAsync(LoginRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, TokenHasher hasher, TimeProvider time, NewSignInNotice notice, SignInDeviceHistory history)
     {
         // A body without the fields used to reach request.Email.Trim() and fail with 500.
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password)) return InvalidBody("E-posta ve parola zorunludur.");
@@ -100,7 +100,7 @@ public static class AuthEndpoints
         db.UserSessions.Add(newSession);
         user.LastLoginAt = now; await db.SaveChangesAsync(context.RequestAborted);
         SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(newSession));
-        if (state != SessionState.MfaChallenge && membership is not null) await notice.AfterSignInAsync(db, user.Id, membership.TenantId, sessionId, DisplayName(user), device, now);
+        if (state != SessionState.MfaChallenge && membership is not null) await notice.AfterSignInAsync(history, user.Id, membership.TenantId, sessionId, DisplayName(user), device, now);
         return Results.Ok(new { state = SessionStateWire(state) });
     }
 
@@ -168,14 +168,14 @@ public static class AuthEndpoints
     }
 
     // twoFactorEnabled and mfaRequired feed the panel's reminder for an owner or administrator without an authenticator.
-    private static async Task<IResult> MeAsync(HttpContext context, AppDbContext db, IConfiguration configuration)
+    private static async Task<IResult> MeAsync(HttpContext context, AppDbContext db, IConfiguration configuration, TenantSecurityPolicy securityPolicy)
     {
         var session = CurrentSession(context); if (session is null) return ApiProblems.Of(context, "AUTHENTICATION_REQUIRED", "Oturum bulunamadı.", 401);
         var user = await db.Users.AsNoTracking().SingleAsync(x => x.Id == session.UserId, context.RequestAborted);
         Guid? activeTenantId = session.State == SessionState.Active && Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null;
         var role = context.User.FindFirstValue(ClaimTypes.Role);
         var twoFactorEnabled = context.User.FindFirstValue(SessionAuthMiddleware.MfaClaim) == "enabled";
-        var mfaRequired = role is "OWNER" or "ADMINISTRATOR" && await TenantSecurityPolicy.RequiresMfaAsync(configuration, db, activeTenantId, context.RequestAborted);
+        var mfaRequired = role is "OWNER" or "ADMINISTRATOR" && await securityPolicy.RequiresMfaAsync(configuration, activeTenantId, context.RequestAborted);
         return Results.Ok(new { user.Id, user.Email, user.DisplayName, role, state = SessionStateWire(session.State), tenantId = activeTenantId, twoFactorEnabled, mfaRequired });
     }
 
@@ -262,7 +262,7 @@ public static class AuthEndpoints
         return Results.Ok(new { recoveryCodes = codes });
     }
 
-    private static async Task<IResult> MfaChallengeAsync(CodeRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, NewSignInNotice notice)
+    private static async Task<IResult> MfaChallengeAsync(CodeRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, NewSignInNotice notice, SignInDeviceHistory history)
     {
         var session = RequireSession(context, SessionState.MfaChallenge); if (session is null) return Forbidden(context);
         if (session.TenantId is Guid currentTenantId && !await HasActiveTenantMembershipAsync(db, session.UserId, currentTenantId, context.RequestAborted))
@@ -273,7 +273,7 @@ public static class AuthEndpoints
         if (await PasswordCheck.IsBlockedAsync(context, users, user, signedIn: true)) return await EndSessionAfterFailuresAsync(session, db, context, time, "network-blocked");
         // The second factor already passed in this session and only the workspace is still to be chosen (G8).
         if (session.TenantId is null && await db.AuditLogs.AsNoTracking().AnyAsync(x => x.Action == AuthAudit.MfaSucceeded && x.TargetId == session.Id.ToString("D"), context.RequestAborted))
-            return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice);
+            return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice, history);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == session.UserId, context.RequestAborted);
         var accepted = false;
         if (request.RecoveryCode is { Length: > 0 })
@@ -297,13 +297,13 @@ public static class AuthEndpoints
         await PasswordCheck.RegisterSuccessAsync(context, users, user);
         // Also the record FinishMfaSignInAsync's workspace step (and ChangePasswordAsync) looks for.
         AuthAudit.Record(db, context, AuthAudit.MfaSucceeded, session.UserId, session.TenantId, $"{(request.RecoveryCode is { Length: > 0 } ? "recovery-code" : "totp")}; {NewSignInNotice.ReasonPart(SignInDevice.Of(context))}", time.GetUtcNow(), session.Id);
-        return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice);
+        return await FinishMfaSignInAsync(session, user, request.TenantId, db, context, time, hasher, notice, history);
     }
 
     // After the second factor: a session that started without a workspace (an account with several and an authenticator,
     // G8) takes the one requested, or the only one. With several and none chosen it stays at this step, the second
     // factor recorded as passed, and the answer lists the workspaces by name; the next request only names one.
-    private static async Task<IResult> FinishMfaSignInAsync(UserSession session, ApplicationUser user, Guid? requestedTenantId, AppDbContext db, HttpContext context, TimeProvider time, TokenHasher hasher, NewSignInNotice notice)
+    private static async Task<IResult> FinishMfaSignInAsync(UserSession session, ApplicationUser user, Guid? requestedTenantId, AppDbContext db, HttpContext context, TimeProvider time, TokenHasher hasher, NewSignInNotice notice, SignInDeviceHistory history)
     {
         if (session.TenantId is null)
         {
@@ -325,7 +325,7 @@ public static class AuthEndpoints
         // the step, the half-signed-in cookie, signs nothing in.
         var raw = TokenHasher.NewToken(); session.TokenHash = hasher.Hash(raw);
         await db.SaveChangesAsync(context.RequestAborted); SetSessionCookie(context.Response, raw, SessionLifetime.CookieExpiry(session));
-        if (session.TenantId is Guid signedInTenant) await notice.AfterSignInAsync(db, user.Id, signedInTenant, session.Id, DisplayName(user), SignInDevice.Of(context), time.GetUtcNow());
+        if (session.TenantId is Guid signedInTenant) await notice.AfterSignInAsync(history, user.Id, signedInTenant, session.Id, DisplayName(user), SignInDevice.Of(context), time.GetUtcNow());
         return Results.Ok(new { state = SessionStateWire(session.State) });
     }
 
@@ -446,10 +446,12 @@ public static class AuthEndpoints
 
     // The re-check other areas ask for before an account change (Ayarlar › Kullanıcılar): the signed-in user's
     // password, and with an authenticator on, its current code or a recovery code, counted like the steps above.
-    // Null when it passed; otherwise the refusal to return.
-    internal static async Task<IResult?> ReauthenticateAsync(ReauthenticateRequest request, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    // Null when it passed; otherwise the refusal to return. It counts and records on the request's own context (the
+    // scoped one every endpoint and service of the request shares), so a caller needs no AppDbContext of its own (ARC-004).
+    internal static async Task<IResult?> ReauthenticateAsync(ReauthenticateRequest request, HttpContext context, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         var session = RequireSession(context, SessionState.Active); if (session is null) return Forbidden(context);
+        var db = context.RequestServices.GetRequiredService<AppDbContext>();
         var user = await users.FindByIdAsync(session.UserId.ToString());
         if (user is null || !await PasswordCheck.VerifyAsync(context, users, user, request.Password)) return await PasswordRecheckFailedAsync(session, user, users, db, context, time);
         var security = await db.UserSecurities.SingleAsync(x => x.UserId == user.Id, context.RequestAborted);
@@ -464,13 +466,13 @@ public static class AuthEndpoints
     // Sil). One passed re-check covers this session's resets for RecentReauthentication.Window, so Ayarlar › Veri can run
     // several marketplaces' resets and the category cleanup in a row with one password and one authenticator code (the
     // code is refused a second time). A request without a password is refused before anything is counted.
-    internal static async Task<IResult?> ReauthenticateForResetAsync(string? password, string? code, string? recoveryCode, HttpContext context, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    internal static async Task<IResult?> ReauthenticateForResetAsync(string? password, string? code, string? recoveryCode, HttpContext context, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         var session = CurrentSession(context);
         if (session is not null && RecentReauthentication.IsFresh(session.Id, time.GetUtcNow())) return null;
         if (string.IsNullOrEmpty(password))
             return Problem("REAUTHENTICATION_REQUIRED", "Bu işlem için parolanızı (iki adımlı doğrulama açıksa kodunuzu da) yeniden girin.", 400);
-        var refusal = await ReauthenticateAsync(new ReauthenticateRequest(password, code, recoveryCode), context, users, db, protection, totp, hasher, time);
+        var refusal = await ReauthenticateAsync(new ReauthenticateRequest(password, code, recoveryCode), context, users, protection, totp, hasher, time);
         if (refusal is null && session is not null) RecentReauthentication.Mark(session.Id, time.GetUtcNow());
         return refusal;
     }

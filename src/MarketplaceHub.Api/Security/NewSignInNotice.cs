@@ -3,8 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using MarketplaceHub.Application;
 using MarketplaceHub.Infrastructure.Alerts;
-using MarketplaceHub.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
+using MarketplaceHub.Infrastructure.Security;
 
 namespace MarketplaceHub.Api.Security;
 
@@ -97,16 +96,8 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
     public static string ReasonPart(SignInDevice device) => $"device={device.Key}";
 
     // True when the account has a keyed sign-in history and none of it is from this device.
-    public static async Task<bool> IsNewDeviceAsync(AppDbContext db, Guid userId, Guid sessionId, SignInDevice device, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var since = now - Lookback;
-        var session = sessionId.ToString("D");
-        var completed = db.AuditLogs.AsNoTracking().Where(x => x.ActorUserId == userId && x.CreatedAt >= since && x.TargetId != session && x.Reason.Contains("device=")
-            && (x.Action == AuthAudit.MfaSucceeded || x.Action == AuthAudit.LoginSucceeded && !x.Reason.StartsWith("state=MFA_CHALLENGE")));
-        if (!await completed.AnyAsync(cancellationToken)) return false;
-        var part = ReasonPart(device) + ";";
-        return !await completed.AnyAsync(x => x.Reason.Contains(part), cancellationToken);
-    }
+    public static Task<bool> IsNewDeviceAsync(SignInDeviceHistory history, Guid userId, Guid sessionId, SignInDevice device, DateTimeOffset now, CancellationToken cancellationToken) =>
+        history.IsNewDeviceAsync(userId, sessionId, ReasonPart(device) + ";", now - Lookback, AuthAudit.LoginSucceeded, AuthAudit.MfaSucceeded, cancellationToken);
 
     public static string Message(SignInDevice device, DateTimeOffset at, string? who = null)
     {
@@ -116,13 +107,13 @@ public sealed class NewSignInNotice(IServiceScopeFactory scopes, ILogger<NewSign
     }
 
     // Called after a completed sign-in was saved.
-    public async Task AfterSignInAsync(AppDbContext db, Guid userId, Guid tenantId, Guid sessionId, string who, SignInDevice device, DateTimeOffset now)
+    public async Task AfterSignInAsync(SignInDeviceHistory history, Guid userId, Guid tenantId, Guid sessionId, string who, SignInDevice device, DateTimeOffset now)
     {
         MarketplaceHub.Domain.MembershipRole? role;
         try
         {
-            if (!await IsNewDeviceAsync(db, userId, sessionId, device, now, CancellationToken.None)) return;
-            role = await db.TenantMemberships.AsNoTracking().Where(x => x.TenantId == tenantId && x.UserId == userId).Select(x => (MarketplaceHub.Domain.MembershipRole?)x.Role).FirstOrDefaultAsync(CancellationToken.None);
+            if (!await IsNewDeviceAsync(history, userId, sessionId, device, now, CancellationToken.None)) return;
+            role = await history.RoleAsync(tenantId, userId, CancellationToken.None);
             await using var scope = scopes.CreateAsyncScope();
             var notifications = scope.ServiceProvider.GetRequiredService<IPanelNotificationService>();
             await notifications.SaveAsync(tenantId, userId, [new PanelNotificationInput($"{KeyPrefix}new-device:{sessionId:N}", PanelNotificationSeverities.Warning, "ACCOUNT", Title, Message(device, now),

@@ -148,7 +148,7 @@ public static class UserManagementEndpoints
         if (displayName.Length is 0 or > 160) return Invalid("Ad Soyad 1-160 karakter olmalıdır.");
         if (ParseRole(request.Role) is not { } role) return Invalid("Geçerli bir rol seçin.");
         if (role == MembershipRole.Owner && !IsOwner(tenant)) return Refused("OWNER_ROLE_RESERVED", "Sahip rolünü yalnız bir sahip verebilir.");
-        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
 
         var now = time.GetUtcNow();
         var existing = await users.FindByEmailAsync(email);
@@ -205,16 +205,16 @@ public static class UserManagementEndpoints
 
     internal sealed record AddedBody(bool Added, string? TemporaryPassword);
 
-    private static async Task<IResult> ChangeRoleAsync(Guid id, RoleRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> ChangeRoleAsync(Guid id, RoleRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (ParseRole(request.Role) is not { } role) return Invalid("Geçerli bir rol seçin.");
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.ChangeRole, time, role) is { } refused) return refused;
+        if (await RefuseAsync(refusals, http, tenant, membership, UserManagementAction.ChangeRole, time, role) is { } refused) return refused;
         if (membership.Role == role) return Results.NoContent();
         var ownerChange = UserManagementPolicy.TakesAwayAnOwner(UserManagementAction.ChangeRole, membership.Role, role);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibinin rolü değiştirilemez.");
-        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         await using var transaction = ownerChange ? await LockMembershipsAsync(db, tenant.TenantId, http.RequestAborted) : await db.Database.BeginTransactionAsync(http.RequestAborted);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibinin rolü değiştirilemez.");
         var now = time.GetUtcNow();
@@ -233,17 +233,17 @@ public static class UserManagementEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ChangeStatusAsync(Guid id, StatusRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> ChangeStatusAsync(Guid id, StatusRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
         var action = request.Active ? UserManagementAction.Enable : UserManagementAction.Disable;
-        if (await RefuseAsync(db, http, tenant, membership, action, time) is { } refused) return refused;
+        if (await RefuseAsync(refusals, http, tenant, membership, action, time) is { } refused) return refused;
         var target = request.Active ? RecordStatus.Active : RecordStatus.Disabled;
         if (membership.Status == target) return Results.NoContent();
         var ownerChange = UserManagementPolicy.TakesAwayAnOwner(action, membership.Role, null);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
-        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         await using var transaction = ownerChange ? await LockMembershipsAsync(db, tenant.TenantId, http.RequestAborted) : await db.Database.BeginTransactionAsync(http.RequestAborted);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
         var now = time.GetUtcNow();
@@ -257,13 +257,13 @@ public static class UserManagementEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ResetPasswordAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> ResetPasswordAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.ResetPassword, time) is { } refused) return refused;
+        if (await RefuseAsync(refusals, http, tenant, membership, UserManagementAction.ResetPassword, time) is { } refused) return refused;
         if (await SharedAccountAsync(membership, db, http)) return Conflict("USER_IN_OTHER_WORKSPACE", "Bu hesap başka bir çalışma alanına da üye; parolası buradan sıfırlanamaz.");
-        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var user = await users.FindByIdAsync(membership.UserId.ToString());
         if (user is null) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
         var temporary = BreakGlassService.TemporaryPassword();
@@ -282,13 +282,13 @@ public static class UserManagementEndpoints
         return Results.Ok(new { temporaryPassword = temporary });
     }
 
-    private static async Task<IResult> ResetMfaAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> ResetMfaAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.ResetMfa, time) is { } refused) return refused;
+        if (await RefuseAsync(refusals, http, tenant, membership, UserManagementAction.ResetMfa, time) is { } refused) return refused;
         if (await SharedAccountAsync(membership, db, http)) return Conflict("USER_IN_OTHER_WORKSPACE", "Bu hesap başka bir çalışma alanına da üye; iki adımlı doğrulaması buradan sıfırlanamaz.");
-        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var now = time.GetUtcNow();
         await using var transaction = await db.Database.BeginTransactionAsync(http.RequestAborted);
         var user = await db.Users.SingleAsync(x => x.Id == membership.UserId, http.RequestAborted);
@@ -308,12 +308,12 @@ public static class UserManagementEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> RevokeSessionsAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+    private static async Task<IResult> RevokeSessionsAsync(Guid id, ReauthRequest request, HttpContext http, AppDbContext db, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, UserChangeRefusalLog refusals)
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.RevokeSessions, time) is { } refused) return refused;
-        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await RefuseAsync(refusals, http, tenant, membership, UserManagementAction.RevokeSessions, time) is { } refused) return refused;
+        if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var now = time.GetUtcNow();
         var revoked = await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted);
         Audit(db, http, tenant, SessionsRevoked, membership.UserId, $"sessions-revoked={revoked}", now);
@@ -338,12 +338,11 @@ public static class UserManagementEndpoints
 
     // Who may change whom (UserManagementPolicy), before anything is checked or counted. A refusal is recorded in
     // ops.audit_logs too: an attempt on an account the caller may not change is worth seeing afterwards.
-    private static async Task<IResult?> RefuseAsync(AppDbContext db, HttpContext http, TenantContext actor, TenantMembership target, UserManagementAction action, TimeProvider time, MembershipRole? newRole = null)
+    private static async Task<IResult?> RefuseAsync(UserChangeRefusalLog refusals, HttpContext http, TenantContext actor, TenantMembership target, UserManagementAction action, TimeProvider time, MembershipRole? newRole = null)
     {
         if (UserManagementPolicy.Decide(actor.Role, target.UserId == actor.UserId, target.Role, action, newRole) is not { } refusal) return null;
         var to = newRole is { } role ? $"; to={RoleWire(role)}" : string.Empty;
-        Audit(db, http, actor, ChangeRefused, target.UserId, $"action={action}; code={refusal.Code}; target-role={RoleWire(target.Role)}{to}", time.GetUtcNow());
-        await db.SaveChangesAsync(http.RequestAborted);
+        await refusals.RecordAsync(AuditEntry(http, actor, ChangeRefused, target.UserId, $"action={action}; code={refusal.Code}; target-role={RoleWire(target.Role)}{to}", time.GetUtcNow()), http.RequestAborted);
         return Refused(refusal.Code, refusal.Message);
     }
 
@@ -378,13 +377,16 @@ public static class UserManagementEndpoints
         db.UserSessions.Where(x => x.UserId == userId && x.State != SessionState.Revoked)
             .ExecuteUpdateAsync(x => x.SetProperty(s => s.State, SessionState.Revoked).SetProperty(s => s.RevokedAt, now), cancellationToken);
 
-    private static Task<IResult?> ReauthAsync(string? password, string? code, string? recoveryCode, HttpContext http, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
-        AuthEndpoints.ReauthenticateAsync(new AuthEndpoints.ReauthenticateRequest(password ?? string.Empty, code, recoveryCode), http, users, db, protection, totp, hasher, time);
+    private static Task<IResult?> ReauthAsync(string? password, string? code, string? recoveryCode, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
+        AuthEndpoints.ReauthenticateAsync(new AuthEndpoints.ReauthenticateRequest(password ?? string.Empty, code, recoveryCode), http, users, protection, totp, hasher, time);
 
-    private static void Audit(AppDbContext db, HttpContext http, TenantContext actor, string action, Guid targetUserId, string reason, DateTimeOffset now)
+    private static void Audit(AppDbContext db, HttpContext http, TenantContext actor, string action, Guid targetUserId, string reason, DateTimeOffset now) =>
+        db.AuditLogs.Add(AuditEntry(http, actor, action, targetUserId, reason, now));
+
+    private static AuditLog AuditEntry(HttpContext http, TenantContext actor, string action, Guid targetUserId, string reason, DateTimeOffset now)
     {
         var detail = $"{reason}; ip={http.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
-        db.AuditLogs.Add(new AuditLog
+        return new AuditLog
         {
             TenantId = actor.TenantId,
             ActorUserId = actor.UserId,
@@ -394,7 +396,7 @@ public static class UserManagementEndpoints
             Reason = detail.Length > 512 ? detail[..512] : detail,
             CorrelationId = http.TraceIdentifier,
             CreatedAt = now
-        });
+        };
     }
 
     internal static MembershipRole? ParseRole(string? role) => role?.Trim().Replace("_", string.Empty, StringComparison.Ordinal).ToUpperInvariant() switch
