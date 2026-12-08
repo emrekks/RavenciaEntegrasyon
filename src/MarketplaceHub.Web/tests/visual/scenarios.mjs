@@ -148,6 +148,27 @@ export const scenarios = [
     },
   },
   { name: 'promotions-plus', path: '/promotions?tab=plus', widths: [375, 1280] },
+  // A cancellation's products in the Ayrıntı box (NotificationStockReturns): in the bell and in the notification center, both themes.
+  ...['dark', 'light'].flatMap(theme => [
+    {
+      name: `stock-returns-bell-${theme}`, path: '/dashboard',
+      act: async page => {
+        if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+        await page.getByRole('button', { name: 'Bildirim geçmişini aç' }).click()
+        await page.locator('.rv-notification-history-item', { hasText: 'Sipariş İptal Edildi' }).locator('.rv-notification-more').click()
+        await page.locator('.rv-stock-returns').first().waitFor()
+      },
+    },
+    {
+      name: `stock-returns-center-${theme}`, path: '/jobs?sekme=bildirimler',
+      act: async page => {
+        if (theme === 'light') { await page.locator('.rv-topbar-theme').click(); await page.locator('html[data-theme="light"]').waitFor() }
+        await page.locator('.ncl-btn[aria-expanded]', { hasText: 'Ayrıntı' }).first().waitFor()
+        for (const button of await page.locator('.ncl-btn[aria-expanded="false"]').all()) { await button.click() ; if (await page.locator('.rv-stock-returns').count()) break }
+        await page.locator('.rv-stock-returns').first().waitFor()
+      },
+    },
+  ]),
   // The two-factor reminder strip above the page (MfaReminder, IND-002): an owner without an authenticator, optional and required, both themes.
   ...[['reminder', { twoFactorEnabled: false, mfaRequired: false }], ['required', { twoFactorEnabled: false, mfaRequired: true }]].flatMap(([kind, me]) => ['dark', 'light'].map(theme => ({
     name: `mfa-${kind}-${theme}`, path: '/orders', me,
