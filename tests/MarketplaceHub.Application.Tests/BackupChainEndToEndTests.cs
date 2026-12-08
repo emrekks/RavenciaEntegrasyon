@@ -355,6 +355,8 @@ public sealed class BackupChainFixture : IAsyncLifetime
             throw new TimeoutException($"{Path.GetFileName(fileName)} did not finish in 3 minutes.");
         }
         output.Append(standard.Result).Append(error.Result);
+        // A failing command says which one, with its exit code, after its stdout and stderr.
+        if (process.ExitCode != 0) output.Append($"\n[{Path.GetFileName(fileName)} {string.Join(' ', start.ArgumentList.Take(3))} ... exited with code {process.ExitCode}]");
         return (process.ExitCode, output.ToString());
     }
 
