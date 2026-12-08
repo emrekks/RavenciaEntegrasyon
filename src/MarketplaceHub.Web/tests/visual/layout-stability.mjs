@@ -87,7 +87,7 @@ export function judgeStability(states, name) {
 }
 
 /**
- * K17 (rendered twin of quick-edit-scroll.test.ts, QA-009): the quick edit window scrolls once, by its body. Nothing inside
+ * K17 (the rendered form of the former quick-edit-scroll.test.ts, QA-009; css-contracts.mjs quick-edit-window repeats it with seeded violations): the quick edit window scrolls once, by its body. Nothing inside
  * the body is a scroll box of its own, caps its height or keeps the wheel (a wheel over the colour list was swallowed at its
  * end, so the second section could not be reached), and nothing sticks. Runs inside the page with the window open.
  */

@@ -6,8 +6,8 @@
 export const layoutWidths = [1440, 1085, 375]
 /**
  * The list pages with a table: also measured at 1262 px (a laptop with the menu open), where their tables must fit without
- * scrolling sideways (K1), and at 1920 px, the rendered twin of orders-table-width.test.ts and returns-table-width.test.ts
- * (QA-009: those read the CSS text; this measures that the tables really fit a wide window with the menu pinned).
+ * scrolling sideways (K1), and at 1920 px, where they must fit a wide window with the menu pinned (QA-009: the CSS-text tests
+ * orders-table-width.test.ts and returns-table-width.test.ts are gone; css-contracts.mjs measures their rules in more detail).
  */
 export const tableWidths = [1920, 1440, 1262, 1085, 375]
 export const layoutThemes = ['dark', 'light']

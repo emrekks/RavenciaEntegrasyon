@@ -22,6 +22,7 @@
     "lint": "eslint . --max-warnings=0",
     "test:smoke": "vite build --logLevel warn && node tests/visual/smoke.mjs",
     "test:layout": "node tests/visual/layout.mjs",
+    "test:contracts": "node tests/visual/css-contracts.mjs",
     "check:layout-allow": "node scripts/check-layout-allow.mjs",
     "test:visual": "node tests/visual/run.mjs",
     "test:label-print": "vite build --logLevel warn && node tests/visual/label-print.mjs",
