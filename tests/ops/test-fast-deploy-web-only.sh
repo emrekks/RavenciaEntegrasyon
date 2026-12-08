@@ -125,6 +125,19 @@ last="${*: -1}"
 [[ "$last" == */ ]] && printf '<div id="root"></div><script src="/assets/a.js"></script>'
 exit 0
 STUB
+# nice and ionice only note that they were used and run the command (audit OPS-007: the builds run at a low priority).
+cat > "$bin/nice" <<'STUB'
+#!/usr/bin/env bash
+echo "nice $*" >> "$FAKE_DOCKER_STATE/calls"
+shift 2
+exec "$@"
+STUB
+cat > "$bin/ionice" <<'STUB'
+#!/usr/bin/env bash
+echo "ionice $*" >> "$FAKE_DOCKER_STATE/calls"
+shift 4
+exec "$@"
+STUB
 # State: <service>.image (tag the container was created from), <service>.id, <service>.hash (config-hash label),
 # tags (tag=id lines), compose-hash.<service> (what `config --hash` prints for the image the env names).
 cat > "$bin/docker" <<'STUB'
@@ -243,11 +256,36 @@ assert_contains "$tags" "marketplacehub-app:manual-${rev_one:0:12}" "keeps the r
 assert_contains "$tags" "marketplacehub-edge:manual-${rev_one:0:12}" "keeps the rollback pair's edge tag"
 assert_contains "$tags" "marketplacehub-app:manual-${rev_base:0:12}" "keeps the tag the api container names"
 assert_not_contains "$tags" "marketplacehub-edge:manual-${rev_base:0:12}" "prunes older edge tags"
+assert_contains "$calls" "nice -n 10" "the builds run under nice"
+assert_contains "$calls" "ionice -c 2 -n 7" "the builds run under ionice"
+assert_not_contains "$calls" "--cgroup-parent" "no cgroup parent until production.env names one"
+
+echo "fast-deploy keeps the last three releases (N-2)"
+rev_three="$(change src/MarketplaceHub.Web/src/app.ts three-b)"
+result="$(run_deploy "$rev_three")"
+tags="$(cut -d= -f1 "$state/tags")"
+assert_contains "$result" "exit=0" "a third web-only release finishes"
+assert_contains "$tags" "marketplacehub-edge:manual-${rev_two:0:12}" "keeps the previous release's edge tag (N-1)"
+assert_contains "$tags" "marketplacehub-edge:manual-${rev_one:0:12}" "keeps the release before it (N-2)"
+assert_not_contains "$tags" "marketplacehub-edge:manual-${rev_base:0:12}" "still prunes the release before N-2"
+
+echo "fast-deploy cgroup parent (owner opt-in)"
+rev_cg="$(change src/MarketplaceHub.Web/src/app.ts cgroup)"
+echo 'MARKETPLACEHUB_BUILD_CGROUP_PARENT=ravencia-build.slice' > "$repo/deploy/secrets/production.env"
+result="$(run_deploy "$rev_cg")"
+calls="$(cat "$state/calls")"
+assert_contains "$calls" "-t marketplacehub-edge:manual-${rev_cg:0:12}" "the edge image is built"
+assert_contains "$calls" "docker build --pull=false --cgroup-parent ravencia-build.slice" "the build gets the owner's cgroup parent"
+echo 'MARKETPLACEHUB_BUILD_CGROUP_PARENT=bad value;rm' > "$repo/deploy/secrets/production.env"
+result="$(run_deploy "$rev_cg")"
+assert_contains "$result" "MARKETPLACEHUB_BUILD_CGROUP_PARENT holds an invalid value" "an invalid cgroup parent stops the deploy before any build"
+echo x > "$repo/deploy/secrets/production.env"
 
 echo "fast-deploy falls back to the full path"
+serve "$rev_three"
 rev_api="$(change src/MarketplaceHub.Api/Program.cs api)"
 result="$(FAKE_FAIL_APP_BUILD=1 run_deploy "$rev_api")"
-assert_contains "$result" "Release scope: full (files outside the web app changed since ${rev_two:0:12})." "an API change takes the full path"
+assert_contains "$result" "Release scope: full (files outside the web app changed since ${rev_three:0:12})." "an API change takes the full path"
 assert_contains "$result" "app build stopped by the test" "the full path builds the app image"
 
 serve "$rev_api"

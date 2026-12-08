@@ -2,7 +2,8 @@
 
 `main` dalına push → `Validate` workflow'u geçer → `Deploy` workflow'u sunucuda
 `deploy/scripts/fast-deploy.sh` çalıştırır (imaj derleme, taze yedek, migration, health doğrulaması).
-Geri alma: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md).
+Geri alma: [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md). Sunucunun kendisi kayıpsa (yeni makineye kurulum):
+[RUNBOOK-FELAKET.md](RUNBOOK-FELAKET.md).
 
 ## Akış
 
@@ -78,8 +79,15 @@ süren bir deploy yarıda kesilebilir.
   `app_db_connection.txt`'yi kullanır (`lib.sh` `resolve_migrate_connection`; RUNBOOK-GERI-ALMA bölüm 7).
 - Deploy öncesi yedek **her zaman taze** alınır (`BACKUP_FORCE=true`); günün daha önceki seti yeniden
   kullanılmaz.
-- `fast-deploy.sh` yeni sürümün ve **bir önceki** sürümün `marketplacehub-{app,edge}:manual-<rev>`
-  imajlarını tutar (N-1, geri alma için); daha eskilerini siler.
+- `fast-deploy.sh` yeni sürümün, **bir önceki** sürümün (N-1) ve ondan öncekinin (N-2) `marketplacehub-{app,edge}:manual-<rev>`
+  imajlarını tutar (`releases.tsv`'nin son üç satırı, `lib.sh` `recent_release_images`; denetim OPS-007), daha eskilerini
+  siler: `rollback.sh` iki sürüm geriye yeniden derlemeden döner. Otomatik geri alma yalnız N-1'e döner.
+- **Derleme önceliği** (denetim OPS-007): imajlar canlı PostgreSQL, API ve Worker ile aynı makinede derlenir. `fast-deploy.sh`
+  `docker build`'i `nice -n 10` ve `ionice -c 2 -n 7` altında çalıştırır, ama bunlar yalnız `docker` istemcisini etkiler;
+  derleme adımlarını dockerd çalıştırır. Gerçek sınır, adımların başladığı cgroup'tur: sahip `production.env`'e
+  `MARKETPLACEHUB_BUILD_CGROUP_PARENT=<slice>` yazarsa `docker build --cgroup-parent <slice>` verilir. **Varsayılan boştur,
+  canlıda hiçbir şey değişmez.** Kurulum ve doğrulama sahibin adımıdır (aşağıda "Derleme cgroup sınırı"). CI imajı
+  itmez, sunucu kendi derler; kayıt defterine (GHCR) geçiş ertelendi (bkz. "GHCR seçeneği").
 - Her deploy `install-backup-timer.sh` ile sunucudaki systemd birimlerini yeniler ve zamanlayıcıları
   etkinleştirir (bkz. İşletim).
 - **Otomatik geri alma**: yeni sürüm başlamaz ya da doğrulanamazsa ve migration klasörü önceki sürümden
@@ -445,9 +453,9 @@ silebilir; sunucuyu ele geçiren bu kopyaları da silebilir. Silinemez hedef ger
 | Birim | Ne zaman | Ne yapar |
 | --- | --- | --- |
 | `ravencia-backup.timer` | 08:59 ve 20:59 UTC (11:59 ve 23:59 TR), `Persistent=true` | `daily-backup.sh`: api/caddy konteynerlerini 5 dk'ya kadar bekler, taze yedek + doğrulama |
-| `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, migration/API/Worker sağlığını doğrular |
-| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı; sağlıksız API'yi yeniden başlatır |
-| `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır |
+| `ravencia-restore-drill.timer` | ayın ilk Pazar'ı 19:00 UTC (22:00 TR) | `monthly-restore-drill.sh`: en yeni seti izole konteynerlere geri yükler, migration/API/Worker sağlığını doğrular; geçince de alarm kanallarına tek satırlık rapor gönderir (denetim OPS-018) |
+| `ravencia-healthwatch.timer` | 5 dakikada bir, günün her saati | `healthwatch.sh`: `/health/ready`, `/health/queues`, Worker sağlığı, TLS sertifikasının kalan günü; sağlıksız API'yi yeniden başlatır |
+| `ravencia-maintenance.timer` | ayın ilk Pazar'ı 01:00 UTC (04:00 TR), kaçan pencere sonradan yapılmaz | `monthly-maintenance.sh` (root'a ait kopyadan, `/usr/local/lib/ravencia`): deploy kilidini bekler ve tutar, `apt-get full-upgrade`; yalnız `/var/run/reboot-required` varsa yeniden başlatır; bitince (yeniden başlatmadan önce) çekirdek ve Docker sürümüyle birlikte alarm kanallarına başarı raporu gönderir (denetim OPS-018) |
 | `ravencia-alert@.service` | `OnFailure=` (yedek, tatbikat, bakım) ve healthwatch | `send-alert.sh` ile tek satırlık bildirim |
 | `ravencia-deploy-guard.service` | açılışta etkin, iş kapanışta | `wait-for-deploy-lock.sh`: süren deploy'un kilidini en çok 23 dk bekler |
 | `ravencia-secrets-escrow.timer` | 08:40 UTC; yalnız `deploy/secrets/secrets_escrow.enabled` varsa kurulur | `deploy/backup/secrets-escrow.sh`: gizli dosyaların age ile şifreli emaneti, Drive kopyasına eklenir (RUNBOOK-GERI-ALMA.md bölüm 5) |
@@ -699,16 +707,21 @@ Aynı alarm akışıyla şunlar da denetlenir: kök disk doluluğu ≥ %85 (`RAV
 PostgreSQL istemci bağlantıları ≥ `max_connections`'ın %80'i (`RAVENCIA_DB_CONNECTION_ALERT_PERCENT`;
 `pg_stat_activity`, postgres konteynerinde `psql`) ve `marketplacehub_backup_staging` içindeki en yeni
 yedek setinin yaşı ≥ 30 saat (`RAVENCIA_BACKUP_MAX_AGE_HOURS`; kaçan bir yedek payı dahil) ya da hiç set
-olmaması.
+olmaması. Ayrıca Caddy'nin sunduğu **TLS sertifikasının** bitişine `RAVENCIA_CERT_ALERT_DAYS` (varsayılan 14) günden az
+kalırsa aynı alarm gider (denetim OPS-017): Caddy sertifikayı bitişten 30 gün önce yeniler, yani 14 günün altı yenilemenin
+iki haftadır başarısız olduğu (ACME sınırı, DNS) demektir. Sertifika sunucunun kendisinden okunur
+(`openssl s_client -connect 127.0.0.1:443 -servername <site>`, `lib.sh` `tls_certificate_problem`); okunamayan sertifika
+(kenar çökmüş, adres https değil) sertifika sorunu sayılmaz, onu `/health/ready` raporlar.
 
 > Autoheal sidecar'ı (`willfarrell/autoheal`) bilinçli olarak kullanılmadı: Docker soketini
 > (host'ta root eşdeğeri) üçüncü taraf bir imaja açmak gerekirdi; aynı işi sunucudaki healthwatch
 > birimi, PostgreSQL kesintisinde gereksiz yeniden başlatma yapmadan görüyor.
 
-**Dış izleme (elle kurulmalı, önerilen, ücretsiz)** — sunucu ya da Docker tamamen çökerse healthwatch da
-çalışmaz; bunu yalnız dışarıdan bir izleyici görür: UptimeRobot/Better Stack ile `https://panel.ravencia.com/health/live`
-5 dakikada bir, günün her saati. Ready/queues dışarıya kapalı olduğu için
-derin kontroller sunucudaki healthwatch'tadır.
+**Dış izleme: kurulmayacak (sahip kararı, 6 Aralık 2026: "buna gerek yok").** Sunucu ya da Docker tamamen çökerse
+healthwatch da çalışmaz; bunu yalnız dışarıdan bir izleyici (UptimeRobot/Better Stack ile
+`https://panel.ravencia.com/health/live`) görürdü. Bilinen sonuç: tam kesintiyi ilk panel açılışında ya da pazaryeri
+tarafında fark edersiniz. Ready/queues dışarıya kapalı olduğu için derin kontroller sunucudaki healthwatch'tadır;
+sertifika bitişi de artık orada izlenir.
 
 **Metrikler**: imaj yalnızca debugger/profiler eklemeyi kapatır
 (`DOTNET_EnableDiagnostics_Debugger=0`, `DOTNET_EnableDiagnostics_Profiler=0`); tanılama IPC soketi
@@ -738,10 +751,50 @@ git rev-parse HEAD > ~/deploy-logs/.last-success
 Birimler bir sonraki deploy'da otomatik kurulur; beklemeden kurmak için
 `bash deploy/scripts/install-backup-timer.sh` (daemon-reload + enable --now dahil).
 
+## Derleme cgroup sınırı (sahibin isteğe bağlı adımı, denetim OPS-007)
+
+`fast-deploy.sh` varsayılan olarak derlemeyi cgroup'la sınırlamaz (yukarıda "Derleme önceliği"). Sınır isteniyorsa,
+sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüyorken):
+
+1. Dilim: `ravencia-build.slice` adlı bir systemd dilimi (içine hiçbir şey koymadıkça kaynak tüketmez):
+   ```bash
+   sudo tee /etc/systemd/system/ravencia-build.slice >/dev/null <<'EOF'
+   [Unit]
+   Description=Ravencia image builds (docker build --cgroup-parent)
+   [Slice]
+   CPUWeight=20
+   IOWeight=20
+   CPUQuota=200%
+   MemoryHigh=6G
+   EOF
+   sudo systemctl daemon-reload
+   ```
+   `CPUQuota=200%` derlemeyi 4 vCPU'nun ikisiyle sınırlar (derleme uzar, API/PostgreSQL gecikmez); `MemoryHigh` aşımda bellek
+   geri kazanımını yavaşlatır, süreci öldürmez.
+2. **Önce dockerd'nin parametreyi uyguladığını doğrulayın** (derleme adımlarının hangi cgroup'a girdiği dockerd/BuildKit
+   sürümüne bağlıdır): bir derleme başlatıp çalışırken adımın cgroup'una bakın:
+   ```bash
+   printf 'FROM postgres:18.6@sha256:74935e72241653ca55e0414067e6d8763aceb8a810eb51b452253ec3dcfc4336\nRUN sleep 40\n' \
+     | sudo docker build --pull=false --no-cache --cgroup-parent ravencia-build.slice -t ravencia-cgroup-test -
+   # derleme sürerken, ikinci kabukta:
+   cat /proc/"$(pgrep -f 'sleep 40' | head -n 1)"/cgroup
+   ```
+   Çıktı `ravencia-build.slice` altında bir yol göstermeli. `system.slice/docker.service` ya da benzeri görünüyorsa dockerd
+   parametreyi uygulamıyor: **etkinleştirmeyin**, dilimi silin. Sonra `sudo docker image rm ravencia-cgroup-test`.
+3. Etkinleştirme: `printf '\n%s\n' 'MARKETPLACEHUB_BUILD_CGROUP_PARENT=ravencia-build.slice' | sudo tee -a deploy/secrets/production.env >/dev/null`
+   (repo kökünde). Anahtarı yalnız `fast-deploy.sh` okur; Compose'a geçmez, yani konteynerler yeniden yaratılmaz. Sıradaki
+   deploy'un logunda `docker build` satırı `--cgroup-parent` taşır (`~/deploy-logs/deploy-*.log`). Değer yalnız harf, rakam
+   ve `_ . : / @ -` içerebilir; başka karakter deploy'u derlemeden önce durdurur.
+4. **Geri alma:** `production.env`'deki satırı silin
+   (`sudo sed -i '/^MARKETPLACEHUB_BUILD_CGROUP_PARENT=/d' deploy/secrets/production.env`); dilim kalabilir ya da
+   `sudo rm /etc/systemd/system/ravencia-build.slice && sudo systemctl daemon-reload`. Derleme dilimle başarısız olursa
+   (ör. dilim yok) deploy derleme adımında, canlıya hiçbir şey dokunulmadan durur.
+
 ## GHCR seçeneği (sonraki adım)
 
 Bugün imajlar sunucuda (Hostinger KVM 4: 4 vCPU, 16 GB) derlenir; CI aynı Dockerfile'ları yalnızca derleyip doğrular
-(`image-app`, `image-edge`), itmez. Sonraki adım: Validate'te `docker/build-push-action` + `cache-to:
+(`image-app`, `image-edge`), itmez. Denetim (OPS-007) kayıt defterine geçişi doğru yön ama acil değil buldu; bugünkü
+karşılığı yukarıdaki derleme önceliği ve N-2 imajıdır. Sonraki adım: Validate'te `docker/build-push-action` + `cache-to:
 type=gha` ile `ghcr.io/<owner>/ravencia-{app,edge}:<sha>` itmek (`permissions: packages: write`),
 Deploy'da digest'i SSH ile göndermek ve sunucuda `deploy.sh` yolunu (digest'li `pull`) kullanmak.
 Sunucuya GHCR okuma için ince bir PAT ya da paketleri public yapmak gerekir. Böylece deploy süresi

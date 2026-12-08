@@ -2,7 +2,8 @@
 
 Bir deploy sonrası panel bozulduğunda ne yapılacağı. Komutlar sunucuda, `~/RavenciaEntegrasyon`
 kökünden çalıştırılır. Genel deploy akışı: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md). Güvenlik olayı
-(sızıntı, yetkisiz erişim) şüphesinde önce [RUNBOOK-OLAY.md](RUNBOOK-OLAY.md).
+(sızıntı, yetkisiz erişim) şüphesinde önce [RUNBOOK-OLAY.md](RUNBOOK-OLAY.md). **Sunucunun kendisi kayıpsa** (disk,
+VPS, hesap) bu belge yetmez: [RUNBOOK-FELAKET.md](RUNBOOK-FELAKET.md) yeni makineye sıfırdan kurulumu uçtan uca anlatır.
 
 ## 0. Önce karar: yalnız kod mu, veritabanı da mı?
 
@@ -47,9 +48,10 @@ Betik:
    Yeni migration'lar yalnızca ekleyici ise (yeni tablo, nullable kolon, index) eski kod sorunsuz
    çalışır → `--allow-schema-drift` ile tekrar çalıştır. Kolon silme/yeniden adlandırma, NOT NULL
    ekleme gibi değişikliklerde eski kod hata verir → ileri düzelt ya da bölüm 3.
-3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda yalnızca son sürüm ve bir
-   öncekisi tutulur; daha eskisi için `--build` (o commit'in `git archive` çıktısından derler,
-   checkout'a dokunmaz; 2 vCPU'da ~10 dk).
+3. `marketplacehub-{app,edge}:manual-<sha12>` imajlarını kullanır. Sunucuda `releases.tsv`'nin son üç sürümünün
+   imajı tutulur (çalışan, bir önceki ve ondan önceki; `fast-deploy.sh`, `lib.sh` `recent_release_images`, denetim
+   OPS-007); daha eskisi için `--build` (o commit'in `git archive` çıktısından derler, checkout'a dokunmaz; 2 vCPU'da
+   ~10 dk). Otomatik geri alma yalnız bir öncekine döner.
 4. Taze, doğrulanmış bir yedek alır (veritabanı kapalıysa `--skip-backup`).
 5. `api`, `worker`, `caddy`'yi eski imajla yeniden yaratır — **migration çalıştırmaz** (`--no-deps`).
 6. Readiness, Worker sağlığı ve ön yüzü doğrular; `releases.tsv`'ye `rollback` satırı yazar,
@@ -292,11 +294,13 @@ doğrulanmış seti aynı açık anahtarla şifreleyip rclone ile Google Drive'a
 ## 6. Aylık tatbikat
 
 `ravencia-restore-drill.timer` her ayın ilk Pazar'ı 22:00 TR'de en yeni seti izole konteynerlere geri
-yükler; başarısızlıkta alarm gelir. Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`.
-Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
-**Sahibin kontrol listesi:** 3 Kasım 2026 Hostinger taşınmasından beri tatbikat hiç çalışmadı (zamanlayıcının ilk
-çalışması 6 Aralık 2026); sessiz bir saatte bir kez elle başlatın (`sudo systemctl start ravencia-restore-drill.service`)
-ve `journalctl -u ravencia-restore-drill -n 50`'de sonucun başarılı olduğunu görün.
+yükler; başarısızlıkta alarm gelir, **başarıda da** alarm kanallarına (panelin e-postası ve/veya webhook) tek satırlık
+rapor gider (`Monthly restore drill passed. Restore drill passed: backup=… Off-site record check passed: …`,
+`monthly-restore-drill.sh`): ayın ilk Pazar gecesinden sonra bu mesaj gelmediyse tatbikat çalışmamıştır.
+Sonucu görmek: `journalctl -u ravencia-restore-drill -n 50`. Elle çalıştırmak: `sudo systemctl start ravencia-restore-drill.service`.
+Zamanlayıcının ilk gerçek çalışması 6 Aralık 2026'da geçti (set `20261206T161244Z`, 72 sn).
+Aynı mantıkla aylık bakım (`ravencia-maintenance.timer`, ayın ilk Pazar'ı 01:00 UTC) bittiğinde de rapor gönderir
+(`monthly-maintenance.sh`); zamanlayıcı `Persistent` olmadığı için kaçan pencere sonradan yapılmaz, mesajın gelmemesi bunu gösterir.
 
 **Drive kopyası (zamanlı kısım, anahtarsız):** aynı tatbikat sonunda `deploy/backup/offsite-drill.sh record` çalışır.
 Sunucuda ne Google yetkisi (yenileme belirteci veritabanında şifreli, yalnız uygulama kullanır) ne de age **özel** anahtarı
@@ -435,7 +439,8 @@ Sessiz bir saatte, tek seferde:
    `compose.yaml` postgres servisine `stop_grace_period: 120s` ve `command` listesine (her `-c` ile değer ayrı satır)
    `idle_in_transaction_session_timeout=10min`, `log_lock_waits=on`, `deadlock_timeout=1s`, `log_autovacuum_min_duration=10s`,
    `log_temp_files=65536`, `track_io_timing=on`, `shared_preload_libraries=pg_stat_statements`,
-   `pg_stat_statements.track=top`, `max_wal_size=4GB`; `ci.yml` "Validate merged Compose manifests" adımına bu ayarların
+   `pg_stat_statements.track=top`, `max_wal_size=4GB`, `log_parameter_max_length=0` ve
+   `log_parameter_max_length_on_error=0` (bkz. madde 6); `ci.yml` "Validate merged Compose manifests" adımına bu ayarların
    ve `stop_grace_period`'ın kaybolmadığını denetleyen `jq` kontrolü. Uygulamak: yeni dalda
    `git apply docs/patches/VERITABANI-DAGITIM-6-7-postgres-settings.patch` (başka bir yama önce uygulandıysa `--3way`),
    yama dosyasını silip bu maddeyi "uygulandı" diye güncelleyin, Validate'i bekleyip gönderin. Gönderilen ilk deploy
@@ -462,6 +467,23 @@ Sessiz bir saatte, tek seferde:
    shared_preload_libraries"` → `pg_stat_statements`; `/prod-sql "select count(*) from pg_stat_statements"` > 0;
    `docker inspect -f '{{.Config.StopTimeout}}' marketplacehub-postgres-1` → 120;
    `/prod-logs logs postgres --grep "shut down"` → bir sonraki yeniden başlatmada "database system is shut down".
+6. **Parametre değerleri loga yazılmasın (denetim OPS-016):** `log_min_duration_statement=2000` 2 sn'den uzun sorgunun
+   metnini yazar; parametreli sorguda PostgreSQL ayrıca `DETAIL: parameters: $1 = '…'` satırını ekler (varsayılan
+   `log_parameter_max_length=-1`: değerin tamamı) ve müşteri adı, adres, telefon gibi değerler journald'a (30 gün) düşebilir.
+   Yama paketi iki ayarı taşır: `log_parameter_max_length=0` (hiç parametre yazılmaz; ayar yalnız süper kullanıcı
+   bağlamlıdır, **yeniden başlatma istemez**) ve `log_parameter_max_length_on_error=0` (varsayılanı zaten 0, açıkça yazılı).
+   Yama canlıya çıkana kadar beklemeden, yeniden başlatmasız açmak için sunucuda bir kez:
+   ```bash
+   sudo docker exec marketplacehub-postgres-1 psql -X -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub \
+     -c "ALTER SYSTEM SET log_parameter_max_length = 0" -c "SELECT pg_reload_conf()"
+   sudo docker exec marketplacehub-postgres-1 psql -X -At -U marketplacehub -d marketplacehub -c "SHOW log_parameter_max_length"   # 0
+   ```
+   `ALTER SYSTEM` değeri veri dizinindeki `postgresql.auto.conf`'a yazar (`pg_data` birimi, deploy'larda kalır; yedek
+   setine girmez). Yama uygulanınca komut satırındaki `-c` ayarı auto.conf'tan önceliklidir; satır gereksiz kalır ve
+   `ALTER SYSTEM RESET log_parameter_max_length` + `SELECT pg_reload_conf()` ile temizlenir. **Geri alma:** aynı iki komut
+   (`RESET` + yeniden yükleme). Doğrulama: 2 sn'den uzun parametreli yeni bir sorgudan sonra
+   `/prod-logs logs postgres --grep "parameters"` yeni satır göstermemeli; önceki satırlar journald saklamasıyla (30 gün)
+   kendiliğinden silinir.
 **Risk:** `idle_in_transaction_session_timeout=10min` 10 dakikadan uzun boşta bekleyen bir uygulama işlemini keser
 (bugün bilinen yok; kesilirse ilgili iş hata alıp yeniden dener). Geri dönüş: satırları silip yeniden deploy.
 

@@ -7,6 +7,7 @@ import { clearNotificationHistory, markAllNotificationsRead, markNotificationRea
 import { platformLogoClass, platformLogoSource } from '../shared/platform-logos'
 import { formatDateTime, formatIstanbul } from '../shared/format-date'
 import { notificationCenterHref } from '../shared/notification-center'
+import { NotificationStockReturns } from '../shared/notification-stock-returns'
 
 type Filter = 'ALL' | 'UNREAD' | 'ERROR'
 
@@ -56,7 +57,7 @@ function NotificationItem({ notification, expanded, onToggle, onOpen }: ItemProp
       <div className="rv-notification-meta"><span className="rv-notification-source">{source}</span><time dateTime={notification.createdAt} title={formatDateTime(notification.createdAt)}>{relativeTime(notification.createdAt)}</time></div>
       {expanded && <div className="rv-notification-detail">
         <dl>
-          {facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd className={fact.tone ? `is-${fact.tone}` : undefined}>{fact.href ? <button type="button" className="rv-notification-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}</dd></div>)}
+          {facts.map(fact => <div key={fact.label} className={fact.stockReturns ? 'is-list' : undefined}><dt>{fact.label}</dt><dd className={fact.tone ? `is-${fact.tone}` : undefined}>{fact.stockReturns ? <NotificationStockReturns orders={fact.stockReturns} /> : fact.href ? <button type="button" className="rv-notification-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}</dd></div>)}
           {notification.details?.map((detail, index) => <div key={`${detail.label}:${index}`}><dt>{detail.label}</dt><dd className={detail.tone ? `is-${detail.tone}` : undefined}>{detail.value}</dd></div>)}
         </dl>
         {itemList.total > 1 && <div className="rv-notification-items">
