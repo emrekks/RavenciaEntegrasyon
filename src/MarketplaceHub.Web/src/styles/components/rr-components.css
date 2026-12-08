@@ -1245,7 +1245,7 @@ main .rr.rr.rr-returns .rr-tbl.rr-tbl th .rr-hf { max-width: 100%; min-width: 0;
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-buyer { width: max(calc(88px + 2 * var(--rr-op)), calc(var(--rr-f-buyer) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-prod { width: auto; }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-price { width: max(calc(71px + 2 * var(--rr-op)), calc(var(--rr-f-price) * (100cqw - var(--rr-cap)))); }
-:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: max(calc(123px + 2 * var(--rr-op)), calc(var(--rr-f-cargo) * (100cqw - var(--rr-cap)))); }
+:root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-cargo { width: max(calc(128px + 2 * var(--rr-op)), calc(var(--rr-f-cargo) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-inv { width: max(calc(125px + 2 * var(--rr-op)), calc(var(--rr-f-inv) * (100cqw - var(--rr-cap)))); }
 :root:root:root:root main .rr.rr.rr-orders .rr-tbl.rr-tbl col.rr-c-act { width: max(calc(80px + 2 * var(--rr-op)), calc(var(--rr-f-act) * (100cqw - var(--rr-cap)))); }
 /* Below 1052px of table room (a 980px content area: 1262px window with the menu open; about 1000px with it collapsed) the separate Birim Fiyat column
