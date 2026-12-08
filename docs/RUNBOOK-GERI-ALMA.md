@@ -577,7 +577,7 @@ Hazır, **uygulanmamış** yama:
 yamadaki geçiş mantığını (yamayı geçici bir kopyaya uygulayıp, sahte `docker`/`compose` ile) her Validate'te dener.
 
 **Akış (yeni önce, eski sonra):** migrate bugünkü gibi önce çalışır. Sonra `api_rollover` (yeni
-`deploy/scripts/api-rollover.sh`, `fast-deploy.sh` yükler): `compose up -d --no-build --no-deps --no-recreate
+yamanın eklediği `api-rollover.sh` betiği (yama uygulanana dek depoda yoktur), `fast-deploy.sh` yükler): `compose up -d --no-build --no-deps --no-recreate
 --scale api=2 api` çalışan kopyaya dokunmadan yeni imajla ikinci konteyneri açar; Docker onu `healthy` bildirene kadar
 (en çok 60 × 2 sn) beklenir; 5 sn sonra (Caddy'nin DNS yenilemesi yeni kopyayı görsün) eski kopya
 `docker stop --time 45` ile (istekleri bitsin) durdurulur ve silinir. Yeni kopya açılmaz, `unhealthy` olur ya da çıkarsa
