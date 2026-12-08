@@ -1,4 +1,5 @@
 using MarketplaceHub.Domain;
+using MarketplaceHub.Infrastructure.Adapters.TrendyolEFaturam.Contracts;
 using MarketplaceHub.Infrastructure.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
@@ -817,6 +818,492 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
             Assert.Equal(InvoiceStatus.Cancelled, replaced.Status);
             Assert.Equal("REVOCATION_REQUIRED", (await verification.MarketplaceDeliveryStates.SingleAsync(item => item.Id == state.Id)).Status);
             Assert.True(await verification.OperationalIssues.AnyAsync(issue => issue.TenantId == seed.Tenant.Id && issue.DedupeKey == $"invoice-link-revocation:{invoice.Id:N}"));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-05 (audit 6 Dec 2026): an invoice E-Faturam refused (Rejected) is set aside for a new one only on the owner's
+    // action and only when a status read at that moment says no valid document exists (29 Döküman Hatası, 405 Hatalı).
+    // The record keeps its status, code and UUID, leaves the sale slot, its "could not be issued" notice closes, and the
+    // next draft is a new record with its own UUID. A read of a cancellation replaces it as cancelled, as before. 105 (the
+    // buyer's rejection of an issued commercial invoice), any other status and an unreadable status change nothing; nor
+    // does an e-Archive (second review): every documented gibStatus, and a missing one, keeps it (the owner cancels it in
+    // the portal and uses "Portalda İptal Ettim").
+    [PostgreSqlTheory]
+    [InlineData("TEMELFATURA", "REJECTED", "405", true, null)]
+    [InlineData("TEMELFATURA", "REJECTED", "29", true, null)]
+    [InlineData("EARSIVFATURA", "CANCELLED", "305", true, null)]
+    [InlineData("TEMELFATURA", "REJECTED", "105", false, null)]
+    [InlineData("TEMELFATURA", "PENDING", "40", false, null)]
+    [InlineData("EARSIVFATURA", "REJECTED", "405", false, "REPORTED")]
+    [InlineData("EARSIVFATURA", "REJECTED", "405", false, "READY_TO_BE_REPORTED")]
+    [InlineData("EARSIVFATURA", "REJECTED", "29", false, null)]
+    public async Task B14A05_AProviderRejectedInvoiceIsReplacedOnlyOnAFreshReadOfAFaultyDocument(string invoiceType, string canonical, string raw, bool replaced, string? gibStatus)
+    {
+        var cancelledRead = canonical == "CANCELLED";
+        var seed = NewSeed($"b14a05-{invoiceType[..2]}-{raw}-{gibStatus?.Length}");
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = invoiceType;
+        invoice.LastErrorCode = $"REMOTE_STATUS_{raw}";
+        var noticeKey = InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.CreationRefused) + "1";
+        await SeedAsync(seed, db =>
+        {
+            db.OrderLines.Add(NewLine(seed.Tenant.Id, seed.Order.Id));
+            db.Invoices.Add(invoice);
+            db.PanelNotifications.Add(new PanelNotification { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, ClientKey = noticeKey, Severity = PanelNotificationSeverities.Error, Category = "INVOICE", Title = "Fatura Oluşturulamadı", Message = "x", CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
+        });
+
+        try
+        {
+            ServiceResult<bool> result;
+            await using (var db = fixture.CreateContext())
+                result = await NewBillingService(db, new StatusProvider(canonical, raw, gibStatus)).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a05", CancellationToken.None);
+
+            await using var verification = fixture.CreateContext();
+            var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            // Never "cancelled" unless the provider says so: a refused invoice keeps its status, code and identity.
+            Assert.Equal(cancelledRead ? (InvoiceStatus.Cancelled, "OPERATOR_CONFIRMED_CANCELLED_AT_PROVIDER", invoice.ExternalReference) : (InvoiceStatus.Rejected, $"REMOTE_STATUS_{raw}", invoice.ExternalReference),
+                (stored.Status, stored.LastErrorCode, stored.ExternalReference));
+            var notice = await verification.PanelNotifications.AsNoTracking().SingleAsync(item => item.TenantId == seed.Tenant.Id && item.ClientKey == noticeKey);
+            if (!replaced)
+            {
+                Assert.Equal((InvoiceProviderRejectionPolicy.NotReissuableCode, 409), (result.Error?.Code, result.Error?.Status));
+                Assert.Equal(("SALE", true), (stored.SequencePurpose, stored.OrderFiscalGuarded));
+                Assert.Equal(PanelNotificationSeverities.Error, notice.Severity);
+                return;
+            }
+            Assert.True(result.Succeeded, result.Error?.Message);
+            Assert.Equal(("REPLACED", false), (stored.SequencePurpose, stored.OrderFiscalGuarded));
+            Assert.Equal(PanelNotificationSeverities.Info, notice.Severity);
+            Assert.True(await verification.AuditLogs.AnyAsync(log => log.TenantId == seed.Tenant.Id
+                && log.Action == (cancelledRead ? "INVOICE_REPLACED_AFTER_PROVIDER_CANCELLATION" : "INVOICE_REPLACED_AFTER_PROVIDER_REJECTION")));
+
+            // The order takes a new draft: a new record, so a new UUID; the refused one is never sent again.
+            var draft = await NewBillingService(verification, new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotRegistered())).CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), $"b14a05-new-{invoiceType[..2]}-{raw}", CancellationToken.None);
+            Assert.True(draft.Succeeded, draft.Error?.Message);
+            Assert.NotEqual(invoice.Id, draft.Value!.Id);
+            Assert.NotEqual(InvoiceProviderIdentityPolicy.UuidFor(invoice.Id), InvoiceProviderIdentityPolicy.UuidFor(draft.Value.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-05: a refused invoice is never replaced without the provider's word: an unreadable status leaves it as it is.
+    [PostgreSqlFact]
+    public async Task B14A05_AProviderRejectedInvoiceStaysWhenItsStatusCannotBeRead()
+    {
+        var seed = NewSeed("b14a05-unreadable");
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.LastErrorCode = "REMOTE_STATUS_405";
+        await SeedAsync(seed, db => db.Invoices.Add(invoice));
+
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var result = await NewBillingService(db, new UnreadableStatusProvider()).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a05-unreadable", CancellationToken.None);
+                Assert.Equal("INVOICE_PROVIDER_STATUS_UNAVAILABLE", result.Error?.Code);
+            }
+            await using var verification = fixture.CreateContext();
+            Assert.Equal("SALE", (await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id)).SequencePurpose);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-05 (second review), through the production entry points (owner's replacement → scheduler → invoice scan job →
+    // status read job → processor): a replaced refused invoice is read once a day for 30 days; a read that is no longer a
+    // refusal (here 205 accepted) puts it in the owner's review with a notice (two valid invoices may exist). A refused
+    // read keeps watching; a record replaced more than 30 days ago is not read any more.
+    [PostgreSqlFact]
+    public async Task B14A05_AReplacedRefusedInvoiceIsReadDailyAndANowValidDocumentAlertsTheOwner()
+    {
+        var seed = NewSeed("b14a05-watch");
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = "TEMELFATURA";
+        invoice.LastErrorCode = "REMOTE_STATUS_405";
+        var stale = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        stale.InvoiceType = "TEMELFATURA";
+        stale.LastErrorCode = "REMOTE_STATUS_405";
+        stale.SequencePurpose = "REPLACED";
+        stale.IdempotencyKey = $"replaced:{stale.Id:N}";
+        stale.OrderFiscalGuarded = false;
+        await SeedAsync(seed, db =>
+        {
+            db.Invoices.AddRange(invoice, stale);
+            db.AuditLogs.Add(new AuditLog { TenantId = seed.Tenant.Id, Action = InvoiceProviderRejectionPolicy.ReplacedAuditAction, TargetType = "Invoice", TargetId = stale.Id.ToString("D"), Reason = "b14a05-stale", CorrelationId = "b14a05-stale", CreatedAt = fixture.Now.AddDays(-31) });
+        });
+
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.True((await NewBillingService(db, new StatusProvider("REJECTED", "405")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a05-watch", CancellationToken.None)).Succeeded);
+
+            // Day 1: the read fails (a 5xx that uses up its attempts): nothing known about the record changes and the watch
+            // stays (third review).
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+            await using (var db = fixture.CreateContext())
+            {
+                var afterFailure = await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+                Assert.Equal((InvoiceStatus.Rejected, "REMOTE_STATUS_405"), (afterFailure.Status, afterFailure.LastErrorCode));
+            }
+            // The same day queues no second read.
+            Assert.Equal(0, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("REJECTED", "405")));
+
+            // Day 2: read again; the provider still refuses it, the watch goes on.
+            await NextWatchDayAsync(seed);
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("REJECTED", "405")));
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(InvoiceStatus.Rejected, (await db.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id)).Status);
+
+            // Day 3: the provider now shows the document as valid.
+            await NextWatchDayAsync(seed);
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("ACCEPTED", "205"), JobCompletionKind.ManualReview));
+
+            await using var verification = fixture.CreateContext();
+            var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode, "REPLACED"), (stored.Status, stored.LastErrorCode, stored.SequencePurpose));
+            var stem = InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.ReviewRequired);
+            var notice = Assert.Single(await verification.PanelNotifications.AsNoTracking().Where(item => item.TenantId == seed.Tenant.Id && item.ClientKey.StartsWith(stem)).ToListAsync());
+            Assert.Contains(notice.Severity, InvoiceProblemNoticePolicy.OpenSeverities);
+            // Never written to the provider; the stale record was never read.
+            Assert.False(await verification.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id && job.PayloadJson.Contains(stale.Id.ToString())));
+            // Once in review the watch stops.
+            Assert.Equal(0, await RunInvoiceScanAndWatchReadsAsync(seed, new StatusProvider("ACCEPTED", "205")));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // The scheduler's pass, the tenant's invoice scan job it queued, then every status read job that scan queued, each run
+    // by the invoice processor as the worker runs it. Returns the number of watch reads run.
+    private async Task<int> RunInvoiceScanAndWatchReadsAsync(Seed seed, IInvoiceProviderPort provider, JobCompletionKind expected = JobCompletionKind.Succeeded, JobStatus finalStatus = JobStatus.Succeeded)
+    {
+        await using (var db = fixture.CreateContext())
+        {
+            await db.IntegrationJobs.Where(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDueScan).ExecuteDeleteAsync();
+            await new ScheduledJobProducer(db, fixture.TimeProvider, new ConfigurationBuilder().Build()).EnqueueDueAsync(CancellationToken.None);
+        }
+        await using (var db = fixture.CreateContext())
+        {
+            var scan = await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDueScan);
+            Assert.True((await NewProcessor(db, provider).ProcessAsync(scan.TenantId, scan.ConnectionId, scan.JobType, scan.PayloadJson, scan.CorrelationId, CancellationToken.None)).Succeeded);
+        }
+        var reads = 0;
+        await using (var db = fixture.CreateContext())
+        {
+            var watch = await db.IntegrationJobs.AsNoTracking()
+                .Where(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile && job.JobDedupKey.Contains(":rejected-watch:") && job.Status == JobStatus.Pending)
+                .ToListAsync();
+            foreach (var job in watch)
+            {
+                Assert.Equal(seed.Provider.Id, job.ConnectionId);
+                await using var run = fixture.CreateContext();
+                Assert.Equal(expected, (await NewProcessor(run, provider).ProcessAsync(job.TenantId, job.ConnectionId, job.JobType, job.PayloadJson, job.CorrelationId, CancellationToken.None)).Kind);
+                await run.IntegrationJobs.Where(item => item.Id == job.Id).ExecuteUpdateAsync(setter => setter.SetProperty(item => item.Status, finalStatus));
+                reads++;
+            }
+        }
+        return reads;
+    }
+
+    // The next Istanbul day for the watch: the day's read keys are moved aside, as tomorrow's key would differ.
+    private async Task NextWatchDayAsync(Seed seed)
+    {
+        // A suffix of its own each time: a key moved aside before is moved again without meeting another.
+        var suffix = $":past-{Guid.NewGuid():N}";
+        await using var db = fixture.CreateContext();
+        await db.IntegrationJobs.Where(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile && job.JobDedupKey.Contains(":rejected-watch:"))
+            .ExecuteUpdateAsync(setter => setter.SetProperty(job => job.JobDedupKey, job => job.JobDedupKey + suffix));
+    }
+
+    // B14A-05 (third review): a watch whose reads fail three days in a row tells the owner once (a notice; its operational
+    // issue is the marker) and keeps reading; it never ends quietly.
+    [PostgreSqlFact]
+    public async Task B14A05_AWatchThatCannotReadForThreeDaysTellsTheOwnerOnceAndGoesOn()
+    {
+        var seed = NewSeed("b14a05-unreadable-watch");
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = "TEMELFATURA";
+        invoice.LastErrorCode = "REMOTE_STATUS_405";
+        await SeedAsync(seed, db => db.Invoices.Add(invoice));
+
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.True((await NewBillingService(db, new StatusProvider("REJECTED", "405")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a05-unreadable", CancellationToken.None)).Succeeded);
+            var key = $"invoice-rejected-watch-unreadable:{invoice.Id:N}";
+            for (var day = 1; day <= 3; day++)
+            {
+                Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+                await using (var db = fixture.CreateContext())
+                    Assert.False(await db.OperationalIssues.AnyAsync(issue => issue.TenantId == seed.Tenant.Id && issue.DedupeKey == key), $"day {day}");
+                await NextWatchDayAsync(seed);
+            }
+            // Day 4: three failed days in a row: the owner is told, and the record is still read.
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+            await NextWatchDayAsync(seed);
+            // Day 5: not told twice.
+            Assert.Equal(1, await RunInvoiceScanAndWatchReadsAsync(seed, new UnreadableStatusProvider(), JobCompletionKind.Retry, JobStatus.Dead));
+
+            await using var verification = fixture.CreateContext();
+            Assert.Equal(1, await verification.OperationalIssues.CountAsync(issue => issue.TenantId == seed.Tenant.Id && issue.DedupeKey == key));
+            var stem = InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.ResultUnknown);
+            var notice = Assert.Single(await verification.PanelNotifications.AsNoTracking().Where(item => item.TenantId == seed.Tenant.Id && item.ClientKey.StartsWith(stem)).ToListAsync());
+            Assert.Contains("üç gündür", notice.Message, StringComparison.Ordinal);
+            var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.Rejected, "REMOTE_STATUS_405"), (stored.Status, stored.LastErrorCode));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-05 (third review): the read queued by the owner's click on the order's one refused invoice fails: the record
+    // keeps its provider code, so its "Sağlayıcı Reddetti" action (REMOTE_STATUS_*) stays and it is not stuck.
+    [PostgreSqlFact]
+    public async Task B14A05_AFailedReadAfterTheOwnersClickKeepsTheRefusedInvoicesCode()
+    {
+        var seed = NewSeed("b14a05-click-failed-read");
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = "TEMELFATURA";
+        invoice.LastErrorCode = "REMOTE_STATUS_405";
+        await SeedAsync(seed, db => db.Invoices.Add(invoice));
+
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.Equal(InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode,
+                    (await NewBillingService(db, new StatusProvider("ACCEPTED", "205")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a05-click", CancellationToken.None)).Error?.Code);
+            await using (var db = fixture.CreateContext())
+            {
+                var read = await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile);
+                Assert.Equal(JobCompletionKind.Retry, (await NewProcessor(db, new UnreadableStatusProvider()).ProcessAsync(read.TenantId, read.ConnectionId, read.JobType, read.PayloadJson, read.CorrelationId, CancellationToken.None)).Kind);
+            }
+            await using var verification = fixture.CreateContext();
+            var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.Rejected, "REMOTE_STATUS_405", "SALE"), (stored.Status, stored.LastErrorCode, stored.SequencePurpose));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-05 (third review): the order's one refused invoice reads as accepted, but the order got a manual invoice
+    // document or a hand-set "uploaded" meanwhile: it is not delivered over that link; it goes to the owner's review.
+    [PostgreSqlTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task B14A05_ANowAcceptedInvoiceIsNotDeliveredOverAManualDocument(bool document)
+    {
+        var seed = NewSeed($"b14a05-manual-{document}");
+        if (!document) seed.Package.ManualInvoiceStatus = "UPLOADED";
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = "TEMELFATURA";
+        invoice.LastErrorCode = "REMOTE_STATUS_405";
+        await SeedAsync(seed, db =>
+        {
+            db.Invoices.Add(invoice);
+            if (document)
+                db.ManualOrderInvoiceDocuments.Add(new ManualOrderInvoiceDocument { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, OrderId = seed.Order.Id, PackageId = seed.Package.Id, ConnectionId = seed.Marketplace.Id, IdempotencyKey = $"b14a05-manual:{Guid.NewGuid():N}", DocumentType = "LINK", DocumentUrl = "https://example.invalid/manual.pdf", Status = "ACTIVE", CreatedAt = fixture.Now, UpdatedAt = fixture.Now });
+        });
+
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.True((await NewProcessor(db, new StatusProvider("ACCEPTED", "205")).ProcessAsync(seed.Tenant.Id, seed.Provider.Id, InvoicingJobTypes.InvoiceReconcile,
+                    $"{{\"invoiceId\":\"{invoice.Id}\"}}", "b14a05-manual", CancellationToken.None)).Succeeded);
+
+            await using var verification = fixture.CreateContext();
+            var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.ManualReview, InvoicingJobProcessor.ManualDocumentPresentCode), (stored.Status, stored.LastErrorCode));
+            Assert.False(await verification.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id
+                && (job.JobType == InvoicingJobTypes.InvoiceDocumentFetch || job.JobType == InvoicingJobTypes.MarketplaceDelivery)));
+            Assert.True(await verification.PanelNotifications.AnyAsync(item => item.TenantId == seed.Tenant.Id
+                && item.ClientKey.StartsWith(InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.ReviewRequired))));
+
+            // (Fourth review) the owner cancels the surplus invoice on the portal: "Portalda İptal Ettim" replaces it only
+            // on a fresh cancelled read, never on a valid one.
+            Assert.Equal("INVOICE_NOT_CANCELLED_AT_PROVIDER",
+                (await NewBillingService(verification, new StatusProvider("ACCEPTED", "205")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, $"b14a05-manual-keep-{document}", CancellationToken.None)).Error?.Code);
+            Assert.True((await NewBillingService(verification, new StatusProvider("CANCELLED", "305")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, $"b14a05-manual-cancel-{document}", CancellationToken.None)).Succeeded);
+            await using var after = fixture.CreateContext();
+            var replaced = await after.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.Cancelled, "REPLACED"), (replaced.Status, replaced.SequencePurpose));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-05 (second review): the owner's "Sağlayıcı Reddetti" on the order's one refused invoice that the provider now
+    // reads as accepted opens no second invoice; a status read is queued, and its job takes the invoice on the accepted
+    // path (document, then delivery): one invoice, no "two invoices" alarm.
+    [PostgreSqlFact]
+    public async Task B14A05_TheOrdersOneRefusedInvoiceNowAcceptedContinuesAsAccepted()
+    {
+        var seed = NewSeed("b14a05-sale-accepted");
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = "TEMELFATURA";
+        invoice.LastErrorCode = "REMOTE_STATUS_405";
+        await SeedAsync(seed, db => db.Invoices.Add(invoice));
+
+        try
+        {
+            await using (var db = fixture.CreateContext())
+            {
+                var refused = await NewBillingService(db, new StatusProvider("ACCEPTED", "205")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a05-sale", CancellationToken.None);
+                Assert.Equal((InvoiceProviderRejectionPolicy.RejectedNowAcceptedCode, 409), (refused.Error?.Code, refused.Error?.Status));
+            }
+            await using (var db = fixture.CreateContext())
+            {
+                var read = await db.IntegrationJobs.AsNoTracking().SingleAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceReconcile);
+                Assert.True((await NewProcessor(db, new StatusProvider("ACCEPTED", "205")).ProcessAsync(read.TenantId, read.ConnectionId, read.JobType, read.PayloadJson, read.CorrelationId, CancellationToken.None)).Succeeded);
+            }
+
+            await using var verification = fixture.CreateContext();
+            var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.Accepted, (string?)null, "SALE"), (stored.Status, stored.LastErrorCode, stored.SequencePurpose));
+            Assert.True(await verification.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id && job.JobType == InvoicingJobTypes.InvoiceDocumentFetch));
+            Assert.False(await verification.PanelNotifications.AnyAsync(item => item.TenantId == seed.Tenant.Id
+                && item.ClientKey.StartsWith(InvoiceProblemNoticePolicy.KeyStem(invoice.Id, InvoiceProblemNoticePolicy.State.ReviewRequired))));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-05 (after review): the replaced refused invoice's link on an n11 package is set aside like a cancelled one's when
+    // the seller reopens the package ("Fatura Bekliyor"), so the package takes the new invoice.
+    [PostgreSqlFact]
+    public async Task B14A05_AReplacedRefusedInvoicesLinkIsSetAsideWhenThePackageIsReopened()
+    {
+        var seed = NewSeed("b14a05-reopen");
+        seed.Marketplace.PlatformCode = "N11";
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = "TEMELFATURA";
+        invoice.LastErrorCode = "REMOTE_STATUS_405";
+        var state = NewConfirmedDeliveryState(seed, invoice);
+        await SeedAsync(seed, db => { db.Invoices.Add(invoice); db.MarketplaceDeliveryStates.Add(state); });
+
+        try
+        {
+            await using (var db = fixture.CreateContext())
+                Assert.True((await NewBillingService(db, new StatusProvider("REJECTED", "405")).ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "b14a05-reopen", CancellationToken.None)).Succeeded);
+            await using (var db = fixture.CreateContext())
+            {
+                Assert.Equal(MarketplaceInvoiceLinkRevocationPolicy.Required, (await db.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(item => item.Id == state.Id)).Status);
+                var package = await db.ShipmentPackages.SingleAsync(item => item.Id == seed.Package.Id);
+                Assert.Equal(1, await MarketplaceInvoiceReopen.ReopenAsync(db, seed.Tenant.Id, [(package, "N11")], null, "b14a05-reopen", fixture.Now, CancellationToken.None));
+                await db.SaveChangesAsync();
+            }
+            await using var verification = fixture.CreateContext();
+            Assert.Equal(MarketplaceInvoiceLinkRevocationPolicy.Removed, (await verification.MarketplaceDeliveryStates.AsNoTracking().SingleAsync(item => item.Id == state.Id)).Status);
+            Assert.Equal(MarketplaceInvoiceStatus.NotInvoiced, (await verification.ShipmentPackages.AsNoTracking().SingleAsync(item => item.Id == seed.Package.Id)).MarketplaceInvoiceStatus);
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-07 (audit 6 Dec 2026): the "provider is not SHOPIFY" exception of the zero-total check never applied (the
+    // provider is always E-Faturam) and is gone. The behaviour it stood beside stays: an order whose total is not positive
+    // is refused at the draft on every marketplace, Shopify included; nothing is created.
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL", """{"vatRate":20}""")]
+    [InlineData("SHOPIFY", """{"id":"gid://shopify/LineItem/1","sku":"AUDIT-SKU","quantity":1,"taxLines":[{"rate":0.2}]}""")]
+    public async Task B14A07_AnOrderWithoutAPositiveTotalGetsNoDraftOnAnyMarketplace(string platformCode, string lineSnapshot)
+    {
+        var seed = NewSeed($"b14a07-{platformCode.ToLowerInvariant()}");
+        seed.Marketplace.PlatformCode = platformCode;
+        // A Shopify connection invoices only once the seller turned its switch on.
+        seed.Marketplace.SettingsJson = """{"InvoiceCreationEnabled":true}""";
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Order.GrossAmount = 0m;
+        seed.Order.NetAmount = 0m;
+        seed.Package.GrossAmount = 0m;
+        seed.Package.NetAmount = 0m;
+        var line = NewLine(seed.Tenant.Id, seed.Order.Id);
+        line.SourceSnapshotJson = lineSnapshot;
+        await SeedAsync(seed, db => db.OrderLines.Add(line));
+
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var draft = await NewBillingService(db, new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotRegistered())).CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), $"b14a07-{platformCode}", CancellationToken.None);
+            Assert.False(draft.Succeeded);
+            Assert.Contains("Sipariş toplamı ve paket toplamları doğrulanamadı", draft.Error?.Message, StringComparison.Ordinal);
+            await using var verification = fixture.CreateContext();
+            Assert.False(await verification.Invoices.AnyAsync(invoice => invoice.TenantId == seed.Tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
+    // B14A-09 (audit 6 Dec 2026, after review): invoicing before shipment stays allowed. The preview shows exactly the sent
+    // date the draft freezes (deliveryInfo.sentAt): the first recorded "shipped" status, else the package's latest status
+    // time, and says so in plain words when it is the latter, so nothing is hidden.
+    [PostgreSqlTheory]
+    [InlineData(ShipmentPackageStatus.ReadyToShip, false, "Paket henüz kargoya verilmedi")]
+    [InlineData(ShipmentPackageStatus.New, false, "Paket henüz kargoya verilmedi")]
+    [InlineData(ShipmentPackageStatus.Delivered, false, "Paketin kargoya veriliş kaydı yok")]
+    [InlineData(ShipmentPackageStatus.Delivered, true, null)]
+    public async Task B14A09_ThePreviewShowsTheSentDateTheDraftFreezesAndSaysWhereItComesFrom(ShipmentPackageStatus packageStatus, bool shippedRecord, string? note)
+    {
+        var seed = NewSeed($"b14a09-{packageStatus.ToString().ToLowerInvariant()}-{shippedRecord}");
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        seed.Package.Status = packageStatus;
+        var shippedAt = fixture.Now.AddDays(-3);
+        await SeedAsync(seed, db =>
+        {
+            db.OrderLines.Add(NewLine(seed.Tenant.Id, seed.Order.Id));
+            if (shippedRecord)
+                db.OrderStatusHistory.Add(new OrderStatusHistory { Id = Guid.CreateVersion7(), TenantId = seed.Tenant.Id, OrderId = seed.Order.Id, PackageId = seed.Package.Id, CanonicalStatus = "SHIPPED", RawStatus = "Shipped", SourceEventId = $"b14a09:{Guid.NewGuid():N}", OccurredAt = shippedAt, RecordedAt = shippedAt });
+        });
+
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewBillingService(db, new LookupOnlyProvider(EInvoiceTaxpayerLookup.NotRegistered()));
+            var preview = await service.PreviewWorkspaceInvoicesAsync(seed.Tenant.Id,
+                new InvoiceWorkspacePreviewRequest([new(seed.Order.Id, seed.Package.Id, seed.Provider.Id)], true), CancellationToken.None);
+            var draft = await service.CreateDraftAsync(seed.Tenant.Id,
+                new CreateInvoiceCommand(seed.Order.Id, seed.Package.Id, seed.Provider.Id, null, true), $"b14a09-{packageStatus}-{shippedRecord}", CancellationToken.None);
+
+            var item = Assert.Single(preview.Value ?? []);
+            // The date never blocks the preview (its confirmability here depends on the test connection's credential only).
+            Assert.DoesNotContain("gönderim", item.BlockedReason ?? "", StringComparison.OrdinalIgnoreCase);
+            Assert.True(draft.Succeeded, draft.Error?.Message);
+            var frozen = await InvoicingBillingService.FiscalSentAtAsync(db, seed.Tenant.Id, seed.Package.Id, seed.Package.StatusOccurredAt, CancellationToken.None);
+            var expected = shippedRecord ? shippedAt : seed.Package.StatusOccurredAt;
+            Assert.True(Math.Abs((frozen - expected).TotalMilliseconds) < 1, $"frozen {frozen:O}");
+            Assert.True(Math.Abs((item.DeliverySentAt!.Value - frozen).TotalMilliseconds) < 1, $"preview {item.DeliverySentAt:O}");
+            if (note is null) Assert.Null(item.DeliverySentAtNote);
+            else
+            {
+                Assert.StartsWith(note, item.DeliverySentAtNote, StringComparison.Ordinal);
+                Assert.Contains(EfaturamTurkeyTime.Day(frozen).ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture), item.DeliverySentAtNote, StringComparison.Ordinal);
+            }
         }
         finally
         {
@@ -1806,9 +2293,15 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
         await db.ReturnClaims.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.PlatformCredentials.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.PlatformCapabilities.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await db.ManualOrderInvoiceDocuments.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await db.MarketplaceInvoiceReferenceHistories.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await db.OrderStatusHistory.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.ShipmentPackages.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.OrderLines.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.Orders.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        // The scheduler pass (B14A-05 watch test) keeps sync policies and cursors for the tenant's connections.
+        await db.SyncCursors.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
+        await db.ConnectionSyncPolicies.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         await db.PlatformConnections.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
         // The invoice problem notices its invoices raised (InvoiceProblemNotices) hold the tenant row.
         await db.PanelNotifications.Where(row => row.TenantId == tenantId).ExecuteDeleteAsync();
@@ -1831,10 +2324,22 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
         }
     }
 
-    private sealed class StatusProvider(string canonicalStatus) : IInvoiceProviderPort
+    // A status read that fails (a 5xx): nothing is known about the invoice.
+    private sealed class UnreadableStatusProvider : IInvoiceProviderPort
     {
         public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) =>
-            Task.FromResult(AdapterResult<InvoiceRemoteStatus>.Success(new(reference.ExternalReference, canonicalStatus, canonicalStatus, null, null, true)));
+            Task.FromResult(AdapterResult<InvoiceRemoteStatus>.Failure(new(AdapterErrorClass.Remote5xx, "EFATURAM_SERVER_ERROR", "E-Faturam geçici sunucu hatası verdi.", 503, null, null)));
+        public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    // rawStatus: the provider's own status code (E-Faturam 29, 105, 405...); the canonical status when not given.
+    private sealed class StatusProvider(string canonicalStatus, string? rawStatus = null, string? gibStatus = null) : IInvoiceProviderPort
+    {
+        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) =>
+            Task.FromResult(AdapterResult<InvoiceRemoteStatus>.Success(new(reference.ExternalReference, rawStatus ?? canonicalStatus, canonicalStatus, null, null, true, gibStatus)));
         public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
