@@ -8,7 +8,7 @@ namespace MarketplaceHub.Application.Tests;
 // found no injection, but nothing kept a later change from interpolating a non-constant string into the text of
 // ExecuteSqlRaw(Async), SqlQueryRaw, FromSqlRaw, a CommandText or a new NpgsqlCommand / NpgsqlBatchCommand. This scan of
 // src/ (migrations aside) follows each such text back through literals, interpolation holes, concatenation, the ternary
-// operator, locals and fields of its file, constants and static readonly fields, and accepts it only when every piece is
+// operator, the locals of the method that builds it (a parameter never counts), const and readonly fields of its file, constants and static readonly fields, and accepts it only when every piece is
 // a literal or a constant. The few texts built from something else that the review read and found safe (table names from
 // information_schema, column names from the EF model, the fixed rule texts of a class) are listed in Reviewed with the
 // reason; a new one fails here until it is made constant (or parameterised), or reviewed and listed. The ExecuteSql /
@@ -38,8 +38,6 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
         ["src/MarketplaceHub.Infrastructure/Persistence/ProductActivityService.cs|Escaped(countSql)"] =
             "the branches and the search CTE (filter.With) are the class's constant texts; search, kinds and dates are parameters",
-        ["src/MarketplaceHub.Infrastructure/Persistence/QueueHealthService.cs|sql"] =
-            "its lane CASE is LaneCaseSql's (a reviewed builder); the scan, reading by name, also meets LaneCaseSql's loop variable of that name",
     };
 
     // SQL builders the review read: a call of one counts as constant, its arguments too when ArgumentsCount (then they must
@@ -115,6 +113,30 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
         Assert.Null(site.Problem);
     }
 
+    // Names are resolved in the method that builds the SQL: a parameter is never a constant, even when another method of the
+    // file gives a local of the same name a constant; a local of another method does not count either.
+    [Theory]
+    [InlineData("""class Seeded { void Run(string sql) { db.Database.ExecuteSqlRaw(sql); } void Other() { var sql = "SELECT 1"; } }""")]
+    [InlineData("""class Seeded { Task Run(string sql) => db.Database.ExecuteSqlRawAsync(sql); void Other() { const string sql = "SELECT 1"; } }""")]
+    [InlineData("""class Seeded { void Run(string table) { db.Database.ExecuteSqlRaw($"SELECT 1 FROM {table}"); } void Other() { var table = "t"; } }""")]
+    [InlineData("""class Seeded { void Run() { db.Database.ExecuteSqlRaw(sql); } void Other() { var sql = "SELECT 1"; } }""")]
+    [InlineData("""class Seeded { private string sql = "SELECT 1"; void Run() { db.Database.ExecuteSqlRaw(sql); } }""")]
+    public void A_name_is_resolved_in_its_method(string source)
+    {
+        var site = Assert.Single(new RawSqlScan(new Dictionary<string, string> { ["src/Seeded.cs"] = source }).Sites());
+        Assert.NotNull(site.Problem);
+    }
+
+    [Theory]
+    [InlineData("""class Seeded { private const string Sql = "SELECT 1"; void Run(string other) { db.Database.ExecuteSqlRaw(Sql); } }""")]
+    [InlineData("""class Seeded { void Run(int sqlCount) { var sql = "SELECT 1"; db.Database.ExecuteSqlRaw(sql); } void Other(string sql) { } }""")]
+    [InlineData("""class Seeded { private static readonly string Sql = "SELECT 1"; Task Run(string x) => db.Database.ExecuteSqlRawAsync(Sql); }""")]
+    public void A_constant_named_in_its_method_is_accepted(string source)
+    {
+        var site = Assert.Single(new RawSqlScan(new Dictionary<string, string> { ["src/Seeded.cs"] = source }).Sites());
+        Assert.Null(site.Problem);
+    }
+
     internal sealed record Site(string File, int Line, string Key, string? Problem);
 
     // A text-level reader of C# just good enough for this rule: literals of every kind (regular, verbatim, raw, interpolated
@@ -182,13 +204,13 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
         private Site Check(string file, string text, int at, string argument)
         {
             var line = text.AsSpan(0, at).Count('\n') + 1;
-            return new(file, line, $"{file}|{Collapse(argument)}", Problem(argument, text, 0));
+            return new(file, line, $"{file}|{Collapse(argument)}", Problem(argument, ScopeAt(text, at), 0));
         }
 
         private static string Collapse(string value) => Regex.Replace(value.Trim(), @"\s+", " ");
 
         // Null when the expression is built of literals and constants only; else what could not be followed.
-        private string? Problem(string expression, string fileText, int depth)
+        private string? Problem(string expression, Scope scope, int depth)
         {
             var e = expression.Trim();
             while (e.StartsWith('(') && Matching(e, 0) == e.Length - 1) e = e[1..^1].Trim();
@@ -196,19 +218,19 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             if (e.Length == 0) return "empty";
 
             var ternary = TopLevelTernary(e);
-            if (ternary is { } parts) return Problem(parts.WhenTrue, fileText, depth + 1) ?? Problem(parts.WhenFalse, fileText, depth + 1);
+            if (ternary is { } parts) return Problem(parts.WhenTrue, scope, depth + 1) ?? Problem(parts.WhenFalse, scope, depth + 1);
             var sum = SplitTopLevel(e, '+');
             if (sum.Count > 1)
             {
                 foreach (var part in sum)
-                    if (Problem(part, fileText, depth + 1) is { } problem) return problem;
+                    if (Problem(part, scope, depth + 1) is { } problem) return problem;
                 return null;
             }
 
             if (Literal.TryRead(e, 0, out var literal) && literal.End == e.Length)
             {
                 foreach (var hole in literal.Holes)
-                    if (HoleProblem(hole, fileText, depth + 1) is { } problem) return problem;
+                    if (HoleProblem(hole, scope, depth + 1) is { } problem) return problem;
                 return null;
             }
             if (e is "string.Empty" or "String.Empty" || Number().IsMatch(e) || NameOf().IsMatch(e) && Matching(e, e.IndexOf('(')) == e.Length - 1) return null;
@@ -216,10 +238,10 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             {
                 if (!builder.Rule.ArgumentsCount) return null;
                 foreach (var argument in SplitTopLevel(builder.Arguments, ','))
-                    if (Problem(argument, fileText, depth + 1) is { } problem) return $"{builder.Name}: {problem}";
+                    if (Problem(argument, scope, depth + 1) is { } problem) return $"{builder.Name}: {problem}";
                 return null;
             }
-            if (Name().IsMatch(e)) return NameProblem(Regex.Replace(e, @"\s+", ""), fileText, depth);
+            if (Name().IsMatch(e)) return NameProblem(Regex.Replace(e, @"\s+", ""), scope, depth);
             return $"not a literal or a constant: {Collapse(e)}";
         }
 
@@ -232,27 +254,36 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             return Builders.TryGetValue(name, out var rule) ? (name, rule, expression[(open + 1)..^1]) : null;
         }
 
-        private string? HoleProblem(string hole, string fileText, int depth)
+        private string? HoleProblem(string hole, Scope scope, int depth)
         {
             // {value,alignment:format}: only the value counts.
             var cut = FirstTopLevel(hole, ':', ',');
-            return Problem(cut < 0 ? hole : hole[..cut], fileText, depth);
+            return Problem(cut < 0 ? hole : hole[..cut], scope, depth);
         }
 
-        private string? NameProblem(string name, string fileText, int depth)
+        private string? NameProblem(string name, Scope scope, int depth)
         {
             var segments = name.TrimStart('@').Split('.');
             var lazy = segments.Length == 2 && segments[1] == "Value";
             var last = lazy ? segments[0] : segments[^1];
             if (segments.Length == 1 || lazy)
             {
-                // A local, a field or a constant of this file: every value it is given here must be constant ("+=" too).
-                // Names are matched by text, so a local is never taken for another file's constant of the same name.
-                var assignments = Regex.Matches(fileText, $@"(?<![\w.])@?{Regex.Escape(last)}\s*(\+?=)(?![=>])").Cast<Match>().ToList();
-                if (assignments.Count > 0)
+                // A parameter of the enclosing method is whatever its caller passes: never a constant.
+                if (scope.Parameters.Contains(last)) return $"{name} is a parameter";
+                // A local of the enclosing method: every value it is given there must be constant ("+=" too).
+                if (scope.Body is { } body && Assignments(body, last) is { Count: > 0 } locals)
                 {
-                    foreach (var assignment in assignments)
-                        if (Problem(Unlazy(ReadUntil(fileText, assignment.Index + assignment.Length, ';')), fileText, depth + 1) is { } problem) return $"{name}: {problem}";
+                    foreach (var assignment in locals)
+                        if (Problem(Unlazy(ReadUntil(body, assignment.Index + assignment.Length, ';')), scope, depth + 1) is { } problem) return $"{name}: {problem}";
+                    return null;
+                }
+                // A field or a constant of this file, declared const or readonly; its initializer is read outside any method.
+                var fields = FieldDeclaration(last).Matches(scope.FileText).Cast<Match>().ToList();
+                if (fields.Count > 0)
+                {
+                    var outside = scope with { Body = null, Parameters = NoParameters };
+                    foreach (var field in fields)
+                        if (Problem(Unlazy(ReadUntil(scope.FileText, field.Index + field.Length, ';')), outside, depth + 1) is { } problem) return $"{name}: {problem}";
                     return null;
                 }
             }
@@ -260,11 +291,106 @@ public sealed partial class RawSqlArchitectureTests(Xunit.Abstractions.ITestOutp
             if (constants.Contains(last)) return null;
             if (readonlyFields.TryGetValue(last, out var initializers))
             {
+                var outside = scope with { Body = null, Parameters = NoParameters };
                 foreach (var initializer in initializers)
-                    if (Problem(Unlazy(initializer), fileText, depth + 1) is { } problem) return $"{name}: {problem}";
+                    if (Problem(Unlazy(initializer), outside, depth + 1) is { } problem) return $"{name}: {problem}";
                 return null;
             }
             return $"{name} is not a constant";
+        }
+
+        private static readonly IReadOnlySet<string> NoParameters = new HashSet<string>(StringComparer.Ordinal);
+
+        // What a name means where the SQL is built: the file, the enclosing method's body (null outside any method) and the
+        // names of its parameters (of a local function or a lambda block too).
+        internal sealed record Scope(string FileText, string? Body, IReadOnlySet<string> Parameters);
+
+        private static List<Match> Assignments(string text, string name) =>
+            Regex.Matches(text, $@"(?<![\w.])@?{Regex.Escape(name)}\s*(\+?=)(?![=>])").Cast<Match>().ToList();
+
+        private static Regex FieldDeclaration(string name) =>
+            new($@"\b(?:const|readonly)\s+[\w<>?,.\[\] ]+?\s@?{Regex.Escape(name)}\s*=(?![=>])");
+
+        private static readonly HashSet<string> ControlWords = new(StringComparer.Ordinal) { "if", "for", "foreach", "while", "switch", "using", "lock", "catch", "fixed", "else", "try", "do", "finally", "return", "await" };
+
+        // The member (method, constructor, accessor, local function's outer method) that holds position at.
+        private static Scope ScopeAt(string text, int at)
+        {
+            var blocks = Blocks(text).Where(block => block.Open < at && at < block.Close).OrderBy(block => block.Open).ToList();
+            var parameters = new HashSet<string>(StringComparer.Ordinal);
+            string? body = null;
+            for (var index = 0; index < blocks.Count; index++)
+            {
+                var header = Header(text, blocks[index].Open);
+                if (TypeHeader().IsMatch(header)) continue;
+                // The first block below the type is the member; inner blocks with a parameter list (local functions, lambdas)
+                // add their parameters.
+                body ??= text[blocks[index].Open..(blocks[index].Close + 1)];
+                foreach (var parameter in ParameterNames(header)) parameters.Add(parameter);
+            }
+            if (body is null)
+            {
+                // An expression-bodied member: from the end of the previous member to the next ";" at this level.
+                var start = at;
+                while (start > 0 && text[start - 1] is not (';' or '{' or '}')) start--;
+                var end = ReadUntil(text, at, ';').Length + at;
+                body = text[start..Math.Min(text.Length, end + 1)];
+                var arrow = body.IndexOf("=>", StringComparison.Ordinal);
+                if (arrow > 0) foreach (var parameter in ParameterNames(body[..arrow])) parameters.Add(parameter);
+            }
+            return new(text, body, parameters);
+        }
+
+        [GeneratedRegex(@"\b(?:class|struct|record|interface|namespace)\b")]
+        private static partial Regex TypeHeader();
+
+        // The text before a "{" back to the previous statement end.
+        private static string Header(string text, int open)
+        {
+            var start = open;
+            while (start > 0 && text[start - 1] is not (';' or '{' or '}')) start--;
+            return text[start..open].Trim();
+        }
+
+        // The parameter names of a header that ends in a parameter list (optionally a where clause or a "=>").
+        private static IEnumerable<string> ParameterNames(string header)
+        {
+            var trimmed = Regex.Replace(header.Trim(), @"\s+where\s.*$", "", RegexOptions.Singleline).TrimEnd();
+            if (trimmed.EndsWith("=>", StringComparison.Ordinal)) trimmed = trimmed[..^2].TrimEnd();
+            if (!trimmed.EndsWith(')')) yield break;
+            var firstWord = Regex.Match(trimmed, @"^[A-Za-z_]\w*").Value;
+            if (ControlWords.Contains(firstWord)) yield break;
+            var close = trimmed.Length - 1;
+            var depth = 0;
+            var open = -1;
+            for (var i = close; i >= 0; i--)
+            {
+                if (trimmed[i] == ')') depth++;
+                else if (trimmed[i] == '(' && --depth == 0) { open = i; break; }
+            }
+            if (open < 0) yield break;
+            foreach (var parameter in SplitTopLevel(trimmed[(open + 1)..close], ','))
+            {
+                var declaration = Regex.Replace(parameter, @"=.*$", "", RegexOptions.Singleline).Trim();
+                var name = Regex.Match(declaration, @"@?([A-Za-z_]\w*)$");
+                if (name.Success) yield return name.Groups[1].Value;
+            }
+        }
+
+        // Every "{ … }" of the text outside literals and char literals, as its two positions.
+        private static List<(int Open, int Close)> Blocks(string text)
+        {
+            var blocks = new List<(int, int)>();
+            var open = new Stack<int>();
+            for (var i = 0; i < text.Length;)
+            {
+                if (Literal.TryRead(text, i, out var literal)) { i = literal.End; continue; }
+                if (text[i] == '\'') { i = CharLiteralEnd(text, i); continue; }
+                if (text[i] == '{') open.Push(i);
+                else if (text[i] == '}' && open.Count > 0) blocks.Add((open.Pop(), i));
+                i++;
+            }
+            return blocks;
         }
 
         // Lazy<string>: new(() => text) / new Lazy<string>(() => text) counts as its text.
