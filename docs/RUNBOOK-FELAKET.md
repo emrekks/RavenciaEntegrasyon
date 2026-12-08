@@ -31,7 +31,7 @@ denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltili
 | Kendi bilgisayarınızda `age`, `ssh`, `scp`, `gh` | Drive kopyasını açmak, dosya taşımak, secret yazmak |
 | Sahibin SSH açık anahtarı (`ssh-ed25519 …`) | Yeni sunucuya giriş |
 
-TTL'i felaketten önce öğrenin: `nslookup -type=A panel.ravencia.com` (TTL değeri yanıtta). Bilinmiyorsa kayıp anında
+TTL'i felaketten önce öğrenin: `dig +noall +answer panel.ravencia.com A` (ikinci sütun TTL saniyesidir; Windows'ta `nslookup -debug -type=A panel.ravencia.com`, yanıttaki "ttl"). Bilinmiyorsa kayıp anında
 sağlayıcının DNS ekranına bakın.
 
 ## 0. Önce eski sunucuyu etkisiz bırakın
@@ -188,6 +188,7 @@ kullanıyorsanız `deploy/secrets/alert_webhook_url.txt` elle yazılır (root:ro
 Kendi bilgisayarınızda açılmış `<set>` klasörünü sunucuya kopyalayıp bütünlüğünü doğrulayın:
 
 ```bash
+ssh ubuntu@<yeni-ip> mkdir -p ~/ravencia-restore                                  # bilgisayarınızdan
 scp -r <set> ubuntu@<yeni-ip>:~/ravencia-restore/                          # bilgisayarınızdan
 cd ~/ravencia-restore/<set> && sha256sum -c SHA256SUMS                     # yollar /backup/<set>/… ise: yolları dosya adına indirin
 ```

@@ -781,7 +781,7 @@ sunucuda, sessiz bir saatte, sırayla (deploy kilidini tutan bir deploy sürmüy
    ```
    Çıktı `ravencia-build.slice` altında bir yol göstermeli. `system.slice/docker.service` ya da benzeri görünüyorsa dockerd
    parametreyi uygulamıyor: **etkinleştirmeyin**, dilimi silin. Sonra `sudo docker image rm ravencia-cgroup-test`.
-3. Etkinleştirme: `echo 'MARKETPLACEHUB_BUILD_CGROUP_PARENT=ravencia-build.slice' | sudo tee -a deploy/secrets/production.env`
+3. Etkinleştirme: `printf '\n%s\n' 'MARKETPLACEHUB_BUILD_CGROUP_PARENT=ravencia-build.slice' | sudo tee -a deploy/secrets/production.env >/dev/null`
    (repo kökünde). Anahtarı yalnız `fast-deploy.sh` okur; Compose'a geçmez, yani konteynerler yeniden yaratılmaz. Sıradaki
    deploy'un logunda `docker build` satırı `--cgroup-parent` taşır (`~/deploy-logs/deploy-*.log`). Değer yalnız harf, rakam
    ve `_ . : / @ -` içerebilir; başka karakter deploy'u derlemeden önce durdurur.

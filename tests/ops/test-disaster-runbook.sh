@@ -89,8 +89,12 @@ done
 
 # The units the runbook starts exist.
 for unit in ravencia-secrets-escrow.service ravencia-alert@.service ravencia-backup.service; do
-  [[ -f "$repository_root/deploy/systemd/$unit" ]] && pass "deploy/systemd/$unit exists" || fail "deploy/systemd/$unit exists"
+  if [[ -f "$repository_root/deploy/systemd/$unit" ]]; then pass "deploy/systemd/$unit exists"; else fail "deploy/systemd/$unit exists"; fi
 done
+
+# The set is copied into a directory that exists, and the TTL command shows a TTL.
+assert_contains "$runbook" "mkdir -p ~/ravencia-restore" "the runbook creates ~/ravencia-restore before the scp"
+assert_contains "$runbook" "dig +noall +answer panel.ravencia.com A" "the runbook reads the TTL with dig"
 
 # Linked from where the operator starts.
 assert_contains "$rollback_runbook" "RUNBOOK-FELAKET.md" "RUNBOOK-GERI-ALMA.md points to the disaster runbook"
