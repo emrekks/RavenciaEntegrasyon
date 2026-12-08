@@ -25,8 +25,10 @@ public sealed class WritePermissionService(AppDbContext db, IConfiguration confi
 
     public async Task<ServiceResult<WritePermissionView>> DiagnoseAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
-        var exists = await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED"
-            && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
+        // A marketplace connection only: the six codes come from the one table of marketplaces (MarketplaceDisplayNames).
+        var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED")
+            .Select(x => x.PlatformCode).FirstOrDefaultAsync(cancellationToken);
+        var exists = MarketplaceDisplayNames.Of(platform) is not null;
         var snapshot = exists ? await WriteGateSnapshot.LoadAsync(db, configuration, tenantId, connectionId, cancellationToken) : null;
         if (snapshot is null) return ServiceResult<WritePermissionView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);
         return ServiceResult<WritePermissionView>.Ok(Diagnose(snapshot, timeProvider.GetUtcNow()));
