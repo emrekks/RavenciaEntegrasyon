@@ -59,13 +59,13 @@ public static class OffsiteBackupEndpoints
     }
 
     private static async Task<IResult> SaveAsync(SaveRequest request, HttpContext http, OffsiteBackupSettingsService service, IConfiguration configuration,
-        UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, OffsiteBackupChangeAlert alert)
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, OffsiteBackupChangeAlert alert)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (IfMatchVersion(http, out var expected) is { } invalidEtag) return invalidEtag;
         var before = await service.GetAsync(tenant.TenantId, http.RequestAborted);
         if (expected is null && before.Version > 0) return SettingsEndpoints.PreconditionRequired(http);
-        if (await Reauth(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await Reauth(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var (view, problem) = await SaveSettingsAsync(tenant.TenantId, tenant.UserId, new SetupSettings(request.Enabled, request.AgeRecipient, request.FolderMode, request.FolderValue, request.KeepDays, request.KeepMonths, request.ClientId, request.ClientSecret), expected, before, http, service, alert);
         return view is not null ? Versioned(http, view, configuration) : problem!;
     }
@@ -88,7 +88,7 @@ public static class OffsiteBackupEndpoints
     }
 
     private static async Task<IResult> AuthorizeAsync(AuthorizeRequest request, HttpContext http, OffsiteBackupSettingsService service, IConfiguration configuration,
-        UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, OffsiteBackupChangeAlert alert)
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time, OffsiteBackupChangeAlert alert)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         // With settings it is the save's request too: the same If-Match rules as PUT, checked before the re-authentication.
@@ -100,7 +100,7 @@ public static class OffsiteBackupEndpoints
             before = await service.GetAsync(tenant.TenantId, http.RequestAborted);
             if (expected is null && before.Version > 0) return SettingsEndpoints.PreconditionRequired(http);
         }
-        if (await Reauth(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await Reauth(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         if (request.Settings is { } settings && (await SaveSettingsAsync(tenant.TenantId, tenant.UserId, settings, expected, before!, http, service, alert)).Problem is { } saveProblem) return saveProblem;
         var (url, error) = await service.BeginAuthorizationAsync(tenant.TenantId, tenant.UserId, RedirectUri(http, configuration), http.TraceIdentifier, http.RequestAborted);
         return error is not null ? Problem(http, error) : Results.Ok(new { url });
@@ -119,10 +119,10 @@ public static class OffsiteBackupEndpoints
     private static string Actor(HttpContext http) => http.User.Identity?.Name is { Length: > 0 } name ? name : "bilinmeyen kullanıcı";
 
     private static async Task<IResult> DisconnectAsync(UserManagementEndpoints.ReauthRequest request, HttpContext http, OffsiteBackupSettingsService service, IConfiguration configuration,
-        UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
-        if (await Reauth(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await Reauth(request.Password, request.Code, request.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         var result = await service.DisconnectAsync(tenant.TenantId, tenant.UserId, http.TraceIdentifier, http.RequestAborted);
         return Versioned(http, result.View!, configuration);
     }
@@ -151,8 +151,8 @@ public static class OffsiteBackupEndpoints
         return origin + CallbackPath;
     }
 
-    private static Task<IResult?> Reauth(string? password, string? code, string? recoveryCode, HttpContext http, UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
-        AuthEndpoints.ReauthenticateAsync(new AuthEndpoints.ReauthenticateRequest(password ?? string.Empty, code, recoveryCode), http, users, db, protection, totp, hasher, time);
+    private static Task<IResult?> Reauth(string? password, string? code, string? recoveryCode, HttpContext http, UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time) =>
+        AuthEndpoints.ReauthenticateAsync(new AuthEndpoints.ReauthenticateRequest(password ?? string.Empty, code, recoveryCode), http, users, protection, totp, hasher, time);
 
     private static IResult Versioned(HttpContext http, OffsiteBackupView view, IConfiguration configuration)
     {

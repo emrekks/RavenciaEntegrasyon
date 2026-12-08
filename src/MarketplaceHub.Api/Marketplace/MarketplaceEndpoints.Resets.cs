@@ -23,16 +23,16 @@ public static partial class MarketplaceEndpoints
     // covers the session's resets for a few minutes (AuthEndpoints.ReauthenticateForResetAsync). The secrets never reach
     // the services.
     private static async Task<IResult> FullResetConnectionAsync(Guid id, FullResetConnectionCommand command, HttpContext http, IOperationalDataMaintenanceService service,
-        UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
         if (!TryIfMatch(http, out var version, out var failure)) return failure!;
-        if (await AuthEndpoints.ReauthenticateForResetAsync(command.Password, command.Code, command.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await AuthEndpoints.ReauthenticateForResetAsync(command.Password, command.Code, command.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         return Result(await service.RequestFullResetAsync(tenant.TenantId, tenant.UserId, id, version, command with { Password = null, Code = null, RecoveryCode = null }, http.TraceIdentifier, http.RequestAborted), Results.Ok);
     }
 
     private static async Task<IResult> FactoryResetAsync(PanelFactoryResetCommand command, HttpContext http, IPanelFactoryResetService service,
-        UserManager<ApplicationUser> users, AppDbContext db, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
+        UserManager<ApplicationUser> users, IDataProtectionProvider protection, TotpService totp, TokenHasher hasher, TimeProvider time)
     {
         if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
         // SEC-002: Loglar (and so Paneli Tamamen Sıfırla, which holds every category) is the owner's alone; an administrator
@@ -40,7 +40,7 @@ public static partial class MarketplaceEndpoints
         var chosen = command.Categories is { Count: > 0 } keys ? PanelFactoryResetInventory.Close(keys) : PanelFactoryResetInventory.Groups;
         if (chosen is not null && PanelFactoryResetInventory.NeedsOwner(chosen) && !string.Equals(tenant.Role, "OWNER", StringComparison.OrdinalIgnoreCase))
             return ApiProblems.Of(http, "OWNER_REQUIRED", "Loglar'ı (ürün etkinlik ve fiyat/stok gönderim logları) yalnız hesap sahibi silebilir; Paneli Tamamen Sıfırla da Loglar'ı içerdiği için yalnız sahibe açık. Loglar dışındaki veri türlerini seçerek sıfırlayabilirsiniz.", StatusCodes.Status403Forbidden);
-        if (await AuthEndpoints.ReauthenticateForResetAsync(command.Password, command.Code, command.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
+        if (await AuthEndpoints.ReauthenticateForResetAsync(command.Password, command.Code, command.RecoveryCode, http, users, protection, totp, hasher, time) is { } refusal) return refusal;
         return Result(await service.RequestAsync(tenant.TenantId, tenant.UserId, (http.Items["UserSession"] as UserSession)?.Id, command with { Password = null, Code = null, RecoveryCode = null }, http.TraceIdentifier, http.RequestAborted), Results.Ok);
     }
 
@@ -49,7 +49,7 @@ public static partial class MarketplaceEndpoints
     {
         if (Tenant(http) is not { } tenant || RequireIdempotency(http) is not null) return MissingContext(http);
         if (!TryIfMatch(http, out var version, out var failure)) return failure!;
-        if (await AuthEndpoints.ReauthenticateForResetAsync(command.Password, command.Code, command.RecoveryCode, http, users, db, protection, totp, hasher, timeProvider) is { } refusal) return refusal;
+        if (await AuthEndpoints.ReauthenticateForResetAsync(command.Password, command.Code, command.RecoveryCode, http, users, protection, totp, hasher, timeProvider) is { } refusal) return refusal;
         command = command with { Password = null, Code = null, RecoveryCode = null };
         var result = await service.DeleteConnectionAsync(tenant.TenantId, tenant.UserId, id, version, command, http.TraceIdentifier, http.RequestAborted);
         if (result.Succeeded)

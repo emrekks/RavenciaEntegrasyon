@@ -69,11 +69,11 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     }
 
     // The cycle's read: opened by its first round, completed with these lines, begun at the given time.
-    private async Task<DateTimeOffset> ReadCycleAsync(Seed seed, GoldenMarketplace port, Guid runId, IEnumerable<ReadLine> lines, string status = MarketplaceComparisonStatuses.Completed)
+    private async Task<DateTimeOffset> ReadCycleAsync(Seed seed, GoldenMarketplace port, Guid runId, IEnumerable<ReadLine> lines, string status = MarketplaceComparisonStatuses.Completed, bool sameAside = false)
     {
         Assert.Equal("FULL_STOCK_NIGHTLY_READ_STARTED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read"))!.ErrorCode);
         var comparisonId = (await RunRowAsync(runId)).ReadComparisonRunId!.Value;
-        await CompleteComparisonAsync(seed, comparisonId, lines, status);
+        await CompleteComparisonAsync(seed, comparisonId, lines, status, sameAside: sameAside);
         var startedAt = seed.Run.Clock.GetUtcNow().AddSeconds(-20);
         await using var db = fixture.CreateContext();
         await db.MarketplaceComparisonRuns.Where(x => x.Id == comparisonId).ExecuteUpdateAsync(set => set.SetProperty(x => x.StartedAt, startedAt.ToUniversalTime()).SetProperty(x => x.CompletedAt, startedAt.AddSeconds(15).ToUniversalTime()));
