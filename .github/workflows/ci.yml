@@ -540,7 +540,9 @@ jobs:
           done
           docker exec chain-pg pg_isready -U marketplacehub -d postgres
           for tool in pg_dump pg_restore; do
-            printf '#!/usr/bin/env bash\nexec docker exec -i -w "$PWD" -u "$(id -u):$(id -g)" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE chain-pg %s "$@"\n' "$tool" > "$RUNNER_TEMP/shims/$tool"
+            # The caller's directory is passed on only when it lies inside the mounted work directory (backup.sh runs
+            # pg_restore --list from the set directory); anywhere else (the test runner's own cwd) the container's / is used.
+            printf '#!/usr/bin/env bash\ncase "$PWD/" in "%s/"*) cwd="$PWD" ;; *) cwd=/ ;; esac\nexec docker exec -i -w "$cwd" -u "$(id -u):$(id -g)" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE chain-pg %s "$@"\n' "$work" "$tool" > "$RUNNER_TEMP/shims/$tool"
             chmod +x "$RUNNER_TEMP/shims/$tool"
           done
           echo "$RUNNER_TEMP/shims" >> "$GITHUB_PATH"
