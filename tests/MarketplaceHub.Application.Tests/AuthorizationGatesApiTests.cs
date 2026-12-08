@@ -409,8 +409,20 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         var id = Guid.CreateVersion7();
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.PlatformConnections.Add(new PlatformConnection { Id = id, TenantId = fixture.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION",
-            DisplayName = $"Yetki {id:N}", ExternalStoreId = $"store-{id:N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 });
+        db.PlatformConnections.Add(new PlatformConnection
+        {
+            Id = id,
+            TenantId = fixture.TenantId,
+            PublicId = Guid.CreateVersion7(),
+            PlatformCode = "TRENDYOL",
+            Environment = "PRODUCTION",
+            DisplayName = $"Yetki {id:N}",
+            ExternalStoreId = $"store-{id:N}",
+            Status = "ACTIVE",
+            ApiVersion = "V1",
+            SettingsJson = "{}",
+            Version = 1
+        });
         await db.SaveChangesAsync();
         return id;
     }
@@ -444,14 +456,45 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         {
             var item = Guid.CreateVersion7();
             db.InventoryItems.Add(new InventoryItem { Id = item, TenantId = fixture.TenantId, VariantId = variant, LocationCode = "MAIN", OnHand = 1m, Available = 1m });
-            db.StockLedgerEntries.Add(new StockLedgerEntry { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, InventoryItemId = item, MovementType = "MANUAL_ADJUSTMENT", QuantityDelta = 1m, SourceType = "MANUAL",
-                SourceId = "seed", SourceEventId = $"seed-{item:N}", IdempotencyKey = $"seed-{item:N}", OccurredAt = now, RecordedAt = now, CorrelationId = "seed" });
+            db.StockLedgerEntries.Add(new StockLedgerEntry
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = fixture.TenantId,
+                InventoryItemId = item,
+                MovementType = "MANUAL_ADJUSTMENT",
+                QuantityDelta = 1m,
+                SourceType = "MANUAL",
+                SourceId = "seed",
+                SourceEventId = $"seed-{item:N}",
+                IdempotencyKey = $"seed-{item:N}",
+                OccurredAt = now,
+                RecordedAt = now,
+                CorrelationId = "seed"
+            });
         });
         var sold = await DraftAsync("sold", (db, _, variant) =>
         {
             var order = Guid.CreateVersion7();
-            db.Orders.Add(new Order { Id = order, TenantId = fixture.TenantId, ConnectionId = connectionId, ExternalOrderId = $"o-{order:N}", OrderNumber = $"o-{order:N}", Currency = "TRY", GrossAmount = 100m, NetAmount = 100m,
-                OrderedAt = now.AddDays(-2), LastRemoteModifiedAt = now.AddDays(-2), CustomerSnapshotJson = "{}", ShipmentAddressSnapshotJson = "{}", InvoiceAddressSnapshotJson = "{}", DerivedStatus = "NEW", CreatedAt = now, UpdatedAt = now, Version = 1 });
+            db.Orders.Add(new Order
+            {
+                Id = order,
+                TenantId = fixture.TenantId,
+                ConnectionId = connectionId,
+                ExternalOrderId = $"o-{order:N}",
+                OrderNumber = $"o-{order:N}",
+                Currency = "TRY",
+                GrossAmount = 100m,
+                NetAmount = 100m,
+                OrderedAt = now.AddDays(-2),
+                LastRemoteModifiedAt = now.AddDays(-2),
+                CustomerSnapshotJson = "{}",
+                ShipmentAddressSnapshotJson = "{}",
+                InvoiceAddressSnapshotJson = "{}",
+                DerivedStatus = "NEW",
+                CreatedAt = now,
+                UpdatedAt = now,
+                Version = 1
+            });
             db.OrderLines.Add(new OrderLine { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, OrderId = order, VariantId = variant, ExternalLineId = "line-1", Sku = "SKU", TitleSnapshot = "Ürün", OrderedQuantity = 1m, UnitPrice = 100m, VatRate = 10m, RawStatus = "Delivered", Version = 1 });
         });
         var plain = await DraftAsync("plain");
@@ -530,17 +573,73 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var now = DateTimeOffset.UtcNow;
             await db.ProductVariants.Where(x => x.Id == seeded.VariantId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Barcode, barcode).SetProperty(x => x.BarcodeNormalized, barcode));
-            db.PlatformConnections.Add(new PlatformConnection { Id = connectionId, TenantId = fixture.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL", Environment = "PRODUCTION",
-                DisplayName = $"Yetki {connectionId:N}", ExternalStoreId = $"store-{connectionId:N}", Status = "ACTIVE", ApiVersion = "V1", SettingsJson = "{}", Version = 1 });
-            db.CommissionTariffs.Add(new CommissionTariff { Id = tariffId, TenantId = fixture.TenantId, ConnectionId = connectionId, PlatformCode = "TRENDYOL", PeriodStart = now.AddDays(-1), PeriodEnd = now.AddDays(6),
-                PeriodText = "1 hafta", FileName = "tarife.xlsx", FileHash = $"yetki-{tariffId:N}", UploadedAt = now, RowCount = 1 });
-            db.CommissionTariffRows.Add(new CommissionTariffRow { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, TariffId = tariffId, Barcode = barcode, ModelCode = "MZ", ProductName = "Yetki Elbise",
-                BasisPrice = 300m, CurrentRate = 15m, CurrentSalePrice = 300m });
-            db.PromotionOfferFiles.Add(new PromotionOfferFile { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ConnectionId = connectionId, PlatformCode = "TRENDYOL", Kind = PromotionOfferKinds.Plus,
-                FileName = "plus.xlsx", FileHash = $"plus-{tariffId:N}", UploadedAt = now, RowCount = 1,
-                RowsJson = JsonSerializer.Serialize(new[] { new PlusOfferRow(barcode, null, "MZ", "Yetki Elbise", "M", 4m, 300m, 300m, 15m, 280m, 12m, null) }, new JsonSerializerOptions(JsonSerializerDefaults.Web)) });
-            db.ProductChangeEntries.Add(new ProductChangeEntry { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = seeded.ProductId, VariantId = seeded.VariantId, Kind = ProductChangeKinds.Field,
-                Field = ProductChangeFields.Cost, PreviousValue = "70,00", NewValue = "80,00", Source = "EDITOR", CorrelationId = "yetki", OccurredAt = now });
+            db.PlatformConnections.Add(new PlatformConnection
+            {
+                Id = connectionId,
+                TenantId = fixture.TenantId,
+                PublicId = Guid.CreateVersion7(),
+                PlatformCode = "TRENDYOL",
+                Environment = "PRODUCTION",
+                DisplayName = $"Yetki {connectionId:N}",
+                ExternalStoreId = $"store-{connectionId:N}",
+                Status = "ACTIVE",
+                ApiVersion = "V1",
+                SettingsJson = "{}",
+                Version = 1
+            });
+            db.CommissionTariffs.Add(new CommissionTariff
+            {
+                Id = tariffId,
+                TenantId = fixture.TenantId,
+                ConnectionId = connectionId,
+                PlatformCode = "TRENDYOL",
+                PeriodStart = now.AddDays(-1),
+                PeriodEnd = now.AddDays(6),
+                PeriodText = "1 hafta",
+                FileName = "tarife.xlsx",
+                FileHash = $"yetki-{tariffId:N}",
+                UploadedAt = now,
+                RowCount = 1
+            });
+            db.CommissionTariffRows.Add(new CommissionTariffRow
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = fixture.TenantId,
+                TariffId = tariffId,
+                Barcode = barcode,
+                ModelCode = "MZ",
+                ProductName = "Yetki Elbise",
+                BasisPrice = 300m,
+                CurrentRate = 15m,
+                CurrentSalePrice = 300m
+            });
+            db.PromotionOfferFiles.Add(new PromotionOfferFile
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = fixture.TenantId,
+                ConnectionId = connectionId,
+                PlatformCode = "TRENDYOL",
+                Kind = PromotionOfferKinds.Plus,
+                FileName = "plus.xlsx",
+                FileHash = $"plus-{tariffId:N}",
+                UploadedAt = now,
+                RowCount = 1,
+                RowsJson = JsonSerializer.Serialize(new[] { new PlusOfferRow(barcode, null, "MZ", "Yetki Elbise", "M", 4m, 300m, 300m, 15m, 280m, 12m, null) }, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            });
+            db.ProductChangeEntries.Add(new ProductChangeEntry
+            {
+                Id = Guid.CreateVersion7(),
+                TenantId = fixture.TenantId,
+                ProductId = seeded.ProductId,
+                VariantId = seeded.VariantId,
+                Kind = ProductChangeKinds.Field,
+                Field = ProductChangeFields.Cost,
+                PreviousValue = "70,00",
+                NewValue = "80,00",
+                Source = "EDITOR",
+                CorrelationId = "yetki",
+                OccurredAt = now
+            });
             await db.SaveChangesAsync();
         }
         string[] paths =
