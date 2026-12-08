@@ -34673,6 +34673,12 @@
               "null",
               "string"
             ]
+          },
+          "invoiceType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

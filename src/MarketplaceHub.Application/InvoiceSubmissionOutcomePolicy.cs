@@ -123,6 +123,9 @@ public static class InvoiceProviderRejectionPolicy
     // reporting window; 30 days covers the month in which the replacement was made and its e-Archive reports, at one
     // status read per record and day (the documentation states no read limit; the adapter backs off on 429).
     public static readonly TimeSpan RejectedReplacementWatch = TimeSpan.FromDays(30);
+    // Days in a row whose watch read failed before the owner is told once (third review): the watch never ends quietly.
+    public const int RejectedWatchUnreadableDays = 3;
+    public const string RejectedWatchUnreadableCode = "INVOICE_REJECTED_WATCH_UNREADABLE";
 
     public static bool AllowsReissue(string canonicalStatus, string? rawStatus, string? gibStatus, string invoiceType) =>
         string.Equals(canonicalStatus, "REJECTED", StringComparison.Ordinal) && rawStatus?.Trim() is "29" or "405"

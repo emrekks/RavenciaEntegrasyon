@@ -1503,6 +1503,7 @@ export type InvoiceWorkspaceItemView = {
   returnChip?: null | string
   movedToReturns: boolean
   issueBlockCode?: null | string
+  invoiceType?: null | string
 }
 
 export type InvoiceWorkspaceLineView = {

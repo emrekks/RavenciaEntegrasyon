@@ -588,6 +588,10 @@ public sealed class PostgreSqlInvoicingDeepAuditTests(PostgreSqlTenantIsolationF
             await using var verification = fixture.CreateContext();
             var found = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == seed.Invoice.Id);
             Assert.Equal((InvoiceStatus.ManualReview, InvoiceIssueDatePolicy.IssueDateUnverifiedCode, uuid), (found.Status, found.LastErrorCode, found.ExternalReference));
+            // The owner is told at once (the bell's review notice; the reason says the marketplace upload time keeps running).
+            Assert.True(await verification.PanelNotifications.AnyAsync(item => item.TenantId == seed.Tenant.Id
+                && item.ClientKey.StartsWith(InvoiceProblemNoticePolicy.KeyStem(seed.Invoice.Id, InvoiceProblemNoticePolicy.State.ReviewRequired))));
+            Assert.Contains("yükleme süresi", InvoiceProblemNoticePolicy.Reason(InvoiceIssueDatePolicy.IssueDateUnverifiedCode), StringComparison.Ordinal);
             Assert.False(await verification.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id
                 && (job.JobType == InvoicingJobTypes.InvoiceDocumentFetch || job.JobType == InvoicingJobTypes.MarketplaceDelivery)));
         }

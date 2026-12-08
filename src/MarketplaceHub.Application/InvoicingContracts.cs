@@ -593,7 +593,10 @@ public sealed record InvoiceWorkspaceItemView(
     bool MovedToReturns = false,
     // Why the row cannot be invoiced as it stands, before anyone tries (review 1 Dec 2026): INVOICE_DISCOUNT_NOT_ALLOCATABLE
     // when cancelled or returned units must leave totals holding a discount no line explains; null otherwise.
-    string? IssueBlockCode = null);
+    string? IssueBlockCode = null,
+    // The fiscal invoice's type (EARSIVFATURA, TEMELFATURA); null without one. The web offers the re-issue of a refused
+    // invoice only where the server can allow it (InvoiceProviderRejectionPolicy: never an e-Archive).
+    string? InvoiceType = null);
 
 public sealed record MarketplaceInvoiceReferenceHistoryView(
     string? InvoiceNumber,

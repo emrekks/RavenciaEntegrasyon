@@ -545,6 +545,50 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     }
   })
 
+  // B14A-05 (third review): the server never re-issues an e-Archive, so its re-issue action is shown closed with the way
+  // that works, and that way ("Portalda İptal Ettim") is on every row the provider refused. "Sağlayıcıda Fatura Yok" is not
+  // offered where the provider holds the invoice (refused by the provider, or found with its date unverified): the server
+  // always refuses it there.
+  it('shows the e-Archive re-issue closed and offers the portal cancellation on provider-refused rows', async () => {
+    const base = { ...invoiceFixtures[2], invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: 'GIB2026000000406', fiscalStatus: 'REJECTED' }
+    const rows = [
+      { ...base, id: 'inv-ea', invoiceId: 'invoice-ea', orderId: 'order-ea', packageId: 'ty-package-ea', orderNumber: 'TY-EA405', invoiceErrorCode: 'REMOTE_STATUS_405', invoiceType: 'EARSIVFATURA' },
+      { ...base, id: 'inv-ef', invoiceId: 'invoice-ef', orderId: 'order-ef', packageId: 'ty-package-ef', orderNumber: 'TY-EF405', invoiceErrorCode: 'REMOTE_STATUS_405', invoiceType: 'TEMELFATURA' },
+      { ...base, id: 'inv-du', invoiceId: 'invoice-du', orderId: 'order-du', packageId: 'ty-package-du', orderNumber: 'TY-DUNV', invoiceErrorCode: 'INVOICE_ISSUE_DATE_UNVERIFIED', invoiceType: 'EARSIVFATURA', fiscalStatus: 'MANUAL_REVIEW' },
+      { ...base, id: 'inv-rq2', invoiceId: 'invoice-rq2', orderId: 'order-rq2', packageId: 'ty-package-rq2', orderNumber: 'TY-RQ401', invoiceErrorCode: 'EFATURAM_REQUEST_REJECTED', invoiceType: 'EARSIVFATURA', invoiceNumber: null }
+    ]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const row = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+      const menu = async (number: string) => {
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        await settle()
+        const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+        const found = (label: string) => items.find(item => item.textContent?.includes(label))
+        const result = { reissue: found('Sağlayıcı Reddetti, Yeni Fatura Kes'), portal: found('Portalda İptal Ettim, Yeni Fatura Kes'), noRemote: found('Sağlayıcıda Fatura Yok') }
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        return result
+      }
+      const eArchive = await menu('TY-EA405')
+      expect(eArchive.reissue?.disabled).toBe(true)
+      expect(eArchive.reissue?.title).toContain('Portalda İptal Ettim')
+      expect(eArchive.portal?.disabled).toBe(false)
+      expect(eArchive.noRemote).toBeUndefined()
+      const eInvoice = await menu('TY-EF405')
+      expect(eInvoice.reissue?.disabled).toBe(false)
+      expect(eInvoice.portal?.disabled).toBe(false)
+      expect((await menu('TY-DUNV')).noRemote).toBeUndefined()
+      // A refusal of the request itself (no provider record): the confirmation stays, no portal cancellation.
+      const refused = await menu('TY-RQ401')
+      expect(refused.noRemote).toBeDefined()
+      expect(refused.portal).toBeUndefined()
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
   it('locks the invoice status refresh when the row offers no marketplace check', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))!

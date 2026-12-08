@@ -57,8 +57,11 @@ unknown": the docs list their types and titles only (`:447-460`, `:1034-1049`, `
   e-Archive every documented gibStatus (REPORTED, READY_TO_BE_REPORTED, `:365`) and a missing one refuses it. 105 (the
   buyer rejected an issued commercial invoice) does not open it. Whether 29 / 405 are final is not documented (open with
   the provider): a replaced record is read once a day for 30 days by the invoice scan (`QueueRejectedReplacementWatch`,
-  status reads only); a read that is neither refused nor cancelled puts it in the owner's review with a notice
-  (`REMOTE_REJECTED_NOW_ACCEPTED`). A never-replaced refused invoice read as accepted simply continues as accepted.
+  status reads only, chosen from the replacement audit record); a read that is neither refused nor cancelled puts it in
+  the owner's review with a notice (`REMOTE_REJECTED_NOW_ACCEPTED`). A failed read changes nothing on a refused record
+  and is repeated the next day; three failed days in a row tell the owner once (`INVOICE_REJECTED_WATCH_UNREADABLE`).
+  A never-replaced refused invoice read as accepted continues as accepted, unless the order got a manual invoice document
+  or a hand-set "uploaded" meanwhile (then owner review, no delivery).
 - The status reads (`getEArchiveStatus` / `getOutgoingEInvoiceStatus`) answer only `status`, `gibStatus(Code)` and
   `invoiceUuid` (`:1094-1110`, `:1972-1988`): no issue date. A resend under a UUID an earlier attempt may have used keeps
   that attempt's date on the same Istanbul day; an older date stops the send for the owner, whose "Sağlayıcıda Fatura Yok"
