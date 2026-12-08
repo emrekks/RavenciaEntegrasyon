@@ -76,7 +76,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
 
         // Reads are open to every signed-in role, except documents (invoice PDFs, labels, error files) and
         // reads that call a marketplace live and spend its quota.
-        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments) : RequiredRoles(method, segments);
+        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments) : RequiredRoles(segments);
     }
 
     // The reads that call a marketplace live and spend its quota (area = the segment after /api/v1, last = the final one).
@@ -139,7 +139,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
     }
 
     // segments[0..1] are "api" and "v1".
-    private static HashSet<string> RequiredRoles(string method, string[] segments)
+    private static HashSet<string> RequiredRoles(string[] segments)
     {
         var area = segments.Length > 2 ? segments[2].ToLowerInvariant() : string.Empty;
         var last = segments.Length > 3 ? segments[^1].ToLowerInvariant() : string.Empty;
@@ -204,11 +204,6 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
                 return last == "label-capability-probes" ? ElevatedRoles : OperationalRoles;
             // Toplu Değer Ata rewrites one field across whole models at once: the owner's and administrators'.
             case "products" when segments.Length == 4 && last == "bulk-field":
-                return ElevatedRoles;
-            // Deleting cards for good (DELETE products/{id}, POST products/bulk-delete) takes their variants, offers, links and
-            // stock history with them: the owner's and administrators', like Toplu Değer Ata, and so is the confirmation's
-            // preview (POST products/delete-preview) (B14B-I01).
-            case "products" when segments.Length == 4 && (last is "bulk-delete" or "delete-preview" || HttpMethods.IsDelete(method)):
                 return ElevatedRoles;
             // "Stoğu Pazaryerlerine Yeniden Gönder" writes the panel stock to every marketplace whatever was sent before:
             // the owner's and administrators', its preview too (POST products/stock-resend, products/stock-resend/preview).

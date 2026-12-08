@@ -84,12 +84,13 @@ public static partial class CatalogEndpoints
         api.MapPost("/products/bulk-field", async (BulkProductFieldCommand command, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.BulkSetFieldAsync(tenant.TenantId, command, http.RequestAborted, tenant.UserId, http.TraceIdentifier), Results.Ok) : MissingContext(http)).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<BulkProductFieldResult>();
         // Deleting cards for good (their variants, offers, links and stock history go with them) is the owner's and
-        // administrators', like Toplu Değer Ata; each deleted card leaves an audit row (B14B-I01).
+        // administrators', like Toplu Değer Ata; OPERATIONS may delete draft cards only (403 PRODUCT_DELETE_NOT_DRAFT). Each
+        // deleted card leaves an audit row (B14B-I01).
         api.MapPost("/products/bulk-delete", async (BulkProductDeleteCommand command, HttpContext http, ICatalogService service) =>
-            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.BulkDeleteProductsAsync(tenant.TenantId, command, http.RequestAborted, tenant.UserId, http.TraceIdentifier), deleted => Results.Ok(new { deletedCount = deleted.DeletedCount, cancelledJobCount = deleted.CancelledJobCount })) : MissingContext(http)).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().Produces<ProductDeleteResult>();
-        // The jobs a delete would cancel, for its confirmation; it changes nothing. For those who may delete.
+            Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Result(await service.BulkDeleteProductsAsync(tenant.TenantId, command, http.RequestAborted, tenant.UserId, http.TraceIdentifier, RoleAuthorizationMiddleware.IsElevated(tenant.Role)), deleted => Results.Ok(new { deletedCount = deleted.DeletedCount, cancelledJobCount = deleted.CancelledJobCount })) : MissingContext(http)).RequireIdempotencyKey().Produces<ProductDeleteResult>();
+        // The jobs a delete would cancel, for its confirmation; it changes nothing.
         api.MapPost("/products/delete-preview", async (BulkProductDeleteCommand command, HttpContext http, ICatalogService service) =>
-            Tenant(http) is { } tenant ? Result(await service.PreviewProductDeleteAsync(tenant.TenantId, command, http.RequestAborted), Results.Ok) : Unauthorized(http)).RequireGate(ApiGate.Elevated).Produces<ProductDeletePreview>().Idempotent(WriteReasons.ReadOnly);
+            Tenant(http) is { } tenant ? Result(await service.PreviewProductDeleteAsync(tenant.TenantId, command, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<ProductDeletePreview>().Idempotent(WriteReasons.ReadOnly);
         api.MapGet("/products/{id:guid}", async (Guid id, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? WithEtag(http, CostVisibility.ForRole(await service.GetProductAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role), x => x.Version) : Unauthorized(http)).Produces<ProductView>();
         // Read only: which of the given codes the tenant's catalog already holds as a stock code or a barcode, with the
@@ -119,7 +120,7 @@ public static partial class CatalogEndpoints
         api.MapPost("/products", async (CreateProductCommand command, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant && RequireIdempotency(http) is null ? Created(await service.CreateProductAsync(tenant.TenantId, command, http.RequestAborted, tenant.UserId, http.TraceIdentifier), "/api/v1/products") : MissingContext(http)).RequireIdempotencyKey().Produces<ProductView>(StatusCodes.Status201Created);
         api.MapPatch("/products/{id:guid}", async (Guid id, UpdateProductCommand command, HttpContext http, ICatalogService service) =>
-            Tenant(http) is { } tenant ? (TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.UpdateProductAsync(tenant.TenantId, id, version, command, http.RequestAborted, tenant.UserId, http.TraceIdentifier), x => x.Version) : failure!) : Unauthorized(http)).Produces<ProductView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
+            Tenant(http) is { } tenant ? (TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.UpdateProductAsync(tenant.TenantId, id, version, command, http.RequestAborted, tenant.UserId, http.TraceIdentifier, RoleAuthorizationMiddleware.IsElevated(tenant.Role)), x => x.Version) : failure!) : Unauthorized(http)).Produces<ProductView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
         // The panel's own price of a variant; If-Match carries the variant version. Nothing is sent to a marketplace.
         api.MapPatch("/variants/{id:guid}/default-prices", async (Guid id, UpdateVariantDefaultPricesCommand command, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? (TryIfMatch(http, out var version, out var failure) ? WithEtag(http, await service.UpdateVariantDefaultPricesAsync(tenant.TenantId, tenant.UserId, id, version, command, http.TraceIdentifier, http.RequestAborted), x => x.Version) : failure!) : Unauthorized(http)).Produces<VariantDefaultPricesView>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
@@ -128,9 +129,9 @@ public static partial class CatalogEndpoints
             if (Tenant(http) is not { } tenant) return Unauthorized(http);
             var keyFailure = RequireIdempotency(http); if (keyFailure is not null) return keyFailure;
             return TryIfMatch(http, out var version, out var failure)
-                ? Result(await service.DeleteProductAsync(tenant.TenantId, id, version, http.RequestAborted, tenant.UserId, http.TraceIdentifier), deleted => Results.Ok(new { deletedCount = deleted.DeletedCount, cancelledJobCount = deleted.CancelledJobCount }))
+                ? Result(await service.DeleteProductAsync(tenant.TenantId, id, version, http.RequestAborted, tenant.UserId, http.TraceIdentifier, RoleAuthorizationMiddleware.IsElevated(tenant.Role)), deleted => Results.Ok(new { deletedCount = deleted.DeletedCount, cancelledJobCount = deleted.CancelledJobCount }))
                 : failure!;
-        }).RequireGate(ApiGate.Elevated).RequireIdempotencyKey().IfMatch().Produces<ProductDeleteResult>();
+        }).RequireIdempotencyKey().IfMatch().Produces<ProductDeleteResult>();
         api.MapGet("/products/{id:guid}/listing-profiles/{connectionId:guid}", async (Guid id, Guid connectionId, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? WithEtag(http, await service.GetListingProfileAsync(tenant.TenantId, id, connectionId, http.RequestAborted), x => x.Version) : Unauthorized(http)).Produces<ListingProfileView>();
         api.MapPut("/products/{id:guid}/listing-profiles/{connectionId:guid}", async (Guid id, Guid connectionId, UpsertListingProfileCommand command, HttpContext http, ICatalogService service) =>

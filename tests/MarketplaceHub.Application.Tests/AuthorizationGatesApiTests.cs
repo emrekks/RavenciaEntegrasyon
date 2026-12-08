@@ -19,20 +19,23 @@ namespace MarketplaceHub.Application.Tests;
 [Collection("postgres-integration")]
 public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : IClassFixture<ApiEndToEndFixture>
 {
-    private static readonly MembershipRole[] Elevated = [MembershipRole.Owner, MembershipRole.Administrator];
-    private static readonly MembershipRole[] BelowElevated = [MembershipRole.Operations, MembershipRole.Accounting, MembershipRole.ReadOnly];
     private static readonly MembershipRole[] Working = [MembershipRole.Owner, MembershipRole.Administrator, MembershipRole.Operations, MembershipRole.Accounting];
 
-    private async Task<(Guid ProductId, Guid VariantId)> SeedProductAsync(string label, decimal? cost)
+    private async Task<(Guid ProductId, Guid VariantId)> SeedProductAsync(string label, decimal? cost, ProductStatus status = ProductStatus.Active, bool secondVariant = false)
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var product = new Product { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = $"Yetki {label} {fixture.Run}", Description = "", VatRate = 10m, VatInclusion = "INCLUDED", DefaultListPrice = 0m, DefaultSalePrice = 0m, CreatedAt = now, UpdatedAt = now, Version = 1 };
-        var sku = $"YTK-{label}-{Guid.NewGuid():N}"[..24];
-        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = product.Id, Sku = sku, SkuNormalized = sku.Replace("-", "", StringComparison.Ordinal), OptionSignature = "Beden: M", CostPrice = cost, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = $"Yetki {label} {fixture.Run}", Description = "", VatRate = 10m, VatInclusion = "INCLUDED", DefaultListPrice = 0m, DefaultSalePrice = 0m, Status = status, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        ProductVariant Variant(string size)
+        {
+            var sku = $"YTK-{Guid.NewGuid():N}";
+            return new ProductVariant { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProductId = product.Id, Sku = sku, SkuNormalized = sku.Replace("-", "", StringComparison.Ordinal), OptionSignature = $"Beden: {size}", Status = status, CostPrice = cost, CreatedAt = now, UpdatedAt = now, Version = 1 };
+        }
+        var variant = Variant("M");
         db.Products.Add(product);
         db.ProductVariants.Add(variant);
+        if (secondVariant) db.ProductVariants.Add(Variant("L"));
         await db.SaveChangesAsync();
         return (product.Id, variant.Id);
     }
@@ -51,6 +54,18 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Products.AnyAsync(x => x.TenantId == fixture.TenantId && x.Id == productId);
     }
 
+    private async Task<bool> VariantExistsAsync(Guid variantId)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().ProductVariants.AnyAsync(x => x.TenantId == fixture.TenantId && x.Id == variantId);
+    }
+
+    private async Task<AuditLog?> AuditAsync(string action, Guid target)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.AsNoTracking().SingleOrDefaultAsync(x => x.TenantId == fixture.TenantId && x.Action == action && x.TargetId == target.ToString("D"));
+    }
+
     private static HttpRequestMessage Keyed(HttpMethod method, string path, string csrf, object? body = null, long? version = null)
     {
         var request = ApiTestHost.Json(method, path, csrf, body);
@@ -59,81 +74,125 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         return request;
     }
 
-    // B14B-I01. Before: OPERATIONS could delete (the group's Operations gate) and nothing recorded who did.
-    [PostgreSqlFact]
-    public async Task Only_the_owner_and_administrators_delete_products_and_each_deletion_is_audited()
+    private static async Task<string?> CodeAsync(HttpResponseMessage response) =>
+        response.IsSuccessStatusCode ? null : (await ApiTestHost.ProblemAsync(response)).GetProperty("code").GetString();
+
+    // Deletes the card both ways (bulk-delete, then DELETE on the second) and answers the two status codes and error codes.
+    private async Task<(HttpStatusCode Bulk, string? BulkCode, HttpStatusCode Single, string? SingleCode, HttpStatusCode Preview)> DeleteAsync(MembershipRole role, Guid bulkId, Guid singleId)
     {
-        var kept = await SeedProductAsync("kept", 10m);
-        foreach (var role in BelowElevated)
+        var (client, csrf, signIn) = await fixture.SignInAsync(role, ownNetwork: true);
+        using (client)
+        using (signIn)
         {
-            var (client, csrf, signIn) = await fixture.SignInAsync(role, ownNetwork: true);
-            using (client)
-            using (signIn)
-            {
-                Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
-                foreach (var request in new[]
-                {
-                    ApiTestHost.Json(HttpMethod.Post, "/api/v1/products/delete-preview", csrf, new { productIds = new[] { kept.ProductId } }),
-                    Keyed(HttpMethod.Post, "/api/v1/products/bulk-delete", csrf, new { productIds = new[] { kept.ProductId } }),
-                    Keyed(HttpMethod.Delete, $"/api/v1/products/{kept.ProductId}", csrf, version: 1)
-                })
-                {
-                    using (request)
-                    using (var refused = await client.SendAsync(request))
-                    {
-                        Assert.True(refused.StatusCode == HttpStatusCode.Forbidden, $"{role} {request.Method} {request.RequestUri}: {(int)refused.StatusCode}");
-                        Assert.Equal("PERMISSION_DENIED", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
-                    }
-                }
-            }
+            Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+            using var preview = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/products/delete-preview", csrf, new { productIds = new[] { bulkId } }));
+            using var bulk = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/products/bulk-delete", csrf, new { productIds = new[] { bulkId } }));
+            using var single = await client.SendAsync(Keyed(HttpMethod.Delete, $"/api/v1/products/{singleId}", csrf, version: 1));
+            return (bulk.StatusCode, await CodeAsync(bulk), single.StatusCode, await CodeAsync(single), preview.StatusCode);
         }
-        Assert.True(await ProductExistsAsync(kept.ProductId));
+    }
 
-        foreach (var role in Elevated)
+    // B14B-I01 and its review. Before: OPERATIONS deleted any card and nothing recorded who did. Now: OWNER and ADMINISTRATOR
+    // delete any card, OPERATIONS draft cards only, ACCOUNTING and READONLY none (as before); every deletion is audited.
+    [PostgreSqlFact]
+    public async Task Products_are_deleted_by_the_owner_and_administrators_drafts_by_operations_too_and_each_deletion_is_audited()
+    {
+        var liveBulk = await SeedProductAsync("live-b", 10m);
+        var liveSingle = await SeedProductAsync("live-s", 10m);
+        foreach (var role in new[] { MembershipRole.Accounting, MembershipRole.ReadOnly })
         {
-            var single = await SeedProductAsync($"one-{role}", 20m);
-            var bulk = await SeedProductAsync($"bulk-{role}", 30m);
-            var actor = await UserIdAsync(role);
-            var (client, csrf, signIn) = await fixture.SignInAsync(role, ownNetwork: true);
-            using (client)
-            using (signIn)
-            {
-                using (var preview = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/products/delete-preview", csrf, new { productIds = new[] { bulk.ProductId } })))
-                {
-                    Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
-                    Assert.Equal(0, (await preview.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("pendingJobCount").GetInt32());
-                }
-                using (var deleted = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/products/bulk-delete", csrf, new { productIds = new[] { bulk.ProductId } })))
-                {
-                    Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
-                    Assert.Equal(1, (await deleted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("deletedCount").GetInt32());
-                }
-                using (var deleted = await client.SendAsync(Keyed(HttpMethod.Delete, $"/api/v1/products/{single.ProductId}", csrf, version: 1)))
-                {
-                    Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
-                    Assert.Equal(1, (await deleted.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("deletedCount").GetInt32());
-                }
-            }
-            Assert.False(await ProductExistsAsync(single.ProductId));
-            Assert.False(await ProductExistsAsync(bulk.ProductId));
+            var answer = await DeleteAsync(role, liveBulk.ProductId, liveSingle.ProductId);
+            Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED", HttpStatusCode.Forbidden, "PERMISSION_DENIED", HttpStatusCode.Forbidden), answer);
+        }
+        // OPERATIONS: a card on sale is refused (its preview still answers), a draft is deleted and audited.
+        Assert.Equal((HttpStatusCode.Forbidden, CatalogService.NotDraftDeleteCode, HttpStatusCode.Forbidden, CatalogService.NotDraftDeleteCode, HttpStatusCode.OK),
+            await DeleteAsync(MembershipRole.Operations, liveBulk.ProductId, liveSingle.ProductId));
+        Assert.True(await ProductExistsAsync(liveBulk.ProductId));
+        Assert.True(await ProductExistsAsync(liveSingle.ProductId));
+        Assert.Null(await AuditAsync(CatalogService.ProductDeletedAuditAction, liveBulk.ProductId));
+        var draftBulk = await SeedProductAsync("draft-b", 10m, ProductStatus.Draft);
+        var draftSingle = await SeedProductAsync("draft-s", 10m, ProductStatus.Draft);
+        Assert.Equal((HttpStatusCode.OK, null, HttpStatusCode.OK, null, HttpStatusCode.OK), await DeleteAsync(MembershipRole.Operations, draftBulk.ProductId, draftSingle.ProductId));
+        var operations = await UserIdAsync(MembershipRole.Operations);
+        foreach (var productId in new[] { draftBulk.ProductId, draftSingle.ProductId })
+        {
+            Assert.False(await ProductExistsAsync(productId));
+            Assert.Equal(operations, (await AuditAsync(CatalogService.ProductDeletedAuditAction, productId))!.ActorUserId);
+        }
 
-            await using var scope = fixture.Host!.Services.CreateAsyncScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var role in new[] { MembershipRole.Owner, MembershipRole.Administrator })
+        {
+            var bulk = await SeedProductAsync($"bulk-{role}", 30m);
+            var single = await SeedProductAsync($"one-{role}", 20m);
+            Assert.Equal((HttpStatusCode.OK, null, HttpStatusCode.OK, null, HttpStatusCode.OK), await DeleteAsync(role, bulk.ProductId, single.ProductId));
+            var actor = await UserIdAsync(role);
             foreach (var productId in new[] { single.ProductId, bulk.ProductId })
             {
-                var audit = await db.AuditLogs.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.Action == CatalogService.ProductDeletedAuditAction && x.TargetId == productId.ToString("D"));
+                Assert.False(await ProductExistsAsync(productId));
+                var audit = (await AuditAsync(CatalogService.ProductDeletedAuditAction, productId))!;
                 Assert.Equal(actor, audit.ActorUserId);
                 Assert.Equal("Product", audit.TargetType);
                 Assert.True(audit.CreatedAt > DateTimeOffset.UtcNow.AddMinutes(-5));
-                Assert.Contains($"Yetki ", audit.Reason, StringComparison.Ordinal);
+                Assert.Contains("Yetki ", audit.Reason, StringComparison.Ordinal);
                 Assert.Contains("1 varyant", audit.Reason, StringComparison.Ordinal);
                 Assert.False(string.IsNullOrWhiteSpace(audit.CorrelationId));
             }
         }
-        // A refused attempt left no audit row.
-        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
-            Assert.False(await scope.ServiceProvider.GetRequiredService<AppDbContext>().AuditLogs.AnyAsync(x => x.TenantId == fixture.TenantId && x.Action == CatalogService.ProductDeletedAuditAction && x.TargetId == kept.ProductId.ToString("D")));
     }
+
+    // B14B review, variants: PATCH products/{id} with variantIdsToDelete deletes variants for good. Before: OPERATIONS deleted
+    // any variant, unaudited. Now: OWNER and ADMINISTRATOR any, OPERATIONS a draft card's only, ACCOUNTING and READONLY none
+    // (the route gate, as before); each deleted variant leaves a VARIANT_DELETED row with its actor.
+    [PostgreSqlFact]
+    public async Task Variants_are_deleted_by_the_owner_and_administrators_drafts_by_operations_too_and_each_is_audited()
+    {
+        async Task<(HttpStatusCode Status, string? Code)> PatchAsync(MembershipRole role, Guid productId, Guid variantId, string? status)
+        {
+            var (client, csrf, signIn) = await fixture.SignInAsync(role, ownNetwork: true);
+            using (client)
+            using (signIn)
+            {
+                var title = await TitleAsync(productId);
+                using var request = Keyed(HttpMethod.Patch, $"/api/v1/products/{productId}", csrf, new { title, description = "", variantIdsToDelete = new[] { variantId }, status }, version: 1);
+                using var answer = await client.SendAsync(request);
+                return (answer.StatusCode, await CodeAsync(answer));
+            }
+        }
+
+        var live = await SeedProductAsync("var-live", 10m, secondVariant: true);
+        foreach (var role in new[] { MembershipRole.Accounting, MembershipRole.ReadOnly })
+            Assert.Equal((HttpStatusCode.Forbidden, "PERMISSION_DENIED"), await PatchAsync(role, live.ProductId, live.VariantId, null));
+        Assert.Equal((HttpStatusCode.Forbidden, CatalogService.NotDraftDeleteCode), await PatchAsync(MembershipRole.Operations, live.ProductId, live.VariantId, null));
+        Assert.True(await VariantExistsAsync(live.VariantId));
+        Assert.Null(await AuditAsync(CatalogService.VariantDeletedAuditAction, live.VariantId));
+
+        var draft = await SeedProductAsync("var-draft", 10m, ProductStatus.Draft, secondVariant: true);
+        Assert.Equal((HttpStatusCode.OK, null), await PatchAsync(MembershipRole.Operations, draft.ProductId, draft.VariantId, "DRAFT"));
+        Assert.False(await VariantExistsAsync(draft.VariantId));
+        Assert.Equal(await UserIdAsync(MembershipRole.Operations), (await AuditAsync(CatalogService.VariantDeletedAuditAction, draft.VariantId))!.ActorUserId);
+
+        foreach (var role in new[] { MembershipRole.Owner, MembershipRole.Administrator })
+        {
+            // A card on sale: past the delete rule; this seeded card then stops at the required fields every save of a card
+            // on sale meets, so the deletion itself is shown on a draft below.
+            var onSale = await SeedProductAsync($"var-live-{role}", 10m, secondVariant: true);
+            Assert.Equal((HttpStatusCode.UnprocessableEntity, ProductRequiredFields.Code), await PatchAsync(role, onSale.ProductId, onSale.VariantId, null));
+            var card = await SeedProductAsync($"var-{role}", 10m, ProductStatus.Draft, secondVariant: true);
+            var answer = await PatchAsync(role, card.ProductId, card.VariantId, "DRAFT");
+            Assert.True(answer.Status == HttpStatusCode.OK, $"{role}: {(int)answer.Status} {answer.Code}");
+            Assert.False(await VariantExistsAsync(card.VariantId));
+            var audit = (await AuditAsync(CatalogService.VariantDeletedAuditAction, card.VariantId))!;
+            Assert.Equal(await UserIdAsync(role), audit.ActorUserId);
+            Assert.Equal("ProductVariant", audit.TargetType);
+        }
+    }
+
+    private async Task<string> TitleAsync(Guid productId)
+    {
+        await using var scope = fixture.Host!.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Products.Where(x => x.Id == productId).Select(x => x.Title).SingleAsync();
+    }
+
 
     // B14B-I03. Before: READONLY read every variant's cost price in the product list and the product.
     [PostgreSqlFact]

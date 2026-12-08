@@ -8,10 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // text, no attributes, options or picture strip on the card, no channel offers on the variants, one variant picture).
 const listPage = (after: string | null) => ({
   items: after ? [] : [{
-    id: 'p1', title: 'Triko Kazak', description: '', brandId: 'b1', categoryId: 'c1', status: 'ACTIVE', updatedAt: '2026-11-01T00:00:00Z', version: 3,
+    id: 'p1', title: 'Triko Kazak', description: '', brandId: 'b1', categoryId: 'c1', status: fixture.status, updatedAt: '2026-11-01T00:00:00Z', version: 3,
     variants: [
-      { id: 'v1', sku: 'RYP-1-S', barcode: '869001', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:S', status: 'ACTIVE', version: 1, onHand: 4, available: 4, salePrice: 450, listPrice: 500, currency: 'TRY', mediaUrls: ['/api/v1/files/product-media/a/content'], options: { Renk: 'Bej', Beden: 'S' }, productId: 'p1' },
-      { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: 'ACTIVE', version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
+      { id: 'v1', sku: 'RYP-1-S', barcode: '869001', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:S', status: fixture.status, version: 1, onHand: 4, available: 4, salePrice: 450, listPrice: 500, currency: 'TRY', mediaUrls: ['/api/v1/files/product-media/a/content'], options: { Renk: 'Bej', Beden: 'S' }, productId: 'p1' },
+      { id: 'v2', sku: 'RYP-1-M', modelCode: 'RYP001', optionSignature: 'Renk:Bej|Beden:M', status: fixture.status, version: 1, onHand: 0, available: 0, options: { Renk: 'Bej', Beden: 'M' }, productId: 'p1' }
     ],
     primaryImageUrl: '/api/v1/files/product-media/a/content', totalStock: 4, startingPrice: fixture.startingPrice, currency: 'TRY', modelCode: 'RYP001', activePlatforms: ['Trendyol'],
     platformStatuses: [{ platform: 'Trendyol', status: 'ACTIVE', matchedVariantCount: 2, variantCount: 2, isChecking: false, platformCode: 'TRENDYOL', missingVariantCount: 0, onSaleVariantCount: 2, offSaleVariantCount: 0, offSaleStockZeroVariantCount: 0 }],
@@ -21,7 +21,7 @@ const listPage = (after: string | null) => ({
 })
 const requested: string[] = []
 // The list's total; a test that walks to page 2 raises it so the page is not clamped back to the first.
-const fixture: { totalCount: number; startingPrice: number | null } = { totalCount: 2, startingPrice: 450 }
+const fixture: { totalCount: number; startingPrice: number | null; status: string } = { totalCount: 2, startingPrice: 450, status: 'ACTIVE' }
 
 vi.mock('../../../shared/api', async importOriginal => {
   const original = await importOriginal<typeof import('../../../shared/api')>()
@@ -49,6 +49,7 @@ beforeEach(() => {
   requested.length = 0
   fixture.totalCount = 2
   fixture.startingPrice = 450
+  fixture.status = 'ACTIVE'
   container = document.createElement('div')
   document.body.append(container)
 })
@@ -180,7 +181,7 @@ describe('ProductsPage on the slim list answer', () => {
       expect(bulk.disabled).toBe(true)
       expect(bulk.textContent).toContain('yalnız hesap sahibi ve yöneticiler silebilir')
       expect(single.disabled).toBe(true)
-      expect(single.title).toBe('Yalnız hesap sahibi ve yöneticiler silebilir.')
+      expect(single.title).toBe('Satışa açılmış ürünü yalnız hesap sahibi ve yöneticiler silebilir; taslakları silebilirsiniz.')
       act(() => root.unmount())
     }
     for (const role of ['OWNER', 'ADMINISTRATOR']) {
@@ -189,6 +190,13 @@ describe('ProductsPage on the slim list answer', () => {
       expect(single.disabled).toBe(false)
       act(() => root.unmount())
     }
+  })
+
+  it('lets operations delete a draft card', async () => {
+    fixture.status = 'DRAFT'
+    const { bulk, single } = await deleteItems('OPERATIONS')
+    expect(bulk.disabled).toBe(false)
+    expect(single.disabled).toBe(false)
   })
 
   // W6 (scan 2026-11-15) pins today's behaviour: Ürünler keeps its selection across pages on purpose (Siparişler clears
