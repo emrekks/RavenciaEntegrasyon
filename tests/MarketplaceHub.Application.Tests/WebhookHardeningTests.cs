@@ -48,6 +48,42 @@ public sealed class WebhookHardeningTests(ApiPipelineHost fixture) : IClassFixtu
         Assert.Equal(TimeSpan.FromDays(7), MarketplaceWebhookService.TrendyolDeliveryMaxAge);
     }
 
+    // W01 review: wrong-token calls to a known address are counted in memory; a record is due only after Threshold calls
+    // within Window, then at most once per RecordEvery; a delivery that gets through starts the count over.
+    [Fact]
+    public void Wrong_token_calls_make_a_record_due_only_after_the_threshold_and_at_most_hourly()
+    {
+        var clock = new SteppingClock(new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero));
+        var signal = new WebhookWrongTokenSignal(clock);
+        var connection = Guid.NewGuid();
+        var other = Guid.NewGuid();
+
+        // Spread out wider than the window: never due.
+        for (var call = 0; call < 10; call++) { Assert.False(signal.CountAndDue(connection)); clock.Now += TimeSpan.FromMinutes(4); }
+        clock.Now += TimeSpan.FromHours(1);
+        for (var call = 1; call < WebhookWrongTokenSignal.Threshold; call++) Assert.False(signal.CountAndDue(connection));
+        Assert.True(signal.CountAndDue(connection));
+        // Further calls within the hour: not again; another connection counts on its own.
+        for (var call = 0; call < 20; call++) Assert.False(signal.CountAndDue(connection));
+        Assert.False(signal.CountAndDue(other));
+        // The calls going on an hour later make it due again, once.
+        clock.Now += WebhookWrongTokenSignal.RecordEvery - TimeSpan.FromMinutes(1);
+        for (var call = 0; call < WebhookWrongTokenSignal.Threshold; call++) Assert.False(signal.CountAndDue(connection));
+        clock.Now += TimeSpan.FromMinutes(2);
+        Assert.True(signal.CountAndDue(connection));
+        Assert.False(signal.CountAndDue(connection));
+        // A delivery that got through starts over.
+        signal.Reset(connection);
+        for (var call = 1; call < WebhookWrongTokenSignal.Threshold; call++) Assert.False(signal.CountAndDue(connection));
+        Assert.True(signal.CountAndDue(connection));
+    }
+
+    private sealed class SteppingClock(DateTimeOffset start) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = start;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
     // W04: without a signed-in workspace session the realtime hub is refused at its negotiate step and at its connection,
     // before the hub, with the 401 an expired session gets on /api. No database is reached.
     [Theory]

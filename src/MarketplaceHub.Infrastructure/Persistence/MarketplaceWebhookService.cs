@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace MarketplaceHub.Infrastructure.Persistence;
 
-public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher tokenHasher, IWebhookVerifier verifier, TimeProvider timeProvider) : IMarketplaceWebhookService
+public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher tokenHasher, IWebhookVerifier verifier, TimeProvider timeProvider, WebhookWrongTokenSignal? wrongTokens = null) : IMarketplaceWebhookService
 {
     public async Task<ServiceResult<bool>> ReceiveAsync(Guid connectionPublicId, string routeToken, ReadOnlyMemory<byte> rawBody, IReadOnlyDictionary<string, string> headers, string correlationId, CancellationToken cancellationToken)
     {
@@ -104,6 +104,7 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         await WebhookInboxWriter.InsertAsync(db, inbox, job, cancellationToken);
         await db.WebhookSubscriptions.Where(x => x.TenantId == connection.TenantId && x.Id == subscription.Id && x.Status == "ACTIVE").ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastReceivedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
         await ResolveRejectedAsync(connection, now, cancellationToken);
+        wrongTokens?.Reset(connection.Id);
         return ServiceResult<bool>.Ok(true);
     }
 
@@ -145,6 +146,7 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         }
         await db.WebhookSubscriptions.Where(x => x.TenantId == connection.TenantId && x.Id == subscriptionId && x.Status == "ACTIVE").ExecuteUpdateAsync(setters => setters.SetProperty(x => x.LastReceivedAt, now).SetProperty(x => x.Version, x => x.Version + 1), cancellationToken);
         await ResolveRejectedAsync(connection, now, cancellationToken);
+        wrongTokens?.Reset(connection.Id);
         return ServiceResult<bool>.Ok(true);
     }
 
@@ -154,16 +156,17 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
     // from a deleted connection for four days and nothing showed it. Any other address of a receiving connection is an
     // old or wrong token. An address that names nothing leaves no trace.
     // B14B-W01 (review 7 Dec 2026): the connection's public id is no secret (it is in the address the marketplace was
-    // given), so a wrong token proves nothing about who calls. It is answered with its code for the endpoint's log line
-    // (held to one a minute per address) and leaves no record: a stranger with a random token could otherwise keep "adres
-    // eski ya da hatalı" open on the webhook panel. A token that matches a closed definition's hash is a secret someone
-    // was given, and keeps its record (CALLS_REJECTED). A renewed or closed definition keeps its row, so an old address the
-    // marketplace still calls is that case.
+    // given), so a single wrong token proves nothing about who calls. It is answered with its code for the endpoint's log
+    // line (held to one a minute per address) and counted in memory (WebhookWrongTokenSignal): only WrongTokenThreshold
+    // calls within its window leave a record, written at most once an hour while they go on, worded as of an unverified
+    // source, closed by the next delivery that gets through or after a quiet day (InstantNotificationService). Nothing is
+    // written per call and the token is never kept. A token that matches a closed definition's hash is a secret someone
+    // was given, and keeps its own record at once (CALLS_REJECTED).
     public async Task<string?> NoteRouteRefusedAsync(Guid connectionPublicId, string routeToken, CancellationToken cancellationToken)
     {
         // The receiving connection first: an address that names none (random junk) costs this one lookup and stops here.
         // Every closed definition the next lookup can match belongs to an address this one names.
-        if (!await ReceivingConnectionAsync(connectionPublicId, cancellationToken)) return null;
+        if (await ReceivingConnectionAsync(connectionPublicId, cancellationToken) is not { } connection) return null;
         if (await ClosedDefinitionAsync(connectionPublicId, routeToken, cancellationToken) is { } closed)
         {
             var now = timeProvider.GetUtcNow();
@@ -178,6 +181,10 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
             await NoteRejectedAsync(closed.Connection, CallsRejectedCode, reason, cancellationToken, issueCode: CallsRejectedCode);
             return CallsRejectedCode;
         }
+        if (wrongTokens?.CountAndDue(connection.Id) == true)
+            await NoteRejectedAsync(connection, RouteTokenMismatchCode,
+                $"kaynağı doğrulanmamış istekler: son {WebhookWrongTokenSignal.Window.TotalMinutes:0} dakikada en az {WebhookWrongTokenSignal.Threshold} istek bu bağlantının adresine yanlış ya da eski bir anahtarla geldi ve reddedildi; pazaryerine verilen webhook adresini paneldeki adresle karşılaştırın",
+                cancellationToken);
         return RouteTokenMismatchCode;
     }
 
@@ -194,14 +201,16 @@ public sealed class MarketplaceWebhookService(AppDbContext db, TokenHasher token
         return match is null ? null : (match.Connection, match.Id);
     }
 
-    // Whether an address names a receiving connection: by its own public id, or by the one a definition moved to it (in
-    // any state) carries in its address. One lookup.
-    private Task<bool> ReceivingConnectionAsync(Guid connectionPublicId, CancellationToken cancellationToken) =>
+    // The receiving connection an address names: by its own public id, else the one a definition moved to it (in any
+    // state) carries in its address. One lookup.
+    private Task<PlatformConnection?> ReceivingConnectionAsync(Guid connectionPublicId, CancellationToken cancellationToken) =>
         db.PlatformConnections.AsNoTracking()
-            .AnyAsync(x => (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA") && AnsweringConnectionStatuses.Contains(x.Status)
-                && (x.PublicId == connectionPublicId || db.WebhookSubscriptions.Any(item => item.TenantId == x.TenantId && item.ConnectionId == x.Id && item.RoutePublicId == connectionPublicId)), cancellationToken);
+            .Where(x => (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA") && AnsweringConnectionStatuses.Contains(x.Status)
+                && (x.PublicId == connectionPublicId || db.WebhookSubscriptions.Any(item => item.TenantId == x.TenantId && item.ConnectionId == x.Id && item.RoutePublicId == connectionPublicId)))
+            .OrderBy(x => x.PublicId == connectionPublicId ? 0 : 1).ThenBy(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
-    // A known address with a token no definition has (logged by the endpoint, never recorded: B14B-W01).
+    // A known address with a token no definition has: logged by the endpoint; recorded only as a bounded signal (B14B-W01).
     internal const string RouteTokenMismatchCode = "WEBHOOK_ROUTE_TOKEN_MISMATCH";
     // The marketplace calls the address of a definition the panel closed; the warning closes once the definition is open
     // again (Önceki Tanımı Geri Yükle) or after a day without calls (InstantNotificationService's hourly upkeep).

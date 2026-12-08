@@ -1021,6 +1021,10 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         Assert.False(await db.ProductVariants.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id && x.Id == removed.Id));
         Assert.False(await db.InventoryItems.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == removed.Id));
         Assert.True(await db.InventoryItems.AsNoTracking().AnyAsync(x => x.TenantId == tenant.Id && x.VariantId == kept.Id));
+        // The deleted variant left its audit row in the same save (B14B review); the refused attempt left none.
+        var audit = Assert.Single(await db.AuditLogs.AsNoTracking().Where(x => x.TenantId == tenant.Id && x.Action == CatalogService.VariantDeletedAuditAction).ToListAsync());
+        Assert.Equal((removed.Id.ToString("D"), "ProductVariant"), (audit.TargetId, audit.TargetType));
+        Assert.Contains(removed.Sku, audit.Reason, StringComparison.Ordinal);
 
         await transaction.RollbackAsync();
     }
@@ -5784,12 +5788,13 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         Assert.Equal(0, counter.Writes);
     }
 
-    // B14B-W01: a connection's public id is no secret. A caller with a token no definition of it has (open or closed) gets
-    // the mismatch code for the endpoint's log line and leaves no record, however often it calls: before, each call kept
-    // "adres eski ya da hatalı" open on the webhook panel. A call with a closed definition's token is still recorded
-    // (InstantNotifications_CallsToAClosedMovedDefinitionLeaveARefusalAndAWarningThatCloses above).
+    // B14B-W01 and its review: a connection's public id is no secret. A caller with a token no definition of it has (open or
+    // closed) gets the mismatch code for the endpoint's log line; the calls are counted in memory and only
+    // WebhookWrongTokenSignal.Threshold of them within its window leave one record per connection, refreshed at most hourly,
+    // worded as of an unverified source, never naming the token, closed after a quiet day. Single calls write nothing. A
+    // call with a closed definition's token is recorded at once (InstantNotifications_CallsToAClosedMovedDefinitionLeaveARefusalAndAWarningThatCloses above).
     [PostgreSqlFact]
-    public async Task Webhooks_AWrongTokenForAKnownAddressLeavesNoRecordAndWritesNothing()
+    public async Task Webhooks_WrongTokensForAKnownAddressLeaveOneBoundedRecordOnlyAfterRepeatedCalls()
     {
         var tenant = NewTenant("wrong-token");
         var connection = NewQuestionConnection(tenant);
@@ -5804,16 +5809,41 @@ public sealed partial class PostgreSqlTenantIsolationTests(PostgreSqlTenantIsola
         {
             var counter = new CommandCounter();
             await using var db = fixture.CreateContextWith(counter);
-            var receiver = new MarketplaceWebhookService(db, new TokenHasher(new byte[32]), new MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaWebhookVerifier(db, new EphemeralDataProtectionProvider()), fixture.TimeProvider);
+            var signal = new WebhookWrongTokenSignal(fixture.TimeProvider);
+            var receiver = new MarketplaceWebhookService(db, new TokenHasher(new byte[32]), new MarketplaceHub.Infrastructure.Adapters.Hepsiburada.HepsiburadaWebhookVerifier(db, new EphemeralDataProtectionProvider()), fixture.TimeProvider, signal);
+            var issueKey = MarketplaceWebhookService.RejectedPrefix(connection.Id) + MarketplaceWebhookService.RouteTokenMismatchCode;
 
-            for (var call = 0; call < 3; call++)
+            for (var call = 1; call < WebhookWrongTokenSignal.Threshold; call++)
                 Assert.Equal(MarketplaceWebhookService.RouteTokenMismatchCode, await receiver.NoteRouteRefusedAsync(connection.PublicId, $"guessed-{call}", CancellationToken.None));
-
-            // Two lookups a call (the address, then the closed definitions), never a write.
-            Assert.Equal(6, counter.Count);
+            // Two lookups a call (the address, then the closed definitions), never a write, below the threshold.
+            Assert.Equal(2 * (WebhookWrongTokenSignal.Threshold - 1), counter.Count);
             Assert.Equal(0, counter.Writes);
-            await using var check = fixture.CreateContext();
-            Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id));
+            await using (var check = fixture.CreateContext())
+                Assert.False(await check.OperationalIssues.AnyAsync(x => x.TenantId == tenant.Id));
+
+            Assert.Equal(MarketplaceWebhookService.RouteTokenMismatchCode, await receiver.NoteRouteRefusedAsync(connection.PublicId, "guessed-secret-value", CancellationToken.None));
+            var writes = counter.Writes;
+            Assert.True(writes > 0);
+            await using (var check = fixture.CreateContext())
+            {
+                var issue = await check.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id);
+                Assert.Equal((issueKey, IssueStatus.Open, 1), (issue.DedupeKey, issue.Status, issue.OccurrenceCount));
+                Assert.Contains("kaynağı doğrulanmamış", issue.Summary, StringComparison.Ordinal);
+                Assert.DoesNotContain("guessed", issue.Summary, StringComparison.Ordinal);
+            }
+            // The calls go on within the hour: nothing more is written.
+            for (var call = 0; call < 20; call++) await receiver.NoteRouteRefusedAsync(connection.PublicId, $"again-{call}", CancellationToken.None);
+            Assert.Equal(writes, counter.Writes);
+
+            // A quiet day closes it in the hourly upkeep.
+            var dataProtection = new EphemeralDataProtectionProvider();
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Marketplace:PublicBaseUrl"] = "https://panel.ravencia.com" }).Build();
+            await using (var upkeepDb = fixture.CreateContext())
+            {
+                await upkeepDb.OperationalIssues.Where(x => x.TenantId == tenant.Id && x.DedupeKey == issueKey).ExecuteUpdateAsync(x => x.SetProperty(row => row.LastSeenAt, fixture.TimeProvider.GetUtcNow().AddHours(-25)));
+                await new InstantNotificationService(upkeepDb, new RecordingWebhookPort(), new TokenHasher(new byte[32]), dataProtection, configuration, fixture.TimeProvider, NullLogger<InstantNotificationService>.Instance).RetryConnectionWebhooksAsync(CancellationToken.None);
+                Assert.Equal(IssueStatus.Resolved, (await upkeepDb.OperationalIssues.AsNoTracking().SingleAsync(x => x.TenantId == tenant.Id && x.DedupeKey == issueKey)).Status);
+            }
         }
         finally
         {
