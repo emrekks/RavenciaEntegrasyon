@@ -356,7 +356,7 @@
           "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
-          "Subject": null,
+          "Subject": "offer-PS-1",
           "Summary": "<message:PRICE_INVENTORY_NOT_SENT#2>",
           "TenantId": "tenant"
         },
@@ -381,7 +381,7 @@
           "ResolutionKind": null,
           "ResolvedAt": null,
           "Status": "Open",
-          "Subject": null,
+          "Subject": "offer-PS-2",
           "Summary": "<message:PRICE_INVENTORY_NOT_SENT#3>",
           "TenantId": "tenant"
         }

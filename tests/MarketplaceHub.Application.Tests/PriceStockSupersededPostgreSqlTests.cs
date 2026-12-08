@@ -1173,6 +1173,48 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
     // send part-way, and the panel offers no per-product price/stock send for Shopify (InventoryService refuses it,
     // ACTIVE_CONNECTION_REQUIRED), so that path is pinned by the rule test, not here.
 
+    // Second review of 8 Dec 2026: after a cut, the next send writes the stock while Shopify refuses the price
+    // (SHOPIFY_STOCK_ONLY_APPLIED). The stock went through, so the cut's "not sent" record closes; the price refusal ends the
+    // job refused, as before (its own problem comes from the job).
+    [PostgreSqlFact]
+    public async Task Shopify_ACutWhoseStockGoesWithARefusedPrice_ClosesItsNotSentRecord()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(PriceOnlyLine);
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+        marketplace.EveryLine = new(Barcode, false, null, PriceStockService.StockOnlyAppliedCode, false, "Fiyat reddedildi");
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(65));
+        var job = await CatchUpAsync(seed, marketplace, "stock-only");
+        Assert.NotNull(job);
+        var result = await SendToEndAsync(seed, marketplace, job!.Id, "stock-only");
+        Assert.Equal((false, "PRICE_INVENTORY_REJECTED"), (result.Succeeded, result.ErrorCode));
+        Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
+        Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
+    }
+
+    // Second review of 8 Dec 2026: a cut code whose barcode then changes. The offer's next send goes to the new code, so the
+    // old code's "not sent" record closes with it instead of waiting 30 days for the retention.
+    [PostgreSqlFact]
+    public async Task Shopify_ACutCodeThatChanges_ClosesItsNotSentRecordWithTheNextSend()
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var (seed, marketplace, _) = await CutOffSendAsync(NotSentLine);
+        Assert.Equal(1, await OpenNotSentIssuesAsync(seed));
+        const string newBarcode = "869300000009";
+        await using (var db = fixture.CreateContext())
+        {
+            await db.ProductVariants.Where(x => x.Id == seed.VariantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.Barcode, newBarcode).SetProperty(x => x.BarcodeNormalized, newBarcode));
+            await db.MarketplaceVariantLinks.Where(x => x.VariantId == seed.VariantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.ExternalBarcode, newBarcode));
+        }
+        marketplace.AnswerBarcode = newBarcode;
+        seed.Run.Clock.Advance(TimeSpan.FromMinutes(65));
+        var job = await CatchUpAsync(seed, marketplace, "new-code");
+        Assert.NotNull(job);
+        Assert.Equal(newBarcode, Assert.Single(Lines(job!)).Barcode);
+        Assert.True((await SendToEndAsync(seed, marketplace, job.Id, "new-code")).Succeeded);
+        Assert.Equal(0, await OpenNotSentIssuesAsync(seed));
+    }
+
     private static readonly RemoteOperationLine PriceOnlyLine = new(Barcode, false, null, PriceStockService.PriceOnlyAppliedCode, true, "PRICE_ONLY_APPLIED");
     private static readonly RemoteOperationLine NotSentLine = new(Barcode, false, null, "SHOPIFY_RATE_LIMITED", true, PriceStockService.NotSentLineStatus);
 

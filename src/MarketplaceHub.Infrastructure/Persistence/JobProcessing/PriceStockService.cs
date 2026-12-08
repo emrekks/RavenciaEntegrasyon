@@ -441,7 +441,7 @@ internal sealed partial class PriceStockService(
             {
                 notSent++;
                 sendLog.Settle(line, PriceStockSendResults.Failed, NotSentRowCode, "Gönderim yarıda kesildi; bu satır pazaryerine gönderilmedi, aynı değerler sonraki gönderimde yeniden gidecek.");
-                await RecordIssue(tenantId, NotSentIssueKey(connectionId, line.Barcode), NotSentRowCode, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat ve stok gönderilmedi ({SafeCode(found.Remote.ErrorCode) ?? "neden bildirilmedi"}). Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
+                await RecordNotSentIssueAsync(tenantId, connectionId, line, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat ve stok gönderilmedi ({SafeCode(found.Remote.ErrorCode) ?? "neden bildirilmedi"}). Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
                 continue;
             }
             // A line whose price was written before its stock write was cut off: the price mark moves on (where it still
@@ -456,7 +456,7 @@ internal sealed partial class PriceStockService(
                     offer.Version++;
                 }
                 sendLog.Settle(line, PriceStockSendResults.Failed, PriceOnlyAppliedCode, "Fiyat yazıldı, stok gönderilmedi; stok sonraki gönderimde yeniden gidecek.");
-                await RecordIssue(tenantId, NotSentIssueKey(connectionId, line.Barcode), NotSentRowCode, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat yazıldı, stok gönderilmedi. Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
+                await RecordNotSentIssueAsync(tenantId, connectionId, line, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat yazıldı, stok gönderilmedi. Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
                 continue;
             }
             // Shopify wrote the stock and refused the price (review of 18 Nov 2026: a price never holds the stock back): the
@@ -469,6 +469,8 @@ internal sealed partial class PriceStockService(
                     offer.LastStockProjectionVersion = line.ProjectionVersion;
                     PriceInventorySendPolicy.RecordSent(offer, line with { PriceOmitted = true }, payload.SubmittedAt ?? timeProvider.GetUtcNow());
                     offer.Version++;
+                    // The stock went through: an earlier cut's "not sent" record of the code closes (the price refusal keeps its own).
+                    stockThrough.Add(line.Barcode);
                 }
                 sendLog.Settle(line, PriceStockSendResults.Failed, StockOnlyAppliedCode, $"Stok yazıldı, fiyat reddedildi: {found.Remote.Status}. Fiyat sonraki gönderimde yeniden denenecek.");
                 continue;
@@ -540,7 +542,7 @@ internal sealed partial class PriceStockService(
                 failed++; await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:{SafeCode(found.Remote!.ErrorCode)}", SafeCode(found.Remote.ErrorCode) ?? "PRICE_INVENTORY_LINE_REJECTED", $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
-        await ResolveNotSentIssuesAsync(tenantId, connectionId, stockThrough, cancellationToken);
+        await ResolveNotSentIssuesAsync(tenantId, connectionId, stockThrough, payload.Lines, cancellationToken);
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, job.Id, platformCode, movedMarks, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
@@ -587,12 +589,29 @@ internal sealed partial class PriceStockService(
     internal const string NotSentRowCode = "PRICE_INVENTORY_NOT_SENT";
     internal static string NotSentIssueKey(Guid connectionId, string barcode) => $"price-inventory:{connectionId}:{barcode}:{NotSentRowCode}";
 
-    // One read for the whole answer: the open "not sent" records of the codes whose stock went through close.
-    private async Task ResolveNotSentIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<string> barcodes, CancellationToken cancellationToken)
+    // A cut line's "not sent" record names its offer (Subject), so a record left under a code the offer no longer goes to
+    // (its barcode changed) closes with the offer's next send under the new code.
+    private async Task RecordNotSentIssueAsync(Guid tenantId, Guid connectionId, PriceInventoryPushLine line, string summary, CancellationToken cancellationToken)
     {
-        if (barcodes.Count == 0) return;
+        var key = NotSentIssueKey(connectionId, line.Barcode);
+        await RecordIssue(tenantId, key, NotSentRowCode, summary, cancellationToken);
+        db.OperationalIssues.Local.First(x => x.TenantId == tenantId && x.DedupeKey == key).Subject ??= line.OfferId.ToString("D");
+    }
+
+    // One read for the whole answer: the open "not sent" records close for the codes whose stock went through, and for the
+    // offers this answer carried under another code than the record's (review of 8 Dec 2026: a changed barcode).
+    private async Task ResolveNotSentIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<string> barcodes, IReadOnlyList<PriceInventoryPushLine> lines, CancellationToken cancellationToken)
+    {
+        if (lines.Count == 0 && barcodes.Count == 0) return;
         var keys = barcodes.Distinct(StringComparer.Ordinal).Select(barcode => NotSentIssueKey(connectionId, barcode)).ToArray();
-        var open = await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken);
+        var carried = lines.GroupBy(line => line.OfferId.ToString("D"), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.Select(line => NotSentIssueKey(connectionId, line.Barcode)).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+        var offers = carried.Keys.ToArray();
+        var open = (await db.OperationalIssues.Where(x => x.TenantId == tenantId && x.Code == NotSentRowCode && x.Status != IssueStatus.Resolved
+                    && (keys.Contains(x.DedupeKey) || x.Subject != null && offers.Contains(x.Subject)))
+                .ToListAsync(cancellationToken))
+            .Where(issue => keys.Contains(issue.DedupeKey) || issue.Subject is { } offer && carried.TryGetValue(offer, out var sentKeys) && !sentKeys.Contains(issue.DedupeKey))
+            .ToList();
         if (open.Count == 0) return;
         // The clock is read only when a record closes (a golden run's clock moves on every read).
         var now = timeProvider.GetUtcNow();
