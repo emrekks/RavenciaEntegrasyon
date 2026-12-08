@@ -1822,6 +1822,8 @@ public sealed partial class InvoicingBillingService(
         var invoice = await db.Invoices.SingleOrDefaultAsync(x => x.TenantId == tenantId && x.Id == id, cancellationToken);
         if (invoice is null) return NotFound<Guid>();
         if (invoice.Version != expectedVersion) return Precondition<Guid>(invoice.Version);
+        // E-Faturam 105: the buyer rejected the commercial invoice E-Faturam holds; it is never sent again.
+        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return BuyerRejected<Guid>();
         if (await IsShopifyManualInvoiceAsync(tenantId, invoice, cancellationToken))
             return ServiceResult<Guid>.Fail("SHOPIFY_MANUAL_INVOICE_ONLY", "Shopify manuel belge kayıtları E-Faturam’a gönderilemez.", 422);
         if (await IsMarketplaceInvoiceCreationDisabledAsync(tenantId, invoice.OrderId, cancellationToken))
@@ -2571,6 +2573,7 @@ public sealed partial class InvoicingBillingService(
 
     private static ServiceResult<T> Refuse<T>(InvoiceIssueRefusal refusal) => ServiceResult<T>.Fail(refusal.Code, refusal.Message, 422);
     private static ServiceResult<T> NotFound<T>() => ServiceResult<T>.Fail("RESOURCE_NOT_FOUND", "Kayıt bulunamadı.", 404);
+    private static ServiceResult<T> BuyerRejected<T>() => ServiceResult<T>.Fail(InvoiceProblemNoticePolicy.BuyerRejectedRefusalCode, InvoiceProblemNoticePolicy.BuyerRejectedRefusalMessage, 409);
     private static ServiceResult<T> Precondition<T>(long version) => ServiceResult<T>.Fail("CONCURRENCY_CONFLICT", "Kayıt siz düzenlerken başka bir işlemle güncellendi. Sayfayı yenileyip tekrar deneyin.", 412);
     private static ServiceResult<T> CapabilityUnknown<T>(string capability) => ServiceResult<T>.Fail("EXTERNAL_WRITE_NOT_ENABLED", "Bu bağlantıda dış yazma işlemi etkin değil.", 422);
 }

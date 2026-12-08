@@ -493,7 +493,9 @@ public sealed partial class InvoicingBillingService
         if (existing is not null && nextAction == "REVIEW")
         {
             canCreate = false;
-            blockedReason = "Bu paket için mevcut mali fatura kaydı var. Durumu incelenmeden yeni mali gönderim başlatılamaz.";
+            blockedReason = InvoiceProblemNoticePolicy.IsBuyerRejected(existing.Status, existing.LastErrorCode) && !remoteInvoicePresent && !legacyInvoiceConflict
+                ? InvoiceProblemNoticePolicy.BuyerRejectedRefusalMessage
+                : "Bu paket için mevcut mali fatura kaydı var. Durumu incelenmeden yeni mali gönderim başlatılamaz.";
         }
 
         if (canCreate)
@@ -758,6 +760,9 @@ public sealed partial class InvoicingBillingService
         var invoice = await db.Invoices.Where(item => item.TenantId == tenantId && item.OrderId == orderId && item.SequencePurpose == "SALE" && item.OriginalInvoiceId == null)
             .OrderByDescending(item => item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         if (invoice is null) return NotFound<bool>();
+        // E-Faturam 105: a commercial invoice the buyer rejected is never read as cancelled (only an e-Archive is cancelled on
+        // the portal): refused before any provider read.
+        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return BuyerRejected<bool>();
         if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.Validating or InvoiceStatus.Ready or InvoiceStatus.Submitting or InvoiceStatus.CancellationPending)
             return ServiceResult<bool>.Fail("INVOICE_STATE_INVALID", "Bu faturanın gönderimi tamamlanmadı; önce sonucunu netleştirin.", 409);
         if (string.IsNullOrWhiteSpace(invoice.ExternalReference) && string.IsNullOrWhiteSpace(invoice.InvoiceNumber))
@@ -847,6 +852,8 @@ public sealed partial class InvoicingBillingService
         var invoice = await db.Invoices.Where(item => item.TenantId == tenantId && item.OrderId == orderId && item.SequencePurpose == "SALE")
             .OrderByDescending(item => item.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         if (invoice is null) return NotFound<bool>();
+        // E-Faturam holds a commercial invoice the buyer rejected (105): "no invoice at the provider" is false there.
+        if (InvoiceProblemNoticePolicy.IsBuyerRejected(invoice.Status, invoice.LastErrorCode)) return BuyerRejected<bool>();
         if (invoice.Status is not (InvoiceStatus.Submitting or InvoiceStatus.UnknownResult or InvoiceStatus.ManualReview))
             return ServiceResult<bool>.Fail("INVOICE_STATE_INVALID", "Bu faturanın gönderim sonucu belirsiz değil; yeniden gönderim açılamaz.", 409);
         if (!string.IsNullOrWhiteSpace(invoice.ExternalReference) || !string.IsNullOrWhiteSpace(invoice.EttnUuid) || !string.IsNullOrWhiteSpace(invoice.InvoiceNumber))

@@ -91,6 +91,13 @@ public sealed class InvoiceProblemNoticeTests
             Assert.DoesNotContain(code, text, StringComparison.Ordinal);
         }
         Assert.Contains("Ne yapmalı: alıcıyla görüşün;", row, StringComparison.Ordinal);
+        // Its own bell headline; every other state and refusal keeps the state's.
+        Assert.Equal("Fatura Alıcı Tarafından Reddedildi", InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.CreationRefused, code));
+        Assert.Equal("Fatura Oluşturulamadı", InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.CreationRefused, "REMOTE_STATUS_405"));
+        Assert.Equal(InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.DeliveryFailed), InvoiceProblemNoticePolicy.Title(InvoiceProblemNoticePolicy.State.DeliveryFailed, code));
+        Assert.True(InvoiceProblemNoticePolicy.IsBuyerRejected(InvoiceStatus.Rejected, code));
+        Assert.False(InvoiceProblemNoticePolicy.IsBuyerRejected(InvoiceStatus.ManualReview, code));
+        Assert.False(InvoiceProblemNoticePolicy.IsBuyerRejected(InvoiceStatus.Rejected, "REMOTE_STATUS_405"));
         // Any other provider refusal keeps its words.
         Assert.Contains("hiçbir fatura kesilmedi", InvoiceReviewReasonTexts.Help("creation-refused", InvoiceStatus.Rejected, "REMOTE_STATUS_405", "r", false)!, StringComparison.Ordinal);
     }

@@ -387,7 +387,7 @@ internal static class InvoiceProblemNotices
 
         if (change.Raise is not { } raised) return;
         var raiseStem = InvoiceProblemNoticePolicy.KeyStem(change.InvoiceId, raised);
-        var title = InvoiceProblemNoticePolicy.Title(raised);
+        var title = InvoiceProblemNoticePolicy.Title(raised, change.LastErrorCode);
         var severity = InvoiceProblemNoticePolicy.Severity(raised, change.LastErrorCode);
         var text = InvoiceProblemNoticePolicy.Message(raised, platformName, null, change.Status, change.LastErrorCode, change.ExternalReference);
         var cardPayload = Payload(raiseStem, text, severity == PanelNotificationSeverities.Error ? "error" : "warning", now, title, href, platformCode, storeName, invoiceSubject, change.LastErrorCode);

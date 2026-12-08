@@ -38,6 +38,16 @@ public static class InvoiceProblemNoticePolicy
     // invoice was issued; it is no longer valid, and the panel cuts no new one for the order (no flow for it: the owner settles
     // it with the buyer and adds the new invoice as a manual document). Its rows and notices say so instead of "nothing issued".
     public const string BuyerRejectedCode = "REMOTE_STATUS_105";
+    // Its own headline on the bell (Title); the row's one-line reason says "Kesildi, Alıcı Reddetti" (web invoice-review-copy.ts).
+    public const string BuyerRejectedTitle = "Fatura Alıcı Tarafından Reddedildi";
+    // The refusal of every action that would send it again or close it as cancelled at the provider: E-Faturam holds the
+    // invoice (no "no invoice at the provider", no resend) and only an e-Archive is cancelled on its portal (a commercial
+    // invoice never reads CANCELLED, efaturam-api-son.md cancelEArchive and status 305).
+    public const string BuyerRejectedRefusalCode = "INVOICE_BUYER_REJECTED";
+    public const string BuyerRejectedRefusalMessage = "Alıcı bu ticari faturayı reddetti (E-Faturam durumu 105); fatura E-Faturam'da kayıtlı olduğu için yeniden gönderilmez, portalda iptal edilemez ve panel yerine yenisini kesmez. Yeni fatura gerekiyorsa E-Faturam portalında düzenleyip Manuel Fatura Ekle ile siparişe ekleyin.";
+
+    public static bool IsBuyerRejected(InvoiceStatus status, string? lastErrorCode) =>
+        status == InvoiceStatus.Rejected && string.Equals(lastErrorCode?.Trim(), BuyerRejectedCode, StringComparison.Ordinal);
 
     public enum State
     {
@@ -80,6 +90,11 @@ public static class InvoiceProblemNoticePolicy
         State.AdjustmentRequired => "Fatura Düzeltme Gerekli",
         _ => "Fatura Oluşturulamadı"
     };
+
+    // The bell's headline of a raised notice: the state's, except a commercial invoice the buyer rejected (issued, so never
+    // "Oluşturulamadı").
+    public static string Title(State state, string? lastErrorCode) =>
+        state == State.CreationRefused && string.Equals(lastErrorCode?.Trim(), BuyerRejectedCode, StringComparison.Ordinal) ? BuyerRejectedTitle : Title(state);
 
     public static string Severity(State state, string? lastErrorCode) => state switch
     {

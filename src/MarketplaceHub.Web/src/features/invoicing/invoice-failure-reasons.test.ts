@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hasInvoiceFailureReason, invoiceFailureGuidance, invoiceFailureReason } from './invoice-failure-reasons'
+import { reviewReasonLabel } from './invoice-review-copy'
 
 describe('invoice failure reasons', () => {
   it('explains the fiscal gates that stop an invoice before it reaches the provider', () => {
@@ -36,6 +37,10 @@ describe('invoice failure reasons', () => {
     expect(invoiceFailureGuidance('REMOTE_STATUS_105')).toContain('Manuel Fatura Ekle')
     expect(invoiceFailureGuidance('REMOTE_STATUS_105')).toContain('Panel bu sipariş için yeni fatura kesmez.')
     expect(invoiceFailureGuidance('REMOTE_STATUS_105')).not.toMatch(/tekrar dene/i)
+    // İncelenecekler's one-line reason: issued and rejected, never "Hiçbir Fatura Kesilmedi"; other refusals keep theirs.
+    expect(reviewReasonLabel('creation-refused', 'REMOTE_STATUS_105')).toBe('Kesildi, Alıcı Reddetti')
+    expect(reviewReasonLabel('creation-refused', 'REMOTE_STATUS_405')).toBe('Hiçbir Fatura Kesilmedi')
+    expect(reviewReasonLabel('creation-refused')).toBe('Hiçbir Fatura Kesilmedi')
   })
 
   it('says an invoice number or ETTN another invoice holds stopped the invoice without sending it again (VERITABANI-DAGITIM-11)', () => {

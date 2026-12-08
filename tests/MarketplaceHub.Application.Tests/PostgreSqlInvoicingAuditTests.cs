@@ -920,6 +920,53 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
         }
     }
 
+    // 8 Dec 2026: E-Faturam 105, a commercial invoice the buyer rejected. E-Faturam holds it and only an e-Archive is cancelled
+    // on its portal, so the server refuses with INVOICE_BUYER_REJECTED, touching nothing and reading nothing: the portal
+    // cancellation (before: a provider read, and a CANCELLED read would have replaced it), "no invoice at the provider" and a
+    // resend (before: INVOICE_STATE_INVALID). The row's preview says the same.
+    [PostgreSqlFact]
+    public async Task ACommercialInvoiceTheBuyerRejected_IsNeitherReplacedNorReopenedNorSentAgain()
+    {
+        var seed = NewSeed("buyer-rejected-105");
+        seed.Order.InvoiceAddressSnapshotJson = DomesticIndividualAddress;
+        var invoice = NewInvoice(seed, seed.Order.Id, InvoiceStatus.Rejected);
+        invoice.InvoiceType = "TICARIFATURA";
+        invoice.LastErrorCode = InvoiceProblemNoticePolicy.BuyerRejectedCode;
+        await SeedAsync(seed, db =>
+        {
+            db.OrderLines.Add(NewLine(seed.Tenant.Id, seed.Order.Id));
+            db.Invoices.Add(invoice);
+        });
+
+        try
+        {
+            var provider = new CountingStatusProvider("CANCELLED", "305");
+            await using (var db = fixture.CreateContext())
+            {
+                var service = NewBillingService(db, provider);
+                foreach (var result in new[]
+                {
+                    await service.ReplaceCancelledInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "buyer-rejected", CancellationToken.None),
+                    await service.ConfirmNoRemoteInvoiceAsync(seed.Tenant.Id, seed.Order.Id, "buyer-rejected", CancellationToken.None)
+                })
+                    Assert.Equal((InvoiceProblemNoticePolicy.BuyerRejectedRefusalCode, 409), (result.Error?.Code, result.Error?.Status));
+                var submit = await service.EnqueueSubmitAsync(seed.Tenant.Id, invoice.Id, invoice.Version, "buyer-rejected-submit", "buyer-rejected", CancellationToken.None);
+                Assert.Equal((InvoiceProblemNoticePolicy.BuyerRejectedRefusalCode, 409), (submit.Error?.Code, submit.Error?.Status));
+                Assert.Contains("Manuel Fatura Ekle", submit.Error!.Message, StringComparison.Ordinal);
+            }
+            Assert.Equal(0, provider.Reads);
+            await using var verification = fixture.CreateContext();
+            var stored = await verification.Invoices.AsNoTracking().SingleAsync(item => item.Id == invoice.Id);
+            Assert.Equal((InvoiceStatus.Rejected, InvoiceProblemNoticePolicy.BuyerRejectedCode, "SALE", invoice.ExternalReference, invoice.Version),
+                (stored.Status, stored.LastErrorCode, stored.SequencePurpose, stored.ExternalReference, stored.Version));
+            Assert.False(await verification.IntegrationJobs.AnyAsync(job => job.TenantId == seed.Tenant.Id));
+        }
+        finally
+        {
+            await DeleteTenantAsync(seed.Tenant.Id);
+        }
+    }
+
     // B14A-05 (second review), through the production entry points (owner's replacement → scheduler → invoice scan job →
     // status read job → processor): a replaced refused invoice is read once a day for 30 days; a read that is no longer a
     // refusal (here 205 accepted) puts it in the owner's review with a notice (two valid invoices may exist). A refused
@@ -2336,6 +2383,21 @@ public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixtu
     }
 
     // rawStatus: the provider's own status code (E-Faturam 29, 105, 405...); the canonical status when not given.
+    // A status read that counts its calls.
+    private sealed class CountingStatusProvider(string canonicalStatus, string rawStatus) : IInvoiceProviderPort
+    {
+        public int Reads { get; private set; }
+        public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken)
+        {
+            Reads++;
+            return Task.FromResult(AdapterResult<InvoiceRemoteStatus>.Success(new(reference.ExternalReference, rawStatus, canonicalStatus, null, null, true, null)));
+        }
+        public Task<AdapterResult<ConnectionIdentity>> TestConnectionAsync(AdapterContext context, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceSubmissionResult>> SubmitAsync(AdapterContext context, InvoiceSubmission submission, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<RemoteInvoiceDocument>> GetDocumentAsync(AdapterContext context, ExternalInvoiceReference reference, string documentKind, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<AdapterResult<InvoiceCancellationResult>> CancelAsync(AdapterContext context, InvoiceCancellation command, CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
     private sealed class StatusProvider(string canonicalStatus, string? rawStatus = null, string? gibStatus = null) : IInvoiceProviderPort
     {
         public Task<AdapterResult<InvoiceRemoteStatus>> QueryStatusAsync(AdapterContext context, ExternalInvoiceReference reference, CancellationToken cancellationToken) =>

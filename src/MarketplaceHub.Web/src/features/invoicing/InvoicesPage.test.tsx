@@ -594,6 +594,44 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     }
   })
 
+  // 8 Dec 2026: E-Faturam 105, the buyer rejected the commercial invoice, which E-Faturam holds. The menu offers no retry,
+  // no "Sağlayıcıda Fatura Yok" and no portal cancellation (only an e-Archive is cancelled there); Manuel Fatura Ekle stays.
+  it('offers no retry, no resend and no portal cancellation for an invoice the buyer rejected', async () => {
+    const base = { ...invoiceFixtures[2], invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: 'GIB2026000000105', fiscalStatus: 'REJECTED', invoiceType: 'TICARIFATURA' }
+    const rows = [
+      { ...base, id: 'inv-br', invoiceId: 'invoice-br', orderId: 'order-br', packageId: 'ty-package-br', orderNumber: 'TY-BR105', invoiceErrorCode: 'REMOTE_STATUS_105' },
+      { ...base, id: 'inv-pr', invoiceId: 'invoice-pr', orderId: 'order-pr', packageId: 'ty-package-pr', orderNumber: 'TY-PR405', invoiceErrorCode: 'REMOTE_STATUS_405', invoiceType: 'TEMELFATURA' }
+    ]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const row = (number: string) => Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+      const menu = async (number: string) => {
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        await settle()
+        const items = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+        const found = (label: string) => items.find(item => item.textContent?.includes(label))
+        const result = { first: items[0], retry: found('Tekrar Dene'), portal: found('Portalda İptal Ettim'), noRemote: found('Sağlayıcıda Fatura Yok'), manual: found('Manuel Fatura Ekle') }
+        act(() => row(number).querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        return result
+      }
+      const buyer = await menu('TY-BR105')
+      expect(buyer.retry).toBeUndefined()
+      expect(buyer.noRemote).toBeUndefined()
+      expect(buyer.portal).toBeUndefined()
+      expect(buyer.first.disabled).toBe(true)
+      expect(buyer.first.title).toContain('Manuel Fatura Ekle')
+      expect(buyer.manual?.disabled).toBe(false)
+      // A provider refusal (405) keeps its ways as before.
+      const provider = await menu('TY-PR405')
+      expect(provider.retry?.disabled).toBe(false)
+      expect(provider.portal?.disabled).toBe(false)
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
   it('locks the invoice status refresh when the row offers no marketplace check', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))!
