@@ -208,6 +208,13 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         var spaced = AddCard(db, seed.TenantId, seed.Ravencia, "MZ200", "Lacivert", "Kadın Lacivert Bluz", at.AddMinutes(14));
         AddCard(db, seed.TenantId, seed.Lavian, "×××", "Siyah", "Sembollü Kodlu Işıklı Tişört", at.AddMinutes(15));
         AddCard(db, seed.TenantId, seed.Lavian, "×××", "Beyaz", "Sembollü Kodlu Beyaz Tişört", at.AddMinutes(16));
+        // Model heads created at the same instant, the id decides their order: two models with variants, and two without
+        // any (no price, no stock: equal metrics too in every sort).
+        var tie = at.AddMinutes(17);
+        AddCard(db, seed.TenantId, seed.Lavian, "TIE-A", "Siyah", "Eş Zamanlı Ceket A", tie);
+        AddCard(db, seed.TenantId, seed.Lavian, "TIE-B", "Siyah", "Eş Zamanlı Ceket B", tie);
+        AddCard(db, seed.TenantId, seed.Lavian, "TIE-C", "Siyah", "Eş Zamanlı Şal C", tie, sizes: []);
+        AddCard(db, seed.TenantId, seed.Lavian, "TIE-D", "Siyah", "Eş Zamanlı Şal D", tie, sizes: []);
         await db.SaveChangesAsync();
         await AddStockOffersAndLinksAsync(db, seed);
         // The first variant of the Lacivert card carries only a no-break space: blank to the rule, so MZ200 (its second
@@ -227,7 +234,7 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
         string Json(PageResult<ProductView> page, string role) => JsonSerializer.Serialize(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(page, role).Items, MarketplaceHub.Api.Catalog.CatalogEndpoints.ProductListJson);
         var compared = 0;
         var counts = new HashSet<int>();
-        (string? Status, string? Search, int Limit)[] narrowings = [(null, null, 2), ("ACTIVE", "Elbise", 50), (null, "ete", 1), (null, "işikli", 50), ("ARCHIVED", null, 50)];
+        (string? Status, string? Search, int Limit)[] narrowings = [(null, null, 1), (null, null, 2), ("ACTIVE", "Elbise", 50), (null, "ete", 1), (null, "işikli", 50), ("ARCHIVED", null, 50), (null, "Eş Zamanlı", 1)];
         foreach (var stock in new string?[] { null, "OUT", "LOW", "GAP", "OK" })
             foreach (var platform in new string?[] { null, "TRENDYOL:ACTIVE", "TRENDYOL:PARTIAL", "ALL:NOT_FOUND" })
                 foreach (var sort in new string?[] { null, "price-asc", "price-desc", "stock-asc", "stock-desc" })
@@ -236,9 +243,11 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
                         var sqlService = Service(db, codec);
                         var memoryService = Service(db, codec);
                         string? sqlAfter = null, memoryAfter = null;
-                        for (var page = 0; page < 30; page++)
+                        var listed = new List<Guid>();
+                        for (var page = 0; page < 60; page++)
                         {
                             var sql = await sqlService.ListProductsAsync(seed.TenantId, limit, sqlAfter, status, search, platform, stock, sort, CancellationToken.None);
+                            listed.AddRange(sql.Items.Select(item => item.Id));
                             var memory = await memoryService.ListProductsAsync(seed.TenantId, limit, memoryAfter, status, search, platform, stock, sort, sqlPaging: false, CancellationToken.None);
                             var label = $"stock {stock}, platform {platform}, sort {sort}, status {status}, search {search}, limit {limit}, page {page}";
                             Assert.True(Json(memory, "OWNER") == Json(sql, "OWNER"), label);
@@ -249,8 +258,19 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
                             if (!sql.HasMore) break;
                             (sqlAfter, memoryAfter) = (sql.NextCursor, memory.NextCursor);
                         }
+                        // Across the page boundaries no card comes twice and none is skipped: the pages hold what one page of
+                        // all of them holds.
+                        var whole = await Service(db, codec).ListProductsAsync(seed.TenantId, 200, null, status, search, platform, stock, sort, CancellationToken.None);
+                        var where = $"stock {stock}, platform {platform}, sort {sort}, status {status}, search {search}, limit {limit}";
+                        Assert.True(listed.Count == listed.Distinct().Count(), $"{where}: a card came twice");
+                        Assert.True(whole.Items.Select(item => item.Id).SequenceEqual(listed), $"{where}: the pages differ from one page of all");
                     }
         Assert.True(compared > 500, $"{compared} pages");
+        // The tied heads: one row each, newest-first order by id, on every page size.
+        var tied = await Service(db, codec).ListProductsAsync(seed.TenantId, 50, null, null, "Eş Zamanlı", null, null, null, CancellationToken.None);
+        Assert.Equal(4, tied.TotalCount);
+        var tiedIds = tied.Items.Select(item => item.Id).ToList();
+        Assert.Equal(tiedIds.OrderByDescending(id => id.ToString("D"), StringComparer.Ordinal), tiedIds);
         Assert.True(counts.Count >= 6, string.Join(",", counts));
         // The rule's models, not the links: ÉTÉ-01 and its spellings are one row, the Lacivert colour sits in MZ200 with the
         // own-model Siyah Bluz, the symbol-coded cards are a row each.
