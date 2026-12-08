@@ -12,8 +12,9 @@ set -Eeuo pipefail
 #     its own temp tables, advisory locks and LISTEN/NOTIFY are open to every role.
 # "marketplacehub" stays the superuser for the backup job, healthwatch and the read-only role script.
 #
-# NOT run by any deploy. The owner runs it once on the host, then switches the secrets and the migrate service as
-# docs/RUNBOOK-GERI-ALMA.md "Uygulama veritabanı rolleri" describes (rollback there too).
+# NOT run by any deploy. The owner runs it once on the host, then switches the secrets as docs/RUNBOOK-GERI-ALMA.md
+# "Uygulama veritabanı rolleri" describes (rollback there too). Once migrate_db_connection.txt exists the deploy scripts
+# give it to the migrate service (lib.sh resolve_migrate_connection); before that migrate uses app_db_connection.txt.
 #   --print-sql  print the SQL --apply runs (passwords as psql variables), touch nothing
 #   --check      show the roles, who owns the objects and which user each session uses (read only; the default)
 #   --apply      create or refresh both roles, move ownership, grant, and write

@@ -67,6 +67,15 @@ süren bir deploy yarıda kesilebilir.
 - `fast-deploy.sh` (CI yolu, sunucuda yerel imaj derler) ve `deploy.sh` (ilk kurulum / registry digest)
   ortak fonksiyonları `deploy/scripts/lib.sh`'tan alır: gizli dosya kontrolü, `production.env` okuma,
   doğrulanmış yedek, readiness/worker/frontend doğrulaması, sürüm kaydı.
+- Pazaryeri yazma anahtarları (denetim OPS-012, 6 Aralık 2026): `compose.production.yaml`'da
+  `MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED` ve `MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED` verilmezse
+  **kapalı** (`false`); yeni bir sunucunun `production.env`'i (`initialize-deployment.sh`) ikisini `false` yazar. Deploy
+  betikleri (`fast-deploy.sh`, `rollback.sh`, `deploy.sh`) ikisini her zaman Compose'a geçer: `production.env`'deki
+  değeri, anahtar yoksa eskisi gibi `true` (`lib.sh` `read_write_switch`) ve Actions çalışmasında `::warning::`.
+  Canlıda uyarı görünüyorsa sahibin adımı: iki satırı `production.env`'e açıkça yazmak
+  (`MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=true`, `MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=true`).
+- Migrate'in bağlantısı: `deploy/secrets/migrate_db_connection.txt` varsa onu (rol `marketplacehub_owner`), yoksa
+  `app_db_connection.txt`'yi kullanır (`lib.sh` `resolve_migrate_connection`; RUNBOOK-GERI-ALMA bölüm 7).
 - Deploy öncesi yedek **her zaman taze** alınır (`BACKUP_FORCE=true`); günün daha önceki seti yeniden
   kullanılmaz.
 - `fast-deploy.sh` yeni sürümün ve **bir önceki** sürümün `marketplacehub-{app,edge}:manual-<rev>`
@@ -118,7 +127,10 @@ bu kural ona engel olmaz).
 | `DEPLOY_USER` | `deploy` (3 Kasım 2026'dan beri; ayrı, kısıtlı kullanıcı, bkz. Güvenlik modeli) |
 | `DEPLOY_SSH_KEY` | Deploy özel anahtarı (ed25519, tüm içerik) |
 | `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan` / sunucu host key satırı (`<host> ssh-ed25519 AAAA...`) |
-| `ALERT_WEBHOOK_URL` | *(isteğe bağlı)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim |
+| `ALERT_WEBHOOK_URL` | *(isteğe bağlı ama önerilir)* Validate (main) veya Deploy başarısız olunca bildirim; sunucudaki `alert_webhook_url.txt` ile aynı biçim. Validate `production` environment'ını kullanmadığından **repo düzeyinde** tanımlayın (Settings → Secrets and variables → Actions → New repository secret); yoksa her Deploy çalışması özetinde ve `::warning::` ile uyarır (denetim QA-003) |
+
+Deploy, sunucuya hiç ulaşamayan SSH bağlantısını (TCP zaman aşımı/ret, SSH karşılama yok, DNS) 20 ve 40 sn arayla en
+çok 3 kez dener; oturum açıldıktan sonraki bir hata yeniden denenmez (sunucudaki deploy sürüyor olabilir).
 
 ## Güvenlik modeli
 
@@ -139,7 +151,12 @@ bu kural ona engel olmaz).
   çalıştırmaktır (`/etc/sudoers.d/ravencia-ro`). Kurulum/yenileme:
   `bash deploy/scripts/install-readonly-access.sh ["$(cat ravencia_ro.pub)"]`.
   **`sql` sınırı veritabanı rolüdür:** psql `ravencia_ro` rolüyle bağlanır (`install-readonly-db-role.sh`, aynı
-  kurulumda çalışır): süper kullanıcı değil, yalnız `pg_read_all_data` üyesi, rol ayarı olarak
+  kurulumda çalışır): süper kullanıcı değil, uygulama şemalarında `SELECT` hakkı var ama gizli sütunlar hariç (denetim
+  SEC-005, 6 Aralık 2026: `iam.users."PasswordHash"`/`"SecurityStamp"`, `iam.user_security` TOTP sırları,
+  `iam.recovery_codes."CodeDigest"`, `iam.user_sessions."TokenHash"`, `iam.user_tokens."Value"`,
+  `integration.platform_credentials."ProtectedPayload"`, `integration.webhook_subscriptions."ProtectedVerifierSecret"`/
+  `"RouteTokenHash"`; liste betikte, bu sütunları taşıyan tablolarda `SELECT *` reddedilir, sütun adı yazılır;
+  sipariş, iade, fatura satırları ve alıcı bilgileri okunur kalır), `pg_read_all_stats`/`pg_read_all_settings`, rol ayarı olarak
   `default_transaction_read_only=on` ve 60 sn `statement_timeout`, şifresiz (yalnız konteynerin unix soketinden,
   yani root gerektiren `docker exec` ile girer; ağdan scram şifresi gerekir). Yazma, `COPY … TO PROGRAM` ve sunucu
   dosyası okuma rol izniyle reddedilir. İkinci katman olarak betik SQL'i `BEGIN READ ONLY … ROLLBACK` içine alır ve
@@ -338,6 +355,8 @@ hesabı giriş yapabilir, okuyabilir ve MFA kurabilir (`/api/v1/auth/*` açık) 
 isteği (POST/PUT/PATCH/DELETE `/api/v1/*`) yapamaz: `403 MFA_ENROLLMENT_REQUIRED`. Webhook'lar
 (`/api/v1/hooks/*`) ve diğer roller etkilenmez. MFA durumu her istekte oturum sorgusundan okunur; TOTP
 kurulunca kısıt hemen kalkar. Bugün **kapalı** (`compose.production.yaml`, varsayılan `false`).
+Aynı kuralı sahip panelden de açabilir: Ayarlar › Güvenlik › Authenticator › "Sahip ve Yöneticiler İçin Zorunlu"
+(`iam.tenant_settings` `security-policy`; yalnız kendi TOTP'si etkin sahip açar). İkisinden biri açıksa kural işler.
 
 Açmak (yalnız sahip TOTP'yi kurduktan sonra):
 
@@ -562,7 +581,34 @@ sonrasında işareti yeniden silin.
 **Banı açmak (sahibin adımı)**: beyaz liste kurulduktan sonra en az 2–3 gün normal kullanımda
 `sudo cscli alerts list` içinde sahibin IP'siyle (TurkNet/mobil) yeni `http-*` uyarısı çıkmadığını görün; çıkarsa
 `sudo cscli alerts inspect <ID> -d` ile tetikleyen yolları bulun ve beyaz listeye **yol kuralı** ekleyin (IP değil).
-Sonra tek komut:
+Geçiş iki adımdır (denetim SEC-004/OPS-011, 6 Aralık 2026: 12 Kasım'dan beri simülasyonda). Önce SSH durumu (salt okur):
+
+```bash
+sudo sshd -T | grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication|allowusers) '
+# beklenen: passwordauthentication no, kbdinteractiveauthentication no, permitrootlogin no (ya da prohibit-password),
+# pubkeyauthentication yes, allowusers ubuntu deploy ravencia-ro
+test -s /etc/crowdsec/postoverflows/s01-whitelist/ravencia-github-actions-ssh.yaml && echo "GitHub SSH muafiyeti yerinde"
+```
+
+**1. adım, yalnız SSH (sessiz bir saatte):** SSH senaryoları (`crowdsecurity/ssh-*`, kurulu olanlar betik çalışırken
+okunur) banlar; HTTP senaryoları simülasyonda kalır, topluluk blok listesi kapalı kalır. GitHub runner aralıkları SSH
+senaryolarından muaf (postoverflow), özel aralıklar her şeyden. Sahibin sabit bir IP'si varsa (bugün yok) ayrıca bir izin
+listesi: `sudo cscli allowlists create ravencia-owner --description "owner"` ve
+`sudo cscli allowlists add ravencia-owner <SAHIBIN_SABIT_IP_ADRESI>` (değer yalnız sahipten; zamanlayıcı bu listeye
+dokunmaz).
+
+```bash
+bash deploy/scripts/install-crowdsec.sh --enforce-ssh  # simulation.yaml: global true + ssh-* istisna; işaret ravencia-enforced-ssh
+sudo cscli simulation status                           # "global simulation: enabled" ve ssh-* senaryoları "not in simulation"
+```
+
+İlk bir saat izleyin: `sudo cscli decisions list` (yalnız `crowdsecurity/ssh-*` kararları, `(simul)` olmadan);
+`sudo cscli alerts list --since 1h` (kendi IP'nizle ya da GitHub aralığıyla karar olmamalı); kendi bilgisayarınızdan
+yeni bir SSH oturumu açın; GitHub'dan SSH yolunu deneyin: `gh workflow run deploy.yml --ref main` (canlı sürüm için
+"already live" ile birkaç saniyede biter, bağlantı kuruluyorsa yeterli); panel normal açılmalı. Bir sorun görürseniz
+hemen geri: `bash deploy/scripts/install-crowdsec.sh --simulate` ve yanlış banı `sudo cscli decisions delete --ip <IP>`.
+
+**2. adım, her şey (1. adımdan en az birkaç sakin gün sonra):**
 
 ```bash
 bash deploy/scripts/install-crowdsec.sh --enforce   # simülasyonu kapatır, topluluk blok listesini açar, işaret bırakır
@@ -570,15 +616,21 @@ sudo cscli simulation status                        # "global simulation: disabl
 sudo cscli decisions list                           # bundan sonra banlar nftables'a gider
 sudo systemctl disable --now fail2ban               # CrowdSec banları doğrulandıktan sonra
 ```
+İlk saat aynı kontroller, ayrıca panelde sayfalar arasında gezinip `sudo cscli decisions list`'te kendi IP'nizle
+`http-*` kararı olmadığını görün.
+
+**Kapatmak (her iki adımdan da geri):** `bash deploy/scripts/install-crowdsec.sh --simulate` (global simülasyon açık,
+istisna yok, topluluk blok listesi kapalı, iki işaret de silinir), sonra `sudo cscli decisions list` ile kalan banları
+görün ve gerekiyorsa `sudo cscli decisions delete --all`. fail2ban'ı kapattıysanız `sudo systemctl enable --now fail2ban`.
 
 Kendinizi yine de banlarsanız (ör. mobil hattan): başka bir bağlantıdan (ya da Hostinger VNC konsolundan)
 `sudo cscli decisions list` ile kararı bulun, `sudo cscli decisions delete --ip <IP>`; yerel senaryo banı 4 saattir.
 Beyaz listeyi kaldırmak: `sudo rm /etc/crowdsec/parsers/s02-enrich/ravencia-panel-whitelist.yaml` ve
 `sudo systemctl reload crowdsec`.
 
-`--enforce` `/etc/crowdsec/ravencia-enforced` işaretini bırakır; betik sonra `--enforce`'suz çalışsa da blok listesi
-ayarını geri almaz. Deploy bu betiği çalıştırmaz. Geri dönmek: `sudo cscli simulation enable --global`,
-`sudo rm /etc/crowdsec/ravencia-enforced` ve betiği `--enforce`'suz yeniden çalıştırın.
+`--enforce` `/etc/crowdsec/ravencia-enforced`, `--enforce-ssh` `/etc/crowdsec/ravencia-enforced-ssh` işaretini bırakır;
+betik sonra seçeneksiz çalışsa da işaretin modunu korur (seçeneksiz ve işaretsiz bir çalıştırma simülasyona ve blok
+listesi ayarına dokunmaz). Deploy bu betiği çalıştırmaz. Geri dönmek: `bash deploy/scripts/install-crowdsec.sh --simulate`.
 
 Yanlış ban: `sudo cscli decisions delete --ip <IP>` (gerekirse VNC konsolundan).
 

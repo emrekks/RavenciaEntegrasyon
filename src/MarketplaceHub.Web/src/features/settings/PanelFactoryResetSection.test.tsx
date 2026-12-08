@@ -42,10 +42,10 @@ const baseView: PanelFactoryResetView = {
 let container: HTMLDivElement
 let root: Root
 
-async function render() {
+async function render(ownerOnlyLocked = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   busyClient = client
-  await act(async () => { root.render(<QueryClientProvider client={client}><div className="ss-page"><PanelFactoryResetSection /></div></QueryClientProvider>) })
+  await act(async () => { root.render(<QueryClientProvider client={client}><div className="ss-page"><PanelFactoryResetSection ownerOnlyLocked={ownerOnlyLocked} /></div></QueryClientProvider>) })
   await settleWhileBusy(busyClient, 1, 0)
 }
 
@@ -185,5 +185,16 @@ describe('panel factory reset confirmation', () => {
     state.forbidden = true
     await render()
     expect(container.textContent).not.toContain('Paneli Tamamen Sıfırla')
+  })
+})
+
+// SEC-002: the full reset holds Loglar, so an administrator sees what it would remove but cannot start it.
+describe('PanelFactoryResetSection for an administrator', () => {
+  it('shows the list and why it is locked, without the confirmation or the button', async () => {
+    await render(true)
+    expect(container.textContent).toContain('yalnız hesap sahibi başlatabilir')
+    expect(container.textContent).toContain('denetim kaydı kalır')
+    expect(goButton()).toBeUndefined()
+    expect(container.querySelector('#panel-factory-reset-confirm')).toBeNull()
   })
 })

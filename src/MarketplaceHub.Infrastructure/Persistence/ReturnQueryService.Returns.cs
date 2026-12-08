@@ -259,8 +259,11 @@ internal sealed partial class ReturnQueryService
 
         // Bounded once (TurkishSearchText.Bounded): the list, its counters and summary read the same term.
         var search = TurkishSearchText.Bounded(options.Search);
-        var customerPattern = search is not null && SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchPattern(search) : null;
-        var customerNeedle = search is not null && SearchesCustomerSnapshot(search) ? CustomerSnapshotSearchNeedle(search) : null;
+        // SEC-009: READONLY (SearchPersonalData false) does not search the buyer at all: neither the snapshot nor the kept
+        // customer name below.
+        var searchCustomer = options.SearchPersonalData && search is not null && SearchesCustomerSnapshot(search);
+        var customerPattern = searchCustomer ? CustomerSnapshotSearchPattern(search!) : null;
+        var customerNeedle = searchCustomer ? CustomerSnapshotSearchNeedle(search!) : null;
         if (!string.IsNullOrWhiteSpace(search))
         {
             // The page's own search ignores case the Turkish way; this database pre-filter must
@@ -269,7 +272,7 @@ internal sealed partial class ReturnQueryService
             var (asTyped, folded) = SearchPatterns(search);
             // The kept customer name (Order.CustomerSearchName: the name the card shows, from any of the three snapshots) by
             // the page search's own rule (ReturnSearchText), and the raw customer snapshot (names and places).
-            var namePattern = ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search));
+            var namePattern = options.SearchPersonalData ? ReturnSearchText.SearchPattern(ReturnSearchText.Needle(search)) : null;
             query = query.Where(claim => EF.Functions.ILike(claim.ExternalClaimId, asTyped, LikeEscape)
                 || (claim.ReasonCode != null && EF.Functions.ILike(TurkishSearchText.Folded(claim.ReasonCode)!, folded, LikeEscape))
                 || (claim.ReasonText != null && EF.Functions.ILike(TurkishSearchText.Folded(claim.ReasonText)!, folded, LikeEscape))
@@ -286,8 +289,10 @@ internal sealed partial class ReturnQueryService
         {
             // As the list search (OrderListPrivacyTests): a term without letters (a phone or identity number fragment) is
             // never matched against the customer snapshot, only against the order number.
-            var customerFilterPattern = SearchesCustomerSnapshot(customer) ? CustomerSnapshotSearchPattern(customer) : null;
-            var customerFilterNeedle = SearchesCustomerSnapshot(customer) ? CustomerSnapshotSearchNeedle(customer) : null;
+            // SEC-009: for READONLY (SearchPersonalData false) the Customer filter matches the order number only.
+            var customerSnapshot = options.SearchPersonalData && SearchesCustomerSnapshot(customer);
+            var customerFilterPattern = customerSnapshot ? CustomerSnapshotSearchPattern(customer) : null;
+            var customerFilterNeedle = customerSnapshot ? CustomerSnapshotSearchNeedle(customer) : null;
             var customerNumber = SearchPatterns(customer).AsTyped;
             query = query.Where(x => db.Orders.Any(order => order.TenantId == x.TenantId && order.Id == x.OrderId && ((customerFilterPattern != null && customerFilterNeedle != null && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterNeedle) && Regex.IsMatch(order.CustomerSnapshotJson, customerFilterPattern)) || EF.Functions.ILike(order.OrderNumber, customerNumber, LikeEscape))));
         }

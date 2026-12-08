@@ -16,39 +16,101 @@ namespace MarketplaceHub.Application.Tests;
 // Ayarlar › Kullanıcılar: who may change whom, without a database.
 public sealed class UserManagementGuardTests
 {
-    private static readonly Guid Tenant = Guid.CreateVersion7();
-
-    private static TenantMembership Member(Guid userId, MembershipRole role) => new() { Id = Guid.CreateVersion7(), TenantId = Tenant, UserId = userId, Role = role };
+    private static readonly MembershipRole[] Roles = Enum.GetValues<MembershipRole>();
 
     [Theory]
     [InlineData("OWNER")]
     [InlineData("ADMINISTRATOR")]
     public void NobodyChangesTheirOwnAccountHere(string actorRole)
     {
-        var self = Guid.CreateVersion7();
-        var refusal = UserManagementEndpoints.Guard(new TenantContext(self, Tenant, actorRole), Member(self, actorRole == "OWNER" ? MembershipRole.Owner : MembershipRole.Administrator));
-        Assert.NotNull(refusal);
+        foreach (var target in Roles)
+            foreach (var action in Enum.GetValues<UserManagementAction>())
+                Assert.Equal("SELF_CHANGE_REFUSED", UserManagementPolicy.Decide(actorRole, self: true, target, action, action == UserManagementAction.ChangeRole ? MembershipRole.ReadOnly : null)?.Code);
     }
 
     [Fact]
     public void AnAdministratorCannotChangeAnOwner_AnOwnerCan()
     {
-        var owner = Member(Guid.CreateVersion7(), MembershipRole.Owner);
-        Assert.NotNull(UserManagementEndpoints.Guard(new TenantContext(Guid.CreateVersion7(), Tenant, "ADMINISTRATOR"), owner));
-        Assert.Null(UserManagementEndpoints.Guard(new TenantContext(Guid.CreateVersion7(), Tenant, "OWNER"), owner));
-        Assert.Null(UserManagementEndpoints.Guard(new TenantContext(Guid.CreateVersion7(), Tenant, "ADMINISTRATOR"), Member(Guid.CreateVersion7(), MembershipRole.Operations)));
+        foreach (var action in Enum.GetValues<UserManagementAction>())
+        {
+            Assert.Equal("OWNER_PROTECTED", UserManagementPolicy.Decide("ADMINISTRATOR", false, MembershipRole.Owner, action, MembershipRole.Administrator)?.Code);
+            Assert.Null(UserManagementPolicy.Decide("OWNER", false, MembershipRole.Owner, action, MembershipRole.Administrator));
+            Assert.Null(UserManagementPolicy.Decide("ADMINISTRATOR", false, MembershipRole.Operations, action, MembershipRole.ReadOnly));
+        }
     }
 
-    // Scan 25 Nov 2026 (E-5): a password or MFA reset hands over the sign-in, so an administrator resets only the roles
-    // below it; an owner resets an administrator.
-    [Fact]
-    public void OnlyAnOwnerResetsAnAdministratorsPasswordOrMfa()
+    // IND-003 (7 Dec 2026): an administrator demoted another administrator (role change had only the owner check), then
+    // reset its password and second factor, which CredentialGuard (E-5) protected only while the role was ADMINISTRATOR,
+    // promoted it back and signed in as it. Every step on an administrator is the owner's now.
+    [Theory]
+    [InlineData(UserManagementAction.ChangeRole)]
+    [InlineData(UserManagementAction.Disable)]
+    [InlineData(UserManagementAction.Enable)]
+    [InlineData(UserManagementAction.ResetPassword)]
+    [InlineData(UserManagementAction.ResetMfa)]
+    [InlineData(UserManagementAction.RevokeSessions)]
+    public void OnlyAnOwnerChangesAnAdministrator(UserManagementAction action)
     {
-        var admin = Member(Guid.CreateVersion7(), MembershipRole.Administrator);
-        Assert.NotNull(UserManagementEndpoints.CredentialGuard(new TenantContext(Guid.CreateVersion7(), Tenant, "ADMINISTRATOR"), admin));
-        Assert.Null(UserManagementEndpoints.CredentialGuard(new TenantContext(Guid.CreateVersion7(), Tenant, "OWNER"), admin));
-        Assert.Null(UserManagementEndpoints.CredentialGuard(new TenantContext(Guid.CreateVersion7(), Tenant, "ADMINISTRATOR"), Member(Guid.CreateVersion7(), MembershipRole.Operations)));
-        Assert.NotNull(UserManagementEndpoints.CredentialGuard(new TenantContext(Guid.CreateVersion7(), Tenant, "ADMINISTRATOR"), Member(Guid.CreateVersion7(), MembershipRole.Owner)));
+        Assert.Equal("ADMIN_PROTECTED", UserManagementPolicy.Decide("ADMINISTRATOR", false, MembershipRole.Administrator, action, MembershipRole.Operations)?.Code);
+        Assert.Null(UserManagementPolicy.Decide("OWNER", false, MembershipRole.Administrator, action, MembershipRole.Operations));
+    }
+
+    // Every actor role (and an unknown one) × self or not × target role × action × new role, against the rules as the
+    // owner stated them, written out independently of the policy's own order.
+    public static TheoryData<string?, bool, MembershipRole, UserManagementAction, MembershipRole?> EveryCombination()
+    {
+        var data = new TheoryData<string?, bool, MembershipRole, UserManagementAction, MembershipRole?>();
+        foreach (var actor in new string?[] { "OWNER", "ADMINISTRATOR", "OPERATIONS", "ACCOUNTING", "READONLY", null, "ROOT" })
+            foreach (var self in new[] { false, true })
+                foreach (var target in Roles)
+                    foreach (var action in Enum.GetValues<UserManagementAction>())
+                        foreach (var newRole in action == UserManagementAction.ChangeRole ? Roles.Cast<MembershipRole?>() : [null])
+                            data.Add(actor, self, target, action, newRole);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EveryCombination))]
+    public void EveryActorTargetAndActionIsDecidedByTheStatedRules(string? actor, bool self, MembershipRole target, UserManagementAction action, MembershipRole? newRole)
+    {
+        string? expected;
+        if (actor is not ("OWNER" or "ADMINISTRATOR")) expected = "PERMISSION_DENIED";
+        else if (self) expected = "SELF_CHANGE_REFUSED";
+        else if (actor == "OWNER") expected = null;
+        else if (target == MembershipRole.Owner) expected = "OWNER_PROTECTED";
+        else if (target == MembershipRole.Administrator) expected = "ADMIN_PROTECTED";
+        else if (newRole == MembershipRole.Owner) expected = "OWNER_ROLE_RESERVED";
+        else expected = null;
+        Assert.Equal(expected, UserManagementPolicy.Decide(actor, self, target, action, newRole)?.Code);
+    }
+
+    // The last active owner check runs for a change that leaves the workspace with one owner fewer, and only then.
+    [Fact]
+    public void OnlyDemotingOrDisablingAnOwnerTakesAnOwnerAway()
+    {
+        foreach (var target in Roles)
+            foreach (var action in Enum.GetValues<UserManagementAction>())
+                foreach (var newRole in Roles.Cast<MembershipRole?>().Append(null))
+                {
+                    var expected = target == MembershipRole.Owner && (action == UserManagementAction.Disable || action == UserManagementAction.ChangeRole && newRole is not null && newRole != MembershipRole.Owner);
+                    Assert.Equal(expected, UserManagementPolicy.TakesAwayAnOwner(action, target, newRole));
+                }
+    }
+
+    // Disabling and the credential resets end the person's sessions; a role change does when an elevated role is taken.
+    [Fact]
+    public void SessionsEndWithDisablingResetsAndALostElevatedRole()
+    {
+        foreach (var target in Roles)
+        {
+            Assert.True(UserManagementPolicy.EndsSessions(UserManagementAction.Disable, target, null));
+            Assert.True(UserManagementPolicy.EndsSessions(UserManagementAction.ResetPassword, target, null));
+            Assert.True(UserManagementPolicy.EndsSessions(UserManagementAction.ResetMfa, target, null));
+            Assert.True(UserManagementPolicy.EndsSessions(UserManagementAction.RevokeSessions, target, null));
+            Assert.False(UserManagementPolicy.EndsSessions(UserManagementAction.Enable, target, null));
+            foreach (var newRole in Roles)
+                Assert.Equal(target is MembershipRole.Owner or MembershipRole.Administrator && newRole != target, UserManagementPolicy.EndsSessions(UserManagementAction.ChangeRole, target, newRole));
+        }
     }
 
     [Theory]
@@ -257,6 +319,59 @@ public sealed class UserManagementEndToEndTests(ApiEndToEndFixture fixture) : IC
             Assert.Contains(UserManagementEndpoints.PasswordReset, actions);
             Assert.Contains(UserManagementEndpoints.MfaReset, actions);
             Assert.Contains(UserManagementEndpoints.SessionsRevoked, actions);
+        }
+    }
+
+    // IND-003: the takeover path (demote another administrator, reset its password and second factor, promote it back)
+    // is refused at its first step and every other one; each refusal is recorded; the owner may do all of it, and a
+    // demotion from administrator ends the person's sessions.
+    [PostgreSqlFact]
+    public async Task AnAdministratorCannotTakeOverAnotherAdministrator_TheOwnerManagesIt()
+    {
+        var victimEmail = $"victim-admin-{fixture.Run}@example.invalid";
+        var victimId = await CreateUserAsync(victimEmail, MembershipRole.Administrator);
+        var (victim, _, victimSignIn) = await SignInAsAsync(victimEmail);
+        var (admin, csrf, adminSignIn) = await fixture.SignInAsync(MembershipRole.Administrator, ownNetwork: true);
+        using (victim)
+        using (victimSignIn)
+        using (admin)
+        using (adminSignIn)
+        {
+            Assert.Equal(HttpStatusCode.OK, victimSignIn.StatusCode);
+            var attempts = new (HttpMethod Method, string Path, object Body)[]
+            {
+                (HttpMethod.Put, $"{Base}/{victimId}/role", new { role = "OPERATIONS", password = ApiEndToEndFixture.Password }),
+                (HttpMethod.Post, $"{Base}/{victimId}/password-reset", new { password = ApiEndToEndFixture.Password }),
+                (HttpMethod.Post, $"{Base}/{victimId}/mfa-reset", new { password = ApiEndToEndFixture.Password }),
+                (HttpMethod.Put, $"{Base}/{victimId}/status", new { active = false, password = ApiEndToEndFixture.Password }),
+                (HttpMethod.Post, $"{Base}/{victimId}/sessions/revoke", new { password = ApiEndToEndFixture.Password })
+            };
+            foreach (var (method, path, body) in attempts)
+            {
+                using var refused = await admin.SendAsync(ApiTestHost.Json(method, path, csrf, body));
+                Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+                Assert.Equal("ADMIN_PROTECTED", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
+            }
+            using (var me = await victim.GetAsync("/api/v1/auth/me"))
+                Assert.Equal("ADMINISTRATOR", (await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("role").GetString());
+
+            var (owner, ownerCsrf, ownerSignIn) = await fixture.SignInAsync(MembershipRole.Owner, ownNetwork: true);
+            using (owner)
+            using (ownerSignIn)
+            using (var demote = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Put, $"{Base}/{victimId}/role", ownerCsrf, new { role = "OPERATIONS", password = ApiEndToEndFixture.Password })))
+                Assert.Equal(HttpStatusCode.NoContent, demote.StatusCode);
+            using (var me = await victim.GetAsync("/api/v1/auth/me"))
+                Assert.Equal(HttpStatusCode.Unauthorized, me.StatusCode);
+
+            await using var scope = fixture.Host!.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var adminId = await UserIdAsync(fixture.Email(MembershipRole.Administrator));
+            var refusals = await db.AuditLogs.Where(entry => entry.Action == UserManagementEndpoints.ChangeRefused && entry.ActorUserId == adminId && entry.TargetId == victimId.ToString("D")).Select(entry => entry.Reason).ToListAsync();
+            Assert.Equal(5, refusals.Count);
+            Assert.All(refusals, reason => Assert.Contains("code=ADMIN_PROTECTED", reason, StringComparison.Ordinal));
+            Assert.False(await db.AuditLogs.AnyAsync(entry => entry.ActorUserId == adminId && entry.TargetId == victimId.ToString("D") && (entry.Action == UserManagementEndpoints.PasswordReset || entry.Action == UserManagementEndpoints.MfaReset)));
+            Assert.True(await db.AuditLogs.AnyAsync(entry => entry.Action == UserManagementEndpoints.RoleChanged && entry.TargetId == victimId.ToString("D") && entry.Reason.Contains("from=ADMINISTRATOR; to=OPERATIONS; sessions-revoked=")));
+            Assert.False(await db.UserSessions.AnyAsync(session => session.UserId == victimId && session.State != SessionState.Revoked));
         }
     }
 

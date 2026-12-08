@@ -3,7 +3,7 @@
 import { fixtures } from './fixtures.mjs'
 
 const empty = { items: [], totalCount: 0, hasMore: false, nextCursor: null }
-const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: 'OWNER', state: 'ACTIVE', tenantId: 't1' }
+const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: 'OWNER', state: 'ACTIVE', tenantId: 't1', twoFactorEnabled: true, mfaRequired: false }
 
 export async function installApiMock(page, { signedIn = true, unhandled = new Set(), overrides = [] } = {}) {
   await page.route('**/hubs/**', route => route.abort())

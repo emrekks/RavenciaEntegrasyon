@@ -20,6 +20,14 @@ describe('user management rules', () => {
     expect(availableUserActions(user({ role: 'OWNER' }), 'OWNER')).toEqual(['role', 'password-reset', 'disable'])
   })
 
+  // IND-003: an administrator could demote another administrator, reset its password and promote it back.
+  it('offers nothing to an administrator for another administrator; an owner gets every action', () => {
+    expect(availableUserActions(user({ role: 'ADMINISTRATOR', mfaEnabled: true, openSessions: 1 }), 'ADMINISTRATOR')).toEqual([])
+    expect(userLockReason(user({ role: 'ADMINISTRATOR' }), 'ADMINISTRATOR')).toMatch(/yalnız hesap sahibi/)
+    expect(availableUserActions(user({ role: 'ADMINISTRATOR', mfaEnabled: true, openSessions: 1 }), 'OWNER')).toEqual(['role', 'password-reset', 'mfa-reset', 'sessions', 'disable'])
+    expect(userLockReason(user({ role: 'ADMINISTRATOR' }), 'OWNER')).toBeNull()
+  })
+
   it('offers the second-factor reset and session close only when there is something to reset or close', () => {
     expect(availableUserActions(user({ mfaEnabled: true, openSessions: 2 }), 'ADMINISTRATOR')).toEqual(['role', 'password-reset', 'mfa-reset', 'sessions', 'disable'])
     expect(availableUserActions(user({ active: false }), 'ADMINISTRATOR')).toEqual(['role', 'password-reset', 'enable'])

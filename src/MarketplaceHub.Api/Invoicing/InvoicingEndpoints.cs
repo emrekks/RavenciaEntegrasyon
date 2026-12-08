@@ -67,8 +67,10 @@ public static partial class InvoicingEndpoints
                 Unified(dateFrom, from),
                 Unified(dateTo, to),
                 providerHasCredential ?? false,
-                sort);
-            var page = MarketplaceHub.Api.Security.InvoiceLinkVisibility.ForRole(await service.WorkspacePageAsync(tenant.TenantId, filter, http.RequestAborted), tenant.Role);
+                sort,
+                // SEC-009: READONLY searches no buyer name.
+                SearchPersonalData: MarketplaceHub.Api.Security.PersonalDataVisibility.CanSee(tenant.Role));
+            var page = MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(MarketplaceHub.Api.Security.InvoiceLinkVisibility.ForRole(await service.WorkspacePageAsync(tenant.TenantId, filter, http.RequestAborted), tenant.Role), tenant.Role);
             return Results.Ok(page with { HasMore = page.PageNumber < page.TotalPages, NextCursor = page.PageNumber < page.TotalPages ? OffsetCursor.Encode(page.PageNumber * page.PageSize) : null });
         }).Produces<InvoiceWorkspacePageView>();
         api.MapPut("/invoice-workspace/hidden", UpdateInvoiceWorkspaceHiddenAsync).RequireIdempotencyKey().Produces<InvoiceWorkspaceHiddenView>();

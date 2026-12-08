@@ -853,7 +853,8 @@ public sealed partial class InvoicingBillingService(
         var platformMatch = MatchesWorkspacePlatformFilter(request.PlatformCodes, candidate.Connection.PlatformCode);
         var dateMatch = (!from.HasValue || candidate.Order.OrderedAt >= from.Value)
             && (!to.HasValue || candidate.Order.OrderedAt <= to.Value);
-        var searchMatch = searchKey is null || new[] { candidate.Order.OrderNumber, candidate.CustomerName, candidate.InvoiceNumber, candidate.Package.CargoTrackingNumber }
+        // SEC-009: READONLY (SearchPersonalData false) does not search the buyer's name.
+        var searchMatch = searchKey is null || new[] { candidate.Order.OrderNumber, request.SearchPersonalData ? candidate.CustomerName : null, candidate.InvoiceNumber, candidate.Package.CargoTrackingNumber }
             .Any(value => value is not null && TurkishSearchText.Key(value).Contains(searchKey, StringComparison.Ordinal));
         return platformMatch && shipmentMatch && cargoMatch && invoiceMatch && actionMatch && dateMatch && searchMatch;
     }

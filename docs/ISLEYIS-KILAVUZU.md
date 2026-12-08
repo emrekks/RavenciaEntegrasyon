@@ -1188,6 +1188,17 @@ adı geçer. İkinci sayfa ("Açıklama" adlı) dosyanın nasıl düzenleneceği
 - **Panele Aktarılacak Alanlar** (kolon profilleri); varsayılan yalnız **Maliyet + Desi**. Gruplar: Ürün Bilgileri (Ürün Adı,
   **Açıklama**, **Marka**, Barkod, Model Kodu), Fiyat ve Vergi (Panel Fiyatı, KDV Oranı), Stok ve Lojistik (Stok — ana depoya
   `MANUAL_ADJUSTMENT` "Excel"; Desi), Maliyet, Mağaza Fiyatları.
+- **Rol** (SEC-003, 6 Ara 2026): Stok, Mağaza Fiyatları, Panel Fiyatı ve Marka pazaryerine ulaşan alanlardır; bunları içeren
+  bir dosyayı yalnız hesap sahibi ve yöneticiler uygulayabilir (Toplu Değer Ata gibi; diğer rollere 403
+  `PRODUCT_TRANSFER_ELEVATED_REQUIRED`, pencerede bu kutular kilitli). Maliyet, Desi, Ürün Adı, Açıklama, Barkod, Model Kodu
+  ve KDV Operasyon rolüne açık kalır. **Dışa aktarma** maliyet taşıdığı için Salt Okunur role kapalıdır (SEC-009).
+- **Fiyat koruması** (gece kontrolünün sınırı): dosya 50'den fazla mağaza/panel fiyatını değiştiriyorsa ya da tek bir fiyatı
+  %30'dan fazla değiştiriyorsa (ilk kez verilen fiyat yalnız sayıya girer: anlık gönderim ilk fiyatı gönderir, K1)
+  önizleme "Fiyat değişikliği beklenenden fazla" der ve **Büyük Fiyat Değişikliğini Onaylıyorum** işaretlenmeden kaydetmez; sunucu da kayıtlı fiyatlarla yeniden ölçer ve onaysız isteği 409
+  `PRODUCT_TRANSFER_PRICE_GUARD` ile hiçbir şey yazmadan reddeder. Onaylanan dosya önceki gibi yazılır ve gönderilir.
+  Koruma tek istek başına ve yalnız fiyatlara bakar: dosyayı parçalara bölmek onu aşar, stok değişikliği hiç ölçülmez;
+  bu yüzden pazaryerine ulaşan bu alanlar ayrıca yalnız sahip ve yöneticilere açıktır. Panel fiyatı değişince Özel Fiyat
+  seçili olmayan mağaza fiyatları da güncellenip gönderilir; fiyat kaydı olmayan bağlı varyant panel fiyatıyla gider.
 - **Model genelindeki alanlar**: Ürün Adı, Açıklama, KDV Oranı, Desi ve Marka modelindir (3.1). Değişen değer modele ve bütün
   renklerine yazılır; sonuç "Model İçindeki N Renge Uygulandı" der. Karşılaştırma yalnız o alanı **değiştiren** satırlar
   arasında yapılır: tek satırı değiştirmek yeter, eski değeri taşıyan diğer satırlar değişmemiş sayılır; bir modelin satırları
@@ -2052,7 +2063,9 @@ Toplam 20 yuva, veritabanı havuzu 55 (18 Kas 2026 ölçümü: katalog ve ilk ç
 **Elle müdahale** (İşlem Takibi › iş ayrıntısı; yalnız Sahip ve Yönetici görür ve yapabilir; `operations/pages.tsx:341`):
 
 - **Manuel Yeniden Dene**: yalnız Engellendi, İnceleme Bekliyor, Hata durumunda; **bir** ek hak verir. Fatura işlerinde
-  faturanın durumu güvenli değilse reddedilir (`JobOperationsService.cs:227-254`).
+  faturanın durumu güvenli değilse reddedilir (`JobOperationsService.cs:227-254`). Veri silen işler (`PANEL_FACTORY_RESET`,
+  `CONNECTION_FULL_RESET`; `JobTypeRegistry.DestructiveJobTypes`) için düğme yoktur ve sunucu 409
+  `JOB_RETRY_NEEDS_CONFIRMATION` verir: yeni sıfırlama onay ve parolayla kendi ekranından başlatılır (IND-004).
 - **İptal Et** (çalışan işte **Durdur**): Tamamlandı, Hata, İptal Edildi dışındaki her durumda (`JobOperationsService.cs:402-421`).
 
 **Saklama** (Worker saatte bir; `JobRetentionService.cs:6-20`): zamanlanmış/webhook/doğrulama/elle okumalar başarılı ya da
@@ -2440,7 +2453,7 @@ seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldı
 | Pazaryeri Kayıtları | Pazaryeri Referans Listeleri | İndirilen kategori, özellik ve marka listeleri |
 | | Promosyon, Komisyon ve Reklam Dosyaları | Komisyon tarifeleri, promosyon dosyaları, reklam raporları |
 | Sistem Kayıtları | İşlem Takibi | Bütün işler ve denemeleri (çalışan sıfırlama işi hariç), mutabakat, dış işlem kayıtları, **değişiklik olayları** (iç olaylar; eskiden Bildirimler'deydi, `PanelFactoryResetInventory.cs:156`), **eşitleme imleçleri** (sonraki eşitleme baştan başlar), bağlantı beklemeleri (`PanelFactoryResetService.cs:229-239`) |
-| | Loglar | İşlem ve denetim logu (**hesaba bağlanamamış giriş denemeleri** dahil: kiracısız kayıtlar, kullanıcısı yalnız bu hesabın üyesiyse; kullanıcısı bilinmeyenler ancak tek hesap varsa), API istek kayıtları, **yapay zekâ kullanım kaydı**, ürün etkinlik logu, fiyat/stok gönderim logu, gelen webhook kayıtları |
+| | Loglar (**yalnız hesap sahibi**) | API istek kayıtları, **yapay zekâ kullanım kaydı**, ürün etkinlik logu (Ürün Hareketleri), fiyat/stok gönderim logu, gelen webhook kayıtları. **Denetim kaydı (`ops.audit_logs`) silinmez** (SEC-002, 6 Ara 2026; `docs/SAKLAMA-SURELERI.md`). Yöneticiye 403 `OWNER_REQUIRED`; bütün türleri içerdiği için Paneli Tamamen Sıfırla da yalnız sahibe açık. |
 | | Bildirimler | Sorun kayıtları ve alarmlar, **bildirim merkezi** (`ops.panel_notifications`); iş bitince **bu tarayıcıdaki** zil geçmişi de silinir (`PanelFactoryResetInventory.cs:50,173`) |
 | | Raporlar ve Özet Tabloları | Pano özeti, günlük ciro, düşük stok, eşitleme durumu; sonra yeniden hesaplanır |
 | | Eski Bağlantı Kayıtları ve İptal Edilmiş Anahtarlar | Silinmiş bağlantıların kalan ayar satırları ve satırın kendisi, iptal edilmiş anahtarlar (`PanelFactoryResetService.cs:241-279`). 12 Kas'tan beri bunları saatlik temizlik de kendiliğinden siler; kategori çoğunlukla boş gelir. |
@@ -2453,10 +2466,13 @@ seçilir; Ürünler seçilince Stok ve Fiyatlar da seçilir; bir kategori kaldı
 - Silinen kayıtların kullandığı ve başka hiçbir kaydın kullanmadığı dosyalar işaretlenir; saatlik temizlik siler.
 - **Pazaryerine ve e-fatura sağlayıcısına hiçbir şey gönderilmez.**
 - Sıfırlama **kendi izlerini kalan kayıt saymaz**: kendi işi ve denemesi, tek denetim satırı, çıkardığı olaylar ve yeniden
-  kurulan boş pano özeti sayılan "kalan" kayıtlara girmez; kiracısız giriş kayıtları Loglar'la silinir
-  (`PanelFactoryResetService.cs:166,248-256,258-270`).
-- Sonuç denetim loguna tek satır yazılır. Yarıda kalan iş yeniden çalışınca kaldığı yerden devam eder. İlerleme sayfanın
-  altındaki "Sıfırlama İlerlemesi" alanında.
+  kurulan boş pano özeti sayılan "kalan" kayıtlara girmez.
+- Denetim kaydına iki satır yazılır: istekte `PANEL_RESET_REQUESTED` (kim, ne zaman, hangi türler), bitince
+  `PANEL_FACTORY_RESET` / `PANEL_DATA_RESET` (türler, toplam ve tür başına silinen kayıt sayısı). Worker'ın kendi yeniden
+  denemesi (meşgul bekleme, geçici hata) kaldığı yerden devam eder; **yarım kalan bir sıfırlama İşlem Takibi'nden Manuel
+  Yeniden Dene ile çalıştırılamaz** (IND-004, 409 `JOB_RETRY_NEEDS_CONFIRMATION`): yenisi onay ve parolayla buradan
+  başlatılır. Bağlantı Tam Sıfırlaması (`CONNECTION_FULL_RESET`) için de aynı kural geçerli. İlerleme sayfanın altındaki
+  "Sıfırlama İlerlemesi" alanında.
 - **Bütün veri türleri seçilirse** bu Paneli Tamamen Sıfırla'dır: bu oturum dışındaki **bütün oturumlar kapanır**, dosyaların
   tamamı silinir. Sayfa bunu onay kutusundan önce kalın uyarıyla söyler ("Bütün veri türleri seçili: bu, Paneli Tamamen Sıfırla
   demektir…") ve **PANELİ SIFIRLA** ister; sunucu bu durumda "Verileri sil" kelimesini reddeder

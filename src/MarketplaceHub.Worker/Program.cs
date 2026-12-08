@@ -26,6 +26,8 @@ builder.Services.AddMarketplaceInfrastructure(builder.Configuration);
 builder.Services.AddLeaseControlDatabase(builder.Configuration);
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(40));
 builder.Services.AddHostedService<Worker>();
+// Audit SEC-001: logs once at start which database role the worker uses, a warning while it is a superuser.
+builder.Services.AddHostedService<DatabaseRoleCheck>();
 // The dashboard snapshot is rebuilt here, debounced per tenant, instead of in the API's realtime dispatcher.
 builder.Services.AddHostedService<DashboardSnapshotRefresher>();
 // One pass a start: the small copies of product photos stored before thumbnails existed (idempotent).

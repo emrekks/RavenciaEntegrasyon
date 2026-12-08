@@ -13,10 +13,17 @@ set -Eeuo pipefail
 #   - postoverflow whitelist ravencia/github-actions-ssh (GitHub Actions ranges, SSH scenarios only) and allowlist
 #     ravencia-private, refreshed daily by ravencia-crowdsec-allowlist.timer.
 # Ending the simulation is the owner's manual step (docs/CI-CD-DEPLOY.md, "CrowdSec"), after reviewing the alerts:
+#   bash deploy/scripts/install-crowdsec.sh --enforce-ssh
+#     first step (audits SEC-004/OPS-011): the SSH scenarios (crowdsecurity/ssh-*, as installed) ban, every other
+#     scenario stays in simulation and the community blocklist stays off. GitHub's runner ranges stay exempt from the SSH
+#     scenarios (ravencia-crowdsec-allowlist), the private ranges from everything;
 #   bash deploy/scripts/install-crowdsec.sh --enforce
-# turns global simulation off (bans reach nftables) and lets CrowdSec pull the community blocklist (the repository's
-# config.yaml.local, which keeps it off, is no longer installed). A marker file keeps a later run without --enforce
-# from putting the blocklist setting back; nothing in the deploy runs this script.
+#     everything bans (global simulation off) and CrowdSec pulls the community blocklist (the repository's
+#     config.yaml.local, which keeps it off, is no longer installed);
+#   bash deploy/scripts/install-crowdsec.sh --simulate
+#     the way back: global simulation on, no exceptions, community blocklist off, both markers removed.
+# A marker file per mode keeps a later run without an option in that mode; a run without an option and without a
+# marker changes neither the simulation nor the blocklist setting. Nothing in the deploy runs this script.
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 config_dir="$script_dir/../crowdsec"
@@ -24,13 +31,21 @@ unit_dir="$script_dir/../systemd"
 keyring=/etc/apt/keyrings/crowdsec.gpg
 suite="${RAVENCIA_CROWDSEC_SUITE:-noble}"
 first_install=false
-enforce=false
+mode=keep
 case "${1:-}" in
-  --enforce) enforce=true ;;
+  --enforce) mode=enforce ;;
+  --enforce-ssh) mode=enforce-ssh ;;
+  --simulate) mode=simulate ;;
   '') ;;
-  *) echo "usage: install-crowdsec.sh [--enforce]" >&2; exit 2 ;;
+  *) echo "usage: install-crowdsec.sh [--enforce-ssh | --enforce | --simulate]" >&2; exit 2 ;;
 esac
 enforced_marker=/etc/crowdsec/ravencia-enforced
+ssh_enforced_marker=/etc/crowdsec/ravencia-enforced-ssh
+if [[ "$mode" == keep ]]; then
+  if sudo -n test -e "$enforced_marker"; then mode=keep-enforced
+  elif sudo -n test -e "$ssh_enforced_marker"; then mode=enforce-ssh
+  fi
+fi
 
 if [[ ! -s "$keyring" ]]; then
   key_tmp="$(mktemp)"
@@ -50,7 +65,10 @@ sudo -n apt-get -o DPkg::Lock::Timeout=600 update -q
 # The package starts the engine at once, so the simulation switch and the blocklist setting
 # are in place before it: nothing can be enforced between installation and configuration.
 sudo -n install -d -m 0755 /etc/crowdsec
-if [[ "$enforce" == true ]] || sudo -n test -e "$enforced_marker"; then
+if [[ "$mode" == simulate ]]; then
+  sudo -n rm -f "$enforced_marker" "$ssh_enforced_marker"
+fi
+if [[ "$mode" == enforce || "$mode" == keep-enforced ]]; then
   # Enforcing: the package defaults pull the community blocklist and the subscribed blocklists.
   sudo -n rm -f /etc/crowdsec/config.yaml.local
 else
@@ -94,18 +112,51 @@ if ! sudo -n cscli bouncers list -o json | jq -e 'length > 0' >/dev/null; then
   unset bouncer_key
   echo "Firewall bouncer registered."
 fi
-if [[ "$first_install" == true && "$enforce" != true ]]; then
-  sudo -n cscli simulation enable --global
-  echo "First installation: global simulation mode enabled (nothing is banned)."
-fi
-if [[ "$enforce" == true ]]; then
-  sudo -n cscli simulation disable --global
-  sudo -n touch "$enforced_marker"
-  echo "Simulation ended: CrowdSec decisions are enforced by the nftables bouncer and the community blocklist is pulled."
-fi
+# /etc/crowdsec/simulation.yaml: "simulation" is the global switch, "exclusions" the scenarios that do the opposite.
+write_simulation() {
+  local global="$1" scenario
+  shift
+  {
+    printf 'simulation: %s\n' "$global"
+    if (($#)); then
+      printf 'exclusions:\n'
+      for scenario in "$@"; do printf '  - %s\n' "$scenario"; done
+    else
+      printf 'exclusions: []\n'
+    fi
+  } | sudo -n tee /etc/crowdsec/simulation.yaml >/dev/null
+}
+case "$mode" in
+  enforce)
+    write_simulation false
+    sudo -n rm -f "$ssh_enforced_marker"
+    sudo -n touch "$enforced_marker"
+    echo "Simulation ended: CrowdSec decisions are enforced by the nftables bouncer and the community blocklist is pulled."
+    ;;
+  enforce-ssh)
+    # The SSH scenarios the hub installed (crowdsecurity/sshd collection), read now so a later hub update is followed by
+    # the next run; none found stops here instead of guessing names.
+    mapfile -t ssh_scenarios < <(sudo -n cscli scenarios list -o json | grep -oE '"crowdsecurity/ssh-[A-Za-z0-9_.-]+"' | tr -d '"' | sort -u)
+    ((${#ssh_scenarios[@]})) || { echo "No crowdsecurity/ssh-* scenario is installed; nothing was switched to enforcing." >&2; exit 1; }
+    write_simulation true "${ssh_scenarios[@]}"
+    sudo -n touch "$ssh_enforced_marker"
+    echo "SSH scenarios enforced (${ssh_scenarios[*]}); every other scenario stays in simulation and the community blocklist stays off."
+    ;;
+  simulate)
+    write_simulation true
+    echo "Back to simulation: nothing is banned and the community blocklist is not pulled."
+    ;;
+  *)
+    if [[ "$first_install" == true ]]; then
+      sudo -n cscli simulation enable --global
+      echo "First installation: global simulation mode enabled (nothing is banned)."
+    fi
+    ;;
+esac
 
 # The units run the root-owned copy in /usr/local/lib/ravencia that install-backup-timer.sh keeps current.
-bash "$script_dir/install-backup-timer.sh" >/dev/null
+# (Test hook: RAVENCIA_CROWDSEC_SKIP_TIMER_INSTALL=1, tests/ops/test-crowdsec-modes.sh.)
+[[ "${RAVENCIA_CROWDSEC_SKIP_TIMER_INSTALL:-}" == 1 ]] || bash "$script_dir/install-backup-timer.sh" >/dev/null
 sudo -n rm -f /usr/local/sbin/ravencia-crowdsec-allowlist
 for unit in ravencia-crowdsec-allowlist.service ravencia-crowdsec-allowlist.timer; do
   sudo -n install -m 0644 "$unit_dir/$unit" "/etc/systemd/system/$unit"
