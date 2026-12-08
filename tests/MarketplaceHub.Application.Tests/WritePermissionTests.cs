@@ -264,6 +264,24 @@ public sealed class WritePermissionTests
     public void APairNotWrittenByTheTrigger_IsRefused() =>
         Assert.Throws<ArgumentException>(() => WritePermission.Evaluate(new GateState("TRENDYOL").Snapshot(), WriteResource.Publication, WriteTrigger.ChangeDispatch));
 
+    // The publication's marketplace list is the one table of marketplaces (MarketplaceDisplayNames), not a list of its own:
+    // each of the six passes that check, any other code (the e-invoice provider, an unknown one) stays closed and is named.
+    [Fact]
+    public void Publication_TakesItsMarketplacesFromTheOneTable_AndAnyOtherCodeStaysClosed()
+    {
+        Assert.All(GateState.Platforms, platform => Assert.NotNull(MarketplaceDisplayNames.Of(platform)));
+        Assert.All(GateState.Platforms, platform => Assert.DoesNotContain("PLATFORM_UNSUPPORTED", Lines(new GateState(platform))["publication"].Codes));
+        foreach (var other in new[] { MarketplaceDisplayNames.EFaturamCode, "AMAZON", "trendyol" })
+        {
+            // Trendyol's stored state with only the code changed (the test state builds evidence for the six only).
+            var snapshot = new GateState("TRENDYOL").Snapshot();
+            snapshot.Connection.PlatformCode = other;
+            var publication = Assert.Single(WritePermissionService.Diagnose(snapshot, DateTimeOffset.UnixEpoch).Lines, x => x.Key == "publication");
+            Assert.Equal(Closed, publication.State);
+            Assert.Contains("PLATFORM_UNSUPPORTED", publication.Reasons.Select(x => x.Code));
+        }
+    }
+
     // The matrix: every combination of the states that decide a write, on every platform and every pair.
     [Fact]
     public void OnTheWholeMatrix_EveryClosedGateIsNamed_PriceAndStockAgree_AndAFollowUpIsADispatch()

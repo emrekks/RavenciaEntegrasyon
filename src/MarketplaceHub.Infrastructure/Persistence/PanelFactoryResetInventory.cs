@@ -161,7 +161,7 @@ public static class PanelFactoryResetInventory
 
         // integration: jobs and sync state
         D("integration.jobs", Jobs, "çalışan sıfırlama işi kalır"), D("integration.job_attempts", Jobs, "çalışan sıfırlama işininki kalır"),
-        D("catalog.marketplace_comparison_runs", Jobs), D("catalog.marketplace_comparison_rows", Jobs),
+        D("catalog.marketplace_comparison_runs", Jobs), D("catalog.marketplace_comparison_rows", Jobs), D("catalog.marketplace_comparison_same_pages", Jobs),
         D("integration.job_read_summaries", Jobs), D("integration.job_variant_results", Jobs),
         D("integration.job_acknowledgements", Jobs, "İşlem Takibi'nin \"Görüldü\" işaretleri; işleriyle gider"),
         D("integration.failure_acknowledgements", Jobs,"Entegrasyon Durumu'nun \"Görüldü\" işaretleri; işler gidince anlamları kalmaz"),
