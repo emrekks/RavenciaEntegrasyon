@@ -99,6 +99,8 @@
 .rv-notification-detail { display: grid; gap: 10px; margin: 8px 0 0; padding: 10px; background: var(--rv-color-surface-raised); border-radius: 12px; }
 .rv-notification-detail dl { display: grid; gap: 6px; margin: 0; }
 .rv-notification-detail dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+/* A list row (a cancellation's products) takes the box's whole width under its label, so the names have room. */
+.rv-notification-detail dl > div.is-list { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .rv-notification-detail dt { color: var(--rv-color-subtle); font-size: 12px; }
 .rv-notification-detail dd { margin: 0; color: var(--rv-color-ink); font-size: 12.5px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .rv-notification-detail dd.is-success { color: var(--rv-color-accent); }

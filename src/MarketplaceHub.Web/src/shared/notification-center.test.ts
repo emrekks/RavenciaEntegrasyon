@@ -108,6 +108,12 @@ describe('notification center helpers', () => {
     expect(input).toMatchObject({ clientKey: 'n1', severity: 'INFO', category: 'OTHER', createdAt: '2026-11-13T08:00:00.000Z' })
     const card = centerNotificationCard({ id: 'r', clientKey: 'n1', severity: 'INFO', category: 'OTHER', title: 'Mesaj', message: 'Mesaj', href: null, actionLabel: null, platformCode: null, storeName: null, count: 1, shared: false, createdAt: '', updatedAt: '', payload: JSON.stringify(input.payload), readAt: null, dismissedAt: null })
     expect(card?.details).toEqual([{ label: 'Kod', value: 'X' }])
+    expect(card?.stockReturns).toBeUndefined()
+    // A server cancellation's card: its product list and outcome are read as the bell reads them.
+    const cancelled = centerNotificationCard({ id: 'r', clientKey: 'cancelled-orders:c1:r1', severity: 'WARNING', category: 'ORDER', title: 'Sipariş İptal Edildi', message: 'm', href: null, actionLabel: null, platformCode: null, storeName: null, count: 1, shared: true, createdAt: '', updatedAt: '', readAt: null, dismissedAt: null,
+      payload: JSON.stringify({ message: 'm', outcome: { value: 'İptal işlendi', tone: 'bad' }, stockReturns: [{ orderNumber: '1', lines: [{ quantity: 1, returned: 1, name: 'Bluz' }, { quantity: 'x', returned: 1, name: 'Bozuk' }] }] }) })
+    expect(cancelled?.outcome).toEqual({ value: 'İptal işlendi', tone: undefined })
+    expect(cancelled?.stockReturns?.[0].lines.map(line => line.name)).toEqual(['Bluz'])
     expect(centerNotificationCard({ id: 'r', clientKey: 'n1', severity: 'INFO', category: 'OTHER', title: '', message: '', href: null, actionLabel: null, platformCode: null, storeName: null, count: 1, shared: false, createdAt: '', updatedAt: '', payload: '{', readAt: null, dismissedAt: null })).toBeNull()
   })
 

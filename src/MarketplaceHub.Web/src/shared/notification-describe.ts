@@ -1,9 +1,10 @@
-import { notificationPlatformName, notificationSubjectLabels, type AppNotification, type NotificationSubject } from './notifications'
+import { notificationPlatformName, notificationSubjectLabels, type AppNotification, type NotificationOutcome, type NotificationSubject, type StockReturnLine, type StockReturnOrder } from './notifications'
 import { formatDateTime } from './format-date'
 import { notificationArea } from './notifications'
 import { composeNotice, defaultNoticeTitles } from './notice-copy'
 
-export type NotificationFact = { label: string; value: string; tone?: 'success' | 'error'; href?: string }
+// stockReturns: the row is drawn as a list (NotificationStockReturns); value is the same as plain text.
+export type NotificationFact = { label: string; value: string; tone?: 'success' | 'error'; href?: string; stockReturns?: StockReturnOrder[] }
 
 // Titles of notifications whose producer did not name one (and of every notification saved before titles existed):
 // the operation and its outcome, read from the sentence. The first match wins, so the specific ones come first.
@@ -134,6 +135,53 @@ export function presentNotification(notification: AppNotification): Notification
   return { title, summary, platformCode, platformName, storeName, area, subject: notification.subject ?? null, count, items }
 }
 
+const cancelledOrderNoticePrefix = 'cancelled-orders:'
+
+// A "Sipariş İptal Edildi" notice saved before it carried its own outcome: its warning tone is the bell's attention colour,
+// not a partly done job (the read that stored the cancellation succeeded), so the "Sonuç" says the cancellation was taken
+// in, and that an invoice waits for the owner when the sentence says so.
+function cancellationOutcome(notification: AppNotification): NotificationOutcome | null {
+  if (!notification.id.startsWith(cancelledOrderNoticePrefix) && !notification.groupKey?.startsWith(cancelledOrderNoticePrefix)) return null
+  return { value: /fatura/u.test(notification.message.toLocaleLowerCase('tr-TR')) ? 'İptal işlendi · Fatura için işlem gerekiyor' : 'İptal işlendi' }
+}
+
+/** A cancelled line as the panel names a variant: model code, colour/size, then the name (cut with an ellipsis on screen). */
+export function stockReturnLabel(line: StockReturnLine) {
+  return [line.modelCode, line.variant, line.name].filter(Boolean).join(' · ')
+}
+
+const units = (value: number) => value.toLocaleString('tr-TR', { maximumFractionDigits: 2 })
+
+/** Under a line that gave back fewer units than were cancelled: what was not added and, when known, why. */
+export function stockReturnNote(line: StockReturnLine) {
+  if (line.returned >= line.quantity) return null
+  const head = line.returned > 0 ? `${units(line.quantity - line.returned)} adet stoğa eklenmedi` : 'Stoğa eklenmedi'
+  return line.note ? `${head} · ${line.note}` : head
+}
+
+/** One line per cancelled variant ("1 × MZ030 · Hardal / XL · Bluz"), led by its order number when the notice has several. */
+export function stockReturnLines(orders: StockReturnOrder[]) {
+  const grouped = orders.length > 1
+  return orders.flatMap(order => [
+    ...(grouped ? [{ kind: 'order' as const, key: `o:${order.orderNumber}`, text: order.orderNumber }] : []),
+    ...order.lines.map((line, index) => ({
+      kind: 'line' as const,
+      key: `l:${order.orderNumber}:${index}`,
+      quantity: `${units(line.returned > 0 ? line.returned : line.quantity)} ×`,
+      text: stockReturnLabel(line),
+      title: [stockReturnLabel(line), line.barcode].filter(Boolean).join(' · '),
+      note: stockReturnNote(line)
+    }))
+  ])
+}
+
+function stockReturnsFact(orders: StockReturnOrder[]): NotificationFact {
+  const lines = orders.flatMap(order => order.lines)
+  // "Stoğa Dönen" when every listed unit came back; otherwise the row lists what was cancelled and says per line what did not.
+  const label = lines.every(line => line.returned >= line.quantity) ? 'Stoğa Dönen' : 'İptal Edilen'
+  return { label, value: lines.map(line => `${units(line.returned > 0 ? line.returned : line.quantity)} × ${stockReturnLabel(line)}`).join('; '), stockReturns: orders }
+}
+
 // The structured Ayrıntı rows: where, what, which record, the outcome, the code and when. The sentence itself is
 // already shown above them, so only the text after its first part is repeated here.
 export function describeNotification(notification: AppNotification): NotificationFact[] {
@@ -160,8 +208,10 @@ export function describeNotification(notification: AppNotification): Notificatio
   }
   if (notification.statusChange) facts.push({ label: 'Durum', value: notification.statusChange.from ? `${notification.statusChange.from} → ${notification.statusChange.to}` : notification.statusChange.to })
   if (presentation.subject && presentation.items.length <= 1) facts.push({ label: notificationSubjectLabels[presentation.subject.kind], value: presentation.subject.label, href: presentation.subject.href })
+  if (notification.stockReturns?.length) facts.push(stockReturnsFact(notification.stockReturns))
   const queued = /kuyruğa alındı|sıraya alındı|kuyrukta|aktarım (?:başladı|sürüyor|sırada)|gönderiliyor/u.test(text)
-  facts.push({
+  const outcome = notification.outcome ?? cancellationOutcome(notification)
+  facts.push(outcome ? { label: 'Sonuç', value: outcome.value, tone: outcome.tone } : {
     label: 'Sonuç',
     value: notification.kind === 'error' ? 'Başarısız · İnceleme gerekiyor' : notification.kind === 'warning' ? 'Kısmen tamamlandı · Dikkat gerekiyor' : queued ? 'Kuyruğa alındı · İşlem Takibi’nden izlenebilir' : notification.kind === 'success' ? 'Tamamlandı' : 'Bilgi',
     tone: notification.kind === 'error' ? 'error' : notification.kind === 'success' ? 'success' : undefined

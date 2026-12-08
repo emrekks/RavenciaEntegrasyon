@@ -72,6 +72,33 @@ public static class CancelledOrderNoticePolicy
         return text;
     }
 
+    // The detail's "Sonuç" (owner, 8 Dec 2026): the outcome of the cancellation itself, not the notice's warning tone (the
+    // bell read every warning as "Kısmen tamamlandı · Dikkat gerekiyor", although the job that stored it succeeded).
+    // Success tone only when units went back and no invoice waits for the owner.
+    public static (string Value, string? Tone) Outcome(decimal? restoredUnits, int invoiced)
+    {
+        var value = "İptal işlendi" + restoredUnits switch
+        {
+            > 0m => $" · {NoticeTurkish.Quantity(restoredUnits.Value)} adet stoğa eklendi",
+            0m => " · Stok değişmedi",
+            _ => ""
+        };
+        if (invoiced > 0) value += " · Fatura için işlem gerekiyor";
+        return (value, restoredUnits > 0m && invoiced == 0 ? "success" : null);
+    }
+
+    // Why a cancelled line gave fewer units back to panel stock than were cancelled, from what is stored about it (the stock
+    // return path, OrderIngestionService.ProjectOrderReservations, gives back only what the line took from stock). The first
+    // reason that holds; null when none of them does (the detail then says only that nothing was added, never a guess).
+    public static string? StockReturnShortNote(bool matched, bool hasStockItem, bool returnedEarlier, decimal shipped, bool hadShortfall, bool everTaken) =>
+        !matched ? "Ürün eşleşmemiş"
+        : !hasStockItem ? "Stok kaydı yok"
+        : returnedEarlier ? "Daha önce eklenmişti"
+        : shipped > 0m ? "Kargoya verilmişti"
+        : hadShortfall ? "Stok yetmemişti"
+        : !everTaken ? "Stoktan düşülmemişti"
+        : null;
+
     public static string Href(int cancelled, string? singleOrderNumber) =>
         !string.IsNullOrWhiteSpace(singleOrderNumber) ? $"/orders?search={Uri.EscapeDataString(singleOrderNumber.Trim())}"
         : cancelled > 0 ? CancelledTabHref : PartialTabHref;
