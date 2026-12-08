@@ -30,7 +30,24 @@ internal sealed partial class OrderQueryService
     // Each counter is the number of distinct orders its tab lists for the same filters (date,
     // search, platform, cargo, invoice, label): the tab query itself, counted once per tab. Only the requested tabs are
     // counted.
-    public async Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery options, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs = null, bool allowCached = false)
+    public Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery options, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs = null, bool allowCached = false) =>
+        OrderSummaryAsync(tenantId, options, cancellationToken, tabs, allowCached, stamp: null);
+
+    // The Siparişler page's one summary read (PRF-002): the list's counters and the two unfiltered cards it used to read
+    // in two more requests. Each card goes through OrderSummaryAsync with its own query, exactly as its own request would
+    // (same counts, same cache entry), and the three share one read of the change stamp.
+    public async Task<OrderSummaryView> OrderSummaryWithCardsAsync(Guid tenantId, OrderListQuery options, IReadOnlyCollection<string>? tabs, OrderListQuery resentCard, OrderListQuery microCard, CancellationToken cancellationToken)
+    {
+        Task<string>? stamp = null;
+        Task<string> Stamp() => stamp ??= OrderSummaryStampAsync(tenantId, cancellationToken);
+        var list = await OrderSummaryAsync(tenantId, options, cancellationToken, tabs, allowCached: true, Stamp);
+        var resent = await OrderSummaryAsync(tenantId, resentCard, cancellationToken, ["RESENT"], allowCached: true, Stamp);
+        var micro = await OrderSummaryAsync(tenantId, microCard, cancellationToken, ["PENDING"], allowCached: true, Stamp);
+        return list with { Cards = new OrderSummaryCardsView(resent.Resent, resent.ResentByConnection, resent.ResentExchangeByConnection, micro.MicroExport, micro.MicroExportCountries) };
+    }
+
+    // stamp: the change stamp a caller already read for this request (OrderSummaryWithCardsAsync), else read here.
+    private async Task<OrderSummaryView> OrderSummaryAsync(Guid tenantId, OrderListQuery options, CancellationToken cancellationToken, IReadOnlyCollection<string>? tabs, bool allowCached, Func<Task<string>>? stamp)
     {
         var requested = tabs is null ? OrderSummaryTabs : OrderSummaryTabs.Where(tab => tabs.Contains(tab, StringComparer.OrdinalIgnoreCase)).ToArray();
         if (requested.Length == 0) requested = OrderSummaryTabs;
@@ -46,19 +63,19 @@ internal sealed partial class OrderQueryService
             // The cached tabs (when counted again) and the Geciken tab share one match of the search term.
             Task<Func<OrderListQuery, IQueryable<Order>>>? matched = null;
             Task<Func<OrderListQuery, IQueryable<Order>>> SharedOrders() => matched ??= SummaryOrdersAsync(tenantId, options, cancellationToken);
-            var others = await CachedOrderSummaryAsync(tenantId, options, requested.Where(tab => tab != "LATE").ToArray(), includeMicro: false, cancellationToken, SharedOrders);
+            var others = await CachedOrderSummaryAsync(tenantId, options, requested.Where(tab => tab != "LATE").ToArray(), includeMicro: false, cancellationToken, SharedOrders, stamp);
             var late = await CountOrderSummaryAsync(tenantId, options, ["LATE"], includeMicro: false, cancellationToken, SharedOrders);
             return others with { Late = late.Late, LateByConnection = late.LateByConnection };
         }
-        return await CachedOrderSummaryAsync(tenantId, options, requested, includeMicro, cancellationToken);
+        return await CachedOrderSummaryAsync(tenantId, options, requested, includeMicro, cancellationToken, stampOf: stamp);
     }
 
-    private async Task<OrderSummaryView> CachedOrderSummaryAsync(Guid tenantId, OrderListQuery options, string[] requested, bool includeMicro, CancellationToken cancellationToken, Func<Task<Func<OrderListQuery, IQueryable<Order>>>>? summaryOrders = null)
+    private async Task<OrderSummaryView> CachedOrderSummaryAsync(Guid tenantId, OrderListQuery options, string[] requested, bool includeMicro, CancellationToken cancellationToken, Func<Task<Func<OrderListQuery, IQueryable<Order>>>>? summaryOrders = null, Func<Task<string>>? stampOf = null)
     {
         // Everything the answer depends on: the same tabs and filters with and without the micro-export detail (ALL asked
         // alone, or beside LATE) are two answers.
         var key = $"{tenantId:N}|{string.Join(',', requested)}|{includeMicro}|{JsonSerializer.Serialize(options)}";
-        var stamp = await OrderSummaryStampAsync(tenantId, cancellationToken);
+        var stamp = stampOf is null ? await OrderSummaryStampAsync(tenantId, cancellationToken) : await stampOf();
         if (OrderSummaryCache.TryGetValue(key, out var cached) && cached.Stamp == stamp && DateTimeOffset.UtcNow - cached.At < OrderSummaryCacheLifetime) return cached.View;
         using (await OrderSummaryGates.AcquireAsync(key, cancellationToken))
         {
