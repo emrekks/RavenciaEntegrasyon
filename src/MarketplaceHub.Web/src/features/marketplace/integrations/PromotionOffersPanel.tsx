@@ -15,6 +15,7 @@ import { PanelSelect } from '../../../shared/PanelSelect'
 import { EmptyState } from '../../../shared/components/EmptyState'
 import { queryKeys } from '../../../shared/api/query-keys'
 import { parseTrNumber } from '../../../shared/tr-number'
+import { useIsReadOnlyRole } from '../../elevated-role'
 // One formatter per format, made once: toLocaleString with options builds a new Intl.NumberFormat on every call, and
 // the tariff table formats thousands of amounts per render.
 const twoDecimals = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -227,6 +228,8 @@ export function keepOffer<T extends OfferRow>(row: T, filter: OfferFilter, price
 // The filter panel: the fields are typed first and applied with Filtrele (Enter too); Temizle empties them.
 function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; rows: OfferRow[]; columns: Array<[string, string]>; onApply: (filter: OfferFilter) => void }) {
   const [draft, setDraft] = useState(value)
+  // The share of the cost is worked out from the cost, which READONLY is not given: its filter is not offered.
+  const costHidden = useIsReadOnlyRole()
   const set = (key: keyof OfferFilter) => (event: { target: { value: string } }) => setDraft(current => ({ ...current, [key]: event.target.value }))
   const categories = useMemo(() => [...new Set(rows.flatMap(row => row.category ? [row.category] : []))].sort((a, b) => a.localeCompare(b, 'tr')), [rows])
   const brands = useMemo(() => [...new Set(rows.flatMap(row => row.brand ? [row.brand] : []))].sort((a, b) => a.localeCompare(b, 'tr')), [rows])
@@ -251,7 +254,7 @@ function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; r
     <FilterField label="Kolon Seçimi" className="commission-filter-band"><PanelSelect ariaLabel="Kolon Seçimi" value={draft.column} options={[{ value: '', label: 'Seçilmedi' }, ...columns.map(([key, label]) => ({ value: key, label }))]} onChange={value => set('column')({ target: { value } })} /></FilterField>
     {draft.column && <div className="commission-filter-profit">
       <FilterRange label="Kâr Tutarı (₺)" inputMode="decimal" min={draft.minProfit} max={draft.maxProfit} onMin={set('minProfit')} onMax={set('maxProfit')} minLabel="En az kâr tutarı (₺)" maxLabel="En çok kâr tutarı (₺)" />
-      <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare} max={draft.maxShare} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />
+      {!costHidden && <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare} max={draft.maxShare} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />}
     </div>}
     {rows.length > 0 && !categories.length && !brands.length && <p className="commission-filter-note">Kategori ve marka bu dosyada okunmadı: dosya önceden yüklendi. Aynı dosyayı yeniden yüklediğinizde dolar.</p>}
     <FilterActions canClear={filterHasValue(draft) || filterHasValue(value)} canApply={filterEntries(draft) !== filterEntries(value)} onClear={() => { setDraft(noOfferFilter); onApply(value.search ? { ...noOfferFilter, search: value.search } : noOfferFilter); setOpen(false) }} />
@@ -298,6 +301,8 @@ function OfferCards<T extends OfferProduct>({ groups, label, now, stocks, nowNot
   nowNote?: (rows: T[]) => ReactNode; cards: (row: T) => ReactNode; groupCards: (rows: T[]) => ReactNode
 }) {
   const [opened, setOpened] = useState<Set<string>>(() => new Set())
+  // READONLY is not given the product cost by the server (CostVisibility): the cost is left out of the row codes.
+  const costHidden = useIsReadOnlyRole()
   if (!groups.length) return <EmptyState icon="products" title="Ürün Bulunamadı">Filtreye uyan ürün yok.</EmptyState>
   const stockText = (values: Array<number | null>) => values.some(stock => stock != null) ? values.reduce<number>((sum, stock) => sum + (stock ?? 0), 0).toLocaleString('tr-TR', { maximumFractionDigits: 0 }) : '—'
   const priceText = (rows: T[]) => { const known = rows.flatMap(row => { const price = now(row)?.price; return price == null ? [] : [price] }); return known.length ? priceRange(known) : '—' }
@@ -313,7 +318,7 @@ function OfferCards<T extends OfferProduct>({ groups, label, now, stocks, nowNot
         <span>
           <span className="commission-card-name">{name}</span>
           <small>{modelLine(first)}{single ? <> · {label.title(first)}</> : null} · Stok {stockText(stocks(rows))}</small>
-          <small className="promotion-code">{single ? label.code(first) : `${rows.length.toLocaleString('tr-TR')} ${label.unit}`}</small>
+          <small className="promotion-code">{single ? label.code(first, costHidden) : `${rows.length.toLocaleString('tr-TR')} ${label.unit}`}</small>
         </span>
       </div>
       <div className="commission-card-now">
@@ -324,7 +329,7 @@ function OfferCards<T extends OfferProduct>({ groups, label, now, stocks, nowNot
       <div className="commission-ruler" role="group" aria-label={`${name} teklifleri`}>{single ? cards(first) : groupCards(rows)}</div>
       {!single && open && <div className="commission-sizes">{rows.map(row => <div key={label.key(row)} className="commission-size">
         <span className="commission-size-head"><b>{label.title(row)}</b><span>{priceText([row])} · Stok {stockText([row.stock])}</span></span>
-        <small className="promotion-code">{label.code(row)}</small>
+        <small className="promotion-code">{label.code(row, costHidden)}</small>
         <div className="commission-ruler" role="group" aria-label={`${label.key(row)} teklifleri`}>{cards(row)}</div>
       </div>)}</div>}
       {!single && <button type="button" className="secondary commission-sizes-toggle" aria-expanded={open}
@@ -364,7 +369,7 @@ const priceCell = (prices: Array<number | null | undefined>, extra?: ReactNode) 
 
 // How a row of a model is told apart from the model's other rows (a size, or a flash offer's dates).
 // On a phone a model's button opens its rows (more) and closes them (less).
-type RowLabel<T> = { key: (row: T) => string; title: (row: T) => ReactNode; code: (row: T) => ReactNode; unit: string; more: (count: number) => string; less: string }
+type RowLabel<T> = { key: (row: T) => string; title: (row: T) => ReactNode; code: (row: T, costHidden: boolean) => ReactNode; unit: string; more: (count: number) => string; less: string }
 
 // The rows of a page: a model with more rows is one row (its picture, name, colour and its rows' ranges) that opens
 // onto them; a model of one row is that row.
@@ -372,8 +377,9 @@ function GroupedRows<T extends OfferProduct>({ groups, label, cells, groupCells 
   groups: Array<[string, T[]]>; label: RowLabel<T>; cells: (row: T) => ReactNode; groupCells: (rows: T[]) => ReactNode
 }) {
   const [opened, setOpened] = useState<Set<string>>(() => new Set())
+  const costHidden = useIsReadOnlyRole()
   return <>{groups.map(([key, rows]) => {
-    if (rows.length === 1) return <tr key={key}><td className="commission-expand" /><th scope="row"><ProductCell row={rows[0]} detail={<>{modelLine(rows[0])} · {label.title(rows[0])}</>} code={label.code(rows[0])} /></th>{cells(rows[0])}</tr>
+    if (rows.length === 1) return <tr key={key}><td className="commission-expand" /><th scope="row"><ProductCell row={rows[0]} detail={<>{modelLine(rows[0])} · {label.title(rows[0])}</>} code={label.code(rows[0], costHidden)} /></th>{cells(rows[0])}</tr>
     const first = rows.find(row => row.imageUrl) ?? rows[0]
     const open = opened.has(key)
     return <Fragment key={key}>
@@ -385,7 +391,7 @@ function GroupedRows<T extends OfferProduct>({ groups, label, cells, groupCells 
       </tr>
       {open && rows.map(row => <tr key={label.key(row)} className="is-variant">
         <td className="commission-expand" />
-        <th scope="row"><span className="commission-variant-cell"><span className="commission-product">{label.title(row)}</span><small>{label.code(row)}</small></span></th>
+        <th scope="row"><span className="commission-variant-cell"><span className="commission-product">{label.title(row)}</span><small>{label.code(row, costHidden)}</small></span></th>
         {cells(row)}
       </tr>)}
     </Fragment>
@@ -405,7 +411,7 @@ function Pager({ listing }: { listing: Listing }) {
 const sizeLabel: RowLabel<{ barcode: string; size: string | null; costPrice: number | null }> = {
   key: row => row.barcode, unit: 'beden', more: count => `${count.toLocaleString('tr-TR')} Bedeni Ayrı Gör`, less: 'Bedenleri Gizle',
   title: row => row.size ?? row.barcode,
-  code: row => <>{row.barcode} · {row.costPrice !== null ? `Maliyet ${money(row.costPrice)}` : 'Maliyet girilmemiş'}</>
+  code: (row, costHidden) => <>{row.barcode}{costHidden ? '' : ` · ${row.costPrice !== null ? `Maliyet ${money(row.costPrice)}` : 'Maliyet girilmemiş'}`}</>
 }
 const byBarcode = (row: { barcode: string }) => row.barcode
 
@@ -514,7 +520,7 @@ const flashDays = (row: FlashOffer) => [...new Set(row.slots.map(slot => slot.st
 const flashLabel: RowLabel<FlashOffer> = {
   key: flashKey, unit: 'flaş teklifi', more: count => `${count.toLocaleString('tr-TR')} Flaş Teklifini Ayrı Gör`, less: 'Teklifleri Gizle',
   title: flashDays,
-  code: row => <>{row.barcodes.length} beden{row.campaign ? ' · Kampanyalı' : ''} · {row.costLow !== null && row.costHigh !== null ? `Maliyet ${row.costLow === row.costHigh ? money(row.costLow) : `${money(row.costLow)} – ${money(row.costHigh)}`}` : 'Maliyet eksik'}</>
+  code: (row, costHidden) => <>{row.barcodes.length} beden{row.campaign ? ' · Kampanyalı' : ''}{costHidden ? '' : ` · ${row.costLow !== null && row.costHigh !== null ? `Maliyet ${row.costLow === row.costHigh ? money(row.costLow) : `${money(row.costLow)} – ${money(row.costHigh)}`}` : 'Maliyet eksik'}`}</>
 }
 
 function FlashTable({ rows }: { rows: FlashOffer[] }) {

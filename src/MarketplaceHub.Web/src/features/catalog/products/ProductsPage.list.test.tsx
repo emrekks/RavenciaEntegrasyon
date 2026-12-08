@@ -160,6 +160,37 @@ describe('ProductsPage on the slim list answer', () => {
     expect(owner.disabled).toBe(false)
   })
 
+  // B14B-I01: deleting cards for good (products/bulk-delete, DELETE products/{id}) is the owner's and administrators'.
+  async function deleteItems(role: string) {
+    await render(role)
+    act(() => container.querySelector<HTMLInputElement>('input[aria-label="Triko Kazak ürün grubunu seç"]')!.click())
+    await until(() => Boolean(container.querySelector('.rr-pbulk button[aria-haspopup="menu"]')))
+    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    const bulk = Array.from(container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Seçili Ürünleri Sil'))!
+    act(() => container.querySelector<HTMLButtonElement>('.rr-pbulk button[aria-haspopup="menu"]')!.click())
+    const row = Array.from(container.querySelectorAll('tbody tr')).find(item => item.textContent?.includes('Triko Kazak'))!
+    act(() => row.querySelector<HTMLButtonElement>('.rr-actcell .rr-trigger')!.click())
+    const single = Array.from(container.querySelectorAll<HTMLButtonElement>('.rr-actcell [role="menuitem"]')).find(item => /Ürünü Sil|Ürün Grubunu Sil/u.test(item.textContent ?? ''))!
+    return { bulk, single }
+  }
+
+  it('offers deleting products to the owner and administrators only', async () => {
+    for (const role of ['OPERATIONS', 'ACCOUNTING', 'READONLY']) {
+      const { bulk, single } = await deleteItems(role)
+      expect(bulk.disabled).toBe(true)
+      expect(bulk.textContent).toContain('yalnız hesap sahibi ve yöneticiler silebilir')
+      expect(single.disabled).toBe(true)
+      expect(single.title).toBe('Yalnız hesap sahibi ve yöneticiler silebilir.')
+      act(() => root.unmount())
+    }
+    for (const role of ['OWNER', 'ADMINISTRATOR']) {
+      const { bulk, single } = await deleteItems(role)
+      expect(bulk.disabled).toBe(false)
+      expect(single.disabled).toBe(false)
+      act(() => root.unmount())
+    }
+  })
+
   // W6 (scan 2026-11-15) pins today's behaviour: Ürünler keeps its selection across pages on purpose (Siparişler clears
   // it on every list change, Faturalar on every change but a sort on page 1); a filter or sort change clears it.
   it('keeps the selection across pages and clears it when the sort changes', async () => {

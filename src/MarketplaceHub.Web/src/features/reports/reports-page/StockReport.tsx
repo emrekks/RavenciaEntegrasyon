@@ -10,6 +10,7 @@ import { RevealPanel, type Column, DataTable, Bars, type Kpi, KpiStrip } from '.
 import { Deferred } from './Deferred'
 import { barsEstimate, tableEstimate } from './deferred-estimates'
 import { BestSellerTables } from './SalesTables'
+import { useIsReadOnlyRole } from '../../elevated-role'
 
 // The best sellers' stock in the sales period (once Operasyon's Stok sub-tab; owner 7 Nov 2026 moved it to the Stok tab).
 function bestSellerKpis(data: ReportSales): Kpi[] {
@@ -64,6 +65,8 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
   const query = stockQuery({ from, to, platforms })
   const result = useQuery({ queryKey: queryKeys.reportsStock(query), queryFn: ({ signal }) => hubApi<ApiAnswer<'getReportsStock'>>(`/reports/stock?${query}`, { signal }), staleTime: 60_000, placeholderData: previous => previous })
   const rate = useMonthlyProfitRate(platforms)
+  // READONLY is not given an item's capital by the server (CostVisibility): the Sermaye column of the item lists is left out.
+  const costHidden = useIsReadOnlyRole()
   const data = result.data
   if (result.isError && !data) return <ErrorBox error={result.error} onRetry={() => void result.refetch()} />
   if (!data) return <StockSkeleton />
@@ -114,10 +117,10 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
       <Deferred name="stockPriceBands" className="is-wide" estimate={tableEstimate(data.priceBands.length, [52, 52, 43])}><div className="is-wide"><DataTable title="Fiyat Bantları" csvName="rapor-stok-fiyat-bandi" rows={data.priceBands} rowKey={row => row.key} unknown={row => !row.known}
         description="Panel satış fiyatına göre; alt sınır dahil, üst sınır hariç." columns={stockGroupColumns('Fiyat Bandı', false)} /></div></Deferred>
       <Deferred name="stockTopCapital" className="is-wide" estimate={tableEstimate(data.topCapital.length, 83)}><div className="is-wide"><DataTable title="En Çok Sermaye Bağlayan Ürünler" csvName="rapor-stok-sermaye" rows={data.topCapital} rowKey={row => row.key} initialSort="capital"
-        description="Stoğuna en çok para bağlanan 20 ürün; stok gün, dönemin satış hızıyla." columns={stockItemColumns(data.deadDays)} /></div></Deferred>
+        description="Stoğuna en çok para bağlanan 20 ürün; stok gün, dönemin satış hızıyla." columns={stockItemColumns(data.deadDays, costHidden)} /></div></Deferred>
       <Deferred name="stockDead" className="is-wide" estimate={tableEstimate(data.dead.length, 83)}><div className="is-wide"><DataTable title="Ölü Stok" csvName="rapor-stok-olu" rows={data.dead} rowKey={row => row.key} initialSort="capital"
         description={`Son ${data.deadDays} günde hiç net satışı olmayan stoklu varyantlar; sermayeye göre ilk 50.`}
-        empty={`Son ${data.deadDays} günde satmayan stoklu varyant yok.`} columns={stockItemColumns(data.deadDays)} /></div></Deferred>
+        empty={`Son ${data.deadDays} günde satmayan stoklu varyant yok.`} columns={stockItemColumns(data.deadDays, costHidden)} /></div></Deferred>
     </div>
   </div>
 }
@@ -164,7 +167,7 @@ const stockPlatformColumns: Column<ReportStockPlatform>[] = [
   { key: 'average', header: 'Ort. Fiyat', numeric: true, value: row => row.averagePrice, render: row => formatTl(row.averagePrice) }
 ]
 
-function stockItemColumns(deadDays: number): Column<ReportStockItem>[] {
+function stockItemColumns(deadDays: number, costHidden: boolean): Column<ReportStockItem>[] {
   return [
     { key: 'title', header: 'Ürün', value: row => row.title, csv: row => [row.title, row.modelCode, row.options].filter(Boolean).join(' · '), render: row => <span className="reports-product">
       {row.imageUrl ? <img {...thumbnailImage(row.imageUrl, 40)} alt="" width={40} height={60} loading="lazy" decoding="async" className="reports-product-image" /> : <i className="reports-product-image" aria-hidden="true">{row.title.slice(0, 1)}</i>}
@@ -172,7 +175,7 @@ function stockItemColumns(deadDays: number): Column<ReportStockItem>[] {
     </span> },
     { key: 'category', header: 'Kategori', value: row => row.category },
     { key: 'units', header: 'Adet', numeric: true, value: row => row.units, render: row => formatNumber(row.units) },
-    { key: 'capital', header: 'Sermaye', numeric: true, value: row => row.capital, render: row => formatTl(row.capital) },
+    ...(costHidden ? [] : [{ key: 'capital', header: 'Sermaye', numeric: true, value: (row: ReportStockItem) => row.capital, render: (row: ReportStockItem) => formatTl(row.capital) }]),
     { key: 'value', header: 'Satış Değeri', numeric: true, value: row => row.value, render: row => formatTl(row.value) },
     { key: 'sold', header: 'Dönem Satışı', numeric: true, value: row => row.soldUnits, render: row => formatNumber(row.soldUnits) },
     { key: 'recent', header: `Son ${deadDays} Gün`, numeric: true, value: row => row.recentSoldUnits, render: row => formatNumber(row.recentSoldUnits) },

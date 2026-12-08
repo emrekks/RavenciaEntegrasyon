@@ -25,4 +25,13 @@ describe('order profitability', () => {
     // A commission nobody knows (no rate on the order nor of its store) is not taken as 0.
     expect(unknownProfit({ cost: 160, costs: [cost('commission', null), cost('cargo', 98.34)] } as unknown as OrderProfit)).toBe('Komisyon eksik')
   })
+
+  // READONLY: the order's cost is null whatever the order is (CostVisibility), so a null cost is no reason.
+  it('never names the cost as the reason for READONLY, whose cost the server leaves out', () => {
+    const cost = (key: string, amount: number | null) => ({ key, label: key, amount, estimated: true, source: null })
+    expect(unknownProfit({ cost: null, costs: [cost('commission', 96), cost('cargo', 98.34)] } as unknown as OrderProfit, true)).toBe('Kâr hesaplanamadı')
+    expect(unknownProfit({ cost: null, costs: [cost('commission', 96), cost('cargo', null)] } as unknown as OrderProfit, true)).toBe('Kargo bilinmiyor')
+    expect(unknownProfit({ cost: null, costs: [cost('commission', null), cost('cargo', 98.34)] } as unknown as OrderProfit, true)).toBe('Komisyon eksik')
+    expect(unknownProfit({ cost: null, costs: [], unreadableLines: 1 } as unknown as OrderProfit, true)).toBe('Satır okunamadı')
+  })
 })

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type as typeInto, settleWhileBusy } from '../../test/render'
+import { queryKeys } from '../../shared/api/query-keys'
 import { formatHours, formatPercent, type ReportGroup, type ReportInventory, type ReportSales, type ReportSummary } from './report-format'
 
 const group = (key: string, label: string, values: Partial<ReportGroup> = {}): ReportGroup => ({
@@ -137,12 +138,13 @@ let container: HTMLDivElement | null = null
 let root: Root | null = null
 let client: QueryClient | null = null
 
-async function open(search = '', data: ReportSales = report) {
+async function open(search = '', data: ReportSales = report, role?: string) {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   fixture.current = data
   container = document.createElement('div')
   document.body.append(container)
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  if (role) client.setQueryData(queryKeys.me(), { role })
   root = createRoot(container)
   await act(async () => { root!.render(<QueryClientProvider client={client!}><MemoryRouter initialEntries={[`/reports${search}`]}><ReportsPage /></MemoryRouter></QueryClientProvider>) })
   await settleWhileBusy(client, 1, 15)
@@ -1174,6 +1176,26 @@ describe('ReportsPage', () => {
     const rows = [...bands.querySelectorAll('tbody tr')]
     expect(rows.at(-1)?.textContent).toContain('Fiyatı Yok')
     expect(rows.at(-1)?.classList.contains('is-unknown')).toBe(true)
+  })
+
+  // The server leaves an item's capital out for READONLY (CostVisibility); the totals and the groups keep theirs. The item lists
+  // drop the Sermaye column (the CSV with it); a working role keeps it.
+  const heads = (page: HTMLElement, title: string) => [...[...page.querySelectorAll('.reports-panel')].find(panel => panel.querySelector('h2, h3')?.textContent?.includes(title))!.querySelectorAll('thead th')].map(cell => cell.textContent?.replace(/[↑↓↕]/g, '').trim())
+
+  it('leaves the Sermaye column out of En Çok Sermaye and Ölü Stok for READONLY, keeping it in the groups and the strip', async () => {
+    const page = await open('?view=stock', report, 'READONLY')
+    await settleWhileBusy(client, 1, 15)
+    expect(heads(page, 'En Çok Sermaye Bağlayan Ürünler')).toEqual(['Ürün', 'Kategori', 'Adet', 'Satış Değeri', 'Dönem Satışı', 'Son 90 Gün', 'Stok Gün'])
+    expect(heads(page, 'Ölü Stok')).not.toContain('Sermaye')
+    expect(heads(page, 'Kategori Bazlı Stok')).toContain('Sermaye')
+    expect(texts(page, '.reports-kpis > div')[0]).toContain('Stoktaki Sermaye₺1.200')
+  })
+
+  it('keeps the Sermaye column of the item lists for a working role', async () => {
+    const page = await open('?view=stock', report, 'OPERATIONS')
+    await settleWhileBusy(client, 1, 15)
+    expect(heads(page, 'En Çok Sermaye Bağlayan Ürünler')).toContain('Sermaye')
+    expect(heads(page, 'Ölü Stok')).toContain('Sermaye')
   })
 
   it('shows the empty state when no stocked product is on sale', async () => {

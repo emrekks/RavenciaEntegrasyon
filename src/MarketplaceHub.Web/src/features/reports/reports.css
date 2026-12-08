@@ -1328,6 +1328,8 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-order-table thead { display: none; }
   .app-shell.stitch-shell main .reports-page .reports-order-table tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "n n a" "d d t" "p r m"; gap: 6px 8px; margin: 0 0 var(--reports-gap-m, 12px); padding: 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .app-shell.stitch-shell main .reports-page .reports-order-table tbody tr > :is(th, td) { display: block; height: auto; min-width: 0; padding: 0; background: none; border: 0; }
+  /* READONLY (no Kâr Oranı): Kâr Tutarı and Kâr Marjı share the last line, the same widths as the other lines (six tracks, 4 + 2 above, 3 + 3 here). */
+  .app-shell.stitch-shell main .reports-page .reports-order-table.is-cost-hidden tbody tr { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-areas: "n n n n a a" "d d d d t t" "p p p m m m"; }
   .app-shell.stitch-shell main .reports-page .reports-order-table tbody tr > th { grid-area: n; white-space: normal; }
   .app-shell.stitch-shell main .reports-page .reports-order-table .reports-order-number { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
   .app-shell.stitch-shell main .reports-page .reports-order-table .reports-od-date { grid-area: d; color: var(--rv-color-muted); font-size: 12px; }

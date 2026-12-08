@@ -47,6 +47,18 @@ describe('commission tariff rows in the short form', () => {
     expect(() => readCompactRowPage({ ...wire, rows: [...wire.rows, ['only', 'two']] })).toThrow('Tarife satırı okunamadı (sayfanın 5. satırı).')
   })
 
+  // READONLY: the server leaves the row's cost price and every band's cost breakdown out (null), the profit stays (CostVisibility).
+  it('reads a page whose costs the server left out, keeping the profit', () => {
+    const hidden: CommissionTariffRow = { ...live, costPrice: null, choices: live.choices!.map(choice => ({ ...choice, costs: null })) }
+    const page = { items: [hidden, { ...hidden, id: 'xl', size: 'XL' }], totalCount: 2, page: 0, pageSize: 50 }
+    const compact = compactRowPage(page)
+    const wire = { ...compact, rows: compact.rows.map(row => [...row] as unknown[]), nextCursor: null, hasMore: false }
+    const read = expandRowPage(readCompactRowPage(wire))
+    expect(read).toEqual(page)
+    expect(read.items[0].costPrice).toBeNull()
+    expect(read.items[0].choices!.map(choice => [choice.costs, choice.remaining])).toEqual([[null, 173.49], [null, 176.77], [null, 144.34], [null, 111.71]])
+  })
+
   it('asks for the tariff the tab last opened on beside the stores, only for that store', () => {
     const client = new QueryClient()
     const prefetch = vi.spyOn(client, 'prefetchQuery').mockResolvedValue(undefined)

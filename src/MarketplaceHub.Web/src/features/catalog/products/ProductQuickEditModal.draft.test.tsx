@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../shared/api', async importOriginal => {
@@ -76,7 +77,7 @@ describe('ProductQuickEditModal opened from the product editor', () => {
     const onApply = vi.fn<(changes: QuickEditDraftChange[]) => void>()
     const onClose = vi.fn()
     root = createRoot(container)
-    await act(async () => { root.render(<MemoryRouter><ProductQuickEditModal onClose={onClose} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter>) })
+    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={onClose} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>) })
 
     expect(document.body.textContent).toContain('Model Kodu: MZ070')
     expect(document.body.textContent).not.toContain('Fiyat Kanalı')
@@ -113,7 +114,7 @@ describe('ProductQuickEditModal opened from the product editor', () => {
   it('applies the values to every row when no variant is ticked', async () => {
     const onApply = vi.fn()
     root = createRoot(container)
-    await act(async () => { root.render(<MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter>) })
+    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>) })
     expect(document.body.querySelector('.rr-note')?.textContent).toContain('Seçim yok: 3 varyantın tümüne')
     await pickValue('Maliyet')
     await type(field('Maliyet (₺)'), '55')
@@ -124,7 +125,7 @@ describe('ProductQuickEditModal opened from the product editor', () => {
   it('keeps the window open and applies nothing when a value breaks a rule', async () => {
     const onApply = vi.fn()
     root = createRoot(container)
-    await act(async () => { root.render(<MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter>) })
+    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply }} /></MemoryRouter></QueryClientProvider>) })
     await click(document.body.querySelector<HTMLInputElement>('input[aria-label="Bej rengindeki tüm varyantları seç"]')!)
     await pickValue('Satış Fiyatı')
     await type(field('Satış Fiyatı (₺)'), '500')
@@ -141,7 +142,7 @@ describe('the editor window with marketplace prices', () => {
   async function mount(extra: Partial<import('./ProductQuickEditModal').QuickEditDraft>) {
     root = createRoot(container)
     const onApplyChannelPrices = vi.fn()
-    await act(async () => { root.render(<MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply: () => undefined, channelPrice: key => offers[key] ?? null, onApplyChannelPrices, ...extra }} /></MemoryRouter>) })
+    await act(async () => { root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ProductQuickEditModal onClose={() => undefined} draft={{ title: 'Gömlek', modelCode: 'MZ070', rows, onApply: () => undefined, channelPrice: key => offers[key] ?? null, onApplyChannelPrices, ...extra }} /></MemoryRouter></QueryClientProvider>) })
     return onApplyChannelPrices
   }
   async function pickChannel(name: string) {
