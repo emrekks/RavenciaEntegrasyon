@@ -361,7 +361,7 @@ function InvoiceReferenceActionsMenu({ item, canCreateInvoice, canSyncOrder, can
       {item.reviewMark
         ? <button type="button" role="menuitem" disabled={!canSend} title={!canSend ? invoiceSendDeniedReason : 'Satırı yeniden İncelenecekler’e alır.'} onClick={() => { setOpen(false); onClearReviewMark() }}><UiIcon name="undo" size={16} />İşareti Kaldır</button>
         : item.reviewReason && <button type="button" role="menuitem" disabled={!canSend} title={!canSend ? invoiceSendDeniedReason : 'Yalnız bir işarettir; fatura durumunu değiştirmez, pazaryerine ya da E-Faturam’a bir şey göndermez.'} onClick={() => { setOpen(false); onMarkReviewed() }}><UiIcon name="circleCheck" size={16} />Çözüldü Olarak İşaretle</button>}
-      <hr className="invoice-reference-actions-separator" /><button type="button" role="menuitem" onClick={() => { setOpen(false); onAddManualInvoice() }}><UiIcon name="upload" size={16} />{hasManualDocument ? 'Manuel Faturayı Değiştir' : 'Manuel Fatura Ekle'}</button>
+      <hr className="invoice-reference-actions-separator" /><button type="button" role="menuitem" disabled={buyerRejected && !canSend} title={buyerRejected && !canSend ? buyerRejectedManualDeniedReason : undefined} onClick={() => { setOpen(false); onAddManualInvoice() }}><UiIcon name="upload" size={16} />{hasManualDocument ? 'Manuel Faturayı Değiştir' : 'Manuel Fatura Ekle'}</button>
       <button type="button" role="menuitem" disabled={manualDeliveryDisabled} title={manualDeliveryDisabled ? manualDeliveryTitle : undefined} onClick={() => { setOpen(false); onSendManualInvoice() }}><UiIcon name="link" size={16} />{deliverySending ? 'Kuyruğa Alınıyor…' : 'Manuel Faturayı Pazaryerine Gönder'}</button>
     </div>, document.body)}
   </div>
@@ -786,6 +786,8 @@ function providerHoldsInvoiceRecord(item: Pick<InvoiceWorkspace, 'invoiceStatus'
 function isBuyerRejectedInvoice(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
   return item.invoiceStatus === 'FATURA_REDDEDILDI' && item.invoiceErrorCode === 'REMOTE_STATUS_105'
 }
+// The server sets such a record aside only for the owner and the administrators (BuyerRejectedInvoices.ElevatedRequiredCode).
+const buyerRejectedManualDeniedReason = 'Alıcının reddettiği faturanın yerine manuel belge eklemek yalnız sahip ve yöneticiler içindir.'
 const buyerRejectedActionTitle = 'Alıcı faturayı reddetti; panel yeni fatura kesmez. Yeni fatura gerekiyorsa E-Faturam portalında düzenleyip Manuel Fatura Ekle ile ekleyin.'
 function isProviderRejectedInvoice(item: Pick<InvoiceWorkspace, 'invoiceStatus' | 'invoiceErrorCode'>) {
   return item.invoiceStatus === 'FATURA_REDDEDILDI' && (item.invoiceErrorCode === 'REMOTE_STATUS_29' || item.invoiceErrorCode === 'REMOTE_STATUS_405')

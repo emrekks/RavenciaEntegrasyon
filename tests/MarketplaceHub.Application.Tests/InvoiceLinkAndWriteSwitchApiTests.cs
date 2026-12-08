@@ -298,44 +298,8 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
     {
         using var host = Host();
         var (connectionId, orderId, packageId) = await SeedOrderAsync(host, "b105", externalWrites: true);
-        Guid invoiceId, providerId;
-        await using (var scope = host.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var now = DateTimeOffset.UtcNow;
-            var provider = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL_EFATURAM", Environment = "PRODUCTION", DisplayName = "b105 efaturam", ExternalStoreId = $"b105-ef-{fixture.Run}", Status = "ACTIVE", ApiVersion = "1.0.0", SettingsJson = "{}" };
-            var profile = new LegalEntityProfile { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = "b105", ProtectedTaxId = "protected", MaskedTaxId = "E-Faturam", AddressSnapshotJson = "{}", ContactSnapshotJson = "{}", Status = "ACTIVE", CreatedAt = now, UpdatedAt = now };
-            var policy = new InvoicePolicy { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProviderConnectionId = provider.Id, TriggerState = "MANUAL_CONFIRMED", PackageScope = "SHIPMENT_PACKAGE", DueRule = "IMMEDIATE", RoundingRule = "LINE_HALF_AWAY_FROM_ZERO", AdjustmentRule = "REJECT_OVER_ONE_KURUS", CreatedAt = now, UpdatedAt = now };
-            var invoice = new Invoice
-            {
-                Id = Guid.CreateVersion7(),
-                TenantId = fixture.TenantId,
-                OrderId = orderId,
-                OrderFiscalGuarded = true,
-                ProviderConnectionId = provider.Id,
-                LegalEntityProfileId = profile.Id,
-                InvoicePolicyId = policy.Id,
-                InvoiceType = "TICARIFATURA",
-                SequencePurpose = "SALE",
-                Status = InvoiceStatus.Rejected,
-                LastErrorCode = InvoiceProblemNoticePolicy.BuyerRejectedCode,
-                Currency = "TRY",
-                TaxExclusiveTotal = 100m,
-                TaxTotal = 20m,
-                PayableTotal = 120m,
-                Note = "x",
-                IdempotencyKey = $"b105:{Guid.NewGuid():N}",
-                ExternalReference = $"remote-{Guid.NewGuid():N}",
-                InvoiceNumber = $"B10{DateTime.UtcNow:yyyy}{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}",
-                IssuedAt = now.AddDays(-2),
-                CreatedAt = now.AddDays(-2),
-                UpdatedAt = now.AddDays(-2)
-            };
-            db.PlatformConnections.Add(provider); db.LegalEntityProfiles.Add(profile); db.InvoicePolicies.Add(policy); db.Invoices.Add(invoice);
-            await db.SaveChangesAsync();
-            (invoiceId, providerId) = (invoice.Id, provider.Id);
-        }
-        var (admin, csrf) = await SignInAsync(host, fixture, MembershipRole.Administrator);
+        var (invoiceId, providerId) = await SeedBuyerRejectedInvoiceAsync(host, orderId, "b105");
+        var (admin, csrf) = await SignInAsync(host, fixture, MembershipRole.Owner);
         using (admin)
         {
             const string link = "https://invoices.example.com/b105-manual.pdf";
@@ -395,6 +359,103 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
                 Assert.Equal("MANUAL_INVOICE_DOCUMENT_ALREADY_EXISTS", draft.Error?.Code);
             }
         }
+    }
+
+    // Owner's rule (review of 8 Dec 2026): setting a buyer-rejected invoice aside is an invoice review decision, the owner's and
+    // the administrators' alone. OPERATIONS and ACCOUNTING get 403 on such an order and nothing changes (no document, the record
+    // still SALE and refused); an ordinary manual document stays their work.
+    [PostgreSqlFact]
+    public async Task Only_the_owner_and_administrators_may_set_a_buyer_rejected_invoice_aside()
+    {
+        using var host = Host();
+        var (_, orderId, _) = await SeedOrderAsync(host, "b105r", externalWrites: true);
+        var (invoiceId, _) = await SeedBuyerRejectedInvoiceAsync(host, orderId, "b105r");
+        var (_, ordinaryOrderId, _) = await SeedOrderAsync(host, "b105o", externalWrites: true);
+        foreach (var role in new[] { MembershipRole.Operations, MembershipRole.Accounting })
+        {
+            var (client, csrf) = await SignInAsync(host, fixture, role);
+            using (client)
+            {
+                var (status, text) = await UploadUrlAsync(client, csrf, orderId, $"https://invoices.example.com/b105r-{role}.pdf");
+                Assert.True(status == HttpStatusCode.Forbidden, $"{role} {(int)status}: {text}");
+                Assert.Contains(BuyerRejectedInvoices.ElevatedRequiredCode, text, StringComparison.Ordinal);
+            }
+            await using var scope = host.Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stored = await db.Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId);
+            Assert.Equal(("SALE", InvoiceStatus.Rejected, true), (stored.SequencePurpose, stored.Status, stored.OrderFiscalGuarded));
+            Assert.False(await db.ManualOrderInvoiceDocuments.AnyAsync(x => x.OrderId == orderId));
+            Assert.False(await db.AuditLogs.AnyAsync(x => x.Action == BuyerRejectedInvoices.SetAsideAuditAction && x.TargetId == invoiceId.ToString("D")));
+        }
+        // An ordinary manual document: OPERATIONS still uploads it.
+        var (operations, operationsCsrf) = await SignInAsync(host, fixture, MembershipRole.Operations);
+        using (operations)
+        {
+            var (status, text) = await UploadUrlAsync(operations, operationsCsrf, ordinaryOrderId, "https://invoices.example.com/b105o.pdf");
+            Assert.True(status == HttpStatusCode.OK, $"{(int)status}: {text}");
+        }
+        // The administrator sets it aside.
+        var (admin, adminCsrf) = await SignInAsync(host, fixture, MembershipRole.Administrator);
+        using (admin)
+        {
+            var (status, text) = await UploadUrlAsync(admin, adminCsrf, orderId, "https://invoices.example.com/b105r-admin.pdf");
+            Assert.True(status == HttpStatusCode.OK, $"{(int)status}: {text}");
+        }
+        await using (var scope = host.Services.CreateAsyncScope())
+            Assert.Equal("REPLACED", (await scope.ServiceProvider.GetRequiredService<AppDbContext>().Invoices.AsNoTracking().SingleAsync(x => x.Id == invoiceId)).SequencePurpose);
+    }
+
+    private static async Task<(HttpStatusCode Status, string Text)> UploadUrlAsync(HttpClient client, string csrf, Guid orderId, string link)
+    {
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(orderId.ToString("D")), "orderId" }, { new StringContent(link), "invoiceUrl" },
+            { new StringContent("ABC2026000000106"), "invoiceNumber" }, { new StringContent(DateTimeOffset.UtcNow.AddHours(-1).ToString("O")), "issuedAt" }
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/invoice-workspace/manual-documents") { Content = form };
+        request.Headers.Add("X-CSRF-TOKEN", csrf);
+        request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        using var response = await client.SendAsync(request);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync());
+    }
+
+    // A commercial invoice of the order that its buyer rejected (E-Faturam 105), with its provider, profile and policy.
+    private async Task<(Guid InvoiceId, Guid ProviderId)> SeedBuyerRejectedInvoiceAsync(WebApplicationFactory<SessionAuthMiddleware> host, Guid orderId, string code)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var now = DateTimeOffset.UtcNow;
+        var provider = new PlatformConnection { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, PublicId = Guid.CreateVersion7(), PlatformCode = "TRENDYOL_EFATURAM", Environment = "PRODUCTION", DisplayName = $"{code} efaturam", ExternalStoreId = $"{code}-ef-{fixture.Run}", Status = "ACTIVE", ApiVersion = "1.0.0", SettingsJson = "{}" };
+        var profile = new LegalEntityProfile { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, Title = code, ProtectedTaxId = "protected", MaskedTaxId = "E-Faturam", AddressSnapshotJson = "{}", ContactSnapshotJson = "{}", Status = "ACTIVE", CreatedAt = now, UpdatedAt = now };
+        var policy = new InvoicePolicy { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, ProviderConnectionId = provider.Id, TriggerState = "MANUAL_CONFIRMED", PackageScope = "SHIPMENT_PACKAGE", DueRule = "IMMEDIATE", RoundingRule = "LINE_HALF_AWAY_FROM_ZERO", AdjustmentRule = "REJECT_OVER_ONE_KURUS", CreatedAt = now, UpdatedAt = now };
+        var invoice = new Invoice
+        {
+            Id = Guid.CreateVersion7(),
+            TenantId = fixture.TenantId,
+            OrderId = orderId,
+            OrderFiscalGuarded = true,
+            ProviderConnectionId = provider.Id,
+            LegalEntityProfileId = profile.Id,
+            InvoicePolicyId = policy.Id,
+            InvoiceType = "TICARIFATURA",
+            SequencePurpose = "SALE",
+            Status = InvoiceStatus.Rejected,
+            LastErrorCode = InvoiceProblemNoticePolicy.BuyerRejectedCode,
+            Currency = "TRY",
+            TaxExclusiveTotal = 100m,
+            TaxTotal = 20m,
+            PayableTotal = 120m,
+            Note = "x",
+            IdempotencyKey = $"{code}:{Guid.NewGuid():N}",
+            ExternalReference = $"remote-{Guid.NewGuid():N}",
+            InvoiceNumber = $"B10{DateTime.UtcNow:yyyy}{Random.Shared.NextInt64(1_000_000_000, 9_999_999_999)}",
+            IssuedAt = now.AddDays(-2),
+            CreatedAt = now.AddDays(-2),
+            UpdatedAt = now.AddDays(-2)
+        };
+        db.PlatformConnections.Add(provider); db.LegalEntityProfiles.Add(profile); db.InvoicePolicies.Add(policy); db.Invoices.Add(invoice);
+        await db.SaveChangesAsync();
+        return (invoice.Id, provider.Id);
     }
 
     // Records what is sent; reads show no invoice yet.

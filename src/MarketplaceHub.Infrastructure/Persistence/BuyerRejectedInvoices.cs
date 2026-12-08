@@ -13,6 +13,9 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 public static class BuyerRejectedInvoices
 {
     public const string SetAsideAuditAction = "INVOICE_SET_ASIDE_AFTER_BUYER_REJECTION";
+    // A manual document that would set such a record aside is the owner's or an administrator's decision.
+    public const string ElevatedRequiredCode = "PERMISSION_DENIED";
+    public const string ElevatedRequiredMessage = "Alıcının reddettiği faturanın yerine manuel belge eklemek yalnız sahip ve yöneticiler içindir; belge kaydedilmedi.";
 
     /// <summary>The order's sale records that are a buyer's rejection (they do not block a manual document).</summary>
     public static IQueryable<Invoice> OfOrder(AppDbContext db, Guid tenantId, Guid orderId) =>

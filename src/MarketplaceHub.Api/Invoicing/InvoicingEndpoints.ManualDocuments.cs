@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using MarketplaceHub.Api.Common;
 using MarketplaceHub.Api.Operations;
+using MarketplaceHub.Api.Security;
 using MarketplaceHub.Application;
 using MarketplaceHub.Domain;
 using MarketplaceHub.Infrastructure.Persistence;
@@ -115,6 +116,11 @@ public static partial class InvoicingEndpoints
                 && x.OriginalInvoiceId == null && x.SequencePurpose == "SALE"
                 && !(x.Status == InvoiceStatus.Rejected && x.LastErrorCode == InvoiceProblemNoticePolicy.BuyerRejectedCode), http.RequestAborted))
             return Problem(http, new("INVOICE_ALREADY_EXISTS", "Bu sipariş için mali fatura kaydı zaten var. Mevcut faturaya yeni belge ekleyin; siparişe ikinci belge kaydedilmedi.", 409));
+        // Setting a buyer-rejected invoice aside is an invoice review decision: the owner's and the administrators' alone, as
+        // "Portalda İptal Ettim" (owner's rule). An ordinary manual document stays the Working roles' work.
+        if (!RoleAuthorizationMiddleware.IsElevated(tenant.Role)
+            && await BuyerRejectedInvoices.OfOrder(db, tenant.TenantId, orderId).AnyAsync(http.RequestAborted))
+            return Problem(http, new(BuyerRejectedInvoices.ElevatedRequiredCode, BuyerRejectedInvoices.ElevatedRequiredMessage, 403));
 
         var now = timeProvider.GetUtcNow();
         var documentId = Guid.CreateVersion7();

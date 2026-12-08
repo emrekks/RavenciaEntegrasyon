@@ -662,6 +662,34 @@ describe('InvoicesPage Shopify bulk invoice status', () => {
     }
   })
 
+  // Owner's rule: putting a manual document in place of a buyer-rejected invoice is the owner's and the administrators' call
+  // (the server answers 403 to the others); an ordinary row keeps "Manuel Fatura Ekle" open for them.
+  it('keeps Manuel Fatura Ekle closed for operations on a buyer-rejected row only', async () => {
+    const base = { ...invoiceFixtures[2], invoiceStatus: 'FATURA_REDDEDILDI', canCreateInvoice: false, invoiceNumber: 'GIB2026000000107', fiscalStatus: 'REJECTED', invoiceType: 'TICARIFATURA' }
+    const rows = [{ ...base, id: 'inv-bo', invoiceId: 'invoice-bo', orderId: 'order-bo', packageId: 'ty-package-bo', orderNumber: 'TY-BO105', invoiceErrorCode: 'REMOTE_STATUS_105' }]
+    invoiceFixtures.push(...rows as unknown as typeof invoiceFixtures)
+    try {
+      client.setQueryData(['me'], { id: 'user-2', email: 'o@example.invalid', displayName: 'O', role: 'OPERATIONS', state: 'ACTIVE', tenantId: 'tenant-1' })
+      await act(async () => { root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/invoices?tab=DUE_SOON']}><InvoicesPage /></MemoryRouter></QueryClientProvider>) })
+      await act(async () => { await client.refetchQueries() })
+      await settle()
+      const manualOf = async (number: string) => {
+        const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row')).find(item => item.textContent?.includes(number))!
+        act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        await settle()
+        const manual = Array.from(document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(item => item.textContent?.includes('Manuel Fatura Ekle'))!
+        act(() => row.querySelector<HTMLButtonElement>('.invoice-reference-actions-trigger')!.click())
+        return manual
+      }
+      const buyer = await manualOf('TY-BO105')
+      expect(buyer.disabled).toBe(true)
+      expect(buyer.title).toContain('yalnız sahip ve yöneticiler içindir')
+      expect((await manualOf('SH-1001')).disabled).toBe(false)
+    } finally {
+      invoiceFixtures.splice(-rows.length, rows.length)
+    }
+  })
+
   it('locks the invoice status refresh when the row offers no marketplace check', async () => {
     const row = Array.from(container.querySelectorAll<HTMLElement>('.invoice-reference-row'))
       .find(item => item.textContent?.includes('SH-1001'))!
