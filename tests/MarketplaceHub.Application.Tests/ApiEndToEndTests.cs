@@ -444,6 +444,14 @@ public sealed class ApiEndToEndTests(ApiEndToEndFixture fixture) : IClassFixture
             Assert.Equal(HttpStatusCode.NotFound, operationsPicking.StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, operationsSettings.StatusCode);
             Assert.Equal("PERMISSION_DENIED", (await ApiTestHost.ProblemAsync(operationsSettings)).GetProperty("code").GetString());
+
+            // SEC-009: the catalogue workbook carries cost prices; READONLY is refused, a working role downloads it.
+            using var readOnlyExport = await readOnly.GetAsync("/api/v1/products/transfer/export.xlsx");
+            using var operationsExport = await operations.GetAsync("/api/v1/products/transfer/export.xlsx");
+            Assert.Equal(HttpStatusCode.Forbidden, readOnlyExport.StatusCode);
+            Assert.Equal("PERMISSION_DENIED", (await ApiTestHost.ProblemAsync(readOnlyExport)).GetProperty("code").GetString());
+            Assert.Equal(HttpStatusCode.OK, operationsExport.StatusCode);
+            await operationsExport.Content.ReadAsByteArrayAsync();
         }
     }
 

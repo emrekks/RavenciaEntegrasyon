@@ -24,6 +24,11 @@ bash "$CLAUDE_PROJECT_DIR/.claude/skills/prod-sql/run.sh" path/to/query.sql
   commands other than `\echo` and `\x`, `/* */` comments, backslashes inside strings (write `[0-9]`, not `\d`) and
   side-effect functions such as `pg_terminate_backend` or `set_config`. Statements time out after 5 minutes.
 - The first error stops the run; check the column names with `--columns` instead of guessing.
+- Secret columns are not readable (password hashes, security stamps, TOTP secrets, recovery code digests, session and
+  webhook token hashes, marketplace credentials, `iam.user_tokens."Value"`; `deploy/scripts/install-readonly-db-role.sh`).
+  `SELECT *` on `iam.users`, `iam.user_security`, `iam.recovery_codes`, `iam.user_sessions`, `iam.user_tokens`,
+  `integration.platform_credentials` or `integration.webhook_subscriptions` fails with "permission denied": name the
+  columns (`--columns` lists only the readable ones).
 - Useful tables: `sales.orders`, `sales.order_lines`, `sales.shipment_packages`, `sales.return_claims`,
   `integration.jobs`, `integration.job_attempts`, `integration.sync_cursors`, `integration.connection_sync_policies`,
   `integration.platform_connections`, `ops.operational_issues`, `sales.marketplace_finance_transactions`.

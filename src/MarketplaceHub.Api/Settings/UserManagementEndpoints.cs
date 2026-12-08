@@ -29,9 +29,10 @@ namespace MarketplaceHub.Api.Settings;
 // The panel sends no e-mail invitations (there is no mail service for users), so the one-time password is
 // shown once to the person who made it, for them to hand over. Every change takes the caller's password (and
 // authenticator code when it is on) again and is written to ops.audit_logs.
-// Safety: nobody changes their own account here (Güvenlik is for that), an administrator cannot touch an owner
-// or make one, the last active owner is never demoted or disabled, and the account-wide resets (password,
-// authenticator) are refused for an account that belongs to another workspace too.
+// Safety (UserManagementPolicy): nobody changes their own account here (Güvenlik is for that), an administrator
+// cannot touch an owner or another administrator or make an owner, the last active owner is never demoted or
+// disabled, and the account-wide resets (password, authenticator) are refused for an account that belongs to another
+// workspace too.
 public static class UserManagementEndpoints
 {
     public const string Created = "USER_CREATED";
@@ -48,6 +49,8 @@ public static class UserManagementEndpoints
     public const string PasswordReset = "USER_PASSWORD_RESET";
     public const string MfaReset = "USER_MFA_RESET";
     public const string SessionsRevoked = "USER_SESSIONS_REVOKED";
+    // An attempt the rules refused (UserManagementPolicy): who tried what on whom.
+    public const string ChangeRefused = "USER_CHANGE_REFUSED";
 
     public sealed record CreateRequest(string? Email, string? DisplayName, string? Role, string? Password, string? Code = null, string? RecoveryCode = null);
     public sealed record RoleRequest(string? Role, string? Password, string? Code = null, string? RecoveryCode = null);
@@ -207,18 +210,18 @@ public static class UserManagementEndpoints
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (ParseRole(request.Role) is not { } role) return Invalid("Geçerli bir rol seçin.");
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (Guard(tenant, membership) is { } refused) return refused;
-        if (role == MembershipRole.Owner && !IsOwner(tenant)) return Refused("OWNER_ROLE_RESERVED", "Sahip rolünü yalnız bir sahip verebilir.");
+        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.ChangeRole, time, role) is { } refused) return refused;
         if (membership.Role == role) return Results.NoContent();
-        if (membership.Role == MembershipRole.Owner && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibinin rolü değiştirilemez.");
+        var ownerChange = UserManagementPolicy.TakesAwayAnOwner(UserManagementAction.ChangeRole, membership.Role, role);
+        if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibinin rolü değiştirilemez.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
-        var ownerChange = membership.Role == MembershipRole.Owner;
         await using var transaction = ownerChange ? await LockMembershipsAsync(db, tenant.TenantId, http.RequestAborted) : await db.Database.BeginTransactionAsync(http.RequestAborted);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibinin rolü değiştirilemez.");
         var now = time.GetUtcNow();
         var previous = membership.Role;
         membership.Role = role; membership.UpdatedAt = now; membership.Version++;
-        Audit(db, http, tenant, RoleChanged, membership.UserId, $"from={RoleWire(previous)}; to={RoleWire(role)}", now);
+        var revoked = UserManagementPolicy.EndsSessions(UserManagementAction.ChangeRole, previous, role) ? await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted) : 0;
+        Audit(db, http, tenant, RoleChanged, membership.UserId, $"from={RoleWire(previous)}; to={RoleWire(role)}; sessions-revoked={revoked}", now);
         // Security review 16 Nov 2026: invitations the user can no longer give stop with the demotion. Below the elevated
         // roles all of them; an owner made administrator, those to the owner role.
         if (role is not (MembershipRole.Owner or MembershipRole.Administrator))
@@ -234,12 +237,13 @@ public static class UserManagementEndpoints
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (Guard(tenant, membership) is { } refused) return refused;
+        var action = request.Active ? UserManagementAction.Enable : UserManagementAction.Disable;
+        if (await RefuseAsync(db, http, tenant, membership, action, time) is { } refused) return refused;
         var target = request.Active ? RecordStatus.Active : RecordStatus.Disabled;
         if (membership.Status == target) return Results.NoContent();
-        if (!request.Active && membership.Role == MembershipRole.Owner && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
+        var ownerChange = UserManagementPolicy.TakesAwayAnOwner(action, membership.Role, null);
+        if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
-        var ownerChange = !request.Active && membership.Role == MembershipRole.Owner;
         await using var transaction = ownerChange ? await LockMembershipsAsync(db, tenant.TenantId, http.RequestAborted) : await db.Database.BeginTransactionAsync(http.RequestAborted);
         if (ownerChange && await IsLastActiveOwnerAsync(membership, db, http)) return Conflict("LAST_OWNER", "Çalışma alanının son etkin sahibi pasife alınamaz.");
         var now = time.GetUtcNow();
@@ -257,7 +261,7 @@ public static class UserManagementEndpoints
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (CredentialGuard(tenant, membership) is { } refused) return refused;
+        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.ResetPassword, time) is { } refused) return refused;
         if (await SharedAccountAsync(membership, db, http)) return Conflict("USER_IN_OTHER_WORKSPACE", "Bu hesap başka bir çalışma alanına da üye; parolası buradan sıfırlanamaz.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
         var user = await users.FindByIdAsync(membership.UserId.ToString());
@@ -282,7 +286,7 @@ public static class UserManagementEndpoints
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (CredentialGuard(tenant, membership) is { } refused) return refused;
+        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.ResetMfa, time) is { } refused) return refused;
         if (await SharedAccountAsync(membership, db, http)) return Conflict("USER_IN_OTHER_WORKSPACE", "Bu hesap başka bir çalışma alanına da üye; iki adımlı doğrulaması buradan sıfırlanamaz.");
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
         var now = time.GetUtcNow();
@@ -308,7 +312,7 @@ public static class UserManagementEndpoints
     {
         if (Tenant(http) is not { } tenant) return ApiProblems.Unauthenticated(http);
         if (await TargetAsync(id, tenant, db, http) is not { } membership) return ApiProblems.NotFound(http, "Kullanıcı bulunamadı.");
-        if (Guard(tenant, membership) is { } refused) return refused;
+        if (await RefuseAsync(db, http, tenant, membership, UserManagementAction.RevokeSessions, time) is { } refused) return refused;
         if (await ReauthAsync(request.Password, request.Code, request.RecoveryCode, http, users, db, protection, totp, hasher, time) is { } refusal) return refusal;
         var now = time.GetUtcNow();
         var revoked = await RevokeWorkspaceSessionsAsync(membership.UserId, tenant.TenantId, db, now, http.RequestAborted);
@@ -332,21 +336,15 @@ public static class UserManagementEndpoints
         return outstanding.Count;
     }
 
-    // Who may change whom, before anything is checked or counted.
-    internal static IResult? Guard(TenantContext actor, TenantMembership target)
+    // Who may change whom (UserManagementPolicy), before anything is checked or counted. A refusal is recorded in
+    // ops.audit_logs too: an attempt on an account the caller may not change is worth seeing afterwards.
+    private static async Task<IResult?> RefuseAsync(AppDbContext db, HttpContext http, TenantContext actor, TenantMembership target, UserManagementAction action, TimeProvider time, MembershipRole? newRole = null)
     {
-        if (target.UserId == actor.UserId) return Refused("SELF_CHANGE_REFUSED", "Kendi hesabınızı buradan değiştiremezsiniz; Güvenlik ayarlarını kullanın.");
-        if (target.Role == MembershipRole.Owner && !IsOwner(actor)) return Refused("OWNER_PROTECTED", "Sahip hesabını yalnız bir sahip değiştirebilir.");
-        return null;
-    }
-
-    // A password or second-factor reset hands the actor the target's sign-in: an administrator may do it for the roles
-    // below it only, never for another administrator (scan 25 Nov 2026, E-5); an owner may for anyone but themself.
-    internal static IResult? CredentialGuard(TenantContext actor, TenantMembership target)
-    {
-        if (Guard(actor, target) is { } refused) return refused;
-        if (target.Role == MembershipRole.Administrator && !IsOwner(actor)) return Refused("ADMIN_PROTECTED", "Bir yöneticinin parolasını veya iki adımlı doğrulamasını yalnız bir sahip sıfırlayabilir.");
-        return null;
+        if (UserManagementPolicy.Decide(actor.Role, target.UserId == actor.UserId, target.Role, action, newRole) is not { } refusal) return null;
+        var to = newRole is { } role ? $"; to={RoleWire(role)}" : string.Empty;
+        Audit(db, http, actor, ChangeRefused, target.UserId, $"action={action}; code={refusal.Code}; target-role={RoleWire(target.Role)}{to}", time.GetUtcNow());
+        await db.SaveChangesAsync(http.RequestAborted);
+        return Refused(refusal.Code, refusal.Message);
     }
 
     private static Task<TenantMembership?> TargetAsync(Guid userId, TenantContext tenant, AppDbContext db, HttpContext http) =>

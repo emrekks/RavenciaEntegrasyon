@@ -64,6 +64,14 @@ public static class JobTypeRegistry
 
     public static readonly IReadOnlyList<string> ShutdownProtectedJobTypes = WritingJobTypes;
 
+    // Job types that delete the tenant's or a connection's data (IND-004, audit 6 Dec 2026). Each one is started only
+    // through its own confirmed flow (typed word, password again); the generic retry (JobOperationsService.RetryAsync)
+    // never runs a failed one again, since days later it would also delete what came in meanwhile. The worker's own
+    // retries of a running reset (a busy wait, a transient failure) stay: they continue the confirmed run.
+    public static readonly IReadOnlyList<string> DestructiveJobTypes = [PanelJobTypes.FactoryReset, MarketplaceJobTypes.ConnectionFullReset];
+
+    public static bool IsDestructive(string jobType) => DestructiveJobTypes.Contains(jobType);
+
     public static bool IsOrderReadSync(string jobType) => OrderReadSyncJobTypes.Contains(jobType);
     public static bool IsProductCatalogSync(string jobType) => ProductCatalogSyncJobTypes.Contains(jobType);
     public static bool IsOrderInvoiceReconciliation(string jobType) => OrderInvoiceReconciliationJobTypes.Contains(jobType);

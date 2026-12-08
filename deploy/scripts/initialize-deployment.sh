@@ -124,6 +124,9 @@ MARKETPLACEHUB_BOOTSTRAP_TENANT_CODE=ravencia
 MARKETPLACEHUB_BOOTSTRAP_TENANT_NAME=Ravencia
 MARKETPLACEHUB_BOOTSTRAP_OWNER_EMAIL=$owner_email
 MARKETPLACEHUB_BOOTSTRAP_OWNER_NAME=Ravencia Admin
+# Marketplace writes start off on a new host (audit OPS-012); set both to true once the connections are checked.
+MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=false
+MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=false
 EOF
 chmod 600 -- "$staging_root"/*.txt "$staging_root"/*.pfx "$staging_root"/*.env
 for name in "${targets[@]}"; do

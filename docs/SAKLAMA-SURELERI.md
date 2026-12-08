@@ -12,6 +12,29 @@ Sahip 16 Kasım 2026'da önerilen süreleri kabul etti; bunlar artık **koddaki 
 | `ops.audit_logs` | hiç silinmez |
 | `sales.order_status_history` | hiç silinmez |
 
+## Müşteri kişisel verisi: süresiz (sahip kararı, 6 Aralık 2026)
+
+Müşteri adı, adresi ve telefonu süresiz saklanır (sahip kararı, 6 Aralık 2026: "Süre olmasın"). Sipariş, paket, iade ve
+fatura kayıtlarındaki alıcı bilgileri için silme, anonimleştirme ya da maskeleme süresi yoktur; saklama turu bunlara
+dokunmaz. 6 Aralık 2026 denetimindeki SEC-006 bu kararla kapandı. Salt okunur rol (READONLY) bu bilgileri API
+yanıtlarında maskeli görür (SEC-009); bu yalnız yanıtı etkiler, veritabanındaki kayıt değişmez.
+
+## Ayarlar › Veri sıfırlamaları ve denetim kaydı (SEC-002, 6 Aralık 2026)
+
+- `ops.audit_logs` (denetim kaydı: kim, ne zaman, ne yaptı) **hiçbir sıfırlamada silinmez**, Paneli Tamamen Sıfırla
+  dahil (`PanelFactoryResetInventory`: Keep). Yalnız yukarıdaki saklama ayarı (`MARKETPLACEHUB_RETENTION_AUDIT_LOG_DAYS`,
+  varsayılan: hiç silinmez) silebilir.
+- Her sıfırlama denetim kaydına iki satır yazar: istek anında `PANEL_RESET_REQUESTED` (kim, ne zaman, hangi türler) ve
+  iş bitince `PANEL_FACTORY_RESET` / `PANEL_DATA_RESET` (seçilen türler, toplam ve tür başına silinen kayıt sayısı).
+- **Loglar** türü yalnız hesap sahibine açıktır (yöneticiye 403 `OWNER_REQUIRED`); bütün türleri içerdiği için Paneli
+  Tamamen Sıfırla da öyle. Loglar şunları siler: API istek kayıtları (`ops.api_idempotency_records`), yapay zekâ kullanım
+  logu (`ops.ai_usage_logs`), ürün etkinlik logu / Ürün Hareketleri (`catalog.product_change_entries`), fiyat/stok gönderim
+  logu (`integration.price_stock_send_log`) ve gelen webhook kayıtları (`integration.inbox_messages`).
+- Hiçbir sıfırlama çalışma ayarlarına dokunmaz (sahip kuralı, 12 Kasım 2026): bağlantıların stok, kargo ve eşitleme
+  kuralları, depo eşleşmeleri ve kontrol zamanlamaları listede "kalır" olarak durur.
+
+## Ayar
+
 Bir ayar varsayılanı her zaman geçersiz kılar: sahip `deploy/secrets/production.env`'e o tablonun satırını yazar ve yeniden
 deploy eder (`gh workflow run deploy.yml --ref main`).
 

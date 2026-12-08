@@ -206,6 +206,87 @@ public sealed class InvoiceLinkAndWriteSwitchApiTests(ApiEndToEndFixture fixture
         }
     }
 
+    // SEC-009: READONLY reads orders and the invoice workspace with the buyer's name cut to initials and the address,
+    // phone, e-mail and identity number masked; a working role reads them whole. Storage keeps them unchanged.
+    [PostgreSqlFact]
+    public async Task ReadOnly_gets_orders_and_the_invoice_workspace_with_personal_data_masked()
+    {
+        using var host = Host();
+        var (_, orderId, _) = await SeedOrderAsync(host, "s09", externalWrites: false);
+        const string customer = """{"customerFirstName":"Zeynep","customerLastName":"Karamanoglu","customerEmail":"zeynep.sec009@example.com","customerPhone":"05559876543","identityNumber":"10000000146"}""";
+        const string address = """{"firstName":"Zeynep","lastName":"Karamanoglu","address":"Bagdat Cad. No:77 Daire 9","phone":"05559876543","city":"Istanbul","district":"Kadikoy","countryCode":"TR"}""";
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Orders.Where(x => x.Id == orderId).ExecuteUpdateAsync(u => u
+                .SetProperty(x => x.CustomerSnapshotJson, customer)
+                .SetProperty(x => x.ShipmentAddressSnapshotJson, address)
+                .SetProperty(x => x.InvoiceAddressSnapshotJson, address));
+        }
+        string[] personal = ["Karamanoglu", "zeynep.sec009@example.com", "05559876543", "9876543", "10000000146", "Bagdat Cad"];
+
+        var (operations, _) = await SignInAsync(host, fixture, MembershipRole.Operations);
+        using (operations)
+        {
+            using var detail = await operations.GetAsync($"/api/v1/orders/{orderId:D}");
+            var text = await detail.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+            Assert.Contains("Zeynep Karamanoglu", text, StringComparison.Ordinal);
+            Assert.Contains("zeynep.sec009@example.com", text, StringComparison.Ordinal);
+            Assert.Contains("05559876543", text, StringComparison.Ordinal);
+            // A working role finds the order by the buyer's name, in the list, the counters and the invoice workspace.
+            using var byName = await operations.GetAsync("/api/v1/orders?limit=100&search=Karamanoglu");
+            Assert.Contains($"{orderId:D}", await byName.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+            using var byNameWorkspace = await operations.GetAsync("/api/v1/invoice-workspace/page?pageSize=100&tab=all&search=karamanoglu");
+            Assert.Contains($"{orderId:D}", await byNameWorkspace.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+            using var byNameSummary = await operations.GetAsync("/api/v1/orders/summary?search=Karamanoglu");
+            Assert.True(JsonDocument.Parse(await byNameSummary.Content.ReadAsStringAsync()).RootElement.GetProperty("all").GetInt32() >= 1);
+        }
+
+        var (readOnly, _) = await SignInAsync(host, fixture, MembershipRole.ReadOnly);
+        using (readOnly)
+        {
+            using var orders = await readOnly.GetAsync("/api/v1/orders?limit=100");
+            using var detail = await readOnly.GetAsync($"/api/v1/orders/{orderId:D}");
+            using var workspace = await readOnly.GetAsync("/api/v1/invoice-workspace/page?pageSize=100&tab=all");
+            Assert.Equal(HttpStatusCode.OK, orders.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, workspace.StatusCode);
+            var ordersText = await orders.Content.ReadAsStringAsync();
+            var detailText = await detail.Content.ReadAsStringAsync();
+            var workspaceText = await workspace.Content.ReadAsStringAsync();
+            Assert.Contains($"{orderId:D}", ordersText, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains($"{orderId:D}", workspaceText, StringComparison.OrdinalIgnoreCase);
+            foreach (var text in new[] { ordersText, detailText, workspaceText })
+                foreach (var value in personal) Assert.DoesNotContain(value, text, StringComparison.Ordinal);
+            var body = JsonDocument.Parse(detailText).RootElement;
+            Assert.Equal("Z*** K***", body.GetProperty("customerName").GetString());
+            Assert.Equal("z***@***", body.GetProperty("customerEmail").GetString());
+            Assert.Equal("***43", body.GetProperty("customerPhone").GetString());
+            Assert.Contains("Kadikoy", body.GetProperty("shipmentAddressJson").GetString(), StringComparison.Ordinal);
+
+            // SEC-009 (review): READONLY finds no order by the buyer's name, phone or e-mail; by its order number it does.
+            foreach (var term in new[] { "Karamanoglu", "zeynep.sec009", "05559876543" })
+            {
+                using var byName = await readOnly.GetAsync($"/api/v1/orders?limit=100&search={Uri.EscapeDataString(term)}");
+                Assert.DoesNotContain($"{orderId:D}", await byName.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+                using var byNameWorkspace = await readOnly.GetAsync($"/api/v1/invoice-workspace/page?pageSize=100&tab=all&search={Uri.EscapeDataString(term)}");
+                Assert.DoesNotContain($"{orderId:D}", await byNameWorkspace.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+                using var byNameSummary = await readOnly.GetAsync($"/api/v1/orders/summary?search={Uri.EscapeDataString(term)}");
+                Assert.Equal(0, JsonDocument.Parse(await byNameSummary.Content.ReadAsStringAsync()).RootElement.GetProperty("all").GetInt32());
+            }
+            using var byNumber = await readOnly.GetAsync($"/api/v1/orders?limit=100&search=s09-{fixture.Run}");
+            Assert.Contains($"{orderId:D}", await byNumber.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Only the answer was masked.
+        await using (var scope = host.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Contains("05559876543", await db.Orders.Where(x => x.Id == orderId).Select(x => x.CustomerSnapshotJson).SingleAsync(), StringComparison.Ordinal);
+        }
+    }
+
     private static JsonElement OrderRow(string pageJson, Guid orderId)
     {
         using var page = JsonDocument.Parse(pageJson);

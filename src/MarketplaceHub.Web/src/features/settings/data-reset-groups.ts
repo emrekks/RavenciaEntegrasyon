@@ -5,5 +5,7 @@ export type DataResetOption<S extends string = string> = {
   description: string
   // The noun the count is shown with (ürün, kategori…).
   unit: string
+  // Only the owner may empty it (Loglar, SEC-002); other roles see it locked.
+  ownerOnly?: boolean
 }
 export type DataResetGroup<S extends string = string> = { label: string; description: string; options: DataResetOption<S>[] }

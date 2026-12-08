@@ -181,6 +181,42 @@ public sealed class ReturnSearchPostgreSqlTests(PostgreSqlTenantIsolationFixture
         }
     }
 
+    // SEC-009: READONLY (SearchPersonalData false) finds no claim by the buyer's name, neither by the search nor by the
+    // Customer filter; every other field finds exactly what a working role finds.
+    [PostgreSqlFact]
+    public async Task Readonly_search_finds_no_claim_by_the_buyer_and_the_rest_as_before()
+    {
+        var tenantId = await SeedAsync();
+        try
+        {
+            await using var db = fixture.CreateContext();
+            var service = NewService(db);
+            async Task<IReadOnlyList<string>> Found(ReturnListQuery options) =>
+                [.. (await service.ReturnQueries.ReturnCardPageAsync(tenantId, 100, 1, null, options, CancellationToken.None)).Items.Select(item => item.RowKey ?? item.Id.ToString())];
+            foreach (var name in new[] { "Şükrü", "Çağlayan", "Yılmaz" })
+            {
+                Assert.True((await Found(new ReturnListQuery(Search: name))).Count > 0, $"search {name}");
+                Assert.Empty(await Found(new ReturnListQuery(Search: name, SearchPersonalData: false)));
+                if (name is "Şükrü" or "Yılmaz") Assert.True((await Found(new ReturnListQuery(Customer: name))).Count > 0, $"customer {name}");
+                Assert.Empty(await Found(new ReturnListQuery(Customer: name, SearchPersonalData: false)));
+                var summary = await service.ReturnQueries.BuildReturnSummaryAsync(tenantId, new ReturnListQuery(Search: name, SearchPersonalData: false), ReturnQueryService.ReturnTabs.ToDictionary(x => x, _ => 0, StringComparer.Ordinal), CancellationToken.None);
+                Assert.All(summary.TabCounts.Values, count => Assert.Equal(0, count));
+            }
+            foreach (var term in new[] { "Kırmızı kazak%_", "ORD-77001", "SKU-ONLY-9", "rc-", "beden küçük", "7700LENT1" })
+                Assert.Equal(await Found(new ReturnListQuery(Search: term)), await Found(new ReturnListQuery(Search: term, SearchPersonalData: false)));
+            Assert.Equal(await Found(new ReturnListQuery(Customer: "ORD-77001")), await Found(new ReturnListQuery(Customer: "ORD-77001", SearchPersonalData: false)));
+            Assert.NotEmpty(await Found(new ReturnListQuery(Customer: "ORD-77001", SearchPersonalData: false)));
+            // A broad term: READONLY finds a subset of what a working role finds, never a claim found by the name alone.
+            var all = await Found(new ReturnListQuery(Search: "a"));
+            var readOnly = await Found(new ReturnListQuery(Search: "a", SearchPersonalData: false));
+            Assert.Subset(all.ToHashSet(), readOnly.ToHashSet());
+        }
+        finally
+        {
+            await CleanupAsync(tenantId);
+        }
+    }
+
     // A term of thousands of characters (a pasted page) is read by its first TurkishSearchText.MaximumTermLength: the page
     // and the summary answer at once and agree (each letter used to grow into 4-8 alternatives: 3 500 "i" made PostgreSQL
     // refuse the expression, 2 500 took seconds). The Customer filter never reads digits in the snapshot (a phone or an

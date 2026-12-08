@@ -179,8 +179,16 @@ public sealed class ApiSecurityEndToEndTests(ApiEndToEndFixture fixture) : IClas
         {
             Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
             var connection = Guid.NewGuid();
+            // SEC-002: Loglar, and Paneli Tamamen Sıfırla that holds it, are the owner's: an administrator is refused before
+            // the password is even asked for.
+            foreach (object body in new object[] { new { confirmation = "PANELİ SIFIRLA", password = ApiEndToEndFixture.Password }, new { confirmation = "Verileri sil", categories = new[] { "LOGS" }, password = ApiEndToEndFixture.Password }, new { confirmation = "Verileri sil", categories = new[] { "ORDERS", "LOGS" } } })
+            {
+                using var ownerOnly = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), body));
+                Assert.Equal(HttpStatusCode.Forbidden, ownerOnly.StatusCode);
+                Assert.Equal("OWNER_REQUIRED", (await ApiTestHost.ProblemAsync(ownerOnly)).GetProperty("code").GetString());
+            }
             // No password: refused before anything is counted or queued, on every reset that empties data.
-            using (var reset = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "PANELİ SIFIRLA" })))
+            using (var reset = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "Verileri sil", categories = new[] { "ORDERS" } })))
             {
                 Assert.Equal(HttpStatusCode.BadRequest, reset.StatusCode);
                 Assert.Equal("REAUTHENTICATION_REQUIRED", (await ApiTestHost.ProblemAsync(reset)).GetProperty("code").GetString());
@@ -193,17 +201,47 @@ public sealed class ApiSecurityEndToEndTests(ApiEndToEndFixture fixture) : IClas
                 Assert.Equal("REAUTHENTICATION_REQUIRED", (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
             }
             // A wrong password is refused.
-            using (var wrong = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "", password = "Wrong-Password#2026" })))
+            using (var wrong = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "", categories = new[] { "ORDERS" }, password = "Wrong-Password#2026" })))
                 Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
             // The right password passes the check; the missing confirmation word is then the endpoint's own refusal (422)
             // and nothing is queued.
-            using (var reset = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "", password = ApiEndToEndFixture.Password })))
+            using (var reset = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "", categories = new[] { "ORDERS" }, password = ApiEndToEndFixture.Password })))
                 Assert.Equal(HttpStatusCode.UnprocessableEntity, reset.StatusCode);
             // Within the next minutes the same session's resets (Ayarlar › Veri runs several in a row) need no password.
-            using (var again = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "" })))
+            using (var again = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/settings/factory-reset", csrf, Guid.NewGuid().ToString(), new { confirmation = "", categories = new[] { "ORDERS" } })))
                 Assert.Equal(HttpStatusCode.UnprocessableEntity, again.StatusCode);
             using var removed = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/auth/reauthenticate", csrf, new { password = ApiEndToEndFixture.Password }));
             Assert.Equal(HttpStatusCode.NotFound, removed.StatusCode);
+        }
+    }
+
+    // SEC-003: the Excel apply that writes stock, store or panel prices or a brand takes the owner or an administrator, as
+    // Toplu Değer Ata does; the catalogue fields (cost here) stay the operations role's. Refused before anything is read.
+    [PostgreSqlFact]
+    public async Task ProductTransferApply_WritingStockPricesOrBrands_TakesTheElevatedRole()
+    {
+        var (client, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations);
+        using (client)
+        using (signIn)
+        {
+            Assert.Equal(HttpStatusCode.OK, signIn.StatusCode);
+            var variant = Guid.NewGuid();
+            object[] marketplaceFacing =
+            [
+                new { changes = new[] { new { variantId = variant, version = 1, setCost = false, setDesi = false, stock = new { expectedOnHand = 1, onHand = 2 } } } },
+                new { changes = new[] { new { variantId = variant, version = 1, setCost = false, setDesi = false, prices = new[] { new { offerId = Guid.NewGuid(), version = 1, salePrice = 10, listPrice = 10 } } } } },
+                new { changes = new[] { new { variantId = variant, version = 1, setCost = false, setDesi = false, panelPrice = new { salePrice = 10, listPrice = 10 } } } },
+                new { changes = Array.Empty<object>(), productChanges = new[] { new { productId = Guid.NewGuid(), version = 1, brand = "Ravencia" } } }
+            ];
+            foreach (var body in marketplaceFacing)
+            {
+                using var refused = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/products/transfer/apply", csrf, Guid.NewGuid().ToString(), body));
+                Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+                Assert.Equal(ProductTransferPriceGuard.RoleRefusalCode, (await ApiTestHost.ProblemAsync(refused)).GetProperty("code").GetString());
+            }
+            // A cost change passes the role line; the unknown variant is then the service's own answer.
+            using var cost = await client.SendAsync(Keyed(HttpMethod.Post, "/api/v1/products/transfer/apply", csrf, Guid.NewGuid().ToString(), new { changes = new[] { new { variantId = variant, version = 1, setCost = true, cost = 5, setDesi = false } } }));
+            Assert.Equal(HttpStatusCode.Conflict, cost.StatusCode);
         }
     }
 
