@@ -1506,6 +1506,7 @@ export type InvoiceWorkspaceItemView = {
   returnChip?: null | string
   movedToReturns: boolean
   issueBlockCode?: null | string
+  invoiceType?: null | string
 }
 
 export type InvoiceWorkspaceLineView = {
@@ -1606,6 +1607,7 @@ export type InvoiceWorkspacePreviewItem = {
   noInvoiceDue?: null | string
   noInvoiceDueAcknowledged: boolean
   noInvoiceDueMayBeTemporary: boolean
+  deliverySentAtNote?: null | string
 }
 
 export type InvoiceWorkspacePreviewLine = {
