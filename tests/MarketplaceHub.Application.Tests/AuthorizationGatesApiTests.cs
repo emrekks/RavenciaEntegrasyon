@@ -353,6 +353,57 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
             Assert.Equal(JsonValueKind.Null, month.GetProperty("rate").ValueKind);
     }
 
+    // B14B-I04 review: for one person the bell's server notices (GET notifications/new-orders, the same rows the bell shows
+    // and marks by key) and the Bildirim Merkezi counter (GET notifications/summary) read the same per-person marks, so a
+    // mark made in either place shows in both at once, and a colleague's marks show in neither.
+    [PostgreSqlFact]
+    public async Task The_bell_notices_and_the_center_counter_agree_for_one_person()
+    {
+        var keys = new[] { $"{NewOrderNoticePolicy.KeyPrefix}agree-{Guid.NewGuid():N}", $"{NewOrderNoticePolicy.KeyPrefix}agree-{Guid.NewGuid():N}" };
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            foreach (var key in keys)
+                db.PanelNotifications.Add(new PanelNotification { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, UserId = null, ClientKey = key, Severity = "SUCCESS", Category = "ORDER", Title = "Yeni Sipariş", Message = "1 yeni sipariş geldi.", CreatedAt = now, UpdatedAt = now });
+            await db.SaveChangesAsync();
+        }
+
+        static async Task<(int BellUnread, int CenterUnread)> CountsAsync(HttpClient client, string[] keys)
+        {
+            using var bell = await client.GetAsync("/api/v1/notifications/new-orders");
+            var rows = (await bell.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().Where(row => keys.Contains(row.GetProperty("clientKey").GetString())).ToList();
+            Assert.Equal(keys.Length, rows.Count);
+            using var summary = await client.GetAsync("/api/v1/notifications/summary");
+            return (rows.Count(row => row.GetProperty("readAt").ValueKind == JsonValueKind.Null), (await summary.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("unread").GetInt32());
+        }
+
+        var (person, csrf, signIn) = await fixture.SignInAsync(MembershipRole.Operations, ownNetwork: true);
+        var (colleague, _, colleagueSignIn) = await fixture.SignInAsync(MembershipRole.Accounting, ownNetwork: true);
+        using (person)
+        using (signIn)
+        using (colleague)
+        using (colleagueSignIn)
+        {
+            var (personBell, personBefore) = await CountsAsync(person, keys);
+            var (colleagueBell, colleagueBefore) = await CountsAsync(colleague, keys);
+            Assert.Equal((2, 2), (personBell, colleagueBell));
+            Assert.True(personBefore >= 2 && colleagueBefore >= 2);
+
+            // Read in the bell (by key): one fewer in both of this person's counts, none in the colleague's.
+            using (var read = await person.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/read", csrf, new { clientKeys = new[] { keys[0] } })))
+                Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+            Assert.Equal((1, personBefore - 1), await CountsAsync(person, keys));
+            Assert.Equal((2, colleagueBefore), await CountsAsync(colleague, keys));
+
+            // "Tümünü Okundu İşaretle" in the center: both of this person's counts reach zero for these notices.
+            using (var all = await person.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/read", csrf, new { all = true })))
+                Assert.Equal(HttpStatusCode.OK, all.StatusCode);
+            Assert.Equal((0, 0), await CountsAsync(person, keys));
+            Assert.Equal((2, colleagueBefore), await CountsAsync(colleague, keys));
+        }
+    }
+
     // B14B-W04. Before: the negotiate step answered without a session and the hub aborted the connection afterwards.
     [PostgreSqlFact]
     public async Task The_realtime_hub_negotiates_with_every_signed_in_role_and_refuses_a_visitor()

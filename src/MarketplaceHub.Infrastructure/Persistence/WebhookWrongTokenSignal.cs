@@ -6,7 +6,11 @@ namespace MarketplaceHub.Infrastructure.Persistence;
 // proves nothing; many calls are a marketplace or a hand-typed address still using an old or mistyped token). Counted here,
 // in memory, per connection (only connections that exist reach it, so it stays as small as their number): nothing is
 // written per call and no token is kept. A record is due once Threshold calls came within Window, and again at most once
-// per RecordEvery while they go on; MarketplaceWebhookService writes it then. One API instance counts its own calls.
+// per RecordEvery while they go on; MarketplaceWebhookService writes it then. One API instance counts its own calls:
+// a restart starts every count over (the next Threshold calls in a Window make the record due again), and N instances
+// may each refresh the one record per connection, at most N times an hour. Neither can keep a record open: it closes
+// from what is stored (the next delivery that gets through, or InstantNotificationService's hourly upkeep a quiet day
+// after the record's stored LastSeenAt), never from this memory.
 public sealed class WebhookWrongTokenSignal(TimeProvider timeProvider)
 {
     public const int Threshold = 5;
