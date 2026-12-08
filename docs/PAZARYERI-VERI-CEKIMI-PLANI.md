@@ -59,34 +59,49 @@ alma, fatura kesme, iade kararı gibi kullanıcı işlemleri kuyruk beklemeden a
 ### 1.2 Kök nedenler (kodda doğrulandı)
 1. **Tek kota, çok tüketici.**
    - Satıcının tüm `/v2/orders` ve `/orders/stream` istekleri aynı 30/dk kovasını paylaşıyor.
-   - Stream istekleri ayrıca aynı 5 sn aralık kovasını paylaşıyor (TrendyolResilienceHandler.cs:147–152).
+   - Stream istekleri ayrıca aynı 5 sn aralık kovasını paylaşıyordu (`TrendyolResilienceHandler.cs` › `OrderQuotaFor`); bugün 5 sn
+     aralık yalnız aynı sorgunun sayfaları arasında uygulanır, yeni bir sorgu daha kısa bir başlangıç aralığıyla
+     (`OrderStreamStartMinimumInterval`) başlar.
    - Arka plan okumaları yeni sipariş okumasıyla aynı kovadan yiyor.
 2. **Hedefli okumalar vitrini bilmiyor.**
-   - Tekil sipariş okuması (TrendyolHttpClient.cs:287) ıskada 14 vitrin × 2 sorgu = 28 istek atıyor.
-   - Paket okuması (:341) 14 istek atıyor; ardından vitrin kodu vermeden (yalnız TR) 12 günlük stream taraması yapıyor
-     (:402–463).
-3. **Kod V2'yi son 14 günle sınırlıyor** (TrendyolHttpClient.cs:281, :336). API 1 ay veriyor.
-   - 14 günden eski siparişler hep ıskalanıyor.
-   - Günlük sipariş uzlaştırması 90 günden `UpdatedAt`'e göre en eski 50 siparişi seçiyor; hepsi ıskalanıyor, NotFound sessizce
-     geçiliyor ve ertesi gün aynı 50 sipariş yeniden seçiliyor (MarketplaceJobProcessor.cs:3095–3112).
-4. **Fatura uzlaştırması gereğinden geniş.**
-   - Faturasız her paketi 15 dk'da bir kontrol ediyor; "Yeni" paketler de dahil (MarketplaceContracts.cs:462).
-   - V2 paketi bulsa bile fatura alanı boşsa stream taramasına düşüyor (TrendyolHttpClient.cs:378–463).
-   - Seçimde yaş sınırı yok (MarketplaceJobProcessor.cs:3352); bütçe 600 sn.
+   - 18 Ekim'de tekil sipariş okuması (`TrendyolHttpClient.Orders.cs` › `GetAsync`) ıskada 14 vitrin × 2 sorgu = 28 istek atıyordu;
+     bugün bilinen sipariş yalnız kendi vitrininden okunur (`SynchronizationPolicies.cs` › `Storefronts`).
+   - 18 Ekim'de paket okuması (`TrendyolHttpClient.Packages.cs` › `ReadShipmentPackageAsync`) 14 istek atıyordu; ardından vitrin
+     kodu vermeden (yalnız TR) 12 günlük stream taraması yapıyordu (`ScanPackageStreamAsync`). Bugün 12 günlük pencere
+     (durum zamanı ± 6 gün) sürüyor, tarama paketin vitrin ipucundaki ilk vitrinle yapılıyor.
+3. **Kod V2'yi son 14 günle sınırlıyordu** (18 Ekim'de). API 1 ay veriyor; bugün `SynchronizationPolicies.cs` › `V2Window`
+   30 güne kadar okur, daha eski siparişte V2 sorgusu yapmaz.
+   - 14 günden eski siparişler hep ıskalanıyordu.
+   - Günlük sipariş uzlaştırması 90 günden `UpdatedAt`'e göre en eski 50 siparişi seçiyordu; hepsi ıskalanıyor, NotFound sessizce
+     geçiliyor ve ertesi gün aynı 50 sipariş yeniden seçiliyordu (`OrderReadService.OrderReconciliation.cs` › `ReconcileOrders`).
+     Bugün Trendyol'da günlük tur stream pencereleriyle okur (`ReconcileTrendyolOrderWindows`); diğer okumalarda sipariş sırası
+     (`OrderedAt`, `Id`) imleciyle döner.
+4. **Fatura uzlaştırması 18 Ekim'de gereğinden genişti.**
+   - Faturasız her paketi 15 dk'da bir kontrol ediyordu; "Yeni" paketler de dahildi
+     (`MarketplaceContracts.cs` › `MarketplaceInvoiceReconciliationCadencePolicy`). Bugün Trendyol'da yeni, işleme alınmış ve
+     ödeme bekleyen paketler kapsam dışıdır; yalnız kargodaki/teslim edilmiş faturasız paketler son 90 günde 6 saatte bir
+     taranır (`TrendyolInvoiceReconciliationPolicy`).
+   - V2 paketi bulsa bile fatura alanı boşsa stream taramasına düşüyordu (`TrendyolHttpClient.Packages.cs` ›
+     `ReadShipmentPackageAsync`). Bugün fatura okumasında V2 paketi bulunduysa stream'e düşülmez.
+   - Seçimde yaş sınırı yoktu (`InvoiceReconciliationService.cs` › `DueInvoiceReconciliationOrders`); bütçe 600 sn'ydi. Bugün
+     Trendyol'da koşu dilim başına 30 sn'dir (`TrendyolSliceSeconds`).
 5. **Açık sipariş taraması verimsiz.** Trendyol'da 3 dakikada yalnız 1 sipariş okunuyor (batch 1) ve sipariş başına ≤28 istek
    harcanıyor.
 6. **Kilit grubu.** Yeni sipariş okuması, durum taraması, uzlaştırma ve kurtarma aynı "orders" kilit grubunda. Biri çalışırken
-   yeni sipariş okuması kiralanmıyor (JobLeaseService.cs:36).
+   yeni sipariş okuması kiralanmıyor (`JobLeaseService.cs` › `LockGroupJobTypes`; grup `MarketplaceSyncExecutionLock.cs` › `GroupFor`
+   ile belirlenir).
 7. **Sipariş akışı her turda 14 vitrini 5 sn arayla geziyor** → turda ~70 sn.
    - Resmi vitrin listesi TR + 9 ülke.
    - QA, OM, BH, AZ resmi listede yok.
 8. **Anlık işleme alma:**
-   - Yalnız Trendyol/N11'de çalışıyor; Pazarama GUID'leri `long.TryParse`'ta düşüyor (MarketplaceSalesService.cs:1239).
-   - Her tıklama yeni bir idempotency anahtarı üretiyor (pages.tsx:1641).
+   - 18 Ekim'de yalnız Trendyol/N11'de çalışıyordu; Pazarama GUID'leri `long.TryParse`'ta düşüyordu. Bugün Pazarama'nın GUID'li
+     satırlı dalı anlık yoldadır (`ShipmentService.ShipmentActions.cs` › `ProcessShipmentInstantAsync`).
+   - Her tıklama yeni bir idempotency anahtarı üretiyordu; bugün anahtar paket sürümüne bağlıdır
+     (`OrdersPage.tsx` › `sendWithVersionedIdempotencyKey`).
    - Belirsiz effect'ler sonsuza dek açık kalıyor.
    - İstek kota beklerken 10 dk'ya kadar asılı kalabiliyor.
-9. **Kullanıcının başlattığı tam senkron** zamanlanmış bir okumayla çakışırsa "başarılı" sayılıp düşürülüyor
-   (MarketplaceSyncExecutionLock.cs:123).
+9. **Kullanıcının başlattığı tam senkron** zamanlanmış bir okumayla çakışırsa "başarılı" sayılıp düşürülüyordu (18 Ekim'de;
+   `MarketplaceSyncExecutionLock.cs` › `ContentionResult`). Bugün kullanıcının işi birleştirilmez, ertelenir.
 10. **Sürekli tam yeniden okumalar:**
     - N11 ve Pazarama iadeleri her 3 dk'da son 45 gün.
     - Shopify kurtarma her 45 dk'da son 3 ay.
@@ -97,9 +112,11 @@ alma, fatura kesme, iade kararı gibi kullanıcı işlemleri kuyruk beklemeden a
     - Hız sınırlayıcı yok.
     - Webhook alıcısı yalnız iade yükünü tanıyor.
 12. **`TriggerType` ve politika ezilmesi.**
-    - Yeni işte `ResourceType` "jobs" ise `TriggerType` iş türünden yeniden türetiliyor (AppDbContext.cs:163–171).
-    - Kullanıcının seçtiği aralık eski bir varsayılana eşitse `IsKnownDefault` onu her 5 sn'de yeni varsayılana çeviriyor
-      (ScheduledJobProducer.cs:337–368).
+    - 18 Ekim'de yeni işte `ResourceType` "jobs" ise `TriggerType` iş türünden yeniden türetiliyordu (`AppDbContext.cs` ›
+      `ApplyIntegrationJobMetadata`); bugün kullanıcı veya webhook için açılmış iş bunu korur.
+    - Kullanıcının seçtiği aralık eski bir varsayılana eşitse `IsKnownDefault` onu yeni varsayılana çeviriyordu
+      (`ScheduledJobProducer.cs` › `IsKnownDefault`); bugün yalnız kullanıcının kendi seçmediği (`UserDefined` olmayan) politika
+      yükseltilir (`ShouldUpgradeToDefault`).
 
 ## 2. Kullanıcı kararları
 - **Sıra (2026-10-18):** Faz 0 Trendyol okuma bütçesi → Trendyol webhook → anlık işlemler → gerisi.
@@ -402,7 +419,7 @@ kaydı açılır. Bu değerler: N11/Pazarama iadesi 90 gün.
   - `TriggerType` (`user` / `schedule` / `webhook` / `system`) ezilmez.
   - Kullanıcı uçları `user` ve `UserAction` verir: fatura gönder/teslim, kargo işlemi, iade kararı, tekil sipariş yenileme,
     "Senkronize Et".
-  - `ContentionResult` kullanıcı işini birleştirmez, 30 sn erteler.
+  - `ContentionResult` kullanıcı işini birleştirmez, 10 sn erteler.
 - **2.1 `InstantActionRunner`:**
   1. Ön kontroller.
   2. Effect rezervasyonu.
