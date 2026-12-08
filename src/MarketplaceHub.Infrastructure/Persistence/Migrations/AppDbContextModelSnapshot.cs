@@ -6299,6 +6299,30 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
                     b.ToTable("panel_notifications", "ops");
                 });
 
+            modelBuilder.Entity("MarketplaceHub.Domain.PanelNotificationUserState", b =>
+                {
+                    b.Property<Guid>("NotificationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("DismissedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("NotificationId", "UserId");
+
+                    b.HasIndex("TenantId", "UserId");
+
+                    b.ToTable("panel_notification_user_states", "ops");
+                });
+
             modelBuilder.Entity("MarketplaceHub.Domain.PlatformCapability", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10314,6 +10338,21 @@ namespace MarketplaceHub.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("MarketplaceHub.Domain.PanelNotification", b =>
                 {
+                    b.HasOne("MarketplaceHub.Domain.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MarketplaceHub.Domain.PanelNotificationUserState", b =>
+                {
+                    b.HasOne("MarketplaceHub.Domain.PanelNotification", null)
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("MarketplaceHub.Domain.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
