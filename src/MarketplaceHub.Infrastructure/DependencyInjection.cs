@@ -63,6 +63,11 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(new TokenHasher(credentialKey));
         services.AddSingleton<TotpService>();
+        // The API's security reads and writes on the request's context (ARC-004): the workspace MFA switch, the sign-in
+        // device history behind the new sign-in notice, and the refused user-change record.
+        services.AddScoped<TenantSecurityPolicy>();
+        services.AddScoped<SignInDeviceHistory>();
+        services.AddScoped<UserChangeRefusalLog>();
         services.AddScoped<IJobLeaseService, JobLeaseService>();
         // Queue phase 4 (Worker:Resilience:*): the retry spread and the shared circuits (the lease writes' own pool is the
         // worker's only: AddLeaseControlDatabase).
