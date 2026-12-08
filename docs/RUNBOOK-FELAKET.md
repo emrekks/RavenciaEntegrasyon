@@ -1,0 +1,370 @@
+# Felaket Kurtarma Runbook'u (sunucu kaybı: yeni makineye sıfırdan kurulum)
+
+Sunucunun kendisi gittiğinde (disk, VPS, hesap) panelin yeni bir makinede nasıl ayağa kaldırılacağı, sırayla. Panel
+çalışıyor ama bozuksa bu belge değil [RUNBOOK-GERI-ALMA.md](RUNBOOK-GERI-ALMA.md); sızıntı şüphesinde önce
+[RUNBOOK-OLAY.md](RUNBOOK-OLAY.md). Deploy yolunun ayrıntıları: [CI-CD-DEPLOY.md](CI-CD-DEPLOY.md). Komutlar, aksi
+söylenmedikçe yeni sunucuda `ubuntu` kullanıcısıyla, `~/RavenciaEntegrasyon` kökünden çalıştırılır.
+
+**Bu belge bir kez de olsa uçtan uca denenmedi; ölçülmüş bir RTO yoktur** (bkz. "Tatbikat ve ölçüm kaydı"). Komutlar
+bugünkü betiklere göre yazıldı ve her betik/bayrak adı `tests/ops/test-disaster-runbook.sh` ile depoda var mı diye
+denetlenir; ama bir adım uygulandığında farklı davranırsa belge düzeltilir.
+
+## Neyin kaybolduğunu bil
+
+- **Veri:** Drive'daki en yeni kopyanın zamanına kadar (eski sunucunun diski okunabiliyorsa onun yerel seti daha yenidir, adım 0). Drive kopyası günde iki kez (09:30 ve 21:30
+  UTC) gönderilir, yani en kötü durumda yaklaşık 12 saatlik yazma kaybı (WAL arşivi kapalı; RUNBOOK-GERI-ALMA bölüm 9a).
+  Pazaryeri siparişleri sonraki senkronda yeniden çekilir; yedekten sonra kesilen faturalar ve pazaryerine gönderilen
+  durumlar **elle** karşılaştırılır (RUNBOOK-GERI-ALMA bölüm 3, adım 7).
+- **Sır emaneti açıksa** (`deploy/secrets/secrets_escrow.enabled`; RUNBOOK-GERI-ALMA bölüm 5) kayıp yoktur. **Kapalıysa**
+  Data Protection sertifikası ve `credential_key.txt` gitmiştir: kayıtlı pazaryeri kimlik bilgileri ve TOTP sırları
+  çözülemez, herkes yeniden giriş yapar (adım 5'in "Emanet yoksa" kolu).
+
+## Başlamadan önce elinizde olması gerekenler
+
+| Ne | Neden |
+| --- | --- |
+| Yedek age **özel** anahtarı (`ravencia-yedek-anahtari.txt`) | Drive kopyasını ve emaneti açar; sunucuda hiç yoktur |
+| Google hesabı (yedek klasörü `Ravencia Yedek`) | En yeni `<set>.tar.age` kopyasını indirmek için |
+| GitHub: depo ve `production` environment'ı için yetki | `DEPLOY_*` secret'larını yenilemek için |
+| DNS sağlayıcısı ve `panel.ravencia.com` kaydının **TTL**'i | Adım 7; yayılma süresi TTL kadardır |
+| Hostinger paneli (yeni VPS, güvenlik duvarı, eski VPS'i kapatma) | Adım 1 ve 2 |
+| Kendi bilgisayarınızda `age`, `ssh`, `scp`, `gh` | Drive kopyasını açmak, dosya taşımak, secret yazmak |
+| Sahibin SSH açık anahtarı (`ssh-ed25519 …`) | Yeni sunucuya giriş |
+
+TTL'i felaketten önce öğrenin: `dig +noall +answer panel.ravencia.com A` (ikinci sütun TTL saniyesidir; Windows'ta `nslookup -debug -type=A panel.ravencia.com`, yanıttaki "ttl"). Bilinmiyorsa kayıp anında
+sağlayıcının DNS ekranına bakın.
+
+## 0. Önce eski sunucuyu etkisiz bırakın
+
+İki sunucu aynı anda **iki worker** demektir: ikisi de pazaryerine yazabilir. Eski VPS'in gerçekten kapalı ya da silinmiş
+olduğundan emin olun (Hostinger paneli). Disk okunabiliyorsa, silmeden önce en yeni seti alın: Drive kopyasından daha
+yenidir.
+
+```bash
+sudo docker run --rm -v marketplacehub_backup_staging:/b:ro alpine ls -1 /b        # eski sunucuda; en yeni <UTC zaman damgası> klasörü
+```
+
+## 1. Yeni VPS
+
+Hostinger KVM 4 dengi (4 vCPU, 16 GB; canlıda disk 193 GB; betiklerin alt sınırı 2 vCPU, 8 GB, 80 GB:
+`deploy/scripts/install-marketplacehub.sh`), **Ubuntu Server LTS x86_64**, canlıdakiyle aynı sürüm (o betik 26.04 ister), sabit IPv4.
+AAAA kaydı eklemeyin (CI-CD-DEPLOY "IPv6 ziyaretçiler"). Hostinger güvenlik duvarında 22/tcp, 80/tcp, 443/tcp ve
+443/udp (HTTP/3) açık olmalı; 22 GitHub runner'larına da açıktır (IP aralığı değişken).
+
+## 2. Kullanıcı, SSH, güvenlik duvarı (yeni sunucuda root olarak, bir kez)
+
+```bash
+id ubuntu >/dev/null 2>&1 || adduser --disabled-password --gecos "" ubuntu
+usermod -aG sudo ubuntu
+echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/90-ubuntu && chmod 0440 /etc/sudoers.d/90-ubuntu
+install -d -m 0700 -o ubuntu -g ubuntu /home/ubuntu/.ssh
+echo '<ssh-ed25519 AAAA... sahibin açık anahtarı>' > /home/ubuntu/.ssh/authorized_keys
+chown ubuntu:ubuntu /home/ubuntu/.ssh/authorized_keys && chmod 0600 /home/ubuntu/.ssh/authorized_keys
+```
+
+Deploy zinciri `ubuntu`'nun şifresiz `sudo`'suyla çalışır (CI-CD-DEPLOY "Güvenlik modeli"). sshd ayarı, canlıda
+beklenen `sshd -T` çıktısıyla aynı (CI-CD-DEPLOY, CrowdSec bölümü); **kapatmadan önce ikinci bir oturumda `ubuntu` ile
+girebildiğinizi doğrulayın**:
+
+```bash
+cat > /etc/ssh/sshd_config.d/00-ravencia.conf <<'EOF'
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+PubkeyAuthentication yes
+AllowUsers ubuntu
+EOF
+sshd -t && systemctl reload ssh
+ufw default deny incoming && ufw default allow outgoing
+ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp
+ufw --force enable
+```
+
+`deploy` ve `ravencia-ro` kullanıcıları `AllowUsers` satırına adım 11'deki betiklerle (`sshd-allow-user.sh`) eklenir.
+
+## 3. Docker Engine ve Compose
+
+Bundan sonrası `ubuntu` olarak (`ssh ubuntu@<yeni-ip>`).
+
+```bash
+sudo apt-get update && sudo apt-get install -y ca-certificates curl git openssl
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc && sudo chmod a+r /etc/apt/keyrings/docker.asc
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}") stable" | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo docker compose version --short      # 5.3.1 olmalı (CI ops işi ve deploy.sh bunu ister)
+```
+
+5.3.1 değilse: `apt-cache madison docker-compose-plugin` ile 5.3.1 sürümünü bulup `sudo apt-get install -y
+docker-compose-plugin=<sürüm>`. Aylık bakım Docker paketlerini apt hold'da tutar; yeni sunucuda da aynısı:
+`sudo apt-mark hold docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`.
+
+## 4. Depo, Docker ve journald ayarları
+
+```bash
+cd ~ && git clone https://github.com/<sahip>/<depo>.git RavenciaEntegrasyon      # adres: `git remote get-url origin` (ana makinede)
+cd ~/RavenciaEntegrasyon
+sudo install -m 0644 deploy/docker/daemon.json /etc/docker/daemon.json && sudo systemctl restart docker
+sudo install -d /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=2G\nMaxRetentionSec=30day\n' | sudo tee /etc/systemd/journald.conf.d/ravencia.conf >/dev/null
+sudo systemctl restart systemd-journald
+mkdir -p ~/deploy-logs
+```
+
+Depo herkese açıktır, kimlik bilgisi gerekmez. `daemon.json`: `live-restore`, journald log sürücüsü, `userland-proxy: false`.
+
+## 5. Sırlar (`deploy/secrets/`)
+
+Önce kendi bilgisayarınızda Drive'dan en yeni `<set>.tar.age`'yi indirip açın (adını değiştirmeyin; ayrıntı:
+CI-CD-DEPLOY "Geri açma"):
+
+```bash
+age -d -i ravencia-yedek-anahtari.txt <set>.tar.age | tar -x              # <set>/database.dump, private-volumes.tar.gz, SHA256SUMS, extra/escrow/…
+```
+
+**Emanet varsa** (`<set>/extra/escrow/ravencia-secrets.tar.age`): açın; dört dosya çıkar (`deploy/backup/secrets-escrow.sh`
+`escrow_files`: `credential_key.txt`, `dp_certificate.pfx`, `dp_certificate_password.txt`, `production.env`):
+
+```bash
+mkdir secrets && age -d -i ravencia-yedek-anahtari.txt <set>/extra/escrow/ravencia-secrets.tar.age | tar -x -C secrets
+scp -r secrets ubuntu@<yeni-ip>:~/escrow-secrets                           # sunucuya; iş bitince silinecek
+```
+
+Sunucuda, repo kökünde, **her iki durumda**: veritabanı parolası ve bağlantısı emanette yoktur, yeni sunucuda yeniden
+üretilir (`restore-drill.sh --escrow` aynısını yapar); alarm eşitleme belirteci `lib.sh` `ensure_alert_sync_token`
+biçimindedir:
+
+```bash
+cd ~/RavenciaEntegrasyon && install -d -m 0700 deploy/secrets
+pw="$(openssl rand -hex 24)"
+printf '%s' "$pw" | sudo install -o root -g root -m 0600 /dev/stdin deploy/secrets/postgres_password.txt
+printf 'Host=postgres;Port=5432;Database=marketplacehub;Username=marketplacehub;Password=%s;Maximum Pool Size=25;Timeout=15;Command Timeout=120' "$pw" \
+  | sudo install -o root -g 1654 -m 0640 /dev/stdin deploy/secrets/app_db_connection.txt
+unset pw
+od -An -N32 -tx1 /dev/urandom | tr -d ' \n' | sudo install -o root -g 1654 -m 0640 /dev/stdin deploy/secrets/alert_sync_token.txt
+```
+
+**5a. Emanet varsa** (kolay yol): dört dosyayı yerine koyun.
+
+```bash
+sudo install -o root -g root -m 0600 ~/escrow-secrets/production.env deploy/secrets/production.env
+sudo install -o root -g 1654 -m 0640 ~/escrow-secrets/credential_key.txt ~/escrow-secrets/dp_certificate.pfx ~/escrow-secrets/dp_certificate_password.txt deploy/secrets/
+shred -u ~/escrow-secrets/* && rmdir ~/escrow-secrets
+```
+
+**5b. Emanet yoksa** (OPS-002 adımı yapılmamışsa bugünkü durum): anahtar ve sertifika yeniden üretilir
+(`deploy/scripts/initialize-deployment.sh` ile aynı komutlar). Eski sertifikayla şifrelenmiş her şey (pazaryeri API
+anahtarları, TOTP sırları, Drive bağlantısının belirteci, alarm e-postası parolası) **çözülemez** ve panelde yeniden
+girilir; oturumlar ve kurtarma kodları geçersiz olur.
+
+```bash
+umask 077
+openssl rand -base64 32 | tr -d '\r\n' | sudo install -o root -g 1654 -m 0640 /dev/stdin deploy/secrets/credential_key.txt
+cert_pw="$(openssl rand -base64 32 | tr -d '\r\n')"
+printf '%s' "$cert_pw" | sudo install -o root -g 1654 -m 0640 /dev/stdin deploy/secrets/dp_certificate_password.txt
+t="$(mktemp -d)"
+openssl req -x509 -newkey rsa:3072 -sha256 -nodes -subj '/CN=MarketplaceHub Data Protection' -days 1095 -keyout "$t/private.key" -out "$t/certificate.crt"
+printf '%s' "$cert_pw" | openssl pkcs12 -export -inkey "$t/private.key" -in "$t/certificate.crt" -out "$t/dp_certificate.pfx" -passout stdin
+sudo install -o root -g 1654 -m 0640 "$t/dp_certificate.pfx" deploy/secrets/dp_certificate.pfx && rm -rf "$t"; unset cert_pw
+printf '%s\n' 'MARKETPLACEHUB_SITE_ADDRESS=https://panel.ravencia.com' 'MARKETPLACEHUB_ALLOWED_HOSTS=panel.ravencia.com' \
+  | sudo install -o root -g root -m 0600 /dev/stdin deploy/secrets/production.env
+umask 022
+```
+
+**5c. Yazmaları kapatın (zorunlu, her iki kolda).** Emanetten gelen `production.env` büyük olasılıkla iki yazma anahtarını
+`true` taşır; sonraki **her** deploy (GitHub Actions dahil) onu okur. Doğrulanana kadar `false` kalmalı (adım 13'te açılır):
+
+```bash
+sudo sed -i -E '/^MARKETPLACEHUB_(EXTERNAL_WRITES_ENABLED|INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)=/d' deploy/secrets/production.env
+printf '\n%s\n%s\n' 'MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=false' 'MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=false' \
+  | sudo tee -a deploy/secrets/production.env >/dev/null
+```
+
+Alarm kanalı: panelin alarm e-postası ayarı veritabanındadır ve API açılınca sunucuya eşitlenir; sohbet webhook'u
+kullanıyorsanız `deploy/secrets/alert_webhook_url.txt` elle yazılır (root:root 0600, CI-CD-DEPLOY "Alarm kanalları").
+
+## 6. Yedek setini sunucuya alın
+
+Kendi bilgisayarınızda açılmış `<set>` klasörünü sunucuya kopyalayıp bütünlüğünü doğrulayın:
+
+```bash
+ssh ubuntu@<yeni-ip> mkdir -p ~/ravencia-restore                                  # bilgisayarınızdan
+scp -r <set> ubuntu@<yeni-ip>:~/ravencia-restore/                          # bilgisayarınızdan
+cd ~/ravencia-restore/<set> && sha256sum -c SHA256SUMS                     # yollar /backup/<set>/… ise: yolları dosya adına indirin
+```
+
+Görsel arşivi (`media-archive/`) bu setin içinde değildir; geri getirme RUNBOOK-GERI-ALMA bölüm 3a'dadır ve veritabanı
+geri yüklendikten sonra yapılabilir; eksik görselleri arşiv işi kaynağından yeniden okur (açıksa).
+
+## 7. DNS
+
+`panel.ravencia.com` A kaydını yeni IP'ye çevirin. **İlk deploy'dan önce yapılmalı**: Caddy sertifikayı ACME ile
+ancak alan adı bu makineye işaret edince alır ve `fast-deploy.sh` doğrulaması (`verify_stack`) geçerli sertifikayla
+loopback'ten bakar; sertifika yokken ilk deploy "doğrulanamadı" der. Uygulama adım 9'a kadar başlamadığından bu arada
+panel zaten kapalıdır.
+
+## 8. Veritabanı ve dosya birimlerini geri yükleyin (uygulama başlamadan)
+
+Yalnız PostgreSQL ayağa kalkar; veritabanı **API ve Worker başlamadan** geri yüklenir ve bekleyen işler karantinaya alınır.
+
+```bash
+cd ~/RavenciaEntegrasyon
+rev="$(git rev-parse --short=12 HEAD)"
+dc() { sudo env "MARKETPLACEHUB_APP_IMAGE=marketplacehub-app:manual-$rev" "MARKETPLACEHUB_EDGE_IMAGE=marketplacehub-edge:manual-$rev" \
+  MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=false MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=false \
+  docker compose --env-file deploy/secrets/production.env -f deploy/compose/compose.yaml -f deploy/compose/compose.production.yaml "$@"; }
+pg_image="$(sed -nE 's/^[[:space:]]*image: (postgres:[^[:space:]]+@sha256:[0-9a-f]{64})[[:space:]]*$/\1/p' deploy/compose/compose.yaml | head -n 1)"
+SET=<set>
+dc up -d postgres
+until [ "$(sudo docker inspect --format '{{.State.Health.Status}}' marketplacehub-postgres-1)" = healthy ]; do sleep 2; done
+```
+
+Roller küme içindedir, dökümde değildir; yoksa geri yükleme ilk `GRANT`'ta durur (`restore-drill.sh` de aynısını yapar):
+
+```bash
+sudo docker exec marketplacehub-postgres-1 psql -X -q -v ON_ERROR_STOP=1 -U marketplacehub -d marketplacehub -c "
+  DO \$\$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_owner') THEN CREATE ROLE marketplacehub_owner NOLOGIN; END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'marketplacehub_app') THEN CREATE ROLE marketplacehub_app NOLOGIN; END IF;
+  END \$\$;"
+sudo docker run --rm --network marketplacehub_backend -v "$HOME/ravencia-restore/$SET:/backup/$SET:ro" \
+  -e PGHOST=postgres -e PGUSER=marketplacehub -e PGDATABASE=marketplacehub \
+  -e PGPASSWORD="$(sudo cat deploy/secrets/postgres_password.txt)" \
+  "$pg_image" pg_restore --exit-on-error --no-owner --dbname=marketplacehub "/backup/$SET/database.dump"
+```
+
+Dosya ve Data Protection anahtar halkası (`private-volumes.tar.gz` içinde `files/` ve `dp-keys/`); halka olmadan veritabanındaki
+şifreli değerler çözülemez:
+
+```bash
+sudo docker volume create marketplacehub_app_files >/dev/null && sudo docker volume create marketplacehub_dp_keys >/dev/null
+sudo docker run --rm -v "$HOME/ravencia-restore/$SET:/set:ro" -v marketplacehub_app_files:/files -v marketplacehub_dp_keys:/dpkeys "$pg_image" sh -ceu '
+  t="$(mktemp -d)"; tar -xzf /set/private-volumes.tar.gz -C "$t"; test -d "$t/files" && test -d "$t/dp-keys"
+  cp -a "$t/files/." /files/; cp -a "$t/dp-keys/." /dpkeys/; chown -R 1654:1654 /files /dpkeys'
+```
+
+(Compose sonraki komutlarda bu iki birim için "already exists but was not created by Docker Compose" uyarısı basar; canlıda
+da böyledir, zararsızdır.)
+
+**Bekleyen işleri karantinaya alın (zorunlu, worker başlamadan).** Yedek anındaki bekleyen fatura gönderimi, kargo/iade
+aksiyonu ve fiyat-stok yazımları yedekten sonra zaten gönderilmiş olabilir; worker onları yeniden çalıştırırsa çift fatura ya
+da eski stok gider. RUNBOOK-GERI-ALMA bölüm 3, adım 6 ile aynı SQL:
+
+```bash
+sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -v ON_ERROR_STOP=1 -c "
+  update integration.jobs set \"Status\" = 'MANUAL_REVIEW', \"LastErrorCode\" = 'RESTORE_QUARANTINE',
+    \"LeaseTokenHash\" = null, \"LeaseExpiresAt\" = null, \"HeartbeatAt\" = null
+  where \"Status\" in ('PENDING', 'LEASED', 'RETRY_SCHEDULED', 'BLOCKED');"
+```
+
+## 9. İmajları derleyin ve yığını başlatın (yazmalar kapalı)
+
+Tek komut imajları derler, taze bir set alır (`install-backup-timer.sh` zamanlayıcıları kurar), bekleyen migration'ları
+uygular ve api, worker, caddy'yi başlatıp doğrular. **`--disable-external-writes` zorunludur**: pazaryerine ve fatura
+sağlayıcısına yazmayı bu çalıştırma için kapatır. Migration provası atlanır (`RAVENCIA_MIGRATION_REHEARSAL=never`):
+geri yüklenen veritabanı zaten atılabilir bir kopyadır, migration hata verirse adım 8'i yeniden yapın.
+
+```bash
+cd ~/RavenciaEntegrasyon
+RAVENCIA_MIGRATION_REHEARSAL=never DEPLOY_REVISION="$(git rev-parse HEAD)" \
+  bash deploy/scripts/fast-deploy.sh --disable-external-writes 2>&1 | tee ~/deploy-logs/disaster-deploy.log
+```
+
+`Fast deploy completed: <sha>` görülmeli. Caddy sertifikayı ilk açılışta alır; doğrulama bundan önce biterse deploy
+"başarısız" görünür (api/worker çalışır, geri alınacak önceki sürüm yoktur). Sertifika alındıktan sonra
+(`journalctl CONTAINER_NAME=marketplacehub-caddy-1 --since -10min`) aynı komutu yeniden çalıştırın. Derleme birkaç dakika sürer (aynı Dockerfile'lar; RUNBOOK-GERI-ALMA bölüm 2'de
+2 vCPU için ~10 dk yazılı, süre ölçülmedi). Takılırsa: `fast-deploy.sh`'ın hata satırı, `sudo docker logs`, `journalctl`.
+
+## 10. Doğrulama (yazmalar hâlâ kapalı)
+
+```bash
+sudo docker ps --format '{{.Names}} {{.Status}}'                           # dört konteyner healthy
+curl --resolve panel.ravencia.com:443:127.0.0.1 https://panel.ravencia.com/health/ready
+curl -fsS https://panel.ravencia.com/health/live                           # DNS yayıldıktan sonra, dışarıdan
+sudo docker exec marketplacehub-api-1 printenv FeatureFlags__ExternalWrites   # false
+sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc 'select count(*) from public."__EFMigrationsHistory"'
+sudo docker exec marketplacehub-postgres-1 psql -U marketplacehub -d marketplacehub -Atc "select \"Status\", \"LastErrorCode\", count(*) from integration.jobs where \"LastErrorCode\" = 'RESTORE_QUARANTINE' group by 1, 2"
+sudo systemctl list-timers 'ravencia-*' --no-pager                         # backup, restore-drill, healthwatch, maintenance
+```
+
+Panelde oturum açın (emanet yoksa kurtarma kodları geçersizdir; sahip hesabıyla `identity reset-mfa`, RUNBOOK-OLAY 2.2).
+Entegrasyonlar'da bağlantıların durumuna bakın; emanet yoksa kimlik bilgileri okunamaz, her bağlantıya yeniden girilir.
+İşlem Takibi'nde `RESTORE_QUARANTINE` kodlu işler karantinadadır: **her birini pazaryeri ve fatura sağlayıcısı panelinde
+kontrol edin, yalnız gerçekten gönderilmemiş olanları yeniden çalıştırın.**
+
+## 11. GitHub, CI ve salt okunur erişim
+
+Yeni makineye Deploy'un girebilmesi için (CI-CD-DEPLOY "Anahtarı yenileme / kurulum"). Kendi bilgisayarınızda:
+
+```bash
+ssh-keygen -t ed25519 -N "" -C github-actions-ravencia-deploy -f deploy_key
+scp deploy_key.pub ubuntu@<yeni-ip>:~/deploy_key.pub
+ssh-keyscan -t ed25519 <yeni-ip> > known_hosts_line
+gh secret set DEPLOY_HOST --env production --body '<yeni-ip>'
+gh secret set DEPLOY_KNOWN_HOSTS --env production < known_hosts_line
+gh secret set DEPLOY_SSH_KEY --env production < deploy_key
+```
+
+Sunucuda: `bash deploy/scripts/install-ci-deploy.sh "$(cat ~/deploy_key.pub)"` (`deploy` kullanıcısı, sudoers, sshd
+`AllowUsers`). `DEPLOY_USER` secret'ı `deploy` olarak kalır; `ALERT_WEBHOOK_URL` repo secret'ı kullanılıyorsa değişmez.
+Doğrulama: `gh workflow run deploy.yml --ref main` canlı sürüm için birkaç saniyede "already live" ile biter
+(adım 9 `.last-success`'i yazdı); SSH yolu çalışıyor demektir. Sonra yerel `deploy_key*` dosyalarını silin.
+
+Claude'un salt okunur kontrolleri (`/prod-sql`, `/prod-logs`) için yeni makinede:
+`bash deploy/scripts/install-readonly-access.sh "$(cat ravencia_ro.pub)"`; `CLAUDE.md`'deki sunucu IP'sini güncelleyin.
+
+## 12. Zamanlayıcılar, emanet, CrowdSec
+
+Zamanlayıcıları adım 9 kurdu. Sır emaneti eskiden açıksa (yeniden açılmazsa yeni sunucu emanetsiz kalır):
+
+```bash
+sudo touch deploy/secrets/secrets_escrow.enabled && bash deploy/scripts/install-backup-timer.sh
+sudo systemctl start ravencia-secrets-escrow.service && journalctl -u ravencia-secrets-escrow -n 5          # "refreshed"
+sudo systemctl start ravencia-alert@deneme.service && journalctl -u ravencia-alert@deneme.service -n 5     # alarm kanalı
+sudo systemctl start ravencia-backup.service && journalctl -u ravencia-backup -n 5                          # "verified"
+```
+
+Panelde Sistem Ayarları › Google Drive Yedeği: "Bağlantıyı Test Et", sonra "Şimdi Gönder" (yeni sunucunun ilk seti Drive'a
+çıksın). CrowdSec (simülasyonda kurulur, banlar sonra, CI-CD-DEPLOY "CrowdSec"): `bash deploy/scripts/install-crowdsec.sh`.
+Aylık tatbikat ve bakım zamanlayıcıları kendiliğinden çalışır ve bitince rapor gönderir.
+
+## 13. Yazmaları açın
+
+Yalnız şunlardan sonra: sağlık yeşil, karantinadaki işler incelendi, kesilmiş faturalar ve pazaryeri durumları yedekten
+sonraki zaman için elle karşılaştırıldı (RUNBOOK-GERI-ALMA bölüm 3, adım 7). Sunucuda `production.env`'deki iki anahtarı
+`true` yapın ve Compose yapılandırmasını uygulayın:
+
+```bash
+sudo sed -i -E 's/^(MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED|MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)=.*/\1=true/' deploy/secrets/production.env
+gh workflow run deploy.yml --ref main -f redeploy=true                      # kendi bilgisayarınızdan
+```
+
+Yazma anahtarları pazaryeri bağlantısı başına olan ayarlardan ayrıdır; hangi bağlantının otomatik fiyat/stok gönderdiği
+panelde yedekle gelen ayardır, açılışta Entegrasyonlar'dan gözden geçirin.
+
+## 14. Temizlik
+
+Eski sunucuyu Hostinger'da silin (adım 0'daki iki-worker riski), geçici dosyaları silin (`~/ravencia-restore`,
+`~/deploy_key.pub`, kendi bilgisayarınızdaki açılmış set ve `secrets/` klasörü). Bu belgeyi tatbikatla doğruladıysanız
+"Tatbikat ve ölçüm kaydı"na süreleri yazın.
+
+## Tatbikat ve ölçüm kaydı
+
+Gerçek RTO ancak ayrı bir makinede, sahibin özel anahtarıyla yapılan bir tatbikatla bilinir (denetim OPS-005 ve ARC-018;
+özel anahtar bulunana kadar bekliyor). Üretimi etkilemeden yapılacak varyant:
+
+1. Geçici bir VPS'te adım 1-4 ve 5 (emanet kolu); DNS'e **dokunmayın** (üretim paneli taşınmasın).
+2. Adım 6, ardından yalnız adım 8'in roller, `pg_restore` ve dosya birimi komutları, sonra
+   `sudo bash deploy/backup/restore-drill.sh --escrow <set>/extra/escrow/ravencia-secrets.tar.age /dev/shm/anahtar.txt <set> <app imajı>`
+   (RUNBOOK-GERI-ALMA bölüm 5, "Emanetle açılış tatbikatı": emanetteki sertifikayla geçici bir yığını açıp API ve Worker
+   sağlığını doğrular; anahtar yalnız bu sürede RAM'de durur, sonra `shred -u`).
+3. Adım 7, 9, 11 tatbikatta yapılamaz (alan adı üretimde); süreleri parça parça ölçüp toplamı yazın.
+
+| Adım | Süre | Tarih / not |
+| --- | --- | --- |
+| 1-4 VPS, kullanıcı, Docker, depo | ölçülmedi | |
+| 5-6 Drive'dan indirme, açma, emanet, sunucuya alma | ölçülmedi | |
+| 8 PostgreSQL geri yükleme ve dosya birimleri | ölçülmedi (yerel tatbikat 6 Aralık 2026: 72 sn, izole ortam) | |
+| 9 imaj derleme ve yığın | ölçülmedi | |
+| 7, 11 DNS yayılması, GitHub secret'ları | ölçülmedi | |
+| **Toplam (RTO)** | **ölçülmedi** | |

@@ -67,7 +67,7 @@ fi
 
 image_exists() { "${sudo_cmd[@]}" docker image inspect "$1" >/dev/null 2>&1; }
 if ! image_exists "$app_image" || ! image_exists "$edge_image"; then
-  [[ "$build" == true ]] || { echo "Images $app_image / $edge_image are not on this host (only the previous release is kept). Rerun with --build to build them from $short_target." >&2; exit 1; }
+  [[ "$build" == true ]] || { echo "Images $app_image / $edge_image are not on this host (only the last three releases are kept). Rerun with --build to build them from $short_target." >&2; exit 1; }
   build_root="$(mktemp -d)"
   trap 'rm -rf -- "$build_root"' EXIT
   # Build from an exported tree so the checkout (and the CI fast-forward path) stays untouched.
