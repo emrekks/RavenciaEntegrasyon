@@ -849,14 +849,22 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: node tests/visual/tip-layer.mjs
 
-      # Every cascade outcome this change's CSS changes against main (a main push: against its first parent). A changed
-      # winner or a new declaration is listed; it needs a reason in review, so this step stays advisory.
+      # Every cascade outcome this change's CSS changes against main: a branch against its merge base with main, a main
+      # push against the main tip before the push (not HEAD^: a merge commit's first parent, or the last commit of a
+      # fast-forward, hides most of what the push brought). Red only when two rules that can meet on one element changed
+      # winner; added and removed declarations are listed (cascade-check.mjs says which ones cannot change a rendering).
       - name: Cascade check
         if: ${{ !cancelled() }}
         working-directory: src/MarketplaceHub.Web
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -Eeuo pipefail
-          if [[ "$GITHUB_REF" == refs/heads/main ]]; then base="HEAD^"; else base="$(git merge-base HEAD origin/main)"; fi
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            if [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ && ! "$BEFORE_SHA" =~ ^0+$ ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then base="$BEFORE_SHA"; else base="HEAD^"; fi
+          else
+            base="$(git merge-base HEAD origin/main)"
+          fi
           node tests/visual/cascade-check.mjs --base "$base"
 
       - name: Upload design output

@@ -9,8 +9,7 @@
 // --desktop 1280x800 measures the same openers with a mouse click and writes their rects (to compare placements before and after).
 import { resolve } from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
@@ -202,7 +201,7 @@ function measureLayers({ phone, openerWidth = Infinity }) {
   return { results, overflow, dockTop: Math.round(dockTop), dockShown }
 }
 
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
 const records = []

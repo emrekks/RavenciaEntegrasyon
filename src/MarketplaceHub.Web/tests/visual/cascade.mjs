@@ -80,7 +80,7 @@ export function specificity(selector) {
 export const compareSpecificity = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]
 
 // Splits at top-level occurrences of the given characters (not inside parentheses or brackets).
-function splitTopLevel(text, separators) {
+export function splitTopLevel(text, separators) {
   const parts = []
   let depth = 0
   let current = ''
@@ -111,6 +111,19 @@ export function subject(selector) {
   return { alternatives, pseudo, classes: [...new Set(alternatives.flatMap(alternative => alternative.classes))], unclassed: alternatives.some(alternative => !alternative.classes.length) }
 }
 
+// Class names a className template literal sets for sure. Every ${…} must be a ternary or && whose strings start with a
+// space (or are empty): `rv-box${open ? ' is-open' : ''}` gives rv-box and is-open, since the expression cannot make
+// rv-box longer. Any other ${…} leaves the token next to it out (it may grow into another class).
+export function staticClassTokens(value) {
+  const text = value.replace(/\$\{((?:[^{}]|\{[^{}]*\})*)\}/g, (_, expression) => {
+    const strings = [...expression.matchAll(/'([^']*)'|"([^"]*)"/g)].map(match => match[1] ?? match[2])
+    const rest = expression.replace(/'[^']*'|"[^"]*"/g, '')
+    const safe = strings.length > 0 && /[?]|&&/.test(rest) && !/[^\w.!&|?:()\s]/.test(rest) && strings.every(item => item === '' || /^\s/.test(item))
+    return safe ? ` ${strings.join(' ')} ` : '\u0000'
+  })
+  return text.split(/\s+/).filter(token => token && !token.includes('\u0000') && /^-?[_a-zA-Z][\w-]*$/.test(token))
+}
+
 // Element types a class is used on, from the TSX: only for classes whose every mention in the source is a static
 // className on a known element (Link/NavLink render <a>); anything else (dynamic classes, classList) stays unknown.
 export function elementTypes(source) {
@@ -119,9 +132,10 @@ export function elementTypes(source) {
   const seen = new Map()
   const mentions = new Map()
   for (const text of texts) {
-    for (const match of text.matchAll(/<([A-Za-z][\w.]*)\s((?:[^<>{}]|\{[^{}]*\})*?)className=(?:"([^"]*)"|'([^']*)'|\{'([^']*)'\}|\{"([^"]*)"\})/g)) {
+    for (const match of text.matchAll(/<([A-Za-z][\w.]*)\s((?:[^<>{}]|\{[^{}]*\})*?)className=(?:"([^"]*)"|'([^']*)'|\{'([^']*)'\}|\{"([^"]*)"\}|\{`((?:[^`$]|\$\{(?:[^{}]|\{[^{}]*\})*\})*)`\})/g)) {
       const tag = /^[a-z]/.test(match[1]) ? match[1] : match[1] === 'Link' || match[1] === 'NavLink' ? 'a' : null
-      for (const name of (match[3] ?? match[4] ?? match[5] ?? match[6]).split(/\s+/).filter(Boolean)) {
+      const tokens = match[7] !== undefined ? staticClassTokens(match[7]) : (match[3] ?? match[4] ?? match[5] ?? match[6]).split(/\s+/).filter(Boolean)
+      for (const name of tokens) {
         const list = seen.get(name) ?? []
         list.push(tag)
         seen.set(name, list)
@@ -129,7 +143,8 @@ export function elementTypes(source) {
     }
   }
   const all = texts.join('\n')
-  for (const name of seen.keys()) mentions.set(name, all.split(name).length - 1)
+  // A mention is the whole class name: rv-box is not a mention of rv-box-title or rv-box-hidden:${id}.
+  for (const name of seen.keys()) mentions.set(name, (all.match(new RegExp(`(?<![\\w-])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'g')) ?? []).length)
   const types = new Map()
   for (const [name, tags] of seen) {
     if (tags.includes(null) || mentions.get(name) !== tags.length) continue
@@ -259,7 +274,7 @@ const familyOf = property => {
   const name = physical(property)
   return familyRoots[name] ?? familyRoots[name.split('-')[0]] ?? name.split('-')[0]
 }
-const competes = (a, b) => propertiesOverlap(a.property, b.property) && mayMatchSameElement(a.subject, b.subject)
+export const competes = (a, b) => propertiesOverlap(a.property, b.property) && mayMatchSameElement(a.subject, b.subject)
 
 // Who a declaration is, independent of where it lives: moving, merging or un-!important-ing keeps the identity.
 const identity = declaration => `${declaration.media}|${declaration.selector}|${declaration.property}|${declaration.value}`

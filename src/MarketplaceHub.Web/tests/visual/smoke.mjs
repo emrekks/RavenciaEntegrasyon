@@ -2,12 +2,12 @@
 // console error or lands on the sign-in screen: a fixture whose shape a page no longer accepts is caught here.
 //   node tests/visual/smoke.mjs [--dist dist] [--only reports,jobs] [--widths 1280,375]   (npm run test:smoke builds first)
 import { resolve } from 'node:path'
-import { chromium } from '@playwright/test'
-import { chromiumExecutable } from './browser.mjs'
+import { launchChromium } from './browser.mjs'
 import { startStaticServer } from './server.mjs'
 import { installApiMock } from './api-mock.mjs'
 import { frozenNow } from './scenarios.mjs'
 import { routes } from './routes.mjs'
+import { appFontFaces, appFontProblem } from './settle.mjs'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, value, index, all) => {
   if (value.startsWith('--')) pairs.push([value.slice(2), all[index + 1] && !all[index + 1].startsWith('--') ? all[index + 1] : 'true'])
@@ -18,7 +18,7 @@ const only = args.only ? new Set(args.only.split(',')) : null
 const widths = (args.widths ?? '1280,375').split(',').map(Number)
 
 
-const browser = await chromium.launch({ executablePath: await chromiumExecutable() })
+const browser = await launchChromium()
 const server = await startStaticServer(resolve(root, args.dist ?? 'dist'))
 const failures = []
 const queue = routes.filter(([name]) => !only || only.has(name)).flatMap(route => widths.map(width => [route, width]))
@@ -39,6 +39,9 @@ async function worker() {
       await page.locator('.app-shell main').first().waitFor({ timeout: 15000 })
       await page.waitForLoadState('networkidle').catch(() => undefined)
       await page.waitForTimeout(600)
+      await page.evaluate(() => document.fonts.ready)
+      const fontProblem = appFontProblem(await page.evaluate(appFontFaces))
+      if (fontProblem) problems.push(fontProblem)
       // Raporlar's blocks below the first screen come a moment later (data-deferred boxes): all of them, within 10 s.
       for (let waited = 0; waited < 10000 && await page.locator('[data-deferred]').count(); waited += 100) await page.waitForTimeout(100)
       if (await page.locator('[data-deferred]').count()) problems.push(`${await page.locator('[data-deferred]').count()} deferred blocks still waiting after 10 s`)
