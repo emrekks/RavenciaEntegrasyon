@@ -13,7 +13,8 @@ namespace MarketplaceHub.Application.Tests;
 // KATALOG-10: the product list paged in SQL by the stored model link gives the in-memory grouping's rows, order, counts and
 // cursors on every page, for every filter it serves, over cards without a model code, the two-brand code (KENE01),
 // archived and draft cards and a search that finds one colour only; a tenant whose links do not give the model-code
-// rule's grouping (a link that failed, one code under two brands with two cards of one) keeps the in-memory path.
+// rule's grouping (a link that failed, one code under two brands with two cards of one) is grouped by the rule in the
+// database (P6), as the in-memory reference groups it.
 [Collection("postgres-integration")]
 public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
@@ -518,18 +519,18 @@ public sealed class PostgreSqlProductListPagingTests(PostgreSqlTenantIsolationFi
     }
 
     [PostgreSqlFact]
-    public async Task ATenantWhoseLinksDifferFromTheModelCodeRule_KeepsTheInMemoryPath()
+    public async Task ATenantWhoseLinksDifferFromTheModelCodeRule_IsGroupedByTheRule_AndSaysSo()
     {
         await using var db = fixture.CreateContext();
         var seed = await SeedAsync(db);
         var codec = new CursorCodec(new EphemeralDataProtectionProvider(), TimeProvider.System);
         var service = Service(db, codec);
-        // A link that failed after its save: the card is its own row in SQL, one of MZ100 in memory.
+        // A link that failed after its save: the card is its own row by its link, one of MZ100 by the rule.
         var gri = await db.Products.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.Title == "Kadın Gri Etek");
         await ModelLinkTestStates.PutOnOwnModelAsync(db, seed.TenantId, gri.Id);
         Assert.False(await service.FamilyIdMatchesModelCodeRuleAsync(seed.TenantId, CancellationToken.None));
         await AssertSameListsAsync(db, seed.TenantId);
-        // PRF-015: the fallback says so in the log (once per check), so live shows whether it ever runs.
+        // PRF-015: the rule grouping says so in the log (once per check), so live shows whether it ever runs.
         var log = new RecordingLogger();
         var logged = new CatalogService(db, codec, new ConfigurationBuilder().Build(), TimeProvider.System, new MemoryCache(new MemoryCacheOptions()), logger: log);
         Assert.False(await logged.FamilyIdMatchesModelCodeRuleCachedAsync(seed.TenantId, CancellationToken.None));
