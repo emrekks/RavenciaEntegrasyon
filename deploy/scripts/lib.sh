@@ -283,8 +283,20 @@ running_service_config_hash() {
   "${sudo_cmd[@]}" docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container"
 }
 
+# The app and edge image tags of the last N distinct releases of releases.tsv (time, kind, revision, app image, edge
+# image), one per line. Lines with fewer than five fields are ignored and a revision listed twice (a redeploy, a rollback
+# back to it) counts once, so neither can take a slot from an older release. fast-deploy.sh keeps them next to the N-1
+# pair, so rollback.sh can go back two releases without a rebuild (audit OPS-007: the images are built on this host and
+# a registry is not planned). The awk programs are single-quoted on purpose: their $-fields belong to awk.
+# shellcheck disable=SC2016
+recent_release_images() {
+  local count="${1:-3}"
+  [[ -s "$release_log" ]] || return 0
+  awk -F'\t' 'NF >= 5' "$release_log" | tac | awk -F'\t' '!seen[$3]++' | head -n "$count" | awk -F'\t' '{ print $4; print $5 }'
+}
+
 # Removes manual-* app/edge tags except the ones passed as arguments (the new
-# release and the one it replaced, kept for deploy/scripts/rollback.sh).
+# release, the one it replaced and the one before, kept for deploy/scripts/rollback.sh).
 prune_manual_images_except() {
   local keep=" $* " tag
   while IFS= read -r tag; do
@@ -294,6 +306,43 @@ prune_manual_images_except() {
     fi
     "${sudo_cmd[@]}" docker image rm "$tag" >/dev/null 2>&1 || true
   done < <("${sudo_cmd[@]}" docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^marketplacehub-(app|edge):manual-' || true)
+}
+
+# The TLS certificate the edge serves for the site (audit OPS-017): prints one problem line when fewer than <days>
+# (default 14) are left, nothing otherwise. Caddy starts renewing when a third of the certificate's life is left (30 days
+# of a 90-day certificate, 15 days of a 45-day one), so a certificate this close means the renewal keeps failing. The limit
+# is the smaller of <days> and a quarter of the certificate's own life (22 days at 90 days, 11 at 45): with shorter
+# certificates a fixed 14 days would leave a day or none between the start of renewal and the alarm. What cannot be read
+# (the edge down, an address that is not https, no GNU date) is not a certificate problem and prints nothing:
+# /health/ready reports a broken edge. Test hooks: RAVENCIA_TLS_CERT_FILE names a PEM file read instead of the TLS
+# handshake on loopback; RAVENCIA_TLS_NOW is the current time in epoch seconds.
+tls_certificate_problem() {
+  local site_address="$1" limit_days="${2:-14}" authority host port pem dates start_date end_date start_epoch end_epoch now limit_seconds quarter
+  [[ "$site_address" == https://* ]] || return 0
+  command -v openssl >/dev/null 2>&1 || return 0
+  authority="${site_address#https://}"
+  authority="${authority%%/*}"
+  host="${authority%%:*}"
+  port=443
+  [[ "$authority" != *:* ]] || port="${authority##*:}"
+  if [[ -n "${RAVENCIA_TLS_CERT_FILE:-}" ]]; then
+    pem="$(cat -- "$RAVENCIA_TLS_CERT_FILE" 2>/dev/null || true)"
+  else
+    pem="$(timeout 10 openssl s_client -connect "127.0.0.1:$port" -servername "$host" </dev/null 2>/dev/null || true)"
+  fi
+  pem="$(printf '%s\n' "$pem" | openssl x509 2>/dev/null)" || return 0
+  dates="$(printf '%s\n' "$pem" | openssl x509 -noout -dates 2>/dev/null)" || return 0
+  start_date="$(sed -n 's/^notBefore=//p' <<<"$dates")"
+  end_date="$(sed -n 's/^notAfter=//p' <<<"$dates")"
+  start_epoch="$(date -u -d "$start_date" +%s 2>/dev/null)" || return 0
+  end_epoch="$(date -u -d "$end_date" +%s 2>/dev/null)" || return 0
+  now="${RAVENCIA_TLS_NOW:-$(date -u +%s)}"
+  limit_seconds="$((limit_days * 86400))"
+  quarter="$(( (end_epoch - start_epoch) / 4 ))"
+  if (( quarter < limit_seconds )); then limit_seconds="$quarter"; fi
+  (( end_epoch - now >= limit_seconds )) && return 0
+  printf 'TLS certificate of %s ends in %s days (%s, limit %s days), Caddy has not renewed it\n' \
+    "$host" "$(( (end_epoch - now) / 86400 ))" "$end_date" "$(( limit_seconds / 86400 ))"
 }
 
 # The edge serves /health/ready and /health/queues only to private source

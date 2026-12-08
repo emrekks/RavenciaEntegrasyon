@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# Audit OPS-018 and roadmap K4: the monthly maintenance window and the monthly restore drill tell the operator when they
+# SUCCEED too (send-alert.sh), so a month without the message is itself the signal. A failure keeps its own path (the
+# unit's OnFailure=) and sends no success report. Every external command is a stub; send-alert.sh only records its message.
+set -Eeuo pipefail
+
+tests_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+repository_root="$(cd -- "$tests_dir/../.." && pwd -P)"
+# shellcheck source=tests/ops/assert.sh
+source "$tests_dir/assert.sh"
+
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+bin="$work/bin"
+mkdir -p -- "$bin"
+chmod +x -- "$bin" 2>/dev/null || true
+
+# ---- Monthly maintenance ----------------------------------------------------------------------------------------
+echo "monthly maintenance report"
+maint="$work/maintenance"
+mkdir -p -- "$maint/deploy/scripts"
+cp -- "$repository_root/deploy/scripts/monthly-maintenance.sh" "$maint/deploy/scripts/"
+cat > "$maint/deploy/scripts/send-alert.sh" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "$1" >> "$ALERT_LOG"
+STUB
+cat > "$bin/apt-get" <<'STUB'
+#!/usr/bin/env bash
+echo "apt-get $*" >> "$CALLS_LOG"
+[[ " $* " != *" full-upgrade "* || -z "${FAKE_UPGRADE_FAILS:-}" ]] || exit 100
+STUB
+cat > "$bin/apt-mark" <<'STUB'
+#!/usr/bin/env bash
+echo "apt-mark $*" >> "$CALLS_LOG"
+STUB
+cat > "$bin/dpkg-query" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "docker-ce 5:29.1.0-1" "containerd.io 2.2.0-1" "docker-compose-plugin 5.3.1-1" "linux-image-virtual 6.14.0.37.35"
+STUB
+cat > "$bin/systemctl" <<'STUB'
+#!/usr/bin/env bash
+echo "systemctl $*" >> "$CALLS_LOG"
+STUB
+chmod +x "$bin"/* "$maint/deploy/scripts/send-alert.sh"
+
+run_maintenance() { # env assignments via the caller; prints the exit code
+  local status=0
+  : > "$work/alerts"
+  : > "$work/calls"
+  PATH="$bin:$PATH" ALERT_LOG="$work/alerts" CALLS_LOG="$work/calls" RAVENCIA_MAINTENANCE_SKIP_ROOT_CHECK=test \
+    RAVENCIA_REBOOT_REQUIRED_FILE="$work/reboot-required" RAVENCIA_DEPLOY_LOCK="$work/no-lock" \
+    bash "$maint/deploy/scripts/monthly-maintenance.sh" >"$work/maintenance.out" 2>&1 || status=$?
+  printf '%s' "$status"
+}
+
+rm -f -- "$work/reboot-required"
+assert_eq "0" "$(run_maintenance)" "no reboot needed: the window finishes"
+alerts="$(cat "$work/alerts")"
+assert_contains "$alerts" "Monthly maintenance finished" "no reboot: the operator is told it finished"
+assert_contains "$alerts" "No reboot was required" "no reboot: the report says so"
+assert_contains "$alerts" "linux-image-virtual 6.14.0.37.35" "the report names the kernel image"
+assert_contains "$alerts" "docker-ce 5:29.1.0-1" "the report names Docker Engine"
+assert_not_contains "$(cat "$work/calls")" "systemctl reboot" "no reboot is started"
+
+: > "$work/reboot-required"
+assert_eq "0" "$(run_maintenance)" "reboot needed: the window finishes"
+assert_contains "$(cat "$work/alerts")" "Rebooting now" "reboot: the report is sent before the restart"
+assert_contains "$(cat "$work/calls")" "systemctl reboot --no-block" "reboot: the host is restarted"
+
+assert_eq "0" "$(RAVENCIA_MAINTENANCE_REBOOT=never run_maintenance)" "reboot policy never: the window finishes"
+assert_contains "$(cat "$work/alerts")" "RAVENCIA_MAINTENANCE_REBOOT=never" "reboot policy never: the report says the host was not restarted"
+assert_not_contains "$(cat "$work/calls")" "systemctl reboot" "reboot policy never: no restart"
+
+assert_eq "100" "$(FAKE_UPGRADE_FAILS=1 run_maintenance)" "a failed upgrade fails the unit"
+assert_eq "" "$(cat "$work/alerts")" "a failed upgrade sends no success report (OnFailure= alerts)"
+
+# ---- Monthly restore drill --------------------------------------------------------------------------------------
+echo "monthly restore drill report"
+drill="$work/drill"
+mkdir -p -- "$drill/deploy/scripts" "$drill/deploy/backup" "$drill/deploy/compose" "$drill/deploy/secrets"
+cp -- "$repository_root/deploy/scripts/monthly-restore-drill.sh" "$repository_root/deploy/scripts/lib.sh" "$drill/deploy/scripts/"
+cp -- "$maint/deploy/scripts/send-alert.sh" "$drill/deploy/scripts/send-alert.sh"
+printf '    image: postgres:18.6@sha256:%064d\n' 1 > "$drill/deploy/compose/compose.yaml"
+for name in postgres_password.txt app_db_connection.txt credential_key.txt dp_certificate.pfx dp_certificate_password.txt production.env alert_sync_token.txt; do
+  echo x > "$drill/deploy/secrets/$name"
+done
+cat > "$drill/deploy/backup/restore-drill.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "Restore drill: isolated resources created."
+[[ -z "${FAKE_DRILL_FAILS:-}" ]] || { echo "Restore drill: migration validation failed." >&2; exit 1; }
+echo "Restore drill passed: backup=$1 schemas=3 migrations=223 tenants=1 api=healthy worker=healthy durationSeconds=72"
+STUB
+cat > "$drill/deploy/backup/offsite-drill.sh" <<'STUB'
+#!/usr/bin/env bash
+[[ -z "${FAKE_OFFSITE_FAILS:-}" ]] || { echo "Off-site record check FAILED: the Google Drive copy is switched off." >&2; exit 1; }
+echo "Off-site record check passed: set=20261206T161244Z sizeBytes=1 md5=2 copiedHoursAgo=3 driveCopies=18 localChecksums=ok. NOT tested: download from Drive and decryption (this host has neither key)."
+STUB
+cat > "$bin/sudo" <<'STUB'
+#!/usr/bin/env bash
+[[ "${1:-}" != -n ]] || shift
+exec "$@"
+STUB
+cat > "$bin/docker" <<'STUB'
+#!/usr/bin/env bash
+case "$1" in
+  ps) echo cid-api ;;
+  inspect) echo sha256:0000000000000000000000000000000000000000000000000000000000000002 ;;
+  run) echo 20261206T161244Z ;;
+  *) echo "unexpected docker call: $*" >&2; exit 98 ;;
+esac
+STUB
+chmod +x "$bin"/* "$drill/deploy/scripts/send-alert.sh" "$drill/deploy/backup/"*.sh
+
+run_drill() {
+  local status=0
+  : > "$work/alerts"
+  PATH="$bin:$PATH" ALERT_LOG="$work/alerts" bash "$drill/deploy/scripts/monthly-restore-drill.sh" >"$work/drill.out" 2>&1 || status=$?
+  printf '%s' "$status"
+}
+
+assert_eq "0" "$(run_drill)" "a passing drill and Drive record finish"
+alerts="$(cat "$work/alerts")"
+assert_contains "$alerts" "Monthly restore drill passed." "the passed drill is reported"
+assert_contains "$alerts" "Restore drill passed: backup=20261206T161244Z" "the report carries the drill's result line"
+assert_contains "$alerts" "Off-site record check passed: set=20261206T161244Z" "the report carries the Drive record line"
+assert_contains "$alerts" "driveCopies=18" "the report keeps the Drive copy count"
+assert_not_contains "$alerts" "NOT tested: download" "the report does not repeat the long raw caveat"
+assert_contains "$alerts" "the owner's offsite-drill.sh restore" "the report still says what the scheduled check does not cover"
+
+assert_eq "1" "$(FAKE_DRILL_FAILS=1 run_drill)" "a failing drill fails the unit"
+assert_eq "" "$(cat "$work/alerts")" "a failing drill sends no success report"
+assert_eq "1" "$(FAKE_OFFSITE_FAILS=1 run_drill)" "a failing Drive record check fails the unit"
+assert_eq "" "$(cat "$work/alerts")" "a failing Drive record check sends no success report"
+
+finish "monthly reports"
