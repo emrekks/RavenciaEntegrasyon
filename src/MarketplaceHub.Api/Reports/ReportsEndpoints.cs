@@ -24,7 +24,7 @@ public static class ReportsEndpoints
                 ids.Add(id);
             }
             var result = await service.SalesAsync(tenant.TenantId, new ReportSalesQuery(start, end, Split(Unified(platforms, platformCodes)), ids, granularity, includeTest ?? false), http.RequestAborted);
-            return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
+            return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<ReportSalesView>();
         // Sipariş Kârlılık Analizi: the period's orders with each one's profit, a page at a time.
         api.MapGet("/reports/order-profitability", async (HttpContext http, IReportsService service, string? from, string? to, string? platformCodes, string? dateFrom, string? dateTo, string? platforms, string? search, string? sort, string? dir, int? page, int? limit, int? pageSize, string? after) =>
@@ -41,11 +41,11 @@ public static class ReportsEndpoints
             try { cursorPage = OffsetCursor.PageIndex(after, size); }
             catch (ArgumentException exception) { return MarketplaceHub.Api.Security.ApiProblems.Of(http, "INVALID_REQUEST", exception.Message, 400); }
             var result = await service.OrderProfitabilityAsync(tenant.TenantId, new ReportOrderProfitQuery(start, end, Split(Unified(platforms, platformCodes)), search?.Length > 120 ? search[..120] : search,
-                sort, dir != "asc", cursorPage ?? page ?? 0, size), http.RequestAborted);
+                MarketplaceHub.Api.Security.CostProfitVisibility.OrderProfitSort(sort, tenant.Role), dir != "asc", cursorPage ?? page ?? 0, size), http.RequestAborted);
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
             var value = result.Value!;
             var next = OffsetCursor.Next(value.Page, value.PageSize, value.TotalCount);
-            return Results.Ok(MarketplaceHub.Api.Security.CostVisibility.ForRole(value with { NextCursor = next, HasMore = next is not null }, tenant.Role));
+            return Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(value with { NextCursor = next, HasMore = next is not null }, tenant.Role));
         }).Produces<ReportOrderProfitPage>();
         // Fiyat Hesapla's hints: each store's commission, cargo and service fee on the clothing orders of the last 60 days.
         api.MapGet("/reports/price-assumptions", async (HttpContext http, IReportsService service) =>
@@ -61,14 +61,14 @@ public static class ReportsEndpoints
             if (!MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateFrom, from), out var start) || !MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateTo, to), out var end))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "REPORT_RANGE_INVALID", "Tarihler yyyy-AA-gg biçiminde olmalıdır.", 400);
             var result = await service.StockAsync(tenant.TenantId, new ReportStockQuery(start, end, Split(Unified(platforms, platformCodes)), includeTest ?? false), http.RequestAborted);
-            return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
+            return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<ReportInventoryView>();
         // Stok's Tahmini Kâr: the real profit on cost of each of the last whole months (the platforms as the tab's filter).
         api.MapGet("/reports/profit-rate", async (HttpContext http, IReportsService service, string? platformCodes, string? platforms) =>
         {
             if (Tenant(http) is not { } tenant) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             var result = await service.ProfitRateAsync(tenant.TenantId, Split(Unified(platforms, platformCodes)), http.RequestAborted);
-            return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
+            return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<ReportProfitRateView>();
         // Hakediş: what the marketplaces will pay and have paid, now (no period: due days and payouts of the last days).
         api.MapGet("/reports/payouts", async (HttpContext http, IPayoutsService service, string? platformCodes, string? platforms, string? connectionIds, bool? includeTest) =>

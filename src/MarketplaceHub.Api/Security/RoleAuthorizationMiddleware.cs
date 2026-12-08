@@ -243,9 +243,10 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
     // every role that works with orders. READONLY gets them masked (PersonalDataVisibility, SEC-009).
     internal static bool CanSeePersonalData(string? role) => Normalize(role) is { Length: > 0 } normalized && WorkingRoles.Contains(normalized);
 
-    // The roles that see a product's cost price in the answers: the same as may download the catalogue workbook that
-    // carries every cost (products/transfer/export.xlsx above). READONLY gets it left out (CostVisibility, B14B-I03).
-    internal static bool CanSeeCostPrices(string? role) => Normalize(role) is { Length: > 0 } normalized && WorkingRoles.Contains(normalized);
+    // The roles that see product costs and everything built on them (profits, margins, capital, profit rates) in the
+    // answers: the same as may download the catalogue workbook that carries every cost (products/transfer/export.xlsx
+    // above). READONLY gets them left out (CostProfitVisibility, B14B-I03 and its review).
+    internal static bool CanSeeCostAndProfit(string? role) => Normalize(role) is { Length: > 0 } normalized && WorkingRoles.Contains(normalized);
 
     private static string Normalize(string? role) => role?.Replace("_", string.Empty, StringComparison.Ordinal).ToUpperInvariant() switch
     {

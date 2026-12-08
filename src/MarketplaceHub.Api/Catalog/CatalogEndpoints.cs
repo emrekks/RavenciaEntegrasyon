@@ -75,7 +75,7 @@ public static partial class CatalogEndpoints
             Tenant(http) is { } tenant ? (TryIfMatch(http, out var version, out var failure) ? Result(await service.ReplaceRequirementsAsync(tenant.TenantId, id, version, command, http.RequestAborted), Results.Ok) : failure!) : Unauthorized(http)).Produces<IReadOnlyList<AttributeRequirementCommand>>().IfMatch().Idempotent(WriteReasons.VersionGuarded);
 
         api.MapGet("/products", async (HttpContext http, ICatalogService service, int? limit, string? after, string? status, string? search, string? platform, string? stock, string? sort, string? platforms) =>
-            Tenant(http) is { } tenant ? Results.Json(CostVisibility.ForRole(await service.ListProductsAsync(tenant.TenantId, PageSize(limit), after, status, search, SinglePlatform(platforms, platform), stock, sort, http.RequestAborted), tenant.Role), ProductListJson) : Unauthorized(http)).Produces<PageResult<ProductView>>();
+            Tenant(http) is { } tenant ? Results.Json(CostProfitVisibility.ForRole(await service.ListProductsAsync(tenant.TenantId, PageSize(limit), after, status, search, SinglePlatform(platforms, platform), stock, sort, http.RequestAborted), tenant.Role), ProductListJson) : Unauthorized(http)).Produces<PageResult<ProductView>>();
         api.MapGet("/products/summary", async (HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? Results.Ok(await service.ProductSummaryAsync(tenant.TenantId, http.RequestAborted)) : Unauthorized(http)).Produces<ProductSummaryView>();
         api.MapPost("/products/bulk-status", async (BulkProductStatusCommand command, HttpContext http, ICatalogService service) =>
@@ -92,7 +92,7 @@ public static partial class CatalogEndpoints
         api.MapPost("/products/delete-preview", async (BulkProductDeleteCommand command, HttpContext http, ICatalogService service) =>
             Tenant(http) is { } tenant ? Result(await service.PreviewProductDeleteAsync(tenant.TenantId, command, http.RequestAborted), Results.Ok) : Unauthorized(http)).Produces<ProductDeletePreview>().Idempotent(WriteReasons.ReadOnly);
         api.MapGet("/products/{id:guid}", async (Guid id, HttpContext http, ICatalogService service) =>
-            Tenant(http) is { } tenant ? WithEtag(http, CostVisibility.ForRole(await service.GetProductAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role), x => x.Version) : Unauthorized(http)).Produces<ProductView>();
+            Tenant(http) is { } tenant ? WithEtag(http, CostProfitVisibility.ForRole(await service.GetProductAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role), x => x.Version) : Unauthorized(http)).Produces<ProductView>();
         // Read only: which of the given codes the tenant's catalog already holds as a stock code or a barcode, with the
         // holding card. The editor asks once for a range of candidates before it generates codes from a model code.
         api.MapPost("/catalog/variant-codes/taken", async (TakenVariantCodesRequest request, HttpContext http, AppDbContext db) =>

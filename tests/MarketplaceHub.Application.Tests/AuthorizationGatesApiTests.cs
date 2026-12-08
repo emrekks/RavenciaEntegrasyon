@@ -10,10 +10,10 @@ using Xunit;
 namespace MarketplaceHub.Application.Tests;
 
 // The authorization package of the 7 Dec 2026 review (B14B), through the real pipeline and PostgreSQL, role by role:
-//   I01 deleting a product for good (DELETE products/{id}, POST products/bulk-delete) and its preview are the owner's and
-//       administrators', and each deleted card leaves a PRODUCT_DELETED audit row naming who deleted it and when;
-//   I03 a variant's cost price reaches every working role and not READONLY;
-//   I04 a shared notice is marked read or dismissed only by the owner and administrators;
+//   I01 deleting a product or a variant for good is the owner's and administrators', a draft card's also operations';
+//       each deleted card or variant leaves an audit row naming who deleted it and when;
+//   I03 product costs, profits, capital and profit rates reach every working role (the same bytes) and not READONLY;
+//   I04 every working role reads and dismisses a shared notice for itself only;
 //   W04 the realtime hub's negotiate answers a signed-in session only.
 // The owner keeps every capability throughout.
 [Collection("postgres-integration")]
@@ -187,6 +187,10 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         }
     }
 
+    // A report's text without the moment it was generated (generatedAt), which differs between two calls.
+    private static string WithoutClock(string json) =>
+        System.Text.RegularExpressions.Regex.Replace(json, "\"generatedAt\":\"[^\"]*\"", "\"generatedAt\":\"\"");
+
     private async Task<string> TitleAsync(Guid productId)
     {
         await using var scope = fixture.Host!.Services.CreateAsyncScope();
@@ -290,6 +294,63 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         {
             foreach (var (client, _) in clients.Values) client.Dispose();
         }
+    }
+
+    // B14B-I03 review: the reports through the pipeline, role by role. Every working role gets the very same bytes (as main:
+    // CostProfitVisibility hands them the service's own answer); READONLY gets the stock report with its units and values but
+    // no capital, and the other reports with no cost, profit or profit rate. A sort by profit is not an error for it.
+    [PostgreSqlFact]
+    public async Task Reports_keep_cost_and_profit_for_the_working_roles_and_leave_them_out_for_readonly()
+    {
+        var stocked = await SeedProductAsync("stock", 50m);
+        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.InventoryItems.Add(new InventoryItem { Id = Guid.CreateVersion7(), TenantId = fixture.TenantId, VariantId = stocked.VariantId, LocationCode = "MAIN", OnHand = 4, Available = 4 });
+            await db.SaveChangesAsync();
+        }
+        var day = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        string[] paths =
+        [
+            $"/api/v1/reports/stock?from={day}&to={day}",
+            $"/api/v1/reports/sales?from={day}&to={day}",
+            $"/api/v1/reports/order-profitability?from={day}&to={day}",
+            "/api/v1/reports/profit-rate"
+        ];
+        var bodies = new Dictionary<MembershipRole, string[]>();
+        foreach (var role in Working.Append(MembershipRole.ReadOnly))
+        {
+            var (client, _, signIn) = await fixture.SignInAsync(role, ownNetwork: true);
+            using (client)
+            using (signIn)
+            {
+                var answers = new string[paths.Length];
+                for (var index = 0; index < paths.Length; index++)
+                {
+                    using var response = await client.GetAsync(paths[index]);
+                    Assert.True(response.StatusCode == HttpStatusCode.OK, $"{role} {paths[index]}: {(int)response.StatusCode}");
+                    answers[index] = WithoutClock(await response.Content.ReadAsStringAsync());
+                }
+                using (var sorted = await client.GetAsync($"/api/v1/reports/order-profitability?from={day}&to={day}&sort=profitOnCost&dir=desc"))
+                    Assert.Equal(HttpStatusCode.OK, sorted.StatusCode);
+                bodies[role] = answers;
+            }
+        }
+        // The working roles: identical bytes but for the moment each was generated, capital counted (4 units × 50).
+        foreach (var role in Working) Assert.Equal(bodies[MembershipRole.Owner], bodies[role]);
+        JsonElement Summary(MembershipRole role) => JsonDocument.Parse(bodies[role][0]).RootElement.GetProperty("summary");
+        Assert.True(Summary(MembershipRole.Owner).GetProperty("capital").GetDecimal() >= 200m);
+        // READONLY: the same units and values, no capital, profit or margins.
+        var readOnly = Summary(MembershipRole.ReadOnly);
+        Assert.Equal(Summary(MembershipRole.Owner).GetProperty("units").GetDecimal(), readOnly.GetProperty("units").GetDecimal());
+        Assert.Equal(0m, readOnly.GetProperty("capital").GetDecimal());
+        foreach (var name in new[] { "capitalExVat", "profit", "margin", "profitOnCost" })
+            Assert.Equal(JsonValueKind.Null, readOnly.GetProperty(name).ValueKind);
+        var sales = JsonDocument.Parse(bodies[MembershipRole.ReadOnly][1]).RootElement;
+        Assert.Equal(0m, sales.GetProperty("cost").GetProperty("costTotal").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, sales.GetProperty("costs").GetProperty("netVat").ValueKind);
+        foreach (var month in JsonDocument.Parse(bodies[MembershipRole.ReadOnly][3]).RootElement.GetProperty("months").EnumerateArray())
+            Assert.Equal(JsonValueKind.Null, month.GetProperty("rate").ValueKind);
     }
 
     // B14B-W04. Before: the negotiate step answered without a session and the hub aborted the connection afterwards.
