@@ -122,7 +122,7 @@ CI-CD-DEPLOY "Geri açma"):
 age -d -i ravencia-yedek-anahtari.txt <set>.tar.age | tar -x              # <set>/database.dump, private-volumes.tar.gz, SHA256SUMS, extra/escrow/…
 ```
 
-Bu zincir (yedek → age ile şifreleme → Drive'a yükleme → indirme → çözme → `pg_restore` → doğrulama) CI'da `tests/MarketplaceHub.Application.Tests/BackupChainEndToEndTests.cs › BackupChainEndToEndTests` ile sınanır (Validate'in `backup-chain` işi).
+Bu zincir (yedek → age ile şifreleme → Drive'a yükleme → indirme → çözme → `pg_restore` → doğrulama) CI'da `tests/MarketplaceHub.Application.Tests/BackupChainEndToEndTests.cs` › `BackupChainEndToEndTests` ile sınanır (Validate'in `backup-chain` işi).
 
 **Emanet varsa** (`<set>/extra/escrow/ravencia-secrets.tar.age`): açın; dört dosya çıkar (`deploy/backup/secrets-escrow.sh`
 `escrow_files`: `credential_key.txt`, `dp_certificate.pfx`, `dp_certificate_password.txt`, `production.env`):
