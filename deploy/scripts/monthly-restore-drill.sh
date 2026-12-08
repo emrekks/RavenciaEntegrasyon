@@ -48,7 +48,9 @@ fi
 # The Google Drive copy (scan report E-1): the upload record and the set it holds, without a key. Its report line says
 # what it could not test here (download and decryption: the owner's manual "offsite-drill.sh restore").
 offsite_status=0
-"${sudo_cmd[@]}" bash "$repository_root/deploy/backup/offsite-drill.sh" record || offsite_status=$?
+offsite_log="$(mktemp)"
+trap 'rm -f -- "$drill_log" "$offsite_log"' EXIT
+"${sudo_cmd[@]}" bash "$repository_root/deploy/backup/offsite-drill.sh" record 2>&1 | tee "$offsite_log" || offsite_status="${PIPESTATUS[0]}"
 
 if (( drill_status != 0 )); then
   echo "Restore drill failed (exit $drill_status)." >&2
@@ -58,3 +60,10 @@ if (( offsite_status != 0 )); then
   echo "Off-site copy check failed (exit $offsite_status)." >&2
   exit "$offsite_status"
 fi
+
+# A passed drill is reported too (audit OPS-018/K4): a month without this message means the drill did not run. A failure
+# is reported by the unit's OnFailure=. The Drive download and decryption stay the owner's manual step.
+drill_line="$(grep -m 1 '^Restore drill passed:' "$drill_log" || true)"
+offsite_line="$(grep -m 1 '^Off-site record check passed:' "$offsite_log" || true)"
+"$script_dir/send-alert.sh" "Monthly restore drill passed. ${drill_line:-Restore drill passed.} ${offsite_line%% NOT tested*} Not part of this scheduled check: the download from Drive and its decryption (the owner's offsite-drill.sh restore)." \
+  || echo "Restore drill report could not be sent." >&2
