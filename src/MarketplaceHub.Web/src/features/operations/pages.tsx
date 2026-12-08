@@ -34,6 +34,9 @@ import type { IntegrationFeedback } from '../marketplace/shared'
 
 // The logs (Loglar: Ürün Hareketleri and the send log) and the sending health (API Sağlık) load with their own chunks the
 // first time their tab opens.
+// The job types that delete data (JobTypeRegistry.DestructiveJobTypes): Manuel Yeniden Dene is not offered for them.
+const destructiveJobTypes: ReadonlySet<string> = new Set(['PANEL_FACTORY_RESET', 'CONNECTION_FULL_RESET'])
+
 const OperationLogs = lazy(() => import('./OperationLogs'))
 const ProblemsView = lazy(() => import('./ProblemsView'))
 const ApiHealthView = lazy(() => import('./ApiHealthView').then(module => ({ default: module.ApiHealthView })))
@@ -617,7 +620,9 @@ export function JobsPage({ me }: { me: Me }) {
     else void loadMoreJobs()
   }
   const selected = detail.data?.job
-  const retryable = selected && ['BLOCKED', 'MANUAL_REVIEW', 'DEAD'].includes(selected.status)
+  // A reset that deletes data is never run again from here: it starts anew with its confirmation (IND-004,
+  // JobTypeRegistry.DestructiveJobTypes; the server refuses the retry too).
+  const retryable = selected && ['BLOCKED', 'MANUAL_REVIEW', 'DEAD'].includes(selected.status) && !destructiveJobTypes.has(selected.jobType)
   const cancellable = selected && !['SUCCEEDED', 'DEAD', 'CANCELLED'].includes(selected.status)
   const selectedIsRunning = selected?.status === 'LEASED'
   const countRows = useMemo(() => {

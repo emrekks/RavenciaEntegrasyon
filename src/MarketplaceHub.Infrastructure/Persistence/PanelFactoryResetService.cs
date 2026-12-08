@@ -85,9 +85,18 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         job.ProgressTotal = PanelFactoryResetInventory.StepsFor(chosen).Count - 1;
         job.ProgressPercent = 0;
         job.ProgressLabel = "Sıfırlama sırada bekliyor";
+        // Who asked for which categories and when, before anything goes (the run adds its own row with the counts).
+        db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId == Guid.Empty ? null : actorUserId, Action = "PANEL_RESET_REQUESTED", TargetType = "Tenant", TargetId = tenantId.ToString("D"), Reason = string.Join(',', chosen.Select(x => x.Key)), CorrelationId = job.Id.ToString("D"), CreatedAt = now });
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return ServiceResult<PanelFactoryResetView>.Ok(await ViewAsync(tenantId, cancellationToken));
+    }
+
+    // The reset row's reason: the chosen keys, the total and each category's count, within the column's 512 characters.
+    internal static string DoneReason(IEnumerable<string> chosenKeys, long removed, IEnumerable<(string Key, long Count)> byGroup)
+    {
+        var text = $"{string.Join(',', chosenKeys.Order(StringComparer.Ordinal))};removed={removed};by={string.Join(',', byGroup.Select(x => $"{x.Key}:{x.Count}"))}";
+        return text.Length <= 512 ? text : text[..512];
     }
 
     // The tenant's reset request lock key: the tenant id's two halves folded together with a fixed tag.
@@ -148,9 +157,11 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             var keptLegacyConnections = 0;
             var files = new HashSet<Guid>();
             var chosenKeys = chosen.Select(x => x.Key).ToHashSet(StringComparer.Ordinal);
+            var removedByGroup = new List<(string Key, long Count)>();
             for (var index = 0; index < chosen.Count; index++)
             {
                 var group = chosen[index];
+                var removedBefore = removed;
                 await ReportAsync(tenantId, jobId, steps, index + 1, cancellationToken);
                 // The files its rows use, before they go.
                 foreach (var reference in FileReferences.Where(x => x.Category == group.Key))
@@ -173,9 +184,9 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
                     removed += legacyRemoved;
                     keptLegacyConnections += kept;
                 }
-                if (group == PanelFactoryResetInventory.Logs) removed += await db.Database.ExecuteSqlRawAsync($"DELETE FROM ops.audit_logs a WHERE {TenantlessAuditFilter}", [new NpgsqlParameter("tenant", tenantId)], cancellationToken);
                 if (group == PanelFactoryResetInventory.Invoices)
                     await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM iam.tenant_settings WHERE "TenantId" = {tenantId} AND "Key" = ANY({PanelFactoryResetInventory.HistorySettingKeys})""", cancellationToken);
+                removedByGroup.Add((group.Key, removed - removedBefore));
             }
 
             // KATALOG-14 D5 step B1: the Marka Listesi reset alone left the cards of a code on models of their own (the Detaches);
@@ -188,9 +199,10 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             if (full)
                 await db.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM iam.user_sessions WHERE "TenantId" = {tenantId} AND "Id" IS DISTINCT FROM CAST({payload.KeepSessionId} AS uuid)""", cancellationToken);
 
-            // When and by whom: a full reset's one trace (none of the earlier rows are left to tell it).
+            // When, by whom, which categories and how many records of each: the audit log itself never goes in a reset
+            // (SEC-002), so this row stands beside the earlier trail.
             var now = timeProvider.GetUtcNow();
-            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = payload.ActorUserId == Guid.Empty ? null : payload.ActorUserId, Action = full ? "PANEL_FACTORY_RESET" : "PANEL_DATA_RESET", TargetType = "Tenant", TargetId = tenantId.ToString("D"), Reason = $"{string.Join(',', chosenKeys.Order(StringComparer.Ordinal))};removed={removed}", CorrelationId = jobId.ToString("D"), CreatedAt = now });
+            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = payload.ActorUserId == Guid.Empty ? null : payload.ActorUserId, Action = full ? "PANEL_FACTORY_RESET" : "PANEL_DATA_RESET", TargetType = "Tenant", TargetId = tenantId.ToString("D"), Reason = DoneReason(chosenKeys, removed, removedByGroup), CorrelationId = jobId.ToString("D"), CreatedAt = now });
             // The report cache and the open panels learn that everything changed (the deletes raise no events of their own).
             db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent
             {
@@ -257,18 +269,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             """, cancellationToken);
     }
 
-    // Sign-in records written before a workspace was known (TenantId empty: failed sign-ins, lockouts). They belong to this
-    // tenant when their user is a member of it and of no other tenant; an unknown account's records (no user) only when this
-    // is the installation's one tenant, so a reset never removes another tenant's security trail.
-    internal const string TenantlessAuditFilter = """
-        a."TenantId" IS NULL AND (
-          a."ActorUserId" IS NOT NULL
-            AND EXISTS (SELECT 1 FROM iam.tenant_memberships m WHERE m."UserId" = a."ActorUserId" AND m."TenantId" = @tenant)
-            AND NOT EXISTS (SELECT 1 FROM iam.tenant_memberships m WHERE m."UserId" = a."ActorUserId" AND m."TenantId" <> @tenant)
-          OR a."ActorUserId" IS NULL AND (SELECT count(*) FROM iam.tenants) = 1)
-        """;
-
-    // What the reset itself leaves (its job and attempt, its one audit row, the events it raised, the empty dashboard
+    // What the reset itself leaves (its job and attempt, the events it raised, the empty dashboard
     // summary rebuilt after it) is not counted as a record still to remove.
     private static string CountFilter(string table) => table switch
     {
@@ -277,7 +278,7 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
             $""" AND "JobId" NOT IN (SELECT "Id" FROM integration.jobs WHERE "TenantId" = @tenant AND "JobType" = '{PanelJobTypes.FactoryReset}')""",
         "integration.outbox_events" =>
             $""" AND NOT ("AggregateType" = 'Tenant' AND "OperationType" = 'reset') AND NOT ("AggregateType" = 'IntegrationJob' AND "AggregateId" IN (SELECT "Id" FROM integration.jobs WHERE "TenantId" = @tenant AND "JobType" = '{PanelJobTypes.FactoryReset}'))""",
-        "ops.audit_logs" => """ AND "Action" NOT IN ('PANEL_FACTORY_RESET', 'PANEL_DATA_RESET')""",
+
         "dashboard.snapshot" => " AND false",
         "ops.operational_issues" => PendingWebhookRetryKeep,
         _ => string.Empty
@@ -475,14 +476,14 @@ public sealed class PanelFactoryResetService(AppDbContext db, TimeProvider timeP
         // A table a later release creates (PanelFactoryResetInventory.CreatedByALaterRelease) may not exist yet: not counted.
         var counted = PanelFactoryResetInventory.Tables.Where(x => x.Action == PanelResetAction.Delete && x.Name != "integration.reference_items" && !PanelFactoryResetInventory.CreatedByALaterRelease.Contains(x.Name)).ToList();
         var parts = counted.Select(x => $"""SELECT '{x.Group!.Key}' AS "Key", count(*) AS "Count" FROM {Quote(x.Name)} WHERE "TenantId" = @tenant{CountFilter(x.Name)}""")
-            .Append($"""SELECT 'LOGS' AS "Key", count(*) AS "Count" FROM ops.audit_logs a WHERE {TenantlessAuditFilter}""")
+
             .Append("""SELECT 'REFERENCES' AS "Key", coalesce(sum("ItemCount"), 0)::bigint AS "Count" FROM integration.reference_snapshots WHERE "TenantId" = @tenant""")
             .Append("""SELECT 'LEGACY_CONNECTIONS' AS "Key", count(*) AS "Count" FROM integration.platform_credentials c WHERE c."TenantId" = @tenant AND (c."RevokedAt" IS NOT NULL OR EXISTS (SELECT 1 FROM integration.platform_connections p WHERE p."Id" = c."ConnectionId" AND p."Status" = 'DELETED'))""")
             .Append("""SELECT 'LEGACY_CONNECTIONS' AS "Key", count(*) AS "Count" FROM integration.platform_connections WHERE "TenantId" = @tenant AND "Status" = 'DELETED'""");
         var sql = $"""SELECT "Key", sum("Count")::bigint AS "Count" FROM ({string.Join(" UNION ALL ", parts)}) x GROUP BY "Key" """;
         var rows = await db.Database.SqlQueryRaw<CountRow>(sql, new NpgsqlParameter("tenant", tenantId)).ToListAsync(cancellationToken);
         var byKey = rows.ToDictionary(x => x.Key, x => x.Count, StringComparer.Ordinal);
-        var groups = PanelFactoryResetInventory.Groups.Select(x => new PanelFactoryResetGroupView(x.Key, x.Label, x.Description, x.Section, x.Requires, byKey.GetValueOrDefault(x.Key))).ToList();
+        var groups = PanelFactoryResetInventory.Groups.Select(x => new PanelFactoryResetGroupView(x.Key, x.Label, x.Description, x.Section, x.Requires, byKey.GetValueOrDefault(x.Key), PanelFactoryResetInventory.OwnerOnlyGroups.Contains(x))).ToList();
         var job = await db.IntegrationJobs.AsNoTracking()
             .Where(x => x.TenantId == tenantId && x.JobType == PanelJobTypes.FactoryReset)
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)

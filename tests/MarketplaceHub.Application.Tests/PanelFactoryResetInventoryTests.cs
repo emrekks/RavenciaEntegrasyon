@@ -145,10 +145,37 @@ public sealed class PanelFactoryResetInventoryTests
     {
         foreach (var kept in new[] { "integration.platform_connections", "integration.platform_credentials", "integration.connection_sync_policies", "iam.users", "iam.tenants", "iam.tenant_memberships" })
             Assert.NotEqual(PanelResetAction.Delete, PanelFactoryResetInventory.Find(kept)!.Action);
-        foreach (var removed in new[] { "integration.sync_cursors", "integration.jobs", "ops.audit_logs", "ops.ai_usage_logs", "ops.api_idempotency_records", "ops.operational_issues", "catalog.product_change_entries", "integration.price_stock_send_log", "sales.orders", "catalog.products", "integration.reference_items", "dashboard.revenue_daily" })
+        foreach (var removed in new[] { "integration.sync_cursors", "integration.jobs", "ops.ai_usage_logs", "ops.api_idempotency_records", "ops.operational_issues", "catalog.product_change_entries", "integration.price_stock_send_log", "sales.orders", "catalog.products", "integration.reference_items", "dashboard.revenue_daily" })
             Assert.Equal(PanelResetAction.Delete, PanelFactoryResetInventory.Find(removed)!.Action);
         Assert.Equal(PanelFactoryResetInventory.Groups.Count + 3, PanelFactoryResetInventory.Steps.Count);
         Assert.Equal("Tamamlandı", PanelFactoryResetInventory.Steps[^1]);
+    }
+
+    // SEC-002 (audit 6 Dec 2026): the audit log is never emptied by a reset, the full one included; Loglar is the owner's,
+    // and so is every choice holding it (Paneli Tamamen Sıfırla holds every category).
+    [Fact]
+    public void TheAuditLogStays_AndLoglarIsTheOwnersAlone()
+    {
+        Assert.Equal(PanelResetAction.Keep, PanelFactoryResetInventory.Find("ops.audit_logs")!.Action);
+        Assert.Contains(PanelFactoryResetInventory.KeptForPanel, x => x.StartsWith("Denetim kaydı", StringComparison.Ordinal));
+        Assert.DoesNotContain("denetim logu", PanelFactoryResetInventory.Logs.Description, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal([PanelFactoryResetInventory.Logs], PanelFactoryResetInventory.OwnerOnlyGroups);
+        Assert.True(PanelFactoryResetInventory.NeedsOwner(PanelFactoryResetInventory.Groups));
+        Assert.True(PanelFactoryResetInventory.NeedsOwner(PanelFactoryResetInventory.Close(["LOGS"])!));
+        Assert.True(PanelFactoryResetInventory.NeedsOwner(PanelFactoryResetInventory.Close(["ORDERS", "LOGS"])!));
+        foreach (var group in PanelFactoryResetInventory.Groups.Where(x => x != PanelFactoryResetInventory.Logs))
+            Assert.False(PanelFactoryResetInventory.NeedsOwner(PanelFactoryResetInventory.Close([group.Key])!), group.Key);
+        // The owner's working settings (stock, cargo, sync rules) are never listed in a category (owner, 12 Nov 2026).
+        foreach (var setting in new[] { "inventory.connection_inventory_policies", "sales.cargo_provider_mappings", "integration.connection_sync_policies", "integration.full_stock_reconcile_schedules", "inventory.connection_location_mappings" })
+            Assert.Equal(PanelResetAction.Keep, PanelFactoryResetInventory.Find(setting)!.Action);
+    }
+
+    [Fact]
+    public void TheResetRow_NamesEachCategorysCount_WithinTheColumn()
+    {
+        Assert.Equal("LOGS,ORDERS;removed=7;by=ORDERS:5,LOGS:2", PanelFactoryResetService.DoneReason(["ORDERS", "LOGS"], 7, [("ORDERS", 5), ("LOGS", 2)]));
+        var every = PanelFactoryResetInventory.Groups.Select(x => (x.Key, 999_999_999L)).ToList();
+        Assert.True(PanelFactoryResetService.DoneReason(every.Select(x => x.Key), long.MaxValue, every).Length <= 512);
     }
 
     [Theory]

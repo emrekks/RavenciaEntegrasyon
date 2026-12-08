@@ -109,6 +109,12 @@ services:
     <<: *app
     restart: "no"
     command: ["api/MarketplaceHub.Api.dll", "migrate"]
+    # Migrations run with their own connection (secret migrate_db_connection below, mounted at the app's path so
+    # ConnectionStrings__AppDb_FILE stays the one of x-app). Until the owner creates the least-privilege roles
+    # (docs/RUNBOOK-GERI-ALMA.md section 7) it is the very file API and Worker use.
+    secrets:
+      - { source: migrate_db_connection, target: app_db_connection }
+      - credential_key
     depends_on:
       postgres: { condition: service_healthy }
 
@@ -295,4 +301,8 @@ volumes:
 secrets:
   postgres_password: { file: ../secrets/postgres_password.txt }
   app_db_connection: { file: ../secrets/app_db_connection.txt }
+  # SEC-001 / VERITABANI-DAGITIM-1: the deploy scripts (lib.sh resolve_migrate_connection) point this at
+  # deploy/secrets/migrate_db_connection.txt (role marketplacehub_owner) once install-app-db-roles.sh --apply wrote it;
+  # without that file, or run by hand, it is app_db_connection.txt and migrate logs in exactly as before.
+  migrate_db_connection: { file: "${MARKETPLACEHUB_MIGRATE_DB_CONNECTION_FILE:-../secrets/app_db_connection.txt}" }
   credential_key: { file: ../secrets/credential_key.txt }
