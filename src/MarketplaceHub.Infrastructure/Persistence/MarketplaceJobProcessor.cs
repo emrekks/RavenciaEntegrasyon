@@ -87,8 +87,10 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
             try
             {
                 JobExecutionResult? directResult = null;
+                // ARC-006: the type's one row of JobRoutes decides what runs it.
+                var route = JobRoutes.GetValueOrDefault(jobType);
                 // Job types moved to their own handler class run here, inside the lock and telemetry.
-                if (jobHandlers.FirstOrDefault(candidate => candidate.Handles(jobType)) is { } handler)
+                if (route is { ViaHandlerClass: true } && jobHandlers.FirstOrDefault(candidate => candidate.Handles(jobType)) is { } handler)
                 {
                     var outcome = await handler.HandleAsync(new JobRequest(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, run.ReadRecordingEnabled ? run.ReadRecorder : null), cancellationToken);
                     run.RequestCount += outcome.Telemetry.Requests;
@@ -108,7 +110,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     }
                     directResult = outcome.Result;
                 }
-                else if (DirectJobDispatch.TryGetValue(jobType, out var direct)) directResult = await direct(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
+                else if (route?.Direct is { } direct) directResult = await direct(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
                 if (directResult is not null)
                 {
                     // A finished slice of a long job is progress, not a failure; it is recorded as a slice, and
@@ -149,7 +151,7 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
                     await RecordConnectionAuthenticationFailureAsync(tenantId, connectionId.Value, jobType, directResult, cancellationToken);
                     return directResult;
                 }
-                var succeeded = BoolJobDispatch.TryGetValue(jobType, out var boolJob) && await boolJob(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
+                var succeeded = route?.Bool is { } boolJob && await boolJob(this, new JobDispatchArgs(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, platform), cancellationToken);
                 // ARC-006: the refusals a bool method can name throw their own result (KUYRUK-9); what is left stays F3,
                 // its summary naming the job type.
                 var rejected = succeeded ? null : BoolPathRejected(jobType);
