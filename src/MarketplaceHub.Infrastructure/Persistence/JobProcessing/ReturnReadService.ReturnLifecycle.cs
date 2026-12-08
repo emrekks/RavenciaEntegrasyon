@@ -162,7 +162,8 @@ internal sealed partial class ReturnReadService
                 .SingleOrDefaultAsync(cancellationToken) ?? 900;
             var overlap = TimeSpan.FromSeconds(Math.Clamp(configuredOverlapSeconds, 60, 86_400));
             var retryAfterFailure = cursor.ConsecutiveFailureCount > 0 || !string.IsNullOrWhiteSpace(cursor.LastError);
-            var full = forceFull || retryAfterFailure || HepsiburadaReturnHistoryPolicy.FullPassDue(cursor.LastSuccessAt, now);
+            // The watermark is the anchor (start) of the last complete pass; LastSuccessAt is when a job ended (B14B-A02).
+            var full = forceFull || retryAfterFailure || HepsiburadaReturnHistoryPolicy.FullPassDue(cursor.LastModifiedWatermark, now);
             var lastSuccessfulChange = cursor.LastModifiedWatermark ?? cursor.LastSuccessAt ?? now.AddHours(-24);
             state = new(
                 HepsiburadaReturnSyncStateVersion,
@@ -264,13 +265,15 @@ internal sealed partial class ReturnReadService
                 cursor.ConsecutiveFailureCount = 0;
                 cursor.Version++;
                 await db.SaveChangesAsync(cancellationToken);
-                break;
+                return true;
             }
 
             ResumableCursor.Save(cursor, state);
             await db.SaveChangesAsync(cancellationToken);
         }
-        return true;
+        // A read stopped between pages is not a finished one: the saved page stays, the watermark does not move and the job
+        // does not end as a success (it relied on the cancelled token failing the next save before, B14B-A03).
+        throw new OperationCanceledException(cancellationToken);
     }
 
     // ISLEYICI-9 round 10 (16 Nov 2026): pages of 100 claims in one run over the eight claim statuses: 200,000 claims, far
@@ -526,8 +529,11 @@ internal sealed partial class ReturnReadService
             : ReconciliationTierPolicy.ResumeWindowStart(end, lookback, tierCursor.CoveredThrough, tierCursor.ConsecutiveFailureCount, payloadJson).ToUniversalTime();
         foreach (var storefront in TrendyolReadStorefronts.ReturnCodes)
         {
+            // A stop is checked before a storefront's list is asked, not after the last one was read (B14B-A03).
+            cancellationToken.ThrowIfCancellationRequested();
             var page = "0";
             var step = 0;
+            var listed = false;
             do
             {
                 TrackRequest();
@@ -535,7 +541,7 @@ internal sealed partial class ReturnReadService
                 if (!result.IsSuccess) { TrackResultFailure(result.Error); throw JobProcessingException.FromAdapter(result.Error!); }
                 foreach (var _ in result.Value!.Items) TrackReceived();
                 foreach (var claim in result.Value!.Items) await UpsertReturn(tenantId, connectionId, claim, cancellationToken);
-                if (!result.Value.HasMore) break;
+                if (!result.Value.HasMore) { listed = true; break; }
                 var next = NextReconcilePage(page, result.Value.NextCursor);
                 // ISLEYICI-11: a claim list that names the page just read as the next one, or never ends, stops the
                 // reconciliation with its own code instead of being read until the lease runs out.
@@ -546,6 +552,9 @@ internal sealed partial class ReturnReadService
                 page = next;
                 step++;
             } while (!cancellationToken.IsCancellationRequested);
+            // A list left between pages is not read to its end: no coverage, no success (B14B-A03). A list read to its end
+            // stays read when the stop comes after its last page.
+            ThrowIfReadStopped(listed, cancellationToken);
         }
         // Every storefront's list was read to its end: the tier is covered up to the pass's end.
         if (tierResource is not null && !cancellationToken.IsCancellationRequested)

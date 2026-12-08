@@ -1078,7 +1078,10 @@ public interface IConnectionPort
 
 // Order finance (commission, allowance, transfer date): read-only, asked for one order at a time. A movement always has
 // its code, amount, allowance and date (one without them is in Skipped instead); Commission is null when not sent.
-public sealed record RemoteFinanceTransaction(string TransactionCode, string Status, decimal Amount, decimal? Commission, decimal Allowance, decimal CouponDiscount, decimal IntegrationAmount, decimal CargoDebt, decimal Stoppage, int Installments, DateTimeOffset TransactionDate, DateTimeOffset? TransferredDate);
+// MovementId: Pazarama's trxId when it sent one beside trxCode; it only tells apart movements that share a code
+// (PazaramaFinanceSyncJobHandler.Keys), so it is left out of the stored and the API's JSON.
+public sealed record RemoteFinanceTransaction(string TransactionCode, string Status, decimal Amount, decimal? Commission, decimal Allowance, decimal CouponDiscount, decimal IntegrationAmount, decimal CargoDebt, decimal Stoppage, int Installments, DateTimeOffset TransactionDate, DateTimeOffset? TransferredDate,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? MovementId = null);
 public sealed record RemoteCommissionInvoice(string OrderNumber, string? InvoiceNumber, DateTimeOffset? InvoiceDate, decimal VatAmount, string? OperationStatus);
 public sealed record RemoteOrderFinance(IReadOnlyList<RemoteFinanceTransaction> Transactions, IReadOnlyList<RemoteCommissionInvoice> CommissionInvoices, IReadOnlyList<RemoteSkippedFinanceRecord>? Skipped = null)
 {

@@ -413,6 +413,41 @@ public sealed class TrendyolAdapterAuditTests
         Assert.Equal(["GOOD-1"], TrendyolHttpClient.WantedClaims(page, ["GOOD-1"], null).Value!.Select(claim => claim.ExternalClaimId));
     }
 
+    // B14B-A08 (7 Dec 2026): a 404 on a bucket's first page is an empty bucket; on a later page (the page before said there
+    // was more) it fails the read with its own code instead of ending the bucket as if every claim had been read.
+    [Fact]
+    public async Task A404OnALaterClaimPageFailsTheReadButOnAFirstPageIsAnEmptyBucket()
+    {
+        const string full = """{"page":0,"totalPages":2,"totalElements":3,"content":[{"claimId":"C-1","orderNumber":"O-1","lastModifiedDate":1764000000000,"items":[]}]}""";
+        const string empty = """{"page":0,"totalPages":0,"totalElements":0,"content":[]}""";
+        var handler = new UrlStatusStream(url =>
+            url.Contains("claimItemStatus=Created", StringComparison.Ordinal) && url.Contains("page=1", StringComparison.Ordinal) ? (HttpStatusCode.NotFound, "{}")
+            : url.Contains("claimItemStatus=Created", StringComparison.Ordinal) ? (HttpStatusCode.OK, full)
+            : url.Contains("claimItemStatus=WaitingFraudCheck", StringComparison.Ordinal) ? (HttpStatusCode.NotFound, "{}")
+            : (HttpStatusCode.OK, empty));
+        var window = new MarketplaceHub.Application.ReturnPollWindow(null, null);
+
+        // Page 0: WaitingFraudCheck's 404 is an empty bucket; Created has a second page.
+        var first = await Client(handler).PollClaimsByStatusAsync(Account(), window, new MarketplaceHub.Application.AdapterPageRequest(null, 1), CancellationToken.None);
+        Assert.True(first.IsSuccess);
+        Assert.Equal(["C-1"], first.Value!.Items.Select(claim => claim.ExternalClaimId));
+        Assert.Equal("s:Created=1", first.Value.NextCursor);
+
+        // Page 1 of Created answers 404: unknown, never "end of the list".
+        var second = await Client(handler).PollClaimsByStatusAsync(Account(), window, new MarketplaceHub.Application.AdapterPageRequest(first.Value.NextCursor, 1), CancellationToken.None);
+        Assert.False(second.IsSuccess);
+        Assert.Equal(("TRENDYOL_CLAIM_PAGE_NOT_FOUND", MarketplaceHub.Application.AdapterErrorClass.NotFound, 404), (second.Error!.Code, second.Error.Class, second.Error.HttpStatus));
+    }
+
+    private sealed class UrlStatusStream(Func<string, (HttpStatusCode Status, string Body)> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var (status, body) = answer(request.RequestUri!.ToString());
+            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
     private sealed class UrlStream(Func<string, string> body) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

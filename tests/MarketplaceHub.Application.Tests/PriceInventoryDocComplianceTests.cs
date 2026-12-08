@@ -257,6 +257,88 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.Equal($"price-inventory:x:superseded:{job:N}", PriceInventoryOutboxPolicy.SupersededSendDedupKey("price-inventory:x", job));
     }
 
+    // YAZMA-B (review of 7 Dec 2026): which job of the same values speaks for a new send's fields. A line Trendyol refused for
+    // its price alone wrote no stock either, so it does not carry the stock of the same values' line sent without that price;
+    // it still carries a line that sends the refused price again, and every other refusal stays as it was.
+    [Fact]
+    public void CarriesEveryField_ALinePriceRefusedCarriesNoStockOfALineWithoutThePrice()
+    {
+        var full = Line(quantity: 4);
+        var stockOnly = full with { PriceOmitted = true, PriceHeld = true };
+        var priceOnly = full with { QuantityOmitted = true };
+        HashSet<Guid> none = [];
+        HashSet<Guid> refused = [full.OfferId];
+        bool Carries(PriceInventoryPushLine held, IReadOnlyCollection<Guid> priceRefused, PriceInventoryPushLine line) =>
+            PriceInventoryOutboxPolicy.CarriesEveryField([held], priceRefused, [line]);
+
+        // The case: price and stock refused for the price; the stock goes alone with the same values.
+        Assert.False(Carries(full, refused, stockOnly));
+        // Unchanged: refused otherwise (not a price refusal), the stock-only line is carried and held back as before.
+        Assert.True(Carries(full, none, stockOnly));
+        // Unchanged: the same refused price sent again (with or without the stock) is carried, so it is not sent again by itself.
+        Assert.True(Carries(full, refused, full));
+        Assert.True(Carries(full, refused, priceOnly));
+        // Unchanged: a price-only job never carried the stock; a stock-only job carried it whatever its refusal said.
+        Assert.False(Carries(priceOnly, none, stockOnly));
+        Assert.True(Carries(stockOnly, refused, stockOnly));
+        // Another offer's price refusal says nothing of this line.
+        Assert.True(Carries(full, [Guid.NewGuid()], stockOnly));
+        // A batch: one line refused for its price is enough for the stock-only batch of the same values to go.
+        var other = Line(quantity: 7, barcode: "8680000000002");
+        Assert.False(PriceInventoryOutboxPolicy.CarriesEveryField([full, other], refused, [stockOnly, other]));
+        Assert.True(PriceInventoryOutboxPolicy.CarriesEveryField([full, other], none, [stockOnly with { PriceOmitted = false, PriceHeld = false }, other]));
+    }
+
+    // Second review of 7 Dec 2026: a job that succeeded under the values' key stands for them until another job sent the same
+    // offer and code a field the new line carries after it went (any result but a refusal).
+    [Fact]
+    public void SucceededSendStillStands_UntilAnotherSendOfTheOfferAndCodeWentAfterIt()
+    {
+        var went = new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero);
+        var line = Line(quantity: 4);
+        PriceInventoryOutboxPolicy.OtherSendRow Row(string result = PriceStockSendResults.Applied, int minutes = 5, bool quantity = true, bool price = true, string barcode = Barcode, Guid? offer = null) =>
+            new(offer ?? line.OfferId, barcode, went.AddMinutes(minutes), quantity, price, result);
+        bool Stands(PriceInventoryPushLine sent, params PriceInventoryOutboxPolicy.OtherSendRow[] rows) => PriceInventoryOutboxPolicy.SucceededSendStillStands(went, rows, [sent]);
+
+        Assert.True(Stands(line));
+        // The send of 5 after it (a safety stock round trip): no longer stands, whatever came of that send but a refusal.
+        Assert.False(Stands(line, Row()));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Unknown)));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Submitted)));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Superseded)));
+        Assert.False(Stands(line, Row(PriceStockSendResults.Failed)));
+        Assert.True(Stands(line, Row(PriceStockSendResults.Rejected)));
+        // Before it went, to another code (a barcode round trip) or another offer: it still stands.
+        Assert.True(Stands(line, Row(minutes: -5)));
+        Assert.True(Stands(line, Row(barcode: "8680000000009")));
+        Assert.True(Stands(line, Row(offer: Guid.NewGuid())));
+        // Only a field the new line carries counts: a price-only send after it says nothing of a stock-only line.
+        Assert.True(Stands(line with { PriceOmitted = true }, Row(quantity: false)));
+        Assert.False(Stands(line with { PriceOmitted = true }, Row(price: false)));
+        Assert.False(Stands(line with { QuantityOmitted = true }, Row(quantity: false)));
+    }
+
+    // Review of YAZMA-B: a follow-up of the same values carrying every field keeps the price-refused job's key where it is while
+    // it is queued, running or done, or after the marketplace refused those values; any other end, or a follow-up that left a
+    // field out, does not.
+    [Fact]
+    public void FollowUpStandsForTheValues_WhileQueuedRunningDoneOrRefused()
+    {
+        static PriceInventoryOutboxPolicy.FollowUpHolder F(JobStatus status, string? code = null, bool carries = true) => new(status, code, null, null, carries, IsFollowUp: true);
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([]));
+        foreach (var status in new[] { JobStatus.Pending, JobStatus.Leased, JobStatus.RetryScheduled })
+        {
+            Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(status)]));
+            Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(status, carries: false)]));
+        }
+        // Second review: a follow-up that succeeded does not stand (a safety stock round trip needs the values sent again).
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Succeeded)]));
+        Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED")]));
+        Assert.True(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.ManualReview, "PRICE_INVENTORY_PARTIAL_FAILURE")]));
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Blocked, "PRICE_INVENTORY_REJECTED", carries: false)]));
+        Assert.False(PriceInventoryOutboxPolicy.FollowUpStandsForTheValues([F(JobStatus.Dead, "PRICE_INVENTORY_OUTCOME_UNKNOWN"), F(JobStatus.Cancelled), F(JobStatus.Blocked, "EXTERNAL_WRITES_DISABLED")]));
+    }
+
     // Scan of 2 Dec 2026 (unverified item 4): the price mark must not depend on the machine's culture, or a server running
     // tr-TR (decimal comma) would see every Trendyol, Hepsiburada and Shopify mark as changed and send everything again.
     [Fact]

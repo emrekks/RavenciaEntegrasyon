@@ -200,10 +200,12 @@ public static class HepsiburadaReturnHistoryPolicy
         return sinceLast < floor ? sinceLast : floor;
     }
 
-    // The first pass of each clock hour is a full one (every status over the whole history), so a claim the
-    // incremental passes miss reaches the panel within the hour.
-    public static bool FullPassDue(DateTimeOffset? lastSuccessAt, DateTimeOffset now) =>
-        lastSuccessAt is not { } last || Hour(last) != Hour(now);
+    // The first pass that starts in each clock hour is a full one (every status over the whole history), so a claim the
+    // incremental passes miss reaches the panel within the hour. It is decided by when the last complete pass started
+    // (its anchor, kept as the RETURNS watermark), not when its job ended (B14B-A02, 7 Dec 2026): a pass from 10:59:50 to
+    // 11:00:04 made every pass of 11:xx incremental, so a claim the status filter missed waited until 12:0x.
+    public static bool FullPassDue(DateTimeOffset? lastPassStartedAt, DateTimeOffset now) =>
+        lastPassStartedAt is not { } last || Hour(last) != Hour(now);
 
     private static DateTimeOffset Hour(DateTimeOffset value)
     {
@@ -856,6 +858,28 @@ public static class PriceInventoryOutboxPolicy
     public static bool HoldsDedupKey(JobStatus status) =>
         status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled or JobStatus.Succeeded;
 
+    // A send-log row of another job for an offer a new send carries: the code it went to, when it went, which fields it carried
+    // and what came of it.
+    public sealed record OtherSendRow(Guid OfferId, string Barcode, DateTimeOffset At, bool CarriedQuantity, bool CarriedPrice, string Result);
+
+    // Second review of 7 Dec 2026: a job that succeeded under the values' key stands for them only while the marketplace may
+    // still hold them. The key names the values, not what the marketplace was told in between: a safety stock edit and back
+    // (3, 4, 3 at one stock version) or any other round trip builds the first key again, and its old success kept it, so the
+    // marketplace kept the middle value (4 while the panel said 3: overselling). A line is built again only when its mark
+    // says its values are not on the marketplace, so the success no longer stands once another job sent the same offer and
+    // code a field the line carries after it went (any result but a refusal: the marketplace may hold that value). A send
+    // to another code (a barcode changed and back) leaves this code's listing as the success left it: it still stands.
+    // No loop: the new send succeeds under the key, and stands until yet another job sends the offer after it.
+    public static bool SucceededSendStillStands(DateTimeOffset wentAt, IEnumerable<OtherSendRow> otherRows, IReadOnlyList<PriceInventoryPushLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(otherRows);
+        ArgumentNullException.ThrowIfNull(lines);
+        var rows = otherRows.ToList();
+        return !lines.Any(line => rows.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal) && row.At > wentAt
+            && (row.CarriedQuantity && !line.QuantityOmitted || row.CarriedPrice && !line.PriceOmitted)
+            && !string.Equals(row.Result, PriceStockSendResults.Rejected, StringComparison.Ordinal)));
+    }
+
     public const string RetiredMarker = ":retired:";
 
     public static string RetiredDedupKey(string dedup, Guid jobId) => $"{dedup}{RetiredMarker}{jobId:N}";
@@ -870,11 +894,45 @@ public static class PriceInventoryOutboxPolicy
 
     // A job of the follow-up's values. SubmittedAt: when its request went (its first send-log row), null while it has not gone.
     // CarriesEveryField: its lines carry every field the follow-up's lines carry (a price-only job of the same values does not
-    // carry the stock, and its rebuild at SUBMIT would end superseded).
+    // carry the stock, and its rebuild at SUBMIT would end superseded; nor does a line whose price Trendyol refused carry the
+    // stock of a stock-only follow-up: CarriesEveryField).
     // IsFollowUp: the job is another follow-up of the same values (its key carries SupersededMarker).
     public sealed record FollowUpHolder(JobStatus Status, string? LastErrorCode, DateTimeOffset? CompletedAt, DateTimeOffset? SubmittedAt, bool CarriesEveryField, bool IsFollowUp = false);
 
     public enum FollowUpSendDecision { Send, Absorbed, Withheld }
+
+    // Whether a job's lines (held) carry every field the given lines carry, for the same offer and barcode (a price-only job of
+    // the same values does not carry the stock). priceRefusedOffers: the offers of the job's lines Trendyol refused for their
+    // price alone (TrendyolPriceRefusal; it wrote that line's stock neither). Such a line carried no stock the marketplace
+    // judged, so it does not carry the stock of a line that now goes without the price (owner decision of 27 Nov 2026: the
+    // stock still goes; review of 7 Dec 2026, YAZMA-B: the same values' key held the stock-only send back for good). A line
+    // that carries the price again is carried as before: the refused price is not sent again by the automatic send.
+    // Bound (deterministic refusals): such a job gives its key up once, for one request of the same values without the
+    // refused prices. In a batch whose other lines were refused for other reasons those lines go again in that request; if
+    // it is only partly taken, the still-refused lines go once more under a new key of the smaller batch (the batch-key rule
+    // every partly refused batch has), so at most two extra requests carry a refused line, then its own refusal holds it.
+    public static bool CarriesEveryField(IReadOnlyList<PriceInventoryPushLine> held, IReadOnlyCollection<Guid> priceRefusedOffers, IReadOnlyList<PriceInventoryPushLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(held);
+        ArgumentNullException.ThrowIfNull(priceRefusedOffers);
+        ArgumentNullException.ThrowIfNull(lines);
+        return lines.All(line => held.Any(other => other.OfferId == line.OfferId && string.Equals(other.Barcode, line.Barcode, StringComparison.Ordinal)
+            && (line.QuantityOmitted || !other.QuantityOmitted && !(line.PriceOmitted && !other.PriceOmitted && priceRefusedOffers.Contains(other.OfferId)))
+            && (line.PriceOmitted || !other.PriceOmitted)));
+    }
+
+    // Review of YAZMA-B (7 Dec 2026): a failed job whose key the automatic send would take over because it carried no field of
+    // the new send (a price-refused line beside a stock-only send) does not give it up while a follow-up of the same values
+    // ({values}:superseded:{job}) carrying every field stands for them: queued or running (the same request would go twice), or
+    // refused by the marketplace (those very values would go once more). A follow-up that succeeded does not stand: the line is
+    // built again only when its mark says the values are not on the marketplace (a safety stock edit and back, second review
+    // of 7 Dec 2026), and then they must go.
+    public static bool FollowUpStandsForTheValues(IEnumerable<FollowUpHolder> followUps)
+    {
+        ArgumentNullException.ThrowIfNull(followUps);
+        return followUps.Any(followUp => followUp.CarriesEveryField
+            && (followUp.Status is JobStatus.Pending or JobStatus.Leased or JobStatus.RetryScheduled || !HoldsDedupKey(followUp.Status) && RefusedValues(followUp.LastErrorCode)));
+    }
 
     // Absorbed: a job of the same values carrying every field went after the stale answer (its request was submitted at or
     // after it; the completion time is written later and says nothing of when it went), or is queued and has not gone yet.

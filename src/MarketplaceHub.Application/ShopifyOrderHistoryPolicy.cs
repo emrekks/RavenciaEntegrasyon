@@ -35,6 +35,15 @@ public static class ShopifyOrderHistoryPolicy
     // from the latest change it has seen (the overlap is harmless: orders are upserted).
     public const int PagesBeforeRestart = 200;
 
+    // The window after a page that says "more". At PagesBeforeRestart the query starts again from the latest change seen,
+    // but only when that moves its start forward, as the return read does (B14B-A05, 7 Dec 2026): a restart from the same
+    // start read the same 200 pages again and again until the page cap stopped the run, and every later run did the same.
+    // Without progress the read keeps paging with Shopify's cursor.
+    public static ResumableWindow Next(ResumableWindow window, string nextCursor, DateTimeOffset? latestSeen) =>
+        window.Pages + 1 >= PagesBeforeRestart && latestSeen is { } seen && (window.From is not { } from || seen > from)
+            ? window with { From = seen, Pages = 0, Cursor = null }
+            : window with { Pages = window.Pages + 1, Cursor = nextCursor };
+
     public static string Encode(ResumableWindow window) =>
         $"w:{(window.From is { } from ? from.ToUnixTimeMilliseconds() : -1)}:{window.Until.ToUnixTimeMilliseconds()}:{window.Pages}:{window.Cursor}";
 

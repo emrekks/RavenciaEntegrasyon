@@ -38626,7 +38626,8 @@
           "createdAt",
           "rowsPurged",
           "retentionRunsKept",
-          "retentionRowsKept"
+          "retentionRowsKept",
+          "sameRowsDropped"
         ],
         "type": "object",
         "properties": {
@@ -38778,6 +38779,10 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          },
+          "sameRowsDropped": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

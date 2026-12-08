@@ -2373,6 +2373,7 @@ export type MarketplaceComparisonRunView = {
   previous?: null | MarketplaceComparisonPreviousRun
   retentionRunsKept: number
   retentionRowsKept: number
+  sameRowsDropped: boolean
 }
 
 export type MarketplaceComparisonStarted = {
