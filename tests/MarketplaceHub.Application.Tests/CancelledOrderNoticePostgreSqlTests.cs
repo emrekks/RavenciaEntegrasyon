@@ -325,6 +325,101 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Single(await CancelNoticesAsync(tenant.Id));
     }
 
+    // Owner, 8 Dec 2026 ("Hangileri geri eklendiyse yazsaydı"): the card names the cancelled products and what each gave
+    // back to stock, from the ledger rows the run stored, and its "Sonuç" is the cancellation's own outcome.
+    [PostgreSqlFact]
+    public async Task TheCardListsTheProductThatWentBackToStockAndTheCancellationsOutcome()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        await AddStockedVariantAsync(tenant.Id, "SKU-CANCEL", 10m, "Kadın Penye Bluz", "MZ030", "Renk: Hardal | Beden: XL");
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-L-0001", now.AddHours(-3)));
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-L-0001", now.AddHours(-3), now.AddMinutes(-5), "Cancelled"));
+        var card = Card(Assert.Single(await CancelNoticesAsync(tenant.Id)));
+        Assert.Equal(("İptal işlendi · 1 adet stoğa eklendi", "success"), (card.GetProperty("outcome").GetProperty("value").GetString(), card.GetProperty("outcome").GetProperty("tone").GetString()));
+        var order = Assert.Single(card.GetProperty("stockReturns").EnumerateArray());
+        Assert.Equal("CNC-L-0001", order.GetProperty("orderNumber").GetString());
+        var line = Assert.Single(order.GetProperty("lines").EnumerateArray());
+        Assert.Equal((1m, 1m, "MZ030", "Kadın Penye Bluz", "Hardal / XL", "SKU-CANCEL"),
+            (line.GetProperty("quantity").GetDecimal(), line.GetProperty("returned").GetDecimal(), line.GetProperty("modelCode").GetString(), line.GetProperty("name").GetString(), line.GetProperty("variant").GetString(), line.GetProperty("barcode").GetString()));
+        Assert.False(line.TryGetProperty("note", out _));
+    }
+
+    [PostgreSqlFact]
+    public async Task ALineThatGaveNothingBackSaysSoAndWhy()
+    {
+        // The matched line came cancelled on the first read (stock never gave its unit); the unmatched one has no panel
+        // product. Both are listed with nothing returned and the reason the stored rows tell.
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        await AddStockedVariantAsync(tenant.Id, "SKU-CANCEL-2", 5m, "Viskon Bluz", "MZ018", "Renk: Yeşil | Beden: XL");
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-LN-0001", now.AddHours(-5), now.AddHours(-5), "Created", cancelSecond: true));
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-LN-0001", now.AddHours(-5), now.AddMinutes(-10), "Cancelled", cancelSecond: true, cancelFirst: true));
+        var card = Card(Assert.Single(await CancelNoticesAsync(tenant.Id)));
+        Assert.Equal("İptal işlendi · Stok değişmedi", card.GetProperty("outcome").GetProperty("value").GetString());
+        Assert.False(card.GetProperty("outcome").TryGetProperty("tone", out _));
+        var lines = Assert.Single(card.GetProperty("stockReturns").EnumerateArray()).GetProperty("lines").EnumerateArray().ToList();
+        Assert.Equal(2, lines.Count);
+        Assert.Equal(("Deneme Ürünü 1", 1m, 0m, "Ürün eşleşmemiş"), (lines[0].GetProperty("name").GetString(), lines[0].GetProperty("quantity").GetDecimal(), lines[0].GetProperty("returned").GetDecimal(), lines[0].GetProperty("note").GetString()));
+        Assert.False(lines[0].TryGetProperty("modelCode", out _));
+        Assert.Equal(("Viskon Bluz", 0m, "Stoktan düşülmemişti"), (lines[1].GetProperty("name").GetString(), lines[1].GetProperty("returned").GetDecimal(), lines[1].GetProperty("note").GetString()));
+    }
+
+    [PostgreSqlFact]
+    public async Task APartialCancellationListsOnlyTheCancelledLine()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        await AddStockedVariantAsync(tenant.Id, "SKU-CANCEL-2", 5m, "Viskon Bluz", "MZ018", "Renk: Yeşil | Beden: XL");
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-LP-0001", now.AddHours(-5), now.AddHours(-5), "Created", cancelSecond: false));
+        await RunAsync(tenant.Id, connection.Id, TwoLines("CNC-LP-0001", now.AddHours(-5), now.AddMinutes(-20), "Created", cancelSecond: true));
+        var card = Card(Assert.Single(await CancelNoticesAsync(tenant.Id)));
+        var line = Assert.Single(Assert.Single(card.GetProperty("stockReturns").EnumerateArray()).GetProperty("lines").EnumerateArray());
+        Assert.Equal(("MZ018", 1m, 1m), (line.GetProperty("modelCode").GetString(), line.GetProperty("quantity").GetDecimal(), line.GetProperty("returned").GetDecimal()));
+    }
+
+    [PostgreSqlFact]
+    public async Task SeveralOrdersInOneNoticeAreGroupedByOrder()
+    {
+        var (tenant, connection) = await SeedAsync();
+        await SetHotCursorAsync(tenant.Id, connection.Id, completed: true);
+        await AddStockedVariantAsync(tenant.Id, "SKU-CANCEL", 10m, "Kadın Penye Bluz", "MZ030", "Renk: Hardal | Beden: XL");
+        var now = DateTimeOffset.UtcNow;
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-G-0001", now.AddHours(-4)), Remote("CNC-G-0002", now.AddHours(-3)));
+        await RunAsync(tenant.Id, connection.Id, Remote("CNC-G-0001", now.AddHours(-4), now.AddMinutes(-3), "Cancelled"), Remote("CNC-G-0002", now.AddHours(-3), now.AddMinutes(-3), "Cancelled"));
+        var row = Assert.Single(await CancelNoticesAsync(tenant.Id));
+        Assert.Equal("2 Pazarama siparişi iptal edildi, 2 adet ürün stoğa geri eklendi.", row.Message);
+        var groups = Card(row).GetProperty("stockReturns").EnumerateArray().ToList();
+        Assert.Equal(["CNC-G-0002", "CNC-G-0001"], groups.Select(x => x.GetProperty("orderNumber").GetString()));
+        Assert.All(groups, group => Assert.Equal(1m, Assert.Single(group.GetProperty("lines").EnumerateArray()).GetProperty("returned").GetDecimal()));
+    }
+
+    [Fact]
+    public void TheOutcomeIsTheCancellationsOwn()
+    {
+        Assert.Equal(("İptal işlendi · 2 adet stoğa eklendi", "success"), CancelledOrderNoticePolicy.Outcome(2m, 0));
+        Assert.Equal(("İptal işlendi · Stok değişmedi", (string?)null), CancelledOrderNoticePolicy.Outcome(0m, 0));
+        Assert.Equal(("İptal işlendi", (string?)null), CancelledOrderNoticePolicy.Outcome(null, 0));
+        Assert.Equal(("İptal işlendi · 1 adet stoğa eklendi · Fatura için işlem gerekiyor", (string?)null), CancelledOrderNoticePolicy.Outcome(1m, 1));
+    }
+
+    [Fact]
+    public void TheShortNoteNamesTheFirstReasonThatHolds()
+    {
+        Assert.Equal("Ürün eşleşmemiş", CancelledOrderNoticePolicy.StockReturnShortNote(false, false, true, 1m, true, false));
+        Assert.Equal("Stok kaydı yok", CancelledOrderNoticePolicy.StockReturnShortNote(true, false, true, 1m, true, false));
+        Assert.Equal("Daha önce eklenmişti", CancelledOrderNoticePolicy.StockReturnShortNote(true, true, true, 1m, true, false));
+        Assert.Equal("Kargoya verilmişti", CancelledOrderNoticePolicy.StockReturnShortNote(true, true, false, 1m, true, false));
+        Assert.Equal("Stok yetmemişti", CancelledOrderNoticePolicy.StockReturnShortNote(true, true, false, 0m, true, false));
+        Assert.Equal("Stoktan düşülmemişti", CancelledOrderNoticePolicy.StockReturnShortNote(true, true, false, 0m, false, false));
+        Assert.Null(CancelledOrderNoticePolicy.StockReturnShortNote(true, true, false, 0m, false, true));
+    }
+
+    private static System.Text.Json.JsonElement Card(PanelNotification row) => System.Text.Json.JsonDocument.Parse(row.Payload!).RootElement;
+
     // Holds every context's first SaveChanges until `parties` of them have arrived.
     private sealed class SaveGate(int parties) : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
     {
@@ -395,12 +490,12 @@ public sealed class CancelledOrderNoticePostgreSqlTests(PostgreSqlTenantIsolatio
     }
 
     // A panel variant with stock in MAIN that an order line of this SKU matches.
-    private async Task<Guid> AddStockedVariantAsync(Guid tenantId, string sku, decimal onHand)
+    private async Task<Guid> AddStockedVariantAsync(Guid tenantId, string sku, decimal onHand, string? title = null, string? modelCode = null, string? options = null)
     {
         var now = fixture.Now;
         await using var db = fixture.CreateContext();
-        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = sku, Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
-        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, Sku = sku, SkuNormalized = CatalogKeyNormalizer.Key(sku), OptionSignature = sku, CreatedAt = now, UpdatedAt = now };
+        var product = new Product { Id = Guid.CreateVersion7(), TenantId = tenantId, Title = title ?? sku, Description = "", Status = ProductStatus.Active, CreatedAt = now, UpdatedAt = now };
+        var variant = new ProductVariant { Id = Guid.CreateVersion7(), TenantId = tenantId, ProductId = product.Id, Sku = sku, SkuNormalized = CatalogKeyNormalizer.Key(sku), Barcode = sku, ModelCode = modelCode, OptionSignature = options ?? sku, CreatedAt = now, UpdatedAt = now };
         var item = new InventoryItem { Id = Guid.CreateVersion7(), TenantId = tenantId, VariantId = variant.Id, LocationCode = "MAIN", OnHand = onHand, Available = onHand };
         db.Products.Add(product);
         db.ProductVariants.Add(variant);

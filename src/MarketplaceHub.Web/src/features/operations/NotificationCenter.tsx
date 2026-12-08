@@ -10,6 +10,7 @@ import { Busy } from '../../shared/components/AsyncState'
 import { formatDateTime, formatIstanbul } from '../../shared/format-date'
 import { describeNotification, notificationItemList } from '../../shared/notification-describe'
 import { composeNotice } from '../../shared/notice-copy'
+import { NotificationStockReturns } from '../../shared/notification-stock-returns'
 import { markAllNotificationsRead, markNotificationRead } from '../../shared/notifications'
 import {
   centerFilterCount, centerNotificationCard, centerQueryString, emptyCenterFilters, internalNotificationHref, markCenterNotificationsRead, notificationCategoryLabels, notificationSeverityLabels,
@@ -61,7 +62,7 @@ function CenterRow({ row, expanded, onToggle, onOpen, onRead }: { row: CenterNot
       </div>
       {expanded && <div className="ncl-detail">
         <dl>
-          {facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.href ? <button type="button" className="ncl-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}</dd></div>)}
+          {facts.map(fact => <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.stockReturns ? <NotificationStockReturns orders={fact.stockReturns} /> : fact.href ?<button type="button" className="ncl-link" onClick={() => onOpen(fact.href!)}>{fact.value}</button> : fact.value}</dd></div>)}
           {card?.details?.map((detail, index) => <div key={`${detail.label}:${index}`}><dt>{detail.label}</dt><dd>{detail.value}</dd></div>)}
           <div><dt>İlk Görülme</dt><dd>{formatDateTime(row.createdAt)}</dd></div>
           {row.updatedAt !== row.createdAt && <div><dt>Son Güncelleme</dt><dd>{formatDateTime(row.updatedAt)}</dd></div>}

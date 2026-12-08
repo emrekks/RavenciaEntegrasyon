@@ -2,7 +2,7 @@ import type { ApiAnswer } from './api/api-answer'
 import { backgroundPollInit, hubApi, isPermanentRequestError } from './api'
 import { istanbulDayBoundary } from './format-date'
 import { readStoredItem, writeStoredItem } from './local-storage'
-import { isServerNoticeKey, readNotificationHistory, registerNotificationSink, type AppNotification, type NotificationSink, type NotificationSubjectKind } from './notifications'
+import { isServerNoticeKey, readNotificationHistory, readNotificationOutcome, readStockReturns, registerNotificationSink, type AppNotification, type NotificationSink, type NotificationSubjectKind } from './notifications'
 import { presentNotification } from './notification-describe'
 import { scopedStorageKey } from './storage-scope'
 
@@ -75,7 +75,9 @@ export function centerNotificationCard(row: CenterNotification): AppNotification
   if (!row.payload) return null
   try {
     const value = JSON.parse(row.payload) as AppNotification
-    return value && typeof value === 'object' && typeof value.message === 'string' ? value : null
+    if (!value || typeof value !== 'object' || typeof value.message !== 'string') return null
+    // The fields drawn as lists or outcomes are read as the bell reads them (a malformed one is left out).
+    return { ...value, outcome: readNotificationOutcome(value.outcome), stockReturns: readStockReturns(value.stockReturns) }
   } catch {
     return null
   }

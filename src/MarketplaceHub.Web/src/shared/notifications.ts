@@ -12,6 +12,14 @@ export type NotificationSubjectKind = 'product' | 'order' | 'package' | 'invoice
 export type NotificationItemResult = 'success' | 'skipped' | 'error'
 export type NotificationSubject = { kind: NotificationSubjectKind; id?: string; label: string; href?: string; result?: NotificationItemResult; reason?: string }
 export type NotificationStatusChange = { from?: string; to: string }
+/** The outcome a producer states itself (the Ayrıntı's "Sonuç"), instead of the one read from the notification's tone. */
+export type NotificationOutcome = { value: string; tone?: 'success' | 'error' }
+/**
+ * One cancelled line of a "Sipariş İptal Edildi" notice (server CancelledOrderNotice.StockReturnsAsync): the units it is
+ * about, the units that went back to panel stock, the product and, when fewer came back, why (no note: not known).
+ */
+export type StockReturnLine = { quantity: number; returned: number; modelCode?: string; name: string; variant?: string; barcode?: string; note?: string }
+export type StockReturnOrder = { orderNumber: string; lines: StockReturnLine[] }
 
 export type AppNotification = {
   id: string
@@ -52,6 +60,9 @@ export type AppNotification = {
   // How long the operation took, and the status it moved a record from and to.
   durationMs?: number
   statusChange?: NotificationStatusChange
+  outcome?: NotificationOutcome
+  // A cancellation's products and what each gave back to stock, by order (only the server's cancellation notices).
+  stockReturns?: StockReturnOrder[]
 }
 
 // Context a producer knows about its notification. Everything is optional: a bare sentence still makes a notification.
@@ -261,6 +272,39 @@ function readStatusChange(value: unknown): NotificationStatusChange | undefined 
 
 const text = (value: unknown, max: number) => typeof value === 'string' && value.trim() ? value.trim().slice(0, max) : undefined
 
+export function readNotificationOutcome(value: unknown): NotificationOutcome | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const entry = value as Record<string, unknown>
+  const outcome = text(entry.value, 160)
+  return outcome ? { value: outcome, tone: entry.tone === 'success' || entry.tone === 'error' ? entry.tone : undefined } : undefined
+}
+
+const units = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined
+
+/** The stored list as far as it is well formed: at most 40 lines in all, a line without a name or quantity left out. */
+export function readStockReturns(value: unknown): StockReturnOrder[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  let budget = 40
+  const orders = value.flatMap(item => {
+    if (!item || typeof item !== 'object' || budget <= 0) return []
+    const entry = item as Record<string, unknown>
+    const orderNumber = text(entry.orderNumber, 80)
+    if (!orderNumber || !Array.isArray(entry.lines)) return []
+    const lines = entry.lines.flatMap(raw => {
+      if (!raw || typeof raw !== 'object' || budget <= 0) return []
+      const line = raw as Record<string, unknown>
+      const name = text(line.name, 160)
+      const quantity = units(line.quantity)
+      const returned = units(line.returned)
+      if (!name || quantity === undefined || returned === undefined) return []
+      budget--
+      return [{ quantity, returned, name, modelCode: text(line.modelCode, 60), variant: text(line.variant, 80), barcode: text(line.barcode, 60), note: text(line.note, 80) } satisfies StockReturnLine]
+    })
+    return lines.length > 0 ? [{ orderNumber, lines }] : []
+  })
+  return orders.length > 0 ? orders : undefined
+}
+
 // What deserves a place in the history, decided once for every producer.
 //   Recorded:  failures of real operations, and successes that change something outside the screen
 //              (decisions sent to a marketplace, invoices, labels, stock, publishing, destructive cleanups,
@@ -459,7 +503,9 @@ export function readNotificationHistory(): AppNotification[] {
         actor: text(value.actor, 120),
         source: text(value.source, 80),
         durationMs: typeof value.durationMs === 'number' && value.durationMs >= 0 ? Math.round(value.durationMs) : undefined,
-        statusChange: readStatusChange(value.statusChange)
+        statusChange: readStatusChange(value.statusChange),
+        outcome: readNotificationOutcome(value.outcome),
+        stockReturns: readStockReturns(value.stockReturns)
       } satisfies AppNotification]
     })
     return capNotificationHistory(collapseBursts(entries))
@@ -761,7 +807,9 @@ function newOrderNotification(row: NewOrderNoticeRow, previous?: AppNotification
     items: readSubjects(card.items),
     groupKey: row.clientKey.slice(0, 200),
     recorded: true,
-    source: 'Otomatik'
+    source: 'Otomatik',
+    outcome: cancelled ? readNotificationOutcome(card.outcome) : undefined,
+    stockReturns: cancelled ? readStockReturns(card.stockReturns) : undefined
   }
 }
 
