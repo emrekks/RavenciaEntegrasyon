@@ -127,18 +127,21 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         var shared = await (dismiss ? selected.Where(x => x.Row.UserId == null && x.DismissedAt == null) : selected.Where(x => x.Row.UserId == null && x.ReadAt == null))
             .Select(x => x.Row.Id).ToListAsync(cancellationToken);
         if (shared.Count == 0) return updated;
-        // One upsert for the person's marks on these notices; a mark already there keeps its first moment.
-        var ids = shared.ToArray();
-        DateTimeOffset? readAt = dismiss ? null : now;
-        DateTimeOffset? dismissedAt = dismiss ? now : null;
-        await db.Database.ExecuteSqlInterpolatedAsync($"""
+        // One upsert for the person's marks on these notices; a mark already there keeps its first moment. The rows come from
+        // the notices themselves (this tenant's shared ones): a notice the retention or a reset removed since it was read is
+        // left out instead of failing the mark on its foreign key.
+        return updated + await MarkSharedAsync(db, tenantId, userId, [.. shared], dismiss ? null : now, dismiss ? now : null, cancellationToken);
+    }
+
+    // The person's marks on the given notices; only this tenant's shared notices that still exist get one. Answers how many.
+    internal static Task<int> MarkSharedAsync(AppDbContext db, Guid tenantId, Guid userId, Guid[] ids, DateTimeOffset? readAt, DateTimeOffset? dismissedAt, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO ops.panel_notification_user_states AS mark ("TenantId", "NotificationId", "UserId", "ReadAt", "DismissedAt")
-            SELECT {tenantId}, id, {userId}, {readAt}, {dismissedAt} FROM unnest({ids}) AS id
+            SELECT {tenantId}, notice."Id", {userId}, {readAt}, {dismissedAt}
+            FROM unnest({ids}) AS id JOIN ops.panel_notifications notice ON notice."Id" = id AND notice."TenantId" = {tenantId} AND notice."UserId" IS NULL
             ON CONFLICT ("NotificationId", "UserId") DO UPDATE SET
                 "ReadAt" = coalesce(mark."ReadAt", EXCLUDED."ReadAt"), "DismissedAt" = coalesce(mark."DismissedAt", EXCLUDED."DismissedAt")
             """, cancellationToken);
-        return updated + shared.Count;
-    }
 
     // A shared notice whose content is new again (a grown burst, a new re-activation, a new summary): every person's read
     // mark (and, with dismissed, the bell's removal) goes, as the notice's own does. Called by its writers.

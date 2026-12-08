@@ -92,7 +92,9 @@ public static class CostProfitVisibility
             Profit = null,
             Margin = null,
             ProfitAmount = 0m,
-            ProfitOrders = 0
+            ProfitOrders = 0,
+            // How many orders lack a product cost says where the costs are entered: not READONLY's either.
+            MissingCost = 0
         };
 
     // Orders sorted by what reads cost or profit are sorted by date instead.
@@ -124,7 +126,8 @@ public static class CostProfitVisibility
             Sizes = WithoutCapital(view.Sizes),
             PriceBands = WithoutCapital(view.PriceBands),
             Cover = WithoutCapital(view.Cover),
-            // En Çok Sermaye is chosen and ordered by capital: none. Ölü Stok keeps its items, ordered by units, not capital.
+            // En Çok Sermaye is chosen and ordered by capital: none. Ölü Stok's items are chosen by units for READONLY
+            // (ReportStockQuery.DeadByUnits, set by the endpoint) and listed by units.
             TopCapital = [],
             Dead = [.. WithoutCapital(view.Dead).OrderByDescending(item => item.Units).ThenBy(item => item.Title, StringComparer.Ordinal).ThenBy(item => item.Key, StringComparer.Ordinal)]
         };

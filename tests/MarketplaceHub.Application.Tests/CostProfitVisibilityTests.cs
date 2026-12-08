@@ -119,7 +119,7 @@ public sealed class CostProfitVisibilityTests
         [new ReportOrderProfitView(Guid.NewGuid(), "1001", "TRENDYOL", "Mağaza", null, false, DateTimeOffset.UtcNow, "SOLD", 300m, 80m, 120m, 150m, 40m,
             [new ReportOrderProfitCostView("commission", "Gerçek Komisyon", 45m, false, null), new ReportOrderProfitCostView("netVat", "Net KDV", 12m, false, null)],
             [new ReportOrderProfitLineView(Guid.NewGuid(), Guid.NewGuid(), "Elbise", "868", "SKU-1", 1m, 0m, 300m, 15m, 45m, 80m, 10m)])],
-        1, 0, 50, 300m, 120m, 0, 300m, 1, 40m, 0);
+        1, 0, 50, 300m, 120m, 1, 300m, 1, 40m, 0);
 
     [Fact]
     public void Readonly_gets_order_profitability_with_its_amounts_and_charges_but_no_cost_profit_or_net_vat()
@@ -132,7 +132,7 @@ public sealed class CostProfitVisibilityTests
         Assert.Null(order.Costs.Single(cost => cost.Key == "netVat").Amount);
         Assert.Null(Assert.Single(order.Lines).CostPrice);
         Assert.Equal((300m, 15m, 45m), (order.Lines[0].Amount, order.Lines[0].CommissionRate!.Value, order.Lines[0].Commission!.Value));
-        Assert.Equal((null, null, 0m, 0), (masked.Profit, masked.Margin, masked.ProfitAmount, masked.ProfitOrders));
+        Assert.Equal((null, null, 0m, 0, 0), (masked.Profit, masked.Margin, masked.ProfitAmount, masked.ProfitOrders, masked.MissingCost));
         Assert.Equal((300m, 1, "n", true), (masked.Amount, masked.TotalCount, masked.NextCursor, masked.HasMore));
         // Sorting by what cost or profit makes falls back to the default (date) for READONLY only.
         foreach (var sort in new[] { "profit", "profitOnCost", "margin" })

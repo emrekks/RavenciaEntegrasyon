@@ -62,6 +62,11 @@ import { groupByFamily } from './product-family-key'
 import { LowStockDetailsModal } from './LowStockDetailsModal'
 
 const productSortValues = productCatalogSortOptions.map(option => option[0])
+// B14B review: a role below the owner and administrators may delete a plain draft only (no marketplace link, offer, stock
+// movement or order). The list tells what it can (a draft on no platform, without stock); the server decides the rest and
+// says why it refuses.
+const looksPlainDraft = (product: Product | undefined) =>
+  product?.status === 'DRAFT' && !product.activePlatforms?.length && (product.platformStatuses ?? []).every(state => !state.matchedVariantCount) && !product.totalStock
 type ProductListFilters = { search: string; status: string; platform: string; stock: string; sort: string }
 type ProductSyncJob = ApiAnswer<'getJobs'>[number]
 const isProductImportConnection = productImportConnection
@@ -231,9 +236,11 @@ const ProductColorRows = memo(function ProductColorRows({ group, priority, selec
   // A draft is completed in its editor (its Kaydet puts it on sale) and is never published as it is: no Platformlarda
   // Yayınla or Satışa Aç here.
   const draft = status === 'DRAFT'
+  // Deleting for good: the owner and administrators any card, other roles a plain draft only (B14B review).
+  const deleteDenied = elevatedDenied && !group.products.every(looksPlainDraft)
   const menuItems: Array<['edit' | 'export' | 'price' | 'dup' | 'on' | 'off' | 'trash' | 'stock', string, () => void, string?, boolean?] | 'hr'> = draft
-    ? [['edit', 'Taslağı Tamamla', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger']]
-    : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', elevatedDenied]]
+    ? [['edit', 'Taslağı Tamamla', () => navigate(`/products/${product.id}`)], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
+    : [['edit', 'Ürünü Düzenle', () => navigate(`/products/${product.id}`)], ['export', 'Platformlarda Yayınla', () => onPublish(product.id)], ['stock', stockResendMenuLabel, onResendStock, undefined, elevatedDenied], ['dup', 'Yeni Ürün Olarak Düzenle', onDuplicate], 'hr', status === 'ACTIVE' ? ['off', 'Satışa Kapat', () => onSetStatus('ARCHIVED')] : ['on', 'Satışa Aç', () => onSetStatus('ACTIVE')], ['trash', group.products.length > 1 ? 'Ürün Grubunu Sil' : 'Ürünü Sil', onDelete, 'rr-danger', deleteDenied]]
   // Phones select a card only through its round checkbox; a hold or a tap elsewhere on the card no longer selects it.
   return <tr className={selected ? 'rr-sel' : undefined}>
     <td className="rr-wide"><div className="rr-prodcell"><input type="checkbox" className="rr-cb" aria-label={`${product.title} ürün grubunu seç`} checked={selected} onChange={onSelect} /><RrThumb src={modelImage} alt={product.title} priority={priority} onOpen={modelImage ? () => onImageClick(modelImage, product.title, modelCode === '—' ? undefined : modelCode) : undefined} /><div><b title={product.title}>{product.title}</b><small><span>Model Kodu:</span> <b className="rr-num">{modelCode}</b>{modelCode !== '—' && <ModelCodeCopy value={modelCode} />}</small></div></div></td>
@@ -634,7 +641,7 @@ export function ProductsPage() {
   const bulkActivatePlan = bulkStatusPlan(selectedProductIds, productStatusOf, 'ACTIVE')
   const bulkArchivePlan = bulkStatusPlan(selectedProductIds, productStatusOf, 'ARCHIVED')
   // Deleting for good: the owner and administrators any card, every other catalogue role draft cards only (B14B review).
-  const bulkDeleteDenied = lacksElevatedRole && selectedProductIds.some(id => productStatusOf(id) !== 'DRAFT')
+  const bulkDeleteDenied = lacksElevatedRole && selectedProductIds.some(id => !looksPlainDraft(selectedProductCache[id] ?? loadedProductById.get(id)))
   function requestBulkStatus(newStatus: 'ACTIVE' | 'ARCHIVED') {
     const plan = newStatus === 'ACTIVE' ? bulkActivatePlan : bulkArchivePlan
     if (!statusRunning.current && plan.targetIds.length) setStatusRequest({ productIds: plan.targetIds, status: newStatus, skippedCount: plan.alreadyIds.length, draftCount: plan.draftIds.length })

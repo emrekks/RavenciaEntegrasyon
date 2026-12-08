@@ -60,7 +60,7 @@ public static class ReportsEndpoints
             if (Tenant(http) is not { } tenant) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
             if (!MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateFrom, from), out var start) || !MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateTo, to), out var end))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "REPORT_RANGE_INVALID", "Tarihler yyyy-AA-gg biçiminde olmalıdır.", 400);
-            var result = await service.StockAsync(tenant.TenantId, new ReportStockQuery(start, end, Split(Unified(platforms, platformCodes)), includeTest ?? false), http.RequestAborted);
+            var result = await service.StockAsync(tenant.TenantId, new ReportStockQuery(start, end, Split(Unified(platforms, platformCodes)), includeTest ?? false, DeadByUnits: !MarketplaceHub.Api.Security.CostProfitVisibility.CanSee(tenant.Role)), http.RequestAborted);
             return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostProfitVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<ReportInventoryView>();
         // Stok's Tahmini Kâr: the real profit on cost of each of the last whole months (the platforms as the tab's filter).

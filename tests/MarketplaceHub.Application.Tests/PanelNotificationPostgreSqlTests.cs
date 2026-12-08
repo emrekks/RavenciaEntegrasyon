@@ -171,6 +171,28 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
     }
 
 
+    // Migration review: a notice removed (retention, a reset) between reading the ids and writing the marks, another tenant's
+    // notice and a person's own notification get no mark, and the mark does not fail on its foreign key.
+    [PostgreSqlFact]
+    public async Task A_mark_on_a_removed_foreign_or_personal_notice_writes_nothing_and_does_not_fail()
+    {
+        var tenant = await SeedTenant();
+        var other = await SeedTenant();
+        var user = Guid.NewGuid();
+        await Save(tenant, user, Input("shared-1", "Ortak.") with { Shared = true }, Input("own-1", "Kendi."));
+        await Save(other, user, Input("shared-x", "Başka kiracı.") with { Shared = true });
+        await using var db = fixture.CreateContext();
+        var shared = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant && x.ClientKey == "shared-1");
+        var own = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == tenant && x.ClientKey == "own-1");
+        var foreign = await db.PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == other && x.ClientKey == "shared-x");
+        await db.PanelNotifications.Where(x => x.Id == shared.Id).ExecuteDeleteAsync();
+
+        var marked = await PanelNotificationService.MarkSharedAsync(db, tenant, user, [shared.Id, own.Id, foreign.Id, Guid.NewGuid()], DateTimeOffset.UtcNow, null, CancellationToken.None);
+
+        Assert.Equal(0, marked);
+        Assert.False(await db.PanelNotificationUserStates.AnyAsync(x => x.UserId == user));
+    }
+
     private static PanelNotificationInput Input(string key, string message) => new(key, "SUCCESS", "ORDER", null, message);
 
     private static PanelNotification Row(Guid tenant, Guid user, string key, DateTimeOffset createdAt) => new()

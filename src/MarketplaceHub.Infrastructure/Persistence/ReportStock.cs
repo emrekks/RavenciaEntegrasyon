@@ -38,7 +38,7 @@ internal static class ReportStock
 
     public static ReportInventoryView Build(IReadOnlyList<ReportStockVariantRow> variants, IReadOnlyList<ReportStockOfferRow> offers,
         IReadOnlyDictionary<Guid, ReportChannelView> stores, bool filtered, IReadOnlyDictionary<Guid, decimal> periodSold, IReadOnlyDictionary<Guid, decimal> recentSold,
-        DateOnly from, DateOnly to, DateOnly today)
+        DateOnly from, DateOnly to, DateOnly today, bool deadByUnits = false)
     {
         var storeOffers = offers.Where(x => stores.ContainsKey(x.ConnectionId)).ToList();
         // With platforms picked, the variants on sale there: those with an active offer on one of their stores.
@@ -69,7 +69,7 @@ internal static class ReportStock
             Bands(inStock, Cover),
             CoverBands(inStock),
             TopProducts(inStock, Cover),
-            inStock.Where(x => x.Dead).OrderByDescending(x => x.Capital ?? -1m).ThenByDescending(x => x.Units).ThenBy(x => x.Row.Title, StringComparer.Ordinal)
+            (deadByUnits ? inStock.Where(x => x.Dead).OrderByDescending(x => x.Units) : inStock.Where(x => x.Dead).OrderByDescending(x => x.Capital ?? -1m).ThenByDescending(x => x.Units)).ThenBy(x => x.Row.Title, StringComparer.Ordinal)
                 .Take(DeadCount).Select(VariantItem).ToList(),
             []);
     }
