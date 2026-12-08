@@ -15,6 +15,10 @@ internal static class TrendyolEFaturamProblemDetails
     internal const string EArchiveNotFoundReference = "problem:/etransformation/gateway/earchive-not-found";
     internal const string OutgoingEInvoiceNotFoundReference = "problem:/etransformation/gateway/outgoing-einvoice-not-found";
     private static readonly string[] InvoiceNotFoundPaths = ["/etransformation/gateway/earchive-not-found", "/etransformation/gateway/outgoing-einvoice-not-found"];
+    // The creation request's documented 409 InsufficientCreditProblem (InvoiceSubmissionOutcomePolicy.InsufficientCreditCode).
+    // Like an invoice "not found" it decides an outcome, so it is taken only from the provider's host or a bare path.
+    internal const string InsufficientCreditReference = "problem:/etransformation/gateway/insufficient-credit";
+    private const string InsufficientCreditPath = "/etransformation/gateway/insufficient-credit";
 
     public static async Task<string?> TryReadReferenceAsync(HttpContent content, CancellationToken cancellationToken)
     {
@@ -118,6 +122,9 @@ internal static class TrendyolEFaturamProblemDetails
             if (string.Equals(absolute.Host, "api.trendyol.com", StringComparison.OrdinalIgnoreCase)
                 && InvoiceNotFoundReference(absolute.AbsolutePath) is { } invoiceNotFound)
                 return invoiceNotFound;
+            if (string.Equals(absolute.Host, "api.trendyol.com", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(absolute.AbsolutePath, InsufficientCreditPath, StringComparison.OrdinalIgnoreCase))
+                return InsufficientCreditReference;
             path = absolute.AbsolutePath + (string.IsNullOrEmpty(absolute.Query) ? absolute.Fragment : string.Empty);
         }
         var queryIndex = path.IndexOf('?');
@@ -129,6 +136,7 @@ internal static class TrendyolEFaturamProblemDetails
         if (string.Equals(path, TaxPayerNotFoundPath, StringComparison.OrdinalIgnoreCase))
             return TaxPayerNotFoundReference;
         if (!foreignHost && InvoiceNotFoundReference(path) is { } notFound) return notFound;
+        if (!foreignHost && string.Equals(path, InsufficientCreditPath, StringComparison.OrdinalIgnoreCase)) return InsufficientCreditReference;
         return path.StartsWith("/problem/", StringComparison.OrdinalIgnoreCase) ? $"problem:{path}" : null;
     }
 
