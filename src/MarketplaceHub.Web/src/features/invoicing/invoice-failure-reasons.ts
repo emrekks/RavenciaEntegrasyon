@@ -14,6 +14,7 @@ export function invoiceFailureReason(code: string | null) {
     INVOICE_DELIVERY_RECOVERY_EXHAUSTED: 'Fatura kesildi; pazaryerine iletimi otomatik denemelerle doğrulanamadı ve denemeler durdu.',
     INVOICE_DELIVERY_ENVIRONMENT_MISMATCH: 'Fatura sağlayıcısı ve pazaryeri farklı ortamlarda. Platform iletimi engellendi.',
     REMOTE_INVOICE_REJECTED: 'Pazaryeri faturayı reddetti.',
+    REMOTE_STATUS_105: 'E-Faturam durumu 105 (Reddedildi): alıcı ticari faturaya ret yanıtı verdi; fatura geçerli sayılmaz.',
     INVOICE_PROVIDER_IDENTITY_TAKEN: 'E-Faturam bu faturaya panelde başka bir faturada kayıtlı olan bir fatura numarası veya ETTN verdi; fatura yeniden gönderilmedi. İki faturayı E-Faturam portalında karşılaştırın.',
     INVOICE_SUBMISSION_OUTCOME_UNKNOWN:'Sağlayıcıya gönderim sonucu alınamadı. Faturanın kimliği bilinmiyor: E-Faturam portalından kontrol edin; oluşmadıysa yeniden gönderebilirsiniz.',
     EFATURAM_UUID_NOT_HONOURED: 'E-Faturam bu bağlantıda faturaları kendi kimliğiyle kaydediyor; panelin kimliğiyle bulunamaması faturanın kesilmediğini göstermez. Yeniden göndermeden önce E-Faturam portalında sipariş numarasıyla arayın; aksi halde müşteriye ikinci fatura gider.',
@@ -99,6 +100,8 @@ export function invoiceFailureGuidance(code: string | null) {
     DOCUMENT_PDF_SIGNATURE_INVALID: 'Fatura E-Faturam’da kesildi; yeni fatura kesilmez. Belge otomatik olarak yeniden alınır; denemeler biterse Tekrar Gönder ile elle gönderin.',
     INVOICE_DELIVERY_ENVIRONMENT_MISMATCH: 'İletim önizlemesindeki ortam bilgisini kontrol edin. Canlı sipariş için canlı ortamda düzenlenmiş belge gereklidir.',
     REMOTE_INVOICE_REJECTED: 'Fatura sağlayıcısının veya pazaryerinin ret nedenini kontrol edip gerekli bilgileri düzelttikten sonra tekrar deneyin.',
+    // Status 105: the buyer rejected the commercial invoice (InvoiceProblemNoticePolicy.BuyerRejectedNext says the same).
+    REMOTE_STATUS_105: 'Alıcıyla görüşün; yeni bir fatura gerekiyorsa E-Faturam portalında düzenleyip İşlemler menüsündeki Manuel Fatura Ekle ile bu siparişe ekleyin. Panel bu sipariş için yeni fatura kesmez.',
     EINVOICE_RECIPIENT_REQUIRES_EFATURA: 'Önizlemeyi yeniden açın; olmazsa E-Faturam portalında e-Fatura düzenleyip belgeyi bu siparişe manuel fatura olarak ekleyin.',
     EINVOICE_RECIPIENT_REVIEW_REQUIRED: 'Birkaç dakika sonra önizlemeyi yeniden açın; sorun sürerse faturayı E-Faturam portalında doğru türde düzenleyip bu siparişe manuel fatura olarak ekleyin.',
     EINVOICE_TARGET_ALIAS_UNRESOLVED: 'Faturayı E-Faturam portalında alıcının istediği etikete e-Fatura olarak düzenleyip bu siparişe manuel fatura olarak ekleyin.',

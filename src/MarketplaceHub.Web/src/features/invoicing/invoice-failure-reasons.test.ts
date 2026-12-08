@@ -29,6 +29,15 @@ describe('invoice failure reasons', () => {
     expect(invoiceFailureReason('CAPABILITY_NOT_VERIFIED')).toContain('izni kapalı')
   })
 
+  // 8 Dec 2026: E-Faturam status 105, the buyer rejected the commercial invoice; no retry, a manual document is the way on.
+  it('says what the owner can do with a commercial invoice the buyer rejected', () => {
+    expect(invoiceFailureReason('REMOTE_STATUS_105')).toContain('alıcı ticari faturaya ret yanıtı verdi')
+    expect(hasInvoiceFailureReason('REMOTE_STATUS_105')).toBe(true)
+    expect(invoiceFailureGuidance('REMOTE_STATUS_105')).toContain('Manuel Fatura Ekle')
+    expect(invoiceFailureGuidance('REMOTE_STATUS_105')).toContain('Panel bu sipariş için yeni fatura kesmez.')
+    expect(invoiceFailureGuidance('REMOTE_STATUS_105')).not.toMatch(/tekrar dene/i)
+  })
+
   it('says an invoice number or ETTN another invoice holds stopped the invoice without sending it again (VERITABANI-DAGITIM-11)', () => {
     expect(invoiceFailureReason('INVOICE_PROVIDER_IDENTITY_TAKEN')).toContain('yeniden gönderilmedi')
   })
