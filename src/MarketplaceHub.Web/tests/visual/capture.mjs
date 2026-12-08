@@ -133,7 +133,7 @@ const failures = []
 const started = Date.now()
 // A scenario with `skip` (a reason) is listed but not captured: its opener no longer reaches the window; the capture says so.
 for (const scenario of scenarios) if (scenario.skip && (!only || only.has(scenario.name))) console.log(`skipped ${scenario.name}: ${scenario.skip}`)
-const queue = scenarios.filter(scenario => !scenario.skip && (!only || only.has(scenario.name))).flatMap(scenario => (scenario.widths ?? widths).map(width => [scenario, width]))
+const queue = scenarios.filter(scenario => !scenario.skip && (!only || only.has(scenario.name))).flatMap(scenario => ((args['force-widths'] === 'true' ? widths : scenario.widths) ?? widths).map(width => [scenario, width]))
 try {
   await Promise.all(Array.from({ length: Math.max(1, workers) }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
