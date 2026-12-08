@@ -136,7 +136,7 @@ node tests/visual/css-contracts.mjs --only orders-table,returns-table --no-self-
 node tests/visual/css-contracts.mjs --self-test-only
 ```
 
-- The measured form of what used to be vitest tests reading a stylesheet as text (QA-009): Siparişler and İadeler table widths,
+- The measured form of vitest tests that read a stylesheet as text (QA-009; those tests stay, see the retirement rule below): Siparişler and İadeler table widths,
   Entegrasyon Durumu table, keyboard focus ring and phone hit areas, phone strips, cargo mark size, order cards, the notification
   panel's read look, the "Şimdi eşle" window layer, the Hızlı Stok / Hızlı Fiyat window. Each contract renders the built panel and
   measures boxes, scroll widths and computed styles; its `replaces` field names the test it took over.
@@ -147,6 +147,13 @@ node tests/visual/css-contracts.mjs --self-test-only
   number written in a rule: a fraction that changes with the table still fitting passes, a cascade winner that changes fails. Where
   the page needs a state the fixtures lack (a very long tracking number, a read error record), the probe puts the same class or
   text the app would into the real DOM and says so in a comment.
+- **Retirement rule.** The contracts run as a step of the advisory `ui-layout` job, so they are an ADDITION: every old
+  source-text vitest test a contract replaces (`replaces` field) stays and keeps blocking Validate. An old test is deleted only
+  after its contract has been green on the Linux runner (fonts and metrics differ from Windows) in 5 consecutive main runs AND the
+  step is part of the gate (`ui-layout` in the gate's `needs`). Until then QA-009 stands as partly done.
+- A contract with `known: '<reason>'` measures what the design intends but the panel does not do yet (`hit-areas-desktop`:
+  `phone-spacing.css` is linked for phones only, so its `@media (min-width: 761px)` hit areas are applied by no browser). Its
+  findings print as `BİLİNEN` and never fail the run; when it finds nothing the run says so and the mark comes off.
 - What is NOT here, and stays a source test because it is a rule and not a rendering: `has-anchors`, `universal-sibling` and
   `rr-components-has` (selector shapes that cost restyle time, not looks), the bottom dock motion tokens, the view tabs sheet
   import, the variant tip popover rule; and what the fixtures do not reach (the product editor's variant table, the category

@@ -514,6 +514,28 @@ const contracts = [
     ],
   },
   {
+    id: 'hit-areas-desktop',
+    known: 'UX-005 kalanı: phone-spacing.css yalnız telefona bağlı (vite.config.ts), @media (min-width: 761px) isabet alanı kuralları hiçbir tarayıcıda uygulanmıyor',
+    replaces: 'the tablet/desktop half of the former src/styles/focus-and-hit-areas.test.ts, which pinned the rules\' text and passed while no browser applied them',
+    note: 'Tablet ve bilgisayarda küçük işaretlerin (bilgi işareti, onay kutusu, kopyala düğmesi) fareyle 24 px görünmez isabet alanı olmalı (tasarım amacı). Bugünkü gerçek durum: yok. Bilinen bulgu; düzeltilince "known" işareti kalkar ve sözleşme bloklayıcı olur.',
+    states: [
+      { name: 'info-mark-1262', path: '/settings', width: 1262, ready: '.title-hint', selector: 'main .title-hint' },
+      { name: 'checkbox-1262', path: '/orders', width: 1262, ready: 'main .rr-orders table.rr-tbl tbody tr', selector: 'main .rr-orders .rr-cb' },
+      { name: 'info-mark-800', path: '/settings', width: 800, ready: '.title-hint', selector: 'main .title-hint' },
+    ],
+    async measure(page, state) {
+      const result = await page.evaluate(selector => {
+        const el = document.querySelector(selector)
+        if (!el) return null
+        const before = getComputedStyle(el, '::before')
+        return { content: before.content, width: Number.parseFloat(before.width), height: Number.parseFloat(before.height) }
+      }, state.selector)
+      if (!result) return { found: [`işaret bulunamadı: ${state.selector}`], data: null }
+      const drawn = result.content !== 'none' && result.content !== 'normal'
+      return { found: !drawn || result.width < 23.5 || result.height < 23.5 ? [`fareyle isabet alanı yok ya da 24 px altında (::before ${drawn ? `${result.width}x${result.height}` : 'çizilmiyor'})`] : [], data: null }
+    },
+  },
+  {
     id: 'mapping-window-layer',
     replaces: 'src/features/catalog/missing-value-mapping-layer.test.ts',
     note: '"Şimdi eşle" penceresinin arka planı pencereler (--rv-z-modal) ile bildirimler (--rv-z-toast) arasındadır: bildirimi örtmez',
@@ -596,6 +618,8 @@ async function run(contract, { seed, states } = {}) {
 
 const selected = contracts.filter(contract => !only || only.has(contract.id))
 const failures = []
+const knownFindings = []
+const knownClosed = []
 let seededCount = 0
 let checkedStates = 0
 
@@ -614,11 +638,18 @@ try {
     for (const contract of selected) {
       const found = await run(contract)
       checkedStates += contract.states.length
-      failures.push(...found)
+      // A KNOWN contract measures what the design intends but the panel does not do yet: its findings are reported, never failed.
+      // When it finds nothing the finding is closed and the contract should lose its `known` mark.
+      if (contract.known) {
+        knownFindings.push(...found.map(message => `${message}  [${contract.known}]`))
+        if (!found.length) knownClosed.push(contract.id)
+      } else failures.push(...found)
     }
   }
 } finally { await browser.close(); await server.close() }
 
-console.log(`css-contracts: ${selected.length} sözleşme, ${checkedStates} durum, ${seededCount} tohumlu ihlal${failures.length ? `, ${failures.length} sorun` : ', sorun yok'}`)
+console.log(`css-contracts: ${selected.length} sözleşme, ${checkedStates} durum, ${seededCount} tohumlu ihlal${failures.length ? `, ${failures.length} sorun` : ', sorun yok'}${knownFindings.length ? `, ${knownFindings.length} bilinen bulgu (başarısızlık sayılmaz)` : ''}`)
+for (const message of knownFindings) console.log('BİLİNEN ' + message)
+for (const id of knownClosed) console.log(`BİLİNEN bulgu kapanmış: ${id} sözleşmesinden "known" işaretini kaldırın`)
 for (const failure of failures) console.error('FAIL ' + failure)
 process.exitCode = failures.length ? 1 : 0
