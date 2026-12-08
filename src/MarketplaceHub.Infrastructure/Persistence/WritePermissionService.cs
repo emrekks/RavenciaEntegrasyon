@@ -26,7 +26,7 @@ public sealed class WritePermissionService(AppDbContext db, IConfiguration confi
     public async Task<ServiceResult<WritePermissionView>> DiagnoseAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
         // A marketplace connection only: the six codes come from the one table of marketplaces (MarketplaceDisplayNames).
-        var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED")
+        var platform = await db.PlatformConnections.AsNoTracking().Where(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != ConnectionStatus.Deleted)
             .Select(x => x.PlatformCode).FirstOrDefaultAsync(cancellationToken);
         var exists = MarketplaceDisplayNames.Of(platform) is not null;
         var snapshot = exists ? await WriteGateSnapshot.LoadAsync(db, configuration, tenantId, connectionId, cancellationToken) : null;

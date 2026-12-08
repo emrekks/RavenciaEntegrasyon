@@ -166,7 +166,7 @@ internal static class WritePermission
         // JobWriteSwitches.WritesEnabled (and every service's WritesEnabled): the server's flag and the connection's switch.
         private bool Writes => Global && Switch;
         // The SQL filters every job and queue applies (Status == "ACTIVE" || Status == "VERIFIED").
-        private bool Runs => connection.Status is "ACTIVE" or "VERIFIED";
+        private bool Runs => connection.Status is ConnectionStatus.Active or ConnectionStatus.Verified;
         private bool HepsiburadaBasic => string.Equals(snapshot.HepsiburadaAuthenticationMode, "BASIC", StringComparison.OrdinalIgnoreCase);
 
         private ConnectionSyncPolicy? Policy(string resourceType) => snapshot.Policies.FirstOrDefault(x => x.ResourceType == resourceType);
@@ -220,7 +220,7 @@ internal static class WritePermission
         private (bool, WritePermissionReason)[] LiveExplanations() =>
         [
             (!Runs, Reasons.Passive(connection.Status)),
-            (Runs && connection.Status != "ACTIVE", Reasons.NotActivated),
+            (Runs && connection.Status != ConnectionStatus.Active, Reasons.NotActivated),
             (!IntegrationRuntimePolicy.IsProduction(connection), Reasons.NotProduction(connection.Environment)),
             (!Global, Reasons.GlobalOff),
             (!Switch, Reasons.SwitchOff)
@@ -286,7 +286,7 @@ internal static class WritePermission
             var slotKind = !hourly || FullStockReconcilePolicy.SubDaily(frequency);
             var sends = !hourly || cycleMode == FullStockReconcileModes.Diff;
             var skip = FullStockReconcileRuns.Platforms.Contains(Platform) ? FullStockReconcileRuns.SkipReason(connection, Open, Global) : "Bağlantı bulunamadı.";
-            var skipActive = connection.Status == "ACTIVE" || connection.Status == "VERIFIED" && Platform is "N11" or "PAZARAMA" or "PTTAVM";
+            var skipActive = connection.Status == ConnectionStatus.Active || connection.Status == ConnectionStatus.Verified && Platform is "N11" or "PAZARAMA" or "PTTAVM";
             // StartScheduleAsync skips every slot while a run of the connection is open. A paused deep run stays until the owner
             // goes on or cancels it (nothing cancels it by itself): a lasting hold. A running run, or a paused hourly cycle (the
             // sweep cancels it once it is stuck, and a deep slot closes it), is only a moment's hold (RUN_IN_PROGRESS).
@@ -299,7 +299,7 @@ internal static class WritePermission
                 (scheduled && slotKind && hourlyRefused, Reasons.HourlyPttAvm),
                 (scheduled && slotKind && !hourlyRefused && !sends, Reasons.HourlyShadow),
                 (!FullStockReconcileRuns.Platforms.Contains(Platform), Reasons.PlatformUnsupported),
-                (!skipActive, connection.Status == "VERIFIED" ? Reasons.NotActivated : Reasons.Passive(connection.Status)),
+                (!skipActive, connection.Status == ConnectionStatus.Verified ? Reasons.NotActivated : Reasons.Passive(connection.Status)),
                 (HepsiburadaStageCertificationPolicy.IsStageHepsiburada(connection), Reasons.TestStore),
                 (!IntegrationRuntimePolicy.IsSupportedEnvironment(connection), Reasons.UnsupportedEnvironment(connection.Environment)),
                 (!Global, Reasons.GlobalOff), (!Switch, Reasons.SwitchOff),
@@ -315,7 +315,7 @@ internal static class WritePermission
             var statusOk = Platform switch
             {
                 "PTTAVM" or "PAZARAMA" => Runs,
-                "TRENDYOL" or "HEPSIBURADA" or "N11" => connection.Status == "ACTIVE",
+                "TRENDYOL" or "HEPSIBURADA" or "N11" => connection.Status == ConnectionStatus.Active,
                 _ => false
             };
             var supported = Platform is "PTTAVM" or "PAZARAMA" or "TRENDYOL" or "HEPSIBURADA" or "N11";
@@ -458,7 +458,7 @@ internal static class WritePermission
             chain.Stage(skip is null, Reasons.Fallback("INVOICE_QUEUE"),
                 (skip == InvoiceMarketplaceAutoDeliveryPolicy.PlatformUnsupportedCode, Reasons.PlatformUnsupported),
                 (!Global, Reasons.GlobalOff), (!snapshot.InvoiceDeliveryWrites, Reasons.InvoiceDeliveryOff),
-                (!Runs, Reasons.Passive(connection.Status)), (Runs && connection.Status != "ACTIVE", Reasons.NotActivated),
+                (!Runs, Reasons.Passive(connection.Status)), (Runs && connection.Status != ConnectionStatus.Active, Reasons.NotActivated),
                 (!IntegrationRuntimePolicy.IsProduction(connection), Reasons.NotProduction(connection.Environment)),
                 (!Switch, Reasons.SwitchOff),
                 (Platform == "SHOPIFY" && !shopifyScope, Reasons.CapabilityMissing([InvoicingCapabilities.InvoiceDeliver])));
