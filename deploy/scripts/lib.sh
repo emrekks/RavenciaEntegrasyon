@@ -283,8 +283,19 @@ running_service_config_hash() {
   "${sudo_cmd[@]}" docker inspect --format '{{index .Config.Labels "com.docker.compose.config-hash"}}' "$container"
 }
 
+# The app and edge image tags of the last N entries of releases.tsv (time, kind, revision, app image, edge image), one per
+# line. fast-deploy.sh keeps them next to the N-1 pair, so rollback.sh can go back two releases without a rebuild
+# (audit OPS-007: the images are built on this host and a registry is not planned). The awk program is single-quoted on
+# purpose: its $-fields belong to awk, not to the shell.
+# shellcheck disable=SC2016
+recent_release_images() {
+  local count="${1:-3}"
+  [[ -s "$release_log" ]] || return 0
+  tail -n "$count" -- "$release_log" | awk -F'\t' 'NF >= 5 { print $4; print $5 }'
+}
+
 # Removes manual-* app/edge tags except the ones passed as arguments (the new
-# release and the one it replaced, kept for deploy/scripts/rollback.sh).
+# release, the one it replaced and the one before, kept for deploy/scripts/rollback.sh).
 prune_manual_images_except() {
   local keep=" $* " tag
   while IFS= read -r tag; do
@@ -294,6 +305,33 @@ prune_manual_images_except() {
     fi
     "${sudo_cmd[@]}" docker image rm "$tag" >/dev/null 2>&1 || true
   done < <("${sudo_cmd[@]}" docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^marketplacehub-(app|edge):manual-' || true)
+}
+
+# The TLS certificate the edge serves for the site (audit OPS-017): prints one problem line when it expires within
+# <days> (default 14), nothing otherwise. Caddy renews 30 days before the end, so a certificate this close means the
+# renewal keeps failing. What cannot be read (the edge down, an address that is not https) is not a certificate problem
+# and prints nothing: /health/ready reports a broken edge. Test hook: RAVENCIA_TLS_CERT_FILE names a PEM file read
+# instead of the TLS handshake on loopback.
+tls_certificate_problem() {
+  local site_address="$1" limit_days="${2:-14}" authority host port pem end_date end_epoch days_left="?"
+  [[ "$site_address" == https://* ]] || return 0
+  command -v openssl >/dev/null 2>&1 || return 0
+  authority="${site_address#https://}"
+  authority="${authority%%/*}"
+  host="${authority%%:*}"
+  port=443
+  [[ "$authority" != *:* ]] || port="${authority##*:}"
+  if [[ -n "${RAVENCIA_TLS_CERT_FILE:-}" ]]; then
+    pem="$(cat -- "$RAVENCIA_TLS_CERT_FILE" 2>/dev/null || true)"
+  else
+    pem="$(timeout 10 openssl s_client -connect "127.0.0.1:$port" -servername "$host" </dev/null 2>/dev/null || true)"
+  fi
+  pem="$(printf '%s\n' "$pem" | openssl x509 2>/dev/null)" || return 0
+  end_date="$(printf '%s\n' "$pem" | openssl x509 -noout -enddate 2>/dev/null)" || return 0
+  end_date="${end_date#notAfter=}"
+  printf '%s\n' "$pem" | openssl x509 -noout -checkend "$((limit_days * 86400))" >/dev/null 2>&1 && return 0
+  if end_epoch="$(date -u -d "$end_date" +%s 2>/dev/null)"; then days_left="$(( (end_epoch - $(date -u +%s)) / 86400 ))"; fi
+  printf 'TLS certificate of %s ends in %s days (%s, limit %s days), Caddy has not renewed it\n' "$host" "$days_left" "$end_date" "$limit_days"
 }
 
 # The edge serves /health/ready and /health/queues only to private source
