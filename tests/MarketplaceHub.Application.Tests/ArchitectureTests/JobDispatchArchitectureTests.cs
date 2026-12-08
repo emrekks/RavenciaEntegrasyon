@@ -36,8 +36,8 @@ public sealed class JobDispatchArchitectureTests
         });
     }
 
-    // The processor asks an IJobHandler class only for a type whose row names that class, so each class handles exactly one
-    // routed type and no type outside the table.
+    // The processor asks its IJobHandler classes before the table's steps, so each class handles exactly one routed type, the
+    // one whose row names it, and no type outside the table.
     [Fact]
     public void EachHandlerClassHandlesOnlyItsOwnRow()
     {

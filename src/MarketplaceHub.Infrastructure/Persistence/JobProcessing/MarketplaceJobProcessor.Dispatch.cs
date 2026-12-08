@@ -100,14 +100,11 @@ public sealed partial class MarketplaceJobProcessor
     private delegate Task<bool> BoolJob(MarketplaceJobProcessor processor, JobDispatchArgs a, CancellationToken cancellationToken);
 
     // One row of the dispatch table: the class that runs the type and how its answer is read.
-    //   neither step: the type's own IJobHandler class (Runner) runs it and its result is the job's result;
+    //   neither step: the type's own IJobHandler class (Runner, from DI) runs it and its result is the job's result;
     //   Direct only: the run handler's JobExecutionResult is the job's result;
     //   Bool only: the run handler's true/false, false ending Blocked F3_JOB_REJECTED (BoolPathRejected);
     //   both: the direct step first; when it answers null (not for this platform) the bool step runs.
-    private sealed record DispatchRoute(Type Runner, DirectJob? Direct = null, BoolJob? Bool = null)
-    {
-        public bool ViaHandlerClass => Direct is null && Bool is null;
-    }
+    private sealed record DispatchRoute(Type Runner, DirectJob? Direct = null, BoolJob? Bool = null);
 
     private static DispatchRoute Class<THandler>() where THandler : IJobHandler => new(typeof(THandler));
 

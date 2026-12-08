@@ -87,10 +87,11 @@ public sealed partial class MarketplaceJobProcessor(AppDbContext db, IConnection
             try
             {
                 JobExecutionResult? directResult = null;
-                // ARC-006: the type's one row of JobRoutes decides what runs it.
+                // ARC-006: the type's one row of JobRoutes says what runs it.
                 var route = JobRoutes.GetValueOrDefault(jobType);
-                // Job types moved to their own handler class run here, inside the lock and telemetry.
-                if (route is { ViaHandlerClass: true } && jobHandlers.FirstOrDefault(candidate => candidate.Handles(jobType)) is { } handler)
+                // Job types moved to their own handler class run here, inside the lock and telemetry. An IJobHandler given
+                // to the processor is asked first, as before the table (tests hand in one for a table type).
+                if (jobHandlers.FirstOrDefault(candidate => candidate.Handles(jobType)) is { } handler)
                 {
                     var outcome = await handler.HandleAsync(new JobRequest(tenantId, connectionId.Value, jobType, payloadJson, correlationId, jobId, run.ReadRecordingEnabled ? run.ReadRecorder : null), cancellationToken);
                     run.RequestCount += outcome.Telemetry.Requests;
