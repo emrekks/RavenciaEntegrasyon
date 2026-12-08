@@ -16,7 +16,7 @@ source "$repository_root/deploy/scripts/lib.sh"
 release_log="$work/releases.tsv"
 
 line() { printf '2026-12-0%sT00:00:00Z\t%s\t%s\tmarketplacehub-app:manual-%s\tmarketplacehub-edge:manual-%s\n' "$1" "$2" "$3" "$3" "$3"; }
-images() { recent_release_images "$@" | tr '\n' ' '; }
+images() { recent_release_images | tr '\n' ' '; }
 
 assert_eq "" "$(images)" "no log: nothing"
 : > "$release_log"
