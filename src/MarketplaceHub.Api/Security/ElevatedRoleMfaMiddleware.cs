@@ -1,5 +1,5 @@
 using System.Security.Claims;
-using MarketplaceHub.Infrastructure.Persistence;
+using MarketplaceHub.Infrastructure.Security;
 
 namespace MarketplaceHub.Api.Security;
 
@@ -10,12 +10,12 @@ namespace MarketplaceHub.Api.Security;
 // refuse (an elevated role without an authenticator changing something), so other requests cost no extra query.
 public sealed class ElevatedRoleMfaMiddleware(RequestDelegate next)
 {
-    public const string SettingKey = "Security:RequireMfaForElevatedRoles";
+    public const string SettingKey = TenantSecurityPolicy.ServerSettingKey;
 
-    public async Task InvokeAsync(HttpContext context, IConfiguration configuration, AppDbContext db)
+    public async Task InvokeAsync(HttpContext context, IConfiguration configuration, TenantSecurityPolicy policy)
     {
         if (MustEnrollFirst(context, enforced: true)
-            && await TenantSecurityPolicy.RequiresMfaAsync(configuration, db, Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null, context.RequestAborted))
+            && await policy.RequiresMfaAsync(configuration, Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null, context.RequestAborted))
         {
             await ApiProblems.WriteAsync(context, "MFA_ENROLLMENT_REQUIRED", "Yönetici rolleri için iki adımlı doğrulama zorunludur; değişiklik yapmadan önce Güvenlik ayarlarından kurun.", StatusCodes.Status403Forbidden);
             return;
