@@ -18,6 +18,7 @@
     "gen:api-types": "node scripts/generate-api-types.mjs",
     "check:api-types": "node scripts/generate-api-types.mjs --check",
     "check:css": "node scripts/check-css-growth.mjs",
+    "check:size": "node scripts/check-size.mjs",
     "test:security": "vitest run src/shared/security/sanitizeHtml.test.ts",
     "lint": "eslint . --max-warnings=0",
     "test:smoke": "vite build --logLevel warn && node tests/visual/smoke.mjs",

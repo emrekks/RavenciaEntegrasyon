@@ -1,0 +1,436 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace MarketplaceHub.Application.Tests;
+
+// A ratchet on the size of the C# under src/: lines longer than 250 characters, methods over 400 lines and files over 1500
+// lines may not grow and no new one may start; the numbers only go down. The debt that exists on 9 Dec 2026 is recorded in
+// CodeSizeBaseline.txt (one entry per line, keyed by file / method, so two parallel branches that shrink different things
+// merge without a conflict). A fix that lowers a number lowers its line too:
+//   MARKETPLACEHUB_WRITE_SIZE_BASELINE=1 dotnet test tests/MarketplaceHub.Application.Tests --filter CodeSizeRatchetTests
+// rewrites the file from the current tree and refuses to raise or add anything (MARKETPLACEHUB_SIZE_ALLOW_RAISE=1 is for a
+// person who has decided to start a new measure). Migrations, obj, bin and generated files are not scanned. Line endings and
+// path separators do not change a number: lines split on \n with a trailing \r dropped and paths are kept with '/'.
+public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper output)
+{
+    internal const int MaxLineLength = 250;
+    internal const int MaxMethodLines = 400;
+    internal const int MaxFileLines = 1500;
+
+    private static readonly Lazy<CodeSizeScan.Result> Scan = new(() =>
+    {
+        var root = TestRepository.Root();
+        var files = Directory.EnumerateFiles(Path.Combine(root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Select(path => (Path: Path.GetRelativePath(root, path).Replace('\\', '/'), Full: path))
+            .Where(file => CodeSizeScan.IsScanned(file.Path))
+            .ToDictionary(file => file.Path, file => File.ReadAllText(file.Full), StringComparer.Ordinal);
+        return CodeSizeScan.Measure(files);
+    });
+
+    private static string BaselinePath() => Path.Combine(TestRepository.TestProject(), "CodeSizeBaseline.txt");
+
+    [Fact]
+    public void Lines_over_250_characters_do_not_grow()
+    {
+        var scan = Scan.Value;
+        Assert.True(scan.FileCount > 300, $"The scan saw only {scan.FileCount} files; it no longer finds src/.");
+        Compare("long-lines", scan.LongLines);
+    }
+
+    [Fact]
+    public void Methods_over_400_lines_do_not_grow_and_no_new_one_starts()
+    {
+        Compare("method", Scan.Value.Methods);
+    }
+
+    [Fact]
+    public void Files_over_1500_lines_do_not_grow_and_no_new_one_starts()
+    {
+        Compare("file", Scan.Value.Files);
+    }
+
+    [Fact]
+    public void Baseline_is_rewritten_only_when_asked()
+    {
+        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_WRITE_SIZE_BASELINE") != "1") return;
+        var current = Scan.Value.Entries();
+        var baseline = ReadBaseline();
+        if (Environment.GetEnvironmentVariable("MARKETPLACEHUB_SIZE_ALLOW_RAISE") != "1")
+        {
+            var raised = current.Where(entry => !baseline.TryGetValue(entry.Key, out var was) || entry.Value > was).Select(entry => entry.Key).ToList();
+            Assert.True(raised.Count == 0, "The size baseline only falls; these would rise or start, baseline not written:\n" + string.Join("\n", raised));
+        }
+        File.WriteAllText(BaselinePath(), CodeSizeScan.Format(current), new UTF8Encoding(false));
+    }
+
+    private void Compare(string kind, IReadOnlyDictionary<string, int> current)
+    {
+        var baseline = ReadBaseline().Where(entry => entry.Key.StartsWith(kind + "|", StringComparison.Ordinal))
+            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+        var failures = new List<string>();
+        foreach (var (name, value) in current.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            var key = $"{kind}|{name}";
+            if (!baseline.TryGetValue(key, out var was)) failures.Add($"{key}: new, {value} (split it instead of adding it to CodeSizeBaseline.txt)");
+            else if (value > was) failures.Add($"{key}: grew from {was} to {value}");
+        }
+        foreach (var gone in baseline.Where(entry => !current.ContainsKey(entry.Key[(kind.Length + 1)..])).Select(entry => entry.Key))
+            output.WriteLine($"Fell under the limit, remove it from CodeSizeBaseline.txt: {gone}");
+        foreach (var (name, value) in current)
+            if (baseline.TryGetValue($"{kind}|{name}", out var was) && value < was) output.WriteLine($"Fell, lower it in CodeSizeBaseline.txt: {kind}|{name}: {was} -> {value}");
+        Assert.True(failures.Count == 0, $"{kind} size limits (line {MaxLineLength} characters, method {MaxMethodLines} lines, file {MaxFileLines} lines):\n" + string.Join("\n", failures));
+    }
+
+    private static Dictionary<string, int> ReadBaseline()
+    {
+        var result = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var raw in File.ReadAllLines(BaselinePath()))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == '#') continue;
+            var cut = line.LastIndexOf('|');
+            result[line[..cut]] = int.Parse(line[(cut + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return result;
+    }
+
+    // The scanner itself, tested on small sources.
+    [Fact]
+    public void Scanner_counts_long_lines_and_file_lines_the_same_for_LF_and_CRLF()
+    {
+        var text = new string('x', MaxLineLength) + "\n" + new string('x', MaxLineLength + 1) + "\r\nshort\r\n";
+        foreach (var variant in new[] { text, text.Replace("\r\n", "\n"), text.Replace("\n", "\r\n").Replace("\r\r\n", "\r\n") })
+        {
+            Assert.Equal(1, CodeSizeScan.LongLineCount(variant));
+            Assert.Equal(3, CodeSizeScan.LineCount(variant));
+        }
+    }
+
+    [Fact]
+    public void Scanner_finds_methods_constructors_and_local_functions_but_not_control_flow_or_lambdas()
+    {
+        var source = """
+            namespace N;
+            public sealed class C(int primary)
+            {
+                [Fact]
+                public async Task<int> Big<T>(
+                    int a,
+                    string b = "{")
+                {
+                    if (a > 0)
+                    {
+                        a++;
+                    }
+                    foreach (var x in new[] { 1 }) { a += x; }
+                    Run(() =>
+                    {
+                        a++;
+                        Other(a);
+                    });
+                    var o = new Thing(a) { Value = 1 };
+                    int Local(int z)
+                    {
+                        return z;
+                    }
+                    try { a++; } catch (Exception) { a--; }
+                    return a;
+                }
+                public C() : this(1)
+                {
+                }
+                public int Expression() => 1;
+                public int Prop { get { return 1; } }
+            }
+            """;
+        var methods = CodeSizeScan.Methods(source, minimumLines: 1);
+        Assert.Equal(["Big", "C", "Local"], methods.Keys.OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Equal(23, methods["Big"]);
+        Assert.Equal(3, methods["C"]);
+        Assert.Equal(4, methods["Local"]);
+    }
+
+    [Fact]
+    public void Scanner_ignores_braces_in_strings_comments_and_raw_strings()
+    {
+        var source = "class C\n{\n    void M()\n    {\n        var a = \"}\"; // }\n        var b = $\"{(a == \"x\" ? \"}\" : \"{\")}\";\n        var c = @\"}\n}\";\n        var d = \"\"\"\n            } }\n            \"\"\";\n        /* } */\n        var e = '}';\n    }\n    void N()\n    {\n    }\n}\n";
+        var methods = CodeSizeScan.Methods(source, minimumLines: 1);
+        Assert.Equal(["M", "N"], methods.Keys.OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Equal(12, methods["M"]);
+        Assert.Equal(3, methods["N"]);
+    }
+
+    [Fact]
+    public void Scanner_keeps_the_longer_of_two_overloads_and_applies_the_minimum()
+    {
+        var body = string.Concat(Enumerable.Repeat("        x++;\n", 8));
+        var source = "class C\n{\n    void M()\n    {\n    }\n    void M(int x)\n    {\n" + body + "    }\n}\n";
+        Assert.Equal(11, CodeSizeScan.Methods(source, minimumLines: 5)["M"]);
+        Assert.Empty(CodeSizeScan.Methods(source, minimumLines: 12));
+    }
+
+    [Theory]
+    [InlineData("src/MarketplaceHub.Infrastructure/Persistence/Migrations/20260101_X.cs", false)]
+    [InlineData("src/MarketplaceHub.Api/obj/Debug/x.cs", false)]
+    [InlineData("src/MarketplaceHub.Api/Foo.g.cs", false)]
+    [InlineData("src/MarketplaceHub.Api/Foo.Designer.cs", false)]
+    [InlineData("src/MarketplaceHub.Api/Program.cs", true)]
+    public void Scanner_skips_migrations_and_generated_files(string path, bool scanned)
+    {
+        Assert.Equal(scanned, CodeSizeScan.IsScanned(path));
+    }
+}
+
+internal static partial class CodeSizeScan
+{
+    internal sealed record Result(int FileCount, SortedDictionary<string, int> LongLines, SortedDictionary<string, int> Methods, SortedDictionary<string, int> Files)
+    {
+        // Every recorded entry, key = "kind|name".
+        public SortedDictionary<string, int> Entries()
+        {
+            var all = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (key, value) in LongLines) all[$"long-lines|{key}"] = value;
+            foreach (var (key, value) in Methods) all[$"method|{key}"] = value;
+            foreach (var (key, value) in Files) all[$"file|{key}"] = value;
+            return all;
+        }
+    }
+
+    public static bool IsScanned(string path) =>
+        !path.Contains("/Migrations/", StringComparison.Ordinal) && !path.Contains("/obj/", StringComparison.Ordinal) && !path.Contains("/bin/", StringComparison.Ordinal)
+        && !path.EndsWith(".g.cs", StringComparison.Ordinal) && !path.EndsWith(".Designer.cs", StringComparison.Ordinal) && !path.EndsWith(".generated.cs", StringComparison.Ordinal);
+
+    private static string[] Split(string text) => text.Split('\n').Select(line => line.TrimEnd('\r')).ToArray();
+
+    public static int LineCount(string text)
+    {
+        var lines = Split(text);
+        return lines.Length > 0 && lines[^1].Length == 0 ? lines.Length - 1 : lines.Length;
+    }
+
+    public static int LongLineCount(string text) => Split(text).Count(line => line.Length > CodeSizeRatchetTests.MaxLineLength);
+
+    public static Result Measure(IReadOnlyDictionary<string, string> sources)
+    {
+        var longLines = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var methods = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var files = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (path, text) in sources)
+        {
+            if (text.AsSpan(0, Math.Min(text.Length, 300)).Contains("<auto-generated", StringComparison.Ordinal)) continue;
+            var count = LongLineCount(text);
+            if (count > 0) longLines[path] = count;
+            var lines = LineCount(text);
+            if (lines > CodeSizeRatchetTests.MaxFileLines) files[path] = lines;
+            foreach (var (name, size) in Methods(text, CodeSizeRatchetTests.MaxMethodLines + 1)) methods[$"{path}|{name}"] = size;
+        }
+        return new(sources.Count, longLines, methods, files);
+    }
+
+    public static string Format(SortedDictionary<string, int> entries)
+    {
+        var builder = new StringBuilder("# Recorded debt of CodeSizeRatchetTests: kind|file[|method]|size. The numbers only go down; see the test for how to lower them.\n");
+        foreach (var (key, value) in entries) builder.Append(key).Append('|').Append(value).Append('\n');
+        return builder.ToString();
+    }
+
+    private static readonly HashSet<string> NotMethods = new(StringComparer.Ordinal)
+    {
+        "if", "else", "for", "foreach", "while", "do", "switch", "using", "lock", "catch", "fixed", "return", "throw", "await", "yield", "new",
+        "typeof", "sizeof", "checked", "unchecked", "nameof", "when", "delegate", "try", "finally", "case", "default", "unsafe", "get", "set", "init", "add", "remove",
+    };
+
+    [GeneratedRegex(@"\b(class|record|struct|interface|enum|namespace)\b")]
+    private static partial Regex TypeKeyword();
+
+    [GeneratedRegex(@"([A-Za-z_][A-Za-z0-9_]*)\s*(<[^<>()=]*>)?\s*$")]
+    private static partial Regex TrailingName();
+
+    /// <summary>The methods, constructors and local functions with a block body of at least <paramref name="minimumLines"/> lines, name -> lines (the longer of equal names).</summary>
+    public static SortedDictionary<string, int> Methods(string text, int minimumLines)
+    {
+        var code = Mask(text);
+        var result = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var lineOf = new int[code.Length + 1];
+        for (int i = 0, line = 1; i < code.Length; i++) { lineOf[i] = line; if (code[i] == '\n') line++; lineOf[i + 1] = line; }
+        var frames = new Stack<(string? Name, int StartLine, int ParenDepth)>();
+        var parenDepth = 0;
+        var headerStart = 0;
+        for (var i = 0; i < code.Length; i++)
+        {
+            switch (code[i])
+            {
+                case '(': parenDepth++; break;
+                case ')': parenDepth--; break;
+                case ';' when parenDepth <= 0: headerStart = i + 1; break;
+                case '{':
+                    {
+                        var header = code.AsSpan(headerStart, i - headerStart).ToString();
+                        var first = headerStart;
+                        while (first < i && char.IsWhiteSpace(code[first])) first++;
+                        frames.Push((MethodName(header), lineOf[first], parenDepth));
+                        parenDepth = 0;
+                        headerStart = i + 1;
+                        break;
+                    }
+                case '}':
+                    {
+                        if (frames.Count == 0) break;
+                        var (name, startLine, outer) = frames.Pop();
+                        parenDepth = outer;
+                        if (name is not null)
+                        {
+                            var size = lineOf[i] - startLine + 1;
+                            if (size >= minimumLines && (!result.TryGetValue(name, out var was) || size > was)) result[name] = size;
+                        }
+                        headerStart = i + 1;
+                        break;
+                    }
+            }
+        }
+        return result;
+    }
+
+    private static string? MethodName(string header)
+    {
+        var h = header.Trim();
+        // Leading attributes: balanced [...] groups.
+        while (h.StartsWith('['))
+        {
+            var depth = 0;
+            var end = -1;
+            for (var i = 0; i < h.Length && end < 0; i++)
+            {
+                if (h[i] == '[') depth++;
+                else if (h[i] == ']' && --depth == 0) end = i;
+            }
+            if (end < 0) return null;
+            h = h[(end + 1)..].TrimStart();
+        }
+        if (h.Length == 0 || h.EndsWith("=>", StringComparison.Ordinal)) return null;
+        var paren = h.IndexOf('(');
+        if (paren <= 0) return null;
+        var prefix = h[..paren];
+        if (prefix.Contains('=') || TypeKeyword().IsMatch(prefix)) return null;
+        var firstWord = Regex.Match(h, @"^[A-Za-z_][A-Za-z0-9_]*").Value;
+        if (NotMethods.Contains(firstWord)) return null;
+        var match = TrailingName().Match(prefix);
+        return match.Success && !NotMethods.Contains(match.Groups[1].Value) ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>The text with every string, character literal and comment blanked out (newlines kept), so braces in them do not count.</summary>
+    private static char[] Mask(string text)
+    {
+        var output = text.ToCharArray();
+        var i = 0;
+        void Blank(int from, int to)
+        {
+            for (var k = from; k < to && k < output.Length; k++) if (output[k] != '\n') output[k] = ' ';
+        }
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+            {
+                var end = text.IndexOf('\n', i);
+                if (end < 0) end = text.Length;
+                Blank(i, end);
+                i = end;
+            }
+            else if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                var end = text.IndexOf("*/", i + 2, StringComparison.Ordinal);
+                end = end < 0 ? text.Length : end + 2;
+                Blank(i, end);
+                i = end;
+            }
+            else if (c == '\'')
+            {
+                var end = i + 1;
+                while (end < text.Length && text[end] != '\'' && text[end] != '\n') end += text[end] == '\\' ? 2 : 1;
+                end = Math.Min(end + 1, text.Length);
+                Blank(i, end);
+                i = end;
+            }
+            else if (c == '"')
+            {
+                var interpolated = false;
+                var verbatim = false;
+                for (var back = i - 1; back >= 0 && (text[back] == '$' || text[back] == '@'); back--)
+                {
+                    if (text[back] == '$') interpolated = true; else verbatim = true;
+                }
+                var end = StringEnd(text, i, interpolated, verbatim);
+                Blank(i, end);
+                i = end;
+            }
+            else i++;
+        }
+        return output;
+    }
+
+    // The index after the string literal that opens with the quote at 'start'.
+    private static int StringEnd(string text, int start, bool interpolated, bool verbatim)
+    {
+        var quotes = 0;
+        while (start + quotes < text.Length && text[start + quotes] == '"') quotes++;
+        if (quotes >= 3)
+        {
+            // Raw string: ends at a run of at least as many quotes.
+            var close = new string('"', quotes);
+            var end = text.IndexOf(close, start + quotes, StringComparison.Ordinal);
+            if (end < 0) return text.Length;
+            end += quotes;
+            while (end < text.Length && text[end] == '"') end++;
+            return end;
+        }
+        var i = start + 1;
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == '"')
+            {
+                if (verbatim && i + 1 < text.Length && text[i + 1] == '"') { i += 2; continue; }
+                return i + 1;
+            }
+            if (c == '\\' && !verbatim) { i += 2; continue; }
+            if (c == '\n' && !verbatim && !interpolated) return i + 1;
+            if (interpolated && c == '{')
+            {
+                if (i + 1 < text.Length && text[i + 1] == '{') { i += 2; continue; }
+                i = HoleEnd(text, i + 1);
+                continue;
+            }
+            i++;
+        }
+        return text.Length;
+    }
+
+    // The index after the interpolation hole whose content starts at 'start' (nested strings and braces handled).
+    private static int HoleEnd(string text, int start)
+    {
+        var depth = 1;
+        var i = start;
+        while (i < text.Length)
+        {
+            var c = text[i];
+            if (c == '"')
+            {
+                var interpolated = false;
+                var verbatim = false;
+                for (var back = i - 1; back >= start && (text[back] == '$' || text[back] == '@'); back--)
+                {
+                    if (text[back] == '$') interpolated = true; else verbatim = true;
+                }
+                i = StringEnd(text, i, interpolated, verbatim);
+                continue;
+            }
+            if (c == '\'') { i += text[i + 1] == '\\' ? 4 : 3; continue; }
+            if (c == '{') depth++;
+            else if (c == '}' && --depth == 0) return i + 1;
+            i++;
+        }
+        return text.Length;
+    }
+}

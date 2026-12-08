@@ -648,6 +648,10 @@ jobs:
         working-directory: src/MarketplaceHub.Web
         run: npm run check:css
 
+      - name: Check source size growth
+        working-directory: src/MarketplaceHub.Web
+        run: npm run check:size
+
       - name: Test frontend
         working-directory: src/MarketplaceHub.Web
         run: npm test
