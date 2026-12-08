@@ -154,6 +154,26 @@ describe('cancelled orders in the bell', () => {
     expect(byPrefix('cancelled-orders:')[0]).toMatchObject({ href: '/orders?status=CANCELLED', actionLabel: 'İptallere Git', title: 'Sipariş İptal Edildi' })
   })
 
+  it('brings the cancelled products and the outcome from the server card, and keeps them in the history', () => {
+    const stockReturns = [{ orderNumber: 'TST-0200', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M', barcode: '869' }, { quantity: 1, returned: 0, name: 'Eşleşmemiş', note: 'Ürün eşleşmemiş' }, { name: 'bozuk' }] }]
+    syncNewOrderNotices([{ ...cancellation, payload: JSON.stringify({ connectionId: 'c1', outcome: { value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' }, stockReturns }) }])
+    const [entry] = byPrefix('cancelled-orders:')
+    expect(entry.outcome).toEqual({ value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' })
+    // A malformed line is left out; the rest come through as stored.
+    expect(entry.stockReturns).toEqual([{ orderNumber: 'TST-0200', lines: [
+      { quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M', barcode: '869', note: undefined },
+      { quantity: 1, returned: 0, modelCode: undefined, name: 'Eşleşmemiş', variant: undefined, barcode: undefined, note: 'Ürün eşleşmemiş' }
+    ] }])
+    // A notice written before the list existed has none.
+    localStorage.clear()
+    syncNewOrderNotices([cancellation])
+    expect(byPrefix('cancelled-orders:')[0].stockReturns).toBeUndefined()
+    // Only a cancellation carries them.
+    localStorage.clear()
+    syncNewOrderNotices([{ ...many, payload: JSON.stringify({ stockReturns }) }])
+    expect(orders()[0].stockReturns).toBeUndefined()
+  })
+
   it('keeps a cancellation cleared in any bell away', () => {
     expect(syncNewOrderNotices([{ ...cancellation, dismissedAt: '2026-11-28T09:05:00Z' }])).toBe(false)
     expect(byPrefix('cancelled-orders:')).toHaveLength(0)

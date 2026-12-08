@@ -41,6 +41,64 @@ describe('notification panel', () => {
     expect(panel.querySelector('.rv-notification-go')?.textContent).toBe('Ürüne Git')
   })
 
+  // Owner, 8 Dec 2026: the cancellation's Ayrıntı names what went back to stock, and its Sonuç is the cancellation's own.
+  describe('a cancellation with its products', () => {
+    const cancellation = (patch: Partial<AppNotification>): AppNotification => ({
+      id: 'cancelled-orders:c1:r1', groupKey: 'cancelled-orders:c1:r1', message: '1 Trendyol siparişi iptal edildi, 2 adet ürün stoğa geri eklendi.', kind: 'warning', createdAt: now, read: false,
+      title: 'Sipariş İptal Edildi', operation: 'Sipariş okuma', platformCode: 'TRENDYOL', storeName: 'Trendyol', source: 'Otomatik',
+      subject: { kind: 'order', id: 'o1', label: '11918696223', href: '/orders?search=11918696223' }, ...patch
+    })
+    const open = (notification: AppNotification) => {
+      const panel = render([notification])
+      act(() => panel.querySelector<HTMLButtonElement>('.rv-notification-more')?.click())
+      const rows = Array.from(panel.querySelectorAll('.rv-notification-detail dl > div'))
+      return { panel, row: (label: string) => rows.find(row => row.querySelector('dt')?.textContent === label) }
+    }
+
+    it('lists one line per variant and states the outcome of the cancellation', () => {
+      const { row } = open(cancellation({
+        outcome: { value: 'İptal işlendi · 2 adet stoğa eklendi', tone: 'success' },
+        stockReturns: [{ orderNumber: '11918696223', lines: [
+          { quantity: 1, returned: 1, modelCode: 'MZ030DDEY', name: 'Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz', variant: 'Hardal / XL', barcode: 'MZ030DDEY32' },
+          { quantity: 1, returned: 1, modelCode: 'MZ018HD', name: 'Kadın Yeşil Halka Şerit Desenli Taşlı Yırtmaçlı Likralı Viskon Anne Penye Bluz', variant: 'Yeşil / XL', barcode: 'MZ018HD11' }
+        ] }]
+      }))
+      const lines = Array.from(row('Stoğa Dönen')!.querySelectorAll('.rv-stock-returns-line'))
+      expect(lines.map(line => line.textContent)).toEqual([
+        '1 ×MZ030DDEY · Hardal / XL · Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz',
+        '1 ×MZ018HD · Yeşil / XL · Kadın Yeşil Halka Şerit Desenli Taşlı Yırtmaçlı Likralı Viskon Anne Penye Bluz'
+      ])
+      // The long name is cut on screen by CSS; the whole text, with the barcode, is the line's tooltip.
+      expect(lines[0].getAttribute('title')).toBe('MZ030DDEY · Hardal / XL · Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz · MZ030DDEY32')
+      expect(row('Stoğa Dönen')!.querySelector('.rv-stock-returns-order')).toBeNull()
+      expect(row('Sonuç')?.querySelector('dd')?.textContent).toBe('İptal işlendi · 2 adet stoğa eklendi')
+      expect(row('Sonuç')?.querySelector('dd')?.className).toBe('is-success')
+    })
+
+    it('says what did not go back to stock and groups several orders', () => {
+      const { row } = open(cancellation({
+        message: '2 Trendyol siparişi iptal edildi, 1 adet ürün stoğa geri eklendi.',
+        outcome: { value: 'İptal işlendi · 1 adet stoğa eklendi', tone: 'success' },
+        stockReturns: [
+          { orderNumber: '1001', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ1', name: 'Bluz', variant: 'Mavi / M' }] },
+          { orderNumber: '1002', lines: [{ quantity: 2, returned: 0, name: 'Eşleşmemiş Ürün', barcode: '869', note: 'Ürün eşleşmemiş' }, { quantity: 3, returned: 1, modelCode: 'MZ2', name: 'Elbise' }] }
+        ]
+      }))
+      const list = row('İptal Edilen')!
+      expect(Array.from(list.querySelectorAll('.rv-stock-returns-order')).map(item => item.textContent)).toEqual(['1001', '1002'])
+      const lines = Array.from(list.querySelectorAll('.rv-stock-returns-line'))
+      expect(lines.map(line => line.querySelector('.rv-stock-returns-main')?.textContent)).toEqual(['1 ×MZ1 · Mavi / M · Bluz', '2 ×Eşleşmemiş Ürün', '1 ×MZ2 · Elbise'])
+      expect(lines.map(line => line.querySelector('small')?.textContent ?? null)).toEqual([null, 'Stoğa eklenmedi · Ürün eşleşmemiş', '2 adet stoğa eklenmedi'])
+    })
+
+    it('shows an older cancellation without a list and without calling it partly done', () => {
+      const { panel, row } = open(cancellation({}))
+      expect(panel.querySelector('.rv-stock-returns')).toBeNull()
+      expect(row('Sonuç')?.querySelector('dd')?.textContent).toBe('İptal işlendi')
+      expect(panel.textContent).not.toContain('Kısmen tamamlandı')
+    })
+  })
+
   it('opens a collapsed burst with its count and the records it touched', () => {
     const onNavigate = vi.fn()
     const panel = render([{

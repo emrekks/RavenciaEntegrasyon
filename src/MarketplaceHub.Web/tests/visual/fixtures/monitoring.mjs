@@ -84,7 +84,16 @@ const newOrderNotices = [
   {
     ...notification('co1', 'WARNING', 'ORDER', 'Sipariş İptal Edildi', 'Trendyol: 2 sipariş iptal edildi, 1 siparişte kısmi iptal. 1 siparişin kesilmiş faturası için e-Arşiv iptali veya iade faturası gerekiyor.', 9,
       { clientKey: 'cancelled-orders:c-ty:co1', platformCode: 'TRENDYOL', storeName: 'Ravencia Moda Trendyol', href: '/orders?status=CANCELLED', actionLabel: 'İptallere Git' }),
-    payload: JSON.stringify({ connectionId: 'c-ty', items: [newOrderSubject('10400000021'), newOrderSubject('10400000022'), { ...newOrderSubject('10400000023'), label: '10400000023 (Kısmi İptal)' }] }),
+    payload: JSON.stringify({
+      connectionId: 'c-ty', items: [newOrderSubject('10400000021'), newOrderSubject('10400000022'), { ...newOrderSubject('10400000023'), label: '10400000023 (Kısmi İptal)' }],
+      outcome: { value: 'İptal işlendi · 2 adet stoğa eklendi · Fatura için işlem gerekiyor' },
+      // The cancelled products by order (CancelledOrderNotice.StockReturnsAsync): a long name, a line that gave nothing back.
+      stockReturns: [
+        { orderNumber: '10400000021', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ030DDEY', name: 'Kadın Hardal Damla Desenli Taşlı Yırtmaçlı Likralı Anne Penye Bluz', variant: 'Hardal / XL', barcode: 'MZ030DDEY32' }] },
+        { orderNumber: '10400000022', lines: [{ quantity: 1, returned: 0, name: 'Saten Gömlek Elbise', barcode: '8690000000017', note: 'Ürün eşleşmemiş' }] },
+        { orderNumber: '10400000023', lines: [{ quantity: 1, returned: 1, modelCode: 'MZ018HD', name: 'Kadın Yeşil Halka Şerit Desenli Viskon Bluz', variant: 'Yeşil / L', barcode: 'MZ018HD10' }] },
+      ],
+    }),
   },
   // "Fatura İletilemedi" (InvoiceProblemNoticePolicy): an invoice that went wrong in the background, an error row of the same list.
   {
