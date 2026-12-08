@@ -226,9 +226,11 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
         }
     }
 
-    // B14B-I04. Before: any working role marked a shared notice read (or dismissed it) for everyone.
+    // B14B-I04 and its review. Before: any working role marked a shared notice read (or dismissed it) for everyone. Now every
+    // role that works in the panel marks its own view (OWNER and ADMINISTRATOR too: the panel has no "for everyone" action);
+    // the notice's unread count falls for that person only; READONLY marks nothing (its bell stays in its browser, as before).
     [PostgreSqlFact]
-    public async Task Only_the_owner_and_administrators_mark_a_shared_notice_for_everyone()
+    public async Task Every_working_role_marks_a_shared_notice_for_itself_only()
     {
         var key = $"job-alert:yetki-{Guid.NewGuid():N}";
         await using (var scope = fixture.Host!.Services.CreateAsyncScope())
@@ -239,60 +241,55 @@ public sealed class AuthorizationGatesApiTests(ApiEndToEndFixture fixture) : ICl
             await db.SaveChangesAsync();
         }
 
-        async Task<(DateTimeOffset? ReadAt, DateTimeOffset? DismissedAt)> StateAsync()
+        async Task<(bool Read, bool Dismissed, int Unread)> ViewAsync(HttpClient client)
         {
-            await using var scope = fixture.Host!.Services.CreateAsyncScope();
-            var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.ClientKey == key);
-            return (row.ReadAt, row.DismissedAt);
+            using var list = await client.GetAsync("/api/v1/notifications?limit=100");
+            var row = (await list.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray().Single(item => item.GetProperty("clientKey").GetString() == key);
+            using var summary = await client.GetAsync("/api/v1/notifications/summary");
+            var unread = (await summary.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("unread").GetInt32();
+            return (row.GetProperty("readAt").ValueKind != JsonValueKind.Null, row.GetProperty("dismissedAt").ValueKind != JsonValueKind.Null, unread);
         }
 
-        foreach (var role in new[] { MembershipRole.Operations, MembershipRole.Accounting })
+        var clients = new Dictionary<MembershipRole, (HttpClient Client, string Csrf)>();
+        try
         {
-            var (client, csrf, signIn) = await fixture.SignInAsync(role, ownNetwork: true);
-            using (client)
-            using (signIn)
+            foreach (var role in Working.Append(MembershipRole.ReadOnly))
             {
-                foreach (var (path, body) in new (string, object)[] { ("/api/v1/notifications/read", new { all = true }), ("/api/v1/notifications/read", new { clientKeys = new[] { key } }), ("/api/v1/notifications/dismiss", new { clientKeys = new[] { key } }) })
-                {
-                    using var answered = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, path, csrf, body));
-                    Assert.Equal(HttpStatusCode.OK, answered.StatusCode);
-                }
-                // The notice is still in the list the role reads, unread.
-                using var list = await client.GetAsync("/api/v1/notifications?state=UNREAD");
-                Assert.Contains((await list.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("items").EnumerateArray(), item => item.GetProperty("clientKey").GetString() == key);
+                var (client, csrf, signIn) = await fixture.SignInAsync(role, ownNetwork: true);
+                signIn.Dispose();
+                clients[role] = (client, csrf);
             }
-            Assert.Equal((null, null), await StateAsync());
-        }
-        var (reader, readerCsrf, readerSignIn) = await fixture.SignInAsync(MembershipRole.ReadOnly, ownNetwork: true);
-        using (reader)
-        using (readerSignIn)
-        using (var refused = await reader.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/read", readerCsrf, new { all = true })))
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal((null, null), await StateAsync());
+            var before = new Dictionary<MembershipRole, int>();
+            foreach (var role in Working) before[role] = (await ViewAsync(clients[role].Client)).Unread;
 
-        var (owner, ownerCsrf, ownerSignIn) = await fixture.SignInAsync(MembershipRole.Owner, ownNetwork: true);
-        using (owner)
-        using (ownerSignIn)
-        {
-            using (var read = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/read", ownerCsrf, new { clientKeys = new[] { key } })))
-                Assert.Equal(1, (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("updated").GetInt32());
-            using (var dismissed = await owner.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/dismiss", ownerCsrf, new { clientKeys = new[] { key } })))
+            using (var refused = await clients[MembershipRole.ReadOnly].Client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/read", clients[MembershipRole.ReadOnly].Csrf, new { all = true })))
+                Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+
+            foreach (var role in Working)
+            {
+                var (client, csrf) = clients[role];
+                using (var read = await client.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/read", csrf, new { clientKeys = new[] { key } })))
+                    Assert.Equal(1, (await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("updated").GetInt32());
+                Assert.Equal((true, false, before[role] - 1), await ViewAsync(client));
+                // Everyone after this role in the list still sees it unread, with his counter unchanged.
+                foreach (var other in Working.SkipWhile(item => item != role).Skip(1))
+                    Assert.Equal((false, false, before[other]), await ViewAsync(clients[other].Client));
+            }
+            // Dismissing is per person too.
+            var (operations, operationsCsrf) = clients[MembershipRole.Operations];
+            using (var dismissed = await operations.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/dismiss", operationsCsrf, new { clientKeys = new[] { key } })))
                 Assert.Equal(1, (await dismissed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("updated").GetInt32());
+            Assert.True((await ViewAsync(operations)).Dismissed);
+            Assert.False((await ViewAsync(clients[MembershipRole.Owner].Client)).Dismissed);
+            // The notice's own whole-tenant marks were never set by a person.
+            await using var check = fixture.Host!.Services.CreateAsyncScope();
+            var row = await check.ServiceProvider.GetRequiredService<AppDbContext>().PanelNotifications.AsNoTracking().SingleAsync(x => x.TenantId == fixture.TenantId && x.ClientKey == key);
+            Assert.Equal((null, null), (row.ReadAt, row.DismissedAt));
         }
-        var state = await StateAsync();
-        Assert.NotNull(state.ReadAt);
-        Assert.NotNull(state.DismissedAt);
-
-        // An administrator sets them too.
-        await using (var scope = fixture.Host!.Services.CreateAsyncScope())
-            await scope.ServiceProvider.GetRequiredService<AppDbContext>().PanelNotifications.Where(x => x.TenantId == fixture.TenantId && x.ClientKey == key)
-                .ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, (DateTimeOffset?)null));
-        var (admin, adminCsrf, adminSignIn) = await fixture.SignInAsync(MembershipRole.Administrator, ownNetwork: true);
-        using (admin)
-        using (adminSignIn)
-        using (var read = await admin.SendAsync(ApiTestHost.Json(HttpMethod.Post, "/api/v1/notifications/read", adminCsrf, new { all = true })))
-            Assert.True((await read.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("updated").GetInt32() >= 1);
-        Assert.NotNull((await StateAsync()).ReadAt);
+        finally
+        {
+            foreach (var (client, _) in clients.Values) client.Dispose();
+        }
     }
 
     // B14B-W04. Before: the negotiate step answered without a session and the hub aborted the connection afterwards.

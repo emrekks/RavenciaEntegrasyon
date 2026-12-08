@@ -48,9 +48,9 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
         await Save(tenant, user, Input("bell-a", "Ürün gönderilemedi.") with { Severity = "ERROR", Category = "PRODUCT" }, Input("bell-b", "Fatura kesildi.") with { Category = "INVOICE" });
 
         await using (var db = fixture.CreateContext())
-            Assert.Equal(1, await Service(db).DismissAsync(tenant, user, new(ClientKeys: ["bell-a"]), sharedRows: true, CancellationToken.None));
+            Assert.Equal(1, await Service(db).DismissAsync(tenant, user, new(ClientKeys: ["bell-a"]), CancellationToken.None));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(2, await Service(db).MarkReadAsync(tenant, user, new(All: true), sharedRows: true, CancellationToken.None));
+            Assert.Equal(2, await Service(db).MarkReadAsync(tenant, user, new(All: true), CancellationToken.None));
 
         var page = await Page(tenant, user);
         Assert.Equal(2, page.Items.Count);
@@ -111,17 +111,16 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal("Benim bildirimim.", (await Page(tenant, user)).Items.Single(x => x.ClientKey == "mine").Message);
 
         await using (var db = fixture.CreateContext())
-            Assert.Equal(0, await Service(db).DismissAsync(other, user, new(ClientKeys: ["mine"]), sharedRows: true, CancellationToken.None));
+            Assert.Equal(0, await Service(db).DismissAsync(other, user, new(ClientKeys: ["mine"]), CancellationToken.None));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(0, await Service(db).MarkReadAsync(tenant, colleague, new(ClientKeys: ["mine"]), sharedRows: true, CancellationToken.None));
+            Assert.Equal(0, await Service(db).MarkReadAsync(tenant, colleague, new(ClientKeys: ["mine"]), CancellationToken.None));
         Assert.Null((await Page(tenant, user)).Items.Single(x => x.ClientKey == "mine").ReadAt);
     }
 
-    // B14B-I04: a shared notice has one read and one dismissed mark for the tenant. Someone who may not set them (sharedRows
-    // false: every role below the owner and administrators) marks only their own rows, "all" included; the owner still
-    // sees the shared notice unread and in his bell, and his own marking reaches it.
+    // B14B-I04 review: every person marks his own view of a shared notice; nobody clears another's. Before, one person's
+    // "Tümünü Okundu İşaretle" read the shared notices for everyone (and after the first fix it did nothing for them).
     [PostgreSqlFact]
-    public async Task Only_a_caller_allowed_to_mark_shared_notices_marks_them()
+    public async Task Each_person_reads_and_dismisses_a_shared_notice_for_himself_only()
     {
         var tenant = await SeedTenant();
         var owner = Guid.NewGuid();
@@ -130,21 +129,47 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
         await Save(tenant, accountant, Input("own-1", "Kendi bildirimim."));
 
         await using (var db = fixture.CreateContext())
-            Assert.Equal(1, await Service(db).MarkReadAsync(tenant, accountant, new(All: true), sharedRows: false, CancellationToken.None));
+            Assert.Equal(2, await Service(db).MarkReadAsync(tenant, accountant, new(All: true), CancellationToken.None));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(0, await Service(db).DismissAsync(tenant, accountant, new(ClientKeys: ["job-alert-1"]), sharedRows: false, CancellationToken.None));
+            Assert.Equal(0, await Service(db).MarkReadAsync(tenant, accountant, new(All: true), CancellationToken.None));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(0, await Service(db).MarkReadAsync(tenant, accountant, new(ClientKeys: ["job-alert-1"]), sharedRows: false, CancellationToken.None));
+            Assert.Equal(1, await Service(db).DismissAsync(tenant, accountant, new(ClientKeys: ["job-alert-1"]), CancellationToken.None));
 
+        // The accountant's view: read and dismissed; his counter is down to nothing unread.
+        var accountantView = (await Page(tenant, accountant)).Items.Single(x => x.ClientKey == "job-alert-1");
+        Assert.NotNull(accountantView.ReadAt);
+        Assert.NotNull(accountantView.DismissedAt);
+        Assert.DoesNotContain((await Page(tenant, accountant, new(State: "UNREAD"))).Items, x => x.ClientKey == "job-alert-1");
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0, (await Service(db).SummaryAsync(tenant, accountant, CancellationToken.None)).Unread);
+        // The owner's: untouched, still unread and in his bell.
         var ownerView = (await Page(tenant, owner)).Items.Single(x => x.ClientKey == "job-alert-1");
         Assert.Null(ownerView.ReadAt);
         Assert.Null(ownerView.DismissedAt);
-        Assert.NotNull((await Page(tenant, accountant)).Items.Single(x => x.ClientKey == "own-1").ReadAt);
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(1, (await Service(db).SummaryAsync(tenant, owner, CancellationToken.None)).Unread);
+        await using (var db = fixture.CreateContext())
+            Assert.Null(Assert.Single(await db.PanelNotifications.AsNoTracking().Where(x => x.TenantId == tenant && x.ClientKey == "job-alert-1").Select(x => x.ReadAt).ToListAsync()));
 
         await using (var db = fixture.CreateContext())
-            Assert.Equal(1, await Service(db).MarkReadAsync(tenant, owner, new(ClientKeys: ["job-alert-1"]), sharedRows: true, CancellationToken.None));
+            Assert.Equal(1, await Service(db).MarkReadAsync(tenant, owner, new(ClientKeys: ["job-alert-1"]), CancellationToken.None));
         Assert.NotNull((await Page(tenant, owner)).Items.Single(x => x.ClientKey == "job-alert-1").ReadAt);
+
+        // The notice grows (a new burst): unread again for both; the accountant's dismissal stays.
+        await Save(tenant, owner, Input("job-alert-1", "İş art arda başarısız (3).") with { Shared = true, Severity = "ERROR", Category = "ATTENTION", Count = 3 });
+        Assert.Null((await Page(tenant, owner)).Items.Single(x => x.ClientKey == "job-alert-1").ReadAt);
+        var grown = (await Page(tenant, accountant)).Items.Single(x => x.ClientKey == "job-alert-1");
+        Assert.Null(grown.ReadAt);
+        Assert.NotNull(grown.DismissedAt);
+
+        // The marks go with their notice (retention).
+        await using (var db = fixture.CreateContext())
+        {
+            await db.PanelNotifications.Where(x => x.TenantId == tenant).ExecuteDeleteAsync();
+            Assert.False(await db.PanelNotificationUserStates.AnyAsync(x => x.TenantId == tenant));
+        }
     }
+
 
     private static PanelNotificationInput Input(string key, string message) => new(key, "SUCCESS", "ORDER", null, message);
 
