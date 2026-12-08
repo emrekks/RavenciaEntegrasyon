@@ -17,7 +17,11 @@ export function useFullStockFlow(connectionId: string, active: boolean): FullSto
     queryKey: queryKeys.fullStockReconcile(connectionId),
     queryFn: ({ signal }) => hubPoll<ApiAnswer<'getConnectionsFullStockReconcile'>>(`/connections/full-stock-reconcile?connectionId=${connectionId}`, { signal }),
     enabled: active && !lacksRole,
-    refetchInterval: query => query.state.data?.[0]?.run?.status === 'RUNNING' ? 15_000 : false
+    // Every 15 s while a run goes on, else every 5 minutes like the card's flow list (live 7 Dec 2026: the Entegrasyonlar
+    // card read this once at 15:30 and kept it; at 19:02 its hourly run looked four hours old and the card said
+    // "Uyarı · 1 akış gecikti" until Yönet read it again).
+    refetchInterval: query => query.state.data?.[0]?.run?.status === 'RUNNING' ? 15_000 : 300_000,
+    refetchIntervalInBackground: false
   })
   const save = useMutation({
     mutationFn: ({ item, enabled }: { item: FullStockOverview; enabled: boolean }) => {
@@ -29,5 +33,7 @@ export function useFullStockFlow(connectionId: string, active: boolean): FullSto
   })
   const item = overview.data?.[0]
   if (!active || lacksRole || !item) return null
-  return { item, flow: fullStockFlow(item), saving: save.isPending, setEnabled: enabled => save.mutateAsync({ item, enabled }) }
+  // Late is judged at the moment of the read: a snapshot waiting for its next read (a hidden tab polls nothing) never
+  // turns late by the browser's clock alone.
+  return { item, flow: fullStockFlow(item, overview.dataUpdatedAt), saving: save.isPending, setEnabled: enabled => save.mutateAsync({ item, enabled }) }
 }

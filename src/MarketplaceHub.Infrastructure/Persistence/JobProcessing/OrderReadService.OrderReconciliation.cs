@@ -11,8 +11,17 @@ internal sealed partial class OrderReadService
 {
     // Oldest: where the pass's window starts (ReconciliationTierPolicy.WindowStart), fixed when the pass begins; a pass
     // saved before it was kept starts at AnchorEnd − lookback, as it did.
+    // CursorResets: how often the stream refused the page cursor (400) in the current window and storefront; it goes back to
+    // 0 when the pass moves on.
     private sealed record OrderReconcileState(DateTimeOffset AnchorEnd, int WindowIndex, int StoreFrontIndex, string? NextCursor, string[] StoreFronts,
-        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? Oldest = null);
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? Oldest = null,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] int CursorResets = 0);
+
+    // B14B-A04 (7 Dec 2026): a refused page cursor (an expired stream cursor) starts its window again from the first page
+    // once; a second refusal in the same window and storefront stops the pass. It used to start the window again on every
+    // refusal, so a cursor Trendyol kept refusing read the window's first page again and again, slice after slice, until
+    // the pass was a day old, spending the order quota the new-order read shares.
+    internal const int OrderReconcileCursorResetLimit = 1;
     private static readonly TimeSpan SliceBudget = TimeSpan.FromSeconds(30);
 
     // The tier's own cursor (ReconciliationTierPolicy) and how far its last complete pass reached; none for a job that
@@ -52,9 +61,21 @@ internal sealed partial class OrderReadService
             if (!page.IsSuccess)
             {
                 if (state.NextCursor is not null && page.Error is { Class: AdapterErrorClass.Validation, HttpStatus: 400 })
-                    state = state with { NextCursor = null };
+                {
+                    if (state.CursorResets >= OrderReconcileCursorResetLimit)
+                    {
+                        TrackResultFailure(page.Error);
+                        // The next pass reads this window again from its first page; nothing here counts as read.
+                        ResumableCursor.Save(cursor, state with { NextCursor = null, CursorResets = 0 });
+                        await db.SaveChangesAsync(cancellationToken);
+                        return JobExecutionResult.Blocked("TRENDYOL_ORDER_RECONCILE_CURSOR_REFUSED",
+                            "Trendyol sipariş kontrolünde aynı tarih aralığının sonraki sayfası, aralık baştan okunduktan sonra yine reddedildi; kontrol durduruldu, bu dönem okunmuş sayılmadı ve sonraki kontrol bu aralığı baştan okuyacak.",
+                            page.Error.RemoteRequestId);
+                    }
+                    state = state with { NextCursor = null, CursorResets = state.CursorResets + 1 };
+                }
                 else if (state.StoreFrontIndex > 0 && state.NextCursor is null && page.Error?.HttpStatus is 400 or 404)
-                    state = state with { StoreFrontIndex = state.StoreFrontIndex + 1 };
+                    state = state with { StoreFrontIndex = state.StoreFrontIndex + 1, CursorResets = 0 };
                 else
                 {
                     TrackResultFailure(page.Error);
@@ -73,7 +94,7 @@ internal sealed partial class OrderReadService
                     throw PagedReadLoop.GuardFailure("TRENDYOL_ORDER_RECONCILE_PAGE_REPEATED", "Trendyol sipariş kontrolü okunan sayfayı yeniden sonraki sayfa olarak aldı; kontrol durduruldu.");
                 state = page.Value!.HasMore && !string.IsNullOrWhiteSpace(page.Value.NextCursor)
                     ? state with { NextCursor = page.Value.NextCursor }
-                    : state with { StoreFrontIndex = state.StoreFrontIndex + 1, NextCursor = null };
+                    : state with { StoreFrontIndex = state.StoreFrontIndex + 1, NextCursor = null, CursorResets = 0 };
             }
 
             if (state.StoreFrontIndex >= state.StoreFronts.Length)
@@ -87,7 +108,7 @@ internal sealed partial class OrderReadService
                     await db.SaveChangesAsync(cancellationToken);
                     return JobExecutionResult.Success();
                 }
-                state = state with { WindowIndex = state.WindowIndex + 1, StoreFrontIndex = 0, NextCursor = null };
+                state = state with { WindowIndex = state.WindowIndex + 1, StoreFrontIndex = 0, NextCursor = null, CursorResets = 0 };
             }
             ResumableCursor.Save(cursor, state);
             await db.SaveChangesAsync(cancellationToken);

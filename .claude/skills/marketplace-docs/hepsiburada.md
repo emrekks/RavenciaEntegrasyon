@@ -70,7 +70,9 @@ Code: `Adapters/Hepsiburada/` — `HepsiburadaHttpClient.cs` (+ the `Hepsiburada
   to a day before it, at most 180 days (`FinanceGapPolicy`, the setting's own ceiling, not an API limit).
 - Claims `GET claims/merchantId/{m}/status/{Status}`: limit ≤ 100; `beginDate`, `endDate`, `statusBeginDate`,
   `statusEndDate`. Status must be PascalCase ("Wrong Claim Status" otherwise). First read 30 days; incremental passes
-  look back ≥ 2 days because the status filter misses claims; first pass each hour is full.
+  look back ≥ 2 days because the status filter misses claims; the first pass that starts in each clock hour is full,
+  decided by when the last complete pass started (the RETURNS watermark), not when its job ended (since 7 Dec 2026; a
+  pass straddling the hour used to push the full pass to the next hour, so a missed claim waited about two hours).
 - Order history first read: 1 month (the package feeds only cover a month). Catalog `page` from 0, `size` ≤ 100.
 
 ## Time
@@ -144,6 +146,10 @@ Claims: NewRequest, AwaitingAction, InDispute, Accepted, Rejected, Refunded, Can
   `HepsiburadaFinance.cs` and the guide's Kayıt Bazlı Muhasebe Servisi. A record without `id`, a readable
   `amount.value` or any of invoice/order/due day is not stored and opens a FINANCE_RECORD_INCOMPLETE issue; the rest
   of the 60-day read goes on (before 5 Nov 2026 one such record failed the whole job).
+- A stored WillBePaid record that a complete read lists neither as WillBePaid nor as Paid (its due day inside the
+  window) is not deleted or changed (its fate is unknown); a HEPSIBURADA_FINANCE_RECORD_DROPPED issue names it and is
+  resolved when none is left (7 Dec 2026, B14A-14; none seen live so far). No lower bound on the due day: the issue stays
+  open after the record's due day leaves the 60-day window, while it is still WillBePaid.
 - Commission record types: `Commission` (the order's commission invoice), `CommissionRefund` and
   `CommissionInvoiceRefund` (given back on a return), `CommissionCorrection` (paid back for a VAT difference on a
   commission invoice), `OverseasCommissionRefund`. Each record carries `orderNumber` and `packageNumber`. Source:

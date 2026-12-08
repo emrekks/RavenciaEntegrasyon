@@ -87,7 +87,10 @@ internal sealed partial class OrderReadService
     {
         foreach (var (windowStart, windowEnd) in PttAvmOrderHistoryPolicy.Windows(startDay, now))
         {
-            if (cancellationToken.IsCancellationRequested) return;
+            // B14B-A03 (7 Dec 2026): a run stopped between windows throws here. It used to return as if every window had been
+            // read; only the cancelled token failing the caller's next save kept the watermark from moving to "now", and the
+            // open-order scan counted the cut read as answered. As on n11 and Pazarama the stop is now explicit.
+            cancellationToken.ThrowIfCancellationRequested();
             TrackRequest();
             var result = await orders.PollAsync(
                 Context(tenantId, connectionId, correlationId, $"{operation}:{windowStart:yyyyMMdd}"),

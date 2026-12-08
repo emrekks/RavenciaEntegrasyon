@@ -29,7 +29,11 @@ public static class JobEnqueuer
                 .SingleOrDefaultAsync(x => x.TenantId == request.TenantId && x.JobType == request.JobType && x.JobDedupKey == request.DedupKey, cancellationToken);
             if (existing is not null)
             {
-                if (PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status)) return new EnqueueResult(existing.Id, false, null);
+                // A price/stock job that succeeded with these values no longer stands for them once another job sent the offer
+                // since (PriceInventoryOutboxPolicy.SucceededSendStillStands): the panel's send goes instead of answering with it.
+                var overwritten = existing.Status == JobStatus.Succeeded && request.JobType == MarketplaceJobTypes.PriceInventorySync
+                    && !await PriceInventorySucceededHolder.StillStandsAsync(db, existing, PriceInventorySucceededHolder.LinesOf(request.PayloadJson), cancellationToken);
+                if (PriceInventoryOutboxPolicy.HoldsDedupKey(existing.Status) && !overwritten) return new EnqueueResult(existing.Id, false, null);
                 existing.JobDedupKey = PriceInventoryOutboxPolicy.RetiredDedupKey(request.DedupKey, existing.Id);
                 existing.Version++;
             }
