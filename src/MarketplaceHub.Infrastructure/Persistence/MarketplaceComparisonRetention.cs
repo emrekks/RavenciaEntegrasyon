@@ -82,12 +82,14 @@ public static class MarketplaceComparisonRetention
         var (remove, purge) = PlanAll(finished.Select(x => (x.Id, x.TenantId, x.ConnectionId, x.Purpose, x.CreatedAt, x.RowsPurgedAt != null)), settings, nightly ?? Settings.NightlyDefault, now);
         foreach (var chunk in remove.Chunk(500))
         {
+            await db.MarketplaceComparisonSamePages.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
             await db.MarketplaceComparisonRows.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
             await db.MarketplaceComparisonRuns.Where(x => chunk.Contains(x.Id)).ExecuteDeleteAsync(cancellationToken);
         }
         var stamp = now.ToUniversalTime();
         foreach (var chunk in purge.Chunk(500))
         {
+            await db.MarketplaceComparisonSamePages.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
             await db.MarketplaceComparisonRows.Where(x => chunk.Contains(x.RunId)).ExecuteDeleteAsync(cancellationToken);
             await db.MarketplaceComparisonRuns.Where(x => chunk.Contains(x.Id)).ExecuteUpdateAsync(setters => setters.SetProperty(x => x.RowsPurgedAt, stamp), cancellationToken);
         }

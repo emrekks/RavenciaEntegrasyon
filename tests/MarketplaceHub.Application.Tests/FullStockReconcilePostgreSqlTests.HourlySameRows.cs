@@ -22,9 +22,12 @@ public sealed partial class FullStockReconcilePostgreSqlTests
     // What a scenario sent and decided (compared between the two tenants), and what its reads stored (not compared).
     private sealed record HourlyTrace(List<string> Pushes, List<string> Batches, List<string> Plans, List<string> Runs, List<string> Lines, List<HourlyReadRows> Reads);
 
-    private sealed record HourlyReadRows(int SameCounted, int SameStored, int OtherStored, bool SameRowsDropped);
+    // SameKept: the "same" results still kept beside the rows once the cycle ended (MarketplaceComparisonSameLedger).
+    private sealed record HourlyReadRows(int SameCounted, int SameStored, int OtherStored, bool SameRowsDropped, int SameKept = 0);
 
-    private enum SameRows { Kept, Dropped, DeleteRefused }
+    // Aside: the read keeps its "same" results beside its rows, as the hourly read does since PRF-011's second step; the
+    // database refuses any "same" row of the tenant, so none is ever written.
+    private enum SameRows { Kept, Dropped, DeleteRefused, Aside }
 
     private async Task<HourlyTrace> HourlyCyclesAsync(SameRows mode, IReadOnlyList<HourlyStep> steps)
     {
@@ -45,6 +48,9 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         if (mode == SameRows.DeleteRefused)
             await DdlAsync($"CREATE FUNCTION {trigger}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'refused by test'; END $f$",
                 $"CREATE TRIGGER {trigger} BEFORE DELETE ON catalog.marketplace_comparison_rows FOR EACH ROW WHEN (OLD.\"TenantId\" = '{seed.Run.Tenant.Id}'::uuid AND OLD.\"Outcome\" = 'SAME') EXECUTE FUNCTION {trigger}()");
+        if (mode == SameRows.Aside)
+            await DdlAsync($"CREATE FUNCTION {trigger}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'a same row was written'; END $f$",
+                $"CREATE TRIGGER {trigger} BEFORE INSERT OR UPDATE ON catalog.marketplace_comparison_rows FOR EACH ROW WHEN (NEW.\"TenantId\" = '{seed.Run.Tenant.Id}'::uuid AND NEW.\"Outcome\" = 'SAME') EXECUTE FUNCTION {trigger}()");
         var plans = new List<string>();
         var runIds = new List<Guid>();
         try
@@ -55,12 +61,13 @@ public sealed partial class FullStockReconcilePostgreSqlTests
                 var cycle = await CycleAsync(seed);
                 Assert.Equal(FullStockReconcileCycles.Hourly, cycle!.Cycle);
                 runIds.Add(cycle.Id);
-                var started = await ReadCycleAsync(seed, port, cycle.Id, step.Read);
-                // The read's counts, as the comparison job's close writes them from its rows.
+                var started = await ReadCycleAsync(seed, port, cycle.Id, step.Read, sameAside: mode == SameRows.Aside);
+                // The read's counts, as the comparison job's close writes them from its rows and its kept results.
                 await using (var db = fixture.CreateContext())
                 {
                     var readId = (await RunRowAsync(cycle.Id)).ReadComparisonRunId!.Value;
-                    var same = await db.MarketplaceComparisonRows.CountAsync(x => x.RunId == readId && x.Outcome == MarketplaceComparisonOutcomes.Same);
+                    var same = await db.MarketplaceComparisonRows.CountAsync(x => x.RunId == readId && x.Outcome == MarketplaceComparisonOutcomes.Same)
+                        + await MarketplaceComparisonSameLedger.CountAsync(db, seed.Run.Tenant.Id, readId, CancellationToken.None);
                     await db.MarketplaceComparisonRuns.Where(x => x.Id == readId).ExecuteUpdateAsync(set => set.SetProperty(x => x.Same, same));
                 }
                 await OrdersReadAsync(seed, started.AddSeconds(step.OrdersReadSeconds));
@@ -72,7 +79,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         }
         finally
         {
-            if (mode == SameRows.DeleteRefused)
+            if (mode is SameRows.DeleteRefused or SameRows.Aside)
                 await DdlAsync($"DROP TRIGGER IF EXISTS {trigger} ON catalog.marketplace_comparison_rows", $"DROP FUNCTION IF EXISTS {trigger}()");
         }
 
@@ -96,7 +103,8 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             stored.Add(new(comparison.Same,
                 await db.MarketplaceComparisonRows.CountAsync(x => x.RunId == readId && x.Outcome == MarketplaceComparisonOutcomes.Same),
                 await db.MarketplaceComparisonRows.CountAsync(x => x.RunId == readId && x.Outcome != MarketplaceComparisonOutcomes.Same),
-                view.SameRowsDropped));
+                view.SameRowsDropped,
+                await MarketplaceComparisonSameLedger.CountAsync(db, seed.Run.Tenant.Id, readId, CancellationToken.None)));
         }
         return new(scripted.Pushes, batches, plans, runs, lines, stored);
     }
@@ -173,6 +181,34 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             // The read's count of "same" results stays; before, every one was a stored row; now none is, and every other row stays.
             Assert.Equal((same, same, false), (kept.SameCounted, kept.SameStored, kept.SameRowsDropped));
             Assert.Equal((same, 0, kept.OtherStored, same > 0), (dropped.SameCounted, dropped.SameStored, dropped.OtherStored, dropped.SameRowsDropped));
+        }
+    }
+
+    // PRF-011, second step: the read never writes a "same" row (the database refuses one for this tenant); its "same" results
+    // are kept beside the rows. The requests, the batches, the plan results, every line with its decision and judgement (K9's
+    // proof by an all-"same" read included) and the run figures are those of the read that wrote every "same" row; the read
+    // counts the same "same" results, and once the cycle planned nothing of them is left.
+    [PostgreSqlTheory]
+    [InlineData("ALL_EQUAL")]
+    [InlineData("SOME_DIFFERENT")]
+    [InlineData("SOME_UNREADABLE")]
+    [InlineData("FIRST_RUN_NO_ROW")]
+    [InlineData("DIFFERENT_THEN_EQUAL")]
+    [InlineData("REVIEW_SEQUENCE")]
+    public async Task HourlyRead_WritesNoSameRow_AndPlansAndSendsExactlyAsTheRowsDid(string scenario)
+    {
+        var steps = HourlyScenarios[scenario];
+        var rows = await HourlyCyclesAsync(SameRows.Kept, steps);
+        var aside = await HourlyCyclesAsync(SameRows.Aside, steps);
+
+        AssertSameSends(rows, aside);
+        for (var index = 0; index < steps.Length; index++)
+        {
+            var (kept, asideRead) = (rows.Reads[index], aside.Reads[index]);
+            var same = SameIn(steps[index]);
+            Assert.Equal((same, same, 0), (kept.SameCounted, kept.SameStored, kept.SameKept));
+            Assert.Equal((same, 0, kept.OtherStored, 0), (asideRead.SameCounted, asideRead.SameStored, asideRead.OtherStored, asideRead.SameKept));
+            Assert.Equal(same > 0, asideRead.SameRowsDropped);
         }
     }
 
@@ -259,10 +295,17 @@ public sealed partial class FullStockReconcilePostgreSqlTests
             await db.SaveChangesAsync();
         }
         await CompleteComparisonAsync(seed, comparisonId, [new("A-S", 0, 0), new("A-M", 5, 7), new("B-S", 3, 3)]);
+        // A "same" result kept beside the rows (an hourly read since PRF-011's second step) goes by the same rule.
+        await using (var db = fixture.CreateContext())
+        {
+            MarketplaceComparisonSameLedger.AddRead(db, seed.Run.Tenant.Id, comparisonId, [new(seed.Variants["A-S"], 3, "A-S", "0", [])], Start);
+            await db.SaveChangesAsync();
+        }
         async Task<int> SameAsync()
         {
             await using var db = fixture.CreateContext();
-            return await db.MarketplaceComparisonRows.CountAsync(x => x.RunId == comparisonId && x.Outcome == MarketplaceComparisonOutcomes.Same);
+            return await db.MarketplaceComparisonRows.CountAsync(x => x.RunId == comparisonId && x.Outcome == MarketplaceComparisonOutcomes.Same)
+                + await MarketplaceComparisonSameLedger.CountAsync(db, seed.Run.Tenant.Id, comparisonId, CancellationToken.None);
         }
         var configuration = HourlySweepConfiguration();
         async Task DropAsync(string? cycle, string? phase, Microsoft.Extensions.Configuration.IConfiguration? settings = null)
@@ -274,7 +317,7 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         await DropAsync(null, FullStockReconcilePhases.Send);
         await DropAsync(FullStockReconcileCycles.Hourly, FullStockReconcilePhases.Read);
         await DropAsync(FullStockReconcileCycles.Hourly, FullStockReconcilePhases.Send, HourlySweepConfiguration(new() { [KeepSameRowsSetting] = "true" }));
-        Assert.Equal(2, await SameAsync());
+        Assert.Equal(3, await SameAsync());
         await DropAsync(FullStockReconcileCycles.Hourly, FullStockReconcilePhases.Done);
         Assert.Equal(0, await SameAsync());
         await using var check = fixture.CreateContext();
