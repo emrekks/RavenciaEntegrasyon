@@ -66,20 +66,40 @@ public sealed class CodeSizeRatchetTests(Xunit.Abstractions.ITestOutputHelper ou
 
     private void Compare(string kind, IReadOnlyDictionary<string, int> current)
     {
-        var baseline = ReadBaseline().Where(entry => entry.Key.StartsWith(kind + "|", StringComparison.Ordinal))
+        var (failures, lowered) = Evaluate(kind, current, ReadBaseline());
+        foreach (var line in lowered) output.WriteLine($"Fell, optionally lower it in CodeSizeBaseline.txt (never a failure): {line}");
+        Assert.True(failures.Count == 0, $"{kind} size limits (line {MaxLineLength} characters, method {MaxMethodLines} lines, file {MaxFileLines} lines):\n" + string.Join("\n", failures));
+    }
+
+    // Only growth and a new violation fail; a number that fell (or an entry that is gone) is information, so a branch that
+    // improves something never turns main red just because the baseline was not lowered with it.
+    internal static (List<string> Failures, List<string> Lowered) Evaluate(string kind, IReadOnlyDictionary<string, int> current, IReadOnlyDictionary<string, int> allBaseline)
+    {
+        var baseline = allBaseline.Where(entry => entry.Key.StartsWith(kind + "|", StringComparison.Ordinal))
             .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
         var failures = new List<string>();
+        var lowered = new List<string>();
         foreach (var (name, value) in current.OrderBy(entry => entry.Key, StringComparer.Ordinal))
         {
             var key = $"{kind}|{name}";
             if (!baseline.TryGetValue(key, out var was)) failures.Add($"{key}: new, {value} (split it instead of adding it to CodeSizeBaseline.txt)");
             else if (value > was) failures.Add($"{key}: grew from {was} to {value}");
+            else if (value < was) lowered.Add($"{key}: {was} -> {value}");
         }
-        foreach (var gone in baseline.Where(entry => !current.ContainsKey(entry.Key[(kind.Length + 1)..])).Select(entry => entry.Key))
-            output.WriteLine($"Fell under the limit, remove it from CodeSizeBaseline.txt: {gone}");
-        foreach (var (name, value) in current)
-            if (baseline.TryGetValue($"{kind}|{name}", out var was) && value < was) output.WriteLine($"Fell, lower it in CodeSizeBaseline.txt: {kind}|{name}: {was} -> {value}");
-        Assert.True(failures.Count == 0, $"{kind} size limits (line {MaxLineLength} characters, method {MaxMethodLines} lines, file {MaxFileLines} lines):\n" + string.Join("\n", failures));
+        lowered.AddRange(baseline.Where(entry => !current.ContainsKey(entry.Key[(kind.Length + 1)..])).Select(entry => $"{entry.Key}: {entry.Value} -> under the limit"));
+        return (failures, lowered);
+    }
+
+    [Fact]
+    public void A_fall_passes_while_growth_and_a_new_violation_fail()
+    {
+        var baseline = new Dictionary<string, int> { ["method|a.cs|M"] = 500, ["method|b.cs|N"] = 450, ["file|a.cs"] = 1600 };
+        var fell = Evaluate("method", new Dictionary<string, int> { ["a.cs|M"] = 450 }, baseline);
+        Assert.Empty(fell.Failures);
+        Assert.Equal(2, fell.Lowered.Count);
+        var grew = Evaluate("method", new Dictionary<string, int> { ["a.cs|M"] = 501, ["b.cs|N"] = 450, ["c.cs|X"] = 401 }, baseline);
+        Assert.Equal(2, grew.Failures.Count);
+        Assert.Empty(grew.Lowered);
     }
 
     private static Dictionary<string, int> ReadBaseline()
