@@ -5,6 +5,7 @@ set -Eeuo pipefail
 #   - GET /health/ready and /health/queues through the edge, entered via loopback
 #     (the edge answers them only to private source addresses);
 #   - the Worker container's heartbeat health;
+#   - the TLS certificate's remaining days (RAVENCIA_CERT_ALERT_DAYS, default 14; lib.sh tls_certificate_problem);
 #   - root disk use (RAVENCIA_DISK_ALERT_PERCENT, default 85), PostgreSQL client
 #     connections against max_connections (RAVENCIA_DB_CONNECTION_ALERT_PERCENT,
 #     default 80) and the newest backup set's age (RAVENCIA_BACKUP_MAX_AGE_HOURS,
@@ -64,6 +65,10 @@ probe() {
 problems=()
 probe /health/ready
 probe /health/queues
+# The edge's TLS certificate close to its end (OPS-017): Caddy renews it 30 days ahead, so fewer than
+# RAVENCIA_CERT_ALERT_DAYS (default 14) left means the renewal fails (ACME limit, DNS). Read through loopback.
+tls_problem="$(tls_certificate_problem "$site_address" "${RAVENCIA_CERT_ALERT_DAYS:-14}")"
+[[ -z "$tls_problem" ]] || problems+=("$tls_problem")
 
 # A stalled new-order read on an active store (/health/order-reads 503, OPS-010) is its own incident: one alert once it
 # has failed two runs in a row and one when it clears, never the hourly repeat below, so one store's long outage does not
@@ -204,7 +209,7 @@ if ((${#problems[@]})); then
 fi
 
 if [[ "$(read_state alerted false)" == true ]]; then
-  alert "Recovered: /health/ready, /health/queues, API, Worker, disk, connections and backup age are fine again."
+  alert "Recovered: /health/ready, /health/queues, API, Worker, TLS certificate, disk, connections and backup age are fine again."
 fi
 write_state failing_runs 0
 write_state last_alert 0
