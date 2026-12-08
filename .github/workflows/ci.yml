@@ -326,7 +326,7 @@ jobs:
           if-no-files-found: error
 
   # The backend tests run in parallel jobs whose filters together cover every test:
-  # "Category!=PostgreSql" here, and in backend-postgres "Category=PostgreSql" (the trait
+  # "Category!=PostgreSql&Category!=BackupChain" here (BackupChain has its own job, backup-chain), and in backend-postgres "Category=PostgreSql" (the trait
   # [PostgreSqlFact] / [PostgreSqlTheory] always set) split by PostgreSqlLane, which only
   # those attributes set. The one serial PostgreSQL collection takes ~3 min, half of it the
   # 100k-row invoice load test, so that test runs in its own lane.
@@ -376,7 +376,7 @@ jobs:
       - name: Test backend (without PostgreSQL)
         env:
           FeatureFlags__ExternalWrites: "false"
-        run: dotnet test MarketplaceHub.sln --no-build --configuration Release --filter "Category!=PostgreSql"
+        run: dotnet test MarketplaceHub.sln --no-build --configuration Release --filter "Category!=PostgreSql&Category!=BackupChain"
 
       - name: Verify EF model has no pending migration
         run: dotnet tool run dotnet-ef migrations has-pending-model-changes --project src/MarketplaceHub.Infrastructure/MarketplaceHub.Infrastructure.csproj --startup-project src/MarketplaceHub.Api/MarketplaceHub.Api.csproj --no-build --configuration Release
@@ -488,6 +488,72 @@ jobs:
           path: ${{ runner.temp }}/test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # The backup chain end to end (BackupChainEndToEndTests): the real backup.sh (pg_dump), the worker's set check and tar, the
+  # real age binary, the upload to a fake Drive, offsite-drill.sh restore (download side: age decryption, checks) and pg_restore,
+  # then the restored database is compared with the source. A broken link, a wrong key or a damaged copy must fail loudly.
+  # Not tied to the backend hash (plan): deploy/backup/ is not a backend input, and a change there must run this too.
+  # Tools: age is the Ubuntu package, as in the application image (Dockerfile); pg_dump/pg_restore are the ones of the
+  # postgres image pinned in deploy/compose/compose.yaml, run with "docker exec" through shims, so the dump tools and the
+  # server are exactly production's 18.x and a version mismatch cannot pass unnoticed.
+  backup-chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.302
+
+      - name: Restore NuGet cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/packages.lock.json', '.config/dotnet-tools.json') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Install age
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends age
+          age --version
+
+      # The postgres image of deploy/compose/compose.yaml (name and digest read from it, so they cannot drift) is the server
+      # and, through the shims, pg_dump and pg_restore. The work directory is mounted at the same path in the container so
+      # the tools read and write the files the test names.
+      - name: Start PostgreSQL and the dump tool shims
+        run: |
+          set -Eeuo pipefail
+          image="$(sed -nE 's/^[[:space:]]*image: (postgres:[^[:space:]]+@sha256:[0-9a-f]{64})[[:space:]]*$/\1/p' deploy/compose/compose.yaml | head -n 1)"
+          [[ -n "$image" ]] || { echo "No pinned postgres image in deploy/compose/compose.yaml." >&2; exit 1; }
+          work="$RUNNER_TEMP/chain"
+          mkdir -p "$work" "$RUNNER_TEMP/shims"
+          docker run -d --name chain-pg -p 5432:5432 -v "$work:$work" \
+            -e POSTGRES_PASSWORD=development-only -e POSTGRES_USER=marketplacehub -e POSTGRES_DB=postgres "$image"
+          for _ in $(seq 1 30); do
+            docker exec chain-pg pg_isready -U marketplacehub -d postgres && break
+            sleep 2
+          done
+          docker exec chain-pg pg_isready -U marketplacehub -d postgres
+          for tool in pg_dump pg_restore; do
+            printf '#!/usr/bin/env bash\nexec docker exec -i -w "$PWD" -u "$(id -u):$(id -g)" -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE chain-pg %s "$@"\n' "$tool" > "$RUNNER_TEMP/shims/$tool"
+            chmod +x "$RUNNER_TEMP/shims/$tool"
+          done
+          echo "$RUNNER_TEMP/shims" >> "$GITHUB_PATH"
+          docker exec chain-pg pg_dump --version
+
+      - name: Test the backup chain
+        env:
+          RAVENCIA_BACKUP_CHAIN_REQUIRED: "true"
+          MARKETPLACEHUB_TEST_CONNECTION: "Host=localhost;Port=5432;Database=postgres;Username=marketplacehub;Password=development-only"
+        run: |
+          set -Eeuo pipefail
+          export TMPDIR="$RUNNER_TEMP/chain"
+          dotnet test tests/MarketplaceHub.Application.Tests --configuration Release --filter "Category=BackupChain"
 
   # Fills main's NuGet cache, which every branch reads, once per lock-file set. Not a check:
   # gate does not wait for it and a failure here cannot hold back Validate or Deploy.
@@ -872,7 +938,7 @@ jobs:
   # Single required result for the Deploy workflow: skipped jobs count as passed,
   # failed or cancelled ones do not. Markers are written only for content that passed.
   gate:
-    needs: [plan, ops, backend-format, backend-build, backend, backend-postgres, image-app, image-edge, frontend]
+    needs: [plan, ops, backend-format, backend-build, backend, backend-postgres, backup-chain, image-app, image-edge, frontend]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
