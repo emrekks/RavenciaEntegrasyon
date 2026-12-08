@@ -391,6 +391,8 @@ internal sealed partial class PriceStockService(
         var unknownCodes = new Dictionary<Guid, string>();
         var confirmedCodes = new List<Guid>();
         var succeededVariants = new HashSet<Guid>();
+        // The codes whose stock this answer got through: their "not sent" record (NotSentIssueKey) closes.
+        var stockThrough = new List<string>();
         // The connection's open refused-price marks (TrendyolPriceRefusal), read once for the whole answer.
         var refusedPrices = isTrendyol ? await TrendyolPriceRefusal.OpenIssuesAsync(db, tenantId, connectionId, cancellationToken) : [];
         foreach (var line in payload.Lines)
@@ -431,12 +433,15 @@ internal sealed partial class PriceStockService(
                 continue;
             }
             var offer = offers[line.OfferId];
-            // ADAPTOR-DIGER-1: a send cut off part-way names the lines it never sent (NOT_SENT): failed, not refused, no
-            // issue, the offer's marks stay, so the same values go with the next send.
+            // ADAPTOR-DIGER-1: a send cut off part-way names the lines it never sent (NOT_SENT): failed, not refused, the
+            // offer's marks stay, so the same values go again (the automatic send an hour later, PriceInventorySucceededHolder).
+            // Review of 8 Dec 2026: a problem record per code says so, counted on every cut and closed once the stock goes, so a
+            // cut that never passes (a lasting refusal) is in Sorunlar instead of hiding behind a succeeded job.
             if (found.Found && found.Remote!.Retryable && string.Equals(found.Remote.Status, NotSentLineStatus, StringComparison.Ordinal))
             {
                 notSent++;
                 sendLog.Settle(line, PriceStockSendResults.Failed, NotSentRowCode, "Gönderim yarıda kesildi; bu satır pazaryerine gönderilmedi, aynı değerler sonraki gönderimde yeniden gidecek.");
+                await RecordIssue(tenantId, NotSentIssueKey(connectionId, line.Barcode), NotSentRowCode, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat ve stok gönderilmedi ({SafeCode(found.Remote.ErrorCode) ?? "neden bildirilmedi"}). Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
                 continue;
             }
             // A line whose price was written before its stock write was cut off: the price mark moves on (where it still
@@ -451,6 +456,7 @@ internal sealed partial class PriceStockService(
                     offer.Version++;
                 }
                 sendLog.Settle(line, PriceStockSendResults.Failed, PriceOnlyAppliedCode, "Fiyat yazıldı, stok gönderilmedi; stok sonraki gönderimde yeniden gidecek.");
+                await RecordIssue(tenantId, NotSentIssueKey(connectionId, line.Barcode), NotSentRowCode, $"Fiyat-stok gönderimi yarıda kesildi; {line.Barcode} için fiyat yazıldı, stok gönderilmedi. Otomatik gönderim bir saat sonra yeniden dener.", cancellationToken);
                 continue;
             }
             // Shopify wrote the stock and refused the price (review of 18 Nov 2026: a price never holds the stock back): the
@@ -498,6 +504,7 @@ internal sealed partial class PriceStockService(
                 var moved = PriceInventorySendPolicy.RecordSentSuperseded(offer, line, stockCurrent, priceCurrent, payload.SubmittedAt ?? timeProvider.GetUtcNow());
                 if (moved.Any) movedMarks.Add(new(line.OfferId, line.VariantId, moved));
                 confirmedOffers.Add(line.OfferId);
+                if (!line.QuantityOmitted) stockThrough.Add(line.Barcode);
                 offer.Version++; success++;
                 succeededVariants.Add(line.VariantId);
                 // Trendyol took a price for the row: a refused price it held back before (TrendyolPriceRefusal) is no
@@ -533,6 +540,7 @@ internal sealed partial class PriceStockService(
                 failed++; await RecordIssue(tenantId, $"price-inventory:{connectionId}:{line.Barcode}:{SafeCode(found.Remote!.ErrorCode)}", SafeCode(found.Remote.ErrorCode) ?? "PRICE_INVENTORY_LINE_REJECTED", $"Pazar yeri fiyat-stok satırı reddedildi: {line.Barcode}{(found.Remote.Status is { Length: > 0 } reason && !string.Equals(reason, "FAIL", StringComparison.OrdinalIgnoreCase) ? " — " + reason : "")}.", cancellationToken);
             }
         }
+        await ResolveNotSentIssuesAsync(tenantId, connectionId, stockThrough, cancellationToken);
         await QueueSupersededFollowUpsAsync(tenantId, connectionId, job.Id, platformCode, movedMarks, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
         await SettleSupersededEffectsAsync(tenantId, connectionId, confirmedOffers, cancellationToken);
@@ -577,6 +585,20 @@ internal sealed partial class PriceStockService(
     internal const string NotSentLineStatus = "NOT_SENT";
     // The send-log code of such a line: the job's success does not stand for it (PriceInventorySucceededHolder).
     internal const string NotSentRowCode = "PRICE_INVENTORY_NOT_SENT";
+    internal static string NotSentIssueKey(Guid connectionId, string barcode) => $"price-inventory:{connectionId}:{barcode}:{NotSentRowCode}";
+
+    // One read for the whole answer: the open "not sent" records of the codes whose stock went through close.
+    private async Task ResolveNotSentIssuesAsync(Guid tenantId, Guid connectionId, IReadOnlyCollection<string> barcodes, CancellationToken cancellationToken)
+    {
+        if (barcodes.Count == 0) return;
+        var keys = barcodes.Distinct(StringComparer.Ordinal).Select(barcode => NotSentIssueKey(connectionId, barcode)).ToArray();
+        var now = timeProvider.GetUtcNow();
+        foreach (var issue in await db.OperationalIssues.Where(x => x.TenantId == tenantId && keys.Contains(x.DedupeKey) && x.Status != IssueStatus.Resolved).ToListAsync(cancellationToken))
+        {
+            issue.Status = IssueStatus.Resolved;
+            issue.ResolvedAt = now;
+        }
+    }
     internal const string OutcomeUnknownCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN";
 
     // The rows an unclear last attempt left (CV-2) are replaced by the send that writes the job's rows next (the same answer
@@ -939,7 +961,7 @@ internal sealed partial class PriceStockService(
                 && (followUp is not null || !PriceInventoryOutboxPolicy.FollowUpStandsForTheValues(await FollowUpsOfTheValuesAsync(tenantId, dedup, draft.Lines, cancellationToken)));
             // A job that succeeded with these values gives its key up once another job sent the offer since
             // (PriceInventoryOutboxPolicy.SucceededSendStillStands: a safety stock round trip builds the same key again).
-            var overwritten = existing.Status == JobStatus.Succeeded && !await PriceInventorySucceededHolder.StillStandsAsync(db, existing, draft.Lines, cancellationToken);
+            var overwritten = existing.Status == JobStatus.Succeeded && !await PriceInventorySucceededHolder.StillStandsAsync(db, existing, draft.Lines, cancellationToken, now);
             if (!failedWithoutAField && !overwritten && !PriceInventoryOutboxPolicy.AutomaticSendMayRetire(existing.Status, existing.LastErrorCode, existing.CompletedAt, now))
             {
                 await db.SaveChangesAsync(cancellationToken);

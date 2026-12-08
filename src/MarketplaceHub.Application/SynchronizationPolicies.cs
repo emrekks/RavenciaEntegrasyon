@@ -874,12 +874,18 @@ public static class PriceInventoryOutboxPolicy
     // part-way (PRICE_INVENTORY_LINES_NOT_SENT: a line not sent at all, or its stock not sent after its price was written).
     // The success says nothing of that part, so it does not stand for a new line carrying it: the same values go again, as
     // the job's note promises, instead of waiting for a new value or the hourly or nightly read.
-    public static bool SucceededSendStillStands(DateTimeOffset wentAt, IEnumerable<OtherSendRow> otherRows, IReadOnlyList<PriceInventoryPushLine> lines, IEnumerable<OwnUnsentRow>? ownUnsent = null)
+    // Review of 8 Dec 2026: an automatic send (automaticNow set) gives that key up only once the job ended an hour ago
+    // (AutomaticResendAfter, the rule of every failure that does not pass): a lasting failure (Shopify writing the price and
+    // never the stock) costs one job an hour, not one every 15-minute scan; a rate-limit cut goes again an hour later. The
+    // owner's own send (automaticNow null) goes at once: pressing the button is his decision.
+    public static bool SucceededSendStillStands(DateTimeOffset wentAt, IEnumerable<OtherSendRow> otherRows, IReadOnlyList<PriceInventoryPushLine> lines, IEnumerable<OwnUnsentRow>? ownUnsent = null,
+        DateTimeOffset? completedAt = null, DateTimeOffset? automaticNow = null)
     {
         ArgumentNullException.ThrowIfNull(otherRows);
         ArgumentNullException.ThrowIfNull(lines);
         var rows = otherRows.ToList();
-        var unsent = ownUnsent?.ToList() ?? [];
+        var unsentWaits = automaticNow is { } now && completedAt is { } ended && now - ended < AutomaticResendAfter;
+        var unsent = unsentWaits ? [] : ownUnsent?.ToList() ?? [];
         if (lines.Any(line => unsent.Any(row => row.OfferId == line.OfferId && string.Equals(row.Barcode, line.Barcode, StringComparison.Ordinal)
                 && (row.QuantityUnsent && !line.QuantityOmitted || row.PriceUnsent && !line.PriceOmitted))))
             return false;

@@ -343,6 +343,17 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.True(Stands(line, NotSent(offer: Guid.NewGuid())));
         // Without the job's own rows the rule is the one before (no other send after it: it stands).
         Assert.True(PriceInventoryOutboxPolicy.SucceededSendStillStands(went, [], [line]));
+
+        // Review of 8 Dec 2026: the automatic send waits an hour from the job's end (a lasting failure costs one job an hour);
+        // the owner's own send (no automatic time) goes at once.
+        var ended = went.AddMinutes(1);
+        bool Automatic(DateTimeOffset now) => PriceInventoryOutboxPolicy.SucceededSendStillStands(went, [], [line], [NotSent()], ended, now);
+        Assert.True(Automatic(ended.AddMinutes(15)));
+        Assert.True(Automatic(ended.AddMinutes(59)));
+        Assert.False(Automatic(ended + PriceInventoryOutboxPolicy.AutomaticResendAfter));
+        Assert.False(PriceInventoryOutboxPolicy.SucceededSendStillStands(went, [], [line], [NotSent()], ended, automaticNow: null));
+        // The hour holds only the job's own unsent part: another job's send after it still ends the success at once.
+        Assert.False(PriceInventoryOutboxPolicy.SucceededSendStillStands(went, [new(line.OfferId, Barcode, went.AddMinutes(5), true, true, PriceStockSendResults.Applied)], [line], [NotSent()], ended, ended.AddMinutes(10)));
     }
 
     // Review of YAZMA-B: a follow-up of the same values carrying every field keeps the price-refused job's key where it is while
