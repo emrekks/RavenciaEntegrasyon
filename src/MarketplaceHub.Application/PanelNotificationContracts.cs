@@ -114,9 +114,11 @@ public interface IPanelNotificationService
     Task<ServiceResult<int>> SaveAsync(Guid tenantId, Guid userId, IReadOnlyList<PanelNotificationInput> items, CancellationToken cancellationToken);
     Task<ServiceResult<PageResult<PanelNotificationView>>> PageAsync(Guid tenantId, Guid userId, PanelNotificationQuery query, CancellationToken cancellationToken);
     Task<PanelNotificationSummary> SummaryAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);
-    Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
+    // sharedRows: whether the tenant's shared notices (UserId null) are marked too; only the owner and administrators mark
+    // them, for everyone (B14B-I04). Anyone else marks their own notifications only.
+    Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool sharedRows, CancellationToken cancellationToken);
     // Removes them from the bell only: the center keeps listing them until the retention removes them.
-    Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken);
+    Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool sharedRows, CancellationToken cancellationToken);
     // The tenant's new-order notifications (NewOrderNoticePolicy) and job alerts (JobFailureAlertPolicy) within the
     // retention, newest first, for the bell.
     Task<IReadOnlyList<PanelNotificationView>> NewOrdersAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken);

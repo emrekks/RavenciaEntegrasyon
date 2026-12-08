@@ -45,7 +45,7 @@ public static class ReportsEndpoints
             if (!result.Succeeded) return MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
             var value = result.Value!;
             var next = OffsetCursor.Next(value.Page, value.PageSize, value.TotalCount);
-            return Results.Ok(value with { NextCursor = next, HasMore = next is not null });
+            return Results.Ok(MarketplaceHub.Api.Security.CostVisibility.ForRole(value with { NextCursor = next, HasMore = next is not null }, tenant.Role));
         }).Produces<ReportOrderProfitPage>();
         // Fiyat Hesapla's hints: each store's commission, cargo and service fee on the clothing orders of the last 60 days.
         api.MapGet("/reports/price-assumptions", async (HttpContext http, IReportsService service) =>
@@ -61,7 +61,7 @@ public static class ReportsEndpoints
             if (!MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateFrom, from), out var start) || !MarketplaceHub.Api.Dashboard.DashboardEndpoints.TryDay(Unified(dateTo, to), out var end))
                 return MarketplaceHub.Api.Security.ApiProblems.Of(http, "REPORT_RANGE_INVALID", "Tarihler yyyy-AA-gg biçiminde olmalıdır.", 400);
             var result = await service.StockAsync(tenant.TenantId, new ReportStockQuery(start, end, Split(Unified(platforms, platformCodes)), includeTest ?? false), http.RequestAborted);
-            return result.Succeeded ? Results.Ok(result.Value) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
+            return result.Succeeded ? Results.Ok(MarketplaceHub.Api.Security.CostVisibility.ForRole(result.Value!, tenant.Role)) : MarketplaceHub.Api.Security.ApiProblems.Of(http, result.Error!);
         }).Produces<ReportInventoryView>();
         // Stok's Tahmini Kâr: the real profit on cost of each of the last whole months (the platforms as the tab's filter).
         api.MapGet("/reports/profit-rate", async (HttpContext http, IReportsService service, string? platformCodes, string? platforms) =>

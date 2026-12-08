@@ -852,15 +852,19 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
     private static bool IsPlaceholderSignature(string? signature) =>
         string.IsNullOrWhiteSpace(signature) || signature.Trim() == "-" || string.Equals(signature.Trim(), "Tek Ürün", StringComparison.OrdinalIgnoreCase);
 
-    public Task<ServiceResult<ProductDeleteResult>> DeleteProductAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken) =>
-        DeleteProductsAsync(tenantId, [id], expectedVersion, cancellationToken);
+    public Task<ServiceResult<ProductDeleteResult>> DeleteProductAsync(Guid tenantId, Guid id, long expectedVersion, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null) =>
+        DeleteProductsAsync(tenantId, [id], expectedVersion, actorUserId, correlationId, cancellationToken);
 
-    public async Task<ServiceResult<ProductDeleteResult>> BulkDeleteProductsAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken)
+    public async Task<ServiceResult<ProductDeleteResult>> BulkDeleteProductsAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken, Guid? actorUserId = null, string? correlationId = null)
     {
         var ids = command.ProductIds.Distinct().ToArray();
         if (ids.Length is 0 or > 500) return ServiceResult<ProductDeleteResult>.Fail("BULK_PRODUCT_LIMIT", "Toplu silme işleminde 1-500 ürün seçilebilir.", 422);
-        return await DeleteProductsAsync(tenantId, ids, null, cancellationToken);
+        return await DeleteProductsAsync(tenantId, ids, null, actorUserId, correlationId, cancellationToken);
     }
+
+    // The audit row each card deleted for good leaves (B14B-I01): who (ActorUserId), when (CreatedAt) and what (the card,
+    // its variants and the jobs cancelled with it). Catalogue data only; nothing of a buyer.
+    public const string ProductDeletedAuditAction = "PRODUCT_DELETED";
 
     // The jobs a delete confirmation names: those it will cancel.
     public async Task<ServiceResult<ProductDeletePreview>> PreviewProductDeleteAsync(Guid tenantId, BulkProductDeleteCommand command, CancellationToken cancellationToken)
@@ -899,7 +903,7 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         catch (JsonException) { return false; }
     }
 
-    private async Task<ServiceResult<ProductDeleteResult>> DeleteProductsAsync(Guid tenantId, IReadOnlyList<Guid> ids, long? expectedVersion, CancellationToken cancellationToken)
+    private async Task<ServiceResult<ProductDeleteResult>> DeleteProductsAsync(Guid tenantId, IReadOnlyList<Guid> ids, long? expectedVersion, Guid? actorUserId, string? correlationId, CancellationToken cancellationToken)
     {
         // A job that is writing to a marketplace right now is let finish (a few seconds) rather than stopped halfway:
         // its outcome would be lost while the marketplace already holds it. An approval check only reads and is stopped.
@@ -930,10 +934,11 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
 
         var targetIds = products.Select(x => x.Id).ToArray();
         var modelKeys = await ProductModelLinks.KeysOfProductsAsync(db, tenantId, targetIds, cancellationToken);
-        var variantIds = await db.ProductVariants.AsNoTracking()
+        var variantRows = await db.ProductVariants.AsNoTracking()
             .Where(x => x.TenantId == tenantId && targetIds.Contains(x.ProductId))
-            .Select(x => x.Id)
-            .ToArrayAsync(cancellationToken);
+            .Select(x => new { x.Id, x.ProductId, x.Sku })
+            .ToListAsync(cancellationToken);
+        var variantIds = variantRows.Select(x => x.Id).ToArray();
         // A product is deleted with its whole stock history (the owner's decision, 26 Oct 2026): its order and return
         // stock movements, reservations and return stock dispositions go with it, while the orders and returns
         // themselves stay and only lose their link to the variant. A publication or price/stock job still waiting for the
@@ -1062,6 +1067,14 @@ public sealed partial class CatalogService(AppDbContext db, CursorCodec cursors,
         // each deleted product is announced here, in the same transaction: the report cache (ReportCache) drops the
         // reports its order lines' costs and names were read into, and the open panels refresh.
         var deletedAt = timeProvider.GetUtcNow();
+        var correlation = string.IsNullOrWhiteSpace(correlationId) ? Guid.NewGuid().ToString("N") : correlationId;
+        foreach (var product in products)
+        {
+            var skus = variantRows.Where(x => x.ProductId == product.Id).Select(x => x.Sku).ToList();
+            var reason = $"Kalıcı silindi: {product.Title}; {skus.Count} varyant ({string.Join(", ", skus.Take(5))}{(skus.Count > 5 ? ", …" : "")}); "
+                + $"bu silmede {products.Count} kart, {pendingJobs.Count} bekleyen iş iptal edildi";
+            db.AuditLogs.Add(new AuditLog { TenantId = tenantId, ActorUserId = actorUserId, Action = ProductDeletedAuditAction, TargetType = "Product", TargetId = product.Id.ToString("D"), Reason = Truncate(reason, 512), CorrelationId = correlation, CreatedAt = deletedAt });
+        }
         foreach (var product in products)
             db.IntegrationOutboxEvents.Add(new IntegrationOutboxEvent
             {

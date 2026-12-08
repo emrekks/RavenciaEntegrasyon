@@ -48,9 +48,9 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
         await Save(tenant, user, Input("bell-a", "Ürün gönderilemedi.") with { Severity = "ERROR", Category = "PRODUCT" }, Input("bell-b", "Fatura kesildi.") with { Category = "INVOICE" });
 
         await using (var db = fixture.CreateContext())
-            Assert.Equal(1, await Service(db).DismissAsync(tenant, user, new(ClientKeys: ["bell-a"]), CancellationToken.None));
+            Assert.Equal(1, await Service(db).DismissAsync(tenant, user, new(ClientKeys: ["bell-a"]), sharedRows: true, CancellationToken.None));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(2, await Service(db).MarkReadAsync(tenant, user, new(All: true), CancellationToken.None));
+            Assert.Equal(2, await Service(db).MarkReadAsync(tenant, user, new(All: true), sharedRows: true, CancellationToken.None));
 
         var page = await Page(tenant, user);
         Assert.Equal(2, page.Items.Count);
@@ -111,10 +111,39 @@ public sealed class PanelNotificationPostgreSqlTests(PostgreSqlTenantIsolationFi
         Assert.Equal("Benim bildirimim.", (await Page(tenant, user)).Items.Single(x => x.ClientKey == "mine").Message);
 
         await using (var db = fixture.CreateContext())
-            Assert.Equal(0, await Service(db).DismissAsync(other, user, new(ClientKeys: ["mine"]), CancellationToken.None));
+            Assert.Equal(0, await Service(db).DismissAsync(other, user, new(ClientKeys: ["mine"]), sharedRows: true, CancellationToken.None));
         await using (var db = fixture.CreateContext())
-            Assert.Equal(0, await Service(db).MarkReadAsync(tenant, colleague, new(ClientKeys: ["mine"]), CancellationToken.None));
+            Assert.Equal(0, await Service(db).MarkReadAsync(tenant, colleague, new(ClientKeys: ["mine"]), sharedRows: true, CancellationToken.None));
         Assert.Null((await Page(tenant, user)).Items.Single(x => x.ClientKey == "mine").ReadAt);
+    }
+
+    // B14B-I04: a shared notice has one read and one dismissed mark for the tenant. Someone who may not set them (sharedRows
+    // false: every role below the owner and administrators) marks only their own rows, "all" included; the owner still
+    // sees the shared notice unread and in his bell, and his own marking reaches it.
+    [PostgreSqlFact]
+    public async Task Only_a_caller_allowed_to_mark_shared_notices_marks_them()
+    {
+        var tenant = await SeedTenant();
+        var owner = Guid.NewGuid();
+        var accountant = Guid.NewGuid();
+        await Save(tenant, owner, Input("job-alert-1", "İş art arda başarısız.") with { Shared = true, Severity = "ERROR", Category = "ATTENTION" });
+        await Save(tenant, accountant, Input("own-1", "Kendi bildirimim."));
+
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(1, await Service(db).MarkReadAsync(tenant, accountant, new(All: true), sharedRows: false, CancellationToken.None));
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0, await Service(db).DismissAsync(tenant, accountant, new(ClientKeys: ["job-alert-1"]), sharedRows: false, CancellationToken.None));
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(0, await Service(db).MarkReadAsync(tenant, accountant, new(ClientKeys: ["job-alert-1"]), sharedRows: false, CancellationToken.None));
+
+        var ownerView = (await Page(tenant, owner)).Items.Single(x => x.ClientKey == "job-alert-1");
+        Assert.Null(ownerView.ReadAt);
+        Assert.Null(ownerView.DismissedAt);
+        Assert.NotNull((await Page(tenant, accountant)).Items.Single(x => x.ClientKey == "own-1").ReadAt);
+
+        await using (var db = fixture.CreateContext())
+            Assert.Equal(1, await Service(db).MarkReadAsync(tenant, owner, new(ClientKeys: ["job-alert-1"]), sharedRows: true, CancellationToken.None));
+        Assert.NotNull((await Page(tenant, owner)).Items.Single(x => x.ClientKey == "job-alert-1").ReadAt);
     }
 
     private static PanelNotificationInput Input(string key, string message) => new(key, "SUCCESS", "ORDER", null, message);

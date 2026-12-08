@@ -45,11 +45,16 @@ public static class NotificationEndpoints
             return result.Succeeded ? Results.Ok(new { saved = result.Value }) : Problem(http, result.Error!);
         }).Idempotent("stores each notice under its client key; a repeat writes the same rows").Produces<NotificationsSavedView>();
         api.MapPost("/read", async (HttpContext http, IPanelNotificationService service, PanelNotificationSelection selection) =>
-            Tenant(http) is { } tenant ? Results.Ok(new { updated = await service.MarkReadAsync(tenant.TenantId, tenant.UserId, selection, http.RequestAborted) }) : Unauthorized(http)).Idempotent("marks the selection read").Produces<NotificationsUpdatedView>();
+            Tenant(http) is { } tenant ? Results.Ok(new { updated = await service.MarkReadAsync(tenant.TenantId, tenant.UserId, selection, MarksSharedNotices(tenant), http.RequestAborted) }) : Unauthorized(http)).Idempotent("marks the selection read").Produces<NotificationsUpdatedView>();
         api.MapPost("/dismiss", async (HttpContext http, IPanelNotificationService service, PanelNotificationSelection selection) =>
-            Tenant(http) is { } tenant ? Results.Ok(new { updated = await service.DismissAsync(tenant.TenantId, tenant.UserId, selection, http.RequestAborted) }) : Unauthorized(http)).Idempotent("dismisses the selection").Produces<NotificationsUpdatedView>();
+            Tenant(http) is { } tenant ? Results.Ok(new { updated = await service.DismissAsync(tenant.TenantId, tenant.UserId, selection, MarksSharedNotices(tenant), http.RequestAborted) }) : Unauthorized(http)).Idempotent("dismisses the selection").Produces<NotificationsUpdatedView>();
         return endpoints;
     }
+
+    // A shared notice has one read and one dismissed mark for the whole tenant: the owner and administrators set it (as they
+    // set the job alerts' Görüldü, POST jobs/acknowledgements); the other working roles mark their own notifications only
+    // (B14B-I04).
+    private static bool MarksSharedNotices(TenantContext tenant) => MarketplaceHub.Api.Security.RoleAuthorizationMiddleware.IsElevated(tenant.Role);
 
     public sealed record SaveRequest(IReadOnlyList<SaveItem>? Items);
 

@@ -100,16 +100,20 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
         return counts is null ? new(0, 0, 0) : new(counts.Total, counts.Unread, counts.Errors);
     }
 
-    public Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken)
+    // A shared notice (UserId null: a job alert, a backup or quarantine warning, a new-order notice) keeps one read and one
+    // dismissed mark for the whole tenant, so only the owner and administrators set them (sharedRows); anyone else marks
+    // only their own notifications and their bell keeps a shared notice's read state in its browser (B14B-I04, review
+    // 7 Dec 2026: an accounting user's "all read" took the owner's alerts out of his bell).
+    public Task<int> MarkReadAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool sharedRows, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow().ToUniversalTime();
-        return Selected(tenantId, userId, selection)?.Where(x => x.ReadAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now), cancellationToken) ?? Task.FromResult(0);
+        return Selected(tenantId, userId, selection, sharedRows)?.Where(x => x.ReadAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.ReadAt, now), cancellationToken) ?? Task.FromResult(0);
     }
 
-    public Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, CancellationToken cancellationToken)
+    public Task<int> DismissAsync(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool sharedRows, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow().ToUniversalTime();
-        return Selected(tenantId, userId, selection)?.Where(x => x.DismissedAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.DismissedAt, now), cancellationToken) ?? Task.FromResult(0);
+        return Selected(tenantId, userId, selection, sharedRows)?.Where(x => x.DismissedAt == null).ExecuteUpdateAsync(set => set.SetProperty(x => x.DismissedAt, now), cancellationToken) ?? Task.FromResult(0);
     }
 
     public async Task<IReadOnlyList<PanelNotificationView>> NewOrdersAsync(Guid tenantId, Guid userId, CancellationToken cancellationToken)
@@ -170,9 +174,9 @@ public sealed class PanelNotificationService(AppDbContext db, TimeProvider timeP
     }
 
     // Null when the selection names nothing.
-    private IQueryable<PanelNotification>? Selected(Guid tenantId, Guid userId, PanelNotificationSelection selection)
+    private IQueryable<PanelNotification>? Selected(Guid tenantId, Guid userId, PanelNotificationSelection selection, bool sharedRows)
     {
-        var query = Visible(tenantId, userId);
+        var query = sharedRows ? Visible(tenantId, userId) : Visible(tenantId, userId).Where(x => x.UserId == userId);
         if (selection.All) return query;
         var ids = (selection.Ids ?? []).Distinct().Take(500).ToArray();
         var keys = (selection.ClientKeys ?? []).Select(key => key.Trim()).Where(key => key.Length is > 0 and <= PanelNotificationPolicy.MaximumClientKeyLength).Distinct(StringComparer.Ordinal).Take(500).ToArray();

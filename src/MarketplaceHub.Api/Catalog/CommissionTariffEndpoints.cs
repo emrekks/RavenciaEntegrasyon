@@ -45,7 +45,7 @@ internal static class CommissionTariffEndpoints
     {
         if (Tenant(http) is not { } tenant) return Unauthorized(http);
         if (OfferKind(kind) is not { } known) return Problem(http, new("PROMOTION_KIND_INVALID", "Promosyon türü PLUS, ADVANTAGE ya da FLASH olmalıdır.", 400));
-        return Result(await service.DetailAsync(tenant.TenantId, connectionId, known, http.RequestAborted));
+        return Result(CostVisibility.ForRole(await service.DetailAsync(tenant.TenantId, connectionId, known, http.RequestAborted), tenant.Role));
     }
 
     private static async Task<IResult> DeleteOfferAsync(Guid connectionId, string kind, HttpContext http, IPromotionOfferService service)
@@ -195,6 +195,8 @@ internal static class CommissionTariffEndpoints
                 NextCursor = orderIsTotal ? OffsetCursor.Next(value.Page, value.PageSize, value.TotalCount) : null
             });
         }
+        // READONLY gets the rows without their cost (CostVisibility, B14B-I03), in either form.
+        rows = CostVisibility.ForRole(rows, tenant.Role);
         // The panel asks for the short form (CommissionTariffCompactRows); without shape the rows come as they always did.
         return shape == "compact" && rows.Succeeded ? Results.Ok(CommissionTariffCompactRows.Of(rows.Value!)) : Result(rows);
     }

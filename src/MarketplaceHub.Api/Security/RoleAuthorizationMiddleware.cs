@@ -16,8 +16,19 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
     // API-GUVENLIK-8). ApiEndpointRulesTests holds them equal for every mapped route, so today they decide alike; a
     // value-dependent rule (a permission sync policy) exists only in the path rule, and a request that matched no
     // endpoint meets the path rule alone.
+    // The realtime hub (OperationsHub) and its negotiate step.
+    internal const string HubPath = "/hubs/operations";
+
     public async Task InvokeAsync(HttpContext context)
     {
+        // B14B-W04: the hub serves only a signed-in workspace session (the tenant and session claims OperationsHub reads).
+        // Without one its negotiate step answered with a connection id and the hub then aborted the connection; now the
+        // negotiate and the connection are refused before the hub, as an expired session is on /api (401).
+        if (context.Request.Path.StartsWithSegments(HubPath, StringComparison.OrdinalIgnoreCase) && !HasWorkspaceSession(context.User))
+        {
+            await ApiProblems.WriteAsync(context, "AUTHENTICATION_REQUIRED", "Oturumunuz sona erdi; yeniden giriş yapın.", StatusCodes.Status401Unauthorized);
+            return;
+        }
         var required = RolesFor(context.Request.Method, context.Request.Path.Value);
         var declared = context.GetEndpoint()?.Metadata.GetMetadata<Common.RequiredGate>()?.Roles;
         if (required is null && declared is null)
@@ -44,6 +55,9 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
         await ApiProblems.WriteAsync(context, "PERMISSION_DENIED", "Bu işlem için yeterli yetkiniz yok.", StatusCodes.Status403Forbidden);
     }
 
+    internal static bool HasWorkspaceSession(ClaimsPrincipal user) =>
+        user.Identity?.IsAuthenticated == true && Guid.TryParse(user.FindFirstValue("tenant_id"), out _) && Guid.TryParse(user.FindFirstValue("session_id"), out _);
+
     // The roles a request needs, or null when this gate lets it through: sign-in, webhooks, public document reads,
     // and reads open to every signed-in role (their endpoints refuse a caller without a tenant). The route guard
     // (ApiRouteAuthorizationMatrixTests) checks every mapped route against it.
@@ -62,7 +76,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
 
         // Reads are open to every signed-in role, except documents (invoice PDFs, labels, error files) and
         // reads that call a marketplace live and spend its quota.
-        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments) : RequiredRoles(segments);
+        return HttpMethods.IsGet(method) || HttpMethods.IsHead(method) ? ReadRoles(segments) : RequiredRoles(method, segments);
     }
 
     // The reads that call a marketplace live and spend its quota (area = the segment after /api/v1, last = the final one).
@@ -125,7 +139,7 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
     }
 
     // segments[0..1] are "api" and "v1".
-    private static HashSet<string> RequiredRoles(string[] segments)
+    private static HashSet<string> RequiredRoles(string method, string[] segments)
     {
         var area = segments.Length > 2 ? segments[2].ToLowerInvariant() : string.Empty;
         var last = segments.Length > 3 ? segments[^1].ToLowerInvariant() : string.Empty;
@@ -191,6 +205,11 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
             // Toplu Değer Ata rewrites one field across whole models at once: the owner's and administrators'.
             case "products" when segments.Length == 4 && last == "bulk-field":
                 return ElevatedRoles;
+            // Deleting cards for good (DELETE products/{id}, POST products/bulk-delete) takes their variants, offers, links and
+            // stock history with them: the owner's and administrators', like Toplu Değer Ata, and so is the confirmation's
+            // preview (POST products/delete-preview) (B14B-I01).
+            case "products" when segments.Length == 4 && (last is "bulk-delete" or "delete-preview" || HttpMethods.IsDelete(method)):
+                return ElevatedRoles;
             // "Stoğu Pazaryerlerine Yeniden Gönder" writes the panel stock to every marketplace whatever was sent before:
             // the owner's and administrators', its preview too (POST products/stock-resend, products/stock-resend/preview).
             case "products" when segments.Length is 4 or 5 && segments[3].Equals("stock-resend", StringComparison.OrdinalIgnoreCase):
@@ -228,6 +247,10 @@ public sealed class RoleAuthorizationMiddleware(RequestDelegate next)
     // The roles that see the buyers' personal data (name, address, phone, e-mail, tax or identity number) in the answers:
     // every role that works with orders. READONLY gets them masked (PersonalDataVisibility, SEC-009).
     internal static bool CanSeePersonalData(string? role) => Normalize(role) is { Length: > 0 } normalized && WorkingRoles.Contains(normalized);
+
+    // The roles that see a product's cost price in the answers: the same as may download the catalogue workbook that
+    // carries every cost (products/transfer/export.xlsx above). READONLY gets it left out (CostVisibility, B14B-I03).
+    internal static bool CanSeeCostPrices(string? role) => Normalize(role) is { Length: > 0 } normalized && WorkingRoles.Contains(normalized);
 
     private static string Normalize(string? role) => role?.Replace("_", string.Empty, StringComparison.Ordinal).ToUpperInvariant() switch
     {
