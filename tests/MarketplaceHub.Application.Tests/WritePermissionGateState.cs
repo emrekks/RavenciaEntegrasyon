@@ -25,8 +25,27 @@ internal sealed record GateState(
     string? CycleMode = "DIFF",
     bool Capabilities = true,
     bool HepsiburadaBasic = true,
-    bool Credential = true)
+    bool Credential = true,
+    string? OpenRun = null)
 {
+    // An open full-check run of the connection: "PAUSED" (a deep run), "PAUSED_HOURLY" (an hourly cycle) or "RUNNING".
+    public FullStockReconcileRun? RunRow(Guid tenantId, Guid connectionId, DateTimeOffset at) => OpenRun is null ? null : new FullStockReconcileRun
+    {
+        Id = Guid.CreateVersion7(),
+        TenantId = tenantId,
+        ConnectionId = connectionId,
+        Status = OpenRun == "RUNNING" ? FullStockReconcilePolicy.Running : FullStockReconcilePolicy.Paused,
+        Cycle = OpenRun == "PAUSED_HOURLY" ? FullStockReconcileCycles.Hourly : null,
+        Trigger = FullStockReconcilePolicy.ManualTrigger,
+        RequestKey = $"write-permission:{Guid.NewGuid():N}",
+        PlannedJson = "[]",
+        BatchSize = 100,
+        PausedAt = OpenRun == "RUNNING" ? null : at,
+        PauseReason = OpenRun == "RUNNING" ? null : "Sahip duraklattı.",
+        CreatedAt = at,
+        UpdatedAt = at
+    };
+
     public static readonly string[] Platforms = ["TRENDYOL", "HEPSIBURADA", "SHOPIFY", "N11", "PAZARAMA", "PTTAVM"];
 
     public const string StoreId = "store-wp";
@@ -115,6 +134,7 @@ internal sealed record GateState(
         var connectionId = Guid.CreateVersion7();
         return new(Connection(tenantId, connectionId), Global, InvoiceWrites, HepsiburadaBasic ? "BASIC" : null,
             Policies(tenantId, connectionId).ToList(), CapabilityRows(tenantId, connectionId).ToList(), ScheduleRow(tenantId, connectionId),
-            OrderCursorExists: Orders, OrderFreshnessMaxWaitSeconds: 600, HasActiveCredential: Credential);
+            OrderCursorExists: Orders, OrderFreshnessMaxWaitSeconds: 600, HasActiveCredential: Credential,
+            OpenRun: RunRow(tenantId, connectionId, new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero)));
     }
 }

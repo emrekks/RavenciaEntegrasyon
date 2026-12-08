@@ -58,6 +58,20 @@ public sealed class WritePermissionTests
         Expect(new GateState(platform, Schedule: "OFF"), "price-stock-hourly", Closed, "FULL_RECONCILE_SCHEDULE_OFF");
     }
 
+    // A paused deep run holds every slot until the owner goes on or cancels it: both full-check lines say so. A running run or
+    // a paused hourly cycle (cancelled once stuck, closed by the deep slot) is only checked at send time.
+    [Theory]
+    [MemberData(nameof(PlatformData))]
+    public void APausedDeepRun_ClosesTheFullCheckLines_ARunningOneIsCheckedAtSend(string platform)
+    {
+        var paused = Lines(new GateState(platform, Schedule: "HOURLY", CycleMode: "DIFF", OpenRun: "PAUSED"));
+        foreach (var key in new[] { "price-stock-hourly", "price-stock-nightly" })
+            Assert.Equal((Closed, true), (paused[key].State, paused[key].Codes.Contains("FULL_RECONCILE_RUN_PAUSED")));
+        Expect(new GateState(platform, OpenRun: "RUNNING"), "price-stock-nightly", AtSend);
+        Expect(new GateState(platform, OpenRun: "PAUSED_HOURLY"), "price-stock-nightly", AtSend);
+        Expect(new GateState(platform, OpenRun: "PAUSED"), "price-stock-change", Open);
+    }
+
     [Theory]
     [MemberData(nameof(PlatformData))]
     public void TheServerSwitchOff_ClosesEveryLine(string platform)
@@ -286,6 +300,7 @@ public sealed class WritePermissionTests
         bool?[] triple = [true, false, null];
         string?[] schedules = [null, "OFF", "DAILY", "WEEKLY", "HOURLY", "EVERY_4_HOURS"];
         string?[] cycles = ["DIFF", "SHADOW", null];
+        string?[] openRuns = [null, null, null, "PAUSED", "PAUSED_HOURLY", "RUNNING"];
         foreach (var platform in GateState.Platforms)
             foreach (var status in new[] { "ACTIVE", "VERIFIED", "DISABLED", "DRAFT" })
                 foreach (var environment in new[] { "PRODUCTION", "STAGE", "SANDBOX" })
@@ -300,7 +315,8 @@ public sealed class WritePermissionTests
                                             Manual: triple[random.Next(3)], Shipment: triple[random.Next(3)], Return: triple[random.Next(3)], CatchUp: triple[random.Next(3)],
                                             Orders: random.Next(2) == 0, StockDelay: random.Next(3) == 0 ? 60 : 0,
                                             Schedule: schedules[random.Next(schedules.Length)], CycleMode: cycles[random.Next(cycles.Length)],
-                                            Capabilities: random.Next(3) != 0, HepsiburadaBasic: random.Next(4) != 0, Credential: random.Next(6) != 0);
+                                            Capabilities: random.Next(3) != 0, HepsiburadaBasic: random.Next(4) != 0, Credential: random.Next(6) != 0,
+                                            OpenRun: openRuns[random.Next(openRuns.Length)]);
     }
 
     public static TheoryData<string> PlatformData() => [.. GateState.Platforms];

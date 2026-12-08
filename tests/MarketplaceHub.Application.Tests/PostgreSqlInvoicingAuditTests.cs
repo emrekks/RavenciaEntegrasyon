@@ -11,7 +11,7 @@ namespace MarketplaceHub.Application.Tests;
 
 // Regression tests for the invoicing findings of the 19 Oct 2026 audit that need a real database.
 [Collection("postgres-integration")]
-public sealed class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
+public sealed partial class PostgreSqlInvoicingAuditTests(PostgreSqlTenantIsolationFixture fixture) : IClassFixture<PostgreSqlTenantIsolationFixture>
 {
     [PostgreSqlFact]
     public async Task CreateDraft_RefusesEInvoiceRecipientFromFlatTrendyolSnapshotAndExportOrders()

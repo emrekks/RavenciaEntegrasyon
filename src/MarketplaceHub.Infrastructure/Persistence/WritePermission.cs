@@ -19,7 +19,8 @@ internal sealed record WriteGateSnapshot(
     FullStockReconcileSchedule? Schedule,
     bool OrderCursorExists,
     int OrderFreshnessMaxWaitSeconds,
-    bool HasActiveCredential)
+    bool HasActiveCredential,
+    FullStockReconcileRun? OpenRun = null)
 {
     public static async Task<WriteGateSnapshot?> LoadAsync(AppDbContext db, IConfiguration configuration, Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
@@ -31,6 +32,10 @@ internal sealed record WriteGateSnapshot(
         var cursor = await db.SyncCursors.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.ResourceType == OrderFreshnessGatePolicy.OrderReadCursor, cancellationToken);
         // Every adapter loads the connection's newest credential that is not revoked; without one nothing is sent.
         var credential = await db.PlatformCredentials.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.ConnectionId == connectionId && x.RevokedAt == null, cancellationToken);
+        // The run FullStockReconcileRuns.StartScheduleAsync finds open (running or paused): while it stays, no slot starts.
+        var openRun = await db.FullStockReconcileRuns.AsNoTracking()
+            .Where(x => x.TenantId == tenantId && x.ConnectionId == connectionId && (x.Status == FullStockReconcilePolicy.Running || x.Status == FullStockReconcilePolicy.Paused))
+            .OrderByDescending(x => x.CreatedAt).FirstOrDefaultAsync(cancellationToken);
         return new(connection,
             ExternalWriteGate.GlobalWritesEnabled(configuration),
             configuration.GetValue<bool>("FeatureFlags:InvoiceMarketplaceDeliveryWrites"),
@@ -38,7 +43,7 @@ internal sealed record WriteGateSnapshot(
             policies, capabilities, schedule, cursor,
             // PriceStockService.OrderFreshnessWaitAsync's bound.
             Math.Clamp(configuration.GetValue("MarketplaceSync:StockPush:OrderFreshnessMaxWaitSeconds", (int)OrderFreshnessGatePolicy.DefaultMaxWait.TotalSeconds), 0, 3_600),
-            credential);
+            credential, openRun);
     }
 }
 
@@ -282,7 +287,12 @@ internal static class WritePermission
             var sends = !hourly || cycleMode == FullStockReconcileModes.Diff;
             var skip = FullStockReconcileRuns.Platforms.Contains(Platform) ? FullStockReconcileRuns.SkipReason(connection, Open, Global) : "Bağlantı bulunamadı.";
             var skipActive = connection.Status == "ACTIVE" || connection.Status == "VERIFIED" && Platform is "N11" or "PAZARAMA" or "PTTAVM";
-            chain.Stage(scheduled && slotKind && !hourlyRefused && sends && skip is null, Reasons.Fallback(hourly ? "HOURLY_SCHEDULE" : "NIGHTLY_SCHEDULE"),
+            // StartScheduleAsync skips every slot while a run of the connection is open. A paused deep run stays until the owner
+            // goes on or cancels it (nothing cancels it by itself): a lasting hold. A running run, or a paused hourly cycle (the
+            // sweep cancels it once it is stuck, and a deep slot closes it), is only a moment's hold (RUN_IN_PROGRESS).
+            var pausedDeepRun = snapshot.OpenRun is { Status: FullStockReconcilePolicy.Paused, Cycle: null };
+            chain.Stage(scheduled && slotKind && !hourlyRefused && sends && skip is null && !pausedDeepRun, Reasons.Fallback(hourly ? "HOURLY_SCHEDULE" : "NIGHTLY_SCHEDULE"),
+                (pausedDeepRun, Reasons.PausedRun),
                 (schedule is null, Reasons.ScheduleMissing),
                 (schedule is not null && !scheduled, Reasons.ScheduleOff),
                 (scheduled && !slotKind, Reasons.HourlyNotScheduled),
@@ -564,6 +574,7 @@ internal static class WritePermission
         public static readonly WritePermissionReason PlatformUnsupported = new("PLATFORM_UNSUPPORTED", "Bu bağlantıda bu yazma yok.");
         public static readonly WritePermissionReason PushInFlight = new("PUSH_IN_FLIGHT", "Bağlantının önceki otomatik gönderimi sürüyorsa tarama bir sonraki tura kalır.");
         public static readonly WritePermissionReason RunInProgress = new("RUN_IN_PROGRESS", "Bağlantının başka bir kontrol turu sürüyorsa bu tur atlanır.");
+        public static readonly WritePermissionReason PausedRun = new("FULL_RECONCILE_RUN_PAUSED", "Durdurulmuş Kontrol Var: duraklatılmış stok ve fiyat kontrolü Devam Et ya da İptal ile kapanmadan yeni tur başlamaz.");
         public static readonly WritePermissionReason ReadQuotaFull = new("READ_QUOTA_FULL", "Pazaryeri okuma kotası o an doluysa saatlik tur başlamaz.");
 
         public static WritePermissionReason Passive(string status) => new("CONNECTION_PASSIVE", $"Bağlantı pasif (durum: {status}); pasif bağlantıda iş çalışmaz.");

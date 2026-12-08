@@ -96,6 +96,7 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
             db.ConnectionSyncPolicies.AddRange(state.Policies(run.Tenant.Id, run.Connection.Id));
             db.PlatformCapabilities.AddRange(state.CapabilityRows(run.Tenant.Id, run.Connection.Id));
             if (state.ScheduleRow(run.Tenant.Id, run.Connection.Id, scheduleHour) is { } schedule) db.FullStockReconcileSchedules.Add(schedule);
+            if (state.RunRow(run.Tenant.Id, run.Connection.Id, Start.AddMinutes(-30)) is { } openRun) db.FullStockReconcileRuns.Add(openRun);
             if (state.Credential)
                 db.PlatformCredentials.Add(new PlatformCredential { Id = run.NewId(), TenantId = run.Tenant.Id, ConnectionId = run.Connection.Id, CredentialType = "API_KEY", ProtectedPayload = "write-permission-test", MaskedHint = "****", CreatedAt = Start });
         });
@@ -353,7 +354,8 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
         string? skip;
         await using (var db = fixture.CreateContext())
         {
-            run = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync();
+            // A run the sweep started now (a row's own open run was seeded half an hour before).
+            run = await db.FullStockReconcileRuns.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId && x.CreatedAt >= Start).OrderBy(x => x.CreatedAt).FirstOrDefaultAsync();
             skip = await db.FullStockReconcileSchedules.AsNoTracking().Where(x => x.ConnectionId == seed.ConnectionId).Select(x => x.LastSkipReason).FirstOrDefaultAsync();
         }
         if (run is null) return (false, $"no run ({skip ?? "not due"})");
@@ -499,6 +501,146 @@ public sealed class WritePermissionPostgreSqlTests(PostgreSqlTenantIsolationFixt
             await RetireAsync(seed);
         }
         if (platform != "PTTAVM") Covered(rows);
+    }
+
+    // End to end: the panel's own services (MarketplaceSalesService: the shipment action queues its job, the return decision
+    // is sent at once), the job through the processor, a scripted marketplace, the adapter's gate with the context it got.
+    private static readonly string[] OrderActionGateCodes = ["ENVIRONMENT_INVALID", "EXTERNAL_WRITES_DISABLED", "EXTERNAL_WRITE_POLICY_DISABLED", "CAPABILITY_EVIDENCE_REQUIRED"];
+
+    // Pazarama names an order item by a GUID, the others by a number.
+    private static RemoteOrder ActionOrder(string platform)
+    {
+        var lineId = platform == "PAZARAMA" ? "3f1c2a4e-1b2d-4c5e-8f90-a1b2c3d4e5f6" : "1";
+        return new("7001", "7001", Start.AddDays(-1), Start.AddHours(-3), "TRY", 100m, 0m, 100m,
+            "{\"customerFirstName\":\"Yazma\"}", "{\"city\":\"İstanbul\"}", "{\"city\":\"İstanbul\"}",
+            [new RemoteOrderLine(lineId, Sku, Barcode, "Ürün", 2m, 50m, 20m, "Created")],
+            [new RemotePackage("7001", null, "Created", Start.AddHours(-3), "ARAS", "TRK7", [new RemotePackageAllocation(lineId, 2m, 0, 0, 0, 0)], 100m, 0m, 100m)], "{}", StoreFrontCode: "TR");
+    }
+
+    // The action each marketplace takes from the panel for an open package (Hepsiburada: unpacking).
+    private static ShipmentActionCommand ShipmentCommand(string platform) =>
+        platform == "HEPSIBURADA" ? new("UNPACK", "{}") : new("PICKING", "{}");
+
+    [PostgreSqlTheory]
+    [MemberData(nameof(PlatformData))]
+    public async Task OrderActions_TheRealPathEndToEndAndEvaluateAgree(string platform)
+    {
+        var rows = new List<string>();
+        var states = States(platform).Concat([new GateState(platform, Shipment: false, Return: false), new GateState(platform, Shipment: null, Return: null), new GateState(platform, Environment: "STAGE", Global: false)]);
+        foreach (var state in states)
+        {
+            var seed = await SeedAsync(state);
+            await using (var db = fixture.CreateContext(new FrozenClock(Start.AddMinutes(-30))))
+            {
+                var processor = new MarketplaceJobProcessor(db, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, new ConfigurationBuilder().Build(), new FrozenClock(Start.AddMinutes(-30)));
+                await processor.UpsertOrders(seed.TenantId, seed.ConnectionId, [ActionOrder(platform)], CancellationToken.None);
+            }
+            // A return claim waiting for the seller's decision on the order's line.
+            await using (var db = fixture.CreateContext())
+            {
+                var order = await db.Orders.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalOrderId == "7001");
+                var orderLine = await db.OrderLines.AsNoTracking().FirstAsync(x => x.TenantId == seed.TenantId && x.OrderId == order.Id);
+                var claim = new ReturnClaim { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ConnectionId = seed.ConnectionId, OrderId = order.Id, ExternalClaimId = "9001", Status = ReturnClaimStatus.ActionRequired, RawStatus = "WaitingInAction", LastRemoteModifiedAt = Start.AddHours(-1), CreatedAt = Start.AddHours(-1), UpdatedAt = Start.AddHours(-1), Version = 1 };
+                db.ReturnClaims.Add(claim);
+                db.ReturnLines.Add(new ReturnLine { Id = Guid.CreateVersion7(), TenantId = seed.TenantId, ClaimId = claim.Id, OrderLineId = orderLine.Id, ExternalLineId = "9001", Quantity = 1m, RawStatus = "WaitingInAction" });
+                await db.SaveChangesAsync();
+            }
+            foreach (var shipment in new[] { true, false })
+            {
+                var evaluated = await EvaluateAsync(seed, shipment ? WriteResource.Shipment : WriteResource.Return, WriteTrigger.OrderAction);
+                var port = new GoldenMarketplace();
+                port.Answers["orders.PackageAction"] = args => AdapterResult<PackageActionResult>.Success(new(((PackageActionCommand)args[0]!).ExternalPackageId, "ACCEPTED", "wp-op"));
+                port.Answers["orders.GetHinted"] = _ => AdapterResult<RemoteOrder>.Success(ActionOrder(platform));
+                port.Answers["returns.Execute"] = _ => AdapterResult<ReturnActionResult>.Success(new("claim", "ACCEPTED", "wp-return-op"));
+                (bool Sent, string Trace) path;
+                await using (var db = fixture.CreateContext(new FrozenClock(Start)))
+                {
+                    var sales = new MarketplaceSalesService(db, new CursorCodec(new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider(), TimeProvider.System), seed.Configuration, null!, port, port, null!, new FrozenClock(Start));
+                    if (shipment)
+                    {
+                        var package = await db.ShipmentPackages.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId && x.ExternalPackageId == "7001");
+                        var queued = await sales.EnqueueShipmentActionAsync(seed.TenantId, package.Id, package.Version, ShipmentCommand(platform), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
+                        if (!queued.Succeeded)
+                        {
+                            Assert.True(OrderActionGateCodes.Contains(queued.Error!.Code), $"{state} shipment: refused past its gates: {queued.Error.Code} {queued.Error.Message}");
+                            path = (false, $"service {queued.Error.Code}");
+                        }
+                        else
+                        {
+                            var job = (await JobsAsync(seed, MarketplaceJobTypes.ShipmentAction)).Single(x => x.Id == queued.Value);
+                            var (result, calls) = await RunJobAsync(seed, job, port);
+                            path = await ActionAdapterAsync(seed, calls, "orders.PackageAction", $"job {result.Kind} {result.ErrorCode}", [MarketplaceCapabilities.ShipmentWrite], [MarketplaceCapabilities.ShipmentWrite]);
+                        }
+                    }
+                    else
+                    {
+                        var claim = await db.ReturnClaims.AsNoTracking().SingleAsync(x => x.TenantId == seed.TenantId && x.ConnectionId == seed.ConnectionId);
+                        var decided = await sales.ProcessReturnActionInstantAsync(seed.TenantId, Guid.CreateVersion7(), claim.Id, claim.Version, new ReturnDecisionCommand("APPROVE", null, null, null, FinalizedWith: platform == "HEPSIBURADA" ? "Refund" : null), $"wp-{Guid.NewGuid():N}", "wp", CancellationToken.None);
+                        if (!decided.Succeeded && OrderActionGateCodes.Contains(decided.Error!.Code)) path = (false, $"service {decided.Error.Code}");
+                        else
+                        {
+                            // The decision is sent at once by the service, or queued for the job (RETURN_ACTION) that sends it.
+                            var calls = port.Calls.ToList();
+                            if (!calls.Any(call => call.StartsWith("returns.Execute", StringComparison.Ordinal)) && (await JobsAsync(seed, MarketplaceJobTypes.ReturnAction)).FirstOrDefault() is { } job)
+                                calls = (await RunJobAsync(seed, job, port)).Calls;
+                            path = await ActionAdapterAsync(seed, calls, "returns.Execute", decided.Succeeded ? "decided" : $"service {decided.Error!.Code}", [], [MarketplaceCapabilities.ReturnWrite]);
+                        }
+                    }
+                }
+                Agrees(seed, WriteTrigger.OrderAction, path, evaluated, rows);
+            }
+            await RetireAsync(seed);
+        }
+        if (platform != "PTTAVM") Covered(rows);
+    }
+
+    // The marketplace call the path made (PTT AVM's adapter refuses every shipment action and return decision), then the
+    // adapter's own gate with the operation it was given.
+    private async Task<(bool Sent, string Trace)> ActionAdapterAsync(Seed seed, List<string> calls, string method, string trace, string[] hepsiburadaEvidence, string[] shopifyScopes)
+    {
+        var call = calls.FirstOrDefault(x => x.StartsWith(method, StringComparison.Ordinal));
+        if (call is null) return (false, $"{trace}: no marketplace call");
+        if (seed.State.Platform == "PTTAVM") return (false, "PttAVM adapter: unsupported");
+        return await AdapterAsync(seed, call.Contains("op=Automatic", StringComparison.Ordinal) ? IntegrationOperation.Automatic : IntegrationOperation.Manual, hepsiburadaEvidence, shopifyScopes);
+    }
+
+    // --- An open full-check run ---------------------------------------------------------------------------------
+
+    // The real sweep skips the slot while a run of the connection is open. A paused deep run is a lasting hold: Evaluate says
+    // Closed (FULL_RECONCILE_RUN_PAUSED) on both lines. A running run holds only this moment: Evaluate says CheckedAtSend with
+    // RUN_IN_PROGRESS, never Open. With no open run the same schedule starts (the control row).
+    [PostgreSqlTheory]
+    [InlineData("N11")]
+    [InlineData("TRENDYOL")]
+    public async Task AnOpenRun_TheRealSweepAndEvaluateAgree(string platform)
+    {
+        foreach (var (openRun, hourly) in new[] { ("PAUSED", false), ("PAUSED", true), ("RUNNING", false), ("RUNNING", true), (null as string, false), (null, true) })
+        {
+            var state = new GateState(platform, Schedule: hourly ? "HOURLY" : "DAILY", CycleMode: "DIFF", OpenRun: openRun);
+            var seed = await SeedAsync(state, scheduleHour: hourly ? 13 : 12);
+            var trigger = hourly ? WriteTrigger.HourlyReconcile : WriteTrigger.NightlyReconcile;
+            var evaluated = await EvaluateAsync(seed, WriteResource.Stock, trigger);
+            var path = await FullReconcileAsync(seed, hourly);
+            var line = $"{state} {trigger}: path {(path.Sent ? "sent" : "held")} ({path.Trace}), evaluate {evaluated.State} [{string.Join(",", evaluated.Reasons.Select(x => x.Code))}]";
+            switch (openRun)
+            {
+                case "PAUSED":
+                    Assert.False(path.Sent, line);
+                    Assert.Equal(WritePermissionState.Closed, evaluated.State);
+                    Assert.Contains(evaluated.Reasons, x => x.Code == "FULL_RECONCILE_RUN_PAUSED");
+                    break;
+                case "RUNNING":
+                    Assert.False(path.Sent, line);
+                    Assert.Equal(WritePermissionState.CheckedAtSend, evaluated.State);
+                    Assert.Contains(evaluated.SendTimeChecks, x => x.Code == "RUN_IN_PROGRESS");
+                    break;
+                default:
+                    Assert.True(path.Sent, line);
+                    Assert.True(evaluated.Allowed, line);
+                    break;
+            }
+            await RetireAsync(seed);
+        }
     }
 
     // --- The order-read freshness gate ----------------------------------------------------------------------------
