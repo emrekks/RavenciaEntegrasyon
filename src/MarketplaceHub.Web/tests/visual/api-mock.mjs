@@ -5,7 +5,7 @@ import { fixtures } from './fixtures.mjs'
 const empty = { items: [], totalCount: 0, hasMore: false, nextCursor: null }
 const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: 'OWNER', state: 'ACTIVE', tenantId: 't1', twoFactorEnabled: true, mfaRequired: false }
 
-export async function installApiMock(page, { signedIn = true, unhandled = new Set(), overrides = [] } = {}) {
+export async function installApiMock(page, { signedIn = true, unhandled = new Set(), overrides = [], me: meOverride = {} } = {}) {
   await page.route('**/hubs/**', route => route.abort())
   await page.route('**/api/**', async route => {
     const request = route.request()
@@ -14,7 +14,7 @@ export async function installApiMock(page, { signedIn = true, unhandled = new Se
     const method = request.method()
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
     if (path === '/auth/csrf') return json({ token: 'csrf' })
-    if (path === '/auth/me') return signedIn ? json(me) : json({ title: 'Oturum yok' }, 401)
+    if (path === '/auth/me') return signedIn ? json({ ...me, ...meOverride }) : json({ title: 'Oturum yok' }, 401)
     for (const [matcher, answer] of [...overrides, ...fixtures]) {
       const [matchMethod, pattern] = matcher.includes(' ') ? matcher.split(' ') : ['GET', matcher]
       if (matchMethod !== method) continue
