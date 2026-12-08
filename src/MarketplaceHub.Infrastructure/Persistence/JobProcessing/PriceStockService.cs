@@ -436,7 +436,7 @@ internal sealed partial class PriceStockService(
             if (found.Found && found.Remote!.Retryable && string.Equals(found.Remote.Status, NotSentLineStatus, StringComparison.Ordinal))
             {
                 notSent++;
-                sendLog.Settle(line, PriceStockSendResults.Failed, "PRICE_INVENTORY_NOT_SENT", "Gönderim yarıda kesildi; bu satır pazaryerine gönderilmedi, aynı değerler sonraki gönderimde yeniden gidecek.");
+                sendLog.Settle(line, PriceStockSendResults.Failed, NotSentRowCode, "Gönderim yarıda kesildi; bu satır pazaryerine gönderilmedi, aynı değerler sonraki gönderimde yeniden gidecek.");
                 continue;
             }
             // A line whose price was written before its stock write was cut off: the price mark moves on (where it still
@@ -575,6 +575,8 @@ internal sealed partial class PriceStockService(
 
     // ADAPTOR-DIGER-1: the line answers of a send cut off part-way (ShopifyHttpClient.InterruptedPriceInventory).
     internal const string NotSentLineStatus = "NOT_SENT";
+    // The send-log code of such a line: the job's success does not stand for it (PriceInventorySucceededHolder).
+    internal const string NotSentRowCode = "PRICE_INVENTORY_NOT_SENT";
     internal const string OutcomeUnknownCode = "PRICE_INVENTORY_OUTCOME_UNKNOWN";
 
     // The rows an unclear last attempt left (CV-2) are replaced by the send that writes the job's rows next (the same answer

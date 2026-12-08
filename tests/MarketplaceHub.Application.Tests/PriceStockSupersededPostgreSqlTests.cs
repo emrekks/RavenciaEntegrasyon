@@ -68,6 +68,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         public bool RefuseNextAsRepeat { get; set; }
         // The code the answer names a line by (the variant's Trendyol code).
         public string AnswerBarcode { get; set; } = Barcode;
+        // Operations answered with a line of their own (a Shopify send cut off part-way).
+        public Dictionary<string, RemoteOperationLine> LineAnswers { get; } = new(StringComparer.Ordinal);
         public int RepeatRefusals { get; private set; }
         public GoldenMarketplace Port { get; } = new();
 
@@ -103,6 +105,8 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
                 if (!released.Contains(id)) return AdapterResult<RemoteOperationStatus>.Success(new(id, "IN_PROGRESS", []));
                 if (RefusedForPrice.TryGetValue(id, out var reason))
                     return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", [new(AnswerBarcode, false, null, "TRENDYOL_LINE_REJECTED", false, "FAILED", [reason])]));
+                if (LineAnswers.TryGetValue(id, out var own))
+                    return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", [own]));
                 // PTT AVM answers per product (the code its import linked), the others per barcode.
                 IReadOnlyList<RemoteOperationLine> lines = platform == "HEPSIBURADA" ? [] : [new(platform == "PTTAVM" ? "SP-MODEL" : AnswerBarcode, true, null, null, false)];
                 return AdapterResult<RemoteOperationStatus>.Success(new(id, "COMPLETED", lines));
@@ -1081,6 +1085,55 @@ public sealed class PriceStockSupersededPostgreSqlTests(PostgreSqlTenantIsolatio
         Assert.Equal(pushes + 1, marketplace.Operations.Count);
         Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
         Assert.Equal(PriceInventoryOutboxPolicy.RetiredDedupKey(e.JobDedupKey, e.Id), (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Single(x => x.Id == e.Id).JobDedupKey);
+
+        // No loop: the catch-up scan, hours later too, sends nothing more.
+        await RunCatchUpAsync(seed, marketplace, "catch-up-after");
+        seed.Run.Clock.Advance(TimeSpan.FromHours(2));
+        await RunCatchUpAsync(seed, marketplace, "catch-up-later");
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+    }
+
+    // 8 Dec 2026 (follow-up of the week's reviews): a Shopify send cut off part-way ends Succeeded with
+    // PRICE_INVENTORY_LINES_NOT_SENT and its note says the rest goes with the next send; the line's stock mark stays. Its
+    // success held the values' key, so the 15-minute catch-up scan built the very same line and sent nothing: the stock (4)
+    // waited for a new value or the hourly or nightly read. Now the success does not stand for the part it never sent: the
+    // catch-up sends the same values once, and nothing more afterwards.
+    [PostgreSqlTheory]
+    [InlineData("price-only")]
+    [InlineData("not-sent")]
+    public async Task Shopify_ASendCutOffPartWay_GoesAgainWithTheNextCatchUp_Once(string cut)
+    {
+        using var culture = JobGolden.InvariantCulture();
+        var seed = await SeedAsync("SHOPIFY");
+        var marketplace = new Marketplace("SHOPIFY");
+        await SendConfirmedAsync(seed, marketplace, "j0");
+        await SetSafetyStockAsync(seed, 1m);
+        marketplace.LineAnswers[$"op-{marketplace.Operations.Count + 1}"] = cut == "price-only"
+            ? new(Barcode, false, null, PriceStockService.PriceOnlyAppliedCode, true, "PRICE_ONLY_APPLIED")
+            : new(Barcode, false, null, "SHOPIFY_RATE_LIMITED", true, PriceStockService.NotSentLineStatus);
+        async Task<IntegrationJob?> CatchUpAsync(string label)
+        {
+            var before = (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Select(x => x.Id).ToHashSet();
+            await RunCatchUpAsync(seed, marketplace, label);
+            return (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).SingleOrDefault(x => !before.Contains(x.Id));
+        }
+
+        var cutOff = await CatchUpAsync("four");
+        Assert.NotNull(cutOff);
+        var result = await SendToEndAsync(seed, marketplace, cutOff!.Id, "four");
+        Assert.Equal((true, "PRICE_INVENTORY_LINES_NOT_SENT"), (result.Succeeded, result.ErrorCode));
+        Assert.NotEqual(4m, (await OfferAsync(seed)).LastSentQuantity);
+        // The catch-up builds the same values under the same key.
+        Assert.Equal(cutOff.JobDedupKey, await CatchUpKeyAsync(seed));
+        var pushes = marketplace.Operations.Count;
+
+        var again = await CatchUpAsync("four-again");
+        Assert.NotNull(again);
+        Assert.Equal((cutOff.JobDedupKey, 4m), (again!.JobDedupKey, Assert.Single(Lines(again)).Quantity));
+        Assert.Equal(PriceInventoryOutboxPolicy.RetiredDedupKey(cutOff.JobDedupKey, cutOff.Id), (await JobsAsync(seed, MarketplaceJobTypes.PriceInventorySync)).Single(x => x.Id == cutOff.Id).JobDedupKey);
+        Assert.True((await SendToEndAsync(seed, marketplace, again.Id, "four-again")).Succeeded);
+        Assert.Equal(pushes + 1, marketplace.Operations.Count);
+        Assert.Equal(4m, (await OfferAsync(seed)).LastSentQuantity);
 
         // No loop: the catch-up scan, hours later too, sends nothing more.
         await RunCatchUpAsync(seed, marketplace, "catch-up-after");

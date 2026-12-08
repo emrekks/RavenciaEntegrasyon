@@ -318,6 +318,33 @@ public sealed class PriceInventoryDocComplianceTests
         Assert.False(Stands(line with { QuantityOmitted = true }, Row(quantity: false)));
     }
 
+    // 8 Dec 2026: a succeeded send cut off part-way (PRICE_INVENTORY_LINES_NOT_SENT) does not stand for the part it never sent:
+    // a line not sent at all, or a line whose stock was not sent after its price was written. It still stands for the rest.
+    [Fact]
+    public void SucceededSendStillStands_NotForThePartItsOwnCutOffSendNeverSent()
+    {
+        var went = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
+        var line = Line(quantity: 4);
+        PriceInventoryOutboxPolicy.OwnUnsentRow NotSent(string barcode = Barcode, Guid? offer = null) => new(offer ?? line.OfferId, barcode, QuantityUnsent: true, PriceUnsent: true);
+        PriceInventoryOutboxPolicy.OwnUnsentRow PriceOnly() => new(line.OfferId, Barcode, QuantityUnsent: true, PriceUnsent: false);
+        bool Stands(PriceInventoryPushLine sent, params PriceInventoryOutboxPolicy.OwnUnsentRow[] unsent) => PriceInventoryOutboxPolicy.SucceededSendStillStands(went, [], [sent], unsent);
+
+        Assert.True(Stands(line));
+        // The line was not sent at all: neither its stock nor its price stands.
+        Assert.False(Stands(line, NotSent()));
+        Assert.False(Stands(line with { PriceOmitted = true }, NotSent()));
+        Assert.False(Stands(line with { QuantityOmitted = true }, NotSent()));
+        // Its price was written, its stock was not: a line carrying the stock goes again, a price-only line still stands.
+        Assert.False(Stands(line, PriceOnly()));
+        Assert.False(Stands(line with { PriceOmitted = true }, PriceOnly()));
+        Assert.True(Stands(line with { QuantityOmitted = true }, PriceOnly()));
+        // Another code or another offer of the job says nothing of this line.
+        Assert.True(Stands(line, NotSent(barcode: "8680000000009")));
+        Assert.True(Stands(line, NotSent(offer: Guid.NewGuid())));
+        // Without the job's own rows the rule is the one before (no other send after it: it stands).
+        Assert.True(PriceInventoryOutboxPolicy.SucceededSendStillStands(went, [], [line]));
+    }
+
     // Review of YAZMA-B: a follow-up of the same values carrying every field keeps the price-refused job's key where it is while
     // it is queued, running or done, or after the marketplace refused those values; any other end, or a follow-up that left a
     // field out, does not.
