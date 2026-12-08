@@ -152,6 +152,7 @@ export const queryKeys = {
   sizeChart: queryRoot('size-chart', []),
   syncPolicies: queryRoot('sync-policies', []),
   variantCodesTaken: queryRoot('variant-codes-taken', []),
+  writePermission: queryRoot('write-permission', []),
 } as const satisfies Record<string, QueryRoot>
 
 export type QueryKeyName = keyof typeof queryKeys
