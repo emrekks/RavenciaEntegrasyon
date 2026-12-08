@@ -38,6 +38,19 @@ internal static class TrendyolEFaturamErrorMapper
             _ => FromStatus(status, retryAfter, remoteRequestId)
         };
 
+    // The answer to an invoice creation request (createEArchive / createOutgoingEInvoice). A 409 is an unknown outcome
+    // (InvoiceSubmissionOutcomePolicy) except the documented InsufficientCreditProblem, read as the provider's refusal of
+    // the request (B14A-04; the docs do not say whether an invoice was created, see InvoiceSubmissionOutcomePolicy.InsufficientCreditCode).
+    // The owner sends it again, under the same UUID, once credit is loaded.
+    // Any other 409, including invoice-id-already-exists and invoice-cant-be-used (the UUID is already taken, so an
+    // invoice may exist), and a 409 without that exact problem type, is left as it is.
+    public static AdapterError ForSubmission(AdapterError error) =>
+        error is { HttpStatus: 409, RemoteRequestId: TrendyolEFaturamProblemDetails.InsufficientCreditReference }
+            ? new(AdapterErrorClass.Validation, InvoiceSubmissionOutcomePolicy.InsufficientCreditCode,
+                "E-Faturam fatura isteğini kontör bakiyesi yetersiz diyerek reddetti. Kontör yükledikten sonra faturayı Faturalar sayfasından aynı kimlikle yeniden gönderin.",
+                409, null, error.RemoteRequestId)
+            : error;
+
     public static AdapterError Configuration() => new(AdapterErrorClass.Authentication, "EFATURAM_CONFIGURATION_UNAVAILABLE", "E-Faturam bağlantısı veya şifreli credential kullanılamıyor.", null, null, null);
     public static AdapterError Unsupported(string message) => new(AdapterErrorClass.NotSupported, "CAPABILITY_NOT_VERIFIED", message, null, null, null);
     public static AdapterError UnreadableSubmissionAnswer(string? remoteRequestId) => new(AdapterErrorClass.ContractViolation, InvoiceSubmissionOutcomePolicy.UnreadableAnswerCode,

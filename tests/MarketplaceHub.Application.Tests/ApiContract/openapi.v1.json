@@ -34802,6 +34802,12 @@
               "null",
               "string"
             ]
+          },
+          "invoiceType": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -35272,6 +35278,12 @@
           "noInvoiceDueMayBeTemporary": {
             "type": "boolean",
             "default": false
+          },
+          "deliverySentAtNote": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

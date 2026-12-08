@@ -88,7 +88,7 @@ public sealed class TrendyolEFaturamHttpClient(
         using var payload = new ByteArrayContent(Encoding.UTF8.GetBytes(officialPayload));
         payload.Headers.ContentType = new MediaTypeHeaderValue("application/json");
         var response = await SendAuthorized(configured, access.Value!.AccessToken, HttpMethod.Post, endpoint, payload, cancellationToken);
-        if (!response.IsSuccess) return AdapterResult<InvoiceSubmissionResult>.Failure(response.Error!, response.RateLimit);
+        if (!response.IsSuccess) return AdapterResult<InvoiceSubmissionResult>.Failure(TrendyolEFaturamErrorMapper.ForSubmission(response.Error!), response.RateLimit);
         try { return AdapterResult<InvoiceSubmissionResult>.Success(TrendyolEFaturamJsonMapper.OutgoingInvoice(response.Value!.Body, response.Value.RemoteRequestId), response.RateLimit); }
         catch (JsonException)
         {

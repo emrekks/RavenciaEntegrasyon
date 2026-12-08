@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const virtualPackage = 'order:PTTEM-UTEST0001-181026'
 const hubPollMock = vi.hoisted(() => vi.fn())
 const confirmAnswer = vi.hoisted(() => ({ value: null as unknown }))
+const previewExtra = vi.hoisted(() => ({ value: {} as Record<string, unknown> }))
 vi.mock('../../shared/api', () => ({
   hubPoll: hubPollMock,
   hubApi: vi.fn(async (path: string) => path === '/invoice-workspace/confirm' ? confirmAnswer.value : [{
@@ -13,7 +14,7 @@ vi.mock('../../shared/api', () => ({
     customerType: 'CORPORATE', customerName: 'PTTEM Teknoloji', taxIdentityNumber: '7330638410', invoiceAddressJson: '{"address":"Beytepe Mahallesi","city":"ANKARA"}', invoiceType: 'EARCHIVE', currency: 'TRY',
     taxExclusiveTotal: 635.45, discountTotal: 0, taxTotal: 63.55, payableTotal: 699, lines: [], canConfirm: true, blockedReason: null,
     previewDigest: 'digest', existingInvoiceId: null, existingInvoiceStatus: null, nextAction: 'CREATE_AND_SUBMIT', includeInternetSalesInfo: false,
-    targetPackageNumbers: [virtualPackage], deliveryCarrierName: null, deliverySentAt: null, deliveryPackageNumber: virtualPackage,
+    targetPackageNumbers: [virtualPackage], deliveryCarrierName: null, deliverySentAt: null, deliveryPackageNumber: virtualPackage, ...previewExtra.value,
   }]),
 }))
 
@@ -41,6 +42,7 @@ function confirmButton() {
 
 beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  previewExtra.value = {}
   container = document.createElement('div')
   document.body.appendChild(container)
   root = createRoot(container)
@@ -58,6 +60,15 @@ describe('InvoiceWorkspacePreviewModal', () => {
     expect(document.body.querySelector('.invoice-workspace-preview-package')).toBeNull()
     expect(document.body.querySelector('.invoice-workspace-preview-facts .is-package')).toBeNull()
     expect(document.body.textContent).not.toContain('order:')
+  })
+
+  // B14A-09 (audit 6 Dec 2026): when the sent date is not a recorded "shipped" status, the preview says which time the
+  // e-Archive will carry and why, right under the date.
+  it('says which time stands in for the sent date of a package not handed to the carrier yet', async () => {
+    const note = 'Paket henüz kargoya verilmedi; gönderim tarihi olarak paketin son durum tarihi (05.12.2026) kullanılacak.'
+    previewExtra.value = { deliveryCarrierName: 'Yurtiçi Kargo', deliverySentAt: '2026-12-05T09:00:00Z', deliverySentAtNote: note }
+    await open()
+    expect(document.body.querySelector('.invoice-workspace-preview-facts .is-date small')?.textContent).toBe(note)
   })
 
   // Owner, 16 Nov 2026: the selection is kept across pages, so the approval window says up front how many orders the
