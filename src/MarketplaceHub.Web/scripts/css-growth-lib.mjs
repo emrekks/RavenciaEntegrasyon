@@ -8,7 +8,7 @@ const postcss = createRequire(import.meta.url)('postcss')
  * The old global stylesheets (ARC-015 / UX-007, O4): the design-round patch sheets, the shared design system and the
  * phone / tablet layers, all unlayered, whose cascade order is what makes them work. They are FROZEN: a line more than the baseline
  * records fails the check and the number only goes down. New CSS goes into its feature's folder, written inside an `@layer`
- * (the order is declared in src/app.css; a layered rule loses to every unlayered one, so a new rule never starts a specificity
+ * (the order is declared in src/styles/layer-order.css; a layered rule loses to every unlayered one, so a new rule never starts a specificity
  * contest with these sheets). tokens.css and motion.css are already layered by their import and stay out.
  */
 export const frozenSheets = [

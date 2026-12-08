@@ -115,7 +115,9 @@ describe('the older feature stylesheets', () => {
 })
 
 describe('the cascade layer order', () => {
-  it('is declared once in src/app.css before any layered file relies on it', () => {
-    expect(files['src/app.css']).toMatch(/@layer reset, tokens, base, components, layouts, features, pages, responsive, utilities;/)
+  it('is declared once in src/styles/layer-order.css, the first import of main.tsx, before any layered file relies on it', () => {
+    expect(files['src/styles/layer-order.css']).toMatch(/@layer reset, tokens, base, components, layouts, features, pages, responsive, utilities;/)
+    expect(files['src/app.css']).not.toMatch(/@layer reset/)
+    expect(readFileSync(join(web, 'src', 'main.tsx'), 'utf8').split(/\r?\n/)[0]).toBe("import './styles/layer-order.css'")
   })
 })

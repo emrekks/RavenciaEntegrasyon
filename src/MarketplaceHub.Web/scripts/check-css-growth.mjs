@@ -2,7 +2,7 @@
 // `!important` declarations, no more repeated-`:root` specificity bumps (`:root:root …`, written to outweigh an earlier
 // override; each extra `:root` of a chain counts once) and no more repeated-class specificity bumps (`.rr-tbl.rr-tbl.rr-tbl`,
 // `.rr.rr`: each repeat of a class beyond its first counts once) than css-growth-baseline.json records for it.
-// New CSS is written inside an `@layer` (the order is declared in src/app.css) and the old global stylesheets are frozen
+// New CSS is written inside an `@layer` (the order is declared in src/styles/layer-order.css) and the old global stylesheets are frozen
 // (css-growth-lib.mjs, `frozenSheets`):
 //   - a frozen sheet keeps a line ceiling and may not gain a rule: a screen fix goes to its feature's CSS, so the sheets may only shrink;
 //   - a CSS file the baseline does not know (a new file) must hold no rule outside an `@layer`;
