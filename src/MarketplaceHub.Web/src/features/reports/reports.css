@@ -737,6 +737,8 @@ html body .app-shell.stitch-shell main .reports-page .reports-filters :is(.pf-tr
    a line, then rows of 40px divided by hairlines: the name on the left on one line, the value on the right. No boxes
    inside the card. A value is never cut: a long figure shrinks to fit, the name gives way with an ellipsis. */
 .app-shell.stitch-shell main .reports-page .reports-hero-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+/* READONLY has eight cards (no Kârlılık): in three columns the last takes the two the row has left, no hole beside it. */
+@media (min-width: 1101px) { .app-shell.stitch-shell main .reports-page .reports-hero-grid.is-ragged > :last-child { grid-column: span 2; } }
 .app-shell.stitch-shell main .reports-page .reports-overview .reports-hero-card { display: flex; flex-direction: column; gap: 0; padding: 0; }
 .app-shell.stitch-shell main .reports-page .reports-hero-card.is-sales { --reports-tone: var(--rv-color-primary); }
 .app-shell.stitch-shell main .reports-page .reports-hero-card.is-orders { --reports-tone: var(--rv-color-info); }
@@ -1245,6 +1247,18 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-stack:nth-child(n) > :last-child:nth-child(n):nth-child(n) { grid-column: auto; }
   .app-shell.stitch-shell main .reports-page .reports-kpis.is-long:nth-child(n) > :last-child:nth-child(odd):nth-child(n) { grid-column: 1 / -1; }
 }
+/* Stok for READONLY (no capital, profit or missing-cost box): ten boxes, 5+5 from a 1050px strip, 4+3+3 (12) from 840px,
+   then 2 per row. */
+.app-shell.stitch-shell main .reports-page .reports-kpis.is-10 { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 20px; }
+@container (max-width: 1049px) {
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 { grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div { grid-column: span 4; }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div:nth-child(-n + 4) { grid-column: span 3; }
+}
+@container (max-width: 839px) {
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div, .app-shell.stitch-shell main .reports-page .reports-kpis.is-10 > div:nth-child(-n + 4) { grid-column: span 1; }
+}
 /* Stok: thirteen boxes, every row full and equal: 5+4+4 (20 columns) from a 1050px strip, 4+3+3+3 (12) from 840px,
    3+3+3+2+2 (6) from 640px, then 2 per row with the last whole, one on a phone. */
 .app-shell.stitch-shell main .reports-page .reports-kpis.is-13 { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 20px; }
@@ -1328,8 +1342,6 @@ main .rr.rr.reports-payout-filters .rr-trigger:disabled { opacity: .5; cursor: n
   .app-shell.stitch-shell main .reports-page .reports-order-table thead { display: none; }
   .app-shell.stitch-shell main .reports-page .reports-order-table tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "n n a" "d d t" "p r m"; gap: 6px 8px; margin: 0 0 var(--reports-gap-m, 12px); padding: 12px; background: var(--rv-color-surface); border: 1px solid var(--rv-color-border); border-radius: 12px; }
   .app-shell.stitch-shell main .reports-page .reports-order-table tbody tr > :is(th, td) { display: block; height: auto; min-width: 0; padding: 0; background: none; border: 0; }
-  /* READONLY (no Kâr Oranı): Kâr Tutarı and Kâr Marjı share the last line, the same widths as the other lines (six tracks, 4 + 2 above, 3 + 3 here). */
-  .app-shell.stitch-shell main .reports-page .reports-order-table.is-cost-hidden tbody tr { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-areas: "n n n n a a" "d d d d t t" "p p p m m m"; }
   .app-shell.stitch-shell main .reports-page .reports-order-table tbody tr > th { grid-area: n; white-space: normal; }
   .app-shell.stitch-shell main .reports-page .reports-order-table .reports-order-number { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
   .app-shell.stitch-shell main .reports-page .reports-order-table .reports-od-date { grid-area: d; color: var(--rv-color-muted); font-size: 12px; }

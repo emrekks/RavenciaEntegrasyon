@@ -5,6 +5,7 @@ import { Columns, StackedBar, useReveal, type ColumnPoint, type Part } from '../
 import { thumbnailImage } from '../../../shared/product-thumbnail'
 import { Delta, Panel, RevealPanel, type Column, DataTable, Bars, TipMark, TipText, moneyBreakdown, type Kpi, KpiStrip, previousText, percent, unlinkedLabels, returnRateTip, financeCosts, trendyolRead, profitSteps, weightedHours, type BarItem, topGroups, NoAmountNote, TotalRow, weekdays } from './report-parts'
 import { Deferred } from './Deferred'
+import { useIsReadOnlyRole } from '../../elevated-role'
 import { tableEstimate } from './deferred-estimates'
 import { EstimateGaps, ProfitLedger } from './ProfitBridge'
 
@@ -184,6 +185,7 @@ function ReasonsCard({ title, description, reasons, csvName, empty }: { title: s
 // İadeler: four figures against the previous period, the reasons beside the provinces they came from, then every
 // province's returns.
 export function Returns({ data }: { data: ReportSales }) {
+  const costHidden = useIsReadOnlyRole()
   const byCity = data.cities.filter(city => city.returnedQuantity > 0 || city.returnClaims > 0)
   const now = data.summary
   const then = data.previousSummary
@@ -196,7 +198,7 @@ export function Returns({ data }: { data: ReportSales }) {
       note: previousText(formatPercent(then.returnRate), '%0'), tip: returnRateTip },
     { key: 'amount', label: 'İade Liste Tutarı', value: now.ordersWithAmount > 0 ? returnedAtList(now) : null, format: formatTl,
       delta: now.ordersWithAmount > 0 ? change(returnedAtList(now), returnedAtList(then)) : null, invert: true,
-      note: previousText(then.ordersWithAmount > 0 ? formatTl(returnedAtList(then)) : null, '₺0'), tip: 'İade edilen ürünlerin liste fiyatıyla tutarı, Trendyol gibi. Kâr hesabında müşterinin ödediği tutar düşülür.' }
+      note: previousText(then.ordersWithAmount > 0 ? formatTl(returnedAtList(then)) : null, '₺0'), tip: `İade edilen ürünlerin liste fiyatıyla tutarı, Trendyol gibi.${costHidden ? '' : ' Kâr hesabında müşterinin ödediği tutar düşülür.'}` }
   ]
   return <div className="reports-grid">
     <div className="is-wide"><KpiStrip label="İadelerin göstergeleri" items={items} long /></div>
@@ -426,6 +428,7 @@ function trendyolLedger(data: ReportSales): LedgerRow[] {
 // A marketplace's account statement line by line, the marketplace picked above the table. Only Trendyol's statement is
 // read so far; another marketplace shows that in words instead of an empty table.
 function StatementLines({ data }: { data: ReportSales }) {
+  const costHidden = useIsReadOnlyRole()
   const finance = financeCosts(data)
   const read = trendyolRead(data) && Boolean(finance?.commission && finance.cargo)
   const platforms = data.platforms.filter(group => group.known && group.orders > 0).map(group => group.key)
@@ -438,7 +441,7 @@ function StatementLines({ data }: { data: ReportSales }) {
   </div>
   return <DataTable<CostLine> key={selected} title={`${platformName(selected)} Cari Hesap Kalemleri`} csvName={`rapor-${selected.toLowerCase()}-cari`} rows={rows} rowKey={row => row.category} toolbar={toolbar}
     empty={`${platformName(selected)} cari hesabı henüz okunmuyor; şimdilik yalnız Trendyol'un hesap ekstresi okunuyor.`}
-    description="Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda; ikisi de kâra dahil. Eksi tutar satıcıya ödenendir."
+    description={costHidden ? 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda. Eksi tutar satıcıya ödenendir.' : 'Cari hesap kalemleri: dönemin siparişlerine ait olanlar ve dönemde siparişsiz kesilenler ayrı sütunda; ikisi de kâra dahil. Eksi tutar satıcıya ödenendir.'}
     columns={[
       { key: 'label', header: 'Kalem', value: row => row.label, render: row => <span className="reports-cell-label">{row.label}{!row.isCost && <em className="reports-tag">Masraf Değil</em>}</span> },
       { key: 'amount', header: 'Siparişlere Ait', value: row => row.amount, render: row => formatTl(row.amount), numeric: true },

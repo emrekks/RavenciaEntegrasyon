@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { TabSlidePanel } from '../../../shared/tab-slide'
+import { useIsReadOnlyRole } from '../../elevated-role'
 import { change, formatCount, formatNumber, formatPercent, formatTl, type ReportGroup, type ReportSales } from '../report-format'
 import { SalesMap } from '../SalesMap'
 import { type OpsSub, SubTabs, Panel, Bars, moneyBreakdown, profitReason, missingCostTip, profitLabel, estimateLine, signedTl, type Kpi, KpiStrip, previousText, previousRate, percent, previousMoney, netProfitTip, netLossTip, netSalesTip, returnRateTip, UnlinkedDeductions, profitSteps, topGroups } from './report-parts'
@@ -73,6 +74,9 @@ export const ProductsView = memo(function ProductsView({ data, sub, onSub }: { d
 // real costs, the deductions tied to no order and the platforms. Every figure is the profit account's (moneyBreakdown),
 // so the strip agrees with Kâr Hesabı under it and with Genel Bakış; the commission and the coverages are in the panels.
 export const ProfitView = memo(function ProfitView({ data }: { data: ReportSales }) {
+  // READONLY sees no cost or profit (CostProfitVisibility): the tab is the platforms' sales and marketplace charges only.
+  const costHidden = useIsReadOnlyRole()
+  if (costHidden) return <div className="reports-summary"><Deferred name="platforms" estimate={fixed.platforms}><Platforms data={data} /></Deferred></div>
   const now = data.summary
   const then = data.previousSummary
   const cost = data.cost

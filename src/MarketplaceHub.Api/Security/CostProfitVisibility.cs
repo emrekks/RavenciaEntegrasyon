@@ -124,8 +124,9 @@ public static class CostProfitVisibility
             Sizes = WithoutCapital(view.Sizes),
             PriceBands = WithoutCapital(view.PriceBands),
             Cover = WithoutCapital(view.Cover),
-            TopCapital = WithoutCapital(view.TopCapital),
-            Dead = WithoutCapital(view.Dead)
+            // En Çok Sermaye is chosen and ordered by capital: none. Ölü Stok keeps its items, ordered by units, not capital.
+            TopCapital = [],
+            Dead = [.. WithoutCapital(view.Dead).OrderByDescending(item => item.Units).ThenBy(item => item.Title, StringComparer.Ordinal).ThenBy(item => item.Key, StringComparer.Ordinal)]
         };
 
     private static IReadOnlyList<ReportStockGroupView> WithoutCapital(IReadOnlyList<ReportStockGroupView> groups) => [.. groups.Select(group => group with { Capital = 0m })];

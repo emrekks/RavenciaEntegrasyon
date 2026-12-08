@@ -3,9 +3,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-// The server leaves the product cost out of a tariff's rows for READONLY (CostVisibility): the row's costPrice is null and
-// every band's cost breakdown is null, the profit (remaining) stays. The tab shows no Maliyet line and never says the cost is
-// missing; the band cards show the profit as plain text. A working role sees everything as before.
+// READONLY sees no product cost, profit or recommendation (CostProfitVisibility): the row's costPrice, every band's remaining and
+// costs and the recommended band are null. The tab shows no Maliyet line, no profit badge, no star, no profit filter, no Toplu
+// Seçim and no band sorts, and never says the cost is missing. A working role sees everything as before.
 const apiState = vi.hoisted(() => ({ readonly: false, items: [] as unknown[] }))
 
 vi.mock('../../../shared/api', async importOriginal => {
@@ -14,7 +14,7 @@ vi.mock('../../../shared/api', async importOriginal => {
   const bands = [{ tier: 1, min: 563.84, max: null, rate: 21.5 }, { tier: 2, min: 510.42, max: 563.83, rate: 20.8 }, { tier: 3, min: 457.01, max: 510.41, rate: 19.3 }, { tier: 4, min: null, max: 457, rate: 17.5 }]
   const choice = (tier: number, price: number, remaining: number) => {
     const rate = bands[tier - 1].rate
-    return { tier, price, rate, commission: Math.round(price * rate) / 100, remaining, costs: apiState.readonly ? null : costs }
+    return { tier, price, rate, commission: Math.round(price * rate) / 100, remaining: apiState.readonly ? null : remaining, costs: apiState.readonly ? null : costs }
   }
   const tariff = { id: 't1', platformCode: 'TRENDYOL', periodStart: '2026-11-01T05:00:00Z', periodEnd: '2026-11-08T05:00:00Z', periodText: '1 – 8 Kasım', fileName: 'f.xlsx', uploadedAt: '2026-11-01T00:00:00Z',
     rowCount: 1, matchedRowCount: 1, isCurrent: true, periodLabel: null, groupId: null }
@@ -25,7 +25,7 @@ vi.mock('../../../shared/api', async importOriginal => {
     if (path.includes('/rows')) {
       const items = [{
         id: 'r1', barcode: 'B1', sellerSku: null, modelCode: 'MZ1', productName: 'Tek Ürün', size: 'Std', color: null, stock: 5, basisPrice: 535, currentSalePrice: 535, currentRate: 20.8, currentTier: 2, currentBandRate: 20.8,
-        bands, nextLowerBand: null, matchesPanel: true, costPrice: apiState.readonly ? null : 154, imageUrl: null, recommendedTier: 1,
+        bands, nextLowerBand: null, matchesPanel: true, costPrice: apiState.readonly ? null : 154, imageUrl: null, recommendedTier: apiState.readonly ? null : 1,
         choices: [choice(1, 563.84, 120), choice(2, 535, 110), choice(3, 510.41, 100), choice(4, 457, 80)]
       }]
       apiState.items = items
@@ -73,15 +73,21 @@ describe('commission tariff rows for READONLY', () => {
   })
   afterEach(() => { act(() => root.unmount()); container.remove(); window.matchMedia = desktopMatchMedia })
 
-  it('shows no Maliyet line and no missing-cost message in the table, only the profit the server sent', async () => {
+  it('shows no Maliyet line, profit badge, star, profit filter, Toplu Seçim or band sort in the table', async () => {
     await show('READONLY', false)
     const row = [...container.querySelectorAll('tr')].find(item => item.textContent?.includes('Tek Ürün'))!
     expect(row.textContent).not.toContain('Maliyet')
-    const badges = [...row.querySelectorAll<HTMLElement>('.unit-profit-badge')]
-    expect(badges).toHaveLength(4)
-    expect(badges.map(badge => badge.tagName)).toEqual(['B', 'B', 'B', 'B'])
-    expect(badges[1].textContent).toBe('110,00 ₺ Kâr')
+    expect(row.querySelectorAll('.unit-profit-badge')).toHaveLength(0)
+    expect(row.querySelectorAll('.commission-best')).toHaveLength(0)
+    expect(row.querySelectorAll('.commission-choice.is-unknown')).toHaveLength(0)
+    expect(row.textContent).toContain('%20,8 komisyon')
     expect(container.textContent).not.toContain('Maliyet girilmemiş')
+    expect(container.textContent).not.toContain('Kâr hesaplanamadı')
+    expect(container.textContent).not.toContain('Toplu Seçim')
+    expect(container.textContent).not.toContain('Kolon Seçimi')
+    const heads = [...container.querySelectorAll('thead th')].map(cell => cell.textContent)
+    expect(heads).toContain('1. Fiyat Aralığı')
+    expect(container.querySelectorAll('thead th button.commission-sort')).toHaveLength(2)
   })
 
   it('shows the barcode alone under the product on a phone card', async () => {
@@ -89,6 +95,7 @@ describe('commission tariff rows for READONLY', () => {
     const card = container.querySelector('.commission-card')!
     expect(card.querySelector('.technical-text')?.textContent).toBe('B1')
     expect(card.textContent).not.toContain('Maliyet')
+    expect(card.querySelectorAll('.unit-profit-badge')).toHaveLength(0)
   })
 
   it('still shows the product cost and the openable profit calculation to a working role', async () => {
@@ -96,6 +103,10 @@ describe('commission tariff rows for READONLY', () => {
     const row = [...container.querySelectorAll('tr')].find(item => item.textContent?.includes('Tek Ürün'))!
     expect(row.textContent).toContain('Maliyet 154,00 ₺')
     expect(row.querySelectorAll('button.unit-profit-badge')).toHaveLength(4)
+    expect(row.querySelectorAll('.commission-best').length).toBeGreaterThan(0)
+    expect(container.textContent).toContain('Toplu Seçim')
+    expect(container.textContent).toContain('Kolon Seçimi')
+    expect(container.querySelectorAll('thead th button.commission-sort')).toHaveLength(6)
   })
 
   it('still shows the product cost on a phone card to a working role', async () => {

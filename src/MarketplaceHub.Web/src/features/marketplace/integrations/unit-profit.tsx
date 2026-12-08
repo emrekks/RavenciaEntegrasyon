@@ -46,14 +46,14 @@ export function compactProfitText(profit: number, costs: UnitProfitCosts | null 
 export type ProfitPrice = { price: number; rate: number | null; commission: number | null; remaining: number | null; costs?: UnitProfitCosts | null }
 
 // A price's profit as a badge that opens its calculation (label: the range of a model's variants instead); the reason it
-// is not known otherwise. READONLY is not given the cost breakdown (costs null, CostVisibility) but keeps the profit: it
-// shows as plain text, with no calculation to open, and an unknown profit never says the cost is missing. The calculation is headed by the product (title), the price it was worked at (tag, a chip)
-// and a note beside the chip (aside).
+// is not known otherwise. READONLY sees no profit anywhere (CostProfitVisibility): the badge is left out, not drawn as an
+// unknown. The calculation is headed by the product (title), the price it was worked at (tag, a chip) and a note beside
+// the chip (aside).
 export function ProfitBadge({ price, title, tag, aside, missing, label, compact }: { price: ProfitPrice; title?: string; tag?: string; aside?: string; missing?: string; label?: ReactNode; compact?: boolean }) {
   const [open, setOpen] = useState(false)
   const readOnly = useIsReadOnlyRole()
-  if (price.remaining === null || (!price.costs && !readOnly)) return <b className="unit-profit-badge is-unknown">{readOnly ? 'Kâr hesaplanamadı' : missing ?? 'Kâr hesaplanamadı'}</b>
-  if (!price.costs) return <b className={`unit-profit-badge${price.remaining < 0 ? ' is-loss' : ''}`}>{label ?? (compact ? compactProfitText(price.remaining, null) : profitText(price.remaining, null))}</b>
+  if (readOnly) return null
+  if (price.remaining === null || !price.costs) return <b className="unit-profit-badge is-unknown">{missing ?? 'Kâr hesaplanamadı'}</b>
   const full = profitText(price.remaining, price.costs)
   // compact: the short text in a narrow card, the full one ("… Kâr (%…)") in its name and hint.
   const short = compact && label === undefined

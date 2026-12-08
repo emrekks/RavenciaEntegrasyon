@@ -13,7 +13,6 @@ import { KpiStrip, type Kpi } from './ReportsPage'
 import { EmptyState } from '../../shared/components/EmptyState'
 import { queryKeys } from '../../shared/api/query-keys'
 import { cursorPageParams } from '../../shared/api/paging'
-import { useIsReadOnlyRole } from '../elevated-role'
 
 // Sipariş Kârlılık Analizi (ReportsContracts.cs, ReportOrderProfitView): each order of the period with what it leaves
 // after product cost, commission, cargo, the platform's fees, withholding tax and net VAT, and its items one by one.
@@ -59,10 +58,9 @@ function summaryKpis(data: OrderProfitPage): Kpi[] {
 export const stateText: Record<OrderProfit['state'], string | null> = { SOLD: null, PARTLY_RETURNED: 'Kısmi İade', RETURNED: 'İade' }
 
 // Why an order's profit is unknown: a line the panel could not read, a line without a product cost, a cargo that could
-// not be estimated, or a commission nobody knows. READONLY is not given the order's cost (null, CostVisibility), so a null
-// cost says nothing there: the reason is named only when the order's own charges show it.
-export const unknownProfit = (order: OrderProfit, costHidden = false) => (order.unreadableLines ?? 0) > 0 ? 'Satır okunamadı' : order.cost === null && !costHidden ? 'Maliyet eksik'
-  : order.costs.some(cost => cost.key === 'commission' && cost.amount === null) ? 'Komisyon eksik' : costHidden && !order.costs.some(cost => cost.key === 'cargo' && cost.amount === null) ? 'Kâr hesaplanamadı' : 'Kargo bilinmiyor'
+// not be estimated, or a commission nobody knows.
+export const unknownProfit = (order: OrderProfit) => (order.unreadableLines ?? 0) > 0 ? 'Satır okunamadı' : order.cost === null ? 'Maliyet eksik'
+  : order.costs.some(cost => cost.key === 'commission' && cost.amount === null) ? 'Komisyon eksik' : 'Kargo bilinmiyor'
 
 
 // The query of a page: the period and platforms of the report, the search, the order and the page.
@@ -81,8 +79,6 @@ export const optionText = (options: string | null) => options?.split('|')
   .filter(Boolean).join(' · ') ?? ''
 
 export function OrderProfitability({ from, to, platforms }: { from: string; to: string; platforms: string[] | null }) {
-  // READONLY is not given the cost (nor the profit on cost) by the server: Kâr Oranı is left out of the list.
-  const costHidden = useIsReadOnlyRole()
   const [search, setSearch] = useState('')
   const [applied, setApplied] = useState('')
   const [sort, setSort] = useState<Sort>('date')
@@ -118,13 +114,13 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
         <input type="search" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { setApplied(search); setPage(0) } }} placeholder="Sipariş no, ürün, barkod" aria-label="Sipariş ara" />
       </label>
     </header>
-    <div className="reports-order-sortbar"><label><span>Sıralama</span><select value={sort} onChange={event => { setSort(event.target.value as Sort); setDescending(true); setPage(0) }} aria-label="Sıralama ölçütü"><option value="date">Sipariş Tarihi</option><option value="amount">Sipariş Tutarı</option><option value="profit">Kâr Tutarı</option>{!costHidden && <option value="profitOnCost">Kâr Oranı</option>}<option value="margin">Kâr Marjı</option></select></label><button type="button" className="secondary" onClick={() => { setDescending(value => !value); setPage(0) }} aria-label={descending ? 'Azalan sıralama, artana çevir' : 'Artan sıralama, azalana çevir'}>{descending ? '↓ Azalan' : '↑ Artan'}</button></div>
+    <div className="reports-order-sortbar"><label><span>Sıralama</span><select value={sort} onChange={event => { setSort(event.target.value as Sort); setDescending(true); setPage(0) }} aria-label="Sıralama ölçütü"><option value="date">Sipariş Tarihi</option><option value="amount">Sipariş Tutarı</option><option value="profit">Kâr Tutarı</option><option value="profitOnCost">Kâr Oranı</option><option value="margin">Kâr Marjı</option></select></label><button type="button" className="secondary" onClick={() => { setDescending(value => !value); setPage(0) }} aria-label={descending ? 'Azalan sıralama, artana çevir' : 'Artan sıralama, azalana çevir'}>{descending ? '↓ Azalan' : '↑ Artan'}</button></div>
     {data && <div className="reports-order-summary"><KpiStrip label="Siparişlerin özeti" items={summaryKpis(data)} long /></div>}
     {result.isLoading && <Busy />}
     {result.isError && <ErrorBox error={result.error} onRetry={() => void result.refetch()} />}
     {data && data.items.length === 0 && <EmptyState icon="orders" title="Sipariş Yok">Bu dönemde sipariş yok.</EmptyState>}
-    {data && data.items.length > 0 && <div className="reports-table-wrap"><table className={`reports-table reports-order-table${costHidden ? ' is-cost-hidden' : ''}`}>
-      <thead><tr><th scope="col">Sipariş Numarası</th>{header('date', 'Sipariş Tarihi')}{header('amount', 'Sipariş Tutarı')}{header('profit', 'Kâr Tutarı')}{!costHidden && header('profitOnCost', 'Kâr Oranı')}{header('margin', 'Kâr Marjı')}<th scope="col"><span className="reports-sr">Ayrıntı</span></th></tr></thead>
+    {data && data.items.length > 0 && <div className="reports-table-wrap"><table className="reports-table reports-order-table">
+      <thead><tr><th scope="col">Sipariş Numarası</th>{header('date', 'Sipariş Tarihi')}{header('amount', 'Sipariş Tutarı')}{header('profit', 'Kâr Tutarı')}{header('profitOnCost', 'Kâr Oranı')}{header('margin', 'Kâr Marjı')}<th scope="col"><span className="reports-sr">Ayrıntı</span></th></tr></thead>
       <tbody>{data.items.map(item => <tr key={item.orderId}>
         <th scope="row"><span className="reports-order-number"><PlatformSquareMark code={item.platformCode} name={platformName(item.platformCode)} />{item.orderNumber}<CopyNumber value={item.orderNumber} />
           {item.microExport && <em className="reports-order-badge is-micro" title={item.storeFront ?? undefined}>Mikro</em>}
@@ -132,8 +128,8 @@ export function OrderProfitability({ from, to, platforms }: { from: string; to: 
           {(item.unreadableLines ?? 0) > 0 && <em className="reports-order-badge is-return" title={`${item.unreadableLines} ürün satırı okunamadı; sipariş yeniden okunuyor, kârı hesaplanmaz`}>Okunamayan Satır</em>}</span></th>
         <td className="reports-od-date" data-l="Sipariş Tarihi">{formatIstanbul(item.orderedAt, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</td>
         <td className="is-num reports-od-amount" data-l="Sipariş Tutarı">{money(item.amount)}</td>
-        <td className={`is-num ${tone(item.profit)}`} data-l="Kâr Tutarı">{item.profit === null ? unknownProfit(item, costHidden) : money(item.profit)}</td>
-        {!costHidden && <td className={`is-num ${tone(item.profitOnCost)}`} data-l="Kâr Oranı">{percent(item.profitOnCost)}</td>}
+        <td className={`is-num ${tone(item.profit)}`} data-l="Kâr Tutarı">{item.profit === null ? unknownProfit(item) : money(item.profit)}</td>
+        <td className={`is-num ${tone(item.profitOnCost)}`} data-l="Kâr Oranı">{percent(item.profitOnCost)}</td>
         <td className={`is-num ${tone(item.margin)}`} data-l="Kâr Marjı">{percent(item.margin)}</td>
         <td className="reports-od-act"><button type="button" className="secondary reports-order-detail" onClick={() => setOpen(item)}>Detaylar</button></td>
       </tr>)}</tbody>
@@ -155,7 +151,6 @@ function CopyNumber({ value }: { value: string }) {
 
 // Sipariş Analizi: the order's items and every charge with where it comes from, and what is left.
 function OrderProfitModal({ order, onClose }: { order: OrderProfit; onClose: () => void }) {
-  const costHidden = useIsReadOnlyRole()
   return <RrModal onClose={onClose} size="xl" modalClass="reports-order-modal" title={`Sipariş Analizi · #${order.orderNumber}`}
     desc={`${formatIstanbul(order.orderedAt, { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${order.storeName}${order.microExport ? ` · Mikro ihracat (${order.storeFront})` : ''}`}>
     <div className="reports-order-columns">
@@ -168,7 +163,7 @@ function OrderProfitModal({ order, onClose }: { order: OrderProfit; onClose: () 
             <small>{[optionText(line.options), line.barcode ?? line.sku].filter(Boolean).join(' · ')}</small>
             <small>{trNumber(line.quantity)} adet{line.returnedQuantity > 0 ? ` · ${trNumber(line.returnedQuantity)} adet iade` : ''}
               {line.commissionRate !== null ? ` · Komisyon %${trNumber(line.commissionRate)} (${money(line.commission ?? 0)})` : ''}</small>
-            {!costHidden && <small>{line.costPrice ? `Maliyet ${money(line.costPrice)} · Maliyet KDV'si %${trNumber(line.vatRate)}` : 'Maliyet girilmemiş'}</small>}
+            <small>{line.costPrice ? `Maliyet ${money(line.costPrice)} · Maliyet KDV'si %${trNumber(line.vatRate)}` : 'Maliyet girilmemiş'}</small>
           </span>
           <strong>{money(line.amount)}</strong>
         </li>)}</ul>
@@ -177,7 +172,7 @@ function OrderProfitModal({ order, onClose }: { order: OrderProfit; onClose: () 
         <h3>Gider Kalemleri</h3>
         <ul className="reports-order-costs">
           <li><span><b>Sipariş Tutarı</b><small>Satıcı indirimi ve iadeler düşülmüş</small></span><strong>{money(order.amount)}</strong></li>
-          {!costHidden && <li><span><b>Ürün Maliyeti</b><small>Ürün ayarlarındaki maliyet</small></span><strong>{order.cost === null ? 'Eksik' : money(-order.cost)}</strong></li>}
+          <li><span><b>Ürün Maliyeti</b><small>Ürün ayarlarındaki maliyet</small></span><strong>{order.cost === null ? 'Eksik' : money(-order.cost)}</strong></li>
           {order.costs.map(cost => <li key={cost.key}>
             <span><b>{cost.label}{cost.estimated && cost.amount !== null && !cost.label.startsWith('Tahmini') && <em>Tahmini</em>}</b>{cost.source && <small>{cost.source}</small>}</span>
             <strong>{cost.amount === null ? 'Bilinmiyor' : money(-cost.amount)}</strong>
@@ -188,7 +183,7 @@ function OrderProfitModal({ order, onClose }: { order: OrderProfit; onClose: () 
     {/* What is left, at the bottom, under the charges it is worked out from. */}
     <div className={`reports-order-result ${tone(order.profit)}`}>
       <span>Bu siparişteki net kârınız<small>Tüm giderler çıkarıldıktan sonra</small></span>
-      <strong>{order.profit === null ? unknownProfit(order, costHidden) : money(order.profit)}</strong>
+      <strong>{order.profit === null ? unknownProfit(order) : money(order.profit)}</strong>
     </div>
   </RrModal>
 }

@@ -2,8 +2,22 @@
 // refused (the panel keeps working without it). Requests no fixture covers get an empty list and are reported.
 import { fixtures } from './fixtures.mjs'
 
+// VISUAL_ME_ROLE=READONLY signs in as READONLY and answers the way the server does for it (CostProfitVisibility): the sales
+// report without its cost and net VAT, the stock report without capital; the screens must not need them.
+const readOnly = (process.env.VISUAL_ME_ROLE || 'OWNER').toUpperCase() === 'READONLY'
+const withoutCost = (path, body) => {
+  if (!readOnly || !body || typeof body !== 'object') return body
+  if (path === '/reports/sales') {
+    const bare = cost => ({ ...cost, costTotal: 0, grossProfit: 0, netProfit: 0, costedRevenue: 0, costedQuantity: 0 })
+    const vat = costs => costs ? { ...costs, netVat: null } : costs
+    return { ...body, cost: bare(body.cost), costs: vat(body.costs), previousAccount: body.previousAccount ? { ...body.previousAccount, cost: bare(body.previousAccount.cost), costs: vat(body.previousAccount.costs) } : body.previousAccount }
+  }
+  if (path === '/reports/stock') return { ...body, summary: { ...body.summary, capital: 0, capitalExVat: null, profit: null, margin: null, profitOnCost: null, missingCostVariants: 0, missingCostUnits: 0, deadCapital: 0 }, topCapital: [], dead: body.dead.map(item => ({ ...item, capital: null })), ...Object.fromEntries(['categories', 'colors', 'sizes', 'priceBands', 'cover'].map(key => [key, (body[key] ?? []).map(group => ({ ...group, capital: 0 }))])) }
+  return body
+}
+
 const empty = { items: [], totalCount: 0, hasMore: false, nextCursor: null }
-const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: 'OWNER', state: 'ACTIVE', tenantId: 't1', twoFactorEnabled: true, mfaRequired: false }
+const me = { id: 'u1', email: 'ayse@example.invalid', displayName: 'Ayşe Yılmaz', role: process.env.VISUAL_ME_ROLE || 'OWNER', state: 'ACTIVE', tenantId: 't1', twoFactorEnabled: true, mfaRequired: false }
 
 export async function installApiMock(page, { signedIn = true, unhandled = new Set(), overrides = [] } = {}) {
   await page.route('**/hubs/**', route => route.abort())
@@ -21,7 +35,7 @@ export async function installApiMock(page, { signedIn = true, unhandled = new Se
       const match = typeof pattern === 'string' && pattern.startsWith('^') ? path.match(new RegExp(pattern)) : path === pattern ? [path] : null
       if (!match) continue
       const body = typeof answer === 'function' ? answer({ url, path, match, body: request.postData() }) : answer
-      return body === undefined ? route.fulfill({ status: 204 }) : json(body)
+      return body === undefined ? route.fulfill({ status: 204 }) : json(withoutCost(path, body))
     }
     unhandled.add(`${method} ${path}`)
     return method === 'GET' ? json(empty) : route.fulfill({ status: 204 })

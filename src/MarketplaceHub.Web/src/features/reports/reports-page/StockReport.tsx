@@ -34,13 +34,13 @@ function monthLabel(from: string) {
 // deductions, VAT and the product cost; the server's ReportProfitRate, from the same monthly reports), and their plain
 // average over the months that have one. Loading until it is in.
 type MonthlyProfitRate = { loading: boolean; average: number | null; months: Array<{ label: string; rate: number | null }> }
-function useMonthlyProfitRate(platforms: string[] | null): MonthlyProfitRate {
+function useMonthlyProfitRate(platforms: string[] | null, enabled: boolean): MonthlyProfitRate {
   const query = profitRateQuery(platforms)
-  const result = useQuery({ queryKey: queryKeys.reportsProfitRate(query), queryFn: ({ signal }) => hubApi<ReportProfitRate>(`/reports/profit-rate${query ? `?${query}` : ''}`, { signal }), staleTime: 60_000 })
+  const result = useQuery({ queryKey: queryKeys.reportsProfitRate(query), queryFn: ({ signal }) => hubApi<ReportProfitRate>(`/reports/profit-rate${query ? `?${query}` : ''}`, { signal }), staleTime: 60_000, enabled })
   const rates = (result.data?.months ?? []).map(month => ({ label: monthLabel(month.from), rate: month.rate }))
   const known = rates.flatMap(month => month.rate === null ? [] : [month.rate])
   // The average kept to a millionth, so three equal months average to the same rate on screen (no float tail).
-  return { loading: result.isPending, average: known.length ? Math.round(known.reduce((sum, rate) => sum + rate, 0) / known.length * 1e6) / 1e6 : null, months: rates }
+  return { loading: enabled && result.isPending, average: known.length ? Math.round(known.reduce((sum, rate) => sum + rate, 0) / known.length * 1e6) / 1e6 : null, months: rates }
 }
 
 // Tahmini Kâr: the capital in stock at the average real profit on cost of the last whole months.
@@ -64,9 +64,10 @@ function stockProfitKpi(capital: number, rate: MonthlyProfitRate): Kpi {
 export function StockReport({ from, to, platforms, sales }: { from: string; to: string; platforms: string[] | null; sales: ReportSales }) {
   const query = stockQuery({ from, to, platforms })
   const result = useQuery({ queryKey: queryKeys.reportsStock(query), queryFn: ({ signal }) => hubApi<ApiAnswer<'getReportsStock'>>(`/reports/stock?${query}`, { signal }), staleTime: 60_000, placeholderData: previous => previous })
-  const rate = useMonthlyProfitRate(platforms)
-  // READONLY is not given an item's capital by the server (CostVisibility): the Sermaye column of the item lists is left out.
+  // READONLY sees no capital, profit or missing-cost count (CostProfitVisibility): those cards, the Sermaye and Marj columns,
+  // the capital panels and the profit-rate request are left out.
   const costHidden = useIsReadOnlyRole()
+  const rate = useMonthlyProfitRate(platforms, !costHidden)
   const data = result.data
   if (result.isError && !data) return <ErrorBox error={result.error} onRetry={() => void result.refetch()} />
   if (!data) return <StockSkeleton />
@@ -75,7 +76,7 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
     <EmptyState icon="chart" title="Veri Yok">{platforms?.length ? 'Seçilen platformlarda satışta olan stoklu ürün yok.' : 'Ana depoda stoğu olan ürün yok.'}</EmptyState>
   </div>
   // The cards show their label and value only; what the notes said is in each card's explanation.
-  const money: Kpi[] = [
+  const money: Kpi[] = ([
     { key: 'capital', label: 'Stoktaki Sermaye', value: summary.capital, format: formatTl,
       tip: `Stoktaki ürünlere bağlı para, girdiğiniz maliyetle (KDV dahil)${summary.capitalExVat === null ? '' : `; KDV hariç ${formatTlWhole(summary.capitalExVat)}`}.${summary.missingCostVariants > 0 ? ` Maliyeti girilmemiş ${formatCount(summary.missingCostVariants)} varyant dahil değil.` : ''}` },
     { key: 'value', label: 'Envanter Satış Değeri', value: summary.value, format: formatTl,
@@ -85,8 +86,8 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
       tip: `Ana depodaki güncel stok adedi; satılabilir olanı ${formatNumber(summary.availableUnits)} adet.` },
     { key: 'cover', label: 'Stok Gün', value: summary.coverDays, format: value => `${formatNumber(Math.round(value))} gün`,
       tip: `Stoğun, dönemin günlük net satışıyla kaç gün yeteceği.${summary.dailySales === null ? ' Dönemde satış yok.' : ''}` }
-  ]
-  const counts: Kpi[] = [
+  ] as Kpi[]).filter(kpi => !costHidden || (kpi.key !== 'capital' && kpi.key !== 'profit'))
+  const counts: Kpi[] = ([
     { key: 'stocked', label: 'Stoklu Varyant', value: summary.stockedVariants, tip: `Ana depoda en az bir adedi olan aktif varyantlar; toplam ${formatCount(summary.variants)} aktif varyant.` },
     { key: 'empty', label: 'Stoksuz Varyant', value: summary.emptyVariants, tip: 'Ana depoda hiç adedi kalmayan aktif varyantlar.' },
     { key: 'low', label: 'Beden Kırığı', value: summary.lowStockProducts, tone: summary.lowStockProducts > 0 ? 'warn' : undefined,
@@ -95,7 +96,7 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
       tip: 'Stoğu olup maliyeti girilmemiş varyantlar; sermaye ve kâr bunlarsız hesaplanır.' },
     { key: 'price', label: 'Fiyatı Eksik', value: summary.missingPriceUnits, tone: summary.missingPriceUnits > 0 ? 'warn' : undefined,
       tip: 'Ürün kartında satış fiyatı olmayan stok adedi; satış değerine girmez.' }
-  ]
+  ] as Kpi[]).filter(kpi => !costHidden || kpi.key !== 'cost')
   const bars = (groups: ReportStockGroup[], value: (group: ReportStockGroup) => number, limit = 10) =>
     groups.slice(0, limit).map(group => ({ key: group.key, label: group.label, value: value(group), muted: !group.known }))
   const adet = (value: number) => `${formatNumber(value)} adet`
@@ -103,23 +104,23 @@ export function StockReport({ from, to, platforms, sales }: { from: string; to: 
     <KpiStrip label="Stok özeti" items={[...money, ...counts, ...bestSellerKpis(sales)]} />
     <div className="reports-grid">
       <BestSellerTables data={sales} />
-      <Deferred name="stockCategories" className="is-wide" estimate={tableEstimate(data.categories.length, 43)}><div className="is-wide"><DataTable title="Kategori Bazlı Stok" csvName="rapor-stok-kategori" rows={data.categories} rowKey={row => row.key} unknown={row => !row.known} initialSort="capital"
-        description="Stoklu varyantlar kategorisine göre; satış, dönemin net satışıdır." columns={stockGroupColumns('Kategori', true)} /></div></Deferred>
+      <Deferred name="stockCategories" className="is-wide" estimate={tableEstimate(data.categories.length, 43)}><div className="is-wide"><DataTable title="Kategori Bazlı Stok" csvName="rapor-stok-kategori" rows={data.categories} rowKey={row => row.key} unknown={row => !row.known} initialSort={costHidden ? 'units' : 'capital'}
+        description="Stoklu varyantlar kategorisine göre; satış, dönemin net satışıdır." columns={stockGroupColumns('Kategori', true, costHidden)} /></div></Deferred>
       <Deferred name="stockColors" estimate={barsEstimate(Math.min(12, data.colors.length))}><RevealPanel title="Renge Göre Adet" description="Stoklu varyantların rengine göre stok adedi.">{() =>
         <Bars label="Renge göre adet" items={bars(data.colors, group => group.units, 12)} format={adet} />}</RevealPanel></Deferred>
       <Deferred name="stockSizes" estimate={barsEstimate(Math.min(12, data.sizes.length))}><RevealPanel title="Bedene Göre Adet" description="Stoklu varyantların bedenine göre stok adedi.">{() =>
         <Bars label="Bedene göre adet" items={bars(data.sizes, group => group.units, 12)} format={adet} />}</RevealPanel></Deferred>
-      <Deferred name="stockCover" className="is-wide" estimate={barsEstimate(Math.min(10, data.cover.length))}><div className="is-wide"><RevealPanel title="Stok Gün Dağılımı" description="Sermayenin, stoğun kaç gün yeteceğine göre dağılımı; dönemde satmayanlar en sonda.">{() =>
-        <Bars label="Stok gününe göre sermaye" items={bars(data.cover, group => group.capital)} format={formatTlShort} />}</RevealPanel></div></Deferred>
+      {!costHidden && <Deferred name="stockCover" className="is-wide" estimate={barsEstimate(Math.min(10, data.cover.length))}><div className="is-wide"><RevealPanel title="Stok Gün Dağılımı" description="Sermayenin, stoğun kaç gün yeteceğine göre dağılımı; dönemde satmayanlar en sonda.">{() =>
+        <Bars label="Stok gününe göre sermaye" items={bars(data.cover, group => group.capital)} format={formatTlShort} />}</RevealPanel></div></Deferred>}
       <Deferred name="stockPlatforms" className="is-wide" estimate={tableEstimate(data.platforms.length, [64, 64, 62], 216)}><div className="is-wide"><DataTable title="Platformlara Göre Stok" csvName="rapor-stok-platform" rows={data.platforms} rowKey={row => row.connectionId} initialSort="listed"
         description="Mağazada aktif teklifi olan varyantların stoğu; değer mağazanın kendi fiyatıyla."
         empty="Seçilen mağazalarda teklif yok." columns={stockPlatformColumns} /></div></Deferred>
       <Deferred name="stockPriceBands" className="is-wide" estimate={tableEstimate(data.priceBands.length, [52, 52, 43])}><div className="is-wide"><DataTable title="Fiyat Bantları" csvName="rapor-stok-fiyat-bandi" rows={data.priceBands} rowKey={row => row.key} unknown={row => !row.known}
-        description="Panel satış fiyatına göre; alt sınır dahil, üst sınır hariç." columns={stockGroupColumns('Fiyat Bandı', false)} /></div></Deferred>
-      <Deferred name="stockTopCapital" className="is-wide" estimate={tableEstimate(data.topCapital.length, 83)}><div className="is-wide"><DataTable title="En Çok Sermaye Bağlayan Ürünler" csvName="rapor-stok-sermaye" rows={data.topCapital} rowKey={row => row.key} initialSort="capital"
-        description="Stoğuna en çok para bağlanan 20 ürün; stok gün, dönemin satış hızıyla." columns={stockItemColumns(data.deadDays, costHidden)} /></div></Deferred>
-      <Deferred name="stockDead" className="is-wide" estimate={tableEstimate(data.dead.length, 83)}><div className="is-wide"><DataTable title="Ölü Stok" csvName="rapor-stok-olu" rows={data.dead} rowKey={row => row.key} initialSort="capital"
-        description={`Son ${data.deadDays} günde hiç net satışı olmayan stoklu varyantlar; sermayeye göre ilk 50.`}
+        description="Panel satış fiyatına göre; alt sınır dahil, üst sınır hariç." columns={stockGroupColumns('Fiyat Bandı', false, costHidden)} /></div></Deferred>
+      {!costHidden && <Deferred name="stockTopCapital" className="is-wide" estimate={tableEstimate(data.topCapital.length, 83)}><div className="is-wide"><DataTable title="En Çok Sermaye Bağlayan Ürünler" csvName="rapor-stok-sermaye" rows={data.topCapital} rowKey={row => row.key} initialSort="capital"
+        description="Stoğuna en çok para bağlanan 20 ürün; stok gün, dönemin satış hızıyla." columns={stockItemColumns(data.deadDays, costHidden)} /></div></Deferred>}
+      <Deferred name="stockDead" className="is-wide" estimate={tableEstimate(data.dead.length, 83)}><div className="is-wide"><DataTable title="Ölü Stok" csvName="rapor-stok-olu" rows={data.dead} rowKey={row => row.key} initialSort={costHidden ? 'units' : 'capital'}
+        description={costHidden ? `Son ${data.deadDays} günde hiç net satışı olmayan stoklu varyantlar.` : `Son ${data.deadDays} günde hiç net satışı olmayan stoklu varyantlar; sermayeye göre ilk 50.`}
         empty={`Son ${data.deadDays} günde satmayan stoklu varyant yok.`} columns={stockItemColumns(data.deadDays, costHidden)} /></div></Deferred>
     </div>
   </div>
@@ -137,9 +138,9 @@ function StockSkeleton() {
 
 const coverText = (days: number | null) => days === null ? '—' : `${formatNumber(Math.round(days))} gün`
 
-function stockGroupColumns(header: string, withProducts: boolean): Column<ReportStockGroup>[] {
+function stockGroupColumns(header: string, withProducts: boolean, costHidden: boolean): Column<ReportStockGroup>[] {
   const products: Column<ReportStockGroup>[] = withProducts ? [{ key: 'products', header: 'Ürün', numeric: true, value: row => row.products, render: row => formatCount(row.products) }] : []
-  return [
+  return ([
     { key: 'label', header, value: row => row.label },
     ...products,
     { key: 'variants', header: 'Varyant', numeric: true, value: row => row.variants, render: row => formatCount(row.variants) },
@@ -149,7 +150,7 @@ function stockGroupColumns(header: string, withProducts: boolean): Column<Report
     { key: 'margin', header: 'Marj', numeric: true, value: stockMargin, render: row => formatPercent(stockMargin(row)) },
     { key: 'sold', header: 'Dönem Satışı', numeric: true, value: row => row.soldUnits, render: row => formatNumber(row.soldUnits) },
     { key: 'cover', header: 'Stok Gün', numeric: true, value: row => row.coverDays, render: row => coverText(row.coverDays) }
-  ]
+  ] as Column<ReportStockGroup>[]).filter(column => !costHidden || (column.key !== 'capital' && column.key !== 'margin'))
 }
 
 // A bucket's margin over its value, only where every stocked unit of it is priced (the capital of unpriced units would

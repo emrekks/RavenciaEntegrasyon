@@ -158,9 +158,9 @@ public sealed class CostProfitVisibilityTests
         Assert.Equal((10m, 3000m, 1, 4m), (masked.Summary.Units, masked.Summary.Value!.Value, masked.Summary.DeadVariants, masked.Summary.DeadUnits));
         foreach (var groups in new[] { masked.Categories, masked.Colors, masked.Sizes, masked.PriceBands, masked.Cover })
             Assert.Equal((0m, 10m, 3000m), (Assert.Single(groups).Capital, groups[0].Units, groups[0].Value!.Value));
-        Assert.Null(Assert.Single(masked.TopCapital).Capital);
+        Assert.Empty(masked.TopCapital);
         Assert.Null(Assert.Single(masked.Dead).Capital);
-        Assert.Equal(3000m, masked.TopCapital[0].Value);
+        Assert.Equal(3000m, masked.Dead[0].Value);
         Assert.Same(view, CostProfitVisibility.ForRole(view, "OPERATIONS"));
     }
 

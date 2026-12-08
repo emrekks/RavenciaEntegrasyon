@@ -88,8 +88,9 @@ function PhoneHead({ heading, current }: { heading?: string; current?: boolean }
 }
 
 function PriceCard({ price, label, highlight, heading, current }: { price: PromotionPrice; label?: ReactNode; highlight?: boolean; heading?: string; current?: boolean }) {
-  const loss = price.remaining !== null && price.remaining < 0
-  const unknown = price.rate === null || price.remaining === null
+  const costHidden = useIsReadOnlyRole()
+  const loss = !costHidden && price.remaining !== null && price.remaining < 0
+  const unknown = price.rate === null || (!costHidden && price.remaining === null)
   return <div className={`commission-choice is-static${highlight ? ' is-picked' : ''}${loss ? ' is-loss' : ''}${unknown ? ' is-unknown' : ''}${current ? ' is-current' : ''}`}>
     <PhoneHead heading={heading} current={current} />
     <strong>{money(price.price)}</strong>
@@ -115,6 +116,7 @@ const modelLine = (row: OfferProduct, size?: string | null) => [row.modelCode, r
 
 export function PromotionOffersPanel({ connectionId, kind }: { connectionId: string; kind: PromotionKind }) {
   const client = useQueryClient()
+  const costHidden = useIsReadOnlyRole()
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [message, setMessage] = useState<PanelMessage | null>(null)
@@ -153,7 +155,7 @@ export function PromotionOffersPanel({ connectionId, kind }: { connectionId: str
   }
 
   return <section className="panel commission-tariffs promotion-offers" aria-labelledby={`promotion-${kind}-title`}>
-    <div className="cs-sec-head"><h3 id={`promotion-${kind}-title`}>{promotionTitles[kind]}<TitleHint label={promotionTitles[kind]}>{promotionHelp[kind]} Kâr, komisyon, ürün maliyeti (KDV dahil kabul edilir), mağazanın kargo tarifesi, 13,19 TL hizmet bedeli, %1 stopaj ve Net KDV düşülerek hesaplanır; maliyet, KDV oranı ya da kargo tarifesi yoksa bilinmez. Pazaryerine hiçbir şey gönderilmez.</TitleHint></h3></div>
+    <div className="cs-sec-head"><h3 id={`promotion-${kind}-title`}>{promotionTitles[kind]}<TitleHint label={promotionTitles[kind]}>{costHidden ? 'Dosyadaki fiyatlar ve her fiyatta ödenen komisyon gösterilir. Pazaryerine hiçbir şey gönderilmez.' : <>{promotionHelp[kind]} Kâr, komisyon, ürün maliyeti (KDV dahil kabul edilir), mağazanın kargo tarifesi, 13,19 TL hizmet bedeli, %1 stopaj ve Net KDV düşülerek hesaplanır; maliyet, KDV oranı ya da kargo tarifesi yoksa bilinmez. Pazaryerine hiçbir şey gönderilmez.</>}</TitleHint></h3></div>
     <div className={`commission-dropzone${dragging ? ' is-dragging' : ''}`} onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
       <strong>{upload.isPending ? 'Dosya okunuyor…' : `${promotionTitles[kind]} dosyasını buraya bırakın`}</strong>
       <span>Trendyol satıcı panelinden indirilen .xlsx dosyası · en fazla 10 MiB</span>
@@ -228,7 +230,7 @@ export function keepOffer<T extends OfferRow>(row: T, filter: OfferFilter, price
 // The filter panel: the fields are typed first and applied with Filtrele (Enter too); Temizle empties them.
 function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; rows: OfferRow[]; columns: Array<[string, string]>; onApply: (filter: OfferFilter) => void }) {
   const [draft, setDraft] = useState(value)
-  // The share of the cost is worked out from the cost, which READONLY is not given: its filter is not offered.
+  // READONLY sees no cost or profit (CostProfitVisibility): the column and profit-range filters are not offered.
   const costHidden = useIsReadOnlyRole()
   const set = (key: keyof OfferFilter) => (event: { target: { value: string } }) => setDraft(current => ({ ...current, [key]: event.target.value }))
   const categories = useMemo(() => [...new Set(rows.flatMap(row => row.category ? [row.category] : []))].sort((a, b) => a.localeCompare(b, 'tr')), [rows])
@@ -236,7 +238,7 @@ function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; r
   // On phones the fields stay closed behind a Filtre button (with the number of filters applied) and open as a sheet.
   const [open, setOpen] = useState(false)
   const activeCount = [value.name, value.barcode, value.model, value.minStock || value.maxStock, value.category, value.brand,
-    value.column && (value.minProfit || value.maxProfit || value.minShare || value.maxShare)].filter(Boolean).length
+    !costHidden && value.column && (value.minProfit || value.maxProfit || value.minShare || value.maxShare)].filter(Boolean).length
   const apply = (event?: FormEvent) => { event?.preventDefault(); onApply(draft); setOpen(false) }
   return <div className="commission-filter-wrap">
     <button type="button" className="secondary commission-filter-toggle" aria-expanded={open} onClick={() => setOpen(current => !current)}>
@@ -251,10 +253,10 @@ function OfferFilters({ value, rows, columns, onApply }: { value: OfferFilter; r
     <FilterRange label="Stok" inputMode="numeric" min={draft.minStock} max={draft.maxStock} onMin={set('minStock')} onMax={set('maxStock')} minLabel="En az stok" maxLabel="En çok stok" />
     <FilterField label="Kategori"><PanelSelect ariaLabel="Kategori" value={draft.category} disabled={!categories.length} options={[{ value: '', label: 'Tümü' }, ...categories.map(item => ({ value: item, label: item }))]} onChange={value => set('category')({ target: { value } })} /></FilterField>
     <FilterField label="Marka"><PanelSelect ariaLabel="Marka" value={draft.brand} disabled={!brands.length} options={[{ value: '', label: 'Tümü' }, ...brands.map(item => ({ value: item, label: item }))]} onChange={value => set('brand')({ target: { value } })} /></FilterField>
-    <FilterField label="Kolon Seçimi" className="commission-filter-band"><PanelSelect ariaLabel="Kolon Seçimi" value={draft.column} options={[{ value: '', label: 'Seçilmedi' }, ...columns.map(([key, label]) => ({ value: key, label }))]} onChange={value => set('column')({ target: { value } })} /></FilterField>
-    {draft.column && <div className="commission-filter-profit">
+    {!costHidden && <FilterField label="Kolon Seçimi" className="commission-filter-band"><PanelSelect ariaLabel="Kolon Seçimi" value={draft.column} options={[{ value: '', label: 'Seçilmedi' }, ...columns.map(([key, label]) => ({ value: key, label }))]} onChange={value => set('column')({ target: { value } })} /></FilterField>}
+    {!costHidden && draft.column && <div className="commission-filter-profit">
       <FilterRange label="Kâr Tutarı (₺)" inputMode="decimal" min={draft.minProfit} max={draft.maxProfit} onMin={set('minProfit')} onMax={set('maxProfit')} minLabel="En az kâr tutarı (₺)" maxLabel="En çok kâr tutarı (₺)" />
-      {!costHidden && <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare} max={draft.maxShare} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />}
+      <FilterRange label="Kâr Oranı (%)" inputMode="decimal" min={draft.minShare} max={draft.maxShare} onMin={set('minShare')} onMax={set('maxShare')} minLabel="En az kâr oranı (%)" maxLabel="En çok kâr oranı (%)" />
     </div>}
     {rows.length > 0 && !categories.length && !brands.length && <p className="commission-filter-note">Kategori ve marka bu dosyada okunmadı: dosya önceden yüklendi. Aynı dosyayı yeniden yüklediğinizde dolar.</p>}
     <FilterActions canClear={filterHasValue(draft) || filterHasValue(value)} canApply={filterEntries(draft) !== filterEntries(value)} onClear={() => { setDraft(noOfferFilter); onApply(value.search ? { ...noOfferFilter, search: value.search } : noOfferFilter); setOpen(false) }} />
@@ -344,8 +346,9 @@ function OfferCards<T extends OfferProduct>({ groups, label, now, stocks, nowNot
 function RangeCard({ prices, label, heading, current }: { prices: PromotionPrice[]; label?: ReactNode; heading?: string; current?: boolean }) {
   const rates = [...new Set(prices.flatMap(price => price.rate === null ? [] : [price.rate]))]
   const lefts = prices.flatMap(price => price.remaining === null ? [] : [price.remaining, ...(price.remainingHigh != null ? [price.remainingHigh] : [])])
-  const unknown = rates.length === 0 || lefts.length === 0
-  return <div className={`commission-choice is-static is-model${unknown ? ' is-unknown' : Math.min(...lefts) < 0 ? ' is-loss' : ''}${current ? ' is-current' : ''}`}>
+  const costHidden = useIsReadOnlyRole()
+  const unknown = rates.length === 0 || (!costHidden && lefts.length === 0)
+  return <div className={`commission-choice is-static is-model${unknown ? ' is-unknown' : !costHidden && Math.min(...lefts) < 0 ? ' is-loss' : ''}${current ? ' is-current' : ''}`}>
     <PhoneHead heading={heading} current={current} />
     <strong>{priceRange(prices.map(price => price.price))}</strong>
     {label && <small>{label}</small>}
@@ -424,35 +427,37 @@ function PlusTable({ rows }: { rows: PlusOffer[] }) {
   const gains = listing.shown.filter(row => row.gain !== null && row.gain > 0).length
   const losses = listing.shown.filter(row => row.gain !== null && row.gain <= 0).length
   const phone = useMediaQuery(phoneQuery)
+  // READONLY sees no profit (CostProfitVisibility): no Fark (what Plus leaves over now) and no count of who gains.
+  const costHidden = useIsReadOnlyRole()
   return <div className="commission-rows">
     <ListingHead listing={listing} rows={rows} columns={plusColumns} phone={phone}
-      summary={`${listing.shown.length.toLocaleString('tr-TR')} ürün · Plus’ta ${gains.toLocaleString('tr-TR')} ürün daha çok, ${losses.toLocaleString('tr-TR')} ürün daha az bırakıyor`} />
+      summary={costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} ürün` : `${listing.shown.length.toLocaleString('tr-TR')} ürün · Plus’ta ${gains.toLocaleString('tr-TR')} ürün daha çok, ${losses.toLocaleString('tr-TR')} ürün daha az bırakıyor`} />
     {phone ? <OfferCards groups={listing.groups} label={sizeLabel} now={row => row.now} stocks={group => group.map(row => row.stock)}
       cards={row => <>
-        {row.plus && <PriceCard price={row.plus} heading="Plus Teklifi" label="Plus fiyat üst limiti" highlight={row.gain !== null && row.gain > 0} />}
-        {row.gain !== null && gainCard(gainBadge(row.gain))}
+        {row.plus && <PriceCard price={row.plus} heading="Plus Teklifi" label="Plus fiyat üst limiti" highlight={!costHidden && row.gain !== null && row.gain > 0} />}
+        {!costHidden && row.gain !== null && gainCard(gainBadge(row.gain))}
       </>}
       groupCards={group => {
         const gains = group.flatMap(row => row.gain === null ? [] : [row.gain])
         return <>
           {group.some(row => row.plus) && <RangeCard prices={group.flatMap(row => row.plus ? [row.plus] : [])} heading="Plus Teklifi" label="Plus fiyat üst limiti" />}
-          {gains.length > 0 && gainCard(gainsBadge(gains))}
+          {!costHidden && gains.length > 0 && gainCard(gainsBadge(gains))}
         </>
       }} />
     : <div className="commission-table-wrap"><table className="commission-table is-plan promotion-table">
-      <thead><tr><th scope="col" className="commission-expand" aria-label="Bedenler" /><th scope="col">Ürün</th><th scope="col" className="commission-stock">Stok</th><th scope="col">Güncel Fiyat</th><th scope="col">Plus Teklifi</th><th scope="col">Fark</th></tr></thead>
+      <thead><tr><th scope="col" className="commission-expand" aria-label="Bedenler" /><th scope="col">Ürün</th><th scope="col" className="commission-stock">Stok</th><th scope="col">Güncel Fiyat</th><th scope="col">Plus Teklifi</th>{!costHidden && <th scope="col">Fark</th>}</tr></thead>
       <tbody><GroupedRows groups={listing.groups} label={sizeLabel} cells={row => <>
         {stockCell([row.stock])}
         {priceCell([row.now?.price])}
-        <td>{row.plus ? <PriceCard price={row.plus} label="Plus fiyat üst limiti" highlight={row.gain !== null && row.gain > 0} /> : none}</td>
-        <td>{row.gain === null ? none : gainBadge(row.gain)}</td>
+        <td>{row.plus ? <PriceCard price={row.plus} label="Plus fiyat üst limiti" highlight={!costHidden && row.gain !== null && row.gain > 0} /> : none}</td>
+        {!costHidden && <td>{row.gain === null ? none : gainBadge(row.gain)}</td>}
       </>} groupCells={group => {
         const gains = group.flatMap(row => row.gain === null ? [] : [row.gain])
         return <>
           {stockCell(group.map(row => row.stock))}
           {priceCell(group.map(row => row.now?.price))}
           <td>{group.some(row => row.plus) ? <RangeCard prices={group.flatMap(row => row.plus ? [row.plus] : [])} label="Plus fiyat üst limiti" /> : none}</td>
-          <td>{gains.length === 0 ? none : gainsBadge(gains)}</td>
+          {!costHidden && <td>{gains.length === 0 ? none : gainsBadge(gains)}</td>}
         </>
       }} /></tbody>
     </table></div>}
@@ -529,9 +534,10 @@ function FlashTable({ rows }: { rows: FlashOffer[] }) {
   const slots = ['24 Saat', ...(rows.some(row => row.slots.some(slot => slot.slot === '3 Saat')) ? ['3 Saat'] : [])]
   const losses = listing.shown.filter(losesInFlash).length
   const phone = useMediaQuery(phoneQuery)
+  const costHidden = useIsReadOnlyRole()
   return <div className="commission-rows">
     <ListingHead listing={listing} rows={rows} columns={slots.map(name => [name, `${name} Flaş`] as [string, string])} phone={phone}
-      summary={`${listing.shown.length.toLocaleString('tr-TR')} flaş teklifi · ${losses.toLocaleString('tr-TR')} teklif flaş fiyatında zarar ediyor`} />
+      summary={costHidden ? `${listing.shown.length.toLocaleString('tr-TR')} flaş teklifi` : `${listing.shown.length.toLocaleString('tr-TR')} flaş teklifi · ${losses.toLocaleString('tr-TR')} teklif flaş fiyatında zarar ediyor`} />
     {/* A colour's stock is the same on each of its offers: counted once. */}
     {phone ? <OfferCards groups={listing.groups} label={flashLabel} now={row => row.now} stocks={group => [group[0].stock]}
       cards={row => slots.map(name => {
