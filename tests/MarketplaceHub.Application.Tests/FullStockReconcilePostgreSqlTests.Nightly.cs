@@ -218,6 +218,42 @@ public sealed partial class FullStockReconcilePostgreSqlTests
         Assert.Equal(NightlyReadKinds.Missing, Assert.Single(await LinesAsync(runId)).ReadOutcome);
     }
 
+    // Follow-up of the week's reviews (8 Dec 2026): two turns of one deep run in READ whose read failed (the first turn's lease
+    // ran out; its retry loaded the run before the first one's fallback was saved). The first falls back to the full plan; the
+    // late turn finds the run claimed, as the plan's own claim does, and touches nothing: no second plan, no issue or notice of
+    // its own, no batch. Before, it wrote what it wrote outside the save and then failed on the run's concurrency token.
+    [PostgreSqlFact]
+    public async Task ReadThatCannotBeUsed_ALateSecondTurnOfTheSameRead_FallsBackNothing()
+    {
+        var seed = await SeedAsync();
+        var port = new Scripted().Port("TRENDYOL");
+        var runId = await StartModeAsync(seed, FullStockReconcileModes.Diff);
+        await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "read");
+        var readId = (await RunRowAsync(runId)).ReadComparisonRunId!.Value;
+        await CompleteComparisonAsync(seed, readId, [], MarketplaceComparisonStatuses.Failed, "Pazaryeri okuması reddedildi: yetki");
+        // The late turn loads the run while it still reads.
+        await using var late = fixture.CreateContext();
+        var stale = await late.FullStockReconcileRuns.SingleAsync(x => x.Id == runId);
+        var connection = await late.PlatformConnections.AsNoTracking().SingleAsync(x => x.Id == seed.Run.Connection.Id);
+        Assert.Equal(FullStockReconcilePhases.Read, stale.Phase);
+        Assert.Equal("FULL_STOCK_BATCH_QUEUED", (await RunNextAsync(seed, port, MarketplaceJobTypes.StockReconciliation, "fallback"))!.ErrorCode);
+        async Task<(long Version, string? Phase, int Cursor, string? Planned, string? Reason, int Jobs, int Issues, int Notices)> StateAsync()
+        {
+            var row = await RunRowAsync(runId);
+            await using var db = fixture.CreateContext();
+            var tenant = seed.Run.Tenant.Id;
+            return (row.Version, row.Phase, row.Cursor, row.PlannedJson, row.FallbackReason,
+                await db.IntegrationJobs.CountAsync(x => x.TenantId == tenant), await db.OperationalIssues.CountAsync(x => x.TenantId == tenant), await db.PanelNotifications.CountAsync(x => x.TenantId == tenant));
+        }
+        var before = await StateAsync();
+        Assert.Equal(FullStockReconcilePhases.Send, before.Phase);
+        Assert.NotNull(before.Reason);
+
+        var result = await FullStockReconcileNightly.RoundAsync(late, SweepConfiguration(), stale, connection, seed.Run.Clock.GetUtcNow(), "late", null, CancellationToken.None);
+        Assert.Equal(FullStockReconcileNightly.PlanTakenCode, result!.ErrorCode);
+        Assert.Equal(before, await StateAsync());
+    }
+
     // A2: a read that failed, matched too little, or is still running at its deadline makes the run send in full (as FULL),
     // with the reason, and it completes without a proof.
     [PostgreSqlTheory]

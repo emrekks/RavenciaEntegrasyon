@@ -194,8 +194,14 @@ internal static class FullStockReconcileNightly
 
     // The read failed, was cut or cannot be trusted (KARAR, plan §2.3): this run sends the full plan, as a FULL run would.
     // An hourly cycle never falls back (plan of 5 Dec 2026, K7): it sends nothing and ends with the breaker's code.
+    // Two turns of one run in READ (a round whose lease ran out while it still worked, and its retry) claim the run first, as
+    // the plan does (ClaimPlanAsync): only the turn that claims it as it loaded it falls back. The other one writes nothing (no
+    // draft-held issues or price-guard notice of its own, no second plan) and ends; before, it wrote the notice and then
+    // failed on the run's concurrency token.
     private static async Task<JobExecutionResult?> FallBackAsync(AppDbContext db, IConfiguration configuration, FullStockReconcileRun run, PlatformConnection connection, string reason, DateTimeOffset now, CancellationToken cancellationToken, string breaker = HourlyBreakers.ReadFailed)
     {
+        if (!await ClaimPlanAsync(db, run, cancellationToken))
+            return JobExecutionResult.SuccessWithNote(PlanTakenCode, "Bu okumanın planı başka bir turda yapıldı; bu tur bir şey yapmadı.");
         if (run.Cycle == FullStockReconcileCycles.Hourly) return await FullStockReconcileHourly.StopAsync(db, run, connection, breaker, reason, now, cancellationToken);
         run.FallbackReason = reason.Length > 500 ? reason[..500] : reason;
         var plan = await FullStockReconcileRuns.PlanAsync(db, run.TenantId, connection, cancellationToken);
