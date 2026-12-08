@@ -103,7 +103,7 @@ async function captureOne(browser, server, scenario, width, unhandled) {
     await context.route(url => !url.href.startsWith(server.origin), route => route.abort())
     const page = await context.newPage()
     await page.clock.setFixedTime(frozenNow)
-    await installApiMock(page, { signedIn: scenario.signedIn !== false, unhandled, overrides: scenario.api })
+    await installApiMock(page, { signedIn: scenario.signedIn !== false, unhandled, overrides: scenario.api, me: scenario.me })
     const errors = []
     page.on('pageerror', error => errors.push(String(error)))
     await page.goto(server.origin + scenario.path)
@@ -131,7 +131,9 @@ await mkdir(out, { recursive: true })
 const unhandled = new Set()
 const failures = []
 const started = Date.now()
-const queue = scenarios.filter(scenario => !only || only.has(scenario.name)).flatMap(scenario => (scenario.widths ?? widths).map(width => [scenario, width]))
+// A scenario with `skip` (a reason) is listed but not captured: its opener no longer reaches the window; the capture says so.
+for (const scenario of scenarios) if (scenario.skip && (!only || only.has(scenario.name))) console.log(`skipped ${scenario.name}: ${scenario.skip}`)
+const queue = scenarios.filter(scenario => !scenario.skip && (!only || only.has(scenario.name))).flatMap(scenario => (scenario.widths ?? widths).map(width => [scenario, width]))
 try {
   await Promise.all(Array.from({ length: Math.max(1, workers) }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) {
