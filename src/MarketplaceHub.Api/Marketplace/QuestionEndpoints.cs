@@ -30,20 +30,20 @@ public static class QuestionEndpoints
             var cursorPage = OffsetCursor.PageIndex(after, Math.Clamp(size, 1, 100));
             var result = await service.ListAsync(tenant.TenantId, new(kind ?? "ALL", status, EndpointHelpers.SinglePlatform(platforms, platform), connectionId, dateFrom, dateTo, search, cursorPage is { } index ? index + 1 : page ?? 1, size, order), http.RequestAborted);
             var hasMore = (long)result.Page * result.Limit < result.TotalCount;
-            return Results.Ok(result with { PageSize = result.Limit, HasMore = hasMore, NextCursor = orderIsTotal ? OffsetCursor.Next(result.Page - 1, result.Limit, result.TotalCount) : null });
+            return Results.Ok(MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(result, tenant.Role) with { PageSize = result.Limit, HasMore = hasMore, NextCursor = orderIsTotal ? OffsetCursor.Next(result.Page - 1, result.Limit, result.TotalCount) : null });
         }).Produces<MarketplaceQuestionListPage>();
         api.MapGet("/questions/{id:guid}", async (Guid id, HttpContext http, IMarketplaceQuestionService service) =>
         {
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
-            var question = await service.GetAsync(tenant.TenantId, id, http.RequestAborted);
+            var question = MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(await service.GetAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role);
             return question is null ? MarketplaceHub.Api.Security.ApiProblems.NotFound(http, "Soru bulunamadı.") : Results.Ok(question);
         }).Produces<MarketplaceQuestionView>();
         api.MapGet("/questions/{id:guid}/customer-history", async (Guid id, HttpContext http, IMarketplaceQuestionService service) =>
         {
             var tenant = http.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
             if (tenant is null) return MarketplaceHub.Api.Security.ApiProblems.Unauthenticated(http);
-            var history = await service.CustomerHistoryAsync(tenant.TenantId, id, http.RequestAborted);
+            var history = MarketplaceHub.Api.Security.PersonalDataVisibility.ForRole(await service.CustomerHistoryAsync(tenant.TenantId, id, http.RequestAborted), tenant.Role);
             return history is null ? MarketplaceHub.Api.Security.ApiProblems.NotFound(http, "Soru bulunamadı.") : Results.Ok(history);
         }).Produces<IReadOnlyList<MarketplaceQuestionView>>();
         api.MapPost("/questions/sync", async (QuestionSyncRequest request, HttpContext http, IMarketplaceQuestionService service) =>

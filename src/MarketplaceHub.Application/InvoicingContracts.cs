@@ -659,7 +659,9 @@ public sealed record InvoiceWorkspacePageQuery(
     DateTimeOffset? From = null,
     DateTimeOffset? To = null,
     bool ProviderHasCredential = false,
-    string? Sort = null);
+    string? Sort = null,
+    // SEC-009: false for READONLY: the search term is not matched against the buyer's name.
+    bool SearchPersonalData = true);
 public sealed record InvoiceWorkspacePageView(
     IReadOnlyList<InvoiceWorkspaceItemView> Items,
     int TotalCount,

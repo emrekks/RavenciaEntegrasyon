@@ -29,6 +29,8 @@ export const personalStorageKeyPrefixes = [
   'ravencia.attention-notices', 'ravencia.new-order-notices', 'price-stock-monitor-notified', 'rv-commission-tariff-last',
   // sessionStorage: "Sonra Karar Ver" on the workspace invitations window, for this tab until sign-out.
   'rv-invitations-later',
+  // sessionStorage: the two-factor reminder strip's earlier tab-only hide (now rv-mfa-reminder-hidden:, below); cleared.
+  'rv-mfa-reminder-later',
   // sessionStorage: the answers typed under a question and not sent yet (features/questions/answer-drafts.ts), per person, until sign-out.
   'rv-answer-drafts',
   // The placeholder rows Tam Sıfırlama reserves for the marketplace list, per person.
@@ -52,6 +54,8 @@ export const deviceStorageKeyPrefixes = [
   'rv-answered-idempotency-keys', 'rv.priceSuggestion.assumptions', 'commission-table-zoom', 'rv-category-library-open', 'rv-height:',
   // The last sort picked on each list page, per person (tenant and user in the key): it outlasts sign-out on purpose.
   'rv-sort:', 'rv-page-size:',
+  // "Gizle" on the two-factor reminder strip, per user (the user id in the key): the owner's choice outlasts sign-out.
+  'rv-mfa-reminder-hidden:',
   // sessionStorage, this tab only: the one reload after a new build, and the first off-site backup run just started.
   'rv-reloaded-for-new-build', 'offsite-first-run'
 ] as const

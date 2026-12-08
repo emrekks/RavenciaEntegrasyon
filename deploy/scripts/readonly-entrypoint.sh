@@ -68,7 +68,7 @@ case "$verb" in
     (( ${#words[@]} == 1 )) || fail "usage: sql (statements on stdin)"
     sql="$(head -c 1048576)"
     # The boundary is the database role: psql connects as "ravencia_ro" (install-readonly-db-role.sh),
-    # a non-superuser that only holds pg_read_all_data, with default_transaction_read_only=on and a
+    # a non-superuser with SELECT on the application's tables except their secret columns, with default_transaction_read_only=on and a
     # 60 s statement_timeout. Even a statement that slipped past the checks below could not write,
     # run COPY ... TO PROGRAM or read server files. The checks are a second layer that keeps
     # mistakes from reaching the server:

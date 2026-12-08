@@ -37,11 +37,13 @@ fi
 app_image="$(read_env MARKETPLACEHUB_APP_IMAGE)"
 edge_image="$(read_env MARKETPLACEHUB_EDGE_IMAGE)"
 site_address="$(read_env MARKETPLACEHUB_SITE_ADDRESS)"
-external_writes_enabled="$(read_env_or MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED true)"
+external_writes_enabled="$(read_write_switch MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED)"
 [[ "$app_image" =~ ^[A-Za-z0-9._:/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Application image is not immutable." >&2; exit 1; }
 [[ "$edge_image" =~ ^[A-Za-z0-9._:/-]+@sha256:[0-9a-f]{64}$ ]] || { echo "Edge image is not immutable." >&2; exit 1; }
 [[ "$site_address" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] || { echo "Production site address is invalid." >&2; exit 1; }
 require_boolean MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED "$external_writes_enabled"
+invoice_marketplace_delivery_writes_enabled="$(read_write_switch MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED)"
+require_boolean MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED "$invoice_marketplace_delivery_writes_enabled"
 
 credential_key="$(<"$secrets_root/credential_key.txt")"
 decoded_bytes="$(printf '%s' "$credential_key" | base64 --decode | wc -c)"
@@ -52,7 +54,9 @@ for required_part in Host=postgres Database=marketplacehub Username=marketplaceh
 done
 unset credential_key connection
 
-compose=(sudo env "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
+# migrate_connection_env is set by require_secret_files (lib.sh).
+# shellcheck disable=SC2154
+compose=(sudo env "${migrate_connection_env[@]}" "MARKETPLACEHUB_EXTERNAL_WRITES_ENABLED=$external_writes_enabled" "MARKETPLACEHUB_INVOICE_MARKETPLACE_DELIVERY_WRITES_ENABLED=$invoice_marketplace_delivery_writes_enabled" docker compose --env-file "$environment_file" -f "$base_compose" -f "$production_compose")
 
 compose_version="$(sudo docker compose version --short)"
 [[ "$compose_version" == "5.3.1" ]] || { echo "Exact Docker Compose 5.3.1 is required; detected $compose_version." >&2; exit 1; }

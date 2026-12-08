@@ -21,3 +21,15 @@ export function lacksElevatedRole(role: string | null | undefined) {
 export function useLacksElevatedRole() {
   return lacksElevatedRole(useQueryClient().getQueryData<Me>(queryKeys.me())?.role)
 }
+
+// READONLY reads the panel with the buyers' personal data masked by the server and may not download the exports that
+// carry personal data or cost prices (SEC-009: RoleAuthorizationMiddleware.CanSeePersonalData, products/transfer/export.xlsx).
+export const READONLY_EXPORT_NOTE = 'Salt okunur rol dışa aktaramaz: dosyada müşteri bilgileri veya maliyet fiyatları var.'
+
+export function isReadOnlyRole(role: string | null | undefined) {
+  return (role ?? '').replace(/_/gu, '').toUpperCase() === 'READONLY'
+}
+
+export function useIsReadOnlyRole() {
+  return isReadOnlyRole(useQueryClient().getQueryData<Me>(queryKeys.me())?.role)
+}

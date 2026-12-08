@@ -1,18 +1,21 @@
 using System.Security.Claims;
+using MarketplaceHub.Infrastructure.Persistence;
 
 namespace MarketplaceHub.Api.Security;
 
-// With Security:RequireMfaForElevatedRoles on, an owner or administrator without an enabled
-// authenticator can still sign in, read and set up MFA (every /api/v1/auth route stays open), but
-// cannot change anything else until MFA is enabled. Off by default; the former Security:TotpEnabled
-// key was read nowhere and is gone.
+// With Security:RequireMfaForElevatedRoles on, or the workspace's own switch (TenantSecurityPolicy, Ayarlar › Güvenlik),
+// an owner or administrator without an enabled authenticator can still sign in, read and set up MFA (every /api/v1/auth
+// route stays open), but cannot change anything else until MFA is enabled. Both are off by default; the former
+// Security:TotpEnabled key was read nowhere and is gone. The workspace switch is read only for a request the rule would
+// refuse (an elevated role without an authenticator changing something), so other requests cost no extra query.
 public sealed class ElevatedRoleMfaMiddleware(RequestDelegate next)
 {
     public const string SettingKey = "Security:RequireMfaForElevatedRoles";
 
-    public async Task InvokeAsync(HttpContext context, IConfiguration configuration)
+    public async Task InvokeAsync(HttpContext context, IConfiguration configuration, AppDbContext db)
     {
-        if (MustEnrollFirst(context, configuration.GetValue<bool>(SettingKey)))
+        if (MustEnrollFirst(context, enforced: true)
+            && await TenantSecurityPolicy.RequiresMfaAsync(configuration, db, Guid.TryParse(context.User.FindFirstValue("tenant_id"), out var tenantId) ? tenantId : null, context.RequestAborted))
         {
             await ApiProblems.WriteAsync(context, "MFA_ENROLLMENT_REQUIRED", "Yönetici rolleri için iki adımlı doğrulama zorunludur; değişiklik yapmadan önce Güvenlik ayarlarından kurun.", StatusCodes.Status403Forbidden);
             return;

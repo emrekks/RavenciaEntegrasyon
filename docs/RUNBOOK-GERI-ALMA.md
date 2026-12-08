@@ -333,8 +333,16 @@ adımı yeni kopyayla tekrarlayın; yine başarısızsa age açık anahtarının
 
 ## 7. Uygulama veritabanı rolleri (sahibin adımı, VERITABANI-DAGITIM-1)
 
-**Durum (15 Kasım 2026):** API, Worker ve migrate `marketplacehub` ile bağlanıyor ve bu rol **SUPERUSER**
+**Durum (6 Aralık 2026, denetim SEC-001):** API, Worker ve migrate `marketplacehub` ile bağlanıyor ve bu rol **SUPERUSER**
 (`rolsuper = t`, canlıda doğrulandı). Bir SQL enjeksiyonu `COPY ... TO PROGRAM` ile konteynerde komut çalıştırabilir.
+API ve Worker açılışta süper kullanıcıyla bağlandıklarını logda uyarır (`Database role check: ... SUPERUSER`;
+`/prod-logs logs api --since 2h --grep "Database role check"`). Repo tarafı hazır: Compose migrate'e ayrı bir sır
+(`migrate_db_connection`) verir; `deploy/secrets/migrate_db_connection.txt` yoksa bu sır `app_db_connection.txt`'nin
+kendisidir, yani sahibin adımına kadar canlıda hiçbir şey değişmez. Geçiş yalnız sunucudaki dosyalarla olur.
+Uygulama rolünün yetkisi yeter: API/Worker çalışma anında yalnız satır okuyup yazar (DML), `TRUNCATE` ve
+`CREATE TEMP TABLE` yalnız kendi geçici tablolarında, danışma kilitleri (`pg_advisory_*`), `LISTEN`, `SET LOCAL`,
+`FOR UPDATE` (UPDATE yetkisi verilir), `pg_stat_user_tables` ve `information_schema`/`pg_constraint` okuması
+(fabrika sıfırlamasının planı) her role açıktır; fabrika sıfırlaması `DELETE` ile siler. DDL yalnız migrate'te.
 Hedef: migrate `marketplacehub_owner`, API/Worker `marketplacehub_app` (ikisi de süper değil); `marketplacehub` yalnız
 yedek, healthwatch ve salt-okunur rol betiği için kalır. Deploy bunu **yapmaz**; adımlar sessiz bir saatte, deploy
 kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'unun kökünde (`git pull` ile `main`'de)
@@ -356,38 +364,34 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
    dizi/fonksiyon sahipliği `marketplacehub_owner`'a, satır yetkileri `marketplacehub_app`'e, sonraki migration'lar
    için varsayılan yetkiler. Her tablo için kısa ACCESS EXCLUSIVE kilit alır (birkaç saniye API yazmaları bekler);
    `lock_timeout 5s` dolarsa hiçbir şey değişmez, tekrar çalıştırın. `deploy/secrets/migrate_db_connection.txt` ve
-   `deploy/secrets/app_db_connection.app-role.txt` (root:1654 0640) yazılır. Bu adımdan sonra da her şey eskisi gibi
-   `marketplacehub` ile çalışır (o rol süper olduğundan sahiplik değişimi onu etkilemez). Bu adımdan sonraki yedekler
+   `deploy/secrets/app_db_connection.app-role.txt` (root:1654 0640) yazılır. Bu adımdan sonra API ve Worker eskisi gibi
+   `marketplacehub` ile çalışır (o rol süper olduğundan sahiplik değişimi onu etkilemez); bir sonraki deploy'dan
+   itibaren migrate `marketplacehub_owner` ile bağlanır (deploy betikleri `migrate_db_connection.txt`'yi görünce Compose'a
+   verir, `deploy/scripts/lib.sh` `resolve_migrate_connection`). Bu adımdan sonraki yedekler
    iki role `GRANT` taşır; migration provası ve aylık tatbikat izole veritabanında iki rolü `NOLOGIN` olarak önceden
    yaratır (`restore-drill.sh`; bu değişiklik adım 3'ten önce canlıda olmalı), yoksa geri yükleme ilk `GRANT`'ta durur
    ve migration'lı her deploy provada kalır.
-   Varsayılan yetkiler `marketplacehub`'ın yarattığı tabloları da kapsar: 3 ile 5 arasında migration'lı bir deploy
-   olursa yeni tablolar `marketplacehub_app`'e açıktır; sahiplikleri için adım 5'ten önce `--apply`'ı bir kez daha
-   çalıştırın. Rol ayarı: `marketplacehub_app` için `idle_in_transaction_session_timeout = 5min`.
-4. Kod/yapılandırma değişikliği: hazır, **uygulanmamış** yama
-   [`docs/patches/VERITABANI-DAGITIM-1-app-db-roles-switch.patch`](patches/VERITABANI-DAGITIM-1-app-db-roles-switch.patch).
-   Deploy onu kendiliğinden almaz; dosyalar sunucuda var olmadan **gönderilmez**, yoksa Compose secret dosyasını
-   bulamaz ve deploy durur. Bir oturum (ya da sahip) yeni bir dalda `git apply docs/patches/VERITABANI-DAGITIM-1-app-db-roles-switch.patch`
-   ile uygular, yamayı ve bu maddeyi "uygulandı" diye günceller, Validate'i bekler ve gönderir. Yama:
-   - `deploy/compose/compose.yaml`: `secrets:` altına `migrate_db_connection: { file: ../secrets/migrate_db_connection.txt }`;
-     `migrate` servisi `secrets: [{ source: migrate_db_connection, target: app_db_connection }, credential_key]`
-     (aynı hedef yol, `ConnectionStrings__AppDb_FILE` değişmez); `compose.production.yaml`'da `migrate` için
-     `secrets: !override [{ source: migrate_db_connection, target: app_db_connection }, credential_key, dp_certificate,
-     dp_certificate_password]`, `worker` kendi listesini açıkça yazar (`*production_secrets` kalkar).
-   - `deploy/backup/restore-drill.sh` (migration provası ve aylık tatbikat): yalnız `marketplacehub` süper kullanıcısı
-     olan izole bir veritabanı açar; bağlantıyı `app_db_connection.txt`'nin sunucu/veritabanı/ayarlarından,
-     `Username=marketplacehub` ve `postgres_password.txt` parolasıyla kurar (yoksa her deploy'un provası
-     "password authentication failed" ile durur).
-   - `deploy/scripts/lib.sh` `lib_required_secret_files`'a `migrate_db_connection.txt`; `ci.yml` Compose doğrulamasının
-     yer tutucu dosyalarına da.
-   `tests/ops/test-app-db-roles.sh` yamanın hâlâ temiz uygulandığını denetler; o dosyalarda başka bir değişiklik yamayı
-   bozarsa test kırmızı olur: yamayı bu maddedeki tarife göre yeniden üretin (`git diff > …patch`, dosyaları geri alın).
-5. Sunucuda geçiş (yukarıdaki değişiklik canlıya çıktıktan hemen sonra):
-   `sudo cp deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt` (geri dönüş için),
-   `sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.app-role.txt deploy/secrets/app_db_connection.txt`,
-   sonra `gh workflow run deploy.yml --ref main` (API/Worker yeni bağlantıyla yeniden yaratılır).
-   Deploy bitince API ve Worker'ın yeni bağlantıyla açıldığını görün: `sudo docker ps` (ikisi `healthy`) ve
-   `curl -fsS https://panel.ravencia.com/health/live` (hazırlık `/health/ready` yalnız sunucudan: `sudo docker exec marketplacehub-api-1 dotnet api/MarketplaceHub.Api.dll healthcheck && echo ready`).
+   Varsayılan yetkiler `marketplacehub`'ın yarattığı tabloları da kapsar; elle ya da eski bir yoldan `marketplacehub`
+   ile yaratılmış bir nesnenin sahipliği için `--apply`'ı bir kez daha çalıştırın. Rol ayarı: `marketplacehub_app` için
+   `idle_in_transaction_session_timeout = 5min`. Salt-okunur rolün yeni sahip rolünün tablolarını da görmesi için
+   ardından `bash deploy/scripts/install-readonly-db-role.sh` (bölüm 7'nin sonu, SEC-005).
+4. Migrate'in yeni rolle çalıştığını görün: sıradaki deploy'u bekleyin ya da `gh workflow run deploy.yml --ref main -f
+   redeploy=true`; deploy logunda (`~/deploy-logs/deploy-*.log`) migrate başarılı olmalı. Kod değişikliği gerekmez
+   (Compose ve deploy betikleri 6 Aralık 2026'dan beri hazır; eski `docs/patches/VERITABANI-DAGITIM-1-*.patch` uygulandı
+   ve silindi). `migrate_db_connection.txt` varken `--check`'te yeni tabloların sahibi `marketplacehub_owner` olur.
+5. Sunucuda geçiş (adım 4'ten sonra, sessiz bir saatte):
+   ```bash
+   sudo cp -p deploy/secrets/app_db_connection.txt deploy/secrets/app_db_connection.superuser.txt   # geri dönüş için
+   sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.app-role.txt deploy/secrets/app_db_connection.txt
+   sudo docker restart -t 45 marketplacehub-worker-1 marketplacehub-api-1
+   ```
+   Compose'un dosya sırları bağlama (bind mount) olarak her başlatmada dosyanın o anki hâlini alır; `docker restart`
+   yeni bağlantıyı okutur (birkaç saniye API cevap vermez). `gh workflow run deploy.yml` tek başına yetmez: canlıdaki
+   sürüm için deploy "already live" deyip çıkar, `redeploy=true` ile de Compose yapılandırması değişmediğinden
+   konteynerler yeniden yaratılmayabilir. Sonra API ve Worker'ın yeni bağlantıyla açıldığını görün: `sudo docker ps`
+   (ikisi `healthy`), `curl -fsS https://panel.ravencia.com/health/live`, açılış logunda
+   `Database role check: connected as marketplacehub_app` (`/prod-logs logs api --since 10m --grep "Database role check"`,
+   aynısı `worker` için); `SUPERUSER` uyarısı görünmemeli.
 6. Doğrula (salt okur). Sunucuda: `bash deploy/scripts/install-app-db-roles.sh --check` → `marketplacehub_app` ve
    `marketplacehub_owner` için `rolsuper = f`, nesnelerin sahibi `marketplacehub_owner` (pg_trgm'in birkaç nesnesi
    `marketplacehub`'ta kalır), oturumlar `marketplacehub_app`. Ya da kendi bilgisayarınızda `/prod-sql` ile şu dosya:
@@ -404,11 +408,13 @@ kilidi tutulurken, sırayla. Komutlar sunucuda `ubuntu` olarak deploy checkout'u
 
 **Geri dönüş** (adım 5'ten sonra herhangi bir anda; `42501` hataları ya da sağlıksız API/Worker):
 1. `sudo install -o root -g 1654 -m 0640 deploy/secrets/app_db_connection.superuser.txt deploy/secrets/app_db_connection.txt`
-2. `gh workflow run deploy.yml --ref main` (API/Worker süper kullanıcıyla yeniden yaratılır; süper kullanıcı her nesneye
-   erişir, sahipliği geri almak gerekmez).
+2. `sudo docker restart -t 45 marketplacehub-worker-1 marketplacehub-api-1` (API/Worker süper kullanıcıyla yeniden
+   açılır; süper kullanıcı her nesneye erişir, sahipliği geri almak gerekmez).
 3. Doğrula: `--check`'te oturumlar yeniden `marketplacehub`, `/prod-logs errors --since 30m` boş.
-Migrate de geri alınacaksa yamanın geri alınışı (`git revert <yama commit'i>`) gönderilir; `migrate_db_connection.txt`
-dosyası durabilir. Adım 3'ten sonra ama 5'ten önce geri dönmek gerekmez: o sırada her şey `marketplacehub` ile çalışır.
+Migrate de geri alınacaksa: `sudo mv deploy/secrets/migrate_db_connection.txt deploy/secrets/migrate_db_connection.off.txt`
+(dosya yokken deploy betikleri migrate'e yine `app_db_connection.txt`'yi verir; kod geri alınmaz). Uygulama rolündeyken
+migrate dosyası silinirse deploy hiçbir şeyi durdurmadan reddeder (`resolve_migrate_connection`). Adım 3 ile 5 arasında
+API/Worker zaten `marketplacehub` ile çalışır; yalnız migrate etkilenir.
 Rolleri tamamen kaldırmak gerekmez ve önerilmez (yedekler onlara `GRANT` taşır).
 **Riskler:** (a) kodda bugün görülmeyen süper kullanıcı gerektiren bir yol (ör. `ALTER`, `TRUNCATE` gerçek tabloda)
 `42501` ile düşer, hata loglarında görünür — geri dönüşle kapanır; (b) yeni şema/tablo açan migration'lar

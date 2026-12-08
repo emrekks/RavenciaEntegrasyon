@@ -27,8 +27,9 @@ function AlertGlyph() {
 }
 
 // Ayarlar › Veri › Paneli Tamamen Sıfırla: the danger zone at the bottom of the Veri card. Owner and administrators only
-// (the server answers others 403 and the section stays hidden).
-export function PanelFactoryResetSection() {
+// (the server answers others 403 and the section stays hidden). It holds Loglar, so only the owner can start it (SEC-002):
+// an administrator sees what it would remove and why it is locked.
+export function PanelFactoryResetSection({ ownerOnlyLocked = false }: { ownerOnlyLocked?: boolean }) {
   const queryClient = useQueryClient()
   const view = useQuery({
     queryKey,
@@ -97,7 +98,7 @@ export function PanelFactoryResetSection() {
   return <section className="ss-dr-group ss-fr" aria-labelledby="panel-factory-reset-title">
     <header className="ss-dr-gh">
       <span className="ss-tile is-sm ss-fr-ico"><AlertGlyph /></span>
-      <div><h3 id="panel-factory-reset-title">Paneli Tamamen Sıfırla</h3><p>Panelin bütün kayıtları ve logları silinir; hesap, kullanıcılar ve entegrasyon bağlantıları kalır.</p></div>
+      <div><h3 id="panel-factory-reset-title">Paneli Tamamen Sıfırla</h3><p>Panelin bütün kayıtları ve logları silinir; hesap, kullanıcılar, entegrasyon bağlantıları ve denetim kaydı kalır.</p></div>
       <span className="ss-tag ss-fr-total">{view.data ? `${resetNumber(view.data.total)} Kayıt` : view.isError ? 'Sayı Alınamadı' : 'Sayılıyor…'}</span>
     </header>
     <div className="ss-fr-body" aria-label="Silinecekler">
@@ -121,7 +122,8 @@ export function PanelFactoryResetSection() {
       {(!finished || showSteps) && <ol className="ss-fr-steps">{steps.map((step, index) => <li key={step} className={`is-${states[index]}`}><StepGlyph state={states[index]} /><span>{panelResetStepLabel(step, states[index])}</span></li>)}</ol>}
       {failed && <p className="ss-fr-error">{job.error ?? 'Sıfırlama tamamlanamadı.'}</p>}
     </div>}
-    {!running && <div className="ss-fr-confirm">
+    {!running && ownerOnlyLocked && <div className="ss-callout ss-fr-note" role="note"><AlertGlyph /><p>Paneli Tamamen Sıfırla Loglar'ı da sildiği için yalnız hesap sahibi başlatabilir. Loglar dışındaki veri türlerini yukarıdan seçerek sıfırlayabilirsiniz.</p></div>}
+    {!running && !ownerOnlyLocked && <div className="ss-fr-confirm">
       <label htmlFor="panel-factory-reset-confirm" className={confirmed ? 'is-match' : undefined}>{confirmed ? <MatchGlyph /> : null}<span>Onaylamak için <b>{word}</b> yazın ve parolanızı{mfa ? ' ile doğrulama kodunuzu' : ''} girin</span></label>
       <input id="panel-factory-reset-confirm" className={`ss-in ss-fr-in${confirmed ? ' is-match' : ''}`} value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={sending || !view.data} autoComplete="off" spellCheck={false} />
       <ReauthInputs bare idPrefix="panel-factory-reset" password={password} onPassword={setPassword} factor={factor} onFactor={setFactor} mfa={mfa} disabled={sending || !view.data} inputClassName="ss-in ss-fr-in ss-fr-auth" />

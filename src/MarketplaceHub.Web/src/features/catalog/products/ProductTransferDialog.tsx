@@ -16,6 +16,7 @@ import './product-transfer.css'
 import { PanelSelect } from '../../../shared/PanelSelect'
 import { PanelPriceFillPanel } from './PanelPriceFillPanel'
 import { queryKeys } from '../../../shared/api/query-keys'
+import { READONLY_EXPORT_NOTE, useIsReadOnlyRole, useLacksElevatedRole } from '../../elevated-role'
 
 export type ProductTransferSummary = { variantCount: number; missingCostCount: number; missingDesiCount: number }
 export type ProductTransferField = 'TITLE' | 'DESCRIPTION' | 'BRAND' | 'BARCODE' | 'MODEL_CODE' | 'PANEL_PRICES' | 'VAT' | 'COST' | 'DESI' | 'STOCK' | 'PRICES'
@@ -99,6 +100,10 @@ export const productTransferFieldGroups: ReadonlyArray<{ label: string; fields: 
 const allFields: ProductTransferField[] = ['TITLE', 'DESCRIPTION', 'BRAND', 'BARCODE', 'MODEL_CODE', 'PANEL_PRICES', 'VAT', 'COST', 'DESI', 'STOCK', 'PRICES']
 const fieldLabels: Record<ProductTransferField, string> = { TITLE: 'Ürün Adı', DESCRIPTION: 'Açıklama', BRAND: 'Marka', BARCODE: 'Barkod', MODEL_CODE: 'Model Kodu', PANEL_PRICES: 'Panel Fiyatı', VAT: 'KDV Oranı', COST: 'Maliyet', DESI: 'Desi', STOCK: 'Stok', PRICES: 'Mağaza Fiyatları' }
 const defaultFields: ProductTransferField[] = ['COST', 'DESI']
+// The fields whose apply reaches the marketplaces (stock, store and panel prices, brands): the owner's and administrators'
+// alone, as Toplu Değer Ata (SEC-003, ProductTransferPriceGuard.NeedsElevatedRole; the server refuses the others with 403).
+export const elevatedTransferFields: ReadonlySet<ProductTransferField> = new Set<ProductTransferField>(['STOCK', 'PRICES', 'PANEL_PRICES', 'BRAND'])
+const ELEVATED_FIELD_NOTE = 'Stok, mağaza fiyatı, panel fiyatı ve marka alanlarını yalnız hesap sahibi ve yöneticiler aktarabilir.'
 
 export function productTransferExportHref(filter: ProductTransferExportFilter) {
   return `/api/v1/products/transfer/export.xlsx${filter === 'all' ? '' : `?missing=${filter}`}`
@@ -127,6 +132,12 @@ const formatText = (value: string | null) => value ?? '—'
 
 export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
   const client = useQueryClient()
+  // READONLY may not download the workbook (it carries cost prices, SEC-009): the button stays, disabled, with the reason.
+  const readOnly = useIsReadOnlyRole()
+  // Stok, Mağaza Fiyatları, Panel Fiyatı and Marka stay locked for the roles the server refuses them (SEC-003).
+  const lacksElevated = useLacksElevatedRole()
+  // A preview past the nightly check's price guard is saved only after this box is ticked (SEC-003).
+  const [guardConfirmed, setGuardConfirmed] = useState(false)
   const summary = useQuery({ queryKey: productTransferSummaryKey, queryFn: ({ signal }) => hubApi<ApiAnswer<'getProductsTransferSummary'>>('/products/transfer/summary', { signal }) })
   const [filter, setFilter] = useState<ProductTransferExportFilter>('all')
   const [fields, setFields] = useState<ProductTransferField[]>(defaultFields)
@@ -145,12 +156,12 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
       body.append('fields', picked.join(','))
       return hubApi<TransferPreviewAnswer>('/products/transfer/import', { method: 'POST', body }).then(readTransferPreview)
     },
-    onMutate: () => { previewId.current = null },
+    onMutate: () => { previewId.current = null; setGuardConfirmed(false) },
     onSuccess: () => { previewId.current = newIdempotencyKey() }
   })
   const apply = useMutation({
-    mutationFn: ({ changes, productChanges }: { changes: ProductTransferChange[]; productChanges: ProductTransferProductChange[] }) => {
-      const body = JSON.stringify(productChanges.length ? { changes, productChanges } : { changes })
+    mutationFn: ({ changes, productChanges, confirmLargePriceChange }: { changes: ProductTransferChange[]; productChanges: ProductTransferProductChange[]; confirmLargePriceChange: boolean }) => {
+      const body = JSON.stringify({ changes, ...(productChanges.length ? { productChanges } : {}), ...(confirmLargePriceChange ? { confirmLargePriceChange } : {}) })
       const key = versionedIdempotencyKey('product-transfer', previewId.current ?? newIdempotencyKey(), 1, body)
       return sendWithVersionedIdempotencyKey(key, idempotencyKey => hubApi<ApiAnswer<'postProductsTransferApply'>>('/products/transfer/apply', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body }))
     },
@@ -178,7 +189,8 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
     if (file && next.length > 0) { apply.reset(); preview.mutate({ upload: file, picked: next }) }
   }
   const toggleField = (field: ProductTransferField) => pick(fields.includes(field) ? fields.filter(item => item !== field) : allFields.filter(item => item === field || fields.includes(item)))
-  const toggleGroup = (group: readonly ProductTransferField[]) => pick(toggleProductTransferGroup(fields, group, preview.data?.availableFields))
+  const allowed = (field: ProductTransferField) => !(lacksElevated && elevatedTransferFields.has(field))
+  const toggleGroup = (group: readonly ProductTransferField[]) => pick(toggleProductTransferGroup(fields, group.filter(allowed), preview.data?.availableFields))
   const onDrop = (event: DragEvent<HTMLDivElement>) => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]) }
   const restart = () => { preview.reset(); apply.reset(); setFile(null); setFileError(null) }
 
@@ -190,7 +202,13 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
   const busy = preview.isPending || apply.isPending
   const missingCost = summary.data?.missingCostCount ?? 0
   const missingDesi = summary.data?.missingDesiCount ?? 0
-  const picker = <FieldPicker fields={fields} available={result?.availableFields} disabled={busy} onToggle={toggleField} onToggleGroup={toggleGroup} />
+  const picker = <FieldPicker fields={fields} available={result?.availableFields} disabled={busy} locked={lacksElevated ? elevatedTransferFields : undefined} onToggle={toggleField} onToggleGroup={toggleGroup} />
+  const guardTripped = result?.priceGuardTripped === true
+  const guardShare = result?.priceGuardLargestShare ?? 0
+  const guard = guardTripped && result ? <div className="pci-note" role="alert">
+    <p><b>Fiyat değişikliği beklenenden fazla.</b> Dosya {count(result.priceGuardChanges ?? 0)} fiyatı değiştiriyor{guardShare >= 10 ? '; aralarında çok büyük değişen fiyat var' : `; en büyük değişim %${Math.round(guardShare * 100).toLocaleString('tr-TR')}`}. Gece kontrolü bu kadarını (50 fiyat ya da tek fiyatta %30) onay almadan göndermez; aşağıdaki fiyatları kontrol edin.</p>
+    <label className="pci-check"><input type="checkbox" checked={guardConfirmed} disabled={busy} onChange={event => setGuardConfirmed(event.target.checked)} />Büyük Fiyat Değişikliğini Onaylıyorum</label>
+  </div> : null
 
   // As in the other windows: a spacer note on the left, the actions on the right.
   const foot = <>
@@ -200,7 +218,7 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
       : result
         ? <>
           <button type="button" className="rr-btn" disabled={busy} onClick={restart}>Başka Dosya Yükle</button>
-          <button type="button" className="rr-btn rr-primary" disabled={busy || writeCount === 0} onClick={() => apply.mutate({ changes: result.changes, productChanges })}><RrIcon name="check" />{apply.isPending ? 'Kaydediliyor…' : `Değişiklikleri Kaydet (${count(writeCount)})`}</button>
+          <button type="button" className="rr-btn rr-primary" disabled={busy || writeCount === 0 || (guardTripped && !guardConfirmed)} onClick={() => apply.mutate({ changes: result.changes, productChanges, confirmLargePriceChange: guardTripped && guardConfirmed })}><RrIcon name="check" />{apply.isPending ? 'Kaydediliyor…' : `Değişiklikleri Kaydet (${count(writeCount)})`}</button>
         </>
         : <button type="button" className="rr-btn" onClick={onClose}>Vazgeç</button>}
   </>
@@ -210,7 +228,7 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
       <span className="pci-done-mark"><RrIcon name="check" size={20} /></span>
       <strong>{appliedTotal(done) === 0 ? 'Değerler zaten güncel' : 'Değişiklikler kaydedildi'}</strong>
       <p>{appliedTotal(done) === 0 ? 'Dosyadaki değerler panelde zaten aynıydı; hiçbir şey değişmedi.' : appliedText(done)}</p>
-    </div> : result ? <PreviewView preview={result} picker={picker} problemCount={problemCount} pending={preview.isPending} error={apply.error ?? preview.error} /> : <>
+    </div> : result ? <>{guard}<PreviewView preview={result} picker={picker} problemCount={problemCount} pending={preview.isPending} error={apply.error ?? preview.error} /></> : <>
       <PanelPriceFillPanel />
       <ol className="pci-steps">
         <li className="pci-step">
@@ -225,8 +243,11 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
                   { value: 'desi', label: `Desisi Eksik Olanlar${summary.data ? ` (${count(missingDesi)})` : ''}` }
                 ]} />
               </div>
-              <a className="rr-btn" href={productTransferExportHref(filter)} download><RrIcon name="export" />Excel'e Aktar</a>
+              {readOnly
+                ? <button type="button" className="rr-btn" disabled title={READONLY_EXPORT_NOTE}><RrIcon name="export" />Excel'e Aktar</button>
+                : <a className="rr-btn" href={productTransferExportHref(filter)} download><RrIcon name="export" />Excel'e Aktar</a>}
             </div>
+            {readOnly && <p className="pci-note" role="note">{READONLY_EXPORT_NOTE}</p>}
           </div>
         </li>
         <li className="pci-step">
@@ -249,30 +270,32 @@ export function ProductTransferDialog({ onClose }: { onClose: () => void }) {
   </RrModal>
 }
 
-function FieldCheck({ field, label, fields, available, disabled, onToggle }: { field: ProductTransferField; label: string; fields: ProductTransferField[]; available?: ProductTransferField[]; disabled: boolean; onToggle: (field: ProductTransferField) => void }) {
+function FieldCheck({ field, label, fields, available, disabled, locked, onToggle }: { field: ProductTransferField; label: string; fields: ProductTransferField[]; available?: ProductTransferField[]; disabled: boolean; locked?: ReadonlySet<ProductTransferField>; onToggle: (field: ProductTransferField) => void }) {
   const missing = available != null && !available.includes(field)
-  return <label className={`pci-check${missing ? ' is-missing' : ''}`} title={missing ? 'Dosyada bu sütun yok' : undefined}>
-    <input type="checkbox" checked={fields.includes(field)} disabled={disabled || missing} onChange={() => onToggle(field)} />{label}
+  const refused = locked?.has(field) === true
+  return <label className={`pci-check${missing || refused ? ' is-missing' : ''}`} title={refused ? ELEVATED_FIELD_NOTE : missing ? 'Dosyada bu sütun yok' : undefined}>
+    <input type="checkbox" checked={fields.includes(field)} disabled={disabled || missing || refused} onChange={() => onToggle(field)} />{label}
   </label>
 }
 
-function FieldPicker({ fields, available, disabled, onToggle, onToggleGroup }: { fields: ProductTransferField[]; available?: ProductTransferField[]; disabled: boolean; onToggle: (field: ProductTransferField) => void; onToggleGroup: (group: readonly ProductTransferField[]) => void }) {
+function FieldPicker({ fields, available, disabled, locked, onToggle, onToggleGroup }: { fields: ProductTransferField[]; available?: ProductTransferField[]; disabled: boolean; locked?: ReadonlySet<ProductTransferField>; onToggle: (field: ProductTransferField) => void; onToggleGroup: (group: readonly ProductTransferField[]) => void }) {
   return <fieldset className="pci-fields">
-    <legend>Panele Aktarılacak Alanlar<TitleHint label="Panele Aktarılacak Alanlar">Satırlar <b>Stok Kodu</b> ile, yoksa <b>Barkod</b> ile eşleştirilir; barkod aktarılırken yalnız stok kodu ile eşleştirilir. Stok kodu değiştirilemez, barkod bir varyanta aittir ve silinemez. Varyant, kategori ve durum sütunları yalnız bilgi içindir; <b>ürün adı</b> ürüne aittir, aynı ürünün tüm satırlarına aynı adı yazın. <b>Açıklama</b> modele aittir: değişen açıklama modelin tüm renklerine yazılır; boş hücre açıklamayı değiştirmez, silmez. <b>Marka</b> modele aittir: modelin tüm renklerine yazılır; panelde aynı adlı marka yoksa açılır, kapatılmış marka yeniden açılmaz. Satışa açık ya da kapalı üründe desi ve model kodu silinemez. <b>Panel fiyatı ve KDV</b> yalnız panele kaydedilir; pazaryerine fiyat gönderilmez.</TitleHint></legend>
+    <legend>Panele Aktarılacak Alanlar<TitleHint label="Panele Aktarılacak Alanlar">Satırlar <b>Stok Kodu</b> ile, yoksa <b>Barkod</b> ile eşleştirilir; barkod aktarılırken yalnız stok kodu ile eşleştirilir. Stok kodu değiştirilemez, barkod bir varyanta aittir ve silinemez. Varyant, kategori ve durum sütunları yalnız bilgi içindir; <b>ürün adı</b> ürüne aittir, aynı ürünün tüm satırlarına aynı adı yazın. <b>Açıklama</b> modele aittir: değişen açıklama modelin tüm renklerine yazılır; boş hücre açıklamayı değiştirmez, silmez. <b>Marka</b> modele aittir: modelin tüm renklerine yazılır; panelde aynı adlı marka yoksa açılır, kapatılmış marka yeniden açılmaz. Satışa açık ya da kapalı üründe desi ve model kodu silinemez. <b>Panel fiyatı</b> değişince Özel Fiyat seçili olmayan mağaza fiyatları da ona göre güncellenir ve otomatik gönderimi açık mağazalara gider; fiyat kaydı olmayan bağlı varyant da pazaryerine panel fiyatıyla gönderilir. <b>KDV</b> yalnız panele kaydedilir.</TitleHint></legend>
     <div className="pci-groups">{productTransferFieldGroups.map(group => {
       if (group.fields.length === 1) return <div key={group.label} className="pci-group" role="group" aria-label={group.label}>
-        <FieldCheck field={group.fields[0]} label={group.label} fields={fields} available={available} disabled={disabled} onToggle={onToggle} />
+        <FieldCheck field={group.fields[0]} label={group.label} fields={fields} available={available} disabled={disabled} locked={locked} onToggle={onToggle} />
       </div>
-      const usable = group.fields.filter(field => available == null || available.includes(field))
+      const usable = group.fields.filter(field => (available == null || available.includes(field)) && !locked?.has(field))
       const on = usable.filter(field => fields.includes(field)).length
       return <div key={group.label} className="pci-group" role="group" aria-label={group.label}>
         <label className={`pci-check pci-group-all${usable.length === 0 ? ' is-missing' : ''}`}>
           <input type="checkbox" checked={usable.length > 0 && on === usable.length} ref={element => { if (element) element.indeterminate = on > 0 && on < usable.length }} disabled={disabled || usable.length === 0} onChange={() => onToggleGroup(group.fields)} aria-label={`${group.label}: tümünü seç`} />{group.label}
         </label>
-        <div className="pci-field-list">{group.fields.map(field => <FieldCheck key={field} field={field} label={fieldLabels[field]} fields={fields} available={available} disabled={disabled} onToggle={onToggle} />)}</div>
+        <div className="pci-field-list">{group.fields.map(field => <FieldCheck key={field} field={field} label={fieldLabels[field]} fields={fields} available={available} disabled={disabled} locked={locked} onToggle={onToggle} />)}</div>
       </div>
     })}</div>
     {fields.length === 0 && <p className="pci-error" role="alert">En az bir alan seçin.</p>}
+    {locked && <p className="pci-note" role="note">{ELEVATED_FIELD_NOTE}</p>}
     {fields.includes('STOCK') && <p className="pci-note" role="note"><b>Stok</b>, ürün sayfasındaki stok değişikliği gibi kaydedilir: stok gönderimi açık mağazalara yeni stok gönderilir.</p>}
     {fields.includes('PRICES') && <p className="pci-note" role="note"><b>Mağaza fiyatları</b> panele kaydedilir. Mağazanın otomatik fiyat ve stok gönderimi açıksa değişen fiyat o mağazaya hemen gönderilir; kapalıysa gönderilmez, Hızlı Güncelle ya da Platformlara Güncelle ile elle gönderilir. Yalnız fiyat kaydı olan mağazalar güncellenir.</p>}
   </fieldset>
