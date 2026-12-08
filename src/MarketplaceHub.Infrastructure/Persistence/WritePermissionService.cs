@@ -25,7 +25,7 @@ public sealed class WritePermissionService(AppDbContext db, IConfiguration confi
 
     public async Task<ServiceResult<WritePermissionView>> DiagnoseAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken)
     {
-        var exists = await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != "DELETED"
+        var exists = await db.PlatformConnections.AsNoTracking().AnyAsync(x => x.TenantId == tenantId && x.Id == connectionId && x.Status != ConnectionStatus.Deleted
             && (x.PlatformCode == "TRENDYOL" || x.PlatformCode == "SHOPIFY" || x.PlatformCode == "HEPSIBURADA" || x.PlatformCode == "N11" || x.PlatformCode == "PAZARAMA" || x.PlatformCode == "PTTAVM"), cancellationToken);
         var snapshot = exists ? await WriteGateSnapshot.LoadAsync(db, configuration, tenantId, connectionId, cancellationToken) : null;
         if (snapshot is null) return ServiceResult<WritePermissionView>.Fail("RESOURCE_NOT_FOUND", "Bağlantı bulunamadı.", 404);

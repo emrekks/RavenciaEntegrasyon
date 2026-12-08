@@ -149,6 +149,33 @@ public sealed partial class PostgreSqlTenantIsolationTests
         finally { await DeleteInvoiceTestTenantAsync(tenant.Id); }
     }
 
+    // ARC-003 (audit 6 Dec 2026): an order read on a connection in scope whose platform has no order branch (today the
+    // e-invoice provider; tomorrow a seventh marketplace added to ActiveIntegrationScope without its branch) stops with its
+    // own code before anything is read, instead of falling into the Trendyol read that ends SyncOrders. A code outside
+    // the scope never gets that far (CONNECTION_OUT_OF_SCOPE, the processor's own guard).
+    [PostgreSqlTheory]
+    [InlineData("TRENDYOL_EFATURAM", MarketplaceJobTypes.OrderSync, "ORDER_SYNC_PLATFORM_UNSUPPORTED")]
+    [InlineData("TRENDYOL_EFATURAM", MarketplaceJobTypes.OrderRecoverySync, "ORDER_SYNC_PLATFORM_UNSUPPORTED")]
+    [InlineData("AMAZON", MarketplaceJobTypes.OrderSync, "CONNECTION_OUT_OF_SCOPE")]
+    public async Task Arc003_OrderReadOnAPlatformWithoutAnOrderBranchStopsInsteadOfReadingAsTrendyol(string platform, string jobType, string code)
+    {
+        var tenant = NewTenant($"arc3-{platform.ToLowerInvariant()}-{(jobType == MarketplaceJobTypes.OrderSync ? "hot" : "rec")}");
+        var connection = NewQuestionConnection(tenant);
+        connection.PlatformCode = platform;
+        await SeedTenantAndConnectionAsync(tenant, connection);
+        try
+        {
+            var result = await RunHandlerRejectionJobAsync(tenant.Id, connection.Id, jobType, JsonSerializer.Serialize(new { connectionId = connection.Id, externalOrderId = (string?)null }));
+            Assert.Equal(JobCompletionKind.Blocked, result.Kind);
+            Assert.Equal(code, result.ErrorCode);
+            if (code == "ORDER_SYNC_PLATFORM_UNSUPPORTED") AssertRejected(result, code);
+            if (code == "ORDER_SYNC_PLATFORM_UNSUPPORTED") Assert.Contains(platform, result.ErrorSummary!, StringComparison.Ordinal);
+            await using var db = fixture.CreateContext();
+            Assert.False(await db.Orders.AnyAsync(x => x.TenantId == tenant.Id && x.ConnectionId == connection.Id));
+        }
+        finally { await DeleteInvoiceTestTenantAsync(tenant.Id); }
+    }
+
     private static void AssertRejected(JobExecutionResult result, string code)
     {
         Assert.Equal(JobCompletionKind.Blocked, result.Kind);
